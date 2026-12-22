@@ -2,7 +2,7 @@
 """Animation library of the Gamut starter characters (docs/CHARACTERS.md, docs/ANIMATION.md, ADR-0179).
 
 Clips are procedural keyframe samplers: each returns, for a phase u in [0, 1], per-joint rotations
-expressed in authoring (armature) axes, the Hips offset, and blend-shape weights. build_characters
+expressed in authoring (armature) axes, the Hips offset, and blend-shape weights. the build scripts
 converts rotations into each joint's rest frame (rotation-only clips, so one library fits every
 Gamut Humanoid profile and retargets by joint name). Conventions on a joint hanging from its
 parent: rx(+) swings a limb backward, roll_out(+) lifts it sideways. Arm angles are measured from

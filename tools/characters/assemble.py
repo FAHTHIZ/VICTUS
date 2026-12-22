@@ -58,16 +58,7 @@ class Style:
     webbing: tuple = (0.05, 0.05, 0.05)  # belt and pack straps
 
 
-STYLES = {
-    "orion": Style(skin=(0.235, 0.120, 0.074), lips=(0.20, 0.085, 0.07), iris=(0.10, 0.052, 0.022),
-                   hair=(0.012, 0.009, 0.008), suit=(0.040, 0.048, 0.060), trim=(0.32, 0.34, 0.36),
-                   glow=(0.30, 0.85, 1.0), hair_style="crop", stubble=0.8, freckles=0.0, brow_thickness=1.15,
-                   gear=(0.022, 0.022, 0.024), webbing=(0.055, 0.060, 0.050)),
-    "nova": Style(skin=(0.56, 0.37, 0.27), lips=(0.48, 0.20, 0.18), iris=(0.13, 0.075, 0.035),
-                  hair=(0.018, 0.012, 0.010), suit=(0.50, 0.47, 0.42), trim=(0.06, 0.06, 0.07),
-                  glow=(1.0, 0.55, 0.22), hair_style="bun", stubble=0.0, freckles=0.35, brow_thickness=0.85,
-                  gear=(0.11, 0.072, 0.045), webbing=(0.035, 0.034, 0.036)),
-}
+STYLES: dict = {}
 
 
 def obj_quads(obj: mh.ObjMesh, faces, positions):

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Skeleton inspection, extension and versioned migration (assets/skeleton.hpp, ADR-0205), tested on
-// the real Orion and Nova models: extending them must not change a single deformed vertex of any
+// the real Mannequin M and Mannequin F models: extending them must not change a single deformed vertex of any
 // existing pose, keep joint indices, sockets and clips, and pass character validation.
 #include "doctest.h"
 #include "gamut/assets/importers.hpp"
@@ -64,10 +64,10 @@ std::vector<BoneEdit> extension_edits() { return complex_humanoid_extension(); }
 
 } // namespace
 
-TEST_CASE("skeleton: Orion's skeleton is described with roles, joints, sockets and one layout hash shared with Nova") {
-    const CookedModel& orion = starter("orion");
-    const CookedModel& nova = starter("nova");
-    const SkeletonInfo info = describe_skeleton(orion);
+TEST_CASE("skeleton: Mannequin M's skeleton is described with roles, joints, sockets and one layout hash shared with Mannequin F") {
+    const CookedModel& mannequin_m = starter("mannequin_m");
+    const CookedModel& mannequin_f = starter("mannequin_f");
+    const SkeletonInfo info = describe_skeleton(mannequin_m);
     CHECK(info.joints == project::kCharacterJointCount);
     CHECK(info.sockets == 8);
     CHECK(info.count(kBoneFinger) == 30);
@@ -84,8 +84,8 @@ TEST_CASE("skeleton: Orion's skeleton is described with roles, joints, sockets a
     CHECK(hand->animated);
     CHECK(info.find("Socket.Hand.R")->joint == -1);
     CHECK(info.layout_hash != 0);
-    CHECK(info.layout_hash == skeleton_layout_hash(nova)); // one layout, two bind poses
-    MESSAGE("Orion skeleton: " << info.bones.size() << " bones, " << info.joints << " joints, " << info.sockets << " sockets, "
+    CHECK(info.layout_hash == skeleton_layout_hash(mannequin_f)); // one layout, two bind poses
+    MESSAGE("Mannequin M skeleton: " << info.bones.size() << " bones, " << info.joints << " joints, " << info.sockets << " sockets, "
                                << info.helpers << " helpers, depth " << info.max_depth << ", unweighted joints "
                                << info.unweighted_joints);
     CHECK(bone_roles_string(kBoneArm | kBoneTwist) == "arm|twist");
@@ -96,9 +96,9 @@ TEST_CASE("skeleton: Orion's skeleton is described with roles, joints, sockets a
     CHECK((infer_bone_roles("Dyn.Tail3") & kBoneTail) != 0);
 }
 
-TEST_CASE("skeleton: extending Orion keeps every existing joint, socket, clip and deformed vertex") {
-    const CookedModel& orion = starter("orion");
-    CookedModel ext = orion;
+TEST_CASE("skeleton: extending Mannequin M keeps every existing joint, socket, clip and deformed vertex") {
+    const CookedModel& mannequin_m = starter("mannequin_m");
+    CookedModel ext = mannequin_m;
     const auto edits = extension_edits();
     SkeletonEditOptions opt;
     for (const char* n : project::character_core_joint_names()) opt.protected_bones.emplace_back(n);
@@ -106,14 +106,14 @@ TEST_CASE("skeleton: extending Orion keeps every existing joint, socket, clip an
     REQUIRE_MESSAGE(rep.ok(), (rep.ok() ? "" : rep.error().message));
     CHECK(rep->added.size() == edits.size());
     CHECK(rep->vertices_reweighted > 100); // the forearm roll joints took part of the forearms
-    CHECK(rep->layout_before == skeleton_layout_hash(orion));
+    CHECK(rep->layout_before == skeleton_layout_hash(mannequin_m));
     CHECK(rep->layout_after != rep->layout_before);
     // Existing nodes and joints keep their indices.
-    for (std::size_t i = 0; i < orion.nodes.size(); ++i) CHECK(ext.nodes[i].name == orion.nodes[i].name);
-    for (std::size_t j = 0; j < orion.skins[0].joints.size(); ++j) CHECK(ext.skins[0].joints[j] == orion.skins[0].joints[j]);
-    CHECK(ext.skins[0].joints.size() == orion.skins[0].joints.size() + 14); // 5 IK/pole/socket helpers do not deform
+    for (std::size_t i = 0; i < mannequin_m.nodes.size(); ++i) CHECK(ext.nodes[i].name == mannequin_m.nodes[i].name);
+    for (std::size_t j = 0; j < mannequin_m.skins[0].joints.size(); ++j) CHECK(ext.skins[0].joints[j] == mannequin_m.skins[0].joints[j]);
+    CHECK(ext.skins[0].joints.size() == mannequin_m.skins[0].joints.size() + 14); // 5 IK/pole/socket helpers do not deform
     // Compatibility: only additions.
-    const SkeletonCompatibility compat = check_skeleton_compatibility(orion, ext);
+    const SkeletonCompatibility compat = check_skeleton_compatibility(mannequin_m, ext);
     for (const auto& i : compat.issues)
         if (i.severity != SkeletonCompatibilityIssue::Severity::Info) MESSAGE(i.bone << ": " << i.message);
     CHECK(compat.ok());
@@ -122,10 +122,10 @@ TEST_CASE("skeleton: extending Orion keeps every existing joint, socket, clip an
     // Every pose of every clip deforms exactly as before (the new joints follow their parents
     // until a clip or constraint moves them; moved weights sit on joints with the same matrix).
     float worst = 0;
-    for (const auto& c : orion.animations)
+    for (const auto& c : mannequin_m.animations)
         for (const float t : {0.0f, c.duration * 0.37f, c.duration})
-            worst = std::max(worst, max_deformation_delta(orion, ext, c.name, t));
-    MESSAGE("largest vertex change across " << orion.animations.size() << " clips: " << worst << " m");
+            worst = std::max(worst, max_deformation_delta(mannequin_m, ext, c.name, t));
+    MESSAGE("largest vertex change across " << mannequin_m.animations.size() << " clips: " << worst << " m");
     CHECK(worst < 1e-4f);
     // The extended model still validates as a starter character (any joint count).
     project::CharacterValidationOptions vo;
@@ -156,14 +156,14 @@ TEST_CASE("skeleton: extending Orion keeps every existing joint, socket, clip an
     CHECK(moved > 0.005f);
 }
 
-TEST_CASE("skeleton: versioned migrations round-trip as JSON, apply to Orion and Nova and refuse other skeletons") {
-    const CookedModel& orion = starter("orion");
-    const CookedModel& nova = starter("nova");
+TEST_CASE("skeleton: versioned migrations round-trip as JSON, apply to Mannequin M and Mannequin F and refuse other skeletons") {
+    const CookedModel& mannequin_m = starter("mannequin_m");
+    const CookedModel& mannequin_f = starter("mannequin_f");
     SkeletonMigration mig;
     mig.profile = "GamutHumanoid";
     mig.from_version = 1;
     mig.to_version = 2;
-    mig.requires_layout = skeleton_layout_hash(orion);
+    mig.requires_layout = skeleton_layout_hash(mannequin_m);
     mig.description = "Facial, toe, roll, IK and secondary bones";
     mig.edits = extension_edits();
     const std::string text = write_skeleton_migration(mig);
@@ -175,7 +175,7 @@ TEST_CASE("skeleton: versioned migrations round-trip as JSON, apply to Orion and
     CHECK(parsed->edits[6].weights_from == "LowerArm.L");
     CHECK(write_skeleton_migration(*parsed) == text);
 
-    for (const CookedModel* src : {&orion, &nova}) {
+    for (const CookedModel* src : {&mannequin_m, &mannequin_f}) {
         CookedModel m = *src;
         auto r = apply_skeleton_migration(m, *parsed);
         REQUIRE(r.ok());
@@ -193,16 +193,16 @@ TEST_CASE("skeleton: versioned migrations round-trip as JSON, apply to Orion and
 }
 
 TEST_CASE("skeleton: unsafe edits are refused and the model is left untouched") {
-    const CookedModel& orion = starter("orion");
+    const CookedModel& mannequin_m = starter("mannequin_m");
     SkeletonEditOptions opt;
     for (const char* n : project::character_core_joint_names()) opt.protected_bones.emplace_back(n);
     const auto refuse = [&](BoneEdit e) {
-        CookedModel m = orion;
+        CookedModel m = mannequin_m;
         const BoneEdit one[1] = {e};
         auto r = apply_skeleton_edits(m, one, opt);
         CHECK_FALSE(r.ok());
-        CHECK(m.nodes.size() == orion.nodes.size());
-        CHECK(skeleton_layout_hash(m) == skeleton_layout_hash(orion));
+        CHECK(m.nodes.size() == mannequin_m.nodes.size());
+        CHECK(skeleton_layout_hash(m) == skeleton_layout_hash(mannequin_m));
     };
     refuse({.op = BoneEdit::Op::Add, .bone = "Hand.R", .parent = "LowerArm.R"});   // duplicate
     refuse({.op = BoneEdit::Op::Add, .bone = "Extra", .parent = "NoSuchBone"});    // missing parent
@@ -212,20 +212,20 @@ TEST_CASE("skeleton: unsafe edits are refused and the model is left untouched") 
     refuse({.op = BoneEdit::Op::Rename, .bone = "Jaw", .name = "Head"});           // name taken
     // A forced rename of a core joint is allowed but reported as a broken reference unless the
     // compatibility check is told about the rename.
-    CookedModel m = orion;
+    CookedModel m = mannequin_m;
     const BoneEdit rn[1] = {{.op = BoneEdit::Op::Rename, .bone = "Hand.R", .name = "RightHand", .force = true}};
     auto r = apply_skeleton_edits(m, rn, opt);
     REQUIRE(r.ok());
-    CHECK_FALSE(check_skeleton_compatibility(orion, m).ok());
+    CHECK_FALSE(check_skeleton_compatibility(mannequin_m, m).ok());
     CompatibilityOptions co;
     co.renames = r->renamed;
-    CHECK(check_skeleton_compatibility(orion, m, co).ok());
+    CHECK(check_skeleton_compatibility(mannequin_m, m, co).ok());
     CHECK_FALSE(project::validate_character(m).ok()); // the templates need Hand.R
 }
 
 TEST_CASE("skeleton: reparenting keeps rest and animated world transforms by re-baking clips") {
-    const CookedModel& orion = starter("orion");
-    CookedModel m = orion;
+    const CookedModel& mannequin_m = starter("mannequin_m");
+    CookedModel m = mannequin_m;
     // Move the back socket from Chest to Spine, and the left eye from Head to Jaw.
     const BoneEdit edits[2] = {{.op = BoneEdit::Op::Reparent, .bone = "Socket.Back", .parent = "Spine"},
                                {.op = BoneEdit::Op::Reparent, .bone = "Eye.L", .parent = "Jaw"}};
@@ -240,58 +240,58 @@ TEST_CASE("skeleton: reparenting keeps rest and animated world transforms by re-
     float worst = 0;
     for (const char* clip_name : {"Walk", "Run", "Interact", "Face_Talk", "Idle"})
         for (const float f : {0.0f, 0.21f, 0.5f, 0.77f, 1.0f}) {
-            const animation::Clip* ca = clip(orion, clip_name);
+            const animation::Clip* ca = clip(mannequin_m, clip_name);
             REQUIRE(ca);
-            const auto wa = pose_world(orion, ca, ca->duration * f);
+            const auto wa = pose_world(mannequin_m, ca, ca->duration * f);
             const auto wb = pose_world(m, clip(m, clip_name), ca->duration * f);
             for (const char* bone : {"Socket.Back", "Eye.L"}) {
-                const Vec3 pa = wa[find(orion, bone)].c[3].xyz(), pb = wb[find(m, bone)].c[3].xyz();
+                const Vec3 pa = wa[find(mannequin_m, bone)].c[3].xyz(), pb = wb[find(m, bone)].c[3].xyz();
                 worst = std::max(worst, math::length(pa - pb));
             }
         }
     MESSAGE("largest world drift of re-parented bones over five clips: " << worst << " m");
     CHECK(worst < 2e-3f);
-    const SkeletonCompatibility compat = check_skeleton_compatibility(orion, m);
+    const SkeletonCompatibility compat = check_skeleton_compatibility(mannequin_m, m);
     CHECK(compat.ok()); // parents changed (warnings) but nothing moved or vanished
     CHECK(std::any_of(compat.issues.begin(), compat.issues.end(), [](const auto& i) { return i.bone == "Eye.L"; }));
-    CHECK(max_deformation_delta(orion, m, "Walk", 0.3f) < 1e-3f);
+    CHECK(max_deformation_delta(mannequin_m, m, "Walk", 0.3f) < 1e-3f);
 }
 
 TEST_CASE("skeleton: removing a bone hands its weights on and keeps joint indices stable") {
-    const CookedModel& orion = starter("orion");
-    CookedModel m = orion;
+    const CookedModel& mannequin_m = starter("mannequin_m");
+    CookedModel m = mannequin_m;
     const BoneEdit rm[1] = {{.op = BoneEdit::Op::Remove, .bone = "UpperLegTwist.L"}};
     auto r = apply_skeleton_edits(m, rm);
     REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
     CHECK(r->vertices_reweighted > 0);
-    CHECK(m.nodes.size() == orion.nodes.size() - 1);
-    CHECK(m.skins[0].joints.size() == orion.skins[0].joints.size()); // slot kept
+    CHECK(m.nodes.size() == mannequin_m.nodes.size() - 1);
+    CHECK(m.skins[0].joints.size() == mannequin_m.skins[0].joints.size()); // slot kept
     const SkeletonInfo info = describe_skeleton(m);
     CHECK(info.find("UpperLegTwist.L") == nullptr);
-    CHECK(info.find("UpperLeg.L")->weighted_vertices > describe_skeleton(orion).find("UpperLeg.L")->weighted_vertices);
-    const SkeletonCompatibility compat = check_skeleton_compatibility(orion, m);
+    CHECK(info.find("UpperLeg.L")->weighted_vertices > describe_skeleton(mannequin_m).find("UpperLeg.L")->weighted_vertices);
+    const SkeletonCompatibility compat = check_skeleton_compatibility(mannequin_m, m);
     CHECK_FALSE(compat.ok()); // a missing bone is an error for dependants
     CHECK(compat.missing_bones == 1);
     // At rest the deformation is unchanged; the clips did not animate the removed joint.
-    CHECK(max_deformation_delta(orion, m, "Idle", 0.0f) < 1e-4f);
+    CHECK(max_deformation_delta(mannequin_m, m, "Idle", 0.0f) < 1e-4f);
     // Compacting renumbers the joints after it, which the compatibility check reports.
-    CookedModel c = orion;
+    CookedModel c = mannequin_m;
     SkeletonEditOptions compact;
     compact.compact_joints = true;
     auto rc = apply_skeleton_edits(c, rm, compact);
     REQUIRE(rc.ok());
-    CHECK(c.skins[0].joints.size() == orion.skins[0].joints.size() - 1);
+    CHECK(c.skins[0].joints.size() == mannequin_m.skins[0].joints.size() - 1);
     CHECK(std::count(rc->joint_remap.begin(), rc->joint_remap.end(), -1) == 1);
-    CHECK(check_skeleton_compatibility(orion, c).issues.size() > compat.issues.size());
-    CHECK(max_deformation_delta(orion, c, "Idle", 0.0f) < 1e-4f);
+    CHECK(check_skeleton_compatibility(mannequin_m, c).issues.size() > compat.issues.size());
+    CHECK(max_deformation_delta(mannequin_m, c, "Idle", 0.0f) < 1e-4f);
 }
 
-TEST_CASE("skeleton: Orion deforms under extreme poses without collapsing with dual quaternions") {
+TEST_CASE("skeleton: Mannequin M deforms under extreme poses without collapsing with dual quaternions") {
     // The forearm and thigh rolled 150 degrees and the elbow and knee bent 140 degrees: LBS loses
     // volume around the joints, DQS keeps it. Measured on the real body mesh with the CPU skinner,
     // which the GPU test (gpu_skinning_tests) shows matches the runtime renderer.
-    const CookedModel& orion = starter("orion");
-    const SkeletonInfo info = describe_skeleton(orion);
+    const CookedModel& mannequin_m = starter("mannequin_m");
+    const SkeletonInfo info = describe_skeleton(mannequin_m);
     const auto node = [&](const char* n) { return static_cast<std::uint32_t>(info.find(n)->node); };
     const std::pair<std::uint32_t, Quat> pose[4] = {
         {node("LowerArm.R"), Quat::axis_angle({0, 1, 0}, 2.6f) * Quat::axis_angle({1, 0, 0}, 2.4f)},
@@ -299,12 +299,12 @@ TEST_CASE("skeleton: Orion deforms under extreme poses without collapsing with d
         {node("LowerLeg.L"), Quat::axis_angle({1, 0, 0}, 2.4f)},
         {node("UpperArm.L"), Quat::axis_angle({0, 1, 0}, 2.6f)},
     };
-    const auto rest = pose_palette(orion, pose_world(orion, nullptr, 0));
-    const auto posed = pose_palette(orion, pose_world(orion, nullptr, 0, pose));
+    const auto rest = pose_palette(mannequin_m, pose_world(mannequin_m, nullptr, 0));
+    const auto posed = pose_palette(mannequin_m, pose_world(mannequin_m, nullptr, 0, pose));
     std::size_t body = 0;
-    for (std::size_t i = 0; i < orion.meshes.size(); ++i)
-        if (orion.meshes[i].data.skinned() && orion.meshes[i].data.indices.size() > orion.meshes[body].data.indices.size()) body = i;
-    const render::MeshData& d = orion.meshes[body].data;
+    for (std::size_t i = 0; i < mannequin_m.meshes.size(); ++i)
+        if (mannequin_m.meshes[i].data.skinned() && mannequin_m.meshes[i].data.indices.size() > mannequin_m.meshes[body].data.indices.size()) body = i;
+    const render::MeshData& d = mannequin_m.meshes[body].data;
     std::vector<render::Vertex3D> v_rest, v_lbs, v_dqs;
     render::skin_vertices(d, rest, render::SkinningMethod::Linear, v_rest);
     const auto t0 = std::chrono::steady_clock::now();
@@ -314,7 +314,7 @@ TEST_CASE("skeleton: Orion deforms under extreme poses without collapsing with d
     const auto t2 = std::chrono::steady_clock::now();
     const render::DeformationMetrics lbs = render::measure_deformation(v_rest, v_lbs, d.indices);
     const render::DeformationMetrics dqs = render::measure_deformation(v_rest, v_dqs, d.indices);
-    MESSAGE("Orion body (" << d.vertices.size() << " verts): volume LBS " << lbs.volume_ratio << " DQS " << dqs.volume_ratio
+    MESSAGE("Mannequin M body (" << d.vertices.size() << " verts): volume LBS " << lbs.volume_ratio << " DQS " << dqs.volume_ratio
                            << ", collapsed tris LBS " << lbs.collapsed_triangles << " DQS " << dqs.collapsed_triangles
                            << ", min area ratio LBS " << lbs.min_area_ratio << " DQS " << dqs.min_area_ratio
                            << ", flipped LBS " << lbs.flipped_triangles << " DQS " << dqs.flipped_triangles
@@ -325,7 +325,7 @@ TEST_CASE("skeleton: Orion deforms under extreme poses without collapsing with d
 }
 
 TEST_CASE("skeleton: model import settings apply migrations from files and fail loudly on a mismatch") {
-    const project::StarterCharacter* c = project::find_starter_character("orion");
+    const project::StarterCharacter* c = project::find_starter_character("mannequin_m");
     REQUIRE(c);
     const fs::Path dir = std::filesystem::temp_directory_path() / ("gamut_skel_mig_" + Uuid::generate().to_string().substr(0, 8));
     std::filesystem::create_directories(dir / "rigs");
@@ -337,58 +337,58 @@ TEST_CASE("skeleton: model import settings apply migrations from files and fail 
         }
     } cleanup{dir};
     const auto glb = project::starter_character_glb(*c);
-    REQUIRE(fs::write_atomic(dir / "orion.glb", glb).ok());
+    REQUIRE(fs::write_atomic(dir / "mannequin_m.glb", glb).ok());
     SkeletonMigration mig;
     mig.profile = "GamutHumanoid";
-    mig.requires_layout = skeleton_layout_hash(starter("orion"));
+    mig.requires_layout = skeleton_layout_hash(starter("mannequin_m"));
     mig.edits = extension_edits();
-    REQUIRE(fs::write_text_atomic(dir / "rigs" / "orion_v2.json", write_skeleton_migration(mig)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "rigs" / "rig_v2.json", write_skeleton_migration(mig)).ok());
 
     ModelImportSettings s;
     s.import_textures = false;
     s.lods = 0;
-    s.skeleton_migrations = {"rigs/orion_v2.json"};
+    s.skeleton_migrations = {"rigs/rig_v2.json"};
     // The setting round-trips through the .meta JSON.
     CHECK(ModelImportSettings::from_json(s.to_json()).skeleton_migrations == s.skeleton_migrations);
     CHECK(ModelImportSettings{}.to_json().find("skeleton_migrations") == nullptr);
     ImportResult res;
-    auto m = import_gltf(dir / "orion.glb", s, dir, &res);
+    auto m = import_gltf(dir / "mannequin_m.glb", s, dir, &res);
     REQUIRE_MESSAGE(m.ok(), (m.ok() ? "" : m.error().message));
     CHECK(describe_skeleton(*m).find("ForeArmRoll.L"));
-    CHECK(check_skeleton_compatibility(starter("orion"), *m).ok());
+    CHECK(check_skeleton_compatibility(starter("mannequin_m"), *m).ok());
     CHECK(std::any_of(res.dependencies.begin(), res.dependencies.end(),
-                      [](const fs::Path& p) { return p.filename() == "orion_v2.json"; }));
+                      [](const fs::Path& p) { return p.filename() == "rig_v2.json"; }));
     // Listing it twice fails: the second copy no longer matches the layout.
-    s.skeleton_migrations = {"rigs/orion_v2.json", "rigs/orion_v2.json"};
-    auto twice = import_gltf(dir / "orion.glb", s, dir);
+    s.skeleton_migrations = {"rigs/rig_v2.json", "rigs/rig_v2.json"};
+    auto twice = import_gltf(dir / "mannequin_m.glb", s, dir);
     REQUIRE_FALSE(twice.ok());
-    CHECK(twice.error().message.find("orion_v2.json") != std::string::npos);
+    CHECK(twice.error().message.find("rig_v2.json") != std::string::npos);
     // Paths outside the sandbox and missing files are refused.
     s.skeleton_migrations = {"../elsewhere.json"};
-    CHECK_FALSE(import_gltf(dir / "orion.glb", s, dir).ok());
+    CHECK_FALSE(import_gltf(dir / "mannequin_m.glb", s, dir).ok());
     s.skeleton_migrations = {"rigs/missing.json"};
-    CHECK_FALSE(import_gltf(dir / "orion.glb", s, dir).ok());
+    CHECK_FALSE(import_gltf(dir / "mannequin_m.glb", s, dir).ok());
     // Memory imports cannot read files: they warn and import the original skeleton.
     ImportResult mem_res;
-    auto mem = import_gltf_memory(glb, "orion.glb", s, &mem_res);
+    auto mem = import_gltf_memory(glb, "mannequin_m.glb", s, &mem_res);
     REQUIRE(mem.ok());
     CHECK(mem_res.warnings.size() == 1);
     CHECK(describe_skeleton(*mem).find("ForeArmRoll.L") == nullptr);
 }
 
 TEST_CASE("skeleton: moving a socket changes only that socket, round-trips as JSON and refuses deforming joints") {
-    const CookedModel& orion = starter("orion");
+    const CookedModel& mannequin_m = starter("mannequin_m");
     std::int32_t hand = -1;
-    for (std::size_t i = 0; i < orion.nodes.size(); ++i)
-        if (orion.nodes[i].name == "Socket.Hand.R") hand = static_cast<std::int32_t>(i);
+    for (std::size_t i = 0; i < mannequin_m.nodes.size(); ++i)
+        if (mannequin_m.nodes[i].name == "Socket.Hand.R") hand = static_cast<std::int32_t>(i);
     REQUIRE(hand >= 0);
     BoneEdit mv{.op = BoneEdit::Op::Move, .bone = "Socket.Hand.R"};
-    mv.translation = orion.nodes[static_cast<std::size_t>(hand)].translation + Vec3{0.0f, 0.05f, 0.02f};
+    mv.translation = mannequin_m.nodes[static_cast<std::size_t>(hand)].translation + Vec3{0.0f, 0.05f, 0.02f};
     mv.rotation = Quat::axis_angle({0, 0, 1}, 0.5f);
     mv.scale = {1, 1, 1};
 
     SkeletonMigration mig;
-    mig.requires_layout = skeleton_layout_hash(orion);
+    mig.requires_layout = skeleton_layout_hash(mannequin_m);
     mig.edits = {mv};
     const std::string text = write_skeleton_migration(mig);
     CHECK(text.find("\"move\"") != std::string::npos);
@@ -399,7 +399,7 @@ TEST_CASE("skeleton: moving a socket changes only that socket, round-trips as JS
     CHECK(math::length(parsed->edits[0].translation - mv.translation) < 1e-5f);
     CHECK(write_skeleton_migration(*parsed) == text);
 
-    CookedModel m = orion;
+    CookedModel m = mannequin_m;
     auto r = apply_skeleton_migration(m, *parsed);
     REQUIRE(r.ok());
     REQUIRE(r->moved.size() == 1);
@@ -408,21 +408,21 @@ TEST_CASE("skeleton: moving a socket changes only that socket, round-trips as JS
     CHECK(math::length(n.translation - mv.translation) < 1e-6f);
     CHECK(std::abs(n.rotation.x * mv.rotation.x + n.rotation.y * mv.rotation.y + n.rotation.z * mv.rotation.z + n.rotation.w * mv.rotation.w) > 0.9999f);
     // Same nodes, same joints: no deformed vertex changes in any pose.
-    CHECK(m.nodes.size() == orion.nodes.size());
-    CHECK(max_deformation_delta(orion, m, "Idle", 0.4f) == 0.0f);
-    CHECK(max_deformation_delta(orion, m, "Run", 0.2f, render::SkinningMethod::DualQuaternion) == 0.0f);
+    CHECK(m.nodes.size() == mannequin_m.nodes.size());
+    CHECK(max_deformation_delta(mannequin_m, m, "Idle", 0.4f) == 0.0f);
+    CHECK(max_deformation_delta(mannequin_m, m, "Run", 0.2f, render::SkinningMethod::DualQuaternion) == 0.0f);
     // The compatibility check reports the moved socket, so references to it can be reviewed.
-    CHECK_FALSE(check_skeleton_compatibility(orion, m).ok());
+    CHECK_FALSE(check_skeleton_compatibility(mannequin_m, m).ok());
 
     // Deforming joints (and nodes carrying them) cannot be moved: that would change the bind pose.
     for (const char* joint : {"Hand.R", "Spine", "Hips"}) {
-        CookedModel bad = orion;
+        CookedModel bad = mannequin_m;
         const BoneEdit one[1] = {{.op = BoneEdit::Op::Move, .bone = joint, .translation = {0, 1, 0}}};
         auto refused = apply_skeleton_edits(bad, one, {});
         CHECK_FALSE(refused.ok());
-        CHECK(skeleton_layout_hash(bad) == skeleton_layout_hash(orion));
+        CHECK(skeleton_layout_hash(bad) == skeleton_layout_hash(mannequin_m));
     }
-    CookedModel missing = orion;
+    CookedModel missing = mannequin_m;
     const BoneEdit nobody[1] = {{.op = BoneEdit::Op::Move, .bone = "NoSuchSocket"}};
     CHECK_FALSE(apply_skeleton_edits(missing, nobody, {}).ok());
 }

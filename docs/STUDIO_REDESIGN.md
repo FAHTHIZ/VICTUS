@@ -81,7 +81,7 @@ Patterns that recur across all of them, and which Gamut adopts:
 | Art | Materials, shaders, imported assets, Asset Store | Material Editor, Graph Editor, Assets, Asset Store, Inspector |
 | Animate | Animation state machines and the Sequencer | Animation, Sequencer, Hierarchy, Inspector |
 | World | Terrain, tilemaps, environment and lighting, streaming, traffic | Environment, Terrain Tools, Tile Palette, World, Hierarchy, Inspector |
-| Characters | MIMIC humans, ragdolls, skeletons | Character Creator, Hierarchy, Inspector |
+| Characters | Gamut Anatomy bodies, ragdolls, skeletons | Character Creator, Hierarchy, Inspector |
 | Audio | Mixer and sound placement | Audio Mixer, Hierarchy, Inspector, Assets |
 | UI | HUDs and menus | UI Editor, Hierarchy, Inspector |
 | Debug | Profiling, networking, AI | Profiler, Network, AI Debugger, Console, Problems |
@@ -94,7 +94,7 @@ Workspaces are a superset of the earlier five layout presets (Default, Level Des
 - **Place**: a categorised, searchable grid of everything that can be created: shapes, lights, cameras, 2D, characters, gameplay roles, environment, effects, audio, UI, physics, AI, cinematics.
 - **Systems**: the engine system catalogue described in §3.1.
 - **Environment**: the scene's sky, sun, fog, exposure and post process in one place, plus quality tier and lighting bake.
-- **Character Creator**: MIMIC humans from sliders and presets, written as `.mhm` files that import as rigged characters.
+- **Character Creator**: Gamut Anatomy bodies (ADR-0600, ADR-0601) from grouped sliders (Body, Torso, Legs, Arms, Head) with a filter, reset arrows, presets, randomize, skin swatches and a Measure card; saved as `.gbody` parameters plus a rigged `.glb` with the starter clips.
 - **Audio Mixer**: bus levels and the audio entities in the scene.
 - **World**: streaming partitions and large-world tools.
 

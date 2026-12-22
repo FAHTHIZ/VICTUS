@@ -4,7 +4,7 @@
 // library packs (library/animations). The GLBs are read with cgltf straight into an AnimationSet,
 // as the importer does, so these run in the headless build: every clip validates, has the
 // documented length and loop flag, loops seamlessly, plays on an Animator, drives the shared
-// starter controller (blend, one-shots, layers), retargets onto Orion and extracts root motion.
+// starter controller (blend, one-shots, layers), retargets onto Mannequin M and extracts root motion.
 #include "gamut/animation/animation.hpp"
 #include "gamut/animation/retarget.hpp"
 #include "gamut/core/json.hpp"
@@ -140,7 +140,6 @@ const LoadedModel& model(const std::string& relative) {
 }
 
 const std::vector<std::string> kCharacters = {
-    "engine/project/data/characters/gamut_orion.glb", "engine/project/data/characters/gamut_nova.glb",
     "engine/project/data/characters/gamut_mannequin_m.glb", "engine/project/data/characters/gamut_mannequin_f.glb"};
 const std::vector<std::string> kPacks = {
     "library/animations/gamut_anim_combat.glb", "library/animations/gamut_anim_emotes.glb",
@@ -229,7 +228,7 @@ TEST_CASE("clip pipeline: the starter characters ship 41 valid clips with their 
 }
 
 TEST_CASE("clip pipeline: the five library packs ship 302 valid clips on the starter skeleton") {
-    const AnimationSet& orion = *model(kCharacters[0]).set;
+    const AnimationSet& mannequin_m = *model(kCharacters[0]).set;
     std::size_t total = 0;
     for (const std::string& path : kPacks) {
         CAPTURE(path);
@@ -241,8 +240,8 @@ TEST_CASE("clip pipeline: the five library packs ship 302 valid clips on the sta
             CAPTURE(clip.name);
             CHECK(validate(clip, m.set->nodes.size()));
             CHECK(clip.duration > 0.0f);
-            for (const Channel& ch : clip.channels) // every animated bone exists on Orion by name
-                CHECK(node_index(orion, m.set->nodes[ch.node].name) >= 0);
+            for (const Channel& ch : clip.channels) // every animated bone exists on Mannequin M by name
+                CHECK(node_index(mannequin_m, m.set->nodes[ch.node].name) >= 0);
         }
     }
     CHECK(total == 302);
@@ -375,21 +374,21 @@ TEST_CASE("clip pipeline: the shared starter controller drives the real clips en
     CHECK(cs.layers[0].state == "Smile");
 }
 
-TEST_CASE("clip pipeline: library clips retarget onto Orion and play there") {
-    const LoadedModel& orion = model(kCharacters[0]);
-    REQUIRE(orion.set);
+TEST_CASE("clip pipeline: library clips retarget onto Mannequin M and play there") {
+    const LoadedModel& mannequin_m = model(kCharacters[0]);
+    REQUIRE(mannequin_m.set);
     for (const std::string& path : kPacks) {
         CAPTURE(path);
         const LoadedModel& pack = model(path);
         RetargetReport report;
-        auto merged = retarget_set(*pack.set, *orion.set, {}, &report);
+        auto merged = retarget_set(*pack.set, *mannequin_m.set, {}, &report);
         REQUIRE(merged);
-        // A pack clip whose name Orion already has is skipped (the character's own clip wins).
+        // A pack clip whose name Mannequin M already has is skipped (the character's own clip wins).
         std::size_t clashes = 0;
-        for (const Clip& clip : pack.set->clips) clashes += orion.set->find_clip(clip.name) >= 0 ? 1u : 0u;
+        for (const Clip& clip : pack.set->clips) clashes += mannequin_m.set->find_clip(clip.name) >= 0 ? 1u : 0u;
         CHECK(report.skipped_clips == clashes);
         for (const Clip& clip : pack.set->clips) CHECK(merged->find_clip(clip.name) >= 0);
-        // Same skeleton: every Orion joint the pack animates maps onto itself.
+        // Same skeleton: every Mannequin M joint the pack animates maps onto itself.
         CHECK(report.mapped_bones >= 60);
         Puppet p(merged);
         const Clip& first = pack.set->clips.front();

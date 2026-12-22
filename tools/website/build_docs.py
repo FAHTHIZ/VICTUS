@@ -39,7 +39,7 @@ DOCS = [
         ('docs/SEQUENCER.md', 'Sequencer', 'Cutscenes and keyed timelines'),
         ('docs/DIALOGUE.md', 'Dialogue', 'The .vdlg screenplay format and Conversation'),
         ('docs/AI.md', 'Gameplay AI', 'Navmeshes, crowds, behaviour trees, perception'),
-        ('docs/CHARACTERS.md', 'Characters', 'Orion, Nova and the starter rigs'),
+        ('docs/CHARACTERS.md', 'Characters', 'Mannequin M, Mannequin F and the starter rigs'),
         ('docs/DIGITAL_HUMANS.md', 'Digital humans', 'MIMIC humans, eyes, expression, lip sync'),
         ('docs/GROOM.md', 'Groom', 'Strand hair on characters'),
         ('docs/VEGETATION.md', 'Vegetation', 'Procedural trees and foliage'),

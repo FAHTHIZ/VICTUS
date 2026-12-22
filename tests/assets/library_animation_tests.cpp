@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // First-party Gamut Library animation packs (ADR-0279, library/animations): every pack imports
 // cleanly, carries the GamutHumanoid skeleton and its clip metadata, and every clip retargets
-// onto the Orion starter character by bone name (ADR-0075) with finite, grounded poses.
+// onto the Mannequin M starter character by bone name (ADR-0075) with finite, grounded poses.
 #include "doctest.h"
 #include "gamut/animation/animation.hpp"
 #include "gamut/animation/retarget.hpp"
@@ -44,11 +44,11 @@ std::vector<math::Vec3> world_positions(const animation::AnimationSet& set, cons
 
 } // namespace
 
-TEST_CASE("library animations: packs import, share the humanoid skeleton and retarget onto Orion") {
-    const auto& orion_def = project::starter_characters().front();
-    auto orion = assets::import_gltf_memory(project::starter_character_glb(orion_def), "orion", {});
-    REQUIRE(orion.ok());
-    const auto target = assets::make_animation_set(*orion);
+TEST_CASE("library animations: packs import, share the humanoid skeleton and retarget onto Mannequin M") {
+    const auto& mm_def = project::starter_characters().front();
+    auto mannequin_m = assets::import_gltf_memory(project::starter_character_glb(mm_def), "mannequin_m", {});
+    REQUIRE(mannequin_m.ok());
+    const auto target = assets::make_animation_set(*mannequin_m);
     std::int32_t foot_l = -1, foot_r = -1, head = -1;
     for (std::size_t i = 0; i < target.nodes.size(); ++i) {
         if (target.nodes[i].name == "Foot.L") foot_l = static_cast<std::int32_t>(i);
@@ -82,7 +82,7 @@ TEST_CASE("library animations: packs import, share the humanoid skeleton and ret
             CHECK(clip.duration > 0.2f);
             CHECK(clip.duration < 12.0f);
             const auto idx = merged->find_clip(clip.name);
-            if (idx < 0) continue; // Orion already has a clip of that name (its own wins)
+            if (idx < 0) continue; // Mannequin M already has a clip of that name (its own wins)
             const auto& rc = merged->clips[static_cast<std::size_t>(idx)];
             float lowest = 1e9f, highest_head = -1e9f;
             for (int s = 0; s <= 8; ++s) {

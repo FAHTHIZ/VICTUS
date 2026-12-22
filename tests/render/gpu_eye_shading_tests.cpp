@@ -74,9 +74,9 @@ assets::CookedModel synthetic(bool bulge) {
     return m;
 }
 
-const assets::CookedModel& nova() {
+const assets::CookedModel& mannequin_f() {
     static const assets::CookedModel model = [] {
-        const project::StarterCharacter* c = project::find_starter_character("nova");
+        const project::StarterCharacter* c = project::find_starter_character("mannequin_f");
         REQUIRE(c);
         assets::ModelImportSettings s;
         s.lods = 0;
@@ -172,93 +172,3 @@ TEST_CASE("eye shading: lids and faces bound to eye joints are not eyeballs") {
     CHECK(eyes->centre[0].x < 0.0f);
 }
 
-TEST_CASE("eye shading: Nova's eyeballs are found and only her Eye primitive is shaded as eyes") {
-    const assets::CookedModel& m = nova();
-    REQUIRE(m.meshes.size() == project::kCharacterMeshCount);
-    for (std::size_t i = 0; i < m.meshes.size(); ++i) {
-        const auto eyes = runtime::find_eyes(m, i);
-        if (i != project::kCharacterEyeMesh) {
-            CHECK_MESSAGE(!eyes, "mesh ", i);
-            continue;
-        }
-        REQUIRE(eyes);
-        CHECK(eyes->count == 2);
-        for (std::size_t k = 0; k < 2; ++k) CHECK((eyes->radius[k] > 0.009f && eyes->radius[k] < 0.016f));
-        CHECK(eyes->centre[0].x * eyes->centre[1].x < 0.0f);
-        CHECK(eyes->forward.z == 1.0f); // the character faces +Z
-    }
-}
-
-TEST_CASE("gpu eye shading: the eye shader compiles and changes Nova's image only on her eyes") {
-    GAMUT_REQUIRE_GPU_OR_SKIP();
-    animation::register_components();
-    const assets::CookedModel& m = nova();
-    runtime::GpuAssetCache cache(*gpu().ctx, nullptr);
-    REQUIRE(cache.eye_shader().ok());
-    const Uuid id = Uuid::generate();
-    REQUIRE(cache.add_model(id, m).ok());
-    auto gm = cache.model(id);
-    REQUIRE(gm.ok());
-    const std::uint32_t eye = project::kCharacterEyeMesh;
-    REQUIRE((*gm)->eyes.size() == m.meshes.size());
-    REQUIRE((*gm)->eyes[eye]);
-    CHECK((*gm)->mesh_materials[eye].surface_shader.valid());
-    for (std::size_t i = 0; i < m.meshes.size(); ++i)
-        if (i != eye) CHECK_FALSE((*gm)->eyes[i]);
-
-    scene::Scene s;
-    const scene::Entity root = assets::instantiate_model(s, id, m, "Nova");
-    s.world().remove<animation::AnimatorComponent>(root);
-    (void)project::set_character_helmet(s, root, false);
-    const scene::Entity sun = s.create("Sun");
-    s.world().add<scene::LightComponent>(sun).intensity = 3.0f;
-    s.world().get<scene::Transform>(sun)->rotation = math::Quat::axis_angle({1, 0, 0}, -0.4f);
-    s.update_transforms();
-
-    const runtime::EyeSetup& e = *(*gm)->eyes[eye];
-    const math::Vec3 mid = (e.centre[0] + e.centre[1]) * 0.5f;
-    struct Shot {
-        const char* name;
-        math::Vec3 from;
-    };
-    const Shot shots[] = {{"eye_shading_front", mid + math::Vec3{0.0f, 0.01f, 0.45f}},
-                          {"eye_shading_side", mid + math::Vec3{0.26f, 0.02f, 0.37f}}};
-    for (const Shot& shot : shots) {
-        // A long lens framing the eyes (the mouth parts sharing the material stay out of view).
-        render::Camera3D cam = render::Camera3D::look_at(shot.from, mid);
-        cam.fov_y = math::radians(11.0f);
-        const auto shaded = draw(s, cache, cam, shot.name);
-        // The same frame with the plain material on the eyes.
-        auto* g = const_cast<runtime::GpuModel*>(*gm);
-        const render::Material keep = g->mesh_materials[eye];
-        const auto setup = g->eyes[eye];
-        g->mesh_materials[eye].surface_shader = {};
-        g->eyes[eye].reset();
-        const auto plain = draw(s, cache, cam, nullptr);
-        g->mesh_materials[eye] = keep;
-        g->eyes[eye] = setup;
-
-        // Screen rectangle of both eyeballs.
-        int rx0 = W, ry0 = H, rx1 = -1, ry1 = -1;
-        for (std::size_t k = 0; k < e.count; ++k)
-            for (const math::Vec3 d : {math::Vec3{1, 0, 0}, math::Vec3{-1, 0, 0}, math::Vec3{0, 1, 0}, math::Vec3{0, -1, 0},
-                                       math::Vec3{0, 0, 1}, math::Vec3{0, 0, -1}}) {
-                const auto [x, y] = to_pixel(cam, e.centre[k] + d * (e.radius[k] * 1.3f));
-                rx0 = std::min(rx0, x), ry0 = std::min(ry0, y), rx1 = std::max(rx1, x), ry1 = std::max(ry1, y);
-            }
-        rx0 -= 3, ry0 -= 3, rx1 += 3, ry1 += 3;
-        std::size_t changed = 0, outside = 0;
-        for (int y = 0; y < int(H); ++y)
-            for (int x = 0; x < int(W); ++x) {
-                const std::size_t i = (std::size_t(y) * W + std::size_t(x)) * 4;
-                int d = 0;
-                for (int k = 0; k < 3; ++k) d = std::max(d, std::abs(int(shaded[i + k]) - int(plain[i + k])));
-                if (d <= 10) continue;
-                ++changed;
-                outside += x < rx0 || x > rx1 || y < ry0 || y > ry1;
-            }
-        INFO(std::string(shot.name), ": ", changed, " changed, ", outside, " outside the eyes");
-        CHECK(changed >= 200);
-        CHECK(outside <= changed / 50);
-    }
-}

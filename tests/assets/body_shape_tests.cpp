@@ -356,16 +356,16 @@ TEST_CASE("body shape: face width, length, jaw, chin and eye size shape the head
 }
 
 TEST_CASE("body shape: the BodyShape component reaches the renderer and goes away with it") {
-    const auto& orion = project::starter_characters().front();
-    auto model = assets::import_gltf_memory(project::starter_character_glb(orion), orion.model_path, {});
+    const auto& mannequin_m = project::starter_characters().front();
+    auto model = assets::import_gltf_memory(project::starter_character_glb(mannequin_m), mannequin_m.model_path, {});
     REQUIRE(model.ok());
     auto set = std::make_shared<animation::AnimationSet>(assets::make_animation_set(*model));
     scene::Scene s;
     animation::register_components();
-    auto root = project::instantiate_starter_character(s, orion, "Orion", {});
+    auto root = project::instantiate_starter_character(s, mannequin_m, "Mannequin M", {});
     REQUIRE(root.ok());
     Uuid uuid;
-    REQUIRE(Uuid::parse(orion.uuid, uuid));
+    REQUIRE(Uuid::parse(mannequin_m.uuid, uuid));
     animation::AnimationSystem sys;
     sys.add_set(uuid, set);
     auto* a = s.world().get<animation::AnimatorComponent>(*root);

@@ -4,10 +4,10 @@
 // root a translation channel, so each update samples 33 channels and writes 32 transforms per
 // character. "_crossfade" measures the same with every character mid-way through a cross-fade
 // (two clips sampled and blended). "_1thread" runs serially, "_jobs" through parallel_for.
-// "animation/character_*" runs the real Orion starter character (60 joints, 41 clips) under its
+// "animation/character_*" runs the real Mannequin M starter character (60 joints, 41 clips) under its
 // shared locomotion controller, walking-to-running blend (two clips sampled per character).
 // "animation/rig_*" (ADR-0207) poses the reference quadruped (38 joints), mech (13 joints) and
-// Orion (60 joints) from a clip into a skin palette, and "animation/skin_cpu_*" skins their
+// Mannequin M (60 joints) from a clip into a skin palette, and "animation/skin_cpu_*" skins their
 // meshes on the CPU with linear and dual quaternion skinning (the CPU fallback and the cost
 // reference for the vertex shader's work).
 #include "bench_harness.hpp"
@@ -110,8 +110,8 @@ int main(int argc, char** argv) {
                   [&] { sys.update(s, 1.0f / 60); });
         }
     }
-    // The Orion starter character: real skeleton, clips and controller.
-    const auto* v01 = project::find_starter_character("orion");
+    // The Mannequin M starter character: real skeleton, clips and controller.
+    const auto* v01 = project::find_starter_character("mannequin_m");
     assets::ModelImportSettings import;
     import.optimize_meshes = false;
     auto model_v01 = assets::import_gltf_memory(project::starter_character_glb(*v01), "v01.glb", import);
@@ -148,12 +148,12 @@ int main(int argc, char** argv) {
         std::vector<std::pair<std::string, assets::CookedModel>> rigs;
         rigs.emplace_back("quadruped", assets::make_reference_rig(assets::ReferenceRig::Quadruped));
         rigs.emplace_back("mech", assets::make_reference_rig(assets::ReferenceRig::Mech));
-        if (const project::StarterCharacter* c = project::find_starter_character("orion")) {
+        if (const project::StarterCharacter* c = project::find_starter_character("mannequin_m")) {
             assets::ModelImportSettings is;
             is.import_textures = false;
             is.lods = 0;
             if (auto m = assets::import_gltf_memory(project::starter_character_glb(*c), c->model_path, is); m.ok())
-                rigs.emplace_back("orion", std::move(m.value()));
+                rigs.emplace_back("mannequin_m", std::move(m.value()));
         }
         for (auto& [name, m] : rigs) {
             const animation::Clip* clip = &m.animations[0];

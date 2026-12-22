@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Corrective shapes in the runtime renderer (ADR-0220): Orion with a baked forearm-twist
+// Corrective shapes in the runtime renderer (ADR-0220): Mannequin M with a baked forearm-twist
 // corrective, drawn through extract_scene with linear blend skinning, must look like dual
 // quaternion skinning at the twisted pose and like the plain model at rest. The driver weight is
 // computed from the scene's joint entities, so this is the path clips, IK and Studio poses take.
@@ -19,8 +19,8 @@ namespace {
 constexpr std::uint32_t W = 256, H = 192;
 constexpr float kDeg = 3.14159265f / 180.0f;
 
-assets::CookedModel orion() {
-    const project::StarterCharacter* c = project::find_starter_character("orion");
+assets::CookedModel mannequin_m() {
+    const project::StarterCharacter* c = project::find_starter_character("mannequin_m");
     REQUIRE(c);
     assets::ModelImportSettings s;
     s.import_textures = false;
@@ -35,12 +35,12 @@ struct Frame {
     runtime::ExtractStats stats;
 };
 
-// Orion instantiated from `model`, its right forearm twisted `degrees` about its bone axis, drawn
+// Mannequin M instantiated from `model`, its right forearm twisted `degrees` about its bone axis, drawn
 // with `method`.
 Frame draw(runtime::GpuAssetCache& cache, const Uuid& id, const assets::CookedModel& model, float degrees,
            animation::SkinningMode method, const char* save) {
     scene::Scene s;
-    const scene::Entity root = assets::instantiate_model(s, id, model, "Orion");
+    const scene::Entity root = assets::instantiate_model(s, id, model, "Mannequin M");
     s.world().remove<animation::AnimatorComponent>(root);
     s.world().each<animation::SkinnedMeshComponent>([&](ecs::Entity, animation::SkinnedMeshComponent& sm) { sm.method = method; });
     const scene::Entity arm = s.find_by_name("LowerArm.R");
@@ -89,7 +89,7 @@ std::pair<std::size_t, std::size_t> diff(const std::vector<std::uint8_t>& a, con
 TEST_CASE("gpu correctives: a baked forearm-twist corrective makes runtime LBS look like DQS when twisted and changes nothing at rest") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     animation::register_components();
-    const assets::CookedModel plain = orion();
+    const assets::CookedModel plain = mannequin_m();
     assets::CookedModel fixed = plain;
     assets::CorrectiveSettings cs;
     cs.joint = "LowerArm.R";

@@ -6,7 +6,7 @@
 #   4. the saved scene must match every regular expression in EXPECT (a ;-list).
 # Usage: cmake -DGAMUT=<cli> -DSOURCE=<project> -DWORK=<dir> [-DSCENE=..] [-DFRAMES=..]
 #              [-DSEED=..] [-DEXPECT=..] -P run_sample_test.cmake
-foreach(v Gamut SOURCE WORK)
+foreach(v GAMUT SOURCE WORK)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "${v} is required")
     endif()
@@ -22,7 +22,7 @@ file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 file(COPY "${SOURCE}/" DESTINATION "${WORK}/project" PATTERN ".gamut" EXCLUDE)
 
-execute_process(COMMAND "${Gamut}" check "${WORK}/project" RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+execute_process(COMMAND "${GAMUT}" check "${WORK}/project" RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
 message(STATUS "${out}${err}")
 if(NOT rc EQUAL 0 OR NOT out MATCHES " 0 problems")
     message(FATAL_ERROR "gamut check failed (exit ${rc})")
@@ -32,7 +32,7 @@ set(args simulate "${WORK}/project" --frames ${FRAMES} --seed ${SEED} --save "${
 if(DEFINED SCENE)
     list(APPEND args --scene "${SCENE}")
 endif()
-execute_process(COMMAND "${Gamut}" ${args} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+execute_process(COMMAND "${GAMUT}" ${args} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
 message(STATUS "${out}${err}")
 if(NOT rc EQUAL 0 OR NOT out MATCHES " 0 script errors")
     message(FATAL_ERROR "gamut simulate failed (exit ${rc})")

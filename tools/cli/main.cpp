@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // `gamut` command-line tool: project creation, asset import, running games and inspection
 // from a terminal or CI. Shares the project, asset and player modules with the editor.
+#include "gamut/anatomy/anatomy.hpp"
 #include "gamut/gameui/gameui.hpp"
 #include "gamut/gameui/localization.hpp"
 #include "gamut/gameui/localization_exchange.hpp"
@@ -99,7 +100,7 @@ constexpr const char* kUsage =
     "usage: gamut <command> [options]\n"
     "\n"
     "commands:\n"
-    "  new <folder> [--template 3d|2d|empty|empty2d|nocode|...] [--name NAME] [--character orion|nova|mannequin_m|mannequin_f|none]\n"
+    "  new <folder> [--template 3d|2d|empty|empty2d|nocode|...] [--name NAME] [--character mannequin_m|mannequin_f|none]\n"
     "      [--helmet auto|on|off]                                 ...the player's head: helmet or bare (ADR-0247)\n"
     "  templates                                                  list project templates\n"
     "  info <project>                                             show project settings, scenes, assets\n"
@@ -131,9 +132,10 @@ constexpr const char* kUsage =
     "  bake-lighting <project> [--scene S] [--samples N] [--density T] [--mark-static]  bake lightmaps for Static Lighting meshes\n"
     "  library providers|search|install|import-zip|list|remove|credits ...  Asset Store: CC0/CC BY content into a project\n"
     "  diagnose [project] --out FILE.zip [--no-logs] [--keep-paths] ...  bundle crash reports, logs and checks\n"
-    "  character-check <model|orion|nova|mannequin_m|mannequin_f> [--json] [--any-joints] check a model can stand in for a starter character\n"
+    "  character-check <model|mannequin_m|mannequin_f> [--json] [--any-joints] check a model can stand in for a starter character\n"
+    "  body [params.txt] --out BODY.glb [--preset P] [--set id=v,...] [--sex S] [--height CM] [--list]  Gamut Anatomy body (ADR-0600)\n"
     "  human [file.mhm] --out MODEL.gltf [--height M] [--gender G] [--no-eyes] [--no-clips]  MIMIC human from MakeHuman sliders (ADR-0425)\n"
-    "  skeleton <model|orion|nova|mannequin_m|mannequin_f|quadruped|mech> [--migration F]... [--json]  bones, roles, weights; apply/check skeleton migrations\n"
+    "  skeleton <model|mannequin_m|mannequin_f|quadruped|mech> [--migration F]... [--json]  bones, roles, weights; apply/check skeleton migrations\n"
     "  photo <image> --out MODEL.glb [--resolution N] [--width M] [--inflation X] [--detail M] [--unlit] ...  3D model from one photo (ADR-0264)\n"
     "  sprites pack <folder> --out ATLAS.png | import <export.json> --out SHEET.vsheet [--project P]  packed sprite atlases (ADR-0496)\n"
     "  merge <base> <ours> <theirs> [--output F] [--prefer ours|theirs] [--report F.json]  three-way merge of scenes and JSON assets\n"
@@ -165,8 +167,8 @@ int cmd_new(const std::vector<std::string>& a) {
     p.positional("folder", "new project folder", true)
         .option("template", "3d, 2d, empty, empty2d, hybrid, nocode, nocode3d, horror, firstperson, bodycam, simulation or multiplayer", "3d")
         .option("name", "project name (default: folder name)")
-        .option("character", "starter character for 3d/multiplayer: orion, nova, mannequin_m, mannequin_f or none", "orion")
-        .option("helmet", "player character's head: auto (Orion helmeted, Nova bare-headed), on or off", "auto")
+        .option("character", "starter character for 3d/multiplayer: mannequin_m, mannequin_f or none", "mannequin_m")
+        .option("helmet", "player character's head: auto (the character's own default), on or off", "auto")
         .flag("no-bake", "do not bake the template's static lighting (gamut bake-lighting can do it later)");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help());
@@ -240,7 +242,7 @@ int cmd_script_api(const std::vector<std::string>& a) {
 // linear and dual quaternion skinning of the largest skinned mesh under a twisted-limb pose.
 int cmd_skeleton(const std::vector<std::string>& a) {
     cli::Parser p("gamut skeleton", "Inspect a model's skeleton and check skeleton migrations");
-    p.positional("model", "a .glb, .gltf or .fbx file, a starter character id (orion, nova, mannequin_m, mannequin_f) or a reference rig (quadruped, mech)", true)
+    p.positional("model", "a .glb, .gltf or .fbx file, a starter character id (mannequin_m, mannequin_f) or a reference rig (quadruped, mech)", true)
         .option("migration", "a gamut.skeleton_migration JSON file to apply (repeat in order: comma-separated)")
         .option("write", "also write the JSON report to this file")
         .flag("deformation", "measure LBS against DQS on a twisted, bent limb")
@@ -441,7 +443,92 @@ int cmd_skeleton(const std::vector<std::string>& a) {
 }
 
 // MIMIC humans (ADR-0425): a MakeHuman / MPFB2 .mhm save (or the default human) becomes a skinned
-// Gamut Humanoid with eyes, sockets and, by default, Orion's clip library, written as glTF.
+// Gamut Humanoid with eyes, sockets and, by default, Mannequin M's clip library, written as glTF.
+// Gamut Anatomy (ADR-0600): a skinned body on the starter skeleton from body sliders, with the
+// starter clip library copied in by joint name.
+int cmd_body(const std::vector<std::string>& a) {
+    cli::Parser p("gamut body", "Generate a rigged body with Gamut Anatomy");
+    p.positional("params", "a body parameter file (one 'id value' per line, 'preset <id>' allowed)", false)
+        .option("out", "output .glb file")
+        .option("name", "character name (node and material prefix)", "Body")
+        .option("preset", "start from a preset (see --list)")
+        .option("set", "comma-separated overrides, e.g. muscle=0.5,waist=-0.3")
+        .option("sex", "0 female .. 1 male")
+        .option("height", "height in centimetres")
+        .option("color", "skin base colour as r,g,b in 0..1", "0.80,0.66,0.56")
+        .option("measure", "also write tape measurements (cm) as CSV to this file ('-' = stdout)")
+        .flag("list", "print the presets and sliders, then exit")
+        .flag("no-clips", "do not copy the starter clip library");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help());
+    if (p.has("list")) {
+        std::printf("presets:\n");
+        for (const auto& pr : anatomy::presets()) std::printf("  %-18s %s\n", std::string(pr.id).c_str(), std::string(pr.label).c_str());
+        std::printf("sliders:\n");
+        for (const auto& i : anatomy::parameters())
+            std::printf("  %-14s %-7s %-22s %g .. %g (default %g)\n", std::string(i.id).c_str(), std::string(i.group).c_str(),
+                        std::string(i.label).c_str(), double(i.min), double(i.max), double(i.neutral));
+        return 0;
+    }
+    if (!p.has("out") && !p.has("measure")) return error("--out or --measure is required\n" + p.help());
+    anatomy::BodyParams params;
+    if (p.has("preset")) {
+        const auto* pr = anatomy::find_preset(p.get("preset"));
+        if (!pr) return error(std::format("unknown preset '{}' (see gamut body --list)", p.get("preset")));
+        params = pr->params;
+    }
+    std::string text;
+    if (p.has("params")) {
+        auto t = fs::read_text(fs::Path(p.get("params")));
+        if (!t) return error(t.error().message);
+        text = t.value();
+    }
+    if (p.has("set")) {
+        std::string list = p.get("set");
+        std::ranges::replace(list, ',', '\n');
+        std::ranges::replace(list, '=', ' ');
+        text += "\n" + list;
+    }
+    if (!text.empty()) {
+        // Start from the chosen preset; the file and --set override it line by line.
+        std::string full = anatomy::write_params(params) + "\n" + text;
+        auto r = anatomy::parse_params(full);
+        for (const auto& w : r.warnings) std::fprintf(stderr, "warning: %s\n", w.c_str());
+        params = r.params;
+    }
+    if (p.has("sex")) params.sex = std::stof(p.get("sex"));
+    if (p.has("height")) params.height_cm = std::stof(p.get("height"));
+    const anatomy::Body body = anatomy::generate(params);
+    for (const auto& issue : anatomy::validate(body)) std::fprintf(stderr, "warning: %s\n", issue.c_str());
+    if (p.has("measure")) {
+        const std::string csv = anatomy::measurements_csv(anatomy::measure(body));
+        if (p.get("measure") == "-") std::printf("%s", csv.c_str());
+        else if (auto st = fs::write_safely(fs::Path(p.get("measure")), csv); !st) return error(st.error().message);
+        if (!p.has("out")) return 0;
+    }
+    math::Vec3 color{0.80f, 0.66f, 0.56f};
+    if (std::sscanf(p.get("color").c_str(), "%f,%f,%f", &color.x, &color.y, &color.z) != 3)
+        return error("--color needs r,g,b");
+    std::span<const std::uint8_t> clips;
+    if (!p.has("no-clips"))
+        clips = project::starter_character_glb(*project::find_starter_character(params.sex >= 0.5f ? "mannequin_m" : "mannequin_f"));
+    const std::vector<std::uint8_t> glb = anatomy::write_glb(body, p.get("name"), clips, color);
+    const std::string_view bytes(reinterpret_cast<const char*>(glb.data()), glb.size());
+    if (auto st = fs::write_safely(fs::Path(p.get("out")), bytes); !st) return error(st.error().message);
+    // Round-trip through the importer and the starter-character checks.
+    assets::ModelImportSettings settings;
+    settings.max_texture_size = 4;
+    auto model = assets::import_gltf_memory(glb, p.get("out"), settings);
+    if (!model) return error(model.error().message);
+    project::CharacterValidationOptions vo;
+    vo.require_controller_clips = !clips.empty();
+    const auto r = project::validate_character(*model, vo);
+    for (const auto& i : r.issues) std::fprintf(stderr, "[%s] %s\n", i.code.c_str(), i.message.c_str());
+    std::printf("%s: %u joints, %zu triangles, %zu clips, %.3f m tall, generated in %.2f ms\n", p.get("out").c_str(), r.joints,
+                r.triangles, r.clips, double(body.height_m), body.stats.milliseconds);
+    return r.ok() ? 0 : 1;
+}
+
 int cmd_human(const std::vector<std::string>& a) {
     cli::Parser p("gamut human", "Generate a rigged human character from MakeHuman sliders");
     p.positional("mhm", "a MakeHuman / MPFB2 .mhm save (default: the average human)", false)
@@ -471,10 +558,10 @@ int cmd_human(const std::vector<std::string>& a) {
     o.eyes = !p.has("no-eyes");
     std::optional<assets::CookedModel> clips;
     if (!p.has("no-clips")) {
-        const auto* orion = project::find_starter_character("orion");
+        const auto* mannequin_m = project::find_starter_character("mannequin_m");
         assets::ModelImportSettings settings;
         settings.max_texture_size = 4;
-        auto m = assets::import_gltf_memory(project::starter_character_glb(*orion), orion->model_path, settings);
+        auto m = assets::import_gltf_memory(project::starter_character_glb(*mannequin_m), mannequin_m->model_path, settings);
         if (!m) return error(m.error().message);
         clips = std::move(m).value();
         o.clips_from = &*clips;
@@ -499,7 +586,7 @@ int cmd_human(const std::vector<std::string>& a) {
 // controller or socket attachment. Exit 1 when there are errors.
 int cmd_character_check(const std::vector<std::string>& a) {
     cli::Parser p("gamut character-check", "Check that a model can replace a Gamut starter character");
-    p.positional("model", "a .glb, .gltf or .fbx file, or a starter character id (orion, nova, mannequin_m, mannequin_f)", true)
+    p.positional("model", "a .glb, .gltf or .fbx file, or a starter character id (mannequin_m, mannequin_f)", true)
         .flag("json", "print the report as JSON")
         .flag("any-joints", "do not warn when the joint count differs from the Gamut skeleton")
         .flag("strict", "treat warnings as errors (exit 1)");
@@ -2566,6 +2653,7 @@ int main(int argc, char** argv) {
     if (cmd == "merge") return cmd_merge(args);
     if (cmd == "script-api") return cmd_script_api(args);
     if (cmd == "character-check") return cmd_character_check(args);
+    if (cmd == "body") return cmd_body(args);
     if (cmd == "human") return cmd_human(args);
     if (cmd == "skeleton") return cmd_skeleton(args);
     if (cmd == "sprites") return cmd_sprites(args);

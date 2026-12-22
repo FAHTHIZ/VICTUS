@@ -1,0 +1,357 @@
+// SPDX-License-Identifier: Apache-2.0
+// Gamut Anatomy: glTF 2.0 binary export, with the starter clips retargeted by joint name.
+#include "gamut/anatomy/anatomy.hpp"
+#include "gamut/core/json.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <map>
+
+namespace gamut::anatomy {
+namespace {
+
+using json::Value;
+
+struct Writer {
+    std::vector<std::uint8_t> bin;
+    Value views = Value::array();
+    Value accessors = Value::array();
+
+    int view(const void* data, std::size_t bytes, int target = 0) {
+        while (bin.size() % 4) bin.push_back(0);
+        const std::size_t off = bin.size();
+        bin.resize(off + bytes);
+        if (bytes) std::memcpy(bin.data() + off, data, bytes);
+        Value v = Value::object();
+        v.set("buffer", 0);
+        v.set("byteOffset", std::uint64_t(off));
+        v.set("byteLength", std::uint64_t(bytes));
+        if (target) v.set("target", target);
+        views.push(std::move(v));
+        return int(views.size() - 1);
+    }
+    int accessor(int view_index, int component, std::size_t count, const char* type, bool normalized = false) {
+        Value a = Value::object();
+        a.set("bufferView", view_index);
+        a.set("componentType", component);
+        a.set("count", std::uint64_t(count));
+        a.set("type", type);
+        if (normalized) a.set("normalized", true);
+        accessors.push(std::move(a));
+        return int(accessors.size() - 1);
+    }
+};
+
+Value vec(std::initializer_list<double> v) {
+    Value a = Value::array();
+    for (const double x : v) a.push(x);
+    return a;
+}
+
+struct SourceGlb {
+    Value doc;
+    std::span<const std::uint8_t> bin;
+};
+
+bool read_glb(std::span<const std::uint8_t> data, SourceGlb& out) {
+    if (data.size() < 28 || std::memcmp(data.data(), "glTF", 4) != 0) return false;
+    std::uint32_t jlen = 0, blen = 0;
+    std::memcpy(&jlen, data.data() + 12, 4);
+    if (20ull + jlen + 8 > data.size()) return false;
+    auto doc = json::parse(std::string_view(reinterpret_cast<const char*>(data.data() + 20), jlen));
+    if (!doc.ok()) return false;
+    out.doc = std::move(*doc);
+    std::memcpy(&blen, data.data() + 20 + jlen, 4);
+    if (20ull + jlen + 8 + blen > data.size()) return false;
+    out.bin = data.subspan(28 + jlen, blen);
+    return true;
+}
+
+std::size_t component_size(int c) { return c == 5126 || c == 5125 ? 4 : c == 5123 || c == 5122 ? 2 : 1; }
+std::size_t type_width(std::string_view t) {
+    return t == "SCALAR" ? 1 : t == "VEC2" ? 2 : t == "VEC3" ? 3 : t == "VEC4" ? 4 : t == "MAT4" ? 16 : 0;
+}
+
+// Copies one float accessor of the source file into the writer, optionally rewriting VEC3 data.
+template <class Fn>
+int copy_accessor(const SourceGlb& src, std::int64_t index, Writer& w, Fn&& rewrite) {
+    const Value& a = src.doc["accessors"][std::size_t(index)];
+    const Value& v = src.doc["bufferViews"][std::size_t(a["bufferView"].as_int())];
+    const int comp = int(a["componentType"].as_int());
+    const std::string type = a["type"].as_string_or("SCALAR");
+    const std::size_t count = std::size_t(a["count"].as_int());
+    const std::size_t elem = component_size(comp) * type_width(type);
+    const std::size_t stride = v.find("byteStride") ? std::size_t(v["byteStride"].as_int()) : elem;
+    const std::size_t off = std::size_t(v["byteOffset"].as_int() + a["byteOffset"].as_int());
+    if (elem == 0 || off + stride * (count ? count - 1 : 0) + elem > src.bin.size()) return -1;
+    std::vector<std::uint8_t> bytes(elem * count);
+    for (std::size_t i = 0; i < count; ++i) std::memcpy(bytes.data() + i * elem, src.bin.data() + off + i * stride, elem);
+    if (comp == 5126 && type == "VEC3") {
+        auto* f = reinterpret_cast<float*>(bytes.data());
+        for (std::size_t i = 0; i < count; ++i) rewrite(f + i * 3);
+    }
+    const int vi = w.view(bytes.data(), bytes.size());
+    const int ai = w.accessor(vi, comp, count, type.c_str(), a["normalized"].as_bool());
+    Value& out = w.accessors.as_array().back();
+    if (comp == 5126 && type == "SCALAR" && count) {
+        const auto* f = reinterpret_cast<const float*>(bytes.data());
+        out.set("min", vec({f[0]}));
+        out.set("max", vec({f[count - 1]}));
+    }
+    return ai;
+}
+
+} // namespace
+
+std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std::span<const std::uint8_t> clips_from,
+                                    math::Vec3 base_color) {
+    Writer w;
+    const std::size_t nv = body.positions.size();
+    const std::string base(name.empty() ? std::string_view("Human") : name);
+
+    // Vertex streams.
+    const int pv = w.view(body.positions.data(), nv * 12, 34962);
+    const int pa = w.accessor(pv, 5126, nv, "VEC3");
+    math::Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+    for (const auto& p : body.positions) {
+        lo = math::min(lo, p);
+        hi = math::max(hi, p);
+    }
+    w.accessors.as_array().back().set("min", vec({lo.x, lo.y, lo.z}));
+    w.accessors.as_array().back().set("max", vec({hi.x, hi.y, hi.z}));
+    const int nview = w.view(body.normals.data(), nv * 12, 34962);
+    const int na = w.accessor(nview, 5126, nv, "VEC3");
+    int ta = -1;
+    if (body.uvs.size() == nv) {
+        const int tview = w.view(body.uvs.data(), nv * 8, 34962);
+        ta = w.accessor(tview, 5126, nv, "VEC2");
+    }
+    const int jview = w.view(body.skin_joints.data(), nv * 4, 34962);
+    const int ja = w.accessor(jview, 5121, nv, "VEC4");
+    std::vector<std::uint8_t> wq(nv * 4);
+    for (std::size_t v = 0; v < nv; ++v) {
+        // Quantise to bytes that sum to exactly 255.
+        int sum = 0, best = 0;
+        for (int i = 0; i < 4; ++i) {
+            const int q = int(std::lround(body.skin_weights[v][std::size_t(i)] * 255.0f));
+            wq[v * 4 + std::size_t(i)] = std::uint8_t(std::clamp(q, 0, 255));
+            sum += wq[v * 4 + std::size_t(i)];
+            if (wq[v * 4 + std::size_t(i)] > wq[v * 4 + std::size_t(best)]) best = i;
+        }
+        wq[v * 4 + std::size_t(best)] = std::uint8_t(int(wq[v * 4 + std::size_t(best)]) + 255 - sum);
+    }
+    const int wview = w.view(wq.data(), wq.size(), 34962);
+    const int wa = w.accessor(wview, 5121, nv, "VEC4", true);
+    const bool wide = nv > 65535;
+    int ia = -1;
+    if (wide) {
+        const int iv = w.view(body.indices.data(), body.indices.size() * 4, 34963);
+        ia = w.accessor(iv, 5125, body.indices.size(), "SCALAR");
+    } else {
+        std::vector<std::uint16_t> i16(body.indices.begin(), body.indices.end());
+        const int iv = w.view(i16.data(), i16.size() * 2, 34963);
+        ia = w.accessor(iv, 5123, i16.size(), "SCALAR");
+    }
+
+    // Inverse bind matrices (column-major) from the rigid rest transforms.
+    std::vector<float> ibm(body.joints.size() * 16);
+    for (std::size_t j = 0; j < body.joints.size(); ++j) {
+        const math::Quat qi = body.joints[j].world_rotation.conjugate();
+        const math::Vec3 t = qi.rotate(body.joints[j].world_position) * -1.0f;
+        const math::Vec3 cx = qi.rotate({1, 0, 0}), cy = qi.rotate({0, 1, 0}), cz = qi.rotate({0, 0, 1});
+        const float m[16] = {cx.x, cx.y, cx.z, 0, cy.x, cy.y, cy.z, 0, cz.x, cz.y, cz.z, 0, t.x, t.y, t.z, 1};
+        std::memcpy(ibm.data() + j * 16, m, sizeof m);
+    }
+    const int bv = w.view(ibm.data(), ibm.size() * 4);
+    const int ba = w.accessor(bv, 5126, body.joints.size(), "MAT4");
+
+    // Nodes: 0 = character root, 1 = mesh, 2.. = joints.
+    Value nodes = Value::array();
+    Value root = Value::object();
+    root.set("name", base);
+    Value kids = Value::array();
+    kids.push(1);
+    for (std::size_t j = 0; j < body.joints.size(); ++j)
+        if (body.joints[j].parent < 0) kids.push(std::uint64_t(2 + j));
+    const std::size_t socket0 = 2 + body.joints.size(); // sockets follow the joints
+    for (std::size_t k = 0; k < body.sockets.size(); ++k)
+        if (body.sockets[k].parent < 0) kids.push(std::uint64_t(socket0 + k));
+    root.set("children", std::move(kids));
+    nodes.push(std::move(root));
+    Value meshnode = Value::object();
+    meshnode.set("name", base + "_Body");
+    meshnode.set("mesh", 0);
+    meshnode.set("skin", 0);
+    nodes.push(std::move(meshnode));
+    std::map<std::string, int, std::less<>> by_name;
+    for (std::size_t j = 0; j < body.joints.size(); ++j) {
+        const Joint& J = body.joints[j];
+        Value n = Value::object();
+        n.set("name", J.name);
+        n.set("translation", vec({J.translation.x, J.translation.y, J.translation.z}));
+        n.set("rotation", vec({J.rotation.x, J.rotation.y, J.rotation.z, J.rotation.w}));
+        Value ch = Value::array();
+        for (std::size_t c = 0; c < body.joints.size(); ++c)
+            if (body.joints[c].parent == int(j)) ch.push(std::uint64_t(2 + c));
+        for (std::size_t k = 0; k < body.sockets.size(); ++k)
+            if (body.sockets[k].parent == int(j)) ch.push(std::uint64_t(socket0 + k));
+        if (ch.size()) n.set("children", std::move(ch));
+        nodes.push(std::move(n));
+        by_name[J.name] = int(2 + j);
+    }
+    for (const Socket& sock : body.sockets) {
+        Value n = Value::object();
+        n.set("name", sock.name);
+        n.set("translation", vec({sock.translation.x, sock.translation.y, sock.translation.z}));
+        n.set("rotation", vec({sock.rotation.x, sock.rotation.y, sock.rotation.z, sock.rotation.w}));
+        nodes.push(std::move(n));
+    }
+
+    // Clips from a starter character, matched by joint name. Translation keys keep their motion
+    // relative to the source's rest pose, scaled by the hip-height ratio.
+    Value animations = Value::array();
+    SourceGlb src;
+    if (!clips_from.empty() && read_glb(clips_from, src) && src.doc.find("animations")) {
+        const Value& snodes = src.doc["nodes"];
+        float src_hips = 0, dst_hips = 0;
+        for (std::size_t i = 0; i < snodes.size(); ++i)
+            if (snodes[i]["name"].as_string_or("") == "Hips") src_hips = snodes[i]["translation"][1].as_float();
+        for (const Joint& J : body.joints)
+            if (J.name == "Hips") dst_hips = J.translation.y;
+        const float ratio = src_hips > 1e-4f ? dst_hips / src_hips : 1.0f;
+        const Value& anims = src.doc["animations"];
+        for (std::size_t a = 0; a < anims.size(); ++a) {
+            const Value& A = anims[a];
+            Value out = Value::object();
+            out.set("name", A["name"].as_string_or("Clip"));
+            Value samplers = Value::array(), channels = Value::array();
+            const Value& ss = A["samplers"];
+            const Value& cs = A["channels"];
+            for (std::size_t c = 0; c < cs.size(); ++c) {
+                const Value& C = cs[c];
+                const std::int64_t node = C["target"]["node"].as_int(-1);
+                if (node < 0 || std::size_t(node) >= snodes.size()) continue;
+                const auto hit = by_name.find(snodes[std::size_t(node)]["name"].as_string_or(""));
+                if (hit == by_name.end()) continue;
+                const std::string path = C["target"]["path"].as_string_or("");
+                if (path != "rotation" && path != "translation") continue;
+                const Value& S = ss[std::size_t(C["sampler"].as_int())];
+                const int in = copy_accessor(src, S["input"].as_int(), w, [](float*) {});
+                math::Vec3 src_rest{}, dst_rest{};
+                if (path == "translation") {
+                    const Value& t = snodes[std::size_t(node)]["translation"];
+                    src_rest = {t[0].as_float(), t[1].as_float(), t[2].as_float()};
+                    dst_rest = body.joints[std::size_t(hit->second - 2)].translation;
+                }
+                const int outp = copy_accessor(src, S["output"].as_int(), w, [&](float* f) {
+                    f[0] = dst_rest.x + (f[0] - src_rest.x) * ratio;
+                    f[1] = dst_rest.y + (f[1] - src_rest.y) * ratio;
+                    f[2] = dst_rest.z + (f[2] - src_rest.z) * ratio;
+                });
+                if (in < 0 || outp < 0) continue;
+                Value s = Value::object();
+                s.set("input", in);
+                s.set("output", outp);
+                s.set("interpolation", S["interpolation"].as_string_or("LINEAR"));
+                samplers.push(std::move(s));
+                Value ch = Value::object();
+                ch.set("sampler", std::uint64_t(samplers.size() - 1));
+                Value tg = Value::object();
+                tg.set("node", hit->second);
+                tg.set("path", path);
+                ch.set("target", std::move(tg));
+                channels.push(std::move(ch));
+            }
+            if (!channels.size()) continue;
+            out.set("samplers", std::move(samplers));
+            out.set("channels", std::move(channels));
+            animations.push(std::move(out));
+        }
+    }
+
+    Value doc = Value::object();
+    Value asset = Value::object();
+    asset.set("version", "2.0");
+    asset.set("generator", "Gamut Anatomy (ADR-0600)");
+    doc.set("asset", std::move(asset));
+    doc.set("scene", 0);
+    Value scene = Value::object();
+    Value sn = Value::array();
+    sn.push(0);
+    scene.set("nodes", std::move(sn));
+    Value scenes = Value::array();
+    scenes.push(std::move(scene));
+    doc.set("scenes", std::move(scenes));
+    doc.set("nodes", std::move(nodes));
+    Value attrs = Value::object();
+    attrs.set("POSITION", pa);
+    attrs.set("NORMAL", na);
+    if (ta >= 0) attrs.set("TEXCOORD_0", ta);
+    attrs.set("JOINTS_0", ja);
+    attrs.set("WEIGHTS_0", wa);
+    Value prim = Value::object();
+    prim.set("attributes", std::move(attrs));
+    prim.set("indices", ia);
+    prim.set("material", 0);
+    Value prims = Value::array();
+    prims.push(std::move(prim));
+    Value mesh = Value::object();
+    mesh.set("name", base + "_Body");
+    mesh.set("primitives", std::move(prims));
+    Value meshes = Value::array();
+    meshes.push(std::move(mesh));
+    doc.set("meshes", std::move(meshes));
+    Value pbr = Value::object();
+    pbr.set("baseColorFactor", vec({base_color.x, base_color.y, base_color.z, 1.0}));
+    pbr.set("metallicFactor", 0.0);
+    pbr.set("roughnessFactor", 0.55);
+    Value mat = Value::object();
+    mat.set("name", base + "_Skin");
+    mat.set("pbrMetallicRoughness", std::move(pbr));
+    Value mats = Value::array();
+    mats.push(std::move(mat));
+    doc.set("materials", std::move(mats));
+    Value skin = Value::object();
+    skin.set("inverseBindMatrices", ba);
+    Value joints = Value::array();
+    for (std::size_t j = 0; j < body.joints.size(); ++j) joints.push(std::uint64_t(2 + j));
+    skin.set("joints", std::move(joints));
+    for (std::size_t j = 0; j < body.joints.size(); ++j)
+        if (body.joints[j].parent < 0) {
+            skin.set("skeleton", std::uint64_t(2 + j));
+            break;
+        }
+    Value skins = Value::array();
+    skins.push(std::move(skin));
+    doc.set("skins", std::move(skins));
+    if (animations.size()) doc.set("animations", std::move(animations));
+    doc.set("accessors", std::move(w.accessors));
+    doc.set("bufferViews", std::move(w.views));
+    while (w.bin.size() % 4) w.bin.push_back(0);
+    Value buffer = Value::object();
+    buffer.set("byteLength", std::uint64_t(w.bin.size()));
+    Value buffers = Value::array();
+    buffers.push(std::move(buffer));
+    doc.set("buffers", std::move(buffers));
+
+    std::string text = json::stringify(doc, false);
+    while (text.size() % 4) text.push_back(' ');
+    std::vector<std::uint8_t> out;
+    out.reserve(28 + text.size() + w.bin.size());
+    auto u32 = [&](std::uint32_t v) {
+        for (int i = 0; i < 4; ++i) out.push_back(std::uint8_t(v >> (8 * i)));
+    };
+    out.insert(out.end(), {'g', 'l', 'T', 'F'});
+    u32(2);
+    u32(std::uint32_t(28 + text.size() + w.bin.size()));
+    u32(std::uint32_t(text.size()));
+    u32(0x4E4F534Au);
+    out.insert(out.end(), text.begin(), text.end());
+    u32(std::uint32_t(w.bin.size()));
+    u32(0x004E4942u);
+    out.insert(out.end(), w.bin.begin(), w.bin.end());
+    return out;
+}
+
+} // namespace gamut::anatomy

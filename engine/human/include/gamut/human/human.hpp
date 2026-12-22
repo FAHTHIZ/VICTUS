@@ -216,7 +216,7 @@ struct FaceUnit {
 // a vertex group, so it fits any shape made from targets; `default_weights.mhw` holds its skin
 // weights. rig_human uses both to turn a shaped hm08 body into a Gamut Humanoid: the same
 // 60-joint layout, names, rest pose (A-pose, arms 40 degrees from vertical) and joint frames as
-// the shipped Orion and Nova characters (tools/characters/fit.py, ADR-0179), so every Humanoid
+// the shipped Mannequin M and Mannequin F characters (tools/characters/fit.py, ADR-0179), so every Humanoid
 // animation plays on it.
 
 struct Rig {

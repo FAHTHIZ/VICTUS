@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: Apache-2.0
+// Tape measurements of a generated body (Humanoit's Measure tab): each circumference slices the
+// mesh with a plane, keeps the cross-section loop around the landmark, and takes the perimeter
+// of its convex hull, which is what a tape pulled around the body reads.
+#include "gamut/anatomy/anatomy.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <unordered_map>
+
+namespace gamut::anatomy {
+
+namespace {
+
+struct V3 {
+    double x, y, z;
+};
+V3 sub(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+V3 add(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+V3 mul(V3 a, double s) { return {a.x * s, a.y * s, a.z * s}; }
+double dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+double len(V3 a) { return std::sqrt(dot(a, a)); }
+V3 norm(V3 a) {
+    const double l = len(a);
+    return l > 1e-12 ? mul(a, 1.0 / l) : V3{0, 1, 0};
+}
+V3 of(math::Vec3 v) { return {v.x, v.y, v.z}; }
+V3 lerp(V3 a, V3 b, double t) { return add(a, mul(sub(b, a), t)); }
+
+// Andrew's monotone chain; counter-clockwise, no repeated end point.
+std::vector<std::array<double, 2>> convex_hull(std::vector<std::array<double, 2>> p) {
+    std::sort(p.begin(), p.end());
+    p.erase(std::unique(p.begin(), p.end()), p.end());
+    if (p.size() < 3) return p;
+    std::vector<std::array<double, 2>> h(2 * p.size());
+    std::size_t k = 0;
+    const auto turn = [](const auto& a, const auto& b, const auto& c) {
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    };
+    for (std::size_t i = 0; i < p.size(); ++i) {
+        while (k >= 2 && turn(h[k - 2], h[k - 1], p[i]) <= 0) --k;
+        h[k++] = p[i];
+    }
+    for (std::size_t i = p.size() - 1, lower = k + 1; i-- > 0;) {
+        while (k >= lower && turn(h[k - 2], h[k - 1], p[i]) <= 0) --k;
+        h[k++] = p[i];
+    }
+    h.resize(k - 1);
+    return h;
+}
+
+struct Slicer {
+    const Body& body;
+    std::vector<std::uint32_t> weld; // vertex -> welded id (UV seams split positions)
+
+    explicit Slicer(const Body& b) : body(b) {
+        weld.resize(b.positions.size());
+        std::unordered_map<std::uint64_t, std::uint32_t> seen;
+        seen.reserve(b.positions.size());
+        for (std::uint32_t i = 0; i < b.positions.size(); ++i) {
+            const auto q = [](float v) { return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::lround(v * 1e5f)) & 0x1FFFFF); };
+            const math::Vec3 p = b.positions[i];
+            const std::uint64_t key = q(p.x) | (q(p.y) << 21) | (q(p.z) << 42);
+            weld[i] = seen.try_emplace(key, i).first->second;
+        }
+    }
+
+    // Perimeter (metres) of the convex hull of the cross-section loop through the plane
+    // (point o, normal n) that encloses `o`; 0 when no loop does.
+    double girth(V3 o, V3 n) const {
+        n = norm(n);
+        const V3 helper = std::abs(n.y) < 0.9 ? V3{0, 1, 0} : V3{1, 0, 0};
+        const V3 u = norm(cross(helper, n)), w = cross(n, u);
+        // Each crossing edge is a node; a triangle joins its two crossing edges.
+        std::unordered_map<std::uint64_t, int> node;
+        std::vector<int> parent;
+        std::vector<std::array<double, 2>> pts;
+        const auto find = [&](int a) {
+            while (parent[std::size_t(a)] != a) a = parent[std::size_t(a)] = parent[std::size_t(parent[std::size_t(a)])];
+            return a;
+        };
+        const auto edge_node = [&](std::uint32_t a, std::uint32_t b, double da, double db) {
+            const std::uint32_t wa = weld[a], wb = weld[b];
+            const std::uint64_t key = (std::uint64_t(std::min(wa, wb)) << 32) | std::max(wa, wb);
+            auto [it, fresh] = node.try_emplace(key, int(pts.size()));
+            if (fresh) {
+                const double t = da / (da - db);
+                const V3 p = lerp(of(body.positions[a]), of(body.positions[b]), t);
+                const V3 r = sub(p, o);
+                pts.push_back({dot(r, u), dot(r, w)});
+                parent.push_back(it->second);
+            }
+            return it->second;
+        };
+        for (std::size_t t = 0; t + 2 < body.indices.size(); t += 3) {
+            const std::uint32_t v[3] = {body.indices[t], body.indices[t + 1], body.indices[t + 2]};
+            double d[3];
+            for (int k = 0; k < 3; ++k) d[k] = dot(sub(of(body.positions[v[k]]), o), n);
+            int hit[2], h = 0;
+            for (int k = 0; k < 3 && h < 2; ++k) {
+                const int k2 = (k + 1) % 3;
+                if ((d[k] < 0) != (d[k2] < 0)) hit[h++] = edge_node(v[k], v[k2], d[k], d[k2]);
+            }
+            if (h == 2) {
+                const int a = find(hit[0]), b = find(hit[1]);
+                if (a != b) parent[std::size_t(a)] = b;
+            }
+        }
+        if (pts.size() < 3) return 0;
+        // Hull of every loop; keep the largest loop that encloses the landmark (the origin).
+        // Slices with no enclosing loop (open seams, near misses) return 0 and are skipped.
+        std::unordered_map<int, std::vector<std::array<double, 2>>> loops;
+        for (int i = 0; i < int(pts.size()); ++i) loops[find(i)].push_back(pts[std::size_t(i)]);
+        double best_enclosing = 0;
+        for (auto& [_, l] : loops) {
+            if (l.size() < 3) continue;
+            const std::vector<std::array<double, 2>> hull = convex_hull(l);
+            double per = 0;
+            bool inside = hull.size() >= 3;
+            for (std::size_t i = 0; i < hull.size(); ++i) {
+                const auto& a = hull[i];
+                const auto& b = hull[(i + 1) % hull.size()];
+                per += std::hypot(b[0] - a[0], b[1] - a[1]);
+                // Counter-clockwise hull: the origin is inside when it is left of every edge.
+                if ((b[0] - a[0]) * (0 - a[1]) - (b[1] - a[1]) * (0 - a[0]) < 0) inside = false;
+            }
+            if (inside) best_enclosing = std::max(best_enclosing, per);
+        }
+        return best_enclosing;
+    }
+
+    // Largest (or smallest) girth across `steps` planes between a and b, perpendicular to `n`.
+    double extreme(V3 a, V3 b, V3 n, bool largest, int steps = 10) const {
+        double best = largest ? 0.0 : 1e30;
+        for (int i = 0; i <= steps; ++i) {
+            const double g = girth(lerp(a, b, double(i) / steps), n);
+            if (g <= 0) continue;
+            best = largest ? std::max(best, g) : std::min(best, g);
+        }
+        return best >= 1e29 ? 0.0 : best;
+    }
+};
+
+} // namespace
+
+Measurements measure(const Body& body) {
+    Measurements m;
+    m.height_cm = body.height_m * 100.0f;
+    if (body.positions.empty() || body.joints.empty()) return m;
+    const auto J = [&](std::string_view name) -> V3 {
+        for (const Joint& j : body.joints)
+            if (j.name == name) return of(j.world_position);
+        return {0, 0, 0};
+    };
+    const Slicer s(body);
+    const V3 up{0, 1, 0};
+    const V3 hips = J("Hips"), chest = J("Chest"), neck = J("Neck"), head = J("Head");
+    const V3 spine_axis{0, 0, (hips.z + chest.z) * 0.5}; // torso loops are centred near x = 0
+    const auto on_axis = [&](double y) { return V3{0, y, spine_axis.z}; };
+    const double cm = 100.0;
+
+    m.chest_cm = float(s.extreme(on_axis(chest.y), on_axis(chest.y + (neck.y - chest.y) * 0.45), up, true) * cm);
+    m.waist_cm = float(s.extreme(on_axis(hips.y + (chest.y - hips.y) * 0.35), on_axis(chest.y), up, false) * cm);
+    const V3 leg_l = J("UpperLeg.L");
+    m.hips_cm = float(s.extreme(on_axis(leg_l.y - 0.02), on_axis(hips.y + 0.02), up, true) * cm);
+    m.neck_cm = float(s.extreme(lerp(neck, head, 0.2), lerp(neck, head, 0.8), sub(head, neck), false, 6) * cm);
+
+    const V3 knee = J("LowerLeg.L"), ankle = J("Foot.L");
+    m.thigh_cm = float(s.extreme(lerp(leg_l, knee, 0.3), lerp(leg_l, knee, 0.55), sub(knee, leg_l), true, 6) * cm);
+    m.calf_cm = float(s.extreme(lerp(knee, ankle, 0.15), lerp(knee, ankle, 0.5), sub(ankle, knee), true, 6) * cm);
+    m.ankle_cm = float(s.extreme(lerp(knee, ankle, 0.78), lerp(knee, ankle, 0.95), sub(ankle, knee), false, 6) * cm);
+
+    const V3 shoulder = J("UpperArm.L"), elbow = J("LowerArm.L"), wrist = J("Hand.L");
+    m.upper_arm_cm = float(s.extreme(lerp(shoulder, elbow, 0.3), lerp(shoulder, elbow, 0.7), sub(elbow, shoulder), true, 6) * cm);
+    m.wrist_cm = float(s.extreme(lerp(elbow, wrist, 0.85), lerp(elbow, wrist, 0.97), sub(wrist, elbow), false, 4) * cm);
+
+    m.shoulder_width_cm = float(len(sub(J("UpperArm.R"), shoulder)) * cm);
+    m.arm_length_cm = float((len(sub(elbow, shoulder)) + len(sub(wrist, elbow))) * cm);
+    m.inside_leg_cm = float(leg_l.y * cm);
+    m.torso_length_cm = float((neck.y - hips.y) * cm);
+    return m;
+}
+
+std::string measurements_csv(const Measurements& m) {
+    std::string out = "measurement,cm\n";
+    for (const auto& [name, v] : m.rows()) out += std::format("{},{:.1f}\n", name, v);
+    return out;
+}
+
+std::vector<std::pair<std::string_view, float>> Measurements::rows() const {
+    return {{"height", height_cm},
+            {"chest", chest_cm},
+            {"waist", waist_cm},
+            {"hips", hips_cm},
+            {"neck", neck_cm},
+            {"shoulder_width", shoulder_width_cm},
+            {"upper_arm", upper_arm_cm},
+            {"wrist", wrist_cm},
+            {"thigh", thigh_cm},
+            {"calf", calf_cm},
+            {"ankle", ankle_cm},
+            {"arm_length", arm_length_cm},
+            {"inside_leg", inside_leg_cm},
+            {"torso_length", torso_length_cm}};
+}
+
+} // namespace gamut::anatomy

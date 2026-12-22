@@ -4,7 +4,7 @@ An animation controller is a state machine that decides which clips an `Animator
 
 Point an `Animator` at a controller with its `controller` field (a path relative to `assets/`, for example `anim/player.vanim`). The controller names clips; they resolve against the Animator's model when it plays, so one controller can drive every model with clips of those names. While a controller is set, the Animator's `clip` field shows the current state, and writing a state name to it (or calling `play`) enters that state.
 
-The 3D and Multiplayer templates ship a complete example, `assets/anim/characters/gamut_locomotion.vanim`, shared by both starter characters, Orion and Nova ([CHARACTERS.md](CHARACTERS.md)): a `Locomotion` blend of Idle/Walk/Run by `speed`, a one-shot `Jump` that hands over to a looping `Fall` while `grounded` is false, a `Land` one-shot on touch-down and an `Interact` one-shot from the `interact` trigger. The characters carry 41 clips in all (strafes, sprint, starts and stops, turns, crouch, actions, grip poses and five facial clips; the full list is in [CHARACTERS.md](CHARACTERS.md)), so a project's own controller can use more than the template's seven.
+The 3D and Multiplayer templates ship a complete example, `assets/anim/characters/gamut_locomotion.vanim`, shared by both starter characters, the starter mannequins ([CHARACTERS.md](CHARACTERS.md)): a `Locomotion` blend of Idle/Walk/Run by `speed`, a one-shot `Jump` that hands over to a looping `Fall` while `grounded` is false, a `Land` one-shot on touch-down and an `Interact` one-shot from the `interact` trigger. The characters carry 41 clips in all (strafes, sprint, starts and stops, turns, crouch, actions, grip poses and five facial clips; the full list is in [CHARACTERS.md](CHARACTERS.md)), so a project's own controller can use more than the template's seven.
 
 ## File format
 
@@ -267,7 +267,7 @@ Both run in every skinned vertex shader (lit, depth, shadow, motion vectors) fro
 `measure_deformation` (volume, triangle area extremes, collapsed and flipped triangles).
 
 Measured (ADR-0206): a tube twisted 170 degrees keeps 100% of its mid width with
-DQS against 9% with LBS (3 px against 14 px wide on screen); Orion's body in an extreme pose has 4
+DQS against 9% with LBS (3 px against 14 px wide on screen); Mannequin M's body in an extreme pose has 4
 collapsed triangles with DQS against 22 with LBS.
 
 ## Extending skeletons
@@ -302,7 +302,7 @@ that names the layout hash it applies to and refuses any other skeleton:
 Using migrations:
 
 - Import: list migration files in the model's `.meta` settings, relative to the model:
-  `"skeleton_migrations": ["orion.glb.rig2.vrig"]`. They are applied in order after every import
+  `"skeleton_migrations": ["mannequin_m.glb.rig2.vrig"]`. They are applied in order after every import
   (the source file is never modified); editing one re-imports the model, and a file written for
   another layout fails the import with its name in the error.
 - Studio: select a character and open the Inspector's "Skeleton and skinning" card: the bone list
@@ -317,12 +317,12 @@ Using migrations:
   (one undo step each) and Reset pose restores every bone. For a socket, IK target or helper,
   "Save transform to model" writes its scene transform as a `move` edit in the next `.vrig`;
   moving a deforming joint is refused because it would change the bind pose.
-- CLI: `gamut skeleton <model|orion|nova> [--migration a.vrig,b.vrig] [--deformation] [--json]`
+- CLI: `gamut skeleton <model|mannequin_m|mannequin_f> [--migration a.vrig,b.vrig] [--deformation] [--json]`
   prints the bone tree, applies migrations and reports compatibility (exit 1 when broken).
 
 ## Reference rigs
 
-`assets/reference_rigs.hpp` (ADR-0207) builds test rigs in code: `make_reference_rig(ReferenceRig::Quadruped)` (a 38-joint creature with a seven-joint tail, jaw, ears, four legs and a jiggle belly; clips Walk, Sit, Shake) and `ReferenceRig::Mech` (a 13-joint loader whose parts are each rigid on one joint; clips Work, Spin). `complex_humanoid_extension()` returns the 19 bone edits that turn Orion or Nova into a more complex humanoid without changing existing deformation. `gamut skeleton quadruped --deformation` inspects them like any model.
+`assets/reference_rigs.hpp` (ADR-0207) builds test rigs in code: `make_reference_rig(ReferenceRig::Quadruped)` (a 38-joint creature with a seven-joint tail, jaw, ears, four legs and a jiggle belly; clips Walk, Sit, Shake) and `ReferenceRig::Mech` (a 13-joint loader whose parts are each rigid on one joint; clips Work, Spin). `complex_humanoid_extension()` returns the 19 bone edits that turn a starter mannequin into a more complex humanoid without changing existing deformation. `gamut skeleton quadruped --deformation` inspects them like any model.
 
 They are what the deformation tests run on. `gpu_rig_deformation_tests` draws each pose GPU-skinned with linear and dual quaternion palettes and compares the image with the same pose skinned on the CPU and drawn as a static mesh; on Vulkan and GLES the images match pixel for pixel. Measured on them:
 
@@ -395,7 +395,7 @@ Rest poses should be similar (both T-pose or both A-pose); there is no automatic
 
 glTF morph targets (blend shapes) import with their names (`mesh.extras.targetNames`, else `target0`, `target1`, …), default weights (`mesh.weights`, overridden per node by `node.weights`) and `weights` animation channels (ADR-0076). Position and normal deltas are applied; tangent deltas are ignored.
 
-Animated weights blend like bones: each target becomes a weight node named `<node>/<target>` under its mesh node, so cross-fades, blend spaces, override and additive layers, and masks that include the mesh node all mix morph weights too. The Animator writes them into a `MorphWeights` component on the mesh node's entity. The renderer applies morph targets on the CPU and uploads a morphed copy only of primitives whose weighted targets move vertices: a glTF mesh's targets are shared by all its primitives, so on Orion and Nova only the visor primitive (6,559 vertices) is morphed for a face expression, not the body and armour (ADR-0222). Weights are not clamped (glTF allows negative and above-1 values).
+Animated weights blend like bones: each target becomes a weight node named `<node>/<target>` under its mesh node, so cross-fades, blend spaces, override and additive layers, and masks that include the mesh node all mix morph weights too. The Animator writes them into a `MorphWeights` component on the mesh node's entity. The renderer applies morph targets on the CPU and uploads a morphed copy only of primitives whose weighted targets move vertices: a glTF mesh's targets are shared by all its primitives, so on the starter mannequins only the visor primitive (6,559 vertices) is morphed for a face expression, not the body and armour (ADR-0222). Weights are not clamped (glTF allows negative and above-1 values).
 
 Set weights from code by name or index. They persist until an animation that animates that target overwrites them:
 
@@ -414,7 +414,7 @@ Visual scripts: Set Morph Weight. C++: `AnimationSystem::morph_targets`, `set_mo
 Type a line and a character says it (ADR-0349). Add a **LipSync** component to the character root, or call `speak` from a script:
 
 ```lua
-local hero = scene.find("Orion")
+local hero = scene.find("Mannequin M")
 hero:speak("Hello there. Is anyone home?")        -- natural pace
 hero:speak("We have to go, now!", 1.6)             -- fit the line to a 1.6 s voice clip
 hero:speak("Who is there?", { voice = "audio/who.ogg" }) -- play the clip, mouth follows its loudness (ADR-0395)
@@ -453,14 +453,14 @@ A corrective is a morph target whose weight follows one joint's angle (ADR-0220)
 - Without `morph`, the shapes are baked: `steps` (1 to 8) shapes named `Corrective.<joint>.<degrees>` are keyed evenly from `start_degrees` to `degrees`, each making LBS match `target` (`dual_quaternion`) exactly at its key, and they cross-fade in between.
 - With `morph`, an existing shape key (for example one sculpted in Blender) is driven from 0 at `start_degrees` to 1 at `degrees`.
 
-The renderer evaluates the drivers from the posed skeleton every frame and adds them to the mesh's morph weights, so animation, IK and Studio poses all trigger them. Studio: select the character, pick a joint in the Skeleton card and use Corrective shape > Bake corrective. CLI: `gamut skeleton orion --corrective LowerArm.R:y:150` bakes on a copy and prints the collapsed triangles with LBS, LBS plus corrective and DQS. Morphing runs on the CPU over the whole mesh while a weight changes (see ADR-0220 for the measured cost).
+The renderer evaluates the drivers from the posed skeleton every frame and adds them to the mesh's morph weights, so animation, IK and Studio poses all trigger them. Studio: select the character, pick a joint in the Skeleton card and use Corrective shape > Bake corrective. CLI: `gamut skeleton mannequin_m --corrective LowerArm.R:y:150` bakes on a copy and prints the collapsed triangles with LBS, LBS plus corrective and DQS. Morphing runs on the CPU over the whole mesh while a weight changes (see ADR-0220 for the measured cost).
 
 ## Skeleton LOD
 
 Distant characters do not need finger curls, toe roll, eye and jaw motion or face shapes. When an animated entity also has a `SimulationLodComponent` (ADR-0165; tiers at 30/80/200 m by default), `AnimatorComponent::detail_lod_tier` (default 2, so beyond 80 m) chooses the tier at which detail nodes are eased back to their rest pose over `detail_fade` seconds (default 0.3) and then are no longer sampled. -1 never reduces; 0 always does. Coming back into range eases them in again, so nothing snaps.
 
 - Detail nodes are tagged when the animation set is built from a model (`AnimationSet::Node::lod = 1`): joints whose bone roles are only finger, toe, face, eye, jaw, tongue or secondary, and morph-weight channels. Sockets, IK targets and poles, mechanical, spine, head, neck, hand, arm, leg, foot and root bones always stay, so attachments and IK keep their positions.
-- Orion and Nova: 35 of 96 animation nodes are detail joints (30 finger joints, both toes, jaw and eyes) plus 26 face morph weights; the reference quadruped has 6 of 41, the mechanical loader none.
+- the starter mannequins: 35 of 96 animation nodes are detail joints (30 finger joints, both toes, jaw and eyes) plus 26 face morph weights; the reference quadruped has 6 of 41, the mechanical loader none.
 - Body joints are unchanged by the reduction; `AnimationStats::channels_sampled` counts only the channels actually sampled and `detail_reduced` the animators currently reduced.
 - This is separate from mesh LOD (fewer vertices) and from the update-rate throttling of distant animators; all three combine.
 
@@ -500,7 +500,7 @@ a fist in a cutscene, or pose hands in the editor without authoring finger clips
 | `spread` | custom knuckle spread: -1 together, 0 rest, 1 fanned out |
 
 It works on any rig whose finger joints are named `Thumb1.L` ... `Pinky3.R` (the Gamut humanoid,
-so Orion, Nova and both mannequins). The bend axes come from the rest pose: fingers curl toward the
+so Mannequin M, Mannequin F and both mannequins). The bend axes come from the rest pose: fingers curl toward the
 palm about the axis across each bone and spread about the palm normal, so presets look the same on
 every character. The pose is applied inside the Animator after the controller, layers and twist
 drivers and before skeleton LOD and IK. In C++, `animation::build_hand_rig` and

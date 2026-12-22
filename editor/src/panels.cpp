@@ -1746,15 +1746,11 @@ void Editor::draw_create_entity_items(Entity parent) {
                 ImGui::SetTooltip("%s", help);
         };
         const math::Vec3 at = parent.is_null() ? camera_.target : math::Vec3{};
-        character("Orion", "Athletic human pilot (60-joint rig, facial blend shapes, 41 clips): ready for a script or a ragdoll",
-                  [&] { (void)add_character("orion", parent, at); });
-        character("Nova", "Slender human pilot (60-joint rig, facial blend shapes, 41 clips): ready for a script or a ragdoll",
-                  [&] { (void)add_character("nova", parent, at); });
         character("Mannequin M", "Basic masculine mannequin (same 60-joint rig and 41 clips, 24k triangles): for blockouts and previs",
                   [&] { (void)add_character("mannequin_m", parent, at); });
         character("Mannequin F", "Basic feminine mannequin (same 60-joint rig and 41 clips, 24k triangles): for blockouts and previs",
                   [&] { (void)add_character("mannequin_f", parent, at); });
-        character("Ragdoll Lab", "Orion and Nova as ragdolls on a floor: press Play to watch Orion go limp and Nova stumble",
+        character("Ragdoll Lab", "Mannequin M and Mannequin F as ragdolls on a floor: press Play to watch Mannequin M go limp and Mannequin F stumble",
                   [&] { (void)add_ragdoll_lab(); });
     }
     ImGui::SeparatorText("2D");

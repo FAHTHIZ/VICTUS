@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Corrective shapes driven by joint angles (assets/correctives.hpp, ADR-0220), measured on Orion:
+// Corrective shapes driven by joint angles (assets/correctives.hpp, ADR-0220), measured on Mannequin M:
 // a baked corrective makes linear blend skinning reproduce dual quaternion skinning at its key
 // pose, blends in on the way there, and is absent at rest.
 #include "doctest.h"
@@ -21,9 +21,9 @@ namespace {
 
 constexpr float kDeg = 3.14159265f / 180.0f;
 
-const CookedModel& orion() {
+const CookedModel& mannequin_m() {
     static const CookedModel model = [] {
-        const project::StarterCharacter* c = project::find_starter_character("orion");
+        const project::StarterCharacter* c = project::find_starter_character("mannequin_m");
         REQUIRE(c);
         ModelImportSettings s;
         s.import_textures = false;
@@ -127,7 +127,7 @@ TEST_CASE("correctives: the driver angle is the twist about the axis and the wei
 }
 
 TEST_CASE("correctives: a baked forearm-twist corrective makes LBS match DQS at its pose and blends in on the way") {
-    CookedModel m = orion();
+    CookedModel m = mannequin_m();
     CorrectiveSettings s;
     s.joint = "LowerArm.R";
     s.axis = {0, 1, 0}; // along the bone: twist
@@ -202,7 +202,7 @@ TEST_CASE("correctives: a baked forearm-twist corrective makes LBS match DQS at 
 }
 
 TEST_CASE("correctives: a knee-bend corrective, an authored morph driven by a joint, and refused settings") {
-    CookedModel m = orion();
+    CookedModel m = mannequin_m();
     CorrectiveSettings knee;
     knee.joint = "LowerLeg.L";
     knee.axis = {1, 0, 0};
@@ -274,7 +274,7 @@ TEST_CASE("correctives: a knee-bend corrective, an authored morph driven by a jo
 }
 
 TEST_CASE("correctives: drivers survive cooking, settings round-trip as JSON and import bakes them") {
-    CookedModel m = orion();
+    CookedModel m = mannequin_m();
     CorrectiveSettings s;
     s.joint = "LowerArm.L";
     s.axis = {0, 1, 0};
@@ -317,7 +317,7 @@ TEST_CASE("correctives: drivers survive cooking, settings round-trip as JSON and
 
     // Import with one corrective: the model arrives with the morph and the driver; a broken one
     // fails the import loudly.
-    const project::StarterCharacter* oc = project::find_starter_character("orion");
+    const project::StarterCharacter* oc = project::find_starter_character("mannequin_m");
     settings.correctives = {s};
     auto imported = import_gltf_memory(project::starter_character_glb(*oc), oc->model_path, settings);
     REQUIRE_MESSAGE(imported.ok(), (imported.ok() ? "" : imported.error().message));

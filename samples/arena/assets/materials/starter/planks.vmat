@@ -23,6 +23,7 @@
   "blend": "opaque",
   "occlusion_strength": 1,
   "triplanar": true,
-  "triplanar_sharpness": 12
+  "triplanar_sharpness": 12,
+  "anti_tiling": 0.3
 }
 

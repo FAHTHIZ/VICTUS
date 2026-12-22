@@ -143,8 +143,6 @@ std::vector<EditorCommand> Editor::commands() {
         if (auto t = create_terrain(); !t) notify("cannot create terrain: " + t.error().message, true);
     });
 
-    add("Entity: Add Orion (character)", {}, has_db && editing, [this] { (void)add_character("orion", {}, camera_.target); });
-    add("Entity: Add Nova (character)", {}, has_db && editing, [this] { (void)add_character("nova", {}, camera_.target); });
     add("Entity: Add Mannequin M (character)", {}, has_db && editing,
         [this] { (void)add_character("mannequin_m", {}, camera_.target); });
     add("Entity: Add Mannequin F (character)", {}, has_db && editing,

@@ -25,6 +25,14 @@ import json
 FIRST_TRACKED_ADR = 149
 INTERNAL_ADRS = {
     153: "FP32 Lambert/environment-BRDF terms in the FP16 variant; CI threshold fix, no user-visible change",
+    198: "retired Orion/Nova starter-character art; the characters were removed",
+    204: "retired Orion/Nova starter-character art; the characters were removed",
+    223: "retired Orion/Nova starter-character art; the characters were removed",
+    225: "retired Orion/Nova starter-character art; the characters were removed",
+    247: "retired Orion/Nova starter-character art; the characters were removed",
+    252: "retired Orion/Nova starter-character art; the characters were removed",
+    253: "retired Orion/Nova starter-character art; the characters were removed",
+    254: "retired Orion/Nova starter-character art; the characters were removed",
 }
 KNOWN_DUPLICATE_ADRS = {8, 37, 38}
 

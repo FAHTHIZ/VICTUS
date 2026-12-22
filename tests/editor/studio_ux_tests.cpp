@@ -1398,7 +1398,7 @@ TEST_CASE("studio lessons: a first 2D game built step by step, played to the goa
     CHECK_FALSE(h.ed->start_lesson(editor::Lesson::First2D));
 }
 
-TEST_CASE("studio ragdolls: Make Ragdoll on Orion, behaviour buttons, undo, and the Ragdoll Lab") {
+TEST_CASE("studio ragdolls: Make Ragdoll on Mannequin M, behaviour buttons, undo, and the Ragdoll Lab") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
@@ -1443,12 +1443,12 @@ TEST_CASE("studio ragdolls: Make Ragdoll on Orion, behaviour buttons, undo, and 
     h.ed->undo();
     CHECK(h.ed->ragdoll_bone_count(robot) == 16);
 
-    // Ragdoll Lab: Orion and Nova on a floor, one undo step; Orion falls when played.
+    // Ragdoll Lab: Mannequin M and Mannequin F on a floor, one undo step; Mannequin M falls when played.
     const std::size_t entities = s.size();
     const scene::Entity lab = h.ed->add_ragdoll_lab();
     REQUIRE_FALSE(lab.is_null());
-    const scene::Entity v01 = s.find_by_name("Orion");
-    const scene::Entity v02 = s.find_by_name("Nova");
+    const scene::Entity v01 = s.find_by_name("Mannequin M");
+    const scene::Entity v02 = s.find_by_name("Mannequin F");
     REQUIRE_FALSE(v01.is_null());
     REQUIRE_FALSE(v02.is_null());
     CHECK(s.parent(v01) == lab);
@@ -1462,15 +1462,15 @@ TEST_CASE("studio ragdolls: Make Ragdoll on Orion, behaviour buttons, undo, and 
     h.ed->redo();
     CHECK(s.size() > entities);
 
-    // In play the limp Orion's head drops towards the floor.
-    const scene::Entity lab_v01 = h.ed->edit_scene().find_by_name("Orion");
+    // In play the limp Mannequin M's head drops towards the floor.
+    const scene::Entity lab_v01 = h.ed->edit_scene().find_by_name("Mannequin M");
     REQUIRE_FALSE(lab_v01.is_null());
     h.ed->play();
     h.frames(2);
     scene::Scene& play = h.ed->active_scene();
     scene::Entity head;
     for (const scene::Entity c : [&] {
-             std::vector<scene::Entity> all, stack{play.find_by_name("Orion")};
+             std::vector<scene::Entity> all, stack{play.find_by_name("Mannequin M")};
              while (!stack.empty()) {
                  const scene::Entity e = stack.back();
                  stack.pop_back();
@@ -1485,8 +1485,8 @@ TEST_CASE("studio ragdolls: Make Ragdoll on Orion, behaviour buttons, undo, and 
     h.frames(90);
     const float y1 = play.world_matrix(head).transform_point({}).y;
     CHECK(y1 < y0 - 0.3f);
-    // Get Up stands Orion back up: kinematic, and after the blend the head is high again.
-    const scene::Entity play_v01 = play.find_by_name("Orion");
+    // Get Up stands Mannequin M back up: kinematic, and after the blend the head is high again.
+    const scene::Entity play_v01 = play.find_by_name("Mannequin M");
     h.ed->select(play_v01);
     h.frames(2); // the Get Up button draws
     CHECK(h.ed->ragdoll_get_up(play_v01));
@@ -1497,7 +1497,7 @@ TEST_CASE("studio ragdolls: Make Ragdoll on Orion, behaviour buttons, undo, and 
     CHECK_FALSE(h.ed->ragdoll_get_up(lab_v01)); // edit mode: nothing to stand up
 }
 
-TEST_CASE("studio skeleton: Orion's skeleton card, dual quaternion skinning with undo, and a bone added as a migration") {
+TEST_CASE("studio skeleton: Mannequin M's skeleton card, dual quaternion skinning with undo, and a bone added as a migration") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
@@ -1613,7 +1613,7 @@ TEST_CASE("studio skeleton: bone and weight overlays follow the pose, pose editi
     const auto none = h.ed->weight_overlay_points(robot, "NoSuchBone");
     CHECK(none.size() == w0.size());
     CHECK(std::count_if(none.begin(), none.end(), [](const auto& p) { return p.weight != 0.0f; }) == 0);
-    // Per-frame cost of the overlays on Orion (CPU; the viewport calls both while they are on).
+    // Per-frame cost of the overlays on Mannequin M (CPU; the viewport calls both while they are on).
     {
         const auto t0 = std::chrono::steady_clock::now();
         for (int i = 0; i < 10; ++i) (void)h.ed->skeleton_overlay_lines(robot, "Hand.R");
@@ -1669,7 +1669,7 @@ TEST_CASE("studio skeleton: bone and weight overlays follow the pose, pose editi
     CHECK(h.ed->skeleton_overlay_lines(robot).size() == lines.size());
 }
 
-TEST_CASE("studio skeleton: a twist corrective is baked into Orion's import settings and refused when unsafe") {
+TEST_CASE("studio skeleton: a twist corrective is baked into Mannequin M's import settings and refused when unsafe") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
@@ -1714,7 +1714,7 @@ TEST_CASE("studio skeleton: a twist corrective is baked into Orion's import sett
     h.frames(3);
 }
 
-TEST_CASE("studio feet: Add Foot Placement on Orion, undo, foot locking, and the IK overlay in play") {
+TEST_CASE("studio feet: Add Foot Placement on Mannequin M, undo, foot locking, and the IK overlay in play") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
@@ -1767,7 +1767,7 @@ TEST_CASE("studio feet: Add Foot Placement on Orion, undo, foot locking, and the
     CHECK(h.ed->foot_contact_count(robot) == 2);
 }
 
-TEST_CASE("studio IK rig: Add IK Rig on Orion, undo, live posing by moving a target, Keep Pose (ADR-0487)") {
+TEST_CASE("studio IK rig: Add IK Rig on Mannequin M, undo, live posing by moving a target, Keep Pose (ADR-0487)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());

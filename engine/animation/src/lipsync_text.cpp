@@ -200,7 +200,7 @@ const std::unordered_map<std::string_view, std::string_view>& dictionary() {
         {"women", "W IH M AH N"}, {"won't", "W OW N T"}, {"word", "W ER D"}, {"work", "W ER K"},
         {"world", "W ER L D"}, {"would", "W UH D"}, {"wouldn't", "W UH D AH N T"}, {"you", "Y UW"},
         {"you'll", "Y UW L"}, {"you're", "Y UH R"}, {"you've", "Y UW V"}, {"your", "Y AO R"}, {"yes", "Y EH S"},
-        {"yeah", "Y AE"}, {"zero", "Z IH R OW"}, {"orion", "AO R AY AH N"}, {"nova", "N OW V AH"},
+        {"yeah", "Y AE"}, {"zero", "Z IH R OW"},
     };
     return d;
 }

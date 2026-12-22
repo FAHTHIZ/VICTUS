@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Gamut starter characters (docs/CHARACTERS.md): Orion and Nova, production humanoids built by
-// the Gamut character pipeline (tools/characters, ADR-0179) from the CC0 MakeHuman base mesh.
-// Both share one 60-joint skeleton layout (the original 21 core joints first, in their original
+// Gamut starter characters (docs/CHARACTERS.md): Mannequin M and Mannequin F. Every starter
+// shares one 60-joint skeleton layout (the original 21 core joints first, in their original
 // order, then twist, finger, jaw and eye joints), one clip library and one animation controller,
-// so either drops into the 3D and multiplayer templates without script or collision changes.
+// so any of them drops into the 3D and multiplayer templates without script or collision changes.
 // Their GLBs are embedded in the engine (ADR-0069, ADR-0121, ADR-0179).
 #pragma once
 #include "gamut/core/result.hpp"
@@ -23,10 +22,10 @@ struct CookedModel;
 namespace gamut::project {
 
 struct StarterCharacter {
-    std::string_view id;           // "orion", "nova", "mannequin_m", "mannequin_f" (TemplateOptions::character)
-    std::string_view display_name; // "Orion"
+    std::string_view id;           // "mannequin_m", "mannequin_f" (TemplateOptions::character)
+    std::string_view display_name; // "Mannequin M"
     std::string_view description;
-    std::string_view model_path; // project-relative, "assets/models/characters/gamut_orion.glb"
+    std::string_view model_path; // project-relative, "assets/models/characters/gamut_mannequin_m.glb"
     std::string_view uuid;       // stable asset identity written to the model's .meta
     float height = 1.70f;        // floor to top of the head in the model's own units (metres)
     bool default_helmet = true;  // the head variant shown unless asked otherwise (ADR-0247)
@@ -37,7 +36,7 @@ struct StarterCharacter {
 
 // TemplateOptions::character value for templates without a starter character.
 inline constexpr std::string_view kNoCharacter = "none";
-inline constexpr std::string_view kDefaultCharacter = "orion";
+inline constexpr std::string_view kDefaultCharacter = "mannequin_m";
 // Shared controller: Idle/Walk/Run blended by "speed", Jump/Fall/Land from "jump" and "grounded",
 // and Interact from the "interact" trigger.
 inline constexpr const char* kCharacterControllerPath = "assets/anim/characters/gamut_locomotion.vanim";
@@ -48,7 +47,7 @@ inline constexpr const char* kCharacterControllerAsset = "anim/characters/gamut_
 inline constexpr std::uint32_t kCharacterJointCount = 60;
 inline constexpr std::uint32_t kCharacterCoreJointCount = 21;
 // Nominal height templates scale against (gameplay height / kCharacterHeight); the characters'
-// own heights (StarterCharacter::height) differ, so Orion stays taller than Nova in every template.
+// own heights (StarterCharacter::height) differ, so Mannequin M stays taller than Mannequin F in every template.
 inline constexpr float kCharacterHeight = 1.70f;
 
 [[nodiscard]] const std::vector<StarterCharacter>& starter_characters();
@@ -61,7 +60,7 @@ inline constexpr float kCharacterHeight = 1.70f;
 
 // Head variants (ADR-0247). The body mesh of a starter character carries both heads as separate
 // primitives: the helmet (Visor, Helmet) and the bare head (Skin, Eye, Hair). Exactly one set is
-// visible; Orion defaults to his helmet, Nova to her bare head. Primitive (mesh) order:
+// visible. Imported characters with head variants use this primitive (mesh) order:
 inline constexpr std::uint32_t kCharacterFrameMesh = 0, kCharacterArmorMesh = 1, kCharacterVisorMesh = 2,
                                kCharacterHelmetMesh = 3, kCharacterSkinMesh = 4, kCharacterEyeMesh = 5,
                                kCharacterHairMesh = 6, kCharacterMeshCount = 7;

@@ -2,7 +2,7 @@
 // MIMIC generated humans as cooked models (ADR-0425; face units ADR-0427). Node layout, joint frames and sockets follow
 // the starter characters (tools/characters/build_characters.py): a "Rig" root holding the body
 // mesh node, Socket.Root and the 60-joint Humanoid skeleton, so validate_character, the shared
-// controller and the clip library treat a generated human like Orion or Nova.
+// controller and the clip library treat a generated human like Mannequin M or Mannequin F.
 #include "gamut/assets/human_model.hpp"
 
 #include "gamut/render/mesh.hpp"

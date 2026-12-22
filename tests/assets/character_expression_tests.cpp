@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Facial expressions and equipment on Orion and Nova. The 26 face-display blend shapes must move
+// Facial expressions and equipment on Mannequin M and Mannequin F. The 26 face-display blend shapes must move
 // only the visor's glyphs, stay finite and mirror left to right; the starter controller's Face
 // layer must play expressions over locomotion without touching the body or popping; and props
 // attached to the eight sockets must stay on the deforming surface through every clip, also when
@@ -102,168 +102,8 @@ std::vector<float> weights_of(Rig& r, scene::Entity e) {
 
 } // namespace
 
-TEST_CASE("character expressions: the 26 face shapes move the visor glyphs and the bare face, stay finite and mirror") {
-    for (const char* id : {"orion", "nova"}) {
-        INFO(id);
-        const CookedModel& m = model_of(id);
-        REQUIRE(!m.meshes.empty());
-        const std::size_t targets = m.meshes[0].data.morphs.size();
-        REQUIRE(targets == 26);
-        std::size_t moving_meshes = 0, total_vertices = 0;
-        // moved vertices, max offset: on the visor (exact), and on the bare head (ADR-0247: the
-        // MakeHuman face, eyes, brows and lashes; counted above 0.1 mm, below which the sculpted
-        // pose units have small asymmetric tails)
-        std::map<std::string, std::pair<std::size_t, float>> per_target, per_head;
-        std::string moving;
-        for (std::size_t mi = 0; mi < m.meshes.size(); ++mi) {
-            const auto& mesh = m.meshes[mi];
-            const bool head = project::character_mesh_is_head(static_cast<std::uint32_t>(mi));
-            total_vertices += mesh.data.vertices.size();
-            bool moves = false;
-            CHECK(render::validate_morphs(mesh.data).empty());
-            for (const auto& t : mesh.data.morphs) {
-                auto& [count, offset] = (head ? per_head : per_target)[t.name];
-                for (const Vec3& d : t.positions) {
-                    REQUIRE(std::isfinite(d.x));
-                    REQUIRE(std::isfinite(d.y));
-                    REQUIRE(std::isfinite(d.z));
-                    const float len = math::length(d);
-                    if (len > (head ? 1e-4f : 1e-6f)) {
-                        ++count;
-                        moves = true;
-                    }
-                    offset = std::max(offset, len);
-                }
-            }
-            if (moves) {
-                ++moving_meshes;
-                moving += mesh.name + " ";
-            }
-        }
-        MESSAGE(std::string(id) << ": " << m.meshes.size() << " primitives, " << total_vertices << " vertices; primitives the face shapes move: "
-                   << moving_meshes << " (" << moving << ")");
-        // The Visor (helmet set) and Skin, Eye and Hair (bare-head set); never the body or armour.
-        CHECK(moving_meshes == 4);
-        CHECK(moving.find("#0 ") == std::string::npos);
-        CHECK(moving.find("#1 ") == std::string::npos);
-        CHECK(moving.find("#3 ") == std::string::npos);
-        for (const auto& [name, v] : per_head) {
-            INFO("bare head " << name);
-            CHECK(v.second < 0.03f); // face-sized offsets
-            const std::string other = mirrored(name);
-            if (other != name && per_head.contains(other)) {
-                const double a = double(v.first), b = double(per_head[other].first);
-                // MakeHuman's frown pose units are lopsided at the source (about 28 % more
-                // vertices on one side); the largest offsets mirror to 10 %.
-                CHECK(std::abs(a - b) <= 0.30 * std::max(a, b) + 8.0);
-                CHECK(per_head[other].second == doctest::Approx(v.second).epsilon(0.10));
-            }
-        }
-        for (const auto& [name, v] : per_target) {
-            INFO(name);
-            CHECK(v.first > 0);         // every shape does something
-            CHECK(v.second < 0.03f);    // and stays on the visor (offsets of glyphs, not of the head)
-            const std::string other = mirrored(name);
-            if (other != name) {
-                REQUIRE(per_target.contains(other));
-                CHECK(per_target[other].first == v.first);
-                CHECK(per_target[other].second == doctest::Approx(v.second).epsilon(0.02));
-            }
-        }
-        MESSAGE(std::string(id) << ": jawOpen moves " << per_target["jawOpen"].first << " vertices up to " << per_target["jawOpen"].second * 1000
-                   << " mm; eyeBlink_L " << per_target["eyeBlink_L"].first << " up to " << per_target["eyeBlink_L"].second * 1000 << " mm");
-
-        // Every shape at once at full weight: the visor surface stays inside its own bounds grown
-        // by the largest single offset (no shape stacks into a spike).
-        const render::MeshData* visor = nullptr;
-        for (const auto& mesh : m.meshes)
-            for (const auto& t : mesh.data.morphs)
-                if (!t.vertices.empty() && !visor) visor = &mesh.data;
-        REQUIRE(visor);
-        std::vector<float> all(targets, 1.0f);
-        std::vector<render::Vertex3D> out;
-        REQUIRE(render::apply_morphs(*visor, all, out));
-        const math::Aabb before = visor->bounds();
-        math::Aabb after;
-        for (const auto& v : out) {
-            REQUIRE(std::isfinite(v.position.x));
-            after.expand(v.position);
-            CHECK(std::abs(math::length(v.normal) - 1.0f) < 1e-3f);
-        }
-        const float grow = std::max({before.min.x - after.min.x, before.min.y - after.min.y, before.min.z - after.min.z,
-                                     after.max.x - before.max.x, after.max.y - before.max.y, after.max.z - before.max.z});
-        MESSAGE(std::string(id) << ": all 26 shapes at weight 1 grow the visor bounds by " << grow * 1000 << " mm");
-        CHECK(grow < 0.03f);
-    }
-}
-
-TEST_CASE("character expressions: the Face layer plays expressions over locomotion without touching the body or popping") {
-    for (const char* id : {"orion", "nova"}) {
-        INFO(id);
-        Rig face, plain;
-        build(face, id);
-        build(plain, id);
-        const scene::Entity fe = face_entity(face);
-        REQUIRE_FALSE(fe.is_null());
-        const auto names = face.sys->morph_targets(face.scene, fe);
-        REQUIRE(names.size() == 26);
-        auto index = [&](std::string_view n) {
-            return static_cast<std::size_t>(std::find(names.begin(), names.end(), n) - names.begin());
-        };
-        constexpr float kDt = 1.0f / 60;
-        for (int f = 0; f < 30; ++f) {
-            face.sys->update(face.scene, kDt);
-            plain.sys->update(plain.scene, kDt);
-        }
-        // Expressions in the controller's order: 1 Talk, 2 Smile, 3 Frown, 4 Surprise, 0 back to neutral.
-        struct Expect {
-            int expression;
-            const char* shape;
-            float at_least;
-        };
-        const Expect expects[] = {{2, "mouthSmile_L", 0.5f}, {3, "mouthFrown_R", 0.5f}, {4, "eyeWide_L", 0.5f}, {1, "jawOpen", 0.05f},
-                                  {0, "mouthSmile_L", -1.0f}};
-        float max_step = 0;
-        std::vector<float> prev = weights_of(face, fe);
-        for (const Expect& x : expects) {
-            REQUIRE(face.sys->set_parameter(face.scene, face.root, "expression", static_cast<float>(x.expression)));
-            float peak = 0;
-            for (int f = 0; f < 60; ++f) {
-                face.sys->update(face.scene, kDt);
-                plain.sys->update(plain.scene, kDt);
-                const auto w = weights_of(face, fe);
-                REQUIRE(w.size() == names.size());
-                for (std::size_t i = 0; i < w.size(); ++i) {
-                    REQUIRE(std::isfinite(w[i]));
-                    if (i < prev.size()) max_step = std::max(max_step, std::abs(w[i] - prev[i]));
-                }
-                peak = std::max(peak, w[index(x.shape)]);
-                prev = w;
-            }
-            INFO(x.shape);
-            const auto status = face.sys->controller_status(face.scene, face.root);
-            if (x.at_least > 0) CHECK(peak >= x.at_least);
-            else CHECK(prev[index(x.shape)] < 0.05f); // neutral: the smile has faded out
-        }
-        MESSAGE(std::string(id) << ": largest per-frame face weight change while switching expressions " << max_step);
-        CHECK(max_step < 0.2f); // cross-faded, not cut
-
-        // The body is the plain locomotion: same joint rotations as the animator without expressions.
-        float body = 0;
-        for (const char* joint : {"Hips", "Spine", "Head", "UpperArm.L", "LowerArm.R", "Hand.R", "UpperLeg.L", "Foot.R"}) {
-            const scene::Entity a = face.scene.find_descendant(face.root, joint), b = plain.scene.find_descendant(plain.root, joint);
-            REQUIRE_FALSE(a.is_null());
-            const Quat qa = face.scene.world().get<scene::Transform>(a)->rotation, qb = plain.scene.world().get<scene::Transform>(b)->rotation;
-            const Quat d = qa.conjugate() * qb;
-            body = std::max(body, 2.0f * std::atan2(std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z), std::abs(d.w)));
-        }
-        MESSAGE(std::string(id) << ": body joint difference with expressions " << body * 57.2958f << " deg");
-        CHECK(body < 1e-4f);
-    }
-}
-
 TEST_CASE("character equipment: props on the eight sockets stay on the deforming surface through every clip") {
-    for (const char* id : {"orion", "nova"}) {
+    for (const char* id : {"mannequin_m", "mannequin_f"}) {
         INFO(id);
         const CookedModel& m = model_of(id);
         REQUIRE(m.skins.size() == 1);
@@ -337,8 +177,8 @@ TEST_CASE("character equipment: props on the eight sockets stay on the deforming
 
 TEST_CASE("character equipment: an attached prop follows its socket every frame, with and without skeleton LOD") {
     Rig full, reduced;
-    build(full, "orion");
-    build(reduced, "orion");
+    build(full, "mannequin_m");
+    build(reduced, "mannequin_m");
     reduced.scene.world().get<animation::AnimatorComponent>(reduced.root)->detail_lod_tier = 0;
     auto attach = [](Rig& r, const char* socket) {
         const scene::Entity prop = r.scene.create("Prop");
@@ -364,63 +204,10 @@ TEST_CASE("character equipment: an attached prop follows its socket every frame,
         if (f == 0) first = p;
         travel = std::max(travel, math::length(p - first));
     }
-    MESSAGE("Orion running 2 s with a prop in the right hand: prop-to-socket offset " << snap * 1000 << " mm, hand travel " << travel * 100
+    MESSAGE("Mannequin M running 2 s with a prop in the right hand: prop-to-socket offset " << snap * 1000 << " mm, hand travel " << travel * 100
                                                                                      << " cm, full vs skeleton-LOD prop difference " << lod * 1000 << " mm");
     CHECK(snap < 1e-4f);
     CHECK(travel > 0.2f); // the hand really swings
     CHECK(lod < 1e-4f);   // skeleton LOD never moves sockets
 }
 
-TEST_CASE("character expressions: Expression, Eyes and lip sync together stay in range, do not drift and hand the face back") {
-    for (const char* id : {"orion", "nova"}) {
-        INFO(id);
-        Rig full, twin;
-        build(full, id);
-        build(twin, id); // the Face layer alone, for reference
-        full.scene.world().add<animation::EyesComponent>(full.root);
-        auto& x = full.scene.world().add<animation::ExpressionComponent>(full.root);
-        x.idle_motion = false;
-        const scene::Entity face = face_entity(full), twin_face = face_entity(twin);
-        REQUIRE(!face.is_null());
-        const auto status = animation::expression_status(full.scene, full.root);
-        (void)status;
-        const float dt = 1.0f / 60.0f;
-        auto step = [&](int frames) {
-            for (int i = 0; i < frames; ++i) {
-                full.sys->update(full.scene, dt);
-                twin.sys->update(twin.scene, dt);
-                for (const float w : weights_of(full, face)) {
-                    REQUIRE(std::isfinite(w));
-                    REQUIRE(w >= -1e-5f);
-                    REQUIRE(w <= 1.0f + 1e-5f);
-                }
-            }
-        };
-        const char* emotions[] = {"happy", "sad", "angry 0.7, surprised 0.4", "afraid", "thinking", "neutral"};
-        for (const char* e : emotions) {
-            REQUIRE(animation::set_emotion(full.scene, full.root, e));
-            step(40);
-        }
-        REQUIRE(animation::expression_status(full.scene, full.root).meshes > 0);
-        REQUIRE(animation::react(full.scene, full.root, "laugh"));
-        REQUIRE(animation::speak(full.scene, full.root, "Ha! You actually came back. I did not think you would."));
-        step(120);
-        REQUIRE(animation::set_emotion(full.scene, full.root, "worried"));
-        REQUIRE(animation::react(full.scene, full.root, "shake"));
-        step(240);
-        // Worried and silent: lids and brows are the expression's, everything else the Animator's.
-        const std::vector<float> settled = weights_of(full, face);
-        const std::vector<float> ref = weights_of(twin, twin_face);
-        REQUIRE(settled.size() == ref.size());
-        // Hand back: with every face layer removed the face matches the Face layer alone exactly.
-        full.scene.world().remove<animation::ExpressionComponent>(full.root);
-        full.scene.world().remove<animation::EyesComponent>(full.root);
-        full.scene.world().remove<animation::LipSyncComponent>(full.root);
-        step(3);
-        const std::vector<float> back = weights_of(full, face), twin_now = weights_of(twin, twin_face);
-        for (std::size_t i = 0; i < back.size(); ++i) {
-            INFO(i);
-            CHECK(back[i] == doctest::Approx(twin_now[i]).epsilon(1e-4));
-        }
-    }
-}

@@ -78,7 +78,7 @@ std::span<const std::uint8_t> template_preview_bytes(std::string_view id) {
 
 TemplateLook template_look(std::string_view id) {
     if (id == "3d")
-        return {kit::Icon::Cube, "Walk Orion through a lit 3D level with physics, a companion and a follow camera.",
+        return {kit::Icon::Cube, "Walk Mannequin M through a lit 3D level with physics, a companion and a follow camera.",
                 "3D  -  Character  -  Physics", k3D};
     if (id == "2d")
         return {kit::Icon::Sprite, "Run and jump through a side-scrolling platformer with coins, music and sound.",

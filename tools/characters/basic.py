@@ -3,11 +3,11 @@
 
 Low-cost stand-ins in the spirit of Unreal's Manny and Quinn: one skinned primitive, one material,
 no subdivision, a smooth featureless head and segmented joints, on the same 60-joint skeleton and
-41-clip library as Orion and Nova, so every clip, controller, ragdoll map, socket and script that
+41-clip library as every Gamut humanoid, so every clip, controller, ragdoll map, socket and script that
 works on the Frame characters works on them. Use them for crowds, prototypes, mobile and
 low-tier hardware, retargeting previews and anywhere the armoured characters cost too much.
 
-Usage (same environment as build_characters.py):
+Usage (Python 3.11 with NumPy, SciPy and Pillow):
   python tools/characters/basic.py [--out engine/project/data/characters] [--only mannequin_m|mannequin_f]
                                    [--size 1.0] [--no-ao]
 """
@@ -27,7 +27,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import anim  # noqa: E402
 import bake  # noqa: E402
-import build_characters as bc  # noqa: E402
+import rigging as bc  # noqa: E402
 import fit  # noqa: E402
 import gltf  # noqa: E402
 import mh  # noqa: E402
@@ -73,7 +73,7 @@ NECK_CUT = [None]  # set by geometry(): the height of the head/body join
 
 
 class _Landmarks:
-    """The subset of mannequin_materials.Landmarks the skeleton and socket code reads."""
+    """The landmark subset the skeleton and socket code reads."""
 
     def __init__(self, body: fit.Body):
         J = {n: (np.asarray(h), np.asarray(t)) for n, _, h, t in body.joints}

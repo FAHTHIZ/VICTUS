@@ -120,7 +120,7 @@ add_custom_command(OUTPUT ${_out}
 set_source_files_properties(${_out} PROPERTIES OBJECT_DEPENDS ${_gamut_brand_mark})
 target_sources(gamut_editor_core PRIVATE ${_out})
 target_include_directories(gamut_editor_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(gamut_editor_core PUBLIC GAMUT::Scene GAMUT::Project GAMUT::Runtime GAMUT::Ui GAMUT::Gameplay GAMUT::Player GAMUT::Script GAMUT::Physics GAMUT::Audio GAMUT::Net GAMUT::Tilemap GAMUT::Library)
+target_link_libraries(gamut_editor_core PUBLIC GAMUT::Scene GAMUT::Project GAMUT::Runtime GAMUT::Ui GAMUT::Gameplay GAMUT::Player GAMUT::Script GAMUT::Physics GAMUT::Audio GAMUT::Net GAMUT::Tilemap GAMUT::Library GAMUT::Anatomy)
 gamut_configure_target(gamut_editor_core)
 
 add_executable(gamut_editor app/main.cpp)

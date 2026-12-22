@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Characters · Gamut documentation</title>
-<meta name="description" content="Orion, Nova and the starter rigs">
+<meta name="description" content="Mannequin M, Mannequin F and the starter rigs">
 <meta name="theme-color" content="#05070d">
 <meta property="og:title" content="Characters · Gamut documentation">
-<meta property="og:description" content="Orion, Nova and the starter rigs">
+<meta property="og:description" content="Mannequin M, Mannequin F and the starter rigs">
 <meta property="og:image" content="../assets/img/og.jpg">
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
@@ -38,88 +38,18 @@
     <header>
       <div class="eyebrow">Documentation</div>
       <h1>Characters</h1>
-      <p>Orion, Nova and the starter rigs.</p>
+      <p>Mannequin M, Mannequin F and the starter rigs.</p>
       <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/gamut/blob/main/docs/CHARACTERS.md">View the source on GitHub</a></div>
     </header>
     
-<p>The 3D and multiplayer templates ship two Gamut characters, <strong>Orion</strong> and <strong>Nova</strong>: Frame
-mannequins - armoured sci-fi test dummies in the spirit of Unreal's Manny and Quinn - built by the
-Gamut character pipeline (<code>tools/characters</code>, ADR-0198; helmeted redesign ADR-0204; the maintainer's design sheet with helmet and bare-head variants, ADR-0247) from the CC0 MakeHuman base mesh. They
-share one skeleton layout, one clip library, one animation controller and one set of gameplay
-scripts; swapping one for the other changes the look and proportions, not the behaviour. They
-replace the realistic human pilots of ADR-0179 (which replaced the signed-distance-field androids
-of ADR-0121 and the Vanguard robots of ADR-0069). Asset ids, file paths, UUIDs, joint names,
-sockets and clips are unchanged, so existing projects keep their references.</p>
-<div class="table-scroll"><table>
-<thead>
-<tr>
-<th></th>
-<th>Orion</th>
-<th>Nova</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Id (CLI / launcher)</td>
-<td><code>orion</code> (default)</td>
-<td><code>nova</code></td>
-</tr>
-<tr>
-<td>Model</td>
-<td><code>assets/models/characters/gamut_orion.glb</code></td>
-<td><code>assets/models/characters/gamut_nova.glb</code></td>
-</tr>
-<tr>
-<td>Stable UUID (<code>.meta</code>)</td>
-<td><code>8e84eb12-63c8-4aed-aae2-517c038d3071</code></td>
-<td><code>44037d0d-1627-44a8-a225-633971f196b2</code></td>
-</tr>
-<tr>
-<td>Skeleton profile</td>
-<td><code>GamutHumanoid.Orion</code></td>
-<td><code>GamutHumanoid.Nova</code></td>
-</tr>
-<tr>
-<td>Build</td>
-<td>masculine, heroic athletic (MakeHuman macro: gender 1.0, muscle 0.92, weight 0.46)</td>
-<td>feminine, slender (gender 0.0, muscle 0.62, weight 0.38)</td>
-</tr>
-<tr>
-<td>Design</td>
-<td>Frame 01</td>
-<td>Frame 02</td>
-</tr>
-<tr>
-<td>Look</td>
-<td>near-black glossy armour over a black composite undersuit, dark steel hardware, a red-tinted visor with red slit eyes, a satin silver V on the chest</td>
-<td>a curvy hourglass figure in pearl silver-white armour over a black undersuit (ADR-0252): black high collar and shoulder straps, a white bust plate with a black V and small &quot;NOVA&quot; lettering, a black corset to the crotch between narrow white hip bands, a black spine column and seat, white sleeves and gauntlets with black segmented forearm inserts, black knee frames around white kneecaps; bare head: porcelain skin, large dark eyes, soft full lips and a glossy black chin-length bob with a long fringe swept to her right</td>
-</tr>
-<tr>
-<td>Head (default)</td>
-<td>helmet on (<code>--helmet off</code> for the bare head: fair skin, grey-blue eyes, light stubble and a short dark-brown textured crop of layered strand cards)</td>
-<td>bare head (<code>--helmet on</code> for the white helmet with the black visor)</td>
-</tr>
-<tr>
-<td>Height (floor to the top of the taller head variant)</td>
-<td>1.80 m</td>
-<td>1.71 m</td>
-</tr>
-<tr>
-<td>Triangles (LOD 0, as exported: both heads / drawn with the helmet / drawn bare-headed)</td>
-<td>266,720 / 172,816 / 224,592</td>
-<td>300,096 / 170,160 / 257,824</td>
-</tr>
-<tr>
-<td>GLB size</td>
-<td>21.67 MB</td>
-<td>24.22 MB</td>
-</tr>
-</tbody>
-</table></div>
+<p>The 3D and multiplayer templates ship two starter characters, <strong>Mannequin M</strong> (<code>mannequin_m</code>,
+the default) and <strong>Mannequin F</strong> (<code>mannequin_f</code>). They share one 60-joint skeleton layout, one
+clip library, one animation controller and one set of gameplay scripts; swapping one for the
+other changes the proportions, not the behaviour. Any humanoid that passes
+<code>gamut character-check</code> can replace them.</p>
 <h2 id="basic-mannequins">Basic mannequins</h2>
 <p>Two plain mannequins, <strong>Mannequin M</strong> (<code>mannequin_m</code>, 1.80 m) and <strong>Mannequin F</strong> (<code>mannequin_f</code>,
-1.70 m), sit alongside Orion and Nova in the way Unreal's grey mannequins sit alongside its hero
-characters: a smooth light-grey shell with graphite joint rings at the neck, shoulders, elbows,
+1.70 m), are smooth light-grey shell with graphite joint rings at the neck, shoulders, elbows,
 wrists, waist, knees and ankles, knuckle grooves, a featureless head and an orange V on the chest.
 Use them for blockouts, previs, crowds and low-end targets.</p>
 <div class="table-scroll"><table>
@@ -154,93 +84,12 @@ Use them for blockouts, previs, crowds and low-end targets.</p>
 </tbody>
 </table></div>
 <p>Each is one skinned primitive with one material (<code>&lt;Name&gt;_Shell</code>, 1024² base colour, normal and ORM).
-They use the same 60-joint skeleton, sockets and 41 clips as Orion and Nova, so every animation,
+They share one 60-joint skeleton, eight sockets and 41 clips, so every animation,
 script and ragdoll setup works on them unchanged. They have no head variants and no face blend
 shapes (the face clips only move the jaw). Build them with <code>tools/characters/basic.py</code>
 (about 4 minutes, writes <code>mannequins.build.json</code>).</p>
 <p>Both stand on Y = 0, face +Z with their left on +X, and are authored in the A-pose the earlier
 characters used (arms 40 degrees from vertical), so existing clips and ragdoll setups line up.</p>
-<p>Why a mannequin with an optional bare head: the armour shows what the engine does well (layered
-PBR with clear-coated plates, composite fabric, brushed metal and glass; emissive trims with bloom;
-normal-mapped detail; skinning and blend shapes) and reads as a deliberate design. The bare heads
-(ADR-0247) use the renderer's subsurface diffuse transmission for skin (ADR-0233), anisotropic
-specular for the hair cards (ADR-0232), and alpha-tested, double-sided hair. They follow the maintainer's
-design sheet: Nova is shown bare-headed by default, Orion helmeted.</p>
-<h2 id="what-a-character-contains">What a character contains</h2>
-<p>Each GLB is self-contained (no external buffers or images). One skinned mesh node
-<code>&lt;Name&gt;_Body</code> carries seven primitives, one per material, always in this order
-(<code>project::kCharacterFrameMesh</code> ... <code>kCharacterHairMesh</code>). Primitives 2-3 are the helmet set and
-4-6 the bare-head set, and only one set is visible at a time, so a character costs five skinned
-draws per pass:</p>
-<div class="table-scroll"><table>
-<thead>
-<tr>
-<th>Material</th>
-<th>Part</th>
-<th>Maps</th>
-<th>Notes</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>&lt;Name&gt;_Frame</code></td>
-<td>undersuit body (neck to ankles, both hands)</td>
-<td>base colour, normal, ORM, emissive</td>
-<td>2048²; the MakeHuman body smoothed (10 Taubin passes: the proportions and V-taper survive, the anatomical detail does not; the fingers keep their shape); a hexagonal micro-weave split into moulded panels that follow the muscles (<code>suit.py</code>: pectorals or bust, a rectus grid or corset, obliques, collar, trapezius, shoulder blades, erectors, lumbar, glutes, deltoids, biceps, triceps, forearms, quadriceps, vastus, hamstrings, calves, shins), each with a recessed seam along its outline and a low moulded crown inside it (0.55 of the authored relief: a manufactured suit, not a muscle suit); thin light lines down the sides of the abdomen into the hips, under the pectorals or bust, along the shoulder blades and down the flanks; ribbed flex zones at the neck, shoulders, elbows, wrists, waist and knees; recessed piping down the outside of every limb carrying a light line; undersuit faces fully covered by a plate are removed</td>
-</tr>
-<tr>
-<td><code>&lt;Name&gt;_Armor</code></td>
-<td>sculpted plates, boots, the painted chest V (the helmet shell and ear pods moved to <code>&lt;Name&gt;_Helmet</code> in ADR-0247; the back core is gone)</td>
-<td>base colour, normal, ORM, emissive; clear coat 0.65 (roughness 0.06)</td>
-<td>2048²; the helmet is the convex hull of the head's blurred volume, puffed out and shrink-wrapped by a 24x24-per-face quad cube-sphere, framed by a graphite band around the visor, smoothed, with a shield-shaped visor opening, brushed-metal side panels around the ear pods framed by a recessed seam, a crest ridge and vents; plates (<code>plates.py</code>) are outlines on front, back, side, limb and sphere charts grown into near-uniform shells (a 18 mm bevel to full thickness, the base faired and the outer surface refit as a cubic panel over its chart so the surface is manufactured rather than anatomical, larger plates pulled onto planes, the lip rolled under along a creased, hard-shaded rim): Orion has one angular breastplate from shoulder to shoulder with a chevron lower edge, a sculpted six-pack of mirrored graphite abdominal plates in four rows, obliques, belt, groin, hips, shoulder-blade plates and a spine housing; Nova (ADR-0252, ADR-0253: satin roughness 0.30 with a light clear coat, black cybernetic hardware on the graphite plates and collar, black teeth biting into the white plate edges, a hex-scale corset front; ADR-0254: a greyer pearl, plate edges dissolving into the black in stepped clusters at three scales, black cybernetic knee cops, a tailored corset with centre and princess seams, black side panels, heel counters and lace panels on the boots) has one mirrored pearl bust plate notched at the centre, a graphite corset coming to a point at the crotch, narrow pearl hip bands from the waist to the groin, blades and a graphite vertebra column; both have pauldrons kept clear of the chest (Orion's layered, a second shell on top), Nova raised outer-thigh panels, a lame, biceps band, elbow cop, slanted gauntlets, thigh and hamstring plates, knee cops, shins and calves, 6-30 mm thick; panel lines, graphite inserts and metal fasteners; rounded bevels and an inset groove 8 mm in from every edge with a light strip on the trimmed plates; boots with a moulded lug sole and ceramic toe caps and heels (Orion's with a ceramic instep strap, Nova's pearl ceramic shells over a graphite ankle band); machined-metal ear pods with light rings, a back core with glowing rings and a hexagonal chest emblem</td>
-</tr>
-<tr>
-<td><code>&lt;Name&gt;_Visor</code></td>
-<td>visor glass and face display</td>
-<td>base colour, normal, ORM, emissive; clear coat 1.0 (roughness 0.02)</td>
-<td>1024²; one pane of smoked glass on a sphere chart around the head, a shield outline from the brow to the chin wrapping back to the ear pods (Nova's 8% narrower), its edge rolled into the helmet; a thin tinted glow bleeds in from the rim (cyan or violet) and the centre stays near-black; arc eye glyphs and a mouth bar lie on the glass, driven by blend shapes</td>
-</tr>
-<tr>
-<td><code>&lt;Name&gt;_Helmet</code></td>
-<td>helmet shell and ear pods (helmet set)</td>
-<td>base colour, normal, ORM, emissive; clear coat as Armor</td>
-<td>1024²; the hull helmet described above, in its own primitive so it can be hidden apart from the armour; Orion's is black gloss, Nova's white with a black visor</td>
-</tr>
-<tr>
-<td><code>&lt;Name&gt;_Skin</code></td>
-<td>bare head and neck (bare-head set)</td>
-<td>base colour, normal, ORM; <code>KHR_materials_diffuse_transmission</code></td>
-<td>2048²; the MakeHuman head fitted to the mannequin's neck (Nova's face sculpted towards the sheet: fuller, narrower lips, larger eyes, a lifted lower face and a V-shaped jaw); skin pores, lips and brows painted per texel; Nova also has makeup (lash liner with a wing, lid shadow, blush, a deeper lip centre), and <code>render_preview.py</code> gives <code>_Skin</code> a random-walk subsurface because Blender's importer drops the transmission extension</td>
-</tr>
-<tr>
-<td><code>&lt;Name&gt;_Eye</code></td>
-<td>eyes and mouth interior (bare-head set)</td>
-<td>base colour, normal, ORM; clear coat (wet eyes)</td>
-<td>1024²; iris, sclera and cornea; follow the <code>Eye.L/R</code> joints and the eye blend shapes</td>
-</tr>
-<tr>
-<td><code>&lt;Name&gt;_Hair</code></td>
-<td>hair cards, brows and lashes (bare-head set)</td>
-<td>base colour with alpha, normal, ORM; alpha mask (cutoff 0.4), double-sided, <code>KHR_materials_anisotropy</code> along the strand</td>
-<td>2048²; strand cards in layers on an eight-tile atlas (outer cards on the four bright tiles, inner layers on the darker four); Nova's bob has three layers, a side-swept fringe, is tucked behind the ears (ADR-0254) and tapers toward the chin, Orion's is a close crop</td>
-</tr>
-</tbody>
-</table></div>
-<p>Emissive strengths (<code>KHR_materials_emissive_strength</code>): Frame 3, Armor 4, Visor 6, so the trims
-bloom in the post stack. All maps are baked from the actual surface (per-texel world position and
-normal, a Cycles ambient-occlusion bake against the whole character) - there are no flat material
-colours and no placeholder textures. Every material except Hair is opaque. Armor and Visor carry
-<code>KHR_materials_clearcoat</code> factors, which the engine imports as a clear coat layer (ADR-0203): a
-sharp glossy reflection over the satin ceramic and the glass. The engine's texture
-cooker builds mips and GPU block compression (BC7/ASTC) at import like any other model.</p>
-<p>Blend shapes: every primitive lists the same 26 face-display targets (<code>eyeBlink_L/R</code>,
-<code>eyeWide_L/R</code>, <code>eyeSquint_L/R</code>, <code>browDown_L/R</code>, <code>browInnerUp_L/R</code>, <code>browOuterUp_L/R</code>,
-<code>cheekSquint_L/R</code>, <code>jawOpen</code>, <code>mouthSmile_L/R</code>, <code>mouthFrown_L/R</code>, <code>mouthStretch_L/R</code>,
-<code>mouthPucker</code>, <code>mouthRollUpper</code>, <code>mouthRollLower</code>, <code>mouthUpperUp</code>, <code>mouthLowerDown</code>); only the
-Visor's glyphs move (the eye glyphs close, widen, squint and tilt like brows; the mouth bar opens,
-curves and purses), and on the bare head the face, brows and lashes follow the same shapes. The names are the ARKit ones the human characters used, so facial clips and
-scripts keep working. Morph deltas are sparse and stored as normalised integers
-(<code>KHR_mesh_quantization</code>), which the importer reads natively.</p>
 <h2 id="skeleton">Skeleton</h2>
 <p>60 joints, identical names, order and hierarchy in both characters (the bind poses differ, one
 per skeleton profile):</p>
@@ -259,7 +108,7 @@ and ear pods are rigid on <code>Head</code>; <code>Jaw</code> and <code>Eye.L/R<
 translation, so one clip drives both profiles.</p>
 <p>Extra bones (facial, toes, roll, IK targets and poles, secondary motion, equipment) are added with
 a skeleton migration rather than by changing the GLBs (docs/ANIMATION.md, &quot;Extending skeletons&quot;;
-ADR-0206). Adding 19 such bones to Orion leaves every existing joint index, socket and clip in
+ADR-0206). Adding 19 such bones to Mannequin M leaves every existing joint index, socket and clip in
 place and moves no vertex of any of the 41 clips by more than 0.001 mm, and the extended model
 still passes character validation.</p>
 <h2 id="sockets">Sockets</h2>
@@ -395,128 +244,33 @@ props stay on the deforming armour; a prop attached with <code>attach_to_socket<
 exactly every frame, also when skeleton LOD has eased the fingers out. In the runtime renderer a
 prop in <code>Socket.Hand.R</code> is drawn where the GPU-skinned hand puts it in every pose of <code>Run</code>.</p>
 <h2 id="lods-and-budgets">LODs and budgets</h2>
-<p>LOD 0 is one Catmull-Clark subdivision of the quad meshes (170k-240k triangles drawn, depending on
-the head variant: the high-end PC budget, with clean edge loops at the shoulders, elbows, knees and fingers and smooth plate
-bevels). The importer generates three coarser LODs with meshoptimizer
-(<code>ModelImportSettings::lods</code>), and per-cascade shadow LOD applies as for any model. Templates
-scale the character to the gameplay capsule (player 1.45 m) uniformly, keeping Orion taller than
-Nova.</p>
+<p>Each mannequin is about 24k triangles in one skinned primitive. The importer generates coarser
+LODs with meshoptimizer (<code>ModelImportSettings::lods</code>), and per-cascade shadow LOD applies as for
+any model. Templates scale the character to the gameplay capsule (player 1.45 m) uniformly,
+keeping Mannequin M taller than Mannequin F.</p>
 <h2 id="how-they-are-made">How they are made</h2>
-<div class="code"><pre><code>python3.11 -m venv /tmp/bpyenv
-/tmp/bpyenv/bin/pip install bpy==5.0.1 numpy scipy pillow
-/tmp/bpyenv/bin/python tools/characters/test_pipeline.py
-/tmp/bpyenv/bin/python tools/characters/build_characters.py --out engine/project/data/characters
+<div class="code"><pre><code>python3 -m pip install numpy scipy pillow
+python3 tools/characters/test_pipeline.py
+python3 tools/characters/basic.py --out engine/project/data/characters
 </code></pre></div>
-<p>The full build takes about 20 minutes on two cores (most of it is per-texel baking and the Cycles
-AO bake); <code>--only orion --size 0.25 --no-ao</code> gives a quick preview in about two minutes. Output is
-deterministic for one environment. Stages:</p>
-<div class="table-scroll"><table>
-<thead>
-<tr>
-<th>Module</th>
-<th>Stage</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>mh.py</code></td>
-<td>MakeHuman loaders: base mesh (<code>hm08</code>), macro targets (gender, muscle, weight, ethnic mix), proxy fitting (<code>.mhclo</code>), the reference rig and weights, facial pose units (BVH)</td>
-</tr>
-<tr>
-<td><code>fit.py</code></td>
-<td>shapes the body from the character's <code>Spec</code>, poses it into the A-pose, collapses the reference rig onto the 60-joint layout, converts to Gamut space</td>
-</tr>
-<tr>
-<td><code>suit.py</code></td>
-<td>the undersuit's panel layout (outlines on the plate charts) and light lines</td>
-</tr>
-<tr>
-<td><code>plates.py</code></td>
-<td>sculpted armour plates: outlines on front, back, side and limb charts grown into crowned shells</td>
-</tr>
-<tr>
-<td><code>render_preview.py</code></td>
-<td>Cycles studio renders of the GLBs for review (<code>--views front,three,side,back,head,...</code>, <code>--suit</code> for the undersuit alone, `--pose squat</td>
-</tr>
-<tr>
-<td><code>techdetail.py</code></td>
-<td>Nova's cybernetic surface detail (ADR-0253): body-following surface coordinates, a three-level greeble lattice (raised and sunk pieces, slots, bolts, silver specks, chamfers) for the black under-layer and graphite plates, and hexagonal micro-scales for the seat and corset</td>
-</tr>
-<tr>
-<td><code>human.py</code>, <code>human_materials.py</code></td>
-<td>the bare heads (ADR-0247): the MakeHuman head fitted to the mannequin's neck, Nova's face sculpt, brows, lashes and eyes, the bob and crop as layered strand cards, and their per-texel skin, eye and hair-card maps</td>
-</tr>
-<tr>
-<td><code>mannequin.py</code></td>
-<td>the Frame mannequin: smooths the body, builds the helmet from the convex hull of the head's blurred occupancy volume (<code>HullSurface</code>), grows the armour plates (<code>plate_regions</code>: planes plus a bone-segment radius per plate; <code>gear.shell</code> offsets them along the rest normal and rolls the cut edges under), boots, ear pods and back core, the visor and the face-display glyphs with their blend shapes, and repacks UV islands; <code>Style</code> holds each character's colours</td>
-</tr>
-<tr>
-<td><code>assemble.py</code>, <code>gear.py</code></td>
-<td>shared helpers: <code>Part</code>, joint maps, shells, boots, rounded boxes (the human pilots' skin/suit/groom assembly of ADR-0179 is kept for reference but no longer built)</td>
-</tr>
-<tr>
-<td><code>meshops.py</code></td>
-<td>Catmull-Clark subdivision as a sparse operator (weights and morphs subdivide with the positions), GPU vertices and tangents</td>
-</tr>
-<tr>
-<td><code>mannequin_materials.py</code>, <code>bake.py</code></td>
-<td>per-texel material functions (Frame, Armor, Visor), height → normal conversion, Cycles AO bake, encoding</td>
-</tr>
-<tr>
-<td><code>anim.py</code></td>
-<td>the clip library</td>
-</tr>
-<tr>
-<td><code>gltf.py</code>, <code>build_characters.py</code></td>
-<td>skeleton frames, sockets, clips and the GLB writer; <code>characters.build.json</code> records each output's size, SHA-256 and counts</td>
-</tr>
-</tbody>
-</table></div>
-<p>To make a new character, add a <code>Spec</code> (macro values) in <code>fit.py</code> and a <code>Style</code> (undersuit, plate,
-accent, metal, light and glass colours, plate and undersuit roughness) in <code>mannequin.py</code>, then
-build it. Plate layout changes go in <code>plates.layout</code>, undersuit panels in <code>suit.panels</code>. Review renders:
-<code>/tmp/bpyenv/bin/python tools/characters/render_preview.py --glb &lt;glb&gt; --views front,three,back</code> (add
-<code>--suit</code> for the undersuit alone; build with <code>GAMUT_KEEP_SUIT=1</code> to keep the undersuit faces under
-the plates for that review).</p>
 <p>The GLBs under <code>engine/project/data/characters</code> are embedded into the engine at build time
 (<code>cmake/EmbedBinary.cmake</code>, assembler <code>.incbin</code> on GCC/Clang, byte arrays on MSVC) and written
 into new projects by the templates.</p>
 <h2 id="validation">Validation</h2>
 <ul>
 <li><code>tools/characters/test_pipeline.py</code>: subdivision operator, tangent handedness, quaternions,
-quantised sparse morphs and byte weights, the skeleton layout's backward compatibility, the clip
-library's original durations, the hair cards' tiles, UVs and winding, and the material order
-matching <code>characters.hpp</code>.</li>
-<li><code>gamut_asset_tests</code> &quot;starter characters&quot; cases: zero importer warnings, seven materials in the
-fixed order with albedo, normal and ORM textures (Hair alpha-masked, double-sided and anisotropic;
-Skin with diffuse transmission), 140k-260k triangles per variant, 26 blend shapes on
-every part, 60 joints
-with the original 21 first, the per-character height, the original seven clips with their
-lengths, every socket under its parent, and the shared controller driving Idle, Walk, Jump,
-Fall, Land and Interact on the imported model.</li>
-<li><code>gamut_asset_tests</code> &quot;starter characters: helmet and bare-head variants (ADR-0247)&quot;: the
-per-character default, <code>set_character_helmet</code> toggling five renderers of one instance only, and
-the <code>--helmet</code> template option.</li>
+quantised sparse morphs and byte weights, the skeleton layout's backward compatibility and the
+clip library's original durations.</li>
+<li><code>gamut_asset_tests</code> &quot;starter characters&quot; cases: zero importer warnings, one textured material,
+60 joints with the original 21 first, the per-character height, the original seven clips with
+their lengths, every socket under its parent, and the shared controller driving Idle, Walk,
+Jump, Fall, Land and Interact on the imported model.</li>
 <li><code>gamut_asset_tests</code> &quot;character validation&quot;: both starters pass <code>project::validate_character</code>
 with no errors or warnings; a renamed core joint, reordered skin joints, a missing socket, a
 missing controller clip and centimetre units are each reported.</li>
-<li><code>gamut_scene_tests</code> &quot;find_descendant and attach_to_socket&quot; and <code>gamut_script_tests</code> &quot;scene,
-entity and input API&quot;: nested socket lookup and attachment from C++ and Luau.</li>
-<li><code>gamut_gpu_tests</code> &quot;gpu character lods&quot;: Orion rendered by the Gamut renderer in four poses at
-2.5, 8 and 20 m, LOD image against LOD 0 image.</li>
 </ul>
-<h3 id="renders">Renders</h3>
-<p>Blender render (Cycles, the shipped GLBs imported into Blender 5.0, studio lighting; not the
-Gamut renderer). Bodies: Orion front and three-quarter, Nova bare-headed front and
-three-quarter, Nova with the helmet. Heads: Orion with and without the helmet, Nova without and
-with it.</p>
-<p><img src="https://raw.githubusercontent.com/FAHTHIZ/gamut/main/docs/images/characters/blender_render_bodies.jpg" alt="Blender render: Orion and Nova full body" loading="lazy" /></p>
-<p><img src="https://raw.githubusercontent.com/FAHTHIZ/gamut/main/docs/images/characters/blender_render_heads.jpg" alt="Blender render: Orion and Nova heads" loading="lazy" /></p>
-<p>Gamut runtime (these two screenshots predate ADR-0247 and still show the previous white Frame look; the engine's own renderer: <code>gamut run --frames 40 --quality ultra --screenshot</code> on a fresh 3D template, with the follow camera replaced by a fixed camera 2.6 m in front, the HUD removed and the brazier moved out of frame; lavapipe):</p>
-<p><img src="https://raw.githubusercontent.com/FAHTHIZ/gamut/main/docs/images/characters/gamut_runtime_orion.jpg" alt="Gamut runtime: Orion in the 3D template" loading="lazy" /></p>
-<p><img src="https://raw.githubusercontent.com/FAHTHIZ/gamut/main/docs/images/characters/gamut_runtime_nova.jpg" alt="Gamut runtime: Nova in the 3D template" loading="lazy" /></p>
 <h3 id="validating-a-character">Validating a character</h3>
-<p><code>gamut character-check &lt;model&gt;</code> imports a <code>.glb</code>, <code>.gltf</code> or <code>.fbx</code> (or <code>orion</code> / <code>nova</code>, the
+<p><code>gamut character-check &lt;model&gt;</code> imports a <code>.glb</code>, <code>.gltf</code> or <code>.fbx</code> (or <code>mannequin_m</code> / <code>mannequin_f</code>, the
 embedded starters) and checks that it can replace a starter character without script, controller
 or template changes:</p>
 <ul>
@@ -532,60 +286,38 @@ importer warnings.</li>
 <p>It prints a summary line, one line per issue and <code>OK</code> or <code>FAILED</code> (exit code 1 on errors, or on
 any issue with <code>--strict</code>); <code>--json</code> prints the same report as JSON for CI. The checks are
 <code>project::validate_character</code> in <code>engine/project/src/character_validate.cpp</code>.</p>
-<h3 id="generated-humans">Generated humans</h3>
-<p>The same rig can be built in the engine for any body made with MakeHuman's sliders (ADR-0423,
-ADR-0425). <code>gamut human [file.mhm] --out body.gltf [--height 1.75] [--gender 0..1]</code> reads a
-MakeHuman or MPFB2 save (or uses the average human), fits MakeHuman's CC0 skeleton and skin
-weights onto the 60-joint Humanoid, fits the eyes through their <code>.mhclo</code> proxy, places the eight
-sockets as the starter pipeline does and copies Orion's clips (retargeted by joint name), so the
-result passes <code>gamut character-check</code> and plays the shared controller. In C++ the same path is
-<code>assets::build_human_model(spec, makehuman_dir, options)</code>. Materials are plain colours (skin tone
-from the ethnicity mix) and there are no LODs yet. The body carries all 52 ARKit face shapes from
-MakeHuman's CC0 &quot;Faceunits 01&quot; pack (<code>browDownLeft</code> ... <code>tongueOut</code>, ADR-0427), and the copied
-face clips are mapped onto them by name.</p>
 <h2 id="head-variants">Head variants</h2>
-<p>Both characters ship both heads in one GLB; switching is per instance and costs nothing at load.</p>
-<ul>
-<li>CLI: <code>gamut new MyGame --template 3d --character nova --helmet on</code> (<code>auto</code>, the default, gives
-Orion the helmet and Nova the bare head; <code>on</code> or <code>off</code> forces either).</li>
-<li>C++: <code>project::instantiate_starter_character(..., project::CharacterHelmet::On)</code>, or
-<code>project::set_character_helmet(scene, root, false)</code> on a placed character (returns how many
-renderers changed); <code>project::character_helmet(scene, root)</code> reads the state.</li>
-<li>Luau: toggle the primitives' visibility (<code>character</code> is the character root), for example for Nova:</li>
-</ul>
-<div class="code"><pre><code><span class="kd">local</span><span class="w"> </span><span class="nv">helmet_on</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
-<span class="kr">for</span><span class="w"> </span><span class="nv">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">6</span><span class="w"> </span><span class="kr">do</span>
-<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">part</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">character</span><span class="p">:</span><span class="nf">find_descendant</span><span class="p">(</span><span class="s2">"Nova_Body["</span><span class="w"> </span><span class="o">..</span><span class="w"> </span><span class="nv">i</span><span class="w"> </span><span class="o">..</span><span class="w"> </span><span class="s2">"]"</span><span class="p">)</span>
-<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">part</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="nv">part</span><span class="p">:</span><span class="nf">set_visible</span><span class="p">((</span><span class="nv">i</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="nv">helmet_on</span><span class="p">)</span><span class="w"> </span><span class="kr">end</span>
-<span class="kr">end</span>
+<p>Imported characters may carry a helmet set and a bare-head set as separate primitives in the
+<code>project::kCharacter*Mesh</code> order; <code>project::set_character_helmet(scene, root, on)</code> toggles them
+per instance and <code>project::character_helmet(scene, root)</code> reads the state. The starter mannequins
+have no head variants.</p>
+<h2 id="custom-bodies-gamut-anatomy">Custom bodies (Gamut Anatomy)</h2>
+<p><code>gamut body</code> makes a new skinned body on the same skeleton, UVs and clip library as the mannequins (ADR-0600):</p>
+<div class="code"><pre><code>gamut<span class="w"> </span>body<span class="w"> </span>--list<span class="w">                                        </span><span class="c1"># presets and sliders</span>
+gamut<span class="w"> </span>body<span class="w"> </span>--preset<span class="w"> </span>athletic_female<span class="w"> </span>--out<span class="w"> </span>runner.glb
+gamut<span class="w"> </span>body<span class="w"> </span>--preset<span class="w"> </span>heavy<span class="w"> </span>--set<span class="w"> </span><span class="nv">waist</span><span class="o">=</span><span class="m">0</span>.2,neck_width<span class="o">=</span><span class="m">0</span>.4<span class="w"> </span>--height<span class="w"> </span><span class="m">181</span><span class="w"> </span>--out<span class="w"> </span>guard.glb
+gamut<span class="w"> </span>body<span class="w"> </span>body.txt<span class="w"> </span>--out<span class="w"> </span>hero.glb<span class="w">                       </span><span class="c1"># one "id value" per line, "preset &lt;id&gt;" allowed</span>
 </code></pre></div>
-<ul>
-<li>Studio: tick Visible on <code>&lt;Name&gt;_Body[2]</code>/<code>[3]</code> (helmet) or <code>[4]</code>-<code>[6]</code> (bare head).</li>
-<li>Review renders: <code>render_preview.py --helmet on|off</code>.</li>
-</ul>
+<p>Sliders are grouped like Humanoit's body panel: Body (height in cm, sex 0 = female to 1 = male, frame, fullness, muscle), Torso (shoulders, chest, bust, waist, belly, hips, seat, torso depth and length), Legs (leg and thigh length, thighs, knees, calves, ankles, foot length and width), Arms (arm length, upper arms, forearms, wrists, hand size, finger length) and Head (neck length and width, head size and width, jaw). All but height and sex run from -1 to 1, where 0 is average. Presets: average_male, average_female, athletic_male, athletic_female, heavy, curvy, slender, stocky, heroic, stylised.</p>
+<p>Every body is the embedded template deformed through its skin weights, so it keeps the template's topology, UVs and weights. A body takes about 4 ms to generate, and the result passes <code>gamut character-check</code>. From C++, call <code>gamut::anatomy::generate(params)</code> and <code>write_glb(body, name, clips_from, colour)</code>.</p>
 <h2 id="choosing-a-character">Choosing a character</h2>
 <ul>
-<li>CLI: <code>gamut new MyGame --template 3d --character nova</code> (<code>orion</code>, <code>nova</code>, <code>mannequin_m</code>,
-<code>mannequin_f</code> or <code>none</code>). With a mannequin as the player, the companion is the other mannequin.</li>
-<li>Launcher: the New Project form shows a Character choice (Orion, Nova, None) for templates that
-have a player character.</li>
-<li>Studio: Add &gt; Characters (or the command palette's &quot;Entity: Add Orion/Nova/Mannequin M/Mannequin F&quot;) adds any of them at
-the camera focus; Ragdoll Lab adds both as ragdolls.</li>
+<li>CLI: <code>gamut new MyGame --template 3d --character mannequin_f</code> (<code>mannequin_m</code>, <code>mannequin_f</code> or
+<code>none</code>). The companion is the other mannequin.</li>
+<li>Studio: Add &gt; Characters (or the command palette's &quot;Entity: Add Mannequin M/Mannequin F&quot;) adds
+either at the camera focus; Ragdoll Lab adds both as ragdolls.</li>
 <li><code>none</code> keeps the capsule body and writes no character files.</li>
 </ul>
 <h2 id="licensing-and-provenance">Licensing and provenance</h2>
-<p>The base mesh, targets, reference rig, weights, facial pose units, eye and eyelash geometry come
-from MakeHuman's asset library, released under CC0 1.0 (vendored unmodified, gzip-compressed, in
-<code>third_party/makehuman</code>, commit <code>a8bc2d54ff0ac92e78ff71431b1023eda42bf482</code>; see its README). The
-MakeHuman application code (AGPL-3.0) is not used or included. Everything else - the mannequin
-geometry, armour, visor, materials, textures, sockets, clips and the pipeline - is original
-Gamut work, Apache-2.0.
-Blender (<code>bpy</code>, GPL) is a build-time tool for the AO bake only; its output belongs to the user
-(<a href="https://www.blender.org/about/license/">Blender license</a>). See ADR-0069, ADR-0121, ADR-0179, ADR-0198 and ADR-0204.</p>
+<p>The mannequins' body proportions are fitted from MakeHuman's CC0 1.0 asset library
+(<code>third_party/makehuman</code>). The MakeHuman application code (AGPL-3.0) is not used or included.
+The mannequin geometry, materials, textures, sockets, clips and the pipeline are original Gamut
+work, Apache-2.0. MakeHuman data is kept only as an optional import/export interchange path; it
+is not the internal contract of Gamut's own character system.</p>
 
     <nav class="pager" aria-label="Next and previous"><a href="ai.html"><span>Previous</span>Gameplay AI</a><a class="next" href="digital-humans.html"><span>Next</span>Digital humans</a></nav>
   </article>
-  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#basic-mannequins">Basic mannequins</a></li><li class="h2"><a href="#what-a-character-contains">What a character contains</a></li><li class="h2"><a href="#skeleton">Skeleton</a></li><li class="h2"><a href="#sockets">Sockets</a></li><li class="h2"><a href="#clips-and-controller">Clips and controller</a></li><li class="h2"><a href="#equipment">Equipment</a></li><li class="h2"><a href="#lods-and-budgets">LODs and budgets</a></li><li class="h2"><a href="#how-they-are-made">How they are made</a></li><li class="h2"><a href="#validation">Validation</a></li><li class="h3"><a href="#renders">Renders</a></li><li class="h3"><a href="#validating-a-character">Validating a character</a></li><li class="h3"><a href="#generated-humans">Generated humans</a></li><li class="h2"><a href="#head-variants">Head variants</a></li><li class="h2"><a href="#choosing-a-character">Choosing a character</a></li><li class="h2"><a href="#licensing-and-provenance">Licensing and provenance</a></li></ol></aside>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#basic-mannequins">Basic mannequins</a></li><li class="h2"><a href="#skeleton">Skeleton</a></li><li class="h2"><a href="#sockets">Sockets</a></li><li class="h2"><a href="#clips-and-controller">Clips and controller</a></li><li class="h2"><a href="#equipment">Equipment</a></li><li class="h2"><a href="#lods-and-budgets">LODs and budgets</a></li><li class="h2"><a href="#how-they-are-made">How they are made</a></li><li class="h2"><a href="#validation">Validation</a></li><li class="h3"><a href="#validating-a-character">Validating a character</a></li><li class="h2"><a href="#head-variants">Head variants</a></li><li class="h2"><a href="#custom-bodies-gamut-anatomy">Custom bodies (Gamut Anatomy)</a></li><li class="h2"><a href="#choosing-a-character">Choosing a character</a></li><li class="h2"><a href="#licensing-and-provenance">Licensing and provenance</a></li></ol></aside>
 </div>
 </main>
 <footer class="site-footer">

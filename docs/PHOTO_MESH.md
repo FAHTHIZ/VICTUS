@@ -25,7 +25,7 @@ The result is a binary glTF with the photo and a normal map embedded. It imports
 
 For a true replica, take 30-100 overlapping photos around the subject and run photogrammetry (COLMAP or Meshroom), then import the mesh.
 
-On a 600 x 600 render of Nova against sky and cobblestones, the graph cut takes about 3 s on one core and a 256 grid gives 39k triangles; with a plain backdrop the whole command takes about half a second.
+On a 600 x 600 render of Mannequin F against sky and cobblestones, the graph cut takes about 3 s on one core and a 256 grid gives 39k triangles; with a plain backdrop the whole command takes about half a second.
 
 ## Getting a clean outline
 
