@@ -162,16 +162,23 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     const int wview = w.view(wq.data(), wq.size(), 34962);
     const int wa = w.accessor(wview, 5121, nv, "VEC4", true);
     const bool wide = nv > 65535;
-    int ia = -1;
-    if (wide) {
-        const int iv = w.view(body.indices.data(), body.indices.size() * 4, 34963);
-        ia = w.accessor(iv, 5125, body.indices.size(), "SCALAR");
-    } else {
-        std::vector<std::uint16_t> i16(body.indices.size());
-        std::transform(body.indices.begin(), body.indices.end(), i16.begin(),
-                       [](std::uint32_t i) { return static_cast<std::uint16_t>(i); }); // < 65536: `wide` is false
-        const int iv = w.view(i16.data(), i16.size() * 2, 34963);
-        ia = w.accessor(iv, 5123, i16.size(), "SCALAR");
+    // Material ranges: the skin first, then any parts (MIMIC eyes); one primitive each.
+    std::vector<BodyPart> parts = body.parts;
+    if (parts.empty()) parts.push_back({"skin", 0, std::uint32_t(body.indices.size())});
+    std::vector<int> part_ia;
+    for (const BodyPart& part : parts) {
+        const std::size_t first = std::min<std::size_t>(part.first_index, body.indices.size());
+        const std::size_t count = std::min<std::size_t>(part.index_count, body.indices.size() - first);
+        if (wide) {
+            const int iv = w.view(body.indices.data() + first, count * 4, 34963);
+            part_ia.push_back(w.accessor(iv, 5125, count, "SCALAR"));
+        } else {
+            std::vector<std::uint16_t> i16(count);
+            std::transform(body.indices.begin() + std::ptrdiff_t(first), body.indices.begin() + std::ptrdiff_t(first + count),
+                           i16.begin(), [](std::uint32_t i) { return static_cast<std::uint16_t>(i); }); // < 65536: `wide` is false
+            const int iv = w.view(i16.data(), i16.size() * 2, 34963);
+            part_ia.push_back(w.accessor(iv, 5123, i16.size(), "SCALAR"));
+        }
     }
 
     // Inverse bind matrices (column-major) from the rigid rest transforms.
@@ -357,12 +364,8 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     if (ta >= 0) attrs.set("TEXCOORD_0", ta);
     attrs.set("JOINTS_0", ja);
     attrs.set("WEIGHTS_0", wa);
-    Value prim = Value::object();
-    prim.set("attributes", std::move(attrs));
-    prim.set("indices", ia);
-    prim.set("material", 0);
     // Face expressions as sparse morph targets (only the moved vertices are stored).
-    Value target_names = Value::array(), target_weights = Value::array();
+    Value target_names = Value::array(), target_weights = Value::array(), shared_targets = Value::array();
     if (face_shapes) {
         const std::vector<Expression> shapes = expressions(body);
         Value targets = Value::array();
@@ -403,10 +406,19 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
             target_names.push(std::string(e.name));
             target_weights.push(double(k < face_weights.size() ? std::clamp(face_weights[k], 0.0f, 1.0f) : 0.0f));
         }
-        if (targets.size()) prim.set("targets", std::move(targets));
+        if (targets.size()) shared_targets = std::move(targets);
     }
+    // glTF: every primitive of a mesh has the same morph targets, so each part repeats them.
     Value prims = Value::array();
-    prims.push(std::move(prim));
+    for (std::size_t k = 0; k < parts.size(); ++k) {
+        if (parts[k].index_count == 0) continue;
+        Value prim = Value::object();
+        prim.set("attributes", attrs);
+        prim.set("indices", part_ia[k]);
+        prim.set("material", std::uint64_t(k));
+        if (shared_targets.size()) prim.set("targets", shared_targets);
+        prims.push(std::move(prim));
+    }
     Value mesh = Value::object();
     mesh.set("name", base + "_Body");
     mesh.set("primitives", std::move(prims));
@@ -419,15 +431,36 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     Value meshes = Value::array();
     meshes.push(std::move(mesh));
     doc.set("meshes", std::move(meshes));
-    Value pbr = Value::object();
-    pbr.set("baseColorFactor", vec({base_color.x, base_color.y, base_color.z, 1.0}));
-    pbr.set("metallicFactor", 0.0);
-    pbr.set("roughnessFactor", 0.55);
-    Value mat = Value::object();
-    mat.set("name", base + "_Skin");
-    mat.set("pbrMetallicRoughness", std::move(pbr));
     Value mats = Value::array();
-    mats.push(std::move(mat));
+    for (std::size_t k = 0; k < parts.size(); ++k) {
+        const BodyPart& part = parts[k];
+        const bool skin = k == 0;
+        const std::array<float, 4> c = skin ? std::array<float, 4>{base_color.x, base_color.y, base_color.z, 1.0f} : part.base_color;
+        Value pbr = Value::object();
+        pbr.set("baseColorFactor", vec({c[0], c[1], c[2], c[3]}));
+        pbr.set("metallicFactor", 0.0);
+        pbr.set("roughnessFactor", skin ? 0.55 : double(part.roughness));
+        Value mat = Value::object();
+        if (skin) {
+            mat.set("name", base + "_Skin");
+        } else {
+            std::string label = part.name; // "eye_sclera" -> "_EyeSclera"
+            std::string pascal;
+            bool up = true;
+            for (const char ch : label) {
+                if (ch == '_') {
+                    up = true;
+                    continue;
+                }
+                pascal += up ? char(std::toupper(static_cast<unsigned char>(ch))) : ch;
+                up = false;
+            }
+            mat.set("name", base + "_" + pascal);
+        }
+        mat.set("pbrMetallicRoughness", std::move(pbr));
+        if (c[3] < 1.0f) mat.set("alphaMode", "BLEND");
+        mats.push(std::move(mat));
+    }
     doc.set("materials", std::move(mats));
     Value skin = Value::object();
     skin.set("inverseBindMatrices", ba);

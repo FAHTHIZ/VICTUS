@@ -4,9 +4,14 @@ Developer tools for reviewing MIMIC bodies by eye. CMake does not build them, an
 
 - `mimic_dump.cpp` writes bodies as small `.bin` files. Each argument is `NAME=SPEC`. SPEC is a
   `.gbody` path, `seed:N`, `preset:ID` or slider settings such as `frame=0.5,thigh_side=5`.
+  Add `@expr=w,...` to apply expressions at those weights, for example `seed:0@eyeBlinkLeft=0.5`.
+  Next to each `NAME.bin` it writes `NAME.parts`, one line per material part
+  (`name first count r g b a`).
 - `render.py` draws contact sheets from those files with a per-pixel depth buffer and smooth
   shading, welding UV-seam duplicates. Use this one: an earlier painter's-sort renderer drew false
-  slivers at folds.
+  slivers at folds. When there is a `NAME.parts` file, each part takes its own colour (skin stays
+  light grey) and transparent parts such as the cornea are not drawn. Review eyes with a close
+  front view of each blink and gaze expression.
 
 ```sh
 cmake --build build/rel --target gamut_anatomy

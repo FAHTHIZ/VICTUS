@@ -2,6 +2,7 @@
 // Internal tape measurement entry point for solvers that evaluate many bodies of one topology.
 #pragma once
 #include "gamut/anatomy/anatomy.hpp"
+#include "gamut/anatomy/mimic.hpp"
 
 #include <cstdint>
 #include <span>
@@ -18,5 +19,8 @@ inline constexpr std::uint32_t kAllMeasurements = (1u << 14) - 1;
 
 // MIMIC's render-vertex -> welded-position map (exact, from the asset).
 [[nodiscard]] std::span<const std::uint32_t> mimic_weld();
+
+// mimic::generate() without the eyes (ADR-0611): the skin alone, as the tape solver measures it.
+[[nodiscard]] Body mimic_generate_skin(const mimic::Params& params);
 
 } // namespace gamut::anatomy::detail

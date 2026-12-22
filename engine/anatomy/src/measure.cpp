@@ -55,10 +55,14 @@ std::vector<std::array<double, 2>> convex_hull(std::vector<std::array<double, 2>
 struct Slicer {
     const Body& body;
     std::vector<std::uint32_t> weld; // vertex -> welded id (UV seams split positions)
+    std::size_t skin_end;            // indices [0, skin_end) are the skin; eyes and other parts are not measured
 
-    Slicer(const Body& b, std::span<const std::uint32_t> given) : body(b) {
-        if (given.size() == b.positions.size()) {
+    Slicer(const Body& b, std::span<const std::uint32_t> given)
+        : body(b), skin_end(b.parts.empty() ? b.indices.size() : std::min(b.indices.size(), std::size_t(b.parts[0].index_count))) {
+        // A given weld may cover only the leading (skin) vertices; appended parts weld to themselves.
+        if (!given.empty() && given.size() <= b.positions.size()) {
             weld.assign(given.begin(), given.end());
+            for (std::uint32_t i = std::uint32_t(given.size()); i < b.positions.size(); ++i) weld.push_back(i);
             return;
         }
         weld.resize(b.positions.size());
@@ -91,7 +95,7 @@ struct Slicer {
         };
         std::vector<Cross> cross;
         std::vector<std::array<std::uint32_t, 2>> links; // per crossing triangle: its two entries in `cross`
-        const std::size_t count = tris ? tris->size() : body.indices.size() / 3;
+        const std::size_t count = tris ? tris->size() : skin_end / 3;
         for (std::size_t c = 0; c < count; ++c) {
             const std::size_t t = tris ? (*tris)[c] : c * 3;
             const std::uint32_t v[3] = {body.indices[t], body.indices[t + 1], body.indices[t + 2]};
@@ -173,8 +177,8 @@ struct Slicer {
         std::vector<double> proj(body.positions.size());
         for (std::size_t v = 0; v < proj.size(); ++v) proj[v] = dot(of(body.positions[v]), n);
         std::vector<std::uint32_t> tris;
-        tris.reserve(body.indices.size() / 12);
-        for (std::size_t t = 0; t + 2 < body.indices.size(); t += 3) {
+        tris.reserve(skin_end / 12);
+        for (std::size_t t = 0; t + 2 < skin_end; t += 3) {
             const double d0 = proj[body.indices[t]], d1 = proj[body.indices[t + 1]], d2 = proj[body.indices[t + 2]];
             if (!(std::max({d0, d1, d2}) >= lo && std::min({d0, d1, d2}) <= hi)) continue;
             if (limb) {

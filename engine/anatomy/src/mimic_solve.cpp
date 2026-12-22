@@ -181,7 +181,7 @@ SolveResult solve(std::span<const Constraint> pinned, const Params& start, const
     // full measure); the result reports a full measure() of the final body.
     std::uint32_t mask = 0;
     for (const Constraint& c : pins) mask |= 1u << unsigned(c.measure);
-    const auto measure_pins = [&](const Params& q) { return detail::measure_rows(generate(q), mask, detail::mimic_weld()); };
+    const auto measure_pins = [&](const Params& q) { return detail::measure_rows(detail::mimic_generate_skin(q), mask, detail::mimic_weld()); };
     // A local girth only moves its own tape, so it is free only when that tape is pinned.
     std::vector<char> frozen(n, 0);
     for (std::size_t i = 0; i < n; ++i) {
