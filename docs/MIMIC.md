@@ -575,3 +575,14 @@ accessory.necklace 1
 ```
 
 `mimic_look acc="glasses;earring;choker;necklace;glasses.wire_mm:1.0"` previews them.
+
+## Relics (ADR-0674)
+
+Relics are finished MIMIC characters in the Gamut Library. `mimic::make_relic("nova", 2048)` builds Nova from her embedded recipe (`mimic::relic_recipe`), adds her outfit (`add_relic_outfit`) and returns the body. `mimic::relic_pose` gives her display pose.
+
+```sh
+python3 tools/library/build_relics.py          # library/relics/gamut_relic_nova.glb + .png + catalogue entry
+mimic_look out.pnm relic=nova pose=relic corr=0 bg=city light=portrait
+```
+
+The outfit is made of shells cut from the skin along smooth hems and skinned like the body. They are not cloth.

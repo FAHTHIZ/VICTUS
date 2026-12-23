@@ -20,6 +20,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- MIMIC relics (ADR-0674): Nova is the first relic in the Gamut Library (category Relics). She is a finished MIMIC character in one GLB: built from an embedded `.gbody` recipe, with a skinned leather outfit, accessories, a display pose and face shapes (`tools/library/build_relics.py`). Garments are shells clipped from the skin along smooth hems. `anatomy::pose_from_turns` builds a pose from per-joint world rotations.
 - Character Creator (MIMIC): the Hair card lists all twelve styles and the 21 groom controls in Length, Combing, Texture, Hairline and Colour groups with a Reset groom button, and a new Facial hair card picks a beard style and its controls (ADR-0638, ADR-0640).
 - MIMIC hair mass (ADR-0640): bobs and long hair are fuller (an outer layer, wider clump ends) and a Frame the face groom control (`hair.frame`) brings side hair forward round the cheeks; the bob does this by default.
 - MIMIC accessories (ADR-0673): metal-frame glasses, drop earrings, a leather choker with a buckle ring and a chain necklace with a V pendant, fitted to each body (`mimic::add_glasses` etc., `.gbody` `accessory.` lines); `BodyPart::metallic` exports as glTF `metallicFactor`.

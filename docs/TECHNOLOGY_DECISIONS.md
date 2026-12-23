@@ -7884,3 +7884,30 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 - under 0.2 % of frame, choker or chain vertices come within 0.4 mm of a skin vertex;
 - the add functions run once only, and the GLB carries `metallicFactor` 1;
 - `.gbody` round trip and warnings.
+
+### ADR-0674: MIMIC relics (Nova) and field-clipped garment shells
+
+**Status:** Accepted (2026-12-23). Session mimic-relics.
+
+**Context:** A relic is a finished MIMIC character for the Gamut Library, built only from MIMIC itself. The first one, Nova, is matched to a reference picture: a black glossy bob, glasses and jewellery, a cropped leather jacket over a halter top with a strap harness, low-rise leather pants, fingerless gloves, and a portrait pose with the right hand at the temple. MIMIC had no clothing on `main` (the general wardrobe, ADR-0660..0669, is parked on `wip/mimic-wardrobe`), so the outfit is relic-local, as agreed in the roadmap.
+
+**Decision:**
+- `mimic::relics()`, `relic_recipe(id)`, `make_relic(id, texture_size)`, `add_relic_outfit` and `relic_pose` in `mimic.hpp`. The recipe (`.gbody` text) and the outfit live in `mimic_relics.cpp`. `make_relic` is a pure function of the id and texture size.
+- Garments are shells cut from the skin. `add_shell` evaluates a signed field per skin vertex and clips each triangle along the zero line, so hems are smooth, not stair-stepped. It pushes the kept surface out along smoothed normals by a per-garment offset, relaxes the offsets, and closes the cut edges with a thin hem wall. Cut vertices take the blend of their two skin vertices' weights (top four kept). Each shell is skinned like the body and extends the LODs.
+- Field terms are in joint space: Nova's jacket opening uses the upper-arm weight rather than the clavicle, so the front stays open over the chest.
+- Leather is procedural (Worley grain plus value noise into tiling base colour, normal and ORM maps), tiled by the measured metres per UV so the grain has one size on every garment. Buckles, rings and studs are small rigid meshes bound to the nearest skin weights. The VICTUS patch is a pixel-font texture.
+- `relic_pose` builds the display pose: two-bone IK puts the right hand beside the temple, then fingers, wrist, head tilt and the left arm are set by hand. The new `anatomy::pose_from_turns` turns per-joint world deltas into a `Pose`; `anatomy::pose` now uses it.
+- `tools/anatomy/relics/make_relic` writes the relic GLB with face shapes, the pose preset clips and a `Pose_Display` clip. `tools/library/build_relics.py` builds it, renders the preview and writes the `gamut_relic_<id>` catalogue entry (category Relics).
+
+**Consequences:**
+- Shells are not cloth: no drape, folds or collision. They follow skinning only.
+- Pose correctives (ADR-0621) move the skin but not the shells, so corrected poses can push skin through tight garments. The preview renders without correctives.
+- The relic GLB is about 28 MB, mostly geometry and face shapes (textures at 512 px save only about 2 MB).
+- The match to the reference is judged by eye against side-by-side renders, not by a metric.
+
+**Evidence:** `tests/anatomy/mimic_relics_tests.cpp`:
+- the recipe parses with no warnings and enables hair, glasses and choker;
+- every outfit part exists, and every outfit vertex carries normalised, valid weights;
+- under 8 % of each shell's vertices come within 1.2 mm of a skin vertex;
+- `validate` finds nothing new beyond the shells' open hems;
+- `relic_pose` raises the right hand to head height beside the face.

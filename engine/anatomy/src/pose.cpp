@@ -91,8 +91,13 @@ std::optional<Pose> pose(std::span<const Joint> rest, std::string_view id) {
         if (j < 0) continue;
         delta[std::size_t(j)] = Quat::axis_angle(t.axis, t.degrees * 3.14159265f / 180.0f) * delta[std::size_t(j)];
     }
+    return pose_from_turns(rest, delta, std::string(def->info.label));
+}
+
+Pose pose_from_turns(std::span<const Joint> rest, std::span<const Quat> delta, std::string name) {
+    const std::size_t n = rest.size();
     Pose out;
-    out.name = std::string(def->info.label);
+    out.name = std::move(name);
     out.rotation.resize(n);
     out.translation.resize(n);
     for (std::size_t j = 0; j < n; ++j) {

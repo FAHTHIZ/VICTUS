@@ -55,7 +55,9 @@ struct Tex {
         const float fx = x - float(x0), fy = y - float(y0);
         std::array<float, 4> r{};
         for (int k = 0; k < 4; ++k) {
-            const int xx = std::clamp(x0 + (k & 1), 0, int(t->width) - 1), yy = std::clamp(y0 + (k >> 1), 0, int(t->height) - 1);
+            // Repeat, as glTF's default sampler (relic garments tile their leather maps, ADR-0674).
+            const int tw = int(t->width), th = int(t->height);
+            const int xx = (((x0 + (k & 1)) % tw) + tw) % tw, yy = (((y0 + (k >> 1)) % th) + th) % th;
             const float w = ((k & 1) ? fx : 1 - fx) * ((k >> 1) ? fy : 1 - fy);
             const std::uint8_t* p = &t->rgba[(std::size_t(yy) * t->width + std::size_t(xx)) * 4];
             for (int c = 0; c < 4; ++c) r[std::size_t(c)] += w * float(p[c]) / 255.0f;
@@ -66,6 +68,40 @@ struct Tex {
 
 } // namespace
 
+// Night-city backdrop (ADR-0674 relic portraits): a deep blue gradient with out-of-focus window
+// lights, discs of warm and cool colour at a few depths, all from a fixed hash.
+static void city_backdrop(std::vector<Vec3>& col, int W, int H) {
+    const auto hsh = [](std::uint32_t x) {
+        x ^= x >> 16, x *= 0x7feb352du, x ^= x >> 15, x *= 0x846ca68bu, x ^= x >> 16;
+        return float(x & 0xffffffu) / float(0xffffff);
+    };
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x) {
+            const float fy = float(y) / float(H), fx = float(x) / float(W);
+            // Towers: darker vertical bands against a faint sky glow.
+            const float band = 0.5f + 0.5f * std::sin(fx * 23.0f + std::sin(fx * 7.0f) * 2.0f);
+            col[std::size_t(y * W + x)] = Vec3{0.010f, 0.018f, 0.040f} * (1.4f - 0.9f * fy) + Vec3{0.004f, 0.008f, 0.016f} * band;
+        }
+    const int count = 140;
+    for (int i = 0; i < count; ++i) {
+        const float u = hsh(std::uint32_t(i) * 3 + 1), v = hsh(std::uint32_t(i) * 3 + 2), k = hsh(std::uint32_t(i) * 3 + 3);
+        const float cx = u * float(W), cy = (0.12f + 0.85f * v) * float(H);
+        const float r = float(H) * (0.006f + 0.028f * k * k);
+        Vec3 c = k > 0.7f ? Vec3{1.0f, 0.62f, 0.30f} : (k > 0.45f ? Vec3{0.55f, 0.70f, 1.0f} : Vec3{0.85f, 0.85f, 0.95f});
+        if (hsh(std::uint32_t(i) * 7 + 5) > 0.93f) c = Vec3{1.0f, 0.18f, 0.15f};
+        const float inten = (0.10f + 0.45f * hsh(std::uint32_t(i) * 11 + 9)) * (r < float(H) * 0.012f ? 1.6f : 0.8f);
+        const float wide = hsh(std::uint32_t(i) * 13 + 4) > 0.85f ? 4.0f : 1.0f; // a few long signs
+        for (int y = std::max(0, int(cy - r - 2)); y < std::min(H, int(cy + r + 2)); ++y)
+            for (int x = std::max(0, int(cx - r * wide - 2)); x < std::min(W, int(cx + r * wide + 2)); ++x) {
+                const float dx = (float(x) - cx) / wide, dy = float(y) - cy;
+                const float d = std::sqrt(dx * dx + dy * dy) / r;
+                if (d > 1.05f) continue;
+                const float a = std::clamp((1.05f - d) / 0.1f, 0.0f, 1.0f) * (0.75f + 0.25f * d);
+                col[std::size_t(y * W + x)] = col[std::size_t(y * W + x)] + c * (inten * a);
+            }
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) return std::fprintf(stderr, "usage: mimic_look OUT.ppm [key=value...]\n"), 2;
     const std::string out = argv[1];
@@ -73,7 +109,7 @@ int main(int argc, char** argv) {
     mimic::BakeOptions opt;
     float roll = 0;
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, exposure = 1;
-    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc;
+    std::string relic, bg, light_rig, exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc;
     float hair_len = 1.0f, hair_density = 1.0f;
     std::uint32_t hair_seed = 0; // 0: seed + 1
     std::array<float, 3> hair_rgb{-1, -1, -1};
@@ -138,6 +174,9 @@ int main(int argc, char** argv) {
             sliders = v; // name:value,... (mimic::sliders())
         else if (k == "preset")
             preset_id = v; // mimic::presets() id (ignored when seed is set)
+        else if (k == "relic") relic = v; // mimic::relics() id (ADR-0674): the finished character; pose=relic for its display pose
+        else if (k == "bg") bg = v;       // "city": night-city bokeh backdrop
+        else if (k == "light") light_rig = v; // "portrait": soft key, cool and warm rims
         else if (k == "acc") acc = v; // accessories (ADR-0673): name[:v1,v2..];... e.g. glasses;choker;glasses.wire_mm:1
         else if (k == "makeup") makeup = v; // name:value,... (mimic::makeup_controls(), ADR-0671)
         else if (k == "iris") std::sscanf(v.c_str(), "%f,%f,%f", &look.iris_color[0], &look.iris_color[1], &look.iris_color[2]);
@@ -209,7 +248,16 @@ int main(int argc, char** argv) {
         look.makeup.*it->field = std::strtof(kv.c_str() + c + 1, nullptr);
         at = comma + 1;
     }
-    Body body = mimic::generate(d.resolve());
+    Body body;
+    if (!relic.empty()) {
+        const auto t0r = std::chrono::steady_clock::now();
+        std::optional<Body> rb = mimic::make_relic(relic, opt.skin_size);
+        if (!rb) return std::fprintf(stderr, "unknown relic %s\n", relic.c_str()), 2;
+        body = std::move(*rb);
+        std::fprintf(stderr, "relic %s %.0f ms, %zu vertices, %zu triangles\n", relic.c_str(),
+                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0r).count(), body.positions.size(), body.indices.size() / 3);
+    } else {
+    body = mimic::generate(d.resolve());
     (void)mimic::apply_mascara(body, look.makeup.mascara);
     if (hair_rgb[0] >= 0) look.hair_color = hair_rgb;
     if (!hair_style.empty() && hair_style != "none") {
@@ -277,6 +325,7 @@ int main(int argc, char** argv) {
         }
         if (!mimic::add_accessories(body, ac)) std::fprintf(stderr, "no accessory added\n");
     }
+    } // relic.empty()
     // Expressions after hair and beard: the beard has rows of its own (it rides the jaw).
     if (!exprs.empty()) {
         const std::vector<Expression> ex = expressions(body);
@@ -296,7 +345,7 @@ int main(int argc, char** argv) {
         }
     }
     const auto t0 = std::chrono::steady_clock::now();
-    if (!mimic::bake_materials(body, look, opt)) return std::fprintf(stderr, "bake failed\n"), 1;
+    if (relic.empty() && !mimic::bake_materials(body, look, opt)) return std::fprintf(stderr, "bake failed\n"), 1;
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::fprintf(stderr, "bake %.0f ms (%u px)\n", ms, opt.skin_size);
     if (lod > 0) { // swap in the level's index ranges; vertices, normals and UVs are shared
@@ -311,7 +360,7 @@ int main(int argc, char** argv) {
                      l.indices.size() / 3, l.max_error * 1e3, l.face_error * 1e3, l.screen_coverage);
     }
     if (!pose_id.empty()) {
-        const std::optional<Pose> P = pose(body.joints, pose_id);
+        const std::optional<Pose> P = pose_id == "relic" ? mimic::relic_pose(body, relic) : pose(body.joints, pose_id);
         if (!P) return std::fprintf(stderr, "unknown pose %s\n", pose_id.c_str()), 2;
         std::vector<Vec3> pos, nrm;
         if (corr) mimic::skin_corrected(body, *P, pos, nrm);
@@ -342,8 +391,17 @@ int main(int argc, char** argv) {
     std::vector<Vec3> col(std::size_t(W * H), Vec3{0.08f, 0.085f, 0.09f});
     for (int y = 0; y < H; ++y)
         for (int x = 0; x < W; ++x) col[std::size_t(y * W + x)] = Vec3{0.10f, 0.105f, 0.11f} * (1.0f - 0.5f * float(y) / float(H));
-    const Vec3 key = math::normalize(Vec3{0.55f, 0.55f, 0.65f}), fill = math::normalize(Vec3{-0.7f, 0.1f, 0.5f}),
-               rim = math::normalize(Vec3{-0.3f, 0.4f, -0.9f});
+    if (bg == "city") city_backdrop(col, W, H);
+    Vec3 key = math::normalize(Vec3{0.55f, 0.55f, 0.65f}), fill = math::normalize(Vec3{-0.7f, 0.1f, 0.5f}),
+         rim = math::normalize(Vec3{-0.3f, 0.4f, -0.9f});
+    Vec3 key_rad{2.6f, 2.5f, 2.35f}, fill_rad{0.55f, 0.6f, 0.7f}, rim_rad{0.9f, 0.9f, 1.0f};
+    float ambient = 0.12f;
+    if (light_rig == "portrait") { // night portrait: soft warm-neutral key from camera left-above, cool rims behind
+        key = math::normalize(Vec3{-0.45f, 0.5f, 0.75f}), key_rad = Vec3{1.75f, 1.62f, 1.5f};
+        fill = math::normalize(Vec3{0.7f, 0.0f, 0.6f}), fill_rad = Vec3{0.30f, 0.36f, 0.50f};
+        rim = math::normalize(Vec3{0.75f, 0.35f, -0.6f}), rim_rad = Vec3{1.4f, 1.6f, 2.1f};
+        ambient = 0.07f;
+    }
     const auto project = [&](Vec3 p, float& sx, float& sy, float& z) {
         const Vec3 r = p - eye;
         z = math::dot(r, fwd);
@@ -458,9 +516,9 @@ int main(int argc, char** argv) {
                             hc = hc + Vec3{rad.x * (alb.x * diff + (s1 + s2 * alb.x * 2.0f) * vis), rad.y * (alb.y * diff + (s1 + s2 * alb.y * 2.0f) * vis),
                                            rad.z * (alb.z * diff + (s1 + s2 * alb.z * 2.0f) * vis)};
                         };
-                        kk(key, Vec3{2.6f, 2.5f, 2.35f});
-                        kk(fill, Vec3{0.55f, 0.6f, 0.7f});
-                        kk(rim, Vec3{0.9f, 0.9f, 1.0f});
+                        kk(key, key_rad);
+                        kk(fill, fill_rad);
+                        kk(rim, rim_rad);
                         // Roots and inner layers sit in the hair's own shadow.
                         const float occl = 0.8f + 0.2f * std::clamp(v * 8.0f, 0.0f, 1.0f);
                         zb = z;
@@ -502,8 +560,8 @@ int main(int argc, char** argv) {
                         }
                         return r;
                     };
-                    c = light(key, Vec3{2.6f, 2.5f, 2.35f}) + light(fill, Vec3{0.55f, 0.6f, 0.7f}) + light(rim, Vec3{0.9f, 0.9f, 1.0f});
-                    c = c + alb * (0.12f * (1 - metal)) * ao;
+                    c = light(key, key_rad) + light(fill, fill_rad) + light(rim, rim_rad);
+                    c = c + alb * (ambient * (1 - metal)) * ao;
                     if (metal > 0) { // studio environment reflected by metal: soft sky, dark floor, a bright strip
                         const Vec3 R = n * (2 * math::dot(n, V)) - V;
                         const float env = 0.10f + 0.55f * std::clamp(R.y * 0.5f + 0.5f, 0.0f, 1.0f) + 2.2f * std::pow(std::max(0.0f, math::dot(R, math::normalize(Vec3{0.6f, 0.5f, 0.6f}))), 24.0f);

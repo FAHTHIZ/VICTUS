@@ -404,6 +404,8 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   `wip/mimic-wardrobe` branch.
 - 2026-12-23: mimic-relics: makeup (ADR-0671: liner, wing, shadow, lipstick, gloss, blush, mascara
   following the real eyelid rims) and groom `bang_side` / `tuck` (ADR-0672).
+- 2026-12-23: mimic-relics: accessories (ADR-0673) and the Nova relic (ADR-0674): field-clipped
+  garment shells, procedural leather, display pose, `build_relics.py` and the Relics store category.
 
 - 2026-12-22: audit, research and this roadmap.
 - 2026-12-22: CI repair in anatomy (unused `M` in `anatomy.cpp`, explicit widening casts, the
