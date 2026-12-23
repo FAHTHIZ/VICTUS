@@ -42,7 +42,8 @@ const char* prop(const char* label) {
     const char* end = ImGui::FindRenderedTextEnd(label);
     const std::string_view shown(label, static_cast<std::size_t>(end - label));
     const float avail = ImGui::GetContentRegionAvail().x;
-    const float col = std::clamp(std::round(avail * 0.40f), 72.0f, 210.0f);
+    // Labels get ~55 % (Unreal's Details split) but values never shrink below one usable field.
+    const float col = std::clamp(std::round(avail - std::max(96.0f, avail * 0.45f)), 88.0f, 240.0f);
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float h = ImGui::GetFrameHeight();
     const float ty = p.y + (h - ImGui::GetTextLineHeight()) * 0.5f;

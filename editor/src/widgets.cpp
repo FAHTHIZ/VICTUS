@@ -833,6 +833,51 @@ const char* fit_float_format(const float* v, int n, int decimals) {
     return kFormats[0];
 }
 
+const char* value_float_format(float v) noexcept {
+    static const char* kFormats[] = {"%.1f", "%.2f", "%.3f"};
+    const double m = std::round(std::fabs(static_cast<double>(v)) * 1000.0);
+    if (std::fmod(m, 100.0) == 0.0) return kFormats[0];
+    if (std::fmod(m, 10.0) == 0.0) return kFormats[1];
+    return kFormats[2];
+}
+
+bool axis_drag(const char* label, float* v, int n, float speed, float min, float max, const char* format) {
+    n = std::clamp(n, 1, 4);
+    const char* id = prop(label); // label column inside property lists; sizes the next item
+    for (int i = 0; i < n; ++i)
+        if (v[i] == 0.0f) v[i] = 0.0f; // -0.000 reads as a bug in a Transform
+    // Each box trims its own decimals (6.0, 7.5, 0.125) unless the row is too narrow for them.
+    const char* fit = format ? format : fit_float_format(v, n, 3);
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float total = ImGui::CalcItemWidth();
+    const float gap = st.ItemInnerSpacing.x;
+    const float box = std::max(1.0f, (total - gap * static_cast<float>(n - 1)) / static_cast<float>(n));
+    const float stripe = std::max(3.0f, std::floor(ImGui::GetFontSize() * 0.22f));
+    static constexpr ImVec4 kAxes[] = {tk::kAxisX, tk::kAxisY, tk::kAxisZ, tk::kAxisW};
+    static constexpr const char* kIds[] = {"##x", "##y", "##z", "##w"};
+    bool changed = false;
+    ImGui::PushID(id);
+    ImGui::BeginGroup();
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(st.FramePadding.x + stripe, st.FramePadding.y));
+    for (int i = 0; i < n; ++i) {
+        if (i > 0) ImGui::SameLine(0.0f, gap);
+        ImGui::SetNextItemWidth(box);
+        const char* fmt = fit;
+        if (!format && std::strcmp(fit, "%.0f") != 0) {
+            const char* trimmed = value_float_format(v[i]); // "%.1f".."%.3f"; fit is "%.1f".."%.3f" here
+            if (trimmed[2] < fit[2]) fmt = trimmed;
+        }
+        changed |= ImGui::DragFloat(kIds[i], &v[i], speed, min, max, fmt);
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        ImGui::GetWindowDrawList()->AddRectFilled(a, ImVec2(a.x + stripe, b.y), ImGui::GetColorU32(kAxes[i]), st.FrameRounding,
+                                                  ImDrawFlags_RoundLeft);
+    }
+    ImGui::PopStyleVar();
+    ImGui::EndGroup();
+    ImGui::PopID();
+    return changed;
+}
+
 bool color_edit(const char* label, float* rgba, bool alpha) {
     const int n = alpha ? 4 : 3;
     const ImGuiStyle& st = ImGui::GetStyle();

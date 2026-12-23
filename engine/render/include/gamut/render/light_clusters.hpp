@@ -49,7 +49,7 @@ struct LightClusters {
     [[nodiscard]] std::span<const std::uint32_t> lights_in(std::uint32_t cluster) const noexcept;
 };
 
-// Assigns `lights` to clusters for a perspective camera (`view`, symmetric `proj`).
+// Assigns `lights` to clusters for a perspective or orthographic camera (`view`, symmetric `proj`).
 [[nodiscard]] LightClusters build_light_clusters(std::span<const GpuLight> lights, const math::Mat4& view,
                                                  const math::Mat4& proj, float z_near, float z_far,
                                                  const ClusterGridSettings& grid = {});

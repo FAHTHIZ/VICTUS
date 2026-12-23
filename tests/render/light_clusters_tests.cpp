@@ -111,3 +111,32 @@ TEST_CASE("light clusters: spot bounding sphere encloses the cone and caps overf
     CHECK(c.overflowed_clusters > 0);
     CHECK(c.lights_in(c.cluster_of({0.5f, 0.5f}, 5.0f)).size() == 8);
 }
+TEST_CASE("light clusters: orthographic views are conservative and cull (ADR-0954)") {
+    // A Top view: the eye 100 m up looking down, 40 m of the world across the view's height.
+    const math::Mat4 view = math::Mat4::look_at({0, 100, 0}, {0, 0, 0}, {0, 0, -1});
+    const float aspect = 16.0f / 9.0f, h = 20.0f, w = h * aspect;
+    const math::Mat4 proj = math::Mat4::orthographic(-w, w, -h, h, 0.5f, 200.0f);
+    const math::Mat4 inv_view = math::inverse(view);
+    std::mt19937 rng(11);
+    std::uniform_real_distribution<float> u(-1.0f, 1.0f);
+    std::vector<GpuLight> lights;
+    for (int i = 0; i < 200; ++i) lights.push_back(point({u(rng) * 50.0f, u(rng) * 3.0f + 1.0f, u(rng) * 30.0f}, 1.0f + 2.0f * (u(rng) + 1.0f)));
+    const LightClusters c = build_light_clusters(lights, view, proj, 0.5f, 200.0f);
+    std::uniform_real_distribution<float> u01(0.0f, 1.0f);
+    int checked = 0, missing = 0;
+    for (int i = 0; i < 20000; ++i) {
+        const float sx = u01(rng), sy = u01(rng);
+        const float depth = 95.0f + 10.0f * u01(rng); // the ground band below the eye
+        const Vec3 vp{(sx * 2 - 1) * w, (1 - sy * 2) * h, -depth};
+        const Vec3 wp = inv_view.transform_point(vp);
+        const auto list = c.lights_in(c.cluster_of({sx, sy}, depth));
+        for (std::uint32_t li = 0; li < lights.size(); ++li) {
+            if (!reaches(lights[li], wp)) continue;
+            ++checked;
+            if (std::find(list.begin(), list.end(), li) == list.end()) ++missing;
+        }
+    }
+    CHECK(checked > 1000);
+    CHECK(missing == 0);
+    CHECK(c.index_count < lights.size() * c.cluster_count() / 25);
+}

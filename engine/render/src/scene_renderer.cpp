@@ -588,7 +588,7 @@ rhi::TextureDesc color_desc(rhi::Format f, std::uint32_t w, std::uint32_t h) {
 // With `previous` >= 0 (the level drawn last frame), that level is kept while it lies between this
 // pick and the pick for the budget shrunk by `lod_hysteresis` (ADR-0077).
 std::uint8_t select_lod(const GpuMesh& mesh, const Mat4& model, const Aabb& world, Vec3 eye, float pixels_per_unit,
-                        const RenderSettings& s, int previous = -1, std::uint8_t* stateless = nullptr) {
+                        const RenderSettings& s, int previous = -1, std::uint8_t* stateless = nullptr, bool orthographic = false) {
     if (stateless) *stateless = 0;
     if (mesh.lod_count <= 1 || (!s.lods && s.force_lod < 0)) return 0;
     const auto last = static_cast<int>(mesh.lod_count) - 1;
@@ -599,7 +599,8 @@ std::uint8_t select_lod(const GpuMesh& mesh, const Mat4& model, const Aabb& worl
     }
     const Vec3 nearest{std::clamp(eye.x, world.min.x, world.max.x), std::clamp(eye.y, world.min.y, world.max.y),
                        std::clamp(eye.z, world.min.z, world.max.z)};
-    const float distance = length(nearest - eye);
+    // Orthographic views have no distance term: pixels_per_unit is already per world unit.
+    const float distance = orthographic ? 1.0f : length(nearest - eye);
     if (!(distance > 1e-4f)) return 0;
     const float scale = std::max({length(model.c[0].xyz()), length(model.c[1].xyz()), length(model.c[2].xyz())});
     const float k = scale * pixels_per_unit / distance; // pixels per unit of mesh error
@@ -995,7 +996,18 @@ Camera3D Camera3D::from_transform(Vec3 position, Quat rotation) {
     return c;
 }
 
-Mat4 Camera3D::projection(float aspect) const noexcept { return Mat4::perspective(fov_y, aspect, z_near, z_far); }
+Mat4 Camera3D::projection(float aspect) const noexcept {
+    if (orthographic()) {
+        const float h = ortho_height * 0.5f, w = h * aspect;
+        return Mat4::orthographic(-w, w, -h, h, z_near, z_far);
+    }
+    return Mat4::perspective(fov_y, aspect, z_near, z_far);
+}
+
+math::Vec2 Camera3D::half_extent(float z, float aspect) const noexcept {
+    const float hy = orthographic() ? ortho_height * 0.5f : std::tan(fov_y * 0.5f) * z;
+    return {hy * aspect, hy};
+}
 
 Vec3 Camera3D::forward() const noexcept { return normalize(inverse(view).transform_vector({0, 0, -1})); }
 
@@ -2184,6 +2196,11 @@ void SceneRenderer::begin(const Camera3D& camera, const DirectionalLight& sun, c
     camera_ = camera;
     sun_ = sun;
     env_ = env;
+    if (camera_.orthographic()) {
+        // Distance fog is measured from the eye, which an orthographic view places far back.
+        env_.fog_mode = FogMode::None;
+        env_.volumetric_fog.enabled = false;
+    }
     points_.clear();
     spots_.clear();
     areas_.clear();
@@ -3067,7 +3084,11 @@ void SceneRenderer::compute_cascades(float aspect, std::uint32_t resolution) {
     const float f = std::max(n + 0.1f, std::min(sun_.shadow_distance, camera_.z_far));
     const std::uint32_t count = settings_.shadow_cascades;
     const float lambda = settings_.cascade_split_lambda;
-    const float tan_y = std::tan(camera_.fov_y * 0.5f), tan_x = tan_y * aspect;
+    // Frustum corner at view depth z (orthographic cameras have a constant cross-section).
+    const auto corner_at = [&](float sx, float sy, float z) {
+        const math::Vec2 e = camera_.half_extent(z, aspect);
+        return inv_view.transform_point({sx * e.x, sy * e.y, -z});
+    };
     cascade_count_ = count;
     cascade_splits_ = {};
     cascade_texel_ = {};
@@ -3091,7 +3112,7 @@ void SceneRenderer::compute_cascades(float aspect, std::uint32_t resolution) {
         for (float z : {prev, split})
             for (float sy : {-1.0f, 1.0f})
                 for (float sx : {-1.0f, 1.0f}) {
-                    corners[k] = inv_view.transform_point({sx * tan_x * z, sy * tan_y * z, -z});
+                    corners[k] = corner_at(sx, sy, z);
                     center = center + corners[k];
                     ++k;
                 }
@@ -3117,14 +3138,17 @@ void SceneRenderer::compute_cascades(float aspect, std::uint32_t resolution) {
             for (float z : {from, split})
                 for (float sy : {-1.0f, 1.0f})
                     for (float sx : {-1.0f, 1.0f}) {
-                        const Vec3 corner = inv_view.transform_point({sx * tan_x * z, sy * tan_y * z, -z});
+                        const Vec3 corner = corner_at(sx, sy, z);
                         rec.expand(light_view.transform_point(corner));
                     }
             const float margin = texel * (kShadowNormalBiasTexels + 3.0f);
             rec.min = rec.min - Vec3{margin, margin, margin};
             rec.max = rec.max + Vec3{margin, margin, margin};
             cascade_receivers_[i] = rec;
-            const Mat4 slice_proj = Mat4::perspective(camera_.fov_y, aspect, from, split);
+            Camera3D slice_cam = camera_;
+            slice_cam.z_near = from;
+            slice_cam.z_far = split;
+            const Mat4 slice_proj = slice_cam.projection(aspect);
             math::Frustum slice = math::Frustum::from_matrix(slice_proj * camera_.view);
             for (auto& p : slice.planes) p.w += margin;
             cascade_slices_[i] = slice;
@@ -3142,7 +3166,22 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     if (width == 0 || height == 0) return {};
     flush_static_groups();
     auto& dev = ctx_.device();
-    const RenderSettings& S = settings_;
+    // Orthographic views (ADR-0954) skip the effects that reconstruct positions with a
+    // perspective divide or march rays from a camera eye: SSAO, contact shadows, screen-space
+    // reflections and GI, volumetric fog and clouds. Everything else renders unchanged.
+    RenderSettings ortho_settings;
+    if (camera_.orthographic()) {
+        ortho_settings = settings_;
+        ortho_settings.ssao = false;
+        ortho_settings.contact_shadows = false;
+        ortho_settings.screen_space_reflections = false;
+        ortho_settings.ssr_max_roughness = 0.0f;
+        ortho_settings.screen_space_gi = false;
+        ortho_settings.volumetric_fog = false;
+        ortho_settings.volumetric_clouds = false;
+        ortho_settings.precipitation = false;
+    }
+    const RenderSettings& S = camera_.orthographic() ? ortho_settings : settings_;
     auto material_linear = ctx_.material_sampler(S.max_anisotropy);
     if (!material_linear) return std::move(material_linear).error();
     stats_.anisotropy = ctx_.effective_anisotropy(S.max_anisotropy);
@@ -3381,7 +3420,9 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     auto& casters = F.casters;
     visible.reserve(draws_.size());
     // Pixels per unit of geometric error at distance 1 (perspective, render resolution).
-    const float lod_pixels_per_unit = static_cast<float>(rh) / (2.0f * std::tan(std::max(camera_.fov_y, 1e-3f) * 0.5f));
+    // Pixels per world unit at view depth 1 (perspective) or at any depth (orthographic).
+    const float lod_pixels_per_unit = camera_.orthographic() ? static_cast<float>(rh) / camera_.ortho_height
+                                                             : static_cast<float>(rh) / (2.0f * std::tan(std::max(camera_.fov_y, 1e-3f) * 0.5f));
     // LOD hysteresis history only carries over between consecutive frames of the same output size.
     // Frames with LODs off or forced record nothing, so they do not pin the next frame's levels.
     const bool lod_record = (S.lod_hysteresis > 0.0f || S.lod_fade_frames > 0) && S.lods && S.force_lod < 0;
@@ -3432,7 +3473,8 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             LodHistory::Entry previous;
             if (lod_history && lod_tracked(d)) previous = lod_prev_.entry(lod_key(d));
             std::uint8_t stateless = 0;
-            d.lod = select_lod(*d.mesh, d.model, world, camera_.position, lod_pixels_per_unit, S, previous.lod, &stateless);
+            d.lod = select_lod(*d.mesh, d.model, world, camera_.position, lod_pixels_per_unit, S, previous.lod, &stateless,
+                               camera_.orthographic());
             if (d.vg >= 0) {
                 // Virtual geometry: the unculled cluster cut for this camera's error budget, used
                 // by shadows and the planar reflection; the camera passes start from it and get a
@@ -3443,6 +3485,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 cv.model = d.model;
                 cv.eye = camera_.position;
                 cv.pixels_per_unit = lod_pixels_per_unit;
+                cv.orthographic = camera_.orthographic();
                 cv.error_pixels = vg_error_pixels;
                 const VirtualGeometry& vg = *d.mesh->virtual_geometry;
                 select_clusters(vg, cv, selection);
@@ -3537,6 +3580,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 cv.model = d.model;
                 cv.eye = camera_.position;
                 cv.pixels_per_unit = lod_pixels_per_unit;
+                cv.orthographic = camera_.orthographic();
                 cv.error_pixels = vg_error_pixels;
                 cv.frustum = &frustum;
                 cv.backface_culling = !d.material->double_sided;

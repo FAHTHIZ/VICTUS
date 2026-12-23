@@ -16,6 +16,9 @@
 #include "gamut/procgen/tree.hpp"
 #include "gamut/scene/reflect.hpp"
 #include "gamut/particles/effects.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/script/behaviours.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -79,14 +82,14 @@ void gradient_preview(const std::vector<scene::GradientKey>& keys) {
 
 bool vec3_edit(const char* label, math::Vec3& v, float speed = 0.05f) {
     float f[3] = {v.x, v.y, v.z};
-    const bool changed = ImGui::DragFloat3(kit::prop(label), f, speed, 0, 0, kit::fit_float_format(f, 3));
+    const bool changed = kit::axis_drag(label, f, 3, speed);
     if (changed) v = {f[0], f[1], f[2]};
     return changed;
 }
 
 bool vec2_edit(const char* label, math::Vec2& v, float speed = 0.05f) {
     float f[2] = {v.x, v.y};
-    const bool changed = ImGui::DragFloat2(kit::prop(label), f, speed, 0, 0, kit::fit_float_format(f, 2));
+    const bool changed = kit::axis_drag(label, f, 2, speed);
     if (changed) v = {f[0], f[1]};
     return changed;
 }
@@ -108,6 +111,13 @@ kit::Icon entity_icon(Scene& s, Entity e, ImVec4& tint) {
         return kit::Icon::Prefab;
     }
     if (w.has<CameraComponent>(e)) return kit::Icon::Camera;
+    // Characters (anything a player or AI drives) read as characters, not as folders of parts.
+    if (w.has<physics::CharacterControllerComponent>(e) || w.has<physics::CharacterController2DComponent>(e) ||
+        w.has<script::PlatformerMovementComponent>(e) || w.has<script::TopDownMovementComponent>(e) ||
+        w.has<animation::AnimatorComponent>(e)) {
+        tint = ImVec4(0.40f, 0.86f, 0.84f, 1.0f); // the Animation/Character category colour
+        return kit::Icon::Animation;
+    }
     if (w.has<LightComponent>(e) || w.has<gameplay::Light2DComponent>(e)) {
         tint = tk::kWarning;
         return kit::Icon::Light;
@@ -265,7 +275,11 @@ bool field_edit(const scene::FieldInfo& f, void* comp, assets::AssetDatabase* db
     bool changed = false;
     switch (f.kind) {
     case scene::FieldKind::Bool: changed = ImGui::Checkbox(kit::prop(label), &f.ref<bool>(comp)); break;
-    case scene::FieldKind::Float: changed = ImGui::DragFloat(kit::prop(label), &f.ref<float>(comp), speed, lo, hi, "%.3f"); break;
+    case scene::FieldKind::Float: {
+        float& fv = f.ref<float>(comp);
+        changed = ImGui::DragFloat(kit::prop(label), &fv, speed, lo, hi, kit::value_float_format(fv));
+        break;
+    }
     case scene::FieldKind::Int:
     case scene::FieldKind::UInt: {
         if (f.hint == "physics_layer") {
@@ -628,6 +642,7 @@ void Editor::frame(float dt) {
         update_animation_preview(dt);
         update_effect_preview(dt);
         update_ik_posing();
+        update_pilot();
     }
     // Inspector property discovery follows script edits made in an external editor.
     (void)poll_imports(); // background imports that finished: swap them in (ADR-0189)
@@ -687,7 +702,9 @@ void Editor::draw_workspace(float) {
         layout_built_ = true;
         layout_rebuild_ = false;
     }
-    ImGui::DockSpace(dock_id, ImVec2(0, 0), ImGuiDockNodeFlags_None);
+    // No per-panel window-menu button on the tab strips (the "v" arrow on every tab bar): panels are
+    // closed with their tab's x and reopened from Window, as in Unreal and Unity.
+    ImGui::DockSpace(dock_id, ImVec2(0, 0), static_cast<ImGuiDockNodeFlags>(ImGuiDockNodeFlags_NoWindowMenuButton));
     ImGui::End();
 
     ImGui::BeginDisabled(stopped);
@@ -806,6 +823,12 @@ void Editor::draw_menu_bar() {
         if (ImGui::MenuItem("Delete", shortcuts_.label(ShortcutAction::Delete).c_str(), false, !selection_.empty())) delete_selected();
         if (ImGui::MenuItem("Frame Selected", shortcuts_.label(ShortcutAction::FrameSelected).c_str(), false, !selection_.empty())) frame_selected();
         if (ImGui::MenuItem("Drop to Floor", shortcuts_.label(ShortcutAction::DropToFloor).c_str(), false, editing && !selection_.empty())) drop_to_floor();
+        if (piloting()) {
+            if (ImGui::MenuItem("Eject Pilot")) eject_pilot();
+        } else if (ImGui::MenuItem("Pilot Selected", nullptr, false, editing && selection_.size() == 1 && strip_three_d_)) {
+            pilot(active_scene().find(selection_.front()));
+        }
+        kit::tooltip("Look through the selected object (a camera, light or anything else) and move it by flying the camera");
         if (ImGui::MenuItem("Hide Selected in Studio", shortcuts_.label(ShortcutAction::HideSelected).c_str(), false, editing && !selection_.empty())) toggle_hide_selected();
         if (ImGui::MenuItem("Show All Hidden", shortcuts_.label(ShortcutAction::ShowAllHidden).c_str(), false, editing)) show_all_editor_hidden();
         if (ImGui::MenuItem("Unlock All", nullptr, false, editing)) unlock_all_editor_locked();
@@ -1085,6 +1108,15 @@ void Editor::draw_toolbar() {
                              false, editing && project_.has_value() && !exporting()))
             open_export_dialog();
         kit::mark_anchor("toolbar.export");
+        // Quick Add (Unreal's toolbar "+"): the Hierarchy's create menu, reachable from any workspace.
+        ImGui::SameLine(0, tk::kSpace4);
+        if (kit::icon_text_button("Add##toolbar", kit::Icon::Plus, false, editing && project_.has_value())) ImGui::OpenPopup("##tbadd");
+        kit::mark_anchor("toolbar.add");
+        kit::tooltip("Quick Add: place a shape, light, camera, sprite, terrain or ready-made object in the scene");
+        if (ImGui::BeginPopup("##tbadd")) {
+            draw_create_entity_items(kNullEntity);
+            ImGui::EndPopup();
+        }
 
         // Centre: play, pause, stop, record.
         const float group_w = side * 5.0f + gap * 4.0f;
@@ -1538,30 +1570,56 @@ void Editor::viewport_input(math::Vec2 size, bool hovered) {
         if (hovered && io.MouseWheel != 0) c.zoom = std::clamp(c.zoom * std::pow(1.15f, io.MouseWheel), 0.05f, 40.0f);
         return;
     }
-    const bool orbit = ImGui::IsMouseDown(ImGuiMouseButton_Right) || (io.KeyAlt && ImGui::IsMouseDown(ImGuiMouseButton_Left));
-    const bool pan = ImGui::IsMouseDown(ImGuiMouseButton_Middle) || (io.KeyShift && ImGui::IsMouseDown(ImGuiMouseButton_Right));
+    // Viewport projection keys (ADR-0954), near Unreal's Alt+G/J/K (Alt+H stays "show all hidden").
+    if (hovered && io.KeyAlt && !io.KeyCtrl && !io.WantTextInput) {
+        if (ImGui::IsKeyPressed(ImGuiKey_G, false)) set_viewport_view(ViewportView::Perspective);
+        // Shift picks the opposite side, as Unreal's Alt+Shift+J/K do.
+        if (ImGui::IsKeyPressed(ImGuiKey_J, false)) set_viewport_view(io.KeyShift ? ViewportView::Bottom : ViewportView::Top);
+        if (ImGui::IsKeyPressed(ImGuiKey_K, false)) set_viewport_view(io.KeyShift ? ViewportView::Back : ViewportView::Front);
+        if (ImGui::IsKeyPressed(ImGuiKey_L, false)) set_viewport_view(io.KeyShift ? ViewportView::Right : ViewportView::Left);
+    }
+    const bool rmb = ImGui::IsMouseDown(ImGuiMouseButton_Right);
+    const bool ortho = camera_.orthographic();
+    // Orthographic views never rotate (ADR-0954): every drag pans, as in Unreal's Top/Side views.
+    const bool orbit = !ortho && (rmb || (io.KeyAlt && ImGui::IsMouseDown(ImGuiMouseButton_Left)));
+    const bool pan = ImGui::IsMouseDown(ImGuiMouseButton_Middle) || (rmb && (io.KeyShift || ortho)) ||
+                     (ortho && io.KeyAlt && ImGui::IsMouseDown(ImGuiMouseButton_Left));
+    // Camera basis from the view matrix: also valid looking straight down.
+    const render::Camera3D cam = camera_.camera3d();
+    const math::Vec3 right{cam.view.c[0].x, cam.view.c[1].x, cam.view.c[2].x};
+    const math::Vec3 up{cam.view.c[0].y, cam.view.c[1].y, cam.view.c[2].y};
+    const math::Vec3 fwd{-cam.view.c[0].z, -cam.view.c[1].z, -cam.view.c[2].z};
     if (pan) {
-        const render::Camera3D cam = camera_.camera3d();
-        const math::Vec3 fwd = math::normalize(camera_.target - cam.position);
-        const math::Vec3 right = math::normalize(math::cross(fwd, {0, 1, 0}));
-        const math::Vec3 up = math::cross(right, fwd);
-        const float k = camera_.distance * 0.0016f;
+        // Orthographic: the point under the cursor stays under it. Perspective: scaled by distance.
+        const float k = ortho ? camera_.distance / std::max(size.y, 1.0f) : camera_.distance * 0.0016f;
         camera_.target = camera_.target - right * (d.x * k) + up * (d.y * k);
     } else if (orbit) {
+        // Alt+LMB orbits the focus point. The right button looks around from where the camera is,
+        // as in Unreal: the eye stays put and the focus point swings around it.
+        const bool look = rmb && !io.KeyAlt;
+        const math::Vec3 eye = camera_.target - fwd * camera_.distance;
         camera_.yaw -= d.x * 0.006f;
         camera_.pitch = std::clamp(camera_.pitch - d.y * 0.006f, -1.55f, 1.55f);
+        if (look) {
+            const math::Vec3 nf{-std::sin(camera_.yaw) * std::cos(camera_.pitch), std::sin(camera_.pitch),
+                                -std::cos(camera_.yaw) * std::cos(camera_.pitch)};
+            camera_.target = eye + nf * camera_.distance;
+        }
     }
-    if (hovered && io.MouseWheel != 0) camera_.distance = std::clamp(camera_.distance * std::pow(0.88f, io.MouseWheel), 0.2f, 2000.0f);
-    // WASD fly while orbiting (moves the focus point).
+    if (hovered && io.MouseWheel != 0) {
+        if (rmb && !ortho) // Unreal: the wheel while flying changes the camera speed
+            camera_.speed = std::clamp(camera_.speed + (io.MouseWheel > 0 ? 1 : -1), 1, kCameraSpeedSteps);
+        else
+            camera_.distance = std::clamp(camera_.distance * std::pow(0.88f, io.MouseWheel), 0.2f, 2000.0f);
+    }
+    // WASD fly while orbiting (moves the focus point); Q/E down/up, Shift triples the speed.
     if (orbit && !io.WantTextInput) {
-        const render::Camera3D cam = camera_.camera3d();
-        const math::Vec3 fwd = math::normalize(camera_.target - cam.position);
-        const math::Vec3 right = math::normalize(math::cross(fwd, {0, 1, 0}));
-        const float speed = camera_.distance * io.DeltaTime * (io.KeyShift ? 3.0f : 1.0f);
+        const math::Vec3 flat_right = math::normalize(math::cross(fwd, {0, 1, 0}));
+        const float speed = camera_.distance * io.DeltaTime * camera_.speed_scale() * (io.KeyShift ? 3.0f : 1.0f);
         if (ImGui::IsKeyDown(ImGuiKey_W)) camera_.target = camera_.target + fwd * speed;
         if (ImGui::IsKeyDown(ImGuiKey_S)) camera_.target = camera_.target - fwd * speed;
-        if (ImGui::IsKeyDown(ImGuiKey_D)) camera_.target = camera_.target + right * speed;
-        if (ImGui::IsKeyDown(ImGuiKey_A)) camera_.target = camera_.target - right * speed;
+        if (ImGui::IsKeyDown(ImGuiKey_D)) camera_.target = camera_.target + flat_right * speed;
+        if (ImGui::IsKeyDown(ImGuiKey_A)) camera_.target = camera_.target - flat_right * speed;
         if (ImGui::IsKeyDown(ImGuiKey_E)) camera_.target.y += speed;
         if (ImGui::IsKeyDown(ImGuiKey_Q)) camera_.target.y -= speed;
     }
@@ -1829,7 +1887,6 @@ void Editor::draw_hierarchy() {
     }
     ImGui::SameLine();
     kit::search_input("hierarchy_search", "Search objects", hierarchy_filter_);
-    kit::tooltip("Type part of a name. t:Light (or t:Sprite, t:Camera...) shows only objects with that component.");
     kit::tooltip("Search by name; t:Light, t:Script or t:RigidBody finds objects with that component. Combine terms: t:light lamp");
 
     // Reveal the selection: when it changes (e.g. a click in the viewport), open every parent
@@ -2465,7 +2522,7 @@ bool Editor::inspect_script(script::ScriptComponent& c) {
         } else if (cur.is_array() && cur.size() == 3) {
             float v[3];
             for (std::size_t i = 0; i < 3; ++i) v[i] = static_cast<float>(cur[i].as_number());
-            if ((edited = ImGui::DragFloat3(kit::prop(prop_label.c_str()), v, 0.05f))) {
+            if ((edited = kit::axis_drag(prop_label.c_str(), v, 3, 0.05f))) {
                 next = json::Value::array();
                 for (float x : v) next.push(json::Value(static_cast<double>(x)));
             }

@@ -36,6 +36,12 @@ inline constexpr ImVec4 kWarning{0.980f, 0.760f, 0.310f, 1.0f};
 inline constexpr ImVec4 kDanger{0.980f, 0.480f, 0.450f, 1.0f};
 inline constexpr ImVec4 kInfo{0.450f, 0.700f, 0.990f, 1.0f};
 inline constexpr ImVec4 kInfoSoft{0.450f, 0.700f, 0.990f, 0.40f};
+// Axis colours for X/Y/Z(/W) vector fields, matching the gizmo handles (Unreal, Godot and
+// Blender all colour-code vector components the same way).
+inline constexpr ImVec4 kAxisX{0.890f, 0.310f, 0.290f, 1.0f};
+inline constexpr ImVec4 kAxisY{0.450f, 0.760f, 0.260f, 1.0f};
+inline constexpr ImVec4 kAxisZ{0.290f, 0.530f, 0.960f, 1.0f};
+inline constexpr ImVec4 kAxisW{0.640f, 0.662f, 0.712f, 1.0f};
 
 // Spacing scale in pixels at 100 % UI scale.
 inline constexpr float kSpace1 = 2.0f;

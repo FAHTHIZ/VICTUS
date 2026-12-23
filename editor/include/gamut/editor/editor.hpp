@@ -405,6 +405,14 @@ struct EditorCommand {
 
 struct EditorClient; // an in-editor player of a hosted session (editor_clients.cpp)
 
+// The 3D viewport's projection (ADR-0954): the orbiting perspective camera or one of the six
+// orthographic views along the world axes, as in Unreal's and Unity's viewport menus.
+enum class ViewportView : std::uint8_t { Perspective, Top, Bottom, Front, Back, Left, Right, Count };
+[[nodiscard]] const char* viewport_view_name(ViewportView v) noexcept;
+// World direction the view looks along (Perspective: none, returns zero).
+[[nodiscard]] math::Vec3 viewport_view_direction(ViewportView v) noexcept;
+inline constexpr int kCameraSpeedSteps = 8; // Unreal's 1..8 camera speed scale
+
 struct EditorCamera {
     math::Vec3 target{0, 0.5f, 0};
     float distance{10.0f};
@@ -414,6 +422,10 @@ struct EditorCamera {
     // view always spans `view_height` world units at zoom 1 (matching orthographic cameras).
     render::Camera2D cam2d{{0, 0}, 1.0f, 0.0f, 1.0f};
     float view_height{10.0f};
+    ViewportView view{ViewportView::Perspective};
+    int speed{4}; // 1..kCameraSpeedSteps: fly speed multiplier 0.125x .. 16x (4 = 1x)
+    [[nodiscard]] bool orthographic() const noexcept { return view != ViewportView::Perspective; }
+    [[nodiscard]] float speed_scale() const noexcept;
     [[nodiscard]] render::Camera3D camera3d() const;
     [[nodiscard]] render::Camera2D camera2d(float viewport_height) const;
 };
@@ -582,6 +594,10 @@ public:
     // Viewport debug view (View > Overdraw): editor-only, never saved to the project.
     [[nodiscard]] render::DebugView debug_view() const noexcept { return debug_view_; }
     void set_debug_view(render::DebugView view);
+    // Perspective or an orthographic Top/Front/... view (ADR-0954). Editor only, never saved.
+    void set_viewport_view(ViewportView view);
+    [[nodiscard]] ViewportView viewport_view() const noexcept { return camera_.view; }
+    [[nodiscard]] const EditorCamera& editor_camera() const noexcept { return camera_; }
     // Layer counts of the last viewport frame drawn with the overdraw view (waits for the GPU).
     [[nodiscard]] Result<render::OverdrawStats> read_overdraw();
     [[nodiscard]] const render::SceneStats& render_stats() const;
@@ -1368,6 +1384,12 @@ public:
     [[nodiscard]] std::size_t hierarchy_rows() const noexcept { return hierarchy_rows_; }
     [[nodiscard]] std::size_t hierarchy_matches() const noexcept { return hierarchy_matches_; }
     [[nodiscard]] bool is_selected(scene::Entity e) const;
+    // Pilot (Unreal's "Pilot actor"): the viewport looks through `e` (3D, editing); flying the camera
+    // moves and turns it. Eject restores the camera; the session is one undo step.
+    void pilot(scene::Entity e);
+    void eject_pilot();
+    [[nodiscard]] bool piloting() const noexcept { return !pilot_.is_nil(); }
+    [[nodiscard]] Uuid piloted() const noexcept { return pilot_; }
     void frame_selected();
     // Drop to Floor (End; Unreal's End key, ADR-0419): moves each selected object, with its children,
     // straight down until its bounds rest on the mesh or terrain below it. One undo step; returns how
@@ -2408,12 +2430,12 @@ private:
     };
     std::unique_ptr<CharacterPreview, CharacterPreviewDeleter> character_preview_; // before cache_ and thumbnails_
     [[nodiscard]] Status render_character_preview(rhi::CommandBuffer& cmd);
-    bool asset_grid_{false};
+    bool asset_grid_{true}; // thumbnail tiles by default, like Unreal's Content Browser
     std::string asset_search_, asset_folder_;
     std::optional<assets::AssetKind> asset_kind_filter_;
     [[nodiscard]] bool asset_visible(const assets::AssetRecord& r) const;
     void draw_asset_folders(const std::vector<std::string>& folders);
-    float asset_tile_size_{72.0f};
+    float asset_tile_size_{88.0f};
     std::uint32_t thumbnail_budget_{2};
     void draw_asset_item(const assets::AssetRecord& r); // context menu, drag source, double-click, tooltip
     std::unique_ptr<runtime::AssetHotReloader> hot_reload_; // watches assets/ while a project is open
@@ -3325,6 +3347,11 @@ private:
     GridSettings grid_;
     std::optional<gizmo::Drag> gizmo_active_;
     std::vector<GizmoTarget> gizmo_targets_;
+    void update_pilot();
+    Uuid pilot_{};
+    std::vector<EntityState> pilot_before_;
+    EditorCamera pilot_saved_camera_;
+    bool pilot_moved_{false};
     std::vector<EntityState> gizmo_before_;
     gizmo::Handle gizmo_hot_{gizmo::Handle::None};
     bool gizmo_consumed_click_{false}; // the current left click started a gizmo drag
@@ -3348,6 +3375,12 @@ private:
     // Height of the tool bar above the viewport image and width of its gizmo strip (ADR-0402).
     float viewport_bar_height() const;
     float gizmo_strip_width() const;
+    float view_mode_menu_width() const;
+    [[nodiscard]] float show_menu_width() const;
+    float speed_chip_width() const;
+    float projection_menu_width() const; // Perspective / Top / Front ... (3D only, ADR-0954)
+    bool strip_three_d_{true};
+    float ortho_saved_distance_{0.0f}; // the other projection's zoom (set_viewport_view)           // the gizmo strip shows the 3D-only controls this frame
     void draw_gizmo_toolbar(math::Vec2 origin, math::Vec2 size);
     void gizmo_shortcuts();
 

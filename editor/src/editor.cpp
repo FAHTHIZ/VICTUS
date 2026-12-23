@@ -40,7 +40,49 @@ namespace gamut::editor {
 using namespace scene;
 namespace sfs = std::filesystem;
 
+const char* viewport_view_name(ViewportView v) noexcept {
+    switch (v) {
+    case ViewportView::Perspective: return "Perspective";
+    case ViewportView::Top: return "Top";
+    case ViewportView::Bottom: return "Bottom";
+    case ViewportView::Front: return "Front";
+    case ViewportView::Back: return "Back";
+    case ViewportView::Left: return "Left";
+    case ViewportView::Right: return "Right";
+    case ViewportView::Count: break;
+    }
+    return "Perspective";
+}
+
+math::Vec3 viewport_view_direction(ViewportView v) noexcept {
+    switch (v) {
+    case ViewportView::Top: return {0, -1, 0};
+    case ViewportView::Bottom: return {0, 1, 0};
+    case ViewportView::Front: return {0, 0, -1}; // looking down -Z from +Z, like the default camera
+    case ViewportView::Back: return {0, 0, 1};
+    case ViewportView::Left: return {1, 0, 0};   // from -X, looking towards +X
+    case ViewportView::Right: return {-1, 0, 0};
+    default: return {0, 0, 0};
+    }
+}
+
+float EditorCamera::speed_scale() const noexcept {
+    return std::ldexp(1.0f, std::clamp(speed, 1, kCameraSpeedSteps) - 4); // 2^(speed - 4)
+}
+
 render::Camera3D EditorCamera::camera3d() const {
+    if (orthographic()) {
+        // The eye sits far back along the view axis so the whole scene in front of the focus
+        // point is visible; `distance` sets the zoom (world units across the view's height).
+        const math::Vec3 dir = viewport_view_direction(view);
+        constexpr float kBack = 1000.0f;
+        const math::Vec3 up = std::fabs(dir.y) > 0.5f ? math::Vec3{0, 0, dir.y < 0 ? -1.0f : 1.0f} : math::Vec3{0, 1, 0};
+        render::Camera3D c = render::Camera3D::look_at(target - dir * kBack, target, up);
+        c.ortho_height = std::max(distance, 0.05f);
+        c.z_near = 0.5f;
+        c.z_far = kBack * 2.0f;
+        return c;
+    }
     const math::Vec3 offset{std::sin(yaw) * std::cos(pitch) * distance, -std::sin(pitch) * distance,
                             std::cos(yaw) * std::cos(pitch) * distance};
     render::Camera3D c = render::Camera3D::look_at(target + offset, target);

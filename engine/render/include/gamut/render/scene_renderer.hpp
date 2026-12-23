@@ -39,6 +39,12 @@ struct Camera3D {
     float fov_y{math::radians(60.0f)};
     float z_near{0.1f};
     float z_far{500.0f};
+    // > 0: orthographic, spanning this many world units vertically (fov_y is then unused).
+    // Editor Top/Front/Side views and orthographic game cameras (ADR-0954).
+    float ortho_height{0.0f};
+    [[nodiscard]] bool orthographic() const noexcept { return ortho_height > 0.0f; }
+    // Half extents of the view volume at view depth `z` (constant when orthographic).
+    [[nodiscard]] math::Vec2 half_extent(float z, float aspect) const noexcept;
     [[nodiscard]] static Camera3D look_at(math::Vec3 eye, math::Vec3 target, math::Vec3 up = {0, 1, 0});
     [[nodiscard]] static Camera3D from_transform(math::Vec3 position, math::Quat rotation);
     [[nodiscard]] math::Mat4 projection(float aspect) const noexcept;

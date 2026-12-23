@@ -9,7 +9,7 @@ namespace gamut::editor {
 namespace {
 constexpr ShortcutInfo kShortcuts[] = {
     {ShortcutAction::CommandPalette, "command_palette", "Command search", "View", "Ctrl+Shift+P", "F1"},
-    {ShortcutAction::PlayStop, "play", "Play / Stop", "Play", "Ctrl+P", ""},
+    {ShortcutAction::PlayStop, "play", "Play / Stop", "Play", "Ctrl+P", "Alt+P"}, // Alt+P: Unreal's Play In Editor
     {ShortcutAction::StepFrame, "step_frame", "Step one frame (paused)", "Play", "F6", ""},
     {ShortcutAction::Save, "save", "Save scene", "File", "Ctrl+S", ""},
     {ShortcutAction::Undo, "undo", "Undo", "Edit", "Ctrl+Z", ""},

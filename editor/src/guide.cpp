@@ -320,6 +320,8 @@ void Editor::load_preferences() {
     if (const std::string gv = (*doc)["game_view"].as_string_or(""); !gv.empty())
         for (std::size_t i = 0; i < std::size(kGameViewSizes); ++i)
             if (gv == kGameViewSizes[i].name) game_view_size_ = i;
+    if (const json::Value& cs = (*doc)["camera_speed"]; cs.is_number())
+        camera_.speed = std::clamp(static_cast<int>(cs.as_float(4.0f)), 1, kCameraSpeedSteps);
     if (const json::Value& a = (*doc)["autosave_seconds"]; a.is_number()) {
         autosave_seconds_ = std::clamp(a.as_float(autosave_seconds_), 0.0f, 3600.0f);
         autosave_preference_set_ = true;
@@ -382,6 +384,7 @@ void Editor::save_preferences() const {
     if (json::Value sc = shortcuts_.to_json(); sc.size() > 0) doc.set("shortcuts", std::move(sc));
     if (game_view_size_ != 0) doc.set("game_view", kGameViewSizes[game_view_size_].name);
     if (autosave_preference_set_) doc.set("autosave_seconds", static_cast<double>(autosave_seconds_));
+    if (camera_.speed != 4) doc.set("camera_speed", static_cast<double>(camera_.speed));
     {
         json::Value g = json::Value::object();
         g.set("visible", grid_.visible);

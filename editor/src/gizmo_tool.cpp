@@ -6,9 +6,13 @@
 
 #include "gamut/scene/prefab.hpp"
 
+#include "gamut/runtime/scene_view.hpp"
+
 #include <imgui.h>
 
 #include <algorithm>
+#include <format>
+#include <string>
 
 namespace gamut::editor {
 
@@ -205,11 +209,15 @@ void Editor::gizmo_viewport(math::Vec2 origin, math::Vec2 size, bool hovered, bo
             else gizmo_release();
         }
     } else {
-        const bool usable = hovered && !painting && !io.KeyAlt && !ImGui::IsMouseDown(ImGuiMouseButton_Right) &&
+        // Alt over a handle duplicates the selection and drags the copies (Unreal and Unity's
+        // Alt+drag / Ctrl+D-and-move); Alt anywhere else still orbits.
+        const bool usable = hovered && !painting && !ImGui::IsMouseDown(ImGuiMouseButton_Right) &&
                             !ImGui::IsMouseDown(ImGuiMouseButton_Middle);
         gizmo_hot_ = usable ? gizmo_hover(mouse, size) : gizmo::Handle::None;
-        if (usable && gizmo_hot_ != gizmo::Handle::None && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        if (usable && gizmo_hot_ != gizmo::Handle::None && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            if (io.KeyAlt) duplicate_selected();
             gizmo_consumed_click_ = gizmo_press(mouse, size);
+        }
     }
 
     // Draw.
@@ -244,11 +252,114 @@ float Editor::viewport_bar_height() const {
 float Editor::gizmo_strip_width() const {
     namespace tk = ui::tokens;
     const float side = ImGui::GetFrameHeight();
-    return side * 6.0f + tk::kSpace2 * 4.0f + tk::kSpace4 + tk::kSpace2 * 2.0f + tk::kSpace3;
+    // Six icon buttons, then the view-mode menu (Lit, Wireframe, ...) as in Unreal's viewport bar.
+    const float base = side * 6.0f + tk::kSpace2 * 4.0f + tk::kSpace4 + tk::kSpace2 * 2.0f + tk::kSpace3 + tk::kSpace4 + view_mode_menu_width();
+    // 3D: the projection menu and the camera speed chip follow the view mode.
+    const float show = tk::kSpace2 + show_menu_width();
+    return strip_three_d_ ? base + tk::kSpace2 + projection_menu_width() + tk::kSpace2 + speed_chip_width() + show : base + show;
+}
+
+float Editor::show_menu_width() const { return ImGui::CalcTextSize("Show").x + ui::tokens::kSpace3 * 2.0f; }
+
+void Editor::set_viewport_view(ViewportView view) {
+    if (view == camera_.view || view == ViewportView::Count) return;
+    // Orthographic zoom is the height in world units; perspective keeps its orbit distance.
+    // Switching keeps the focus point, so the selection stays centred.
+    if (camera_.orthographic() == (view != ViewportView::Perspective)) {
+        camera_.view = view;
+        return;
+    }
+    std::swap(camera_.distance, ortho_saved_distance_);
+    if (camera_.distance <= 0.0f) camera_.distance = std::max(ortho_saved_distance_, 1.0f);
+    camera_.view = view;
+}
+
+// ---- pilot (Unreal's "Pilot actor") ----------------------------------------------------------
+// The viewport looks through the piloted object; flying the camera moves and turns it. The whole
+// session is one undo step, recorded when the pilot ejects.
+
+void Editor::pilot(Entity e) {
+    Scene& s = active_scene();
+    if (piloting()) eject_pilot();
+    if (e.is_null() || !s.world().alive(e) || play_state_ != PlayState::Editing ||
+        runtime::scene_view_mode(s) == runtime::ViewMode::TwoD || !s.world().has<Transform>(e))
+        return;
+    s.update_transforms();
+    pilot_ = s.uuid(e);
+    pilot_moved_ = false;
+    pilot_before_ = capture(s, {pilot_});
+    pilot_saved_camera_ = camera_;
+    set_viewport_view(ViewportView::Perspective);
+    const math::Mat4 world = s.world_matrix(e);
+    const math::Vec3 eye = world.transform_point({});
+    math::Vec3 f = world.transform_point({0, 0, -1}) - eye; // cameras and lights face -Z
+    f = math::length(f) > 1e-6f ? math::normalize(f) : math::Vec3{0, 0, -1};
+    camera_.yaw = std::atan2(-f.x, -f.z);
+    camera_.pitch = std::asin(std::clamp(f.y, -1.0f, 1.0f));
+    camera_.distance = std::max(camera_.distance, 1.0f);
+    camera_.target = eye + f * camera_.distance;
+    const Name* n = s.world().get<Name>(e);
+    notify("Piloting " + (n && !n->value.empty() ? n->value : std::string("object")) +
+           ": fly the camera to move it, Eject to stop");
+}
+
+void Editor::update_pilot() {
+    if (!piloting()) return;
+    Scene& s = active_scene();
+    const Entity e = s.find(pilot_);
+    if (e.is_null() || play_state_ != PlayState::Editing || camera_.orthographic()) {
+        eject_pilot();
+        return;
+    }
+    Transform* t = s.world().get<Transform>(e);
+    if (!t) return;
+    const math::Vec3 offset{std::sin(camera_.yaw) * std::cos(camera_.pitch) * camera_.distance,
+                            -std::sin(camera_.pitch) * camera_.distance,
+                            std::cos(camera_.yaw) * std::cos(camera_.pitch) * camera_.distance};
+    const math::Vec3 eye = camera_.target + offset;
+    // Yaw about +Y then pitch about +X turns -Z into the camera's forward direction.
+    const math::Quat rot = math::Quat::axis_angle({0, 1, 0}, camera_.yaw) * math::Quat::axis_angle({1, 0, 0}, camera_.pitch);
+    const math::Mat4 world = math::Mat4::trs(eye, rot, {1, 1, 1}); // the local scale is kept
+    const Entity p = s.parent(e);
+    const math::Mat4 parent_world = p.is_null() ? math::Mat4{} : s.world_matrix(p);
+    math::Vec3 pos, sc;
+    math::Quat r;
+    math::decompose(math::inverse(parent_world) * world, pos, r, sc);
+    const float qd = r.x * t->rotation.x + r.y * t->rotation.y + r.z * t->rotation.z + r.w * t->rotation.w;
+    if (math::length(pos - t->position) < 1e-5f && std::abs(qd) > 0.999999f) return;
+    pilot_moved_ = true;
+    t->position = pos;
+    t->rotation = r;
+    s.update_transforms();
+}
+
+void Editor::eject_pilot() {
+    if (!piloting()) return;
+    Scene& s = active_scene();
+    const Uuid id = pilot_;
+    pilot_ = Uuid{};
+    const Entity e = s.find(id);
+    if (!e.is_null() && play_state_ == PlayState::Editing) {
+        if (pilot_moved_) record_edit("Pilot", std::move(pilot_before_));
+    }
+    pilot_before_.clear();
+    pilot_moved_ = false;
+    camera_ = pilot_saved_camera_;
+}
+
+float Editor::projection_menu_width() const {
+    return ImGui::CalcTextSize("Perspective").x + ImGui::GetFrameHeight() + ui::tokens::kSpace3 * 2.0f;
+}
+
+float Editor::speed_chip_width() const { return ImGui::CalcTextSize("Speed 8").x + ui::tokens::kSpace3 * 2.0f; }
+
+float Editor::view_mode_menu_width() const {
+    return ImGui::CalcTextSize("Lighting Only").x + ImGui::GetFrameHeight() + ui::tokens::kSpace3 * 2.0f;
 }
 
 void Editor::draw_gizmo_toolbar(math::Vec2 origin, math::Vec2 size) {
     if (play_state_ != PlayState::Editing) return;
+    strip_three_d_ = runtime::scene_view_mode(active_scene()) != runtime::ViewMode::TwoD;
     // A floating icon strip in the viewport's top-left corner: tool, space, snapping, options.
     namespace tk = ui::tokens;
     (void)size;
@@ -288,7 +399,89 @@ void Editor::draw_gizmo_toolbar(math::Vec2 origin, math::Vec2 size) {
     }
     ImGui::SameLine();
     if (kit::icon_button("steps", kit::Icon::Gear, "Snap steps, grid and gizmo visibility")) ImGui::OpenPopup("##snapsteps");
+    // View mode (ADR-0567) in the viewport itself, not only under View > View Mode.
+    ImGui::SameLine(0, group_gap);
+    {
+        using DV = render::DebugView;
+        static constexpr std::pair<const char*, DV> kViews[] = {
+            {"Lit", DV::None},          {"Base Colour", DV::BaseColor}, {"Normals", DV::Normals},
+            {"Roughness", DV::Roughness}, {"Metallic", DV::Metallic},   {"Lighting Only", DV::LightingOnly},
+            {"Overdraw", DV::Overdraw}, {"Wireframe", DV::Wireframe},       {"LOD Colouring", DV::Lod}};
+        const char* current = "Lit";
+        for (const auto& [label, v] : kViews)
+            if (v == debug_view_) current = label;
+        ImGui::SetNextItemWidth(view_mode_menu_width());
+        if (ImGui::BeginCombo("##viewmode", current, ImGuiComboFlags_HeightLarge)) {
+            for (const auto& [label, v] : kViews)
+                if (ImGui::Selectable(label, debug_view_ == v)) set_debug_view(v);
+            ImGui::EndCombo();
+        }
+        kit::mark_anchor("viewport.view_mode");
+        kit::tooltip("View mode: the lit image, one input of the lighting, triangle edges or each mesh's level of detail "
+                     "(editor only, never saved)");
+    }
+    if (strip_three_d_) {
+        // Projection (ADR-0954): perspective or an orthographic view along a world axis.
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(projection_menu_width());
+        if (ImGui::BeginCombo("##projection", viewport_view_name(camera_.view), ImGuiComboFlags_HeightLarge)) {
+            for (int i = 0; i < static_cast<int>(ViewportView::Count); ++i) {
+                const auto v = static_cast<ViewportView>(i);
+                if (i == 1) ImGui::SeparatorText("Orthographic");
+                if (ImGui::Selectable(viewport_view_name(v), camera_.view == v)) set_viewport_view(v);
+            }
+            ImGui::EndCombo();
+        }
+        kit::mark_anchor("viewport.projection");
+        kit::tooltip("Perspective, or a flat orthographic view from the top, bottom, front, back, left or right. "
+                     "Alt+G perspective, Alt+J top, Alt+K front, Alt+L left side (add Shift for the opposite side); orthographic views pan with any mouse drag");
+        // Camera speed (Unreal's 1..8): the mouse wheel while holding the right button changes it.
+        ImGui::SameLine();
+        const std::string chip = std::format("Speed {}", camera_.speed);
+        if (ImGui::Button(chip.c_str(), ImVec2(speed_chip_width(), 0))) ImGui::OpenPopup("##camspeed");
+        kit::mark_anchor("viewport.camera_speed");
+        kit::tooltip("Camera fly speed (WASD while holding the right mouse button). The mouse wheel while flying "
+                     "changes it too");
+        if (ImGui::BeginPopup("##camspeed")) {
+            ImGui::SetNextItemWidth(160);
+            if (ImGui::SliderInt("Camera speed", &camera_.speed, 1, kCameraSpeedSteps)) save_preferences();
+            ImGui::TextDisabled("%.3gx", static_cast<double>(camera_.speed_scale()));
+            ImGui::EndPopup();
+        }
+    }
+    // Show flags (Unreal's viewport "Show" menu): editor-only overlays, never saved in the scene.
+    ImGui::SameLine();
+    if (ImGui::Button("Show", ImVec2(show_menu_width(), 0))) ImGui::OpenPopup("##showflags");
+    kit::mark_anchor("viewport.show");
+    kit::tooltip("Show or hide editor overlays: grid, gizmo, colliders, navigation mesh, bones, IK and skin weights");
+    if (ImGui::BeginPopup("##showflags")) {
+        GridSettings g = grid_;
+        if (ImGui::MenuItem("Grid", nullptr, &g.visible)) set_grid(g);
+        ImGui::MenuItem("Gizmo", nullptr, &gizmo_.visible);
+        ImGui::Separator();
+        ImGui::MenuItem("Physics Colliders", nullptr, &show_colliders_);
+        kit::tooltip("Every collider; selected ones are always drawn");
+        ImGui::MenuItem("Navigation Mesh", nullptr, &show_navmesh_);
+        if (strip_three_d_) {
+            ImGui::MenuItem("Bones", nullptr, &show_bones_);
+            ImGui::MenuItem("IK and Foot Placement", nullptr, &show_ik_);
+            ImGui::MenuItem("Skin Weights", nullptr, &show_weights_);
+        }
+        ImGui::EndPopup();
+    }
     ImGui::PopStyleVar();
+    if (piloting()) {
+        // Unreal's "[ Pilot Active ]" banner, with the eject button beside it.
+        const Entity pe = active_scene().find(pilot_);
+        const Name* n = pe.is_null() ? nullptr : active_scene().world().get<Name>(pe);
+        ImGui::SetCursorScreenPos(ImVec2(p0.x, p0.y + side + pad * 2.0f + tk::kSpace2));
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(tk::kAccent, "Piloting %s", n && !n->value.empty() ? n->value.c_str() : "object");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Eject")) eject_pilot();
+        kit::mark_anchor("viewport.eject_pilot");
+        kit::tooltip("Stop piloting and put the viewport camera back");
+    }
     if (ImGui::BeginPopup("##snapsteps")) {
         kit::heading("Snap steps", tk::kTypeBody);
         ImGui::SetNextItemWidth(120);

@@ -5323,3 +5323,72 @@ TEST_CASE("studio: Frame Selected frames a character's child meshes, and several
     CHECK(ed.camera().target.y == doctest::Approx(50.0f));
     CHECK(ed.camera().distance > 28.0f);
 }
+
+TEST_CASE("studio: orthographic views, camera speed and pilot behave like Unreal's viewport (ADR-0954)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Views", "Views", "3d").ok());
+    h.ed->new_scene();
+    h.frames(1);
+    editor::EditorCamera& cam = h.ed->camera();
+    // Orthographic views keep the focus point and remember the perspective orbit distance.
+    cam.target = {3, 0, -2};
+    cam.distance = 12.0f;
+    h.ed->set_viewport_view(editor::ViewportView::Top);
+    CHECK(cam.orthographic());
+    const render::Camera3D top = cam.camera3d();
+    CHECK(top.orthographic());
+    const math::Vec3 fwd{-top.view.c[0].z, -top.view.c[1].z, -top.view.c[2].z};
+    CHECK(fwd.y == doctest::Approx(-1.0f)); // looking straight down
+    cam.distance = 40.0f;                   // zoom out the Top view
+    h.ed->set_viewport_view(editor::ViewportView::Front);
+    CHECK(cam.distance == doctest::Approx(40.0f)); // ortho zoom shared by the side views
+    h.ed->set_viewport_view(editor::ViewportView::Perspective);
+    CHECK_FALSE(cam.orthographic());
+    CHECK(cam.distance == doctest::Approx(12.0f));
+    CHECK(cam.target.x == doctest::Approx(3.0f));
+    h.frames(2); // the ortho and perspective paths both render
+
+    // Camera speed steps: 4 is 1x, each step doubles.
+    cam.speed = 4;
+    CHECK(cam.speed_scale() == doctest::Approx(1.0f));
+    cam.speed = 5;
+    CHECK(cam.speed_scale() > 1.5f);
+    cam.speed = 1;
+    CHECK(cam.speed_scale() < 0.5f);
+
+    // Pilot: the viewport looks through the object, flying moves it, Eject restores the camera
+    // and the whole session undoes in one step.
+    scene::Scene& s = h.ed->edit_scene();
+    const scene::Entity lamp = h.ed->create_entity(editor::Primitive::Cube);
+    s.world().get<scene::Transform>(lamp)->position = {0, 2, 5};
+    s.update_transforms();
+    h.ed->select(lamp);
+    cam.target = {9, 9, 9};
+    cam.distance = 6.0f;
+    h.ed->pilot(lamp);
+    REQUIRE(h.ed->piloting());
+    const render::Camera3D through = cam.camera3d();
+    const math::Vec3 eye = math::inverse(through.view).transform_point({});
+    CHECK(eye.x == doctest::Approx(0.0f).epsilon(1e-3));
+    CHECK(eye.y == doctest::Approx(2.0f).epsilon(1e-3));
+    CHECK(eye.z == doctest::Approx(5.0f).epsilon(1e-3));
+    cam.target = cam.target + math::Vec3{1, 0, 0}; // fly one metre along +X
+    h.frames(1);
+    CHECK(s.world().get<scene::Transform>(lamp)->position.x == doctest::Approx(1.0f).epsilon(1e-3));
+    cam.yaw += 0.5f; // then turn (this orbits the focus point, so the object moves too)
+    h.frames(1);
+    // The object faces where the camera looks.
+    const math::Mat4 lw = s.world_matrix(lamp);
+    const math::Vec3 lf = math::normalize(lw.transform_point({0, 0, -1}) - lw.transform_point({}));
+    const render::Camera3D now = cam.camera3d();
+    const math::Vec3 cf{-now.view.c[0].z, -now.view.c[1].z, -now.view.c[2].z};
+    CHECK(math::dot(lf, cf) == doctest::Approx(1.0f).epsilon(1e-3));
+    h.ed->eject_pilot();
+    CHECK_FALSE(h.ed->piloting());
+    CHECK(cam.target.x == doctest::Approx(9.0f)); // the editor camera is back
+    h.ed->undo();
+    CHECK(h.ed->edit_scene().world().get<scene::Transform>(h.ed->edit_scene().find(s.uuid(lamp)))->position.x ==
+          doctest::Approx(0.0f));
+}

@@ -513,7 +513,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.23f, nullptr, &center);
         ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.25f, nullptr, &center);
         // Getting Started sits under the Hierarchy so the Inspector stays visible beside it.
-        ImGuiID left_bottom = show_getting_started_ ? ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.55f, nullptr, &left) : right;
+        ImGuiID left_bottom = show_getting_started_ ? ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.40f, nullptr, &left) : right;
         dock(Panel::GettingStarted, left_bottom);
         dock_all({Panel::Hierarchy, Panel::Place}, left);
         dock_all({Panel::Inspector, Panel::TerrainTools, Panel::TilePalette, Panel::MaterialEditor, Panel::AiDebugger,

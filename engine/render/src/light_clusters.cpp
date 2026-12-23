@@ -55,7 +55,9 @@ LightClusters build_light_clusters(std::span<const GpuLight> lights, const math:
     out.z_near = std::max(z_near, 1e-4f);
     out.z_far = std::max(z_far, out.z_near * 1.001f);
     const std::uint32_t clusters = out.cluster_count();
-    const float px = proj[0].x, py = proj[1].y; // ndc = view.xy * p / depth
+    const float px = proj[0].x, py = proj[1].y; // ndc = view.xy * p / depth (orthographic: no divide)
+    const bool ortho = std::fabs(proj[2].w) < 1e-6f && std::fabs(proj[3].w - 1.0f) < 1e-6f;
+    const auto persp = [ortho](float d) { return ortho ? 1.0f : d; };
     const float log_ratio = std::log(out.z_far / out.z_near);
     const auto slice_depth = [&](std::uint32_t k) {
         return out.z_near * std::exp(log_ratio * static_cast<float>(k) / static_cast<float>(g.slices));
@@ -93,13 +95,13 @@ LightClusters build_light_clusters(std::span<const GpuLight> lights, const math:
             float nx0 = 1e9f, nx1 = -1e9f, ny0 = 1e9f, ny1 = -1e9f;
             for (float d : {depth - r, depth + r})
                 for (float x : {c.x - r, c.x + r}) {
-                    nx0 = std::min(nx0, x * px / d);
-                    nx1 = std::max(nx1, x * px / d);
+                    nx0 = std::min(nx0, x * px / persp(d));
+                    nx1 = std::max(nx1, x * px / persp(d));
                 }
             for (float d : {depth - r, depth + r})
                 for (float y : {c.y - r, c.y + r}) {
-                    ny0 = std::min(ny0, y * py / d);
-                    ny1 = std::max(ny1, y * py / d);
+                    ny0 = std::min(ny0, y * py / persp(d));
+                    ny1 = std::max(ny1, y * py / persp(d));
                 }
             if (nx1 < -1.0f || nx0 > 1.0f || ny1 < -1.0f || ny0 > 1.0f) {
                 ranges.push_back({1, 0, 1, 0, 1, 0, c, r});
@@ -121,12 +123,12 @@ LightClusters build_light_clusters(std::span<const GpuLight> lights, const math:
         Vec3 lo{1e30f, 1e30f, -d1}, hi{-1e30f, -1e30f, -d0};
         for (float d : {d0, d1}) {
             for (float x : {x0, x1}) {
-                lo.x = std::min(lo.x, x * d / px);
-                hi.x = std::max(hi.x, x * d / px);
+                lo.x = std::min(lo.x, x * persp(d) / px);
+                hi.x = std::max(hi.x, x * persp(d) / px);
             }
             for (float y : {y0, y1}) {
-                lo.y = std::min(lo.y, y * d / py);
-                hi.y = std::max(hi.y, y * d / py);
+                lo.y = std::min(lo.y, y * persp(d) / py);
+                hi.y = std::max(hi.y, y * persp(d) / py);
             }
         }
         const Vec3 q{std::clamp(c.x, lo.x, hi.x), std::clamp(c.y, lo.y, hi.y), std::clamp(c.z, lo.z, hi.z)};

@@ -12,6 +12,7 @@
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
 
+#include <cctype>
 #include <algorithm>
 #include <array>
 #include <format>
@@ -108,7 +109,7 @@ void Editor::draw_workspace_bar() {
         // Right: graphics quality and the experience level.
         static constexpr const char* kExperience[] = {"Guided", "Creator", "Expert"};
         const float exp_w = std::max(210.0f, ImGui::CalcTextSize("GuidedCreatorExpert").x + tk::kSpace4 * 6);
-        const float q_w = 118.0f;
+        const float q_w = std::max(118.0f, ImGui::CalcTextSize("Quality: Medium").x + ImGui::GetFrameHeight() + tk::kSpace4);
         const float right = ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
         const float x0 = right - exp_w - q_w - tk::kSpace4;
         ImGui::SameLine();
@@ -176,7 +177,7 @@ bool Editor::draw_inspector_header(Entity e) {
         ImGui::SameLine();
     }
     if (const std::size_t kids = s.children(e).size(); kids > 0) {
-        kit::pill(std::format("{} children", kids), ui::Tone::Muted);
+        kit::pill(kids == 1 ? std::string("1 child") : std::format("{} children", kids), ui::Tone::Muted);
         ImGui::SameLine();
     }
     kit::pill(comps == 1 ? std::string("1 component") : std::format("{} components", comps), ui::Tone::Muted);

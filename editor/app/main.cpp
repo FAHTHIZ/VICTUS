@@ -79,12 +79,13 @@ int main(int argc, char** argv) {
         .option("layout", "workspace layout: default, level-design, animation, scripting, debugging")
         .option("page", "launcher page to show when no project opens: new, recent, samples, learn")
         .option("select", "select the entity with this name after opening")
+        .option("view", "3D viewport projection: perspective, top, bottom, front, back, left or right")
         .option("search", "type this into the Hierarchy search after opening")
         .option("quality", "rendering quality for this run: low, medium, high or ultra (not saved to the project)")
         .option("ui-scale", "interface size for this run, e.g. 1.3 (default: the saved size, else 115 %)")
         .option("tool", "transform gizmo tool: move, rotate or scale (append -local for local space)", "move")
         .option("asset-search", "type this into the Assets search after opening")
-        .option("asset-grid", "show the Assets panel as a thumbnail grid with tiles of N pixels (0 = list)", "0")
+        .option("asset-grid", "Assets panel view: thumbnail grid with tiles of N pixels, or -1 for the list (0 = default grid)", "0")
         .option("show", "open a window after opening: input-actions, network, profiler, problems, export, report-problem, about, add-menu, add-component, "
                         "console, crash-notice, command-palette, animation, getting-started, help, history, project-settings, asset-store, character-creator, a .vbt asset path, "
                         "animation-preview (selected entity), animation-edit[:<layer>] (its controller editor), material-editor (selected entity's material)")
@@ -244,8 +245,23 @@ int main(int argc, char** argv) {
             for (int i = 0, n = static_cast<int>(args.get_number("lesson-steps", 0)); i < n && i < 5; ++i) ed.run_lesson_step();
     }
     if (args.has("asset-search")) ed.set_asset_filter(args.get("asset-search"));
+    if (args.has("view")) {
+        const std::string want = args.get("view");
+        bool known = false;
+        for (int i = 0; i < static_cast<int>(editor::ViewportView::Count); ++i) {
+            std::string name = editor::viewport_view_name(static_cast<editor::ViewportView>(i));
+            for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (name == want) {
+                ed.set_viewport_view(static_cast<editor::ViewportView>(i));
+                known = true;
+            }
+        }
+        if (!known) std::fprintf(stderr, "unknown --view '%s'\n", want.c_str());
+    }
     if (const double tile = args.get_number("asset-grid", 0); tile > 0)
         ed.set_asset_view(true, static_cast<float>(tile));
+    else if (tile < 0)
+        ed.set_asset_view(false, ed.asset_tile_size());
     if (args.has("show")) {
         if (args.get("show") == "input-actions")
             ed.set_show_input_actions(true);

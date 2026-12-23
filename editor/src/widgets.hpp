@@ -112,6 +112,17 @@ const char* fit_float_format(const float* v, int n, int decimals = 3);
 /// swatch when it does not (click it for the picker, hover for the values).
 bool color_edit(const char* label, float* rgba, bool alpha);
 
+/// printf format with as few decimals (1 to 3) as `v` needs at 3-decimal precision: 6 -> "6.0",
+/// 7.5 -> "7.5", 0.125 -> "0.125". Unreal's Details panel trims numbers the same way.
+[[nodiscard]] const char* value_float_format(float v) noexcept;
+
+/// A 2-4 component vector field whose boxes carry an X/Y/Z/W colour stripe, like the Details
+/// panel in Unreal or the Inspector in Godot. Same arguments and edit/undo semantics as
+/// ImGui::DragFloatN (the boxes form one item group); negative zero is shown as 0. Without a
+/// format the number of decimals is fitted to the box width (fit_float_format(v, n, 3)).
+bool axis_drag(const char* label, float* v, int n, float speed, float min = 0.0f, float max = 0.0f,
+               const char* format = nullptr);
+
 /// Bold section heading (Inter Bold at `scale` x the base size) with optional muted subtitle.
 void heading(std::string_view text, float scale = ui::tokens::kTypeHeading);
 void subtitle(std::string_view text);

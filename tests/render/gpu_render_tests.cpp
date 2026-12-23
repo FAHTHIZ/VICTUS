@@ -197,7 +197,9 @@ TEST_CASE("gpu: 3D PBR scene with shadows, sky and culling") {
     CHECK(r.stats().submitted == 3);
     CHECK(r.stats().culled == 1);
     CHECK(r.stats().visible == 2);
-    CHECK(r.stats().lines == 220); // 11 lines per axis, each split into 10 one-unit segments
+    // 11 lines per axis in 10 one-unit segments (220), minus the corner segments fully faded out
+    // at the grid's rim (ADR-0900).
+    CHECK(r.stats().lines == 140);
     // High tier: shadow, prepass, occlusion cull, 2x SSAO, forward, 9x bloom, tonemap, FXAA. The
     // occlusion cull is a compute pass, so a device without compute (GLES) runs one fewer.
     CHECK(r.graph_info().executed_passes.size() == (dev.capabilities().compute ? 17u : 16u));
@@ -231,6 +233,66 @@ TEST_CASE("gpu: 3D PBR scene with shadows, sky and culling") {
     cmd2.submit_and_wait();
     CHECK(dev.stats().live_textures == textures_before);
 
+    ctx.destroy(cube.value());
+    ctx.destroy(plane.value());
+    dev.destroy(target);
+}
+
+TEST_CASE("gpu: orthographic Top view keeps sizes, shadows and point lights (ADR-0954)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    const std::uint32_t W = 200, H = 100;
+    auto target = test::make_target(W, H);
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    auto& r = *sr.value();
+    auto cube = ctx.create_mesh(make_cube(), "cube");
+    auto plane = ctx.create_mesh(make_plane({40, 40}), "plane");
+    REQUIRE(cube.ok());
+    REQUIRE(plane.ok());
+    // Looking straight down from 500 m: 10 m across the view's height, so 10 px per metre.
+    Camera3D cam = Camera3D::look_at({0, 500, 0}, {0, 0, 0}, {0, 0, -1});
+    cam.ortho_height = 10.0f;
+    cam.z_near = 1.0f;
+    cam.z_far = 1000.0f;
+    REQUIRE(cam.orthographic());
+    DirectionalLight sun;
+    sun.direction = math::normalize(math::Vec3{1.0f, -1.0f, 0.0f}); // shadow falls towards +X
+    sun.shadow_distance = 600.0f;
+    Environment env;
+    env.fog_mode = FogMode::Linear; // skipped for orthographic views: the eye is 500 m away
+    Material ground;
+    ground.base_color = {0.8f, 0.8f, 0.8f, 1};
+    ground.roughness = 0.9f;
+    Material red;
+    red.base_color = {0.9f, 0.05f, 0.05f, 1};
+    r.begin(cam, sun, env);
+    r.submit(plane.value(), ground, math::Mat4::identity());
+    r.submit(cube.value(), red, math::Mat4::trs({-5, 1, 0}, {}, {2, 2, 2})); // 2 m cube at x = -5
+    r.add_point_light({{4, 0.5f, 0}, {0.1f, 0.3f, 1.0f, 1}, 30.0f, 2.0f});    // blue pool at x = +4
+    auto cmd = dev.begin_commands();
+    auto st = r.render(cmd, target, W, H, rhi::Format::RGBA8_UNORM);
+    REQUIRE_MESSAGE(st.ok(), (st.ok() ? "" : st.error().message));
+    cmd.submit_and_wait();
+    auto px = dev.read_texture(target);
+    REQUIRE(px.ok());
+    test::save_output("ortho_top", W, H, px.value());
+    // World (x, z) to pixels: 10 px per metre, centred; up on screen is -Z.
+    const auto at = [&](float x, float z) {
+        return pixel(px.value(), W, static_cast<std::uint32_t>(W / 2 + x * 10.0f), static_cast<std::uint32_t>(H / 2 + z * 10.0f));
+    };
+    auto lum = [](std::uint32_t p) { return channel(p, 0) + channel(p, 1) + channel(p, 2); };
+    // The cube's top is exactly 2 m (20 px) wide wherever it is: no perspective shrink.
+    CHECK(channel(at(-5.0f, 0.0f), 0) > 2 * channel(at(-5.0f, 0.0f), 1));
+    CHECK(channel(at(-5.8f, 0.0f), 0) > 2 * channel(at(-5.8f, 0.0f), 1));
+    CHECK(channel(at(-6.4f, 0.0f), 0) < 2 * channel(at(-6.4f, 0.0f), 1) + 10); // past its edge: ground
+    // Shadow cascades cover an orthographic frustum: ground just past the cube (towards +X) is
+    // darker than open ground.
+    MESSAGE("shadow " << lum(at(-3.5f, 0.0f)) << " open " << lum(at(-1.0f, 3.5f)));
+    CHECK(lum(at(-3.5f, 0.0f)) + 40 < lum(at(-1.0f, 3.5f)));
+    // Clustered point light reaches the ground under it.
+    CHECK(channel(at(4.0f, 0.0f), 2) > channel(at(-1.0f, 3.5f), 2) + 20);
     ctx.destroy(cube.value());
     ctx.destroy(plane.value());
     dev.destroy(target);
