@@ -307,8 +307,10 @@ enum class Slider : std::uint8_t {
     HandSize, FootLength, ThumbLength, IndexLength, MiddleLength, RingLength, PinkyLength, Forearm,
     // Asymmetry, left minus right: limb girths in cm (forearm in %) and hand size in %.
     UpperArmSide, ForearmSide, ThighSide, CalfSide, HandSide,
+    // ADR-0639: the face's sex characteristics (-1 feminine .. +1 masculine), independent of Frame.
+    FaceCharacter,
 };
-inline constexpr std::size_t kSliderCount = 33;
+inline constexpr std::size_t kSliderCount = 34;
 struct SliderInfo {
     std::string_view name;  // "frame", "waist", "index_length", ...
     std::string_view label; // "Frame", "Waist", "Index finger length", ...

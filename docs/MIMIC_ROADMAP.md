@@ -523,3 +523,5 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   (20 controls), ponytail gather, forward-swept bangs, RGB strand atlas; `add_beard` with six styles,
   rigid per-root-triangle cards bound to expressions, skin under-tone. Baseline image and gap list
   committed as [MIMIC_BASELINE.md](MIMIC_BASELINE.md). 75 anatomy cases green.
+- 2026-12-23: face character slider (ADR-0639): head component 20 plus face shapes; jaw 112 -> 97 mm
+  feminine. Found by a review sheet of all head components; female presets carry -0.5.

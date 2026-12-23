@@ -378,6 +378,7 @@ constexpr SliderInfo kSliders[kSliderCount] = {
     {"thigh_side", "Thigh, left minus right", "Asymmetry", "cm", -5, 5},
     {"calf_side", "Calf, left minus right", "Asymmetry", "cm", -4, 4},
     {"hand_side", "Hand size, left minus right", "Asymmetry", "%", -8, 8},
+    {"face_character", "Face (feminine to masculine)", "Body", "", -1, 1},
 };
 constexpr std::size_t kFirstMeasureSlider = std::size_t(Slider::Chest);
 
@@ -633,6 +634,29 @@ Params from_sliders(const Sliders& sliders, const Params& base) {
             add_prop(p, root + "3_length", -cm / 3.0f);
             add_prop(p, root + "_null_tx", -cm / 3.0f);
         }
+    }
+
+    // Face character (ADR-0639). MHR head component 20 is its strongest sex axis (review sheet:
+    // small, fine-featured head at -2.5, broad heavy head at +2.5), but alone it reads gaunt
+    // past -2, so the regional face shapes carry the rest: eye size and tilt, nose, jaw and chin
+    // width, lips, cheekbones, brow ridge and forehead, plus a finer, more arched brow groom.
+    if (const float fc = at(Slider::FaceCharacter); fc != 0.0f) {
+        // Its positive side also adds facial fat, so the masculine half uses a quarter of it.
+        p.identity[20] += (fc < 0 ? 2.0f : 0.5f) * fc;
+        static constexpr std::pair<FaceShape, float> kFace[] = {
+            {FaceShape::EyeSize, -0.8f},      {FaceShape::EyeTilt, -0.5f},      {FaceShape::NoseWidth, 0.8f},
+            {FaceShape::NoseLength, 0.5f},    {FaceShape::NoseBridge, 0.4f},    {FaceShape::JawWidth, 0.8f},
+            {FaceShape::ChinWidth, 0.8f},     {FaceShape::ChinHeight, 0.4f},    {FaceShape::UpperLip, -0.6f},
+            {FaceShape::LowerLip, -0.8f},     {FaceShape::Cheekbones, -0.5f},   {FaceShape::CheekFullness, -0.3f},
+            {FaceShape::BrowRidge, 1.0f},     {FaceShape::Forehead, 0.5f},
+        };
+        for (const auto& [f, w] : kFace) {
+            float& x = p.face[std::size_t(f)];
+            x = std::clamp(x + w * fc, -1.0f, 1.0f);
+        }
+        p.brows.thickness += 0.2f * fc;
+        p.brows.arch -= 0.4f * fc;
+        p.brows = p.brows.clamped();
     }
 
     for (float& c : p.identity) c = std::clamp(c, -5.0f, 5.0f);

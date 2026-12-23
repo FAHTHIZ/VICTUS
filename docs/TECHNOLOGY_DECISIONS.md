@@ -7316,6 +7316,30 @@ Hair output differs from ADR-0637 for every seed. Limits are in KNOWN_LIMITATION
 strands, no simulation, no hair tie geometry, blunt bangs, a card-speckled buzz cut, and beards that
 read grey under the review renderer's white primary lobe.
 
+### ADR-0639: MIMIC face character slider
+
+Status: Accepted (2026-12-23). Baseline gap "feminine stylised face" (docs/MIMIC_BASELINE.md).
+
+Context. Rendering the female presets next to the male ones showed the same face on both: the
+Frame slider moves MHR head component 20 by only 0.8 per unit, and the 20 regional face shapes
+(ADR-0629, 0631, 0636) change features by millimetres, so even all of them at full range left a
+female face reading male. A review sheet of all 20 head components at plus and minus 2.5 showed
+component 20 as the strongest sex axis (small, fine-featured head at -2.5; broad, heavy head at
++2.5), with a gaunt look past -2 and added facial fat on the positive side.
+
+Decision. A new slider `face_character` (`Slider::FaceCharacter`, "Face (feminine to masculine)",
+-1 .. 1, appended so existing `.gbody` files keep their meaning). In `from_sliders` it adds 2.0 per
+unit of head component 20 on the feminine side and 0.5 on the masculine side, plus regional face
+shapes (larger, more tilted eyes, narrower and shorter nose, narrower jaw and chin, fuller lips,
+higher cheekbones, smaller brow ridge, rounder forehead, and the reverse) and a finer, more arched
+brow groom. The female presets carry -0.5 (heavy female -0.4).
+
+Consequences. Test "the face character slider makes a finer or broader face": jaw width
+112.4 mm at the mean, 96.9 mm at -1, 116.8 mm at +1, with chest, waist and hips within 1 cm. Female
+presets give a different face than before. Limits: the face shapes it drives are still symmetric,
+and the lid fold (double eyelid crease), lashes and makeup that also carry the baseline's look are
+separate gaps.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

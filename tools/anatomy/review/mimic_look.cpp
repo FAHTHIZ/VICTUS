@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
     mimic::SkinLook look;
     mimic::BakeOptions opt;
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, exposure = 1;
-    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom;
+    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders;
     float hair_len = 1.0f;
     std::array<float, 3> hair_rgb{-1, -1, -1};
     bool corr = true;
@@ -127,6 +127,10 @@ int main(int argc, char** argv) {
             faces = v; // name:value,... (mimic::face_shapes(), ADR-0629)
         else if (k == "brows")
             brows = v; // name:value,... (mimic::brow_controls(), ADR-0630)
+        else if (k == "id")
+            ids = v; // index:value,... raw identity coefficients (mimic::identity_names())
+        else if (k == "slider")
+            sliders = v; // name:value,... (mimic::sliders())
         else if (k == "preset")
             preset_id = v; // mimic::presets() id (ignored when seed is set)
         else return std::fprintf(stderr, "unknown option %s\n", k.c_str()), 2;
@@ -136,6 +140,24 @@ int main(int argc, char** argv) {
         const mimic::Preset* pr = mimic::find_preset(preset_id);
         if (!pr) return std::fprintf(stderr, "unknown preset %s\n", preset_id.c_str()), 2;
         d = pr->design;
+    }
+    for (std::size_t at = 0; at < ids.size();) {
+        const std::size_t comma = std::min(ids.find(',', at), ids.size());
+        const std::string kv = ids.substr(at, comma - at);
+        const auto c = kv.find(':');
+        const long ii = std::strtol(kv.c_str(), nullptr, 10);
+        if (c == std::string::npos || ii < 0 || ii >= long(mimic::kIdentityCount)) return std::fprintf(stderr, "bad identity %s\n", kv.c_str()), 2;
+        d.raw.identity[std::size_t(ii)] = std::strtof(kv.c_str() + c + 1, nullptr);
+        at = comma + 1;
+    }
+    for (std::size_t at = 0; at < sliders.size();) {
+        const std::size_t comma = std::min(sliders.find(',', at), sliders.size());
+        const std::string kv = sliders.substr(at, comma - at);
+        const auto c = kv.find(':');
+        const int si = mimic::slider_index(kv.substr(0, c));
+        if (si < 0 || c == std::string::npos) return std::fprintf(stderr, "bad slider %s\n", kv.c_str()), 2;
+        d.sliders.value[std::size_t(si)] = std::strtof(kv.c_str() + c + 1, nullptr);
+        at = comma + 1;
     }
     for (std::size_t at = 0; at < faces.size();) {
         const std::size_t comma = std::min(faces.find(',', at), faces.size());

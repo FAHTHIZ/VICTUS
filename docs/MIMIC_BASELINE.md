@@ -15,13 +15,13 @@ meshes), posed and lit in a Gamut scene, that reads as the same character at the
 
 ## Where MIMIC stands (2026-12-23)
 
-Closest attempt with existing controls (`mimic_look preset=slim_female hair=bob
-groom=sweep:-1,fringe:0.7,layers:0.8,frizz:0.4 hair_rgb=0.02,0.02,0.025 tone=0.25 face=...`):
+Closest attempt with existing controls (`mimic_look preset=slim_female slider=face_character:-1 hair=bob
+groom=sweep:-1,fringe:0.7,layers:0.8,frizz:0.4 hair_rgb=0.02,0.02,0.025 tone=0.25 face=lower_lip:1,upper_lip:0.8`):
 
 ![Attempt 2026-12-23](images/mimic/baseline_attempt_2026-12-23.jpg)
 
-Honest assessment: the engine cannot produce the baseline today. The face reads neutral and
-realistic-proportioned instead of stylised and feminine; the hair reads as a helmet with a straight
+Honest assessment: the engine cannot produce the baseline today. With the face character slider
+(ADR-0639) the face reads feminine, but it is realistic, not stylised, and has no makeup or lid fold; the hair reads as a helmet with a straight
 fringe, not a layered bob with wispy bangs, and the card edges show light fringing; there is no
 makeup, jewellery, eyewear, clothing, hand pose or night lighting.
 
@@ -31,8 +31,8 @@ Each row: what the baseline shows, what MIMIC has, what is missing, and who owns
 
 ### Body and face (MIMIC, this session)
 - [ ] Feminine stylised face: larger eyes, narrow jaw and chin, small nose, fuller lips, high
-      cheekbones. Have: 20 face shapes (ADR-0629, 0631, 0636), sex via the Frame slider. Missing: a
-      stronger feminine face axis, lid fold and double-lid crease, larger eye-size range, stylisation
+      cheekbones. Have: 20 face shapes (ADR-0629, 0631, 0636) and the face character slider
+      (ADR-0639, 2026-12-23: a feminine face is now possible). Missing: lid fold and double-lid crease, larger eye-size range, stylisation
       controls beyond realistic MHR space, per-side controls.
 - [ ] Slim athletic torso with visible abdominal definition and navel. Have: presets, sliders,
       measurement solve. Missing: muscle definition detail (normal map or displacement), navel detail

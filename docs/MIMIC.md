@@ -111,6 +111,11 @@ eyeball as one piece (a rigid 17 mm core blending out by 30 mm), so the lids kee
 `eye_size` (ADR-0636) scales the same region about the eye joint and grows the eyeball with it, so
 the lids still rest on it. The controls are symmetric and do not cover the lid fold or the ears.
 
+The `face_character` slider (ADR-0639, -1 feminine .. +1 masculine) changes the face's sex
+characteristics on its own, independent of the body's Frame: head shape from MHR's identity space
+plus the eye, nose, jaw, chin, lip, cheekbone and brow-ridge face shapes and the brow groom. The
+female presets carry -0.5.
+
 ### Brows
 
 `p.brows` (a `BrowShape`, ADR-0630) grooms the strand eyebrows: `density` (0.2 .. 1.6 times 650

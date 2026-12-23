@@ -3037,3 +3037,44 @@ TEST_CASE("MIMIC facial hair (ADR-0638): every style grows on the lower face and
         CHECK(c[0] + c[1] + c[2] > 0.02f);
     }
 }
+
+TEST_CASE("MIMIC: the face character slider makes a finer or broader face and leaves the body alone (ADR-0639)") {
+    mimic::prepare_sliders();
+    const int si = mimic::slider_index("face_character");
+    REQUIRE(si == int(mimic::Slider::FaceCharacter));
+    // Width of the skin across the jaw (between the mouth and the chin) and the eye-joint spacing.
+    const auto jaw_width = [](const Body& b) {
+        const Vec3 el = b.joints[std::size_t(joint(b, "Eye.L"))].world_position;
+        const BodyPart& skin = b.parts[0];
+        float lo = 1e9f, hi = -1e9f;
+        for (std::uint32_t i = 0; i < skin.index_count; ++i) {
+            const Vec3 q = b.positions[b.indices[skin.first_index + i]];
+            if (q.y < el.y - 0.105f && q.y > el.y - 0.115f && q.z > b.joints[std::size_t(joint(b, "Head"))].world_position.z)
+                lo = std::min(lo, q.x), hi = std::max(hi, q.x);
+        }
+        return hi - lo;
+    };
+    const Body mid = mimic::generate();
+    mimic::Sliders fem, masc;
+    fem.value[std::size_t(si)] = -1.0f;
+    masc.value[std::size_t(si)] = 1.0f;
+    const mimic::Params pf = mimic::from_sliders(fem), pm = mimic::from_sliders(masc);
+    CHECK(pf.face[std::size_t(mimic::FaceShape::EyeSize)] > 0.5f);
+    CHECK(pm.face[std::size_t(mimic::FaceShape::BrowRidge)] > 0.5f);
+    CHECK(pf.brows.arch > 0.2f);
+    const Body f = mimic::generate(pf), m = mimic::generate(pm);
+    CHECK(validate(f).empty());
+    CHECK(validate(m).empty());
+    const float w0 = jaw_width(mid), wf = jaw_width(f), wm = jaw_width(m);
+    MESSAGE("jaw width: feminine " << wf * 1000 << " mm, mean " << w0 * 1000 << " mm, masculine " << wm * 1000 << " mm");
+    CHECK(wf < w0 - 0.004f);
+    CHECK(wm > w0 + 0.002f);
+    // The body below the neck keeps its tape measurements within a few millimetres.
+    const Measurements a = measure(mid), bf = measure(f);
+    for (const auto which : {mimic::Measure::Chest, mimic::Measure::Waist, mimic::Measure::Hips})
+        CHECK(std::fabs(mimic::measurement(bf, which) - mimic::measurement(a, which)) < 1.0f);
+    // Female presets carry part of it.
+    const mimic::Preset* pr = mimic::find_preset("average_female");
+    REQUIRE(pr);
+    CHECK(pr->design.sliders.value[std::size_t(si)] < 0.0f);
+}
