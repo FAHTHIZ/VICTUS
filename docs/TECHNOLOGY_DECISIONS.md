@@ -7613,3 +7613,27 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 - `debug_flat.frag` was compiled with glslang 16.2.0 (Debian), spirv-cross (Debian) and DXC 1.10.2611 (`tools/shaders/fetch_dxc.py`), and has SPIR-V, MSL, GLSL ES and DXIL blobs. `compile_shaders.py --check` passes.
 - Only the Vulkan path was rendered here; Metal, GLSL ES and D3D12 were not run.
 - A Studio screenshot with `--select Player` shows the whole character framed and the Inspector starting with Transform.
+
+### ADR-0850: Project tests: Luau test cases, `gamut test` and the Studio Test Runner
+
+**Status:** Accepted (2026-12-23). Studio-integration session. Closes STUDIO_GAP_AUDIT D4/C7. Builds on recorded sessions (`gameplay::Capture`, `.vcapture`), the CI recipe (ADR-0604) and open-in-code-editor (ADR-0504).
+
+**Context:** A game project could only be checked automatically by replaying recorded sessions (`gamut simulate --replay`) in a shell loop. There was no way to write a test that presses controls and checks an outcome, no structured results (pass/fail per case, failing line), no JUnit for CI and nothing in Studio. Unity and Unreal both ship a test framework that runs from the editor.
+
+**Decision:**
+- Tests live in the project's `tests/` folder: `*.test.luau` files (each `test_<name>` function in the returned table is a case, in source order) and `*.vcapture` recordings (one case each). Discovery is `project::discover_tests` (path order, hidden folders skipped).
+- Every case runs in a fresh session from a `project::TestSessionFactory`, so engine code (`engine/project`) does not depend on the CLI's runtime wiring. `gamut test` builds sessions from the same `Headless` set-up as `gamut simulate` (physics, animation, audio, AI, sequencer, tilemaps, terrain, particles, navigation, world streaming, plugins) with a fixed random seed and an empty temporary save folder per case.
+- The harness is a Luau module served from memory (`<gamut>/test_harness.luau`) through a new `script::HostOptions::virtual_modules`; the test file is also served from memory under its project path, so error messages carry `tests/<file>.test.luau:<line>`. The runner attaches a hidden `__gamut_test` entity running the harness behaviour. The case runs in a coroutine; `t:wait*` yield frame or time counts; failures are `error(msg, 2)` so the reported line is the test's. State lives in the module table, so a case survives `scene.load` (the runner re-attaches the harness entity in the new scene and the module continues the coroutine).
+- The runner polls the harness each frame with `ScriptHost::eval`, applies queued `press`/`hold`/`release` through `gameplay::parse_binding` to the session's `ManualInput`, and enforces `T.timeout` (default 600 frames) with a hard frame cap above it.
+- Output: `TestCaseResult` (status, message without the location, location file and line, frames, seconds, `t:log` lines) with `to_json`/`test_result_from_json` (one JSON line per result, the protocol to Studio) and `junit_xml` (one `<testsuite>` per file).
+- `gamut test <project>` with `--filter`, `--file`, `--timeout`, `--seed`, `--list`, `--json`, `--junit`, `--stop-on-failure`; exit 1 when a case failed or errored.
+- Studio's Window > Test Runner spawns `gamut test --json` as a child process (stderr joined), saves the open scene first, streams results, and opens a failure at its line in the code editor. A child process rather than in-process runs keeps a crashing or endless game away from Studio and reuses exactly the CLI's runtime.
+- `gamut ci` workflows run `gamut test --junit test-results/junit.xml` instead of the replay loop, always upload the report on GitHub, and declare it as a GitLab junit report.
+
+**Consequences:**
+- Projects get behaviour tests that run identically in Studio, a terminal and CI.
+- Failures are shown in the Test Runner, not merged into Problems (Problems remains validation of saved files).
+- Cases run sequentially in one `gamut test` process; a native crash ends the run.
+- Tests are headless: no rendering, so no pixel or UI layout checks.
+
+**Evidence (local, Release, GCC, 2-core sandbox):** `gamut_project_tests` 49/49 cases (new `tests/project/test_runner_tests.cpp`: discovery, error locations, pass/fail line 27/runtime error line 36/skip/timeout/T.timeout, input reaching `input.down`, fresh scene per case, setup, `wait_seconds`, a case continuing across `scene.load`, load errors, filters, `--stop-on-failure`, JUnit and JSON round trip, a replay passing and then diverging after a gameplay change). `gamut_script_tests` 193/193 after the virtual-module change. CTest `gamut_cli_test` drives the 2D template platformer (walk right, jump through Box2D), a failing case reported at line 3 with exit 1, `--list`, `--junit`, and a recorded session that diverges once `Player.speed` changes. Editor case "Test Runner runs gamut test --json and streams results" uses a stand-in `gamut` script.

@@ -570,3 +570,26 @@ Helper processes declared by the project, spoken to with one JSON message per li
 - `bridge:running() -> boolean`
 - `bridge:stats() -> {name, requests, wait_seconds, queued, pid}`
 - `bridge:close(timeout_seconds = 2)`
+
+## Testing your game
+
+Project tests (ADR-0850; how to run them is in the [User Guide](USER_GUIDE.md#testing-your-game)). A file `tests/<name>.test.luau` returns a table; each `test_<name>` function in it is a case, called as `T:test_name(t)` in a fresh copy of the game, in source order. Every other script API works inside a case. Cases run inside a coroutine: the waiting functions let the game advance frames and then continue.
+
+- `T.scene = "scenes/level1.vscene"`: the scene every case of the file starts in (default: the startup scene).
+- `T.timeout = 600`: frames a case may run before it fails with "timed out after N frames" (default 600, `gamut test --timeout`).
+- `T:setup(t)` / `T:teardown(t)`: run before and after each case (teardown also after a failure). `self` is a fresh table per case that reads through to `T`.
+
+The context `t`:
+
+- `t:expect(condition, message?)`: fails the case unless `condition` is truthy.
+- `t:equal(actual, expected, message?)`: deep equality for tables (keys and values), exact for numbers, vectors and strings. The failure reads `message: expected <expected>, got <actual>`.
+- `t:near(actual, expected, tolerance = 1e-4, message?)`: numbers or vectors (per component) within the tolerance.
+- `t:fail(message?)`, `t:skip(reason?)`: end the case as failed or skipped.
+- `t:wait(frames = 1)`, `t:wait_seconds(seconds)`: let the game run (fixed 1/60 s frames).
+- `t:wait_until(fn, frames = T.timeout, message?)`: calls `fn` every frame until it returns a truthy value; fails after `frames` frames.
+- `t:press(control, frames = 1)`: holds a control for that many frames, then releases it. `t:hold(control)` and `t:release(control)` keep it down until released. Controls are binding names: `Space`, `A`, `Left`, `Mouse.Left`, `Pad.South`, `Pad.LeftX+` / `Pad.LeftX-`. Input changes take effect on the next frame.
+- `t:log(...)`: adds a line to the case's output (shown with failures, in the Test Runner and in JUnit `system-out`).
+- `t.frame`, `t.time`: frames and game seconds since the case started.
+
+Failures and Luau errors report the file and line where they happened (`tests/player.test.luau:12`), including errors raised inside your game scripts during the case.
+

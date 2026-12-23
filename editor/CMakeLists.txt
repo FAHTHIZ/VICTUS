@@ -45,6 +45,7 @@ add_library(gamut_editor_core STATIC
     src/physics_panel.cpp
     src/gameplay_panel.cpp
     src/vcs_panel.cpp
+    src/test_runner_panel.cpp
     src/frame_debugger.cpp
     src/shortcuts.cpp
     src/shortcut_editor.cpp

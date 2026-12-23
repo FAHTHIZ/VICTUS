@@ -56,6 +56,7 @@
 #include "gamut/physics/physics.hpp"
 #include "gamut/player/platform_input.hpp"
 #include "gamut/project/project.hpp"
+#include "gamut/project/tests.hpp"
 #include "gamut/project/vcs.hpp"
 #include "gamut/scene/merge.hpp"
 #include "gamut/runtime/hot_reload.hpp"
@@ -273,6 +274,7 @@ enum class Panel : std::uint8_t {
     Gameplay,     // ADR-0573
     VersionControl, // ADR-0580
     FrameDebugger,  // ADR-0581
+    TestRunner,     // ADR-0850
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -1788,6 +1790,38 @@ public:
     [[nodiscard]] bool vcs_error() const noexcept { return vcs_message_is_error_; }
     // The open scene's file as a repository path ("" without a scene or repository).
     [[nodiscard]] std::string vcs_scene_path() const;
+    // Test Runner (ADR-0850): the project's tests (tests/**/*.test.luau cases and *.vcapture
+    // replays) run by `gamut test <project> --json` in a child process, so a crashing or hanging
+    // game never takes Studio down; results stream in one JSON line at a time. Tests run the
+    // saved files: start_tests saves an unsaved scene first. poll_tests (called every frame)
+    // reads finished results; tests_finished waits for the run (tests, tools).
+    struct TestRunRequest {
+        std::string filter;              // only cases whose file::name contains this
+        std::vector<std::string> files;  // project-relative test files (empty: all)
+        bool stop_on_failure{false};
+        std::string cli;                 // the gamut program (empty: next to Studio, else PATH)
+    };
+    [[nodiscard]] Result<std::vector<std::string>> test_run_command(const TestRunRequest& request) const;
+    Status start_tests(const TestRunRequest& request);
+    Status start_tests(); // every test
+    void poll_tests();
+    bool tests_finished(int wait_ms = 0);
+    void stop_tests();
+    [[nodiscard]] bool tests_running() const noexcept { return test_process_ != nullptr; }
+    [[nodiscard]] const std::vector<project::TestCaseResult>& test_results() const noexcept { return test_results_; }
+    // "Running 3 of 12..." while running, then the summary or why the run could not finish.
+    [[nodiscard]] const std::string& tests_status() const noexcept { return test_status_; }
+    // True when the last run had failures or errors, or could not run.
+    [[nodiscard]] bool tests_failed() const noexcept { return test_failed_; }
+    // Lines `gamut test` printed that were not results (errors before the run started).
+    [[nodiscard]] const std::vector<std::string>& test_output() const noexcept { return test_output_; }
+    // The project's test files, as `gamut test` finds them.
+    [[nodiscard]] std::vector<project::TestFile> test_files() const;
+    // Opens a result's failing line (else its test file) in the code editor.
+    Status open_test_result(const project::TestCaseResult& result);
+    // Writes tests/<name>.test.luau with an example case (numbered when taken) and returns its
+    // project-relative path.
+    Result<std::string> create_test_file(std::string_view name = "gameplay");
     // Starter characters (Mannequin M "mannequin_m", Mannequin F "mannequin_f"): copies the model into the project
     // when missing and adds it, optionally as a ragdoll in `mode`. One undo step when `record`.
     Result<Uuid> ensure_starter_character(std::string_view id);
@@ -2574,6 +2608,7 @@ private:
     bool show_version_control_{false};
     void draw_version_control_panel();
     bool show_frame_debugger_{false};
+    bool show_test_runner_{false};
     void draw_frame_debugger();
     std::string frame_debug_pass_, frame_debug_resource_, frame_debug_filter_;
     std::optional<render::CompiledGraphInfo> frame_debug_frozen_;
@@ -3058,6 +3093,14 @@ private:
     bool show_sequencer_{false};
     std::string seq_path_;
     std::unique_ptr<process::ChildProcess> video_process_;
+    // Test Runner (test_runner_panel.cpp)
+    void draw_test_runner();
+    std::unique_ptr<process::ChildProcess> test_process_;
+    std::vector<project::TestCaseResult> test_results_;
+    std::vector<std::string> test_output_;
+    std::string test_status_, test_filter_;
+    bool test_failed_{false}, test_stop_on_failure_{false};
+    std::size_t test_selected_{static_cast<std::size_t>(-1)};
     std::string video_status_, video_output_;
     std::vector<std::string> video_log_;
     bool video_failed_{false}, show_video_export_{false};
