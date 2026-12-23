@@ -422,7 +422,7 @@ std::vector<std::uint8_t> bake_atlas(std::uint32_t size, std::uint32_t seed) {
             const float x0 = (0.06f + 0.88f * frand(s)) * float(cw);
             const float amp = (0.5f + 2.5f * frand(s)) * float(cw) / 128.0f, freq = 1.0f + 3.0f * frand(s), ph = 6.28f * frand(s);
             const float drift = (frand(s) - 0.5f) * 0.12f * float(cw);
-            const float v0 = 0.02f * frand(s), v1 = 0.82f + 0.18f * frand(s);
+            const float v0 = 0.12f * frand(s) * frand(s), v1 = 0.45f + 0.55f * std::sqrt(frand(s)); // staggered ends hide card edges
             const float w0 = (0.7f + 0.8f * frand(s)) * float(cw) / 128.0f;
             const float bright = 0.8f + 0.3f * frand(s);
             for (int y = int(v0 * float(H)); y < int(v1 * float(H)); ++y) {
