@@ -63,12 +63,18 @@ enum class FaceShape : std::uint8_t {
     MouthWidth,
     BrowRidge,
     Forehead,
+    // Eye region (ADR-0631): these move the eye joints, so the eyeballs, lids, lashes and brows
+    // go with them.
+    EyeSpacing,
+    EyeHeight,
+    EyeDepth,
+    EyeTilt,
 };
-inline constexpr std::size_t kFaceShapeCount = 15;
+inline constexpr std::size_t kFaceShapeCount = 19;
 struct FaceShapeInfo {
     std::string_view name;  // "nose_width", ...
     std::string_view label; // "Nose width", ...
-    std::string_view group; // "Nose", "Cheeks", "Jaw", "Mouth", "Brow"
+    std::string_view group; // "Nose", "Cheeks", "Jaw", "Mouth", "Brow", "Eyes"
     float mm{0};            // peak displacement at +1 for a 63 mm eye spacing (widths: per side)
 };
 [[nodiscard]] std::span<const FaceShapeInfo> face_shapes() noexcept;

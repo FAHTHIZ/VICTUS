@@ -7102,6 +7102,36 @@ away, and the skin's painted brow follows. Limits: one groom for both sides, no 
 and tail shapes (the arc's ends are fixed), no colour separate from the hair colour, and no unibrow or
 gaps.
 
+### ADR-0631: MIMIC eye-region shapes
+
+Status: Accepted (2026-12-23). Extends ADR-0629 (face shapes) and ADR-0611 (eyes).
+
+Context. ADR-0629's face shapes keep out of a 19 to 28 mm sphere around each eye, because the
+eyeballs sit on the eye joints and the lids must clear them in every expression. Eye spacing, height,
+depth and canthal tilt are among the strongest identity cues, and MetaHuman Creator and Character
+Creator both offer them.
+
+Decision.
+- Four more `mimic::FaceShape` values in a new "Eyes" group, after the fifteen ADR-0629 shapes (so
+  existing `.gbody` names and indices are unchanged; `kFaceShapeCount` is 19): `eye_spacing` (each eye
+  3 mm out at +1), `eye_height` (3 mm up), `eye_depth` (3 mm back, a deeper set eye) and `eye_tilt`
+  (the region turns 1/6 rad about the eye's front axis, lateral canthus up; 3 mm peak).
+- `apply_eye_region` (original Gamut code) runs after the face shapes. Each side's region moves as
+  one piece: a rigid core of 17 mm about the eye joint (lids, lid margins, socket), blending to nothing
+  at 30 mm with a smoothstep, gated by the head skin weight. The eye joints get the core's move, so
+  the eyeballs, lashes, tear line, caruncle, occlusion and brows, which are all fitted to the joints
+  and skin afterwards, follow. The nasal midline is 31 mm from each eye at the mean spacing and does
+  not move.
+- They share the face shapes' plumbing: the Creator's Face card gains an Eyes section,
+  `face.eye_spacing` in `.gbody`, `gamut body --face-shape eye_tilt=0.4`, and Generate draws them.
+
+Consequences. Close-set, wide-set, deep-set and upturned or downturned eyes are one control each.
+The test "eye-region shapes move each eye" checks the joint move, that the skin within 15 mm moves
+rigidly with it (within 0.15 mm), that nothing 35 mm from both eyes moves, the 6 mm change in eye
+spacing at +1, and closure. Limits: the eyeball does not roll with the tilt (the iris is round, so it
+does not show), there is no eye size or lid-fold control (both would need the lid margins re-shaped
+against the eyeball, not moved with it), and both sides move together.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

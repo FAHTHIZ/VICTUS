@@ -1135,10 +1135,13 @@ TEST_CASE("MIMIC: face shapes sculpt their feature, symmetrically, and leave the
             p.face[f] = k;
             const Body b = mimic::generate(p);
             INFO(fs[f].name << " at " << k);
+            // The eye-region shapes (ADR-0631) move the eye joints and are checked separately.
+            const bool eyes = fs[f].group == "Eyes";
             CHECK(validate(b).empty());
             REQUIRE(b.positions.size() == base.positions.size());
             for (std::size_t j = 0; j < b.joints.size(); ++j)
-                CHECK(dist(b.joints[j].world_position, base.joints[j].world_position) < 1e-6f);
+                if (!eyes || (int(j) != eye_l && int(j) != eye_r))
+                    CHECK(dist(b.joints[j].world_position, base.joints[j].world_position) < 1e-6f);
             float side_max[2] = {0, 0};
             std::size_t far_moved = 0;
             for (std::size_t v = 0; v < b.positions.size(); ++v) {
@@ -1151,7 +1154,7 @@ TEST_CASE("MIMIC: face shapes sculpt their feature, symmetrically, and leave the
                 // Below the chin, behind the ears and inside the eye sockets nothing moves.
                 const bool far = q.y < el.y - 0.16f * scale ||
                                  q.z < base.joints[std::size_t(head)].world_position.z - 0.04f * scale ||
-                                 std::min(dist(q, el), dist(q, er)) < 0.018f * scale;
+                                 (!eyes && std::min(dist(q, el), dist(q, er)) < 0.018f * scale);
                 if (far && d > 1e-6f) ++far_moved;
             }
             CHECK(far_moved == 0);
@@ -1175,7 +1178,7 @@ TEST_CASE("MIMIC: face shapes sculpt their feature, symmetrically, and leave the
             // The eyeballs (and every other non-skin part fitted to the head) keep their place
             // relative to the eye joints, which do not move.
             for (const BodyPart& part : b.parts) {
-                if (part.name != "eye_sclera" && part.name != "eye_iris") continue;
+                if (eyes || (part.name != "eye_sclera" && part.name != "eye_iris")) continue;
                 float worst = 0;
                 for (std::uint32_t i = 0; i < part.index_count; ++i) {
                     const std::uint32_t v = b.indices[part.first_index + i];
@@ -1916,6 +1919,81 @@ TEST_CASE("MIMIC: eyebrow hairs are planted on the brow skin, lie along it and m
         CHECK(rows > int(per) * 3 / 4);
         CHECK(rise > 0); // raising the inner brows lifts the hairs
     }
+}
+
+TEST_CASE("MIMIC: eye-region shapes move each eye with its lids and socket, symmetrically") {
+    const Body base = mimic::generate();
+    const int eye_l = joint(base, "Eye.L"), eye_r = joint(base, "Eye.R");
+    REQUIRE(eye_l >= 0);
+    REQUIRE(eye_r >= 0);
+    const Vec3 el = base.joints[std::size_t(eye_l)].world_position, er = base.joints[std::size_t(eye_r)].world_position;
+    const float cx = 0.5f * (el.x + er.x), scale = std::abs(el.x - er.x) / 0.063f;
+    const auto expect = [&](mimic::FaceShape f, float k, int side, Vec3 q) {
+        const Vec3 e = side == 0 ? el : er;
+        const float sx = side == 0 ? 1.0f : -1.0f, m = 0.003f * scale * k;
+        switch (f) {
+        case mimic::FaceShape::EyeSpacing: return Vec3{sx * m, 0, 0};
+        case mimic::FaceShape::EyeHeight: return Vec3{0, m, 0};
+        case mimic::FaceShape::EyeDepth: return Vec3{0, 0, -m};
+        default: {
+            const float a = sx * k / 6.0f, x = q.x - e.x, y = q.y - e.y;
+            return Vec3{x * std::cos(a) - y * std::sin(a) - x, x * std::sin(a) + y * std::cos(a) - y, 0};
+        }
+        }
+    };
+    for (const mimic::FaceShape f : {mimic::FaceShape::EyeSpacing, mimic::FaceShape::EyeHeight, mimic::FaceShape::EyeDepth,
+                                     mimic::FaceShape::EyeTilt})
+        for (const float k : {-1.0f, 1.0f}) {
+            mimic::Params p;
+            p.face[std::size_t(f)] = k;
+            const Body b = mimic::generate(p);
+            INFO(mimic::face_shapes()[std::size_t(f)].name << " at " << k);
+            REQUIRE(b.positions.size() == base.positions.size());
+            // The joints move as documented (tilt turns about the joint, which stays put).
+            for (int s = 0; s < 2; ++s) {
+                const int j = s == 0 ? eye_l : eye_r;
+                const Vec3 want = (s == 0 ? el : er) + expect(f, k, s, s == 0 ? el : er);
+                CHECK(dist(b.joints[std::size_t(j)].world_position, want) < 2e-5f);
+            }
+            // The skin within 15 mm of an eye (lids, lid margins, inner socket) moves with it as one
+            // piece; the eyeball rides the joint.
+            float worst = 0, far = 0;
+            const BodyPart& skin = b.parts[0];
+            std::vector<char> on_skin(b.positions.size(), 0);
+            for (std::uint32_t i = 0; i < skin.index_count; ++i) on_skin[b.indices[skin.first_index + i]] = 1;
+            for (std::size_t v = 0; v < base.positions.size(); ++v) {
+                if (!on_skin[v]) continue; // the brows and lashes are regrown from the moved skin
+                const Vec3 q = base.positions[v];
+                const int s = q.x >= cx ? 0 : 1;
+                const float r = dist(q, s == 0 ? el : er);
+                const Vec3 d = b.positions[v] - q;
+                if (r < 0.015f * scale) worst = std::max(worst, dist(d, expect(f, k, s, q)));
+                // The nasal midline and anything 35 mm from both eyes stay put.
+                if (std::min(dist(q, el), dist(q, er)) > 0.035f * scale && std::abs(q.y - el.y) < 0.15f)
+                    far = std::max(far, std::sqrt(math::dot(d, d)));
+            }
+            CHECK(worst < 1.5e-4f);
+            CHECK(far < 1e-5f);
+            if (f != mimic::FaceShape::EyeTilt)
+                for (const BodyPart& part : b.parts) {
+                    if (part.name != "eye_sclera") continue;
+                    float off = 0;
+                    for (std::uint32_t i = 0; i < part.index_count; ++i) {
+                        const std::uint32_t v = b.indices[part.first_index + i];
+                        const int s = base.positions[v].x >= cx ? 0 : 1;
+                        off = std::max(off, dist(b.positions[v] - base.positions[v], expect(f, k, s, base.positions[v])));
+                    }
+                    CHECK(off < 2e-5f);
+                }
+            // The lids still clear the eyeballs in every expression (validate covers closure).
+            CHECK(validate(b).empty());
+        }
+    // Spacing changes the interpupillary distance by 6 mm at +1.
+    mimic::Params wide;
+    wide.face[std::size_t(mimic::FaceShape::EyeSpacing)] = 1.0f;
+    const Body w = mimic::generate(wide);
+    const float ipd0 = dist(el, er), ipd1 = dist(w.joints[std::size_t(eye_l)].world_position, w.joints[std::size_t(eye_r)].world_position);
+    CHECK(ipd1 - ipd0 == doctest::Approx(0.006f * scale).epsilon(0.02));
 }
 
 TEST_CASE("MIMIC: the mouth cavity stays behind the chin when face shapes thin the soft tissue") {

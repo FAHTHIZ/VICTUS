@@ -236,8 +236,9 @@ Design notes from the M3 survey (2026-12-22):
       drive the MIMIC face in the existing face-channel resolver with no code changes outside MIMIC.
 - [x] Regional face shape controls (deferred here from M2): 15 symmetric, landmark-anchored
       sculpts for nose, cheeks, jaw, chin, lips and brow, in the Creator, `.gbody` and CLI
-      (ADR-0629; "face shapes sculpt their feature" in `mimic_tests.cpp`). Eye-region (size,
-      spacing, tilt, lid fold), ear and per-side face controls remain open.
+      (ADR-0629; "face shapes sculpt their feature" in `mimic_tests.cpp`). Eye spacing, height,
+      depth and tilt since ADR-0631 ("eye-region shapes"). Eye size, lid fold, ear and per-side
+      face controls remain open.
 - [x] Eyebrow groom (ADR-0630): density, thickness, arch and hair length for the strand brows and
       the painted brow under them, in the Creator, `.gbody` and CLI ("brow groom" case).
 - [x] Sparse expression evaluation of all 52 ARKit channels < 1 ms per frame on CPU (ADR-0624,
@@ -498,6 +499,8 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: Generate varies face shapes and brows (ADR-0630). The new variety exposed the mouth
   cavity showing through a retruded chin; the cavity is now held 2.5 mm under the face, with a
   ray-cast test ("mouth cavity stays behind the chin").
+- 2026-12-23: eye-region shapes (ADR-0631): spacing, height, depth, canthal tilt move the eye joints
+  with a rigid 17 mm core (lids and socket) that blends out by 30 mm.
 - 2026-12-23: M10: Kaggle job `af8f0e7d` ran `gamut_mimic_gpu_tests` @ 2165227e on a Tesla T4:
   passed, face 6.3 ms / body 4.6 ms per frame (docs/HARDWARE_VALIDATION.md). Interface request 7
   asks the worker to return the PNGs.
