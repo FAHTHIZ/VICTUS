@@ -697,6 +697,11 @@ function(gamut_fetch_xatlas)
     add_library(gamut_xatlas STATIC ${xatlas_SOURCE_DIR}/source/xatlas/xatlas.cpp)
     target_include_directories(gamut_xatlas SYSTEM PUBLIC ${xatlas_SOURCE_DIR}/source/xatlas)
     target_compile_definitions(gamut_xatlas PRIVATE XA_MULTITHREADED=0)
+    # xatlas relies on <stdlib.h> arriving transitively (realloc, qsort); newer
+    # libc++ (Emscripten) no longer provides it, so include it explicitly.
+    if(NOT MSVC)
+        target_compile_options(gamut_xatlas PRIVATE -include stdlib.h)
+    endif()
     set_target_properties(gamut_xatlas PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_compile_options(gamut_xatlas PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>)
     gamut_third_party_tsan(gamut_xatlas)
