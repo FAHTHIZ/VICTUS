@@ -136,13 +136,80 @@ TEST_CASE("MIMIC: the embedded model loads with the baked topology") {
 #if defined(NDEBUG) && !GAMUT_TEST_SANITIZED
     CHECK(load_ms < 50.0);
 #endif
-    CHECK(i.vertices == 19455);
-    CHECK(i.positions == 18439);
-    CHECK(i.triangles == 36874);
+    CHECK(i.vertices == 25021); // 19,455 baked + the forefoot refinement for the toes (ADR-0642)
+    CHECK(i.positions == 23859);
+    CHECK(i.triangles == 47714);
     CHECK(i.rest_height_m == doctest::Approx(1.7342).epsilon(0.001));
     CHECK(mimic::identity_names().size() == mimic::kIdentityCount);
     CHECK(mimic::facs_names().size() == mimic::kFacsCount);
     CHECK(mimic::facs_names()[24] == "jawDrop");
+}
+
+namespace {
+// Clefts in the forefoot's section a metres ahead of the toe joint (along the foot, foot joint to
+// toe joint, on the floor plane): dips of the section's height to under 80% of the toe on each side.
+int toe_clefts(const Body& b, int side, float a0) {
+    Vec3 f{}, t{};
+    for (const Joint& j : b.joints) {
+        if (j.name == (side ? "Foot.R" : "Foot.L")) f = j.world_position;
+        if (j.name == (side ? "Toe.R" : "Toe.L")) t = j.world_position;
+    }
+    Vec3 fw{t.x - f.x, 0, t.z - f.z};
+    const float n = std::sqrt(fw.x * fw.x + fw.z * fw.z);
+    fw = {fw.x / n, 0, fw.z / n};
+    const Vec3 lat{fw.z, 0, -fw.x};
+    const auto along = [&](Vec3 p) { return (p.x - t.x) * fw.x + (p.z - t.z) * fw.z; };
+    const auto across = [&](Vec3 p) { return (p.x - t.x) * lat.x + (p.z - t.z) * lat.z; };
+    constexpr int kBins = 60; // 2 mm bins over +-6 cm
+    std::vector<float> lo(kBins, 1.0f), hi(kBins, -1.0f);
+    const auto& I = b.indices;
+    const auto& P = b.positions;
+    for (std::size_t q = 0; q + 2 < I.size(); q += 3)
+        for (std::size_t k = 0; k < 3; ++k) {
+            const Vec3 a = P[I[q + k]], c = P[I[q + (k + 1) % 3]];
+            const float da = along(a) - a0, dc = along(c) - a0;
+            if ((da > 0) == (dc > 0) || a.y > 0.06f) continue;
+            const float u = da / (da - dc);
+            const float l = across(a) + (across(c) - across(a)) * u, y = a.y + (c.y - a.y) * u;
+            const int bi = int((l + 0.06f) / 0.002f);
+            if (bi < 0 || bi >= kBins) continue;
+            lo[std::size_t(bi)] = std::min(lo[std::size_t(bi)], y);
+            hi[std::size_t(bi)] = std::max(hi[std::size_t(bi)], y);
+        }
+    int clefts = 0;
+    bool in = false;
+    for (int i = 0; i < kBins; ++i) {
+        const auto th = [&](int j) { return hi[std::size_t(j)] > lo[std::size_t(j)] ? hi[std::size_t(j)] - lo[std::size_t(j)] : 0.0f; };
+        if (th(i) < 0.004f) {
+            in = false;
+            continue;
+        }
+        float l = 0, r = 0;
+        for (int j = std::max(0, i - 5); j < i; ++j) l = std::max(l, th(j));
+        for (int j = i + 1; j < std::min(kBins, i + 6); ++j) r = std::max(r, th(j));
+        const bool c = th(i) < 0.8f * l && th(i) < 0.8f * r;
+        if (c && !in) ++clefts;
+        in = c;
+    }
+    return clefts;
+}
+} // namespace
+
+TEST_CASE("MIMIC: the feet have five sculpted toes (ADR-0642)") {
+    // D1 of docs/MIMIC_FOUNDATION.md: the MHR base foot is a mitten. The forefoot is refined and
+    // sculpted into five digits; sections through the toes show the clefts between them, and the
+    // ball of the foot (at the toe joint) stays one piece.
+    for (const std::uint64_t seed : {0ull, 7ull}) {
+        const Body b = mimic::generate((seed ? mimic::random(seed) : mimic::Design{}).resolve());
+        for (int side = 0; side < 2; ++side) {
+            CAPTURE(seed);
+            CAPTURE(side);
+            CHECK(toe_clefts(b, side, 0.0f) == 0);
+            int most = 0;
+            for (float a = 0.020f; a <= 0.047f; a += 0.003f) most = std::max(most, toe_clefts(b, side, a));
+            CHECK(most >= 3);
+        }
+    }
 }
 
 TEST_CASE("MIMIC: the default body is valid, closed and on the starter layout") {

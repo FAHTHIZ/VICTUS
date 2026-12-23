@@ -20,6 +20,7 @@
 #include "lashes_internal.hpp"
 #include "mouth_internal.hpp"
 #include "mimic_internal.hpp"
+#include "toes_internal.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -83,6 +84,11 @@ struct Asset {
     std::vector<std::uint32_t> render_start, render_of; // position -> render vertices (CSR)
     std::vector<std::uint32_t> tri_start, tri_of;       // position -> incident triangles (CSR)
     float rest_height{0};
+    // Forefoot refinement (ADR-0642): positions [base_np, np) are edge midpoints added at load;
+    // parents[i - base_np] are the two positions each interpolates.
+    std::uint32_t base_np{0};
+    std::vector<std::array<std::uint32_t, 2>> parents;
+    std::array<detail::ToeField, 2> toes; // left, right
 };
 
 class Reader {
@@ -166,6 +172,199 @@ void midline_weights(const std::vector<Vec3>& pos, std::vector<std::array<std::u
             weights[i][std::size_t(k)] = sum > 0 ? top[std::size_t(k)].first / sum : (k == 0 ? 1.0f : 0.0f);
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Forefoot refinement (ADR-0642). MHR's LOD 1 forefoot has about 7 mm edges, too coarse for
+// separate toes. Triangles in the toe zone are split 1-to-4 (twice at the clefts and tips, once
+// elsewhere) with conforming closure of their neighbours (1-to-2 or 1-to-3). Every new position is
+// an edge midpoint, appended after MHR's positions, so all existing indices (landmarks, regressor,
+// correctives, fixtures) stay valid; its weights, shape deltas, proportions and UVs are the
+// parents' averages. UV seams are kept: midpoints are shared per position edge but split per
+// render edge.
+
+void merge_weights(const Asset& a, std::uint32_t p, std::uint32_t q, std::array<std::uint8_t, 4>& jo, std::array<float, 4>& wo) {
+    std::array<float, kLayoutJoints> acc{};
+    for (int k = 0; k < 4; ++k) {
+        acc[a.joints[p][std::size_t(k)]] += 0.5f * a.weights[p][std::size_t(k)];
+        acc[a.joints[q][std::size_t(k)]] += 0.5f * a.weights[q][std::size_t(k)];
+    }
+    std::array<std::pair<float, int>, 4> top{};
+    for (int j = 0; j < kLayoutJoints; ++j) {
+        const float w = acc[std::size_t(j)];
+        if (w <= top[3].first) continue;
+        int k = 3;
+        while (k > 0 && w > top[std::size_t(k - 1)].first) top[std::size_t(k)] = top[std::size_t(k - 1)], --k;
+        top[std::size_t(k)] = {w, j};
+    }
+    const float sum = top[0].first + top[1].first + top[2].first + top[3].first;
+    for (int k = 0; k < 4; ++k) {
+        const bool used = top[std::size_t(k)].first > 0;
+        jo[std::size_t(k)] = used ? std::uint8_t(top[std::size_t(k)].second) : 0;
+        wo[std::size_t(k)] = sum > 0 ? top[std::size_t(k)].first / sum : (k == 0 ? 1.0f : 0.0f);
+    }
+}
+
+// One refinement pass over the triangles `mark` selects.
+void refine_pass(Asset& a, const std::vector<char>& mark) {
+    const auto ekey = [](std::uint32_t x, std::uint32_t y) {
+        if (x > y) std::swap(x, y);
+        return (std::uint64_t(x) << 32) | y;
+    };
+    std::unordered_map<std::uint64_t, std::uint32_t> pmid, rmid; // position edge -> position, render edge -> render
+    std::unordered_set<std::uint64_t> split;                     // split position edges
+    for (std::uint32_t t = 0; t < a.nt; ++t) {
+        if (!mark[t]) continue;
+        for (int e = 0; e < 3; ++e) split.insert(ekey(a.map[a.tri[3 * t + std::uint32_t(e)]], a.map[a.tri[3 * t + std::uint32_t((e + 1) % 3)]]));
+    }
+    const auto mid_render = [&](std::uint32_t ra, std::uint32_t rb) {
+        const std::uint64_t rk = ekey(ra, rb);
+        if (const auto it = rmid.find(rk); it != rmid.end()) return it->second;
+        const std::uint32_t pa = a.map[ra], pb = a.map[rb];
+        const std::uint64_t pk = ekey(pa, pb);
+        std::uint32_t pm;
+        if (const auto it = pmid.find(pk); it != pmid.end()) {
+            pm = it->second;
+        } else {
+            pm = std::uint32_t(a.pos.size());
+            pmid.emplace(pk, pm);
+            a.pos.push_back((a.pos[pa] + a.pos[pb]) * 0.5f);
+            std::array<std::uint8_t, 4> jo{};
+            std::array<float, 4> wo{};
+            merge_weights(a, pa, pb, jo, wo);
+            a.joints.push_back(jo);
+            a.weights.push_back(wo);
+            for (auto& hw : a.hand_w) hw.push_back(0.5f * (hw[pa] + hw[pb]));
+            a.parents.push_back({pa, pb});
+        }
+        const std::uint32_t rm = std::uint32_t(a.map.size());
+        a.map.push_back(pm);
+        a.uv.push_back({0.5f * (a.uv[ra][0] + a.uv[rb][0]), 0.5f * (a.uv[ra][1] + a.uv[rb][1])});
+        rmid.emplace(rk, rm);
+        return rm;
+    };
+    std::vector<std::uint32_t> out;
+    out.reserve(a.tri.size() + mark.size() * 9);
+    const auto emit = [&](std::uint32_t x, std::uint32_t y, std::uint32_t z) {
+        out.push_back(x);
+        out.push_back(y);
+        out.push_back(z);
+    };
+    for (std::uint32_t t = 0; t < a.nt; ++t) {
+        const std::uint32_t v[3] = {a.tri[3 * t], a.tri[3 * t + 1], a.tri[3 * t + 2]};
+        bool s[3];
+        int count = 0;
+        for (int e = 0; e < 3; ++e) count += (s[e] = split.contains(ekey(a.map[v[e]], a.map[v[(e + 1) % 3]])));
+        if (count == 0) {
+            emit(v[0], v[1], v[2]);
+            continue;
+        }
+        if (count == 3) {
+            const std::uint32_t m01 = mid_render(v[0], v[1]), m12 = mid_render(v[1], v[2]), m20 = mid_render(v[2], v[0]);
+            emit(v[0], m01, m20);
+            emit(m01, v[1], m12);
+            emit(m20, m12, v[2]);
+            emit(m01, m12, m20);
+            continue;
+        }
+        // Rotate so that edge 0 (v0 -> v1) is split and, with two splits, edge 1 too.
+        int r = 0;
+        if (count == 1) {
+            while (!s[r]) ++r;
+        } else {
+            while (s[r] == false || s[(r + 1) % 3] == false) ++r;
+        }
+        const std::uint32_t a0 = v[r], a1 = v[(r + 1) % 3], a2 = v[(r + 2) % 3];
+        const std::uint32_t m01 = mid_render(a0, a1);
+        if (count == 1) {
+            emit(a0, m01, a2);
+            emit(m01, a1, a2);
+        } else {
+            const std::uint32_t m12 = mid_render(a1, a2);
+            emit(m01, a1, m12);
+            // Quad a0, m01, m12, a2: split along the shorter diagonal.
+            const Vec3 P0 = a.pos[a.map[a0]], P1 = a.pos[a.map[m01]], P2 = a.pos[a.map[m12]], P3 = a.pos[a.map[a2]];
+            if (math::dot(P2 - P0, P2 - P0) <= math::dot(P3 - P1, P3 - P1)) {
+                emit(a0, m01, m12);
+                emit(a0, m12, a2);
+            } else {
+                emit(a0, m01, a2);
+                emit(m01, m12, a2);
+            }
+        }
+    }
+    a.tri = std::move(out);
+    a.nt = std::uint32_t(a.tri.size() / 3);
+    a.np = std::uint32_t(a.pos.size());
+    a.nr = std::uint32_t(a.map.size());
+}
+
+// Shape deltas for the refined positions: each new position averages its parents (parents come
+// first, so one ordered sweep suffices). Rounded to the int16 grid of the shape.
+void refine_shape(const Asset& a, Shape& sh, std::vector<std::array<std::int32_t, 3>>& dense, std::vector<char>& has) {
+    if (a.parents.empty()) return;
+    std::vector<std::uint32_t> touched;
+    for (std::size_t n = 0; n < sh.idx.size(); ++n) {
+        const std::uint32_t i = sh.idx[n];
+        dense[i] = {sh.d[n][0], sh.d[n][1], sh.d[n][2]};
+        has[i] = 1;
+        touched.push_back(i);
+    }
+    for (std::size_t k = 0; k < a.parents.size(); ++k) {
+        const auto [p, q] = a.parents[k];
+        if (!has[p] && !has[q]) continue;
+        const std::uint32_t i = a.base_np + std::uint32_t(k);
+        std::array<std::int32_t, 3> d{};
+        for (int c = 0; c < 3; ++c) d[std::size_t(c)] = (dense[p][std::size_t(c)] + dense[q][std::size_t(c)]) / 2;
+        dense[i] = d;
+        has[i] = 1;
+        touched.push_back(i);
+        if (d[0] == 0 && d[1] == 0 && d[2] == 0) continue;
+        sh.idx.push_back(i);
+        sh.d.push_back({std::int16_t(d[0]), std::int16_t(d[1]), std::int16_t(d[2])});
+    }
+    for (const std::uint32_t i : touched) dense[i] = {0, 0, 0}, has[i] = 0;
+}
+
+void refine_forefoot(Asset& a) {
+    a.base_np = a.np;
+    std::array<Vec3, kLayoutJoints> J{};
+    for (int j = 0; j < kLayoutJoints; ++j) {
+        const Regressor& g = a.reg[std::size_t(j)];
+        Vec3 p{0, 0, 0};
+        for (std::size_t n = 0; n < g.idx.size(); ++n) p = p + a.pos[g.idx[n]] * g.w[n];
+        J[std::size_t(j)] = p;
+    }
+    const char* toe[2] = {"Toe.L", "Toe.R"};
+    const char* foot[2] = {"Foot.L", "Foot.R"};
+    for (int side = 0; side < 2; ++side) {
+        int ti = -1, fi = -1;
+        for (int j = 0; j < kLayoutJoints; ++j) {
+            if (std::string_view(kLayout[j].name) == toe[side]) ti = j;
+            if (std::string_view(kLayout[j].name) == foot[side]) fi = j;
+        }
+        if (ti < 0 || fi < 0) return;
+        a.toes[std::size_t(side)] = detail::toe_field(a.pos, J[std::size_t(ti)], J[std::size_t(fi)], side == 0 ? 1.0f : -1.0f);
+        if (!a.toes[std::size_t(side)].ok) return;
+    }
+    for (int level = 1; level <= 2; ++level) {
+        std::vector<char> mark(a.nt, 0);
+        for (std::uint32_t t = 0; t < a.nt; ++t) {
+            Vec3 c{0, 0, 0};
+            for (int e = 0; e < 3; ++e) c = c + a.pos[a.map[a.tri[3 * t + std::uint32_t(e)]]];
+            c = c * (1.0f / 3.0f);
+            for (const auto& F : a.toes)
+                if (detail::toe_refine_level(F, c) >= level) mark[t] = 1;
+        }
+        refine_pass(a, mark);
+    }
+    std::vector<std::array<std::int32_t, 3>> dense(a.np, {0, 0, 0});
+    std::vector<char> has(a.np, 0);
+    for (Shape& sh : a.shapes) refine_shape(a, sh, dense, has);
+    for (Proportion& pr : a.props) refine_shape(a, pr.shape, dense, has);
+    std::vector<std::uint32_t> welded(a.tri.size());
+    for (std::size_t i = 0; i < a.tri.size(); ++i) welded[i] = a.map[a.tri[i]];
+    for (const auto& F : a.toes) detail::sculpt_toes(F, a.pos, welded);
 }
 
 Asset load() {
@@ -279,6 +478,8 @@ Asset load() {
     }
     r.read(magic, 4);
     if (std::memcmp(magic, "GMIE", 4) != 0 || r.left() != 0) throw std::runtime_error("mimic asset: bad trailer");
+
+    refine_forefoot(a);
 
     a.first_render.assign(a.np, ~0u);
     std::vector<std::pair<std::uint32_t, std::uint32_t>> pr, pt;
@@ -906,11 +1107,11 @@ void add_eyes(Body& body, float eye_scale) {
         {
             std::vector<Vec3> acc(A.np, Vec3{0, 0, 0});
             for (std::size_t t = 0; t + 2 < skin.size(); t += 3) {
-                const std::uint32_t a = A.map[skin[t]], b = A.map[skin[t + 1]], c = A.map[skin[t + 2]];
-                if (wgt[a] == 0.0f && wgt[b] == 0.0f && wgt[c] == 0.0f) continue;
+                const std::uint32_t a = A.map[skin[t]], b = A.map[skin[t + 1]], c2 = A.map[skin[t + 2]];
+                if (wgt[a] == 0.0f && wgt[b] == 0.0f && wgt[c2] == 0.0f) continue;
                 const Vec3 f = math::cross(body.positions[skin[t + 1]] - body.positions[skin[t]],
                                            body.positions[skin[t + 2]] - body.positions[skin[t]]);
-                acc[a] = acc[a] + f, acc[b] = acc[b] + f, acc[c] = acc[c] + f;
+                acc[a] = acc[a] + f, acc[b] = acc[b] + f, acc[c2] = acc[c2] + f;
             }
             for (std::uint32_t v = 0; v < A.nr; ++v)
                 if (wgt[A.map[v]] > 0.0f && len(acc[A.map[v]]) > 1e-12f) body.normals[v] = unit(acc[A.map[v]]);
@@ -1751,56 +1952,66 @@ bool tri_tri(const std::array<Vec3, 3>& a, const std::array<Vec3, 3>& b) {
 // Intersecting pairs among triangles `ts` (indices into A.tri / 3) over positions P. Broad phase:
 // each triangle's box goes into every 2 cm cell it touches (a counting sort over a dense grid); a pair is
 // tested only in the cell holding the low corner of the two boxes' overlap, so once.
-std::vector<std::array<std::uint32_t, 2>> intersecting_pairs(const Asset& A, const std::vector<Vec3>& P, const std::vector<std::uint32_t>& ts) {
+// Pairs of non-adjacent triangles of ts that intersect. With focus (indexed like ts), only pairs
+// with at least one focused triangle are tested (the others are known not to have changed).
+std::vector<std::array<std::uint32_t, 2>> intersecting_pairs(const Asset& A, const std::vector<Vec3>& P, const std::vector<std::uint32_t>& ts,
+                                                             const std::vector<char>* focus = nullptr) {
     constexpr float kCell = 0.02f;
     struct Box {
         Vec3 lo, hi;
         std::array<std::uint32_t, 3> v;
+        std::array<int, 3> c0, c1; // cell range
     };
     std::vector<Box> box(ts.size());
+    Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
     for (std::size_t i = 0; i < ts.size(); ++i) {
         Box& b = box[i];
         for (std::size_t k = 0; k < 3; ++k) b.v[k] = A.map[A.tri[3 * ts[i] + k]];
         b.lo = math::min(P[b.v[0]], math::min(P[b.v[1]], P[b.v[2]]));
         b.hi = math::max(P[b.v[0]], math::max(P[b.v[1]], P[b.v[2]]));
+        lo = math::min(lo, b.lo), hi = math::max(hi, b.hi);
     }
-    Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
-    for (const Box& b : box) lo = math::min(lo, b.lo), hi = math::max(hi, b.hi);
     const int nx = int((hi.x - lo.x) / kCell) + 1, ny = int((hi.y - lo.y) / kCell) + 1, nz = int((hi.z - lo.z) / kCell) + 1;
-    const auto cx = [&](float v) { return std::clamp(int((v - lo.x) / kCell), 0, nx - 1); };
-    const auto cy = [&](float v) { return std::clamp(int((v - lo.y) / kCell), 0, ny - 1); };
-    const auto cz = [&](float v) { return std::clamp(int((v - lo.z) / kCell), 0, nz - 1); };
+    const auto cell = [&](float v, float o, int n) { return std::clamp(int((v - o) * (1.0f / kCell)), 0, n - 1); };
+    for (Box& b : box) {
+        b.c0 = {cell(b.lo.x, lo.x, nx), cell(b.lo.y, lo.y, ny), cell(b.lo.z, lo.z, nz)};
+        b.c1 = {cell(b.hi.x, lo.x, nx), cell(b.hi.y, lo.y, ny), cell(b.hi.z, lo.z, nz)};
+    }
     const auto id = [&](int x, int y, int z) { return (std::size_t(y) * std::size_t(nz) + std::size_t(z)) * std::size_t(nx) + std::size_t(x); };
     // Counting sort of (cell, box) entries.
     std::vector<std::uint32_t> start(std::size_t(nx) * std::size_t(ny) * std::size_t(nz) + 1, 0);
     for (const Box& b : box)
-        for (int y = cy(b.lo.y); y <= cy(b.hi.y); ++y)
-            for (int z = cz(b.lo.z); z <= cz(b.hi.z); ++z)
-                for (int x = cx(b.lo.x); x <= cx(b.hi.x); ++x) ++start[id(x, y, z) + 1];
+        for (int y = b.c0[1]; y <= b.c1[1]; ++y)
+            for (int z = b.c0[2]; z <= b.c1[2]; ++z)
+                for (int x = b.c0[0]; x <= b.c1[0]; ++x) ++start[id(x, y, z) + 1];
     for (std::size_t c = 1; c < start.size(); ++c) start[c] += start[c - 1];
     std::vector<std::uint32_t> fill(start.begin(), start.end() - 1), entry(start.back());
     for (std::uint32_t i = 0; i < std::uint32_t(box.size()); ++i) {
         const Box& b = box[i];
-        for (int y = cy(b.lo.y); y <= cy(b.hi.y); ++y)
-            for (int z = cz(b.lo.z); z <= cz(b.hi.z); ++z)
-                for (int x = cx(b.lo.x); x <= cx(b.hi.x); ++x) entry[fill[id(x, y, z)]++] = i;
+        for (int y = b.c0[1]; y <= b.c1[1]; ++y)
+            for (int z = b.c0[2]; z <= b.c1[2]; ++z)
+                for (int x = b.c0[0]; x <= b.c1[0]; ++x) entry[fill[id(x, y, z)]++] = i;
     }
     std::vector<std::array<std::uint32_t, 2>> out;
     for (int y = 0; y < ny; ++y)
         for (int z = 0; z < nz; ++z)
             for (int x = 0; x < nx; ++x) {
                 const std::size_t c = id(x, y, z);
-                for (std::uint32_t i = start[c]; i < start[c + 1]; ++i)
+                for (std::uint32_t i = start[c]; i < start[c + 1]; ++i) {
+                    const Box& a = box[entry[i]];
+                    const bool fa = !focus || (*focus)[entry[i]];
                     for (std::uint32_t j = i + 1; j < start[c + 1]; ++j) {
-                        const Box& a = box[entry[i]];
+                        if (!fa && !(*focus)[entry[j]]) continue;
                         const Box& b = box[entry[j]];
                         if (a.hi.x < b.lo.x || b.hi.x < a.lo.x || a.hi.y < b.lo.y || b.hi.y < a.lo.y || a.hi.z < b.lo.z || b.hi.z < a.lo.z) continue;
-                        if (cx(std::max(a.lo.x, b.lo.x)) != x || cy(std::max(a.lo.y, b.lo.y)) != y || cz(std::max(a.lo.z, b.lo.z)) != z) continue;
+                        // Each overlapping pair is tested once: in the cell holding its overlap's low corner.
+                        if (std::max(a.c0[0], b.c0[0]) != x || std::max(a.c0[1], b.c0[1]) != y || std::max(a.c0[2], b.c0[2]) != z) continue;
                         bool share = false;
                         for (const std::uint32_t u : a.v) share |= u == b.v[0] || u == b.v[1] || u == b.v[2];
                         if (share) continue;
                         if (tri_tri({P[a.v[0]], P[a.v[1]], P[a.v[2]]}, {P[b.v[0]], P[b.v[1]], P[b.v[2]]})) out.push_back({ts[entry[i]], ts[entry[j]]});
                     }
+                }
             }
     return out;
 }
@@ -1830,6 +2041,7 @@ void resolve_rest_contacts(const Asset& A, std::vector<Vec3>& P, const std::vect
         return std::array<std::uint32_t, 3>{A.map[A.tri[3 * t]], A.map[A.tri[3 * t + 1]], A.map[A.tri[3 * t + 2]]};
     };
     for (int round = 0; round < 4 && !pairs.empty(); ++round) {
+        const std::vector<Vec3> start_P = P;
         for (int it = 0; it < 40 && !pairs.empty(); ++it) {
             const auto normal_at = [&](std::uint32_t v) {
                 Vec3 m{0, 0, 0};
@@ -1883,7 +2095,11 @@ void resolve_rest_contacts(const Asset& A, std::vector<Vec3>& P, const std::vect
             P = std::move(next);
             pairs = intersecting_pairs(A, P, std::vector<std::uint32_t>(local.begin(), local.end()));
         }
-        pairs = intersecting_pairs(A, P, all); // anything the local passes pushed into
+        // Anything the local passes pushed into: only triangles that moved can have new contacts.
+        std::vector<char> moved(all.size(), 0);
+        for (std::size_t i = 0; i < all.size(); ++i)
+            for (const std::uint32_t u : verts(all[i])) moved[i] |= char(P[u] != start_P[u]);
+        pairs = intersecting_pairs(A, P, all, &moved);
     }
 }
 
@@ -2131,7 +2347,7 @@ Body generate(const Params& params) {
 
 detail::MimicTopology detail::mimic_topology() {
     const Asset& a = asset();
-    return {a.np, a.map, a.tri};
+    return {a.np, a.map, a.tri, a.base_np, a.parents};
 }
 
 } // namespace gamut::anatomy

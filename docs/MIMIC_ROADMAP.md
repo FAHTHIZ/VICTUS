@@ -562,3 +562,5 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   `frame` groom control (bob 0.6). Baseline attempt re-rendered.
 - 2026-12-23: Creator Hair card (12 styles, 21 grouped groom controls, reset) and Facial hair card.
   Compiles in the graphics build; not yet reviewed on screen (the Creator opens on the Mannequin tab).
+- 2026-12-23: toes (ADR-0642, foundation D1): forefoot refined at load to about 2 mm edges (25,021
+  skin vertices), five pinched toes with clefts, plantar web and rounded tips; `generate()` 44 ms.

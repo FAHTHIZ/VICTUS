@@ -13,7 +13,7 @@ The name MIMIC is the owner's existing name for Gamut's digital-human work (see
 | | |
 |---|---|
 | Source | Meta's Momentum Human Rig (MHR) v1.2.2, LOD1, Apache-2.0 ([upstream](https://github.com/facebookresearch/MHR), [paper](https://arxiv.org/html/2511.15586)); see [third_party/mhr/NOTICE](../third_party/mhr/NOTICE) |
-| Surface | 18,439 positions (19,455 after UV seam splits), 36,874 triangles, one closed, manifold surface with a sculpted mouth cavity and eyelids |
+| Surface | 23,859 positions (25,021 after UV seam splits), 47,714 triangles (MHR LOD1's 18,439 positions with the forefoot refined for the toes, ADR-0642), one closed, manifold surface with a sculpted mouth cavity and eyelids |
 | Identity | 45 components learned from scans: body 0-19, head 20-39, hands 40-44 (roughly unit variance; -3..3 covers the population) |
 | Face | 72 FACS-style expression shapes; all 52 ARKit shapes are built from them (ADR-0617) |
 | Skeleton | Gamut's 60-joint starter layout (Humanoid, fingers with three joints each, eyes, jaw, twist joints); MHR's 127-joint skin is remapped onto it |

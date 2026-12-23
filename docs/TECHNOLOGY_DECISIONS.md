@@ -7404,6 +7404,48 @@ log): no individual toes or nails, soft landmarks, mirror-symmetric identity spa
 spread 3.94, pose contacts in squat and contrapposto, extreme squash in reach, no separate
 high-resolution sculpt.
 
+### ADR-0642: MIMIC toes: forefoot refinement and sculpted digits
+
+Status: Accepted (2026-12-23). Fixes defect D1 of docs/MIMIC_FOUNDATION.md.
+
+Context. MHR's LOD1 forefoot has edges of about 7 mm and no toe separation: the foot read as a
+mitten in the "toes" and "foot sole" close-ups. Toes need clefts about 10 mm apart, so the forefoot
+needs roughly 2 mm edges there, and every per-vertex attribute of the bake (identity, FACS and
+proportion shapes, skin weights, hand weights, UVs) must follow the new vertices.
+
+Decision. (1) At asset load, `refine_forefoot` (`engine/anatomy/src/mimic.cpp`) regresses the rest
+joints, builds a `detail::ToeField` per foot (`toes_internal.hpp`: the toe joint, the foot's forward
+and lateral axes, five toe bands across the forefoot at fractions 0, .34, .53, .70, .855, 1 and toe
+lengths 30, 24, 22, 19 and 16 mm), and refines it twice with red-green 1-to-4 splits (1-to-2 and
+1-to-3 closure on the border): pass 1 from 7 mm behind the web forward, pass 2 in the clefts and the
+last 8 mm of each toe. Midpoints are shared per position edge and split per render edge, so UV seams
+stay seams; shape deltas, weights (merged and renormalised to four influences) and hand weights are
+averaged from the two parents, and `parents` records them. (2) `sculpt_toes` (`mimic_toes.cpp`) then
+pinches each toe band's section toward a superellipse about the band's mid-height, raises the plantar
+web 4 mm, adds a plantar crease and a bump at each lesser toe's IP joint, pulls the lateral valleys
+1.1 mm, rounds each tip in plan view (radius the smaller of 7.5 mm and 0.9 of the half-width), and
+smooths the displacement with three Jacobi passes. The sculpt is a rest-pose offset of the mean, so
+identity shapes carry it. (3) Pose correctives compare against the unrefined positions
+(`MimicTopology::base_positions`) and average the parents' offsets for refined vertices.
+(4) `intersecting_pairs` caches each box's cell range (no divisions in the pair loop) and the
+re-check after each push round tests only pairs with a triangle that moved, which pays for the
+denser foot.
+
+Alternatives. Cutting the toes apart topologically (separate tubes with a web) would need a new
+closed surface stitched into the scan mesh and new UV islands; the pinch keeps one manifold surface,
+the existing UV layout and the bake's attributes. Refining the whole foot uniformly cost about twice
+the vertices for no visible gain on the dorsum and sole.
+
+Consequences. The skin has 25,021 render vertices (23,859 positions, 47,714 triangles) instead of
+19,455 (18,439, 36,874); asset load is about 24 ms and `generate()` about 44 ms on the 2-core
+sandbox (about 41 ms before), inside the 50 ms budget. Sections through the toes of the mean body
+and seed 7 show three to four clefts per foot (the fifth toe is shorter than the section), and the
+ball of the foot stays whole (new regression test). Rest self-intersection, corrective parity, LOD,
+export and validation tests pass unchanged. Limits: the clefts are pinched, not cut through (the
+section between toes keeps 60 to 70% of the toe height at the pinch), the cleft floors show a mild
+zigzag, there are no toenails yet (D3; `detail::toe_nail_mask` marks the nail beds for it), and the
+toe layout does not change with identity beyond what the shapes carry.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

@@ -121,7 +121,7 @@ Net load() {
     n.features = h[2];
     n.hidden = h[3];
     n.positions = h[4];
-    if (n.positions != detail::mimic_topology().positions) throw std::runtime_error("mimic correctives: vertex count mismatch");
+    if (n.positions != detail::mimic_topology().base_positions) throw std::runtime_error("mimic correctives: vertex count mismatch");
     n.joints.resize(h[1]);
     for (Joint& j : n.joints) {
         j.parent = r.get<std::int32_t>();
@@ -176,7 +176,8 @@ void position_offsets(const Body& body, const Pose& pose, std::vector<Vec3>& out
     }
     std::vector<float> h;
     hidden(n, W, h);
-    out.assign(n.positions, Vec3{});
+    const detail::MimicTopology topo = detail::mimic_topology();
+    out.assign(topo.positions, Vec3{});
     for (std::uint32_t s = 0; s < n.hidden; ++s) {
         const float dh = (h[s] - n.rest[s]) * n.units[s].scale;
         if (std::abs(dh) < 1e-9f) continue;
@@ -188,6 +189,9 @@ void position_offsets(const Body& body, const Pose& pose, std::vector<Vec3>& out
             o.z += dh * float(u.d[i][2]);
         }
     }
+    // Refined forefoot positions (ADR-0642) take their parents' mean.
+    for (std::size_t k = 0; k < topo.parents.size(); ++k)
+        out[topo.base_positions + k] = (out[topo.parents[k][0]] + out[topo.parents[k][1]]) * 0.5f;
 }
 
 } // namespace

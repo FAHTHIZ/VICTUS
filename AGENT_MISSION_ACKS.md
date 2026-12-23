@@ -104,3 +104,8 @@ concurrent sessions and they are shared with the owner's notebooks.
 - Read commit: e360aad2ac16467784865e33f026c0b492e21f58
 - Acknowledged at (UTC): 2026-12-23T06:05:29Z
 - Assigned role: workload (MIMIC). Not the coordinator; adds a ledger row before any GPU job, never submits duplicates, no credential material in the repository. Works in new files (`mimic_accessories.cpp`, `mimic_relics.cpp`, ADR-0670..0689) and coordinates with mimic-pipeline and mimic-wardrobe through docs/MIMIC_ROADMAP.md.
+
+- Session: mimic-foundation (Perplexity Computer task 993dc083-c6b3-4151-b2cc-f28c04740dc8; owner-assigned: finish MIMIC and its surrounding systems, starting with the Phase 1 foundation defect log in docs/MIMIC_FOUNDATION.md)
+- Read commit: d7f8fbde
+- Acknowledged at (UTC): 2026-12-23T08:36:30Z
+- Assigned role: workload (MIMIC). Not the coordinator; adds a ledger row before any GPU job, never submits duplicates, uses the owner's vault entry "Kaggle API (username + key)" through `pplx credentials run`; no credential material in the repository. Uses ADR-0642..0649 for foundation fixes (first: ADR-0642 toes) and coordinates with other MIMIC sessions through docs/MIMIC_ROADMAP.md.

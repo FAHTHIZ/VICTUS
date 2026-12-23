@@ -120,7 +120,7 @@ failures because the surfaces pass through each other instead of flattening.
 
 | ID | Defect | Evidence | Cause | Next step |
 |---|---|---|---|---|
-| D1 | **No individual toes.** The forefoot is a mitten; no clefts, tips or nails | "toes" and "foot sole" close-ups | MHR's LOD1 forefoot has about 7 mm edges and no toe separation | Local subdivision of the forefoot at asset load (positions, shape deltas, weights, UVs interpolated), then procedural toe clefts, tips and nail beds |
+| D1 | **Fixed (ADR-0642): toes.** The forefoot was a mitten. It is now refined at load to about 2 mm edges and sculpted into five toes with clefts, a plantar web and rounded tips ([toes.jpg](images/mimic/foundation/toes.jpg)); the clefts are pinched, not cut through, and nails remain D3 | "toes" close-up, `MIMIC: the feet have five sculpted toes` | MHR's LOD1 forefoot has about 7 mm edges and no toe separation | Deeper clefts if close-ups need them; nail beds (D3) |
 | D2 | **Soft anatomical landmarks.** Clavicles, scapulae, spinal furrow, patellae, malleoli, knuckles and tendons barely read | "shoulder", "back", "knee" close-ups | The mean of a scan population averages landmarks away; LOD1 density | Landmark-driven detail deltas tied to joints and body fat, so they fade on heavy bodies |
 | D3 | No fingernails or toenails | "fingers" close-up | Not modelled | Nail-bed geometry with its own material region |
 | D4 | **Mirror symmetry.** Mean and seeds are symmetric to 0.02 mm | asymmetry row | The MHR identity space is symmetric; only `girth_side` breaks it | Seeded low-amplitude asymmetry field (face and limbs), on by default, off for symmetric workflows |
