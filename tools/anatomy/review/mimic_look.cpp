@@ -6,7 +6,7 @@
 //   mimic_look OUT.ppm [seed=N] [tone=F] [warmth=F] [freckles=F] [stubble=F] [size=2048] [yaw=DEG]
 //                      [dist=M] [pitch=DEG] [tx=M] [ty=M] [w=PX] [h=PX] [ss=3] [expr=name:w,...] [maps=DIR]
 //                      [hide=part,...] [lod=N] [pose=ID] [corr=1] [hair=none|crop|side_part|bob|long] [hair_len=1]
-//                      [hair_rgb=r,g,b]
+//                      [hair_rgb=r,g,b] [outfit=casual|t_shirt+jeans+...]
 //
 // `maps=DIR` also writes the baked textures there as PPM. Not part of the build; compile with
 //   g++ -std=c++23 -O2 -pthread -Iengine/anatomy/include -Iengine/core/include -I<build>/engine/core/include \
@@ -45,8 +45,28 @@ float s2l(std::uint8_t c) {
     return x <= 0.04045f ? x / 12.92f : std::pow((x + 0.055f) / 1.055f, 2.4f);
 }
 
+// Box-filtered mip chain of a texture (level 0 = itself), so tiling fabric maps do not alias.
+std::vector<Texture> mip_chain(const Texture& t) {
+    std::vector<Texture> c{t};
+    while (c.back().width > 1 && c.back().height > 1) {
+        const Texture& a = c.back();
+        Texture b{a.name, a.width / 2, a.height / 2, {}};
+        b.rgba.resize(std::size_t(b.width) * b.height * 4);
+        for (std::uint32_t y = 0; y < b.height; ++y)
+            for (std::uint32_t x = 0; x < b.width; ++x)
+                for (int k = 0; k < 4; ++k) {
+                    int sum = 0;
+                    for (int q = 0; q < 4; ++q) sum += a.rgba[((std::size_t(2 * y + (q >> 1))) * a.width + 2 * x + (q & 1)) * 4 + std::size_t(k)];
+                    b.rgba[(std::size_t(y) * b.width + x) * 4 + std::size_t(k)] = std::uint8_t((sum + 2) / 4);
+                }
+        c.push_back(std::move(b));
+    }
+    return c;
+}
+
 struct Tex {
     const Texture* t{nullptr};
+    bool wrap{false}; // tiling fabric maps repeat (glTF's default sampler); atlases clamp
     // Bilinear sample, returns 4 channels (raw 0..1).
     std::array<float, 4> at(float u, float v) const {
         const float x = u * float(t->width) - 0.5f, y = v * float(t->height) - 0.5f;
@@ -54,7 +74,9 @@ struct Tex {
         const float fx = x - float(x0), fy = y - float(y0);
         std::array<float, 4> r{};
         for (int k = 0; k < 4; ++k) {
-            const int xx = std::clamp(x0 + (k & 1), 0, int(t->width) - 1), yy = std::clamp(y0 + (k >> 1), 0, int(t->height) - 1);
+            const int W = int(t->width), H = int(t->height);
+            const int xx = wrap ? ((x0 + (k & 1)) % W + W) % W : std::clamp(x0 + (k & 1), 0, W - 1);
+            const int yy = wrap ? ((y0 + (k >> 1)) % H + H) % H : std::clamp(y0 + (k >> 1), 0, H - 1);
             const float w = ((k & 1) ? fx : 1 - fx) * ((k >> 1) ? fy : 1 - fy);
             const std::uint8_t* p = &t->rgba[(std::size_t(yy) * t->width + std::size_t(xx)) * 4];
             for (int c = 0; c < 4; ++c) r[std::size_t(c)] += w * float(p[c]) / 255.0f;
@@ -71,7 +93,7 @@ int main(int argc, char** argv) {
     mimic::SkinLook look;
     mimic::BakeOptions opt;
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, exposure = 1;
-    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows;
+    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, outfit;
     float hair_len = 1.0f;
     std::array<float, 3> hair_rgb{-1, -1, -1};
     bool corr = true;
@@ -114,6 +136,7 @@ int main(int argc, char** argv) {
         else if (k == "lod") lod = std::max(0, int(f)); // draw baked LOD N (ADR-0620); 0 = full detail
         else if (k == "hair") hair_style = v; // ADR-0622 scalp hair cards
         else if (k == "hair_len") hair_len = f;
+        else if (k == "outfit") outfit = v; // ADR-0660 garments
         else if (k == "hair_rgb") std::sscanf(v.c_str(), "%f,%f,%f", &hair_rgb[0], &hair_rgb[1], &hair_rgb[2]);
         else if (k == "pose") pose_id = v; // anatomy::poses() id, skinned on the CPU
         else if (k == "corr") corr = f != 0.0f; // apply MIMIC pose correctives (ADR-0621) when posed
@@ -184,6 +207,21 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "hair %.0f ms, %u triangles\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - h0).count(),
                      body.parts.back().index_count / 3);
     }
+    if (!outfit.empty()) { // ADR-0660: a preset id or garment names joined by '+'
+        mimic::Outfit o = mimic::outfit_preset(outfit);
+        if (o.items.empty())
+            for (std::size_t a = 0; a <= outfit.size();) {
+                const std::size_t b = std::min(outfit.find('+', a), outfit.size());
+                const int g = mimic::garment_index(outfit.substr(a, b - a));
+                if (g < 0) return std::fprintf(stderr, "unknown garment %s\n", outfit.substr(a, b - a).c_str()), 2;
+                o.items.push_back({mimic::Garment(g)});
+                a = b + 1;
+            }
+        mimic::DressStats st;
+        if (!mimic::dress(body, o, &st)) return std::fprintf(stderr, "dress failed\n"), 1;
+        std::fprintf(stderr, "dress %.0f ms: %u garments, %u triangles, %u skin hidden, clearance %.2f mm\n", st.ms, st.garments,
+                     st.triangles, st.hidden_skin, st.min_clearance_mm);
+    }
     const auto t0 = std::chrono::steady_clock::now();
     if (!mimic::bake_materials(body, look, opt)) return std::fprintf(stderr, "bake failed\n"), 1;
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -239,6 +277,7 @@ int main(int argc, char** argv) {
     };
     // Opaque parts first, then translucent ones (cornea, tear line) blended over them without
     // writing depth: their diffuse is weighted by alpha, their specular is added in full.
+    std::unordered_map<int, std::vector<Texture>> mips;
     for (int pass = 0; pass < 2; ++pass)
     for (const BodyPart& part : body.parts) {
         const float alpha = part.base_color[3];
@@ -252,9 +291,21 @@ int main(int argc, char** argv) {
             }
             if (skip) continue;
         }
-        const Tex tc{part.base_color_texture >= 0 ? &body.textures[std::size_t(part.base_color_texture)] : nullptr};
-        const Tex tn{part.normal_texture >= 0 ? &body.textures[std::size_t(part.normal_texture)] : nullptr};
-        const Tex to{part.orm_texture >= 0 ? &body.textures[std::size_t(part.orm_texture)] : nullptr};
+        if (part.hidden) continue; // skin under clothing (ADR-0660)
+        const bool cloth = part.name.starts_with("cloth_");
+        // Fabric maps tile many times across a garment: sample them from a mip level chosen per
+        // triangle by its texel-to-pixel ratio.
+        std::array<const std::vector<Texture>*, 3> chain{};
+        const int slot[3] = {part.base_color_texture, part.normal_texture, part.orm_texture};
+        for (int k = 0; k < 3; ++k)
+            if (cloth && slot[k] >= 0) {
+                auto it = mips.find(slot[k]);
+                if (it == mips.end()) it = mips.emplace(slot[k], mip_chain(body.textures[std::size_t(slot[k])])).first;
+                chain[std::size_t(k)] = &it->second;
+            }
+        Tex tc{part.base_color_texture >= 0 ? &body.textures[std::size_t(part.base_color_texture)] : nullptr, cloth};
+        Tex tn{part.normal_texture >= 0 ? &body.textures[std::size_t(part.normal_texture)] : nullptr, cloth};
+        Tex to{part.orm_texture >= 0 ? &body.textures[std::size_t(part.orm_texture)] : nullptr, cloth};
         const bool skin = part.name == "skin";
         const bool hair = part.name.starts_with("hair_");
         // Hair: smooth per-vertex strand tangents (dP/dv summed over each vertex's triangles), as a
@@ -288,6 +339,16 @@ int main(int argc, char** argv) {
             const float det = du1 * dv2 - du2 * dv1;
             const Vec3 dPdu = std::abs(det) > 1e-12f ? (e1 * dv2 - e2 * dv1) / det : Vec3{1, 0, 0};
             const Vec3 dPdv = std::abs(det) > 1e-12f ? (e2 * du1 - e1 * du2) / det : Vec3{0, 1, 0};
+            if (cloth) {
+                Tex* tt[3] = {&tc, &tn, &to};
+                for (int k = 0; k < 3; ++k) {
+                    if (!chain[std::size_t(k)]) continue;
+                    const auto& ch = *chain[std::size_t(k)];
+                    const float texels = std::abs(det) * float(ch[0].width) * float(ch[0].height);
+                    const int lv = std::clamp(int(std::floor(0.5f * std::log2(std::max(texels / std::abs(area), 1.0f)) + 0.5f)), 0, int(ch.size()) - 1);
+                    tt[k]->t = &ch[std::size_t(lv)];
+                }
+            }
             const int x0 = std::max(0, int(std::min({sx[0], sx[1], sx[2]}))), x1 = std::min(W - 1, int(std::max({sx[0], sx[1], sx[2]})) + 1);
             const int y0 = std::max(0, int(std::min({sy[0], sy[1], sy[2]}))), y1 = std::min(H - 1, int(std::max({sy[0], sy[1], sy[2]})) + 1);
             for (int y = y0; y <= y1; ++y)

@@ -135,6 +135,12 @@ struct BodyPart {
     int base_color_texture{-1}, normal_texture{-1}, orm_texture{-1};
     bool double_sided{false}; // thin geometry seen from both sides (lashes)
     float alpha_cutoff{0};    // > 0: the base-colour texture's alpha cuts out below it (hair cards, glTF MASK)
+    // MIMIC wardrobe (ADR-0660). `open`: a garment shell, open at its hems by design, so
+    // validate() does not require its edges to close. `hidden`: skin covered by clothing; kept in
+    // the body (the skin stays closed for validate, simulation and measurement) but not drawn
+    // or exported.
+    bool open{false};
+    bool hidden{false};
 };
 
 // An RGBA8 image a BodyPart samples with TEXCOORD_0 (row 0 = v 0); write_glb() embeds it as PNG.

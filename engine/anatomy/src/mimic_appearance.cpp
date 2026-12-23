@@ -87,6 +87,21 @@ std::string write_look(const Look& l) {
     one("hair.length", l.hair_length, d.hair_length);
     one("hair.density", l.hair_density, d.hair_density);
     if (l.hair_seed != d.hair_seed) out += std::format("hair.seed {}\n", l.hair_seed);
+    const auto gs = garments();
+    for (const GarmentOptions& g : l.outfit.items) {
+        if (std::size_t(g.type) >= gs.size()) continue;
+        out += std::format("wear {}", gs[std::size_t(g.type)].name);
+        if (g.color[0] >= 0)
+            out += std::format(" color {} {} {}", number(g.color[0]), number(g.color[1]), number(g.color[2]));
+        if (g.fabric >= 0 && std::size_t(g.fabric) < fabric_names().size())
+            out += std::format(" fabric {}", fabric_names()[std::size_t(g.fabric)]);
+        if (g.fit != 1.0f) out += std::format(" fit {}", number(g.fit));
+        if (g.length != 1.0f) out += std::format(" length {}", number(g.length));
+        out += '\n';
+    }
+    if (l.outfit.hide_skin != d.outfit.hide_skin) out += std::format("outfit.hide_skin {}\n", l.outfit.hide_skin ? 1 : 0);
+    if (l.outfit.texture_size != d.outfit.texture_size)
+        out += std::format("outfit.textures {}\n", l.outfit.texture_size);
     return out;
 }
 
@@ -164,7 +179,9 @@ LookResult parse_look(std::string_view text) {
         ++line_no;
         if (const std::size_t hash = line.find('#'); hash != std::string_view::npos) line = line.substr(0, hash);
         line = trim(line);
-        if (!line.starts_with("look.") && !line.starts_with("hair.")) continue;
+        if (!line.starts_with("look.") && !line.starts_with("hair.") && !line.starts_with("outfit") &&
+            !line.starts_with("wear "))
+            continue;
         r.any = true;
         const auto f = fields(line);
         const std::string_view key = f[0];
@@ -236,6 +253,62 @@ LookResult parse_look(std::string_view text) {
             std::uint64_t v = l.hair_seed;
             whole(v, 0xffffffffull);
             l.hair_seed = std::uint32_t(v);
+        } else if (key == "wear") {
+            // wear <garment> [color r g b] [fabric name] [fit x] [length x]
+            const int gi = f.size() >= 2 ? garment_index(f[1]) : -1;
+            if (gi < 0) {
+                warn(std::format("'wear' needs a garment ({})", f.size() >= 2 ? f[1] : "none given"));
+                continue;
+            }
+            GarmentOptions g;
+            g.type = Garment(gi);
+            for (std::size_t i = 2; i < f.size();) {
+                float v = 0;
+                if (f[i] == "color" && i + 3 < f.size()) {
+                    std::array<float, 3> c{};
+                    if (!to_number(f[i + 1], c[0]) || !to_number(f[i + 2], c[1]) || !to_number(f[i + 3], c[2])) {
+                        warn("'wear ... color' needs three numbers (linear RGB)");
+                        break;
+                    }
+                    for (float& x : c)
+                        x = std::clamp(x, 0.0f, 1.0f);
+                    g.color = c;
+                    i += 4;
+                } else if (f[i] == "fabric" && i + 1 < f.size()) {
+                    const auto names = fabric_names();
+                    const auto it = std::find(names.begin(), names.end(), f[i + 1]);
+                    if (it == names.end()) warn(std::format("unknown fabric '{}'", f[i + 1]));
+                    else g.fabric = int(it - names.begin());
+                    i += 2;
+                } else if ((f[i] == "fit" || f[i] == "length") && i + 1 < f.size() && to_number(f[i + 1], v)) {
+                    const float lo = 0.5f, hi = f[i] == "fit" ? 2.0f : 1.5f;
+                    if (v < lo || v > hi) warn(std::format("'{}' clamped to {} .. {}", f[i], lo, hi));
+                    (f[i] == "fit" ? g.fit : g.length) = std::clamp(v, lo, hi);
+                    i += 2;
+                } else {
+                    warn(std::format("'wear' does not understand '{}'", f[i]));
+                    break;
+                }
+            }
+            l.outfit.items.push_back(g);
+        } else if (key == "outfit") {
+            // outfit <preset>: appends the preset's garments
+            const Outfit o = f.size() == 2 ? outfit_preset(f[1]) : Outfit{};
+            if (o.items.empty())
+                warn("'outfit' needs a preset (casual, athletic, winter, office, base)");
+            else
+                l.outfit.items.insert(l.outfit.items.end(), o.items.begin(), o.items.end());
+        } else if (key == "outfit.hide_skin") {
+            std::uint64_t v = l.outfit.hide_skin ? 1 : 0;
+            whole(v, 1);
+            l.outfit.hide_skin = v != 0;
+        } else if (key == "outfit.textures") {
+            std::uint64_t v = l.outfit.texture_size;
+            whole(v, 4096);
+            if (v != 0 && (v < 64 || !is_power_of_two(std::uint32_t(v))))
+                warn("'outfit.textures' needs 0 or a power of two 64 .. 4096");
+            else
+                l.outfit.texture_size = std::uint32_t(v);
         } else
             warn(std::format("unknown look '{}'", key));
     }
@@ -252,6 +325,11 @@ Body generate(const Design& design, const Look& look, bool textures) {
         h.color = look.skin.hair_color;
         h.seed = look.hair_seed;
         (void)add_hair(body, h);
+    }
+    if (!look.outfit.items.empty()) {
+        Outfit o = look.outfit;
+        if (!textures) o.texture_size = 0;
+        (void)dress(body, o);
     }
     if (textures && look.texture_size >= 256) {
         BakeOptions o;
@@ -309,7 +387,7 @@ std::vector<std::uint32_t> preview_indices(const Body& body, bool masked) {
     std::vector<std::uint32_t> out;
     out.reserve(body.indices.size());
     for (const BodyPart& p : body.parts) {
-        if (p.base_color[3] < 1.0f) continue;
+        if (p.hidden || p.base_color[3] < 1.0f) continue;
         if (p.alpha_cutoff > 0 && !masked) continue;
         const std::uint32_t end =
             std::min<std::uint32_t>(p.first_index + p.index_count, std::uint32_t(body.indices.size()));

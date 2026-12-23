@@ -886,7 +886,7 @@ std::vector<std::string> validate(const Body& body) {
     // closed surface.
     std::vector<char> sheet(body.indices.size() / 3, 0);
     for (const BodyPart& p : body.parts)
-        if (p.double_sided)
+        if (p.double_sided || p.open)
             for (std::size_t t = p.first_index / 3; t < (std::size_t(p.first_index) + p.index_count) / 3 && t < sheet.size(); ++t) sheet[t] = 1;
     for (std::size_t t = 0; t + 2 < body.indices.size(); t += 3)
         for (int e = 0; e < 3 && !sheet[t / 3]; ++e) {

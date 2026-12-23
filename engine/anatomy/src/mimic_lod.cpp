@@ -418,6 +418,11 @@ void build_lods(Body& body, const LodOptions& options) {
         for (const Rule& r : kRules)
             if (r.part == part.name) rule = &r;
         per_part[pi].assign(levels, {});
+        if (part.hidden) continue; // skin under clothing (ADR-0660): never drawn
+        if (part.name.starts_with("cloth_")) { // garments (ADR-0660) simplify like the skin
+            static constexpr Rule kCloth{"cloth", {kSkin, kSkin, kSkin, kSkin}};
+            rule = &kCloth;
+        }
         if (part.name.starts_with("hair_")) { // scalp hair cards (ADR-0622)
             per_part[pi] = hair_card_lods(tris, levels);
             continue;
