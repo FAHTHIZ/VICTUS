@@ -238,6 +238,8 @@ Design notes from the M3 survey (2026-12-22):
       sculpts for nose, cheeks, jaw, chin, lips and brow, in the Creator, `.gbody` and CLI
       (ADR-0629; "face shapes sculpt their feature" in `mimic_tests.cpp`). Eye-region (size,
       spacing, tilt, lid fold), ear and per-side face controls remain open.
+- [x] Eyebrow groom (ADR-0630): density, thickness, arch and hair length for the strand brows and
+      the painted brow under them, in the Creator, `.gbody` and CLI ("brow groom" case).
 - [x] Sparse expression evaluation of all 52 ARKit channels < 1 ms per frame on CPU (ADR-0624,
       `ExpressionEvaluator`: 0.87 ms single-thread, 0.51 ms on two workers, within 1.7 µm).
 - [x] Captured face tracks (Live Link Face CSV, RGB MoCap TXT) drive the 52 ARKit shapes and export
@@ -310,10 +312,12 @@ Design notes from the M3 survey (2026-12-22):
       scalp; curly and coily styles; helmet LOD.
 
 ### M10. GPU validation on Kaggle
-- [ ] MIMIC regression scene rendered on a Kaggle T4 through `gamut-compute` with hashes and timings;
+- [x] MIMIC regression scene rendered on a Kaggle T4 through `gamut-compute` with hashes and timings;
       CPU fallback reported separately.
-      (ADR-0628: `gamut_mimic_gpu_tests` renders face and body through the engine pipeline with
-      hashes and timings; SwiftShader locally: face 384² about 1.8 s per frame. Open: the T4 run.)
+      (ADR-0628: `gamut_mimic_gpu_tests`. Job `af8f0e7d` @ 2165227e on a Tesla T4: passed, face
+      6.3 ms and body 4.6 ms per 384² frame, hashes in docs/HARDWARE_VALIDATION.md. SwiftShader
+      locally: face about 1.7 s per frame. Open: the worker does not return the rendered PNGs; see
+      interface request below.)
 
 ## Release gate
 
@@ -360,6 +364,9 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
    added in the skinning pass; MIMIC supplies `mimic::pose_correctives` (about 1 ms per pose on
    one core, 19,455 skin vertices). Until then the importer path sees only the per-preset morph
    targets that `Pose_*` clips drive.
+7. `engine/compute` engine.test worker (compute session): also return `test_output/*.png` from the
+   build directory as job outputs (they are small: two 384² PNGs for `gamut_mimic_gpu_tests`), so
+   GPU renders can be inspected and compared with `image.compare`, not only hashed.
 
 ### Progress log
 
@@ -479,8 +486,15 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   key/fill light, PNG + hash + time). Fixes from its renders: lashes forward, regional skin
   undertones, stubble, lip border, sclera albedo, skin and hair roughness, hair anisotropy.
 - 2026-12-23: M4 face shapes (ADR-0629): 15 regional face controls (`Params::face`,
-  `mimic::face_shapes()`), Creator Face card, `face.<name>` in `.gbody`, `gamut body --face`,
+  `mimic::face_shapes()`), Creator Face card, `face.<name>` in `.gbody`, `gamut body --face-shape`,
   `mimic_look face=`/`preset=`. New case "face shapes sculpt their feature" (2,096 assertions:
   peak within 0.75-1.3x of the documented mm, symmetric, no turned triangles, eyes and joints
   fixed). The engine-renderer test now reports per-frame triangles (66,416 face) instead of the
   12-frame total.
+- 2026-12-23: eyebrow groom (ADR-0630): `BrowShape` (density, thickness, arch, length),
+  `Body::brows`, shared brow arc for strands and painted skin, Creator Brows card, `brow.<name>`,
+  `gamut body --brows`. The face shapes option is renamed `--face-shape` (it collided with the
+  ADR-0623 `--face` capture option).
+- 2026-12-23: M10: Kaggle job `af8f0e7d` ran `gamut_mimic_gpu_tests` @ 2165227e on a Tesla T4:
+  passed, face 6.3 ms / body 4.6 ms per frame (docs/HARDWARE_VALIDATION.md). Interface request 7
+  asks the worker to return the PNGs.

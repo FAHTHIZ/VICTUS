@@ -112,6 +112,16 @@ struct GenerateStats {
 // Mimic = MIMIC Human (gamut/anatomy/mimic.hpp, ADR-0610). Both share the 60-joint layout.
 enum class Model : std::uint8_t { Mannequin = 0, Mimic = 1 };
 
+// MIMIC eyebrow groom (ADR-0630): the strand brows' shape. Values are clamped to the ranges given.
+struct BrowShape {
+    float density{1.0f};   // hair count relative to 650 per brow (0.2 .. 1.6)
+    float thickness{1.0f}; // brow height across the arc (0.5 .. 1.4)
+    float arch{0.0f};      // -1 flat .. 0 natural .. 1 high arch (peak lift 1 .. 7 mm)
+    float length{1.0f};    // hair length (0.6 .. 1.5)
+    [[nodiscard]] BrowShape clamped() const noexcept;
+    [[nodiscard]] bool operator==(const BrowShape&) const noexcept = default;
+};
+
 // A range of Body::indices drawn with one material (MIMIC eyes, ADR-0611). The skin is always
 // parts[0] and starts at index 0; an empty `parts` means the whole mesh is skin.
 struct BodyPart {
@@ -158,6 +168,7 @@ struct Body {
     std::vector<Socket> sockets;                    // the eight starter sockets, fitted to this body
     std::vector<BodyLod> lods;                      // coarser levels (empty = LOD 0 only; ADR-0620)
     BodyParams params;                              // the (clamped) parameters it was made from
+    BrowShape brows;                                // MIMIC: the brow groom it was made with (clamped)
     float height_m{0};
     float model_scale{1.0f}; // uniform scale applied to the base model's units (MIMIC height fit)
     GenerateStats stats;

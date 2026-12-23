@@ -1780,6 +1780,7 @@ Body generate(const Params& params) {
         const detail::LashRig L = lash_rig(body);
         detail::mimic_add_lashes(body, L);
         detail::mimic_add_eye_adnexa(body, L);
+        body.brows = params.brows.clamped();
         detail::mimic_add_brows(body);
     }
     body.stats.vertices = std::uint32_t(body.positions.size());

@@ -7054,13 +7054,43 @@ Decision.
   so the back of the head stays put. Joints never move. Eyes, lashes, tear line, brows and the mouth
   interior are fitted to the skin afterwards, so they follow the new surface.
 - `.gbody` stores `face.<name>`, the Creator has a Face card grouped by feature, `gamut body` takes
-  `--face nose_width=0.5,...` and lists the controls, and `mimic_look` takes `face=name:value,...`.
+  `--face-shape nose_width=0.5,...` and lists the controls, and `mimic_look` takes `face=name:value,...`.
 
 Consequences. Each feature can now change on its own, smoothly and symmetrically, with no turned
 triangles at either extreme (`mimic_tests.cpp`, "face shapes sculpt their feature"). Limits: the
 controls are symmetric (no per-side face asymmetry yet), there are no eye-region controls (eye size,
 spacing, canthal tilt, lid fold), which would have to move the eye joints and refit the eyeballs, and
 ears have no shape controls. `random()` does not vary the face shapes yet.
+
+### ADR-0630: MIMIC eyebrow groom controls
+
+Status: Accepted (2026-12-23). Extends ADR-0616 (strand eyebrows) and ADR-0613 (painted brow).
+
+Context. Every MIMIC character had the same brows: 650 strands per side on one fixed arc, with the
+painted under-tone on the same arc. Brows are one of the strongest cues of age, sex and expression,
+and MetaHuman Creator and Character Creator both offer brow styles and density.
+
+Decision.
+- `BrowShape` (anatomy.hpp): `density` (0.2 .. 1.6, times 650 hairs per brow), `thickness` (0.5 ..
+  1.4, times the brow's half-height across the arc), `arch` (-1 .. 1, the peak rise 1 .. 7 mm, 4 mm
+  at 0) and `length` (0.6 .. 1.5, times the hair length). `clamped()` clamps and replaces NaN with the
+  default. `mimic::Params::brows` carries it and `Body::brows` records what the body was made with.
+- The arc lives in one place, `detail::brow_spine` and `detail::brow_half_thickness`, shared by the
+  strand generator and the skin painter, so the painted under-tone always matches the strands. The
+  hair stream is fixed, so a lower density keeps a prefix of the same hairs, and the default shape
+  reproduces the ADR-0616 brows exactly (same floats).
+- The strands keep following the brow expressions (each hair rides its root skin triangle), so every
+  groom works with all 52 ARKit shapes.
+- `.gbody` stores `brow.<name>` for non-default values; the Creator has a Brows card;
+  `gamut body --brows density=0.6,arch=0.5` (listed by `--list --model mimic`); `mimic_look brows=`.
+- Fix found while wiring the CLI: ADR-0629 had added `gamut body --face` for face shapes, but
+  `--face` already reads a face capture (ADR-0623). The face shapes option is now `--face-shape`, and
+  `--face` again works on mannequin bodies.
+
+Consequences. A sparse, flat, short brow and a dense, high-arched, long brow are both one design
+away, and the skin's painted brow follows. Limits: one groom for both sides, no separate head, peak
+and tail shapes (the arc's ends are fixed), no colour separate from the hair colour, and no unibrow or
+gaps.
 
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 

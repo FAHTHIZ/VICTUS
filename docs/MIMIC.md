@@ -104,8 +104,16 @@ mouth rim, chin, cheekbones, jaw angles, brow) and scaled by its eye spacing; fr
 ellipse in the face plane gated by depth so the field follows the surface. The eye sockets, the back
 of the head and the joints never move; the eyes, lashes, brows and mouth interior are fitted
 afterwards and follow. In `.gbody` it is `face.<name>`; on the command line
-`gamut body --model mimic --face nose_width=0.5,chin_projection=-0.3`. The controls are symmetric and
+`gamut body --model mimic --face-shape nose_width=0.5,chin_projection=-0.3`. The controls are symmetric and
 do not cover the eye region or the ears (ADR-0629).
+
+### Brows
+
+`p.brows` (a `BrowShape`, ADR-0630) grooms the strand eyebrows: `density` (0.2 .. 1.6 times 650
+hairs per brow), `thickness` (0.5 .. 1.4), `arch` (-1 flat .. 1 high; 4 mm rise at 0) and `length`
+(0.6 .. 1.5 times the hair length). The painted brow under the strands follows the same arc. In
+`.gbody` it is `brow.<name>`, in the Creator the Brows card, and on the command line
+`gamut body --model mimic --brows density=0.6,arch=0.5`.
 
 ### Sliders, presets and Generate
 

@@ -1912,6 +1912,95 @@ TEST_CASE("MIMIC: eyebrow hairs are planted on the brow skin, lie along it and m
     }
 }
 
+TEST_CASE("MIMIC: the brow groom sets hair count, arch, thickness and length and leaves the skin alone") {
+    struct Stats {
+        std::size_t hairs{0}, first{0};
+        float peak{0}, spread{0}, length{0};
+        std::size_t up_rows{0};
+    };
+    const auto stats = [](const Body& b) {
+        const BodyPart *brows = nullptr, *sclera = nullptr;
+        for (const BodyPart& p : b.parts) {
+            if (p.name == "eye_brows") brows = &p;
+            if (p.name == "eye_sclera") sclera = &p;
+        }
+        REQUIRE(brows);
+        REQUIRE(sclera);
+        Stats st;
+        std::uint32_t v0 = ~0u;
+        for (std::uint32_t i = 0; i < brows->index_count; ++i)
+            v0 = std::min(v0, b.indices[brows->first_index + i]);
+        st.first = v0;
+        st.hairs = (b.positions.size() - v0) / 8;
+        float ey = 0, ex = 0;
+        int n = 0;
+        for (std::uint32_t i = 0; i < sclera->index_count; ++i) {
+            const Vec3 q = b.positions[b.indices[sclera->first_index + i]];
+            if (q.x >= 0) ey += q.y, ex += q.x, ++n;
+        }
+        ey /= float(n), ex /= float(n);
+        const float mm = 2.0f * ex / 63.0f;
+        // Mid-arc roots (5 .. 12 mm lateral of the eye centre): mean height and its spread.
+        float sum = 0, lo = 1e9f, hi = -1e9f, len = 0;
+        int m = 0;
+        for (std::size_t v = v0; v + 7 < b.positions.size(); v += 8) {
+            const Vec3 r = (b.positions[v] + b.positions[v + 1]) * 0.5f,
+                       tip = (b.positions[v + 6] + b.positions[v + 7]) * 0.5f;
+            len += math::length(tip - r);
+            if (r.x < 0) continue;
+            const float xl = (r.x - ex) / mm, yl = (r.y - ey) / mm;
+            if (xl < 5 || xl > 12) continue;
+            sum += yl, lo = std::min(lo, yl), hi = std::max(hi, yl), ++m;
+        }
+        REQUIRE(m > 10);
+        st.peak = sum / float(m), st.spread = hi - lo, st.length = len / float(st.hairs) / mm;
+        for (const Expression& e : expressions(b))
+            if (e.name == "browInnerUp")
+                for (const std::uint32_t i : e.indices)
+                    st.up_rows += i >= v0;
+        CHECK(validate(b).empty());
+        return st;
+    };
+    const Body base = mimic::generate(mimic::Design{}.resolve());
+    CHECK(base.brows == BrowShape{});
+    const Stats s0 = stats(base);
+    CHECK(s0.hairs == 1300);
+    mimic::Params p;
+    p.brows = {0.5f, 1.3f, 1.0f, 1.4f};
+    const Body groomed = mimic::generate(p);
+    CHECK(groomed.brows == p.brows);
+    const Stats s1 = stats(groomed);
+    CHECK(s1.hairs == 650);
+    CHECK(s1.first == s0.first);
+    // The skin and everything before the brows is untouched.
+    CHECK(std::equal(base.positions.begin(), base.positions.begin() + std::ptrdiff_t(s0.first),
+                     groomed.positions.begin()));
+    CHECK(s1.peak > s0.peak + 1.5f);     // higher arch
+    CHECK(s1.spread > s0.spread * 1.1f); // thicker brow
+    CHECK(s1.length > s0.length * 1.25f);
+    CHECK(s1.up_rows > 200); // the hairs still follow the brow expressions
+    p.brows = {0.2f, 0.5f, -1.0f, 0.6f};
+    const Stats s2 = stats(mimic::generate(p));
+    CHECK(s2.hairs == 260);
+    CHECK(s2.peak < s0.peak - 1.0f);
+    CHECK(s2.length < s0.length * 0.8f);
+    // Clamping and the design text.
+    mimic::Params wild, tame;
+    wild.brows = {9.0f, -3.0f, 4.0f, 0.0f};
+    tame.brows = {1.6f, 0.5f, 1.0f, 0.6f};
+    CHECK(mimic::generate(wild).brows == tame.brows);
+    CHECK(BrowShape{std::nanf(""), 1, 0, 1}.clamped() == BrowShape{});
+    mimic::Design d;
+    d.raw.brows = {0.75f, 1.2f, -0.5f, 1.25f};
+    const std::string txt = mimic::write_text(d);
+    CHECK(txt.find("brow.arch -0.5") != std::string::npos);
+    CHECK(mimic::parse_text(txt).design.raw.brows == d.raw.brows);
+    CHECK(mimic::write_text(mimic::Design{}).find("brow.") == std::string::npos);
+    const auto r = mimic::parse_text("model mimic\nbrow.density 5\n");
+    CHECK(r.design.raw.brows.density == 1.6f);
+    CHECK(!r.warnings.empty());
+}
+
 TEST_CASE("MIMIC: the eye-look shapes turn the eyeballs inside the lids and tongueOut extends the tongue") {
     const Body b = mimic::generate(mimic::Design{}.resolve());
     const std::vector<Expression> ex = expressions(b);

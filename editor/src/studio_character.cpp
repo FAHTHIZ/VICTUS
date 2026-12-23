@@ -270,6 +270,23 @@ bool mimic_controls(CreatorState& s) {
             kit::end_props();
         }
     }
+    // Eyebrow groom (ADR-0630): strand density, thickness, arch and hair length.
+    {
+        const auto bc = mimic::brow_controls();
+        int edited = 0;
+        for (const auto& c : bc)
+            edited += d.raw.brows.*c.field != c.neutral;
+        const std::string badge = edited ? std::format("{} edited", edited) : std::string{};
+        if ((s.filter.empty() || kit::contains_icase("brows eyebrows", s.filter)) &&
+            kit::component_card("Brows", kit::Icon::Entity, tk::kAccent, nullptr, badge, !s.filter.empty())) {
+            kit::begin_props();
+            for (const auto& c : bc) {
+                const std::string label(c.label);
+                committed |= float_row(label.c_str(), d.raw.brows.*c.field, c.min, c.max, c.neutral);
+            }
+            kit::end_props();
+        }
+    }
     // Raw identity components (the scan model's shape space), for fine control.
     if (kit::component_card("Identity", kit::Icon::Entity, tk::kAccent, nullptr, {}, false)) {
         ImGui::TextDisabled("The scan model's own shape components (body 0-19, head 20-39, hands 40-44).");
