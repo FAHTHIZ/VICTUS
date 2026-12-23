@@ -473,6 +473,7 @@ int cmd_body(const std::vector<std::string>& a) {
         .flag("no-face", "do not add the expression blend shapes")
         .option("textures", "MIMIC: bake skin/eye textures at this size (power of two, 256..8192; ADR-0613)")
         .option("look", "MIMIC skin look for --textures, e.g. tone=0.6,warmth=0.4,flush=0.5,freckles=0.3,brows=0.7,pores=1,seed=3")
+        .flag("lods", "MIMIC: bake four LODs into the GLB as MSFT_lod (ADR-0620; about 2 s)")
         .flag("list", "print the presets, poses, expressions and sliders, then exit")
         .flag("no-clips", "do not copy the starter clip library")
         .flag("no-poses", "do not add the Pose_* clips");
@@ -714,6 +715,10 @@ int cmd_body(const std::vector<std::string>& a) {
         }
         if (!anatomy::mimic::bake_materials(body, look, bake))
             return error("--textures needs a power of two in 256..8192");
+    }
+    if (p.has("lods")) {
+        if (!mimic_model) return error("--lods needs --model mimic");
+        anatomy::mimic::build_lods(body);
     }
     for (const auto& issue : anatomy::validate(body)) std::fprintf(stderr, "warning: %s\n", issue.c_str());
     if (p.has("measure")) {

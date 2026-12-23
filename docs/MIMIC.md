@@ -219,6 +219,24 @@ All of it is generated from 3D noise and landmarks found on the body; no image d
 2048² the face has about 0.4 mm per texel, so pores fade out; use 4096² for close-ups (about 9 s
 on a 2-core machine). Review with `tools/anatomy/review/mimic_look.cpp`.
 
+## LODs
+
+`mimic::build_lods(body)` (ADR-0620) adds four levels to `body.lods`: index lists over the same
+vertices (skin, UVs and expressions are shared), one range per part. `write_glb` then exports them
+as the optional `MSFT_lod` extension with suggested screen coverage; from the command line,
+`gamut body --model mimic --lods`. Review one level with `mimic_look lod=N`.
+
+| Level | Triangles | Max error | Head error | Use below screen height |
+|---|---|---|---|---|
+| LOD0 | 68,096 | - | - | - |
+| LOD1 | 34,880 | 1.16 mm | 0.49 mm | 50 % |
+| LOD2 | 19,342 | 2.96 mm | 1.35 mm | 30 % |
+| LOD3 | 7,766 | 7.95 mm | 3.24 mm | 15 % (no lashes, brows, tear line) |
+| LOD4 | 3,196 | 19.7 mm | 8.8 mm | 7 % (no cornea, teeth, gums, tongue) |
+
+Building takes about 2 s on a 2-core machine, so it is opt-in. Gamut's importer does not read
+`MSFT_lod` yet and builds its own LODs for imported files.
+
 ## Baking the asset
 
 The runtime never reads MHR files; only the bake does. To rebuild the asset:
@@ -310,7 +328,7 @@ sanitizers).
   keep up to about 3 mm between the lower lid and the eye, which shows more of the pink socket.
 - `mouthClose` is approximated by MHR's lips-toward shape.
 - No pose correctives, so deep bends lose volume (visible in a squat) (M6).
-- LOD1 only (M7). The importer still builds LODs for exported GLBs.
+- Four baked LODs (ADR-0620), not MetaHuman's eight; the importer ignores them and builds its own.
 - Girths and the bust are symmetric (no per-side control yet). The bust is a sculpted mound, not
   MHR scan data, so it has no ptosis or volume preservation under pose (pose correctives are M6).
 - Every slider at its extreme at once leaves the plausible range: MHR's identity extremes give an

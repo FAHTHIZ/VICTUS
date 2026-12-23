@@ -4,7 +4,7 @@
 // diffuse) so skin, eye and mouth materials can be judged without the editor.
 //
 //   mimic_look OUT.ppm [seed=N] [tone=F] [warmth=F] [freckles=F] [size=2048] [yaw=DEG]
-//                      [dist=M] [pitch=DEG] [tx=M] [ty=M] [w=PX] [h=PX] [ss=3] [expr=name:w,...] [maps=DIR] [hide=part,...]
+//                      [dist=M] [pitch=DEG] [tx=M] [ty=M] [w=PX] [h=PX] [ss=3] [expr=name:w,...] [maps=DIR] [hide=part,...] [lod=N]
 //
 // `maps=DIR` also writes the baked textures there as PPM. Not part of the build; compile with
 //   g++ -std=c++23 -O2 -pthread -Iengine/anatomy/include -Iengine/core/include -I<build>/engine/core/include \
@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0;
     std::string exprs, maps, hide;
     std::uint64_t seed = 0;
-    int W = 640, H = 800, ss = 3;
+    int W = 640, H = 800, ss = 3, lod = 0;
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
         const auto e = a.find('=');
@@ -88,6 +88,7 @@ int main(int argc, char** argv) {
         else if (k == "w") W = int(f);
         else if (k == "h") H = int(f);
         else if (k == "ss") ss = std::max(1, int(f));
+        else if (k == "lod") lod = std::max(0, int(f)); // draw baked LOD N (ADR-0620); 0 = full detail
         else if (k == "ty") target_dy = f;
         else if (k == "tx") target_dx = f;
         else return std::fprintf(stderr, "unknown option %s\n", k.c_str()), 2;
@@ -115,6 +116,17 @@ int main(int argc, char** argv) {
     if (!mimic::bake_materials(body, look, opt)) return std::fprintf(stderr, "bake failed\n"), 1;
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::fprintf(stderr, "bake %.0f ms (%u px)\n", ms, opt.skin_size);
+    if (lod > 0) { // swap in the level's index ranges; vertices, normals and UVs are shared
+        mimic::build_lods(body);
+        const BodyLod& l = body.lods[std::min<std::size_t>(std::size_t(lod), body.lods.size()) - 1];
+        for (std::size_t k = 0; k < body.parts.size(); ++k) {
+            body.parts[k].first_index = l.parts[k][0];
+            body.parts[k].index_count = l.parts[k][1];
+        }
+        body.indices = l.indices;
+        std::fprintf(stderr, "LOD%d: %zu triangles, max error %.2f mm, face %.2f mm, coverage %.3f\n", lod,
+                     l.indices.size() / 3, l.max_error * 1e3, l.face_error * 1e3, l.screen_coverage);
+    }
     if (!maps.empty())
         for (const Texture& t : body.textures) write_ppm(maps + "/" + t.name + ".ppm", int(t.width), int(t.height), t.rgba, 4);
 
