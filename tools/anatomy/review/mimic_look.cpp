@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 using namespace gamut;
@@ -69,7 +70,7 @@ int main(int argc, char** argv) {
     const std::string out = argv[1];
     mimic::SkinLook look;
     mimic::BakeOptions opt;
-    float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0;
+    float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, exposure = 1;
     std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows;
     float hair_len = 1.0f;
     std::array<float, 3> hair_rgb{-1, -1, -1};
@@ -102,6 +103,8 @@ int main(int argc, char** argv) {
         else if (k == "yaw") yaw = f;
         else if (k == "pitch") pitch = f;
         else if (k == "dist") dist = f;
+        else if (k == "exposure")
+            exposure = f;
         else if (k == "expr") exprs = v;
         else if (k == "maps") maps = v;
         else if (k == "hide") hide = "," + v + ","; // part-name prefixes to skip, comma separated
@@ -254,6 +257,24 @@ int main(int argc, char** argv) {
         const Tex to{part.orm_texture >= 0 ? &body.textures[std::size_t(part.orm_texture)] : nullptr};
         const bool skin = part.name == "skin";
         const bool hair = part.name.starts_with("hair_");
+        // Hair: smooth per-vertex strand tangents (dP/dv summed over each vertex's triangles), as a
+        // GPU gets from its tangent attribute. A per-triangle tangent switched the narrow highlight
+        // lobes on and off per card segment and read as blocks.
+        std::unordered_map<std::uint32_t, Vec3> hair_t;
+        if (hair)
+            for (std::uint32_t t = 0; t + 2 < part.index_count; t += 3) {
+                const std::uint32_t q[3] = {body.indices[part.first_index + t], body.indices[part.first_index + t + 1],
+                                            body.indices[part.first_index + t + 2]};
+                const Vec3 e1 = body.positions[q[1]] - body.positions[q[0]],
+                           e2 = body.positions[q[2]] - body.positions[q[0]];
+                const float du1 = body.uvs[q[1]][0] - body.uvs[q[0]][0], dv1 = body.uvs[q[1]][1] - body.uvs[q[0]][1];
+                const float du2 = body.uvs[q[2]][0] - body.uvs[q[0]][0], dv2 = body.uvs[q[2]][1] - body.uvs[q[0]][1];
+                const float det = du1 * dv2 - du2 * dv1;
+                if (std::abs(det) < 1e-12f) continue;
+                const Vec3 tv = (e2 * du1 - e1 * du2) / det;
+                for (const std::uint32_t k : q)
+                    hair_t[k] = hair_t[k] + tv;
+            }
         for (std::uint32_t t = 0; t + 2 < part.index_count; t += 3) {
             const std::uint32_t id[3] = {body.indices[part.first_index + t], body.indices[part.first_index + t + 1], body.indices[part.first_index + t + 2]};
             float sx[3], sy[3], sz[3];
@@ -308,7 +329,8 @@ int main(int argc, char** argv) {
                     const Vec3 V = math::normalize(eye - p);
                     if (math::dot(n, V) < 0 && !skin) n = n * -1.0f;
                     if (hair) { // Kajiya-Kay with two shifted lobes (Scheuermann 2004)
-                        const Vec3 T = math::normalize(dPdv);
+                        Vec3 T = hair_t[id[0]] * w0 + hair_t[id[1]] * w1 + hair_t[id[2]] * w2;
+                        T = math::length(T) > 1e-9f ? math::normalize(T - n * math::dot(n, T)) : math::normalize(dPdv);
                         Vec3 hc{};
                         const auto kk = [&](Vec3 L, Vec3 rad) {
                             const float tl = math::dot(T, L), nl = math::dot(n, L);
@@ -380,7 +402,10 @@ int main(int argc, char** argv) {
         c = c / float(ss * ss);
         const float ch[3] = {c.x, c.y, c.z};
         for (int k = 0; k < 3; ++k) {
-            float x = ch[k] / (1 + ch[k] * 0.35f); // soft tone map
+            // Filmic (Narkowicz's ACES fit at exposure 0.6): the old x / (1 + 0.35 x) clipped
+            // skin under the 2.6 key light, flattening the face.
+            const float e = ch[k] * 0.6f * exposure;
+            float x = std::clamp(e * (2.51f * e + 0.03f) / (e * (2.43f * e + 0.59f) + 0.14f), 0.0f, 1.0f);
             x = x <= 0.0031308f ? x * 12.92f : 1.055f * std::pow(x, 1 / 2.4f) - 0.055f;
             rgb[i * 3 + std::size_t(k)] = std::uint8_t(std::clamp(x, 0.0f, 1.0f) * 255.0f + 0.5f);
         }
