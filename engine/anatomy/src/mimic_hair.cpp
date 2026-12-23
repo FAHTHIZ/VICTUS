@@ -888,17 +888,19 @@ bool add_hair(Body& body, const HairOptions& options) {
                     const Vec3 fq = (p - F.eyes) / mm;
                     const float wf = smooth(15.0f, -10.0f, fq.y) * smooth(30.0f, 50.0f, std::abs(fq.x)) * smooth(-95.0f, -55.0f, fq.z);
                     frame_v = (frame > 0 ? Vec3{-0.35f * (fq.x > 0 ? 1.0f : -1.0f), 0, 1} : Vec3{0, 0, -1}) * (0.35f * std::abs(frame) * wf);
+                    // A tucked side (ADR-0672) is not framed forward.
+                    if (tuck_w > 0 && frame > 0 && tuck_s * fq.x > 0) frame_v = frame_v * (1.0f - tuck_w);
                 }
                 dir = unit_or(dir + flow * flow_w + Vec3{0, -1, 0} * grav + tail_spread * (1.0f - along) + frame_v, dir);
                 Vec3 n = p + dir * ds;
                 if (tuck_w > 0 && !tied) {
                     // Tucked (ADR-0672): on the tucked side, hair in front of the ear is led behind it.
                     const Vec3 nq = (n - F.eyes) / mm;
-                    const float lat = smooth(ear_q.x - 26.0f, ear_q.x - 12.0f, tuck_s * nq.x);
+                    const float lat = smooth(ear_q.x - 34.0f, ear_q.x - 16.0f, tuck_s * nq.x);
                     const float tall = smooth(ear_q.y + 34.0f, ear_q.y + 18.0f, nq.y) * smooth(ear_q.y - 40.0f, ear_q.y - 22.0f, nq.y);
                     const float behind = ear_q.z - 16.0f;
                     const float tw = tuck_w * lat * tall * smooth(behind - 4.0f, behind + 6.0f, nq.z);
-                    if (tw > 0) n.z += ((behind - nq.z) * mm) * std::min(1.0f, 0.6f * tw);
+                    if (tw > 0) n.z += ((behind - nq.z) * mm) * std::min(1.0f, 0.9f * tw);
                 }
                 const float d = sdf.sample(n);
                 if (d < shell) n = n + sdf.grad(n) * (shell - d);
