@@ -113,7 +113,7 @@ int main(int argc, char** argv) {
     float hair_len = 1.0f, hair_density = 1.0f;
     std::uint32_t hair_seed = 0; // 0: seed + 1
     std::array<float, 3> hair_rgb{-1, -1, -1};
-    bool corr = true;
+    bool corr = true, posefit = true;
     std::uint64_t seed = 0;
     int W = 640, H = 800, ss = 3, lod = 0;
     // rlook=N (ADR-0632): start from mimic::random_look(N); later keys override it.
@@ -161,6 +161,7 @@ int main(int argc, char** argv) {
         else if (k == "bgroom") bgroom = v;     // name:value,... (mimic::beard_controls())
         else if (k == "hair_rgb") std::sscanf(v.c_str(), "%f,%f,%f", &hair_rgb[0], &hair_rgb[1], &hair_rgb[2]);
         else if (k == "pose") pose_id = v; // anatomy::poses() id, skinned on the CPU
+        else if (k == "posefit") posefit = f != 0.0f; // fit hanging arms to the body (ADR-0649)
         else if (k == "corr") corr = f != 0.0f; // apply MIMIC pose correctives (ADR-0621) when posed
         else if (k == "ty") target_dy = f;
         else if (k == "tx") target_dx = f;
@@ -367,7 +368,7 @@ int main(int argc, char** argv) {
                      l.indices.size() / 3, l.max_error * 1e3, l.face_error * 1e3, l.screen_coverage);
     }
     if (!pose_id.empty()) {
-        const std::optional<Pose> P = pose_id == "relic" ? mimic::relic_pose(body, relic) : pose(body.joints, pose_id);
+        const std::optional<Pose> P = pose_id == "relic" ? mimic::relic_pose(body, relic) : posefit ? pose(body, pose_id) : pose(body.joints, pose_id);
         if (!P) return std::fprintf(stderr, "unknown pose %s\n", pose_id.c_str()), 2;
         std::vector<Vec3> pos, nrm;
         if (corr) mimic::skin_corrected(body, *P, pos, nrm);

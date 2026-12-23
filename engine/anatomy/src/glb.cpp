@@ -140,7 +140,7 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
                                     std::span<const MotionClip> motion) {
     Writer w;
     std::optional<Pose> shown;
-    if (!display_pose.empty()) shown = pose(body.joints, display_pose);
+    if (!display_pose.empty()) shown = pose(body, display_pose);
     const std::size_t nv = body.positions.size();
     const std::string base(name.empty() ? std::string_view("Human") : name);
 
@@ -416,7 +416,7 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     std::map<std::string, int, std::less<>> corrective_of;
     if (pose_clips && body.model == Model::Mimic) {
         for (const PoseInfo& info : poses()) {
-            const std::optional<Pose> P = pose(body.joints, info.id);
+            const std::optional<Pose> P = pose(body, info.id);
             std::vector<math::Vec3> off;
             if (!P || !mimic::pose_correctives(body, *P, off)) continue;
             std::vector<std::uint32_t> idx;
@@ -448,7 +448,7 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         w.accessors.as_array().back().set("min", vec({0.0}));
         w.accessors.as_array().back().set("max", vec({1.0}));
         for (const PoseInfo& info : poses()) {
-            const std::optional<Pose> P = pose(body.joints, info.id);
+            const std::optional<Pose> P = pose(body, info.id);
             if (!P) continue;
             Value samplers = Value::array(), channels = Value::array();
             const auto channel = [&](const void* data, std::size_t bytes, const char* type, std::size_t node, const char* path) {

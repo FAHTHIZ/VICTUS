@@ -8,6 +8,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <unordered_map>
+#include <vector>
 
 namespace gamut::anatomy {
 
@@ -92,6 +95,122 @@ std::optional<Pose> pose(std::span<const Joint> rest, std::string_view id) {
         delta[std::size_t(j)] = Quat::axis_angle(t.axis, t.degrees * 3.14159265f / 180.0f) * delta[std::size_t(j)];
     }
     return pose_from_turns(rest, delta, std::string(def->info.label));
+}
+
+namespace {
+
+// ADR-0649: how far the hanging forearm and hand of one side sink into the rest of the body.
+// The body's outer surface is sampled on a 1.5 cm (height, depth) grid as the outermost lateral
+// coordinate of every vertex not on that arm; each forearm or hand vertex in an occupied cell is
+// compared with it. Returns the deepest penetration plus `clearance` (metres, <= 0 when clear) and
+// that vertex's distance from the shoulder joint, so the caller can turn the arm by about p / r.
+struct ArmGap {
+    float depth{-1};
+    float radius{0.3f};
+};
+
+ArmGap arm_gap(const Body& body, const std::vector<Vec3>& pos, const std::vector<int>& side_of, int side, Vec3 shoulder,
+               float clearance) {
+    constexpr float cell = 0.015f;
+    const float sx = side == 0 ? 1.0f : -1.0f; // left is +x
+    std::unordered_map<std::int64_t, float> outer;
+    const auto key = [&](const Vec3& q) {
+        return (std::int64_t(std::floor(q.y / cell)) << 32) ^ (std::int64_t(std::floor(q.z / cell)) & 0xffffffff);
+    };
+    for (std::size_t v = 0; v < pos.size(); ++v) {
+        if (side_of[v] >= 0) continue; // either arm (including the upper arms and armpits)
+        const float x = sx * pos[v].x;
+        auto [it, fresh] = outer.try_emplace(key(pos[v]), x);
+        if (!fresh) it->second = std::max(it->second, x);
+    }
+    ArmGap g;
+    for (std::size_t v = 0; v < pos.size(); ++v) {
+        if (side_of[v] != side * 2 + 1) continue; // the forearm and hand of this side only
+        const auto it = outer.find(key(pos[v]));
+        if (it == outer.end()) continue;
+        const float d = it->second + clearance - sx * pos[v].x;
+        if (d > g.depth) g.depth = d, g.radius = std::max(0.05f, math::length(pos[v] - shoulder));
+    }
+    (void)body;
+    return g;
+}
+
+} // namespace
+
+std::optional<Pose> pose(const Body& body, std::string_view id) {
+    const std::span<const Joint> rest = body.joints;
+    const PoseDef* def = nullptr;
+    for (const PoseDef& p : kPoses)
+        if (p.info.id == id) def = &p;
+    if (!def) return std::nullopt;
+    const std::size_t n = rest.size();
+    std::vector<Quat> base(n);
+    for (const Turn& t : def->turns) {
+        const int j = find_joint(rest, t.joint);
+        if (j < 0) continue;
+        base[std::size_t(j)] = Quat::axis_angle(t.axis, t.degrees * 3.14159265f / 180.0f) * base[std::size_t(j)];
+    }
+    Pose out = pose_from_turns(rest, base, std::string(def->info.label));
+    if (body.skin_weights.size() != body.positions.size() || body.skin_joints.size() != body.positions.size())
+        return out;
+    // ADR-0649: arms that hang beside the body open just enough for the forearm and hand to clear
+    // the hips and thighs (wider hips, fuller bodies), at most kMaxOpen degrees per side.
+    const int ua[2] = {find_joint(rest, "UpperArm.L"), find_joint(rest, "UpperArm.R")};
+    const int la[2] = {find_joint(rest, "LowerArm.L"), find_joint(rest, "LowerArm.R")};
+    const int hips = find_joint(rest, "Hips");
+    if (ua[0] < 0 || ua[1] < 0 || la[0] < 0 || la[1] < 0 || hips < 0) return out;
+    // Per joint: -1 not on an arm, side*2 the upper arm, side*2+1 below the elbow.
+    std::vector<int> joint_side(n, -1);
+    for (std::size_t j = 0; j < n; ++j) {
+        for (int s = 0; s < 2; ++s) {
+            if (int(j) == ua[s]) joint_side[j] = s * 2;
+            for (int a = int(j); a >= 0; a = rest[std::size_t(a)].parent)
+                if (a == la[s]) joint_side[j] = s * 2 + 1;
+            if (joint_side[j] < 0)
+                for (int a = rest[j].parent; a >= 0; a = rest[std::size_t(a)].parent)
+                    if (a == ua[s]) joint_side[j] = s * 2;
+        }
+    }
+    std::vector<int> side_of(body.positions.size(), -1);
+    for (std::size_t v = 0; v < body.positions.size(); ++v) {
+        int best = 0;
+        for (int k = 1; k < 4; ++k)
+            if (body.skin_weights[v][std::size_t(k)] > body.skin_weights[v][std::size_t(best)]) best = k;
+        // A vertex belongs to an arm when most of its weight is on that arm's joints.
+        float on[4] = {0, 0, 0, 0};
+        for (int k = 0; k < 4; ++k) {
+            const int js = joint_side[body.skin_joints[v][std::size_t(k)]];
+            if (js >= 0) on[js] += body.skin_weights[v][std::size_t(k)];
+        }
+        const int js = joint_side[body.skin_joints[v][std::size_t(best)]];
+        if (js >= 0) side_of[v] = (on[js & ~1] + on[js | 1]) > 0.5f ? js : -1;
+    }
+    constexpr float kMaxOpen = 20.0f, kClearance = 0.004f;
+    float open[2] = {0, 0};
+    std::vector<Vec3> P, N;
+    for (int iter = 0; iter < 8; ++iter) {
+        skin(body, out, P, N);
+        bool moved = false;
+        for (int s = 0; s < 2; ++s) {
+            // Only an arm whose elbow hangs below the shoulder and beside the hips.
+            const Vec3 sh = out.world_position[std::size_t(ua[s])], el = out.world_position[std::size_t(la[s])];
+            if (el.y > sh.y - 0.1f || el.y < out.world_position[std::size_t(hips)].y - 0.25f) continue;
+            if (open[s] >= kMaxOpen) continue;
+            const ArmGap g = arm_gap(body, P, side_of, s, sh, kClearance);
+            if (g.depth <= 0.0f) continue;
+            const float step = std::clamp(g.depth / g.radius * 57.29578f * 1.1f, 0.5f, 6.0f);
+            open[s] = std::min(kMaxOpen, open[s] + step);
+            moved = true;
+        }
+        if (!moved) break;
+        std::vector<Quat> delta = base;
+        for (int s = 0; s < 2; ++s)
+            if (open[s] > 0.0f)
+                delta[std::size_t(ua[s])] =
+                    Quat::axis_angle(Z, (s == 0 ? open[s] : -open[s]) * 3.14159265f / 180.0f) * delta[std::size_t(ua[s])];
+        out = pose_from_turns(rest, delta, std::string(def->info.label));
+    }
+    return out;
 }
 
 Pose pose_from_turns(std::span<const Joint> rest, std::span<const Quat> delta, std::string name) {

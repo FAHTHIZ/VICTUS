@@ -592,3 +592,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   shapes blended at the midline, dominant-arm and small leg and bust girth offsets; on in `random()`,
   off in presets. Face mirror RMS 0.63-0.99 mm at strength 1 (adult mean 0.63 mm). Leg length stays
   symmetric (MHR leg proportions are shared by both legs).
+- 2026-12-23: pose presets fitted to the body (ADR-0649, foundation D14 fixed): hanging arms open
+  0-13° on the presets until forearm and hand clear the hips by 4 mm. Relaxed pairs: average female
+  687 -> 142, heavy female 1,132 -> 143; contrapposto 841 -> 137. GLB clips, Creator, inspector use it.

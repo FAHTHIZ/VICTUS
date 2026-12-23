@@ -18,6 +18,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <unordered_map>
 
 using namespace gamut;
 
@@ -3545,4 +3546,75 @@ TEST_CASE("MIMIC: rest bodies do not pass through themselves or weight the other
         CHECK(x == 0);
         CHECK(cross == 0);
     }
+}
+
+TEST_CASE("MIMIC: hanging arms open to clear wide hips (ADR-0649)") {
+    const auto angle = [](const Body& b, const Pose& A, const Pose& B, std::string_view side) {
+        int u = -1, l = -1;
+        for (std::size_t i = 0; i < b.joints.size(); ++i) {
+            if (b.joints[i].name == std::string("UpperArm.") + std::string(side)) u = int(i);
+            if (b.joints[i].name == std::string("LowerArm.") + std::string(side)) l = int(i);
+        }
+        const auto dir = [&](const Pose& P) {
+            const math::Vec3 v = P.world_position[std::size_t(l)] - P.world_position[std::size_t(u)];
+            return v * (1.0f / math::length(v));
+        };
+        return std::acos(std::min(1.0f, math::dot(dir(A), dir(B)))) * 57.29578f;
+    };
+    // Poses without hanging arms are unchanged.
+    const Body mean = mimic::generate();
+    for (const char* id : {"a_pose", "t_pose", "squat"}) {
+        const Pose A = *pose(mean.joints, id), B = *pose(mean, id);
+        for (std::size_t j = 0; j < A.world_position.size(); ++j)
+            CHECK(math::length(A.world_position[j] - B.world_position[j]) < 1e-6f);
+    }
+    CHECK(angle(mean, *pose(mean.joints, "relaxed"), *pose(mean, "relaxed"), "L") < 4.0f);
+    const mimic::Preset* heavy = mimic::find_preset("heavy_female");
+    REQUIRE(heavy);
+    const Body b = mimic::generate(heavy->design.resolve());
+    const Pose fixed = *pose(b.joints, "relaxed"), fitted = *pose(b, "relaxed");
+    const float open = angle(b, fixed, fitted, "L");
+    MESSAGE("heavy_female relaxed arms open " << open << " degrees");
+    CHECK(open > 4.0f);
+    CHECK(open <= 20.5f);
+    CHECK(angle(b, fixed, fitted, "R") == doctest::Approx(open).epsilon(0.05));
+    // The left hand no longer sinks into the hip: compare each hand vertex with the outermost
+    // non-arm vertex in its 1.5 cm (height, depth) cell.
+    std::vector<math::Vec3> P, N;
+    const auto sunk = [&](const Pose& Q) {
+        skin(b, Q, P, N);
+        std::vector<int> hand(b.joints.size(), 0), arm(b.joints.size(), 0);
+        for (std::size_t j = 0; j < b.joints.size(); ++j)
+            for (int a = int(j); a >= 0; a = b.joints[std::size_t(a)].parent) {
+                const std::string& n = b.joints[std::size_t(a)].name;
+                if (n == "Hand.L") hand[j] = 1;
+                if (n == "UpperArm.L" || n == "UpperArm.R" || n.starts_with("Shoulder")) arm[j] = 1;
+            }
+        const auto dom = [&](std::size_t v) {
+            int k = 0;
+            for (int q = 1; q < 4; ++q)
+                if (b.skin_weights[v][std::size_t(q)] > b.skin_weights[v][std::size_t(k)]) k = q;
+            return std::size_t(b.skin_joints[v][std::size_t(k)]);
+        };
+        std::unordered_map<std::int64_t, float> outer;
+        const auto key = [](math::Vec3 q) {
+            return (std::int64_t(std::floor(q.y / 0.015f)) << 32) ^ (std::int64_t(std::floor(q.z / 0.015f)) & 0xffffffff);
+        };
+        for (std::size_t v = 0; v < P.size(); ++v) {
+            if (arm[dom(v)] || hand[dom(v)]) continue;
+            auto [it, fresh] = outer.try_emplace(key(P[v]), P[v].x);
+            if (!fresh) it->second = std::max(it->second, P[v].x);
+        }
+        float worst = 0;
+        for (std::size_t v = 0; v < P.size(); ++v) {
+            if (!hand[dom(v)]) continue;
+            const auto it = outer.find(key(P[v]));
+            if (it != outer.end()) worst = std::max(worst, it->second - P[v].x);
+        }
+        return worst;
+    };
+    const float before = sunk(fixed), after = sunk(fitted);
+    MESSAGE("left hand sunk into the hip: " << before * 1000 << " mm fixed, " << after * 1000 << " mm fitted");
+    CHECK(before > 0.01f);
+    CHECK(after < 0.003f);
 }

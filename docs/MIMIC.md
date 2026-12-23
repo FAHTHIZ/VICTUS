@@ -441,6 +441,13 @@ The bake checks both `.npz` inputs against pinned SHA-256 digests and is determi
 committed asset has SHA-256 `471f6dad0ab3a16bfd7959f86112834a4e0c461baf782743d924fac243624a92`
 and a rebuild must reproduce it byte for byte. `--report` prints joints and shape statistics.
 
+Pose presets are fitted to each body with `anatomy::pose(body, id)` (ADR-0649): an arm that hangs
+beside the body (relaxed, contrapposto, stride, the free arm in reach) opens just enough, at most 20°
+per side, for the forearm and hand to clear the hips and thighs by 4 mm, so wide-hipped and full
+bodies keep their hands at their sides instead of in them. `pose(joints, id)` is the unfitted preset.
+The GLB pose clips and correctives, the Character Creator preview, `mimic_inspect` and `mimic_look`
+(`posefit=0` turns it off) use the fitted form.
+
 Pose correctives (ADR-0621) are a second asset from the same inputs:
 
 ```sh

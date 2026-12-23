@@ -256,6 +256,10 @@ struct Pose {
     std::vector<math::Vec3> world_position;
 };
 [[nodiscard]] std::optional<Pose> pose(std::span<const Joint> rest, std::string_view id);
+// The same pose fitted to a body's skin (ADR-0649): arms that hang beside the body open (at most
+// 20 degrees per side) until the forearm and hand clear the hips and thighs by 4 mm, so wide-hipped
+// and full bodies do not push their hands into their sides. Use this whenever the skin is known.
+[[nodiscard]] std::optional<Pose> pose(const Body& body, std::string_view id);
 // The same from explicit turns: world_delta[j] turns joint j in its parent's rest frame (a
 // rotation about axes of the rest pose's world frame, inherited by its children), then the feet
 // are grounded as above. Relic display poses (ADR-0674) are built this way.

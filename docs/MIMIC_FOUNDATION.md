@@ -100,14 +100,16 @@ Run with `mimic_inspect OUT preset=ID size=300` on the 2-core sandbox. All prese
 render vertices and 52,340 skin triangles, 0 non-manifold or degenerate triangles, 0 rest
 self-intersections, all normals within 60°, 0 folded UV triangles, 1 overlapping UV texel at 2048²,
 60 of 60 joints inside the skin, and no cross-side weights. Generation times are medians of 15 runs.
+Relaxed and contrapposto pairs are re-measured after ADR-0649 (arms fitted to the hips) with the
+same self-intersection test; the earlier values are in brackets.
 
 | Preset | Height | Slivers | Texel spread | Relaxed pairs | Contrapposto pairs | Squat pairs (volume) | Reach min squash | `generate()` |
 |---|---|---|---|---|---|---|---|---|
-| mean | 1.734 m | 73 | 3.81 | 156 | 402 | 860 (-2.6 %) | 0.02× | 31 ms |
-| average_male | 1.770 m | 67 | 3.78 | 148 | 355 | 867 (-2.7 %) | 0.06× | not measured |
-| average_female | 1.640 m | 90 | 3.97 | 687 | 841 | 872 (-2.5 %) | 0.08× | 35 ms |
-| slim_female | 1.670 m | 92 | 3.91 | 107 | 359 | 687 (+1.0 %) | 0.11× | not measured |
-| heavy_female | 1.630 m | 95 | 4.02 | 1,132 | 704 | 1,024 (-5.4 %) | 0.06× | 48-49 ms (budget 50) |
+| mean | 1.734 m | 73 | 3.81 | 138 (was 156) | 137 (was 402) | 860 (-2.6 %) | 0.02× | 31 ms |
+| average_male | 1.770 m | 67 | 3.78 | 148 | 134 (was 355) | 867 (-2.7 %) | 0.06× | not measured |
+| average_female | 1.640 m | 90 | 3.97 | 142 (was 687) | 137 (was 841) | 872 (-2.5 %) | 0.08× | 35 ms |
+| slim_female | 1.670 m | 92 | 3.91 | 107 | 88 (was 359) | 687 (+1.0 %) | 0.11× | not measured |
+| heavy_female | 1.630 m | 95 | 4.02 | 143 (was 1,132) | 140 (was 704) | 1,024 (-5.4 %) | 0.06× | 48-49 ms (budget 50) |
 
 Correction: an inspection earlier on 2026-12-23 reported 70 slivers, 182 overlapping UV texels and
 2 bad normals on the female presets. That run used a library build that still held a parked sliver
@@ -152,7 +154,7 @@ experiment (D10), not the committed code. The table above is from clean builds.
 | D11 | **Partly fixed (ADR-0648): face shapes are symmetric.** The face can now differ per side through the asymmetry pattern, but the 20 user controls still act on both sides at once | KNOWN_LIMITATIONS | Controls are defined on both sides at once | Per-side controls on top of ADR-0648's per-side face pass |
 | D12 | **Partly fixed (ADR-0644): female chest form.** The female presets had shallow, wide, low mounds (the bust point 2.2 cm in front of the sternum), no breast form and no inframammary fold. They now have a teardrop profile: a straight upper pole, a convex lower pole, a fold, and 4.0-4.6 cm of projection on the average, slim and athletic presets (3.1 cm heavy; since ADR-0646 the mound is centred on the nipple), inside the published 4.3 ± 1.1 cm ([female_chest.jpg](images/mimic/foundation/female_chest.jpg)). Still open: curves faceted at the 1.5 cm chest edges, no firmness, ptosis or posture response, a fixed cleavage gap | `MIMIC: female presets carry a breast projection in the published range`, three-quarter views | MHR's identity space barely moves the bust; the old dome and a 0.2 frame drive | Local chest refinement (as for the toes) so the fold and lower pole are smooth; firmness and ptosis controls; soft-tissue gravity through ADR-0625 |
 | D13 | Slim and athletic female presets keep a protruding lower belly in profile, and both average presets read soft and forward-bellied | `female_chest.jpg` side views, inspection side views | MHR's mean and `frame` recipe carry the population's abdomen; the presets only set frame, fullness and muscle | Per-preset abdomen terms (torso depth, lower-belly girth) checked against published waist-to-hip ratios for each preset |
-| D14 | Relaxed and contrapposto poses intersect much more on female presets: average female 687 and 841 pairs (mean 156 and 402), heavy female 1,132 relaxed | per-preset table | The arms hang onto wider hips (`Hips` and `Hand` are the worst regions); the relaxed pose is the same arm angle for every body | Pose arm abduction from the hip width, then the D6 contact work |
+| D14 | **Fixed (ADR-0649): arms onto the hips.** Relaxed and contrapposto intersected much more on female presets (average female 687 and 841 pairs, heavy female 1,132 relaxed; mean 156 and 402). `anatomy::pose(body, id)` now opens each hanging arm, by 0-13° on the presets, until the forearm and hand clear the hips and thighs by 4 mm: average female 142 and 137, heavy female 143 and 140, mean 138 and 137 ([pose_fit.jpg](images/mimic/foundation/pose_fit.jpg)). The remaining pairs are at the armpits, elbows and groin (D6) | per-preset table | The relaxed pose was the same arm angle for every body | D6 contact work for the rest |
 
 ## Not claimed
 

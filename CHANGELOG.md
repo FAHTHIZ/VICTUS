@@ -30,6 +30,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- MIMIC pose presets fit each body (ADR-0649): `anatomy::pose(body, id)` opens hanging arms just enough to clear the hips, so wide-hipped and full bodies no longer push their hands into their sides (average female relaxed 687 to 142 intersecting pairs, heavy female 1,132 to 143). Exported pose clips and the Character Creator use it.
 - MIMIC natural asymmetry (ADR-0648): `Params::asymmetry` and `asymmetry_seed` give a body a seeded left-right pattern (per-side face shapes, a dominant arm, small leg and bust differences; face mirror RMS 0.6-1.0 mm at strength 1, as measured on adult faces). Generate (`random()`) turns it on; presets stay symmetric. `.gbody` keys `asymmetry`/`asymmetry_seed`, `gamut body --asymmetry STRENGTH[,SEED]`, and an Asymmetry card in the Character Creator.
 - Studio vertex snapping, as in Unreal: hold V while dragging the Move gizmo and the pivot snaps to the nearest mesh vertex of another object within 18 pixels of the pointer, marked in the viewport. Works for primitives and imported models; release V to go back to the constrained move.
 - Studio Show > Bounds (and View > Bounds): draws the world-space box of every visible object, like Unreal's Bounds show flag.

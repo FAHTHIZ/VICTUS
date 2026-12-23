@@ -893,7 +893,7 @@ int main(int argc, char** argv) {
     md << "| Pose | Volume change | Max edge stretch | Max edge squash | Self-intersecting pairs | Worst regions | Verdict |\n|---|---|---|---|---|---|---|\n";
     const double rest_vol = signed_volume(P, I, skin.first_index, skin.index_count);
     for (const PoseInfo& pi : poses()) {
-        const auto pose = anatomy::pose(body.joints, pi.id);
+        const auto pose = anatomy::pose(body, pi.id);
         if (!pose) continue;
         std::vector<Vec3> PP, NN;
         mimic::skin_corrected(body, *pose, PP, NN);

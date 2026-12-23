@@ -18,7 +18,7 @@ Developer tools for reviewing MIMIC bodies by eye. CMake does not build them, an
   size=4096 dist=0.3 expr=jawOpen:0.5 maps=DIR` (`maps` also writes the baked textures). `pitch` tilts the view, `tx`/`ty` shift the
   target sideways and up (default -0.03 m), `w`/`h` set the image size and `ss` the supersampling (default 3); translucent parts (cornea, tear line) are blended in a second pass;
   for an eye and lash close-up use `dist=0.16 ty=0 w=500 h=300`. `asym=STRENGTH[,SEED]` turns on natural
-  left-right asymmetry (ADR-0648). Build it like `mimic_dump`, adding
+  left-right asymmetry (ADR-0648); `posefit=0` shows a `pose=` preset without the arm fit (ADR-0649). Build it like `mimic_dump`, adding
   `-pthread`.
 
 ```sh

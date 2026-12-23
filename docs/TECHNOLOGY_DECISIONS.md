@@ -7753,6 +7753,40 @@ right-arm dominant. 96 anatomy cases pass. With asymmetry on, the face pass runs
 user controls for individual face shapes (D11 remains open as a control), no leg-length or shoulder-
 height asymmetry, the brow groom and hair stay symmetric.
 
+### ADR-0649: Pose presets fitted to the body's hips
+
+Status: Accepted (2026-12-23). Fixes defect D14 of docs/MIMIC_FOUNDATION.md.
+
+Context. The pose presets (ADR-0603) are fixed joint turns: Relaxed lowers each upper arm 32° below
+the A-pose for every body. On wide-hipped and full bodies the forearm and hand then hang inside the hip
+and thigh: the foundation inspection counted 687 (relaxed) and 841 (contrapposto) intersecting
+triangle pairs on the average female preset and 1,132 relaxed on the heavy female, against 156 and 402
+on the mean body; the left hand sat 31 mm inside the heavy female's hip.
+
+Decision. `anatomy::pose(const Body&, id)` builds the preset, then fits arms that hang beside the body
+(the elbow at least 10 cm below the shoulder and no more than 25 cm below the hips joint). Each round
+skins the body with linear blend skinning, samples the outermost lateral coordinate of every non-arm
+vertex on a 1.5 cm (height, depth) grid, and measures how far the side's forearm and hand vertices
+(weighted mostly below the elbow) lie inside it plus a 4 mm clearance. The upper arm opens about the
+world Z axis by that depth over the vertex's distance from the shoulder (×1.1, 0.5-6° a round, at most
+20° in total, up to 8 rounds). Other joints and poses are untouched. `pose(joints, id)` stays the
+unfitted form for skeleton-only callers. The GLB pose clips and their correctives, the Character
+Creator preview, `mimic_inspect` and `mimic_look` use the fitted pose (`posefit=0` turns it off).
+
+Alternatives. Scaling the arm angle by a hip-width measurement ignores where the hands are (fuller
+thighs, a forward belly). A contact deformer that flattens the skin where the arm meets the hip is D6
+work and needs a runtime corrective deformer (interface request 6); opening the arm is what a person
+does and needs nothing at run time.
+
+Consequences. Measured with the inspector's self-intersection test (pose correctives on): relaxed /
+contrapposto pairs, mean 156/402 -> 138/137, average male 148/355 -> 148/134, average female
+687/841 -> 142/137, slim female 107/359 -> 107/88, heavy female 1,133/698 -> 143/140, heavy male
+377/475 -> 155/140, petite 369/742 -> 126/115, stocky 274/411 -> 150/151; stride and reach drop
+slightly on full bodies ([pose_fit.jpg](images/mimic/foundation/pose_fit.jpg)). Arms open 0-13° on the
+presets (heavy female 10° relaxed). The fit costs 2-12 ms per pose. Limits: the remaining pairs are
+at the armpits, elbows and groin (D6); poses applied through animation clips other than the exported
+presets are not fitted; the fit is per pose, not per frame.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
