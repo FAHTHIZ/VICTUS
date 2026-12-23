@@ -43,7 +43,7 @@ TEST_CASE("MIMIC look: .gbody look and hair lines round-trip next to the design"
     CHECK(design.design == d);
     CHECK_FALSE(mimic::parse_look(mimic::write_text(d)).any);
 
-    const auto bad = mimic::parse_look("look.tone 3\nlook.textures 300\nhair.style afro\nlook.iris 1 2\nlook.glow 1\n");
+    const auto bad = mimic::parse_look("look.tone 3\nlook.textures 300\nhair.style mohawk\nlook.iris 1 2\nlook.glow 1\n");
     CHECK(bad.warnings.size() == 5);
     CHECK(bad.look.skin.tone == 1.0f); // clamped
     CHECK(bad.look.texture_size == 0); // rejected
@@ -106,7 +106,7 @@ TEST_CASE("random_look is reproducible, varied, in range and round-trips (ADR-06
     keep.texture_size = 512;
     CHECK(mimic::random_look(11, keep) == mimic::random_look(11, keep));
     CHECK_FALSE(mimic::random_look(11) == mimic::random_look(12));
-    int styles[5] = {}, freckled = 0, stubbled = 0;
+    int styles[mimic::kHairStyleCount] = {}, freckled = 0, stubbled = 0, bearded = 0;
     float tone_lo = 1, tone_hi = 0;
     for (std::uint64_t s = 1; s <= 200; ++s) {
         const mimic::Look l = mimic::random_look(s, keep);
@@ -125,6 +125,7 @@ TEST_CASE("random_look is reproducible, varied, in range and round-trips (ADR-06
         ++styles[int(l.hair_style)];
         freckled += l.skin.freckles > 0;
         stubbled += l.skin.stubble > 0;
+        bearded += l.beard_style != mimic::BeardStyle::None;
         if (s % 20 == 0) {
             const auto back = mimic::parse_look(mimic::write_look(l));
             CHECK(back.warnings.empty());
@@ -138,6 +139,8 @@ TEST_CASE("random_look is reproducible, varied, in range and round-trips (ADR-06
     CHECK(freckled > 0);
     CHECK(stubbled > 30);
     CHECK(stubbled < 110);
+    CHECK(bearded > 15);
+    CHECK(bearded < 70);
 }
 
 TEST_CASE("MIMIC look: double-sided parts are wound to face their normals (hair cards lit from outside)") {

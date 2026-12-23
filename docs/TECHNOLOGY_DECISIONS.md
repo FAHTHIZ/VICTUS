@@ -7279,6 +7279,43 @@ draw moved), so hair output differs for every seed; the SwiftShader face hash is
 by short hairs; the shell normals flatten the shading of loose strands that leave the head
 (fringes, the ends of long hair below the neck).
 
+### ADR-0638: MIMIC parametric groom and facial hair
+
+Status: Accepted (2026-12-23). Extends ADR-0622 (scalp hair cards) and ADR-0637.
+
+Context. Scalp hair had four fixed styles and one length slider. The owner's baseline image
+(docs/MIMIC_BASELINE.md) and the MetaHuman Creator both expose a groom as a set of continuous
+controls (length per region, parting, sweep, volume, curl, hairline) plus facial hair. MIMIC had no
+beard or moustache at all (only painted stubble, ADR-0628), and the hair tint was a single colour
+multiplied over a grey atlas, so grey hair, darker roots and lighter tips were impossible.
+
+Decision. Original Gamut code in `mimic_hair.cpp` and the new `mimic_beard.cpp`.
+(1) `HairShape` (in `Body::hair` and `Look::hair`) has 20 clamped controls in five groups: Length
+(top, fringe, sides, back, fade), Combing (layers, part, sweep, volume, gravity), Texture (curl,
+curl_size, frizz, width), Hairline (hairline, recession, crown) and Colour (grey, roots, tips);
+`mimic::hair_controls()` lists name, label, group and range for UIs. Twelve styles (None, Crop,
+SidePart, Bob, Long, Buzz, SlickBack, Curly, Afro, Wavy, Ponytail, Pixie) are specs over the same
+grower, and the shape is applied on top of the style. A negative sweep combs forward into bangs,
+which are cut on a line above the eyes set by fringe. The ponytail gathers strands at a tie found
+by marching inward to the skin from outside (the distance field is only signed near the skin).
+(2) The strand atlas is RGB: eight strand variants with per-strand tone jitter, roots/tips
+gradients and a grey fraction \(grey^{2.2}\); materials keep a white factor instead of re-tinting.
+(3) `mimic::add_beard` grows facial-hair cards for six styles (Moustache, Goatee, ChinStrap, Short,
+Full, Long) with `BeardShape` (length, density, moustache, cheeks, neck, curl, width, grey). Region
+density comes from measured face points (eyes, nose tip, mouth, ears) and excludes lips, ears and
+up-facing skin. Each card is rigid in the frame of its root triangle and skinned with that
+triangle's blended weights, so the beard follows `jawOpen` and the mouth shapes: the expression
+morphs get matching rows for the "hair_beard" part. The skin bake darkens toward the hair tone
+under dense beard (0.7 times cover). The per-root-triangle idea follows Humanoit's `beard.js`
+(MIT); no code or data was copied.
+
+Consequences. New tests cover all twelve styles, every control's direction, clamping and the
+`.gbody` round-trip, and facial hair (coverage, width, jaw-open follow, preview colour). Hair builds
+in about 1 s and beards in 27 to 68 ms (4.2k triangles for a moustache, 276k for a long beard).
+Hair output differs from ADR-0637 for every seed. Limits are in KNOWN_LIMITATIONS: cards not
+strands, no simulation, no hair tie geometry, blunt bangs, a card-speckled buzz cut, and beards that
+read grey under the review renderer's white primary lobe.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

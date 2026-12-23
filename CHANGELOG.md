@@ -17,6 +17,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- MIMIC parametric groom and facial hair (ADR-0638): twelve hair styles (adds buzz, slick back, curly, afro, wavy, ponytail and pixie) and 20 groom controls for length per region, parting, sweep and bangs, volume, curl, frizz, hairline, recession, grey, roots and tips (`hair.<control>` in `.gbody`). `mimic::add_beard` grows a moustache, goatee, chin strap, short, full or long beard that moves with the jaw and mouth (`beard.style`, `beard.<control>`), and random looks sometimes include one.
 - MIMIC `eye_size` face shape (ADR-0636): scales each eye region and its eyeball by up to 8 %, with the lids conformed to the new eyeball; in the Creator, `.gbody` and `--face-shape`.
 - MIMIC baked skin occlusion (ADR-0635): short-range ray-traced AO per skin vertex in the ORM map darkens the lip line, nostrils, ears, armpits and fingers.
 - MIMIC random appearance (ADR-0632): `mimic::random_look`, the Character Creator's Randomize (with a Look too switch) and `gamut body --random-look SEED` draw skin tone, warmth, flush, freckles, stubble, iris and hair colours weighted by tone, and a hair style.

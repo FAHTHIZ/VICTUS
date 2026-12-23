@@ -287,6 +287,22 @@ shade as one mass, and short cards end in the atlas's staggered tips. Review ren
 `mimic_look out.ppm hair=bob hair_rgb=0.2,0.12,0.06`. From the command line:
 `gamut body out.glb --model mimic --hair bob --hair-color 0.2,0.12,0.06 --textures 2048 --lods`.
 
+Since ADR-0638 the groom is parametric. `HairOptions::style` takes twelve styles (`Crop`,
+`SidePart`, `Bob`, `Long`, `Buzz`, `SlickBack`, `Curly`, `Afro`, `Wavy`, `Ponytail`, `Pixie` or
+`None`) and `HairOptions::shape` (a `HairShape`, also `Look::hair`) adjusts any of them with 20
+controls listed by `mimic::hair_controls()`: length per region (`top`, `fringe`, `sides`, `back`,
+`fade`), combing (`layers`, `part`, `sweep`, `volume`, `gravity`), texture (`curl`, `curl_size`,
+`frizz`, `width`), hairline (`hairline`, `recession`, `crown`) and colour (`grey`, `roots`, `tips`).
+A negative `sweep` combs forward into bangs cut above the eyes. In `.gbody` files they are
+`hair.<control> value`.
+
+Facial hair: `mimic::add_beard(body, {.style = mimic::BeardStyle::Full})` grows a moustache, goatee,
+chin strap, short, full or long beard (`BeardShape`: `length`, `density`, `moustache`, `cheeks`,
+`neck`, `curl`, `width`, `grey`; `mimic::beard_controls()`), appended as part "hair_beard". Each card
+moves rigidly with its root triangle, so the beard follows the jaw and mouth expressions. In a Look:
+`beard.style full` and `beard.<control> value`. Review renders:
+`mimic_look out.ppm hair=bob groom=sweep:-1,fringe:0.6 beard=full bgroom=length:0.4`.
+
 ## Live expressions
 
 `ExpressionEvaluator ev(body, shapes); ev.evaluate(weights);` (ADR-0624) is the per-frame path for

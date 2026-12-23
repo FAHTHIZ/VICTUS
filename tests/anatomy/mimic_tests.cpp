@@ -14,6 +14,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <set>
 #include <string>
@@ -2572,7 +2573,8 @@ TEST_CASE("MIMIC: pose correctives match the bake reference, vanish at rest and 
 }
 
 TEST_CASE("MIMIC: scalp hair cards grow on the scalp of any identity, stay outside the skin and export alpha-masked") {
-    REQUIRE(mimic::hair_style_names().size() == 5);
+    REQUIRE(mimic::hair_style_names().size() == mimic::kHairStyleCount);
+    REQUIRE(mimic::hair_style_labels().size() == mimic::kHairStyleCount);
     CHECK(mimic::hair_style_names()[std::size_t(mimic::HairStyle::SidePart)] == "side_part");
     {
         Body none = mimic::generate();
@@ -2706,7 +2708,7 @@ TEST_CASE("MIMIC: scalp hair cards grow on the scalp of any identity, stay outsi
         }
     }
 
-    // Materials keep the atlas and tint the hair; LODs thin the cards; the GLB uses an alpha mask.
+    // Materials keep the coloured atlas; LODs thin the cards; the GLB uses an alpha mask.
     Body b = mimic::generate();
     REQUIRE(mimic::add_hair(b));
     mimic::SkinLook look;
@@ -2717,7 +2719,8 @@ TEST_CASE("MIMIC: scalp hair cards grow on the scalp of any identity, stay outsi
     const BodyPart& hair = b.parts.back();
     REQUIRE(hair.base_color_texture >= 0);
     CHECK(b.textures[std::size_t(hair.base_color_texture)].name == "HairCards");
-    CHECK(hair.base_color[0] == doctest::Approx(0.3f));
+    // ADR-0638: the RGB strand atlas carries the colour, so the factor stays white.
+    CHECK(hair.base_color[0] == doctest::Approx(1.0f));
     mimic::build_lods(b);
     REQUIRE(!b.lods.empty());
     std::uint32_t prev = hair.index_count;
@@ -2796,5 +2799,241 @@ TEST_CASE("MIMIC: a hair parting is a narrow line and the cards shade as one mas
             if (math::dot(b.normals[v], b.positions[v] - skull) > 0) ++out;
         }
         CHECK(double(out) / double(n) > 0.97);
+    }
+}
+
+// ---- ADR-0638: parametric groom and facial hair ---------------------------------------------
+namespace {
+const BodyPart* groom_part(const Body& b, std::string_view n) {
+    for (const BodyPart& p : b.parts)
+        if (p.name == n) return &p;
+    return nullptr;
+}
+struct HeadFrame {
+    Vec3 eyes;
+    float mm;
+};
+HeadFrame head_frame(const Body& b) {
+    Vec3 e[2]{};
+    for (const Joint& j : b.joints) {
+        if (j.name == "Eye.L") e[0] = j.world_position;
+        if (j.name == "Eye.R") e[1] = j.world_position;
+    }
+    return {(e[0] + e[1]) * 0.5f, std::abs(e[0].x - e[1].x) / 63.0f};
+}
+// Lowest y, most forward z and mean |x| of a part's vertices.
+struct Extent {
+    float low{1e9f}, front{-1e9f}, wide{0};
+};
+Extent extent(const Body& b, const BodyPart& p) {
+    Extent e;
+    double sx = 0;
+    for (std::uint32_t i = 0; i < p.index_count; ++i) {
+        const Vec3 v = b.positions[b.indices[p.first_index + i]];
+        e.low = std::min(e.low, v.y), e.front = std::max(e.front, v.z);
+        sx += std::abs(v.x);
+    }
+    e.wide = float(sx / std::max<std::uint32_t>(p.index_count, 1));
+    return e;
+}
+Body with_hair(const Body& base, mimic::HairStyle s, const HairShape& g = {}) {
+    Body b = base;
+    mimic::HairOptions o;
+    o.style = s;
+    o.shape = g;
+    o.texture_size = 256;
+    REQUIRE(mimic::add_hair(b, o));
+    return b;
+}
+double mask_sum(const Body& b) {
+    double s = 0;
+    for (const float m : mimic::scalp_mask(b)) s += m;
+    return s;
+}
+} // namespace
+
+TEST_CASE("MIMIC groom (ADR-0638): every style grows, and the ponytail hangs from its tie") {
+    const Body base = mimic::generate();
+    const HeadFrame F = head_frame(base);
+    for (std::size_t s = 1; s < mimic::kHairStyleCount; ++s) {
+        CAPTURE(mimic::hair_style_names()[s]);
+        const Body b = with_hair(base, mimic::HairStyle(s));
+        const BodyPart* p = groom_part(b, "hair_scalp");
+        REQUIRE(p);
+        CHECK(p->index_count / 3 > 500);
+        CHECK(p->alpha_cutoff > 0);
+        if (mimic::HairStyle(s) == mimic::HairStyle::Ponytail) {
+            const Extent e = extent(b, *p);
+            CHECK(e.low < F.eyes.y - 150.0f * F.mm); // the tail, not a knot on top of the head
+        }
+    }
+}
+
+TEST_CASE("MIMIC groom (ADR-0638): controls change the hair measurably") {
+    const Body base = mimic::generate();
+    const HeadFrame F = head_frame(base);
+    using HS = mimic::HairStyle;
+    const auto part_of = [](const Body& b) { return *groom_part(b, "hair_scalp"); };
+    {
+        HairShape g;
+        g.back = 0.4f, g.sides = 0.4f, g.top = 0.4f, g.fringe = 0.4f;
+        const Body shortb = with_hair(base, HS::Long, g), longb = with_hair(base, HS::Long);
+        CHECK(extent(shortb, part_of(shortb)).low > extent(longb, part_of(longb)).low + 60.0f * F.mm);
+    }
+    {
+        HairShape g;
+        g.sweep = -1;
+        const Body fwd = with_hair(base, HS::Bob, g), plain = with_hair(base, HS::Bob);
+        CHECK(extent(fwd, part_of(fwd)).front > extent(plain, part_of(plain)).front + 3.0f * F.mm); // bangs
+    }
+    {
+        HairShape g;
+        g.curl = 1;
+        const Body curly = with_hair(base, HS::Long, g), straight = with_hair(base, HS::Long);
+        CHECK(part_of(curly).index_count > part_of(straight).index_count); // curls need more rows
+    }
+    {
+        const Body plain = with_hair(base, HS::Crop);
+        HairShape r;
+        r.recession = 1;
+        HairShape c;
+        c.crown = 1;
+        HairShape hi;
+        hi.hairline = 1;
+        CHECK(mask_sum(with_hair(base, HS::Crop, r)) < 0.97 * mask_sum(plain));
+        CHECK(mask_sum(with_hair(base, HS::Crop, c)) < 0.95 * mask_sum(plain));
+        CHECK(mask_sum(with_hair(base, HS::Crop, hi)) < mask_sum(plain));
+    }
+    {
+        HairShape g;
+        g.part = 1;
+        const Body moved = with_hair(base, HS::SidePart, g), plain = with_hair(base, HS::SidePart);
+        CHECK_FALSE(moved.positions == plain.positions);
+    }
+    {
+        // Grey strands: the atlas gets less saturated.
+        const auto sat = [](const Body& b) {
+            const Texture& t = b.textures[std::size_t(groom_part(b, "hair_scalp")->base_color_texture)];
+            double s = 0;
+            std::size_t n = 0;
+            for (std::size_t i = 0; i + 3 < t.rgba.size(); i += 4)
+                if (t.rgba[i + 3] > 128) s += double(t.rgba[i]) - double(t.rgba[i + 2]), ++n;
+            return s / double(std::max<std::size_t>(n, 1));
+        };
+        HairShape g;
+        g.grey = 1;
+        CHECK(sat(with_hair(base, HS::Bob, g)) < 0.8 * sat(with_hair(base, HS::Bob)));
+    }
+}
+
+TEST_CASE("MIMIC groom (ADR-0638): shapes clamp and the look text round-trips") {
+    HairShape g;
+    g.curl = 5, g.part = -9, g.top = std::numeric_limits<float>::quiet_NaN();
+    const HairShape c = g.clamped();
+    CHECK(c.curl == 1.0f);
+    CHECK(c.part == -1.0f);
+    CHECK(c.top == 1.0f);
+    BeardShape bg;
+    bg.length = 99, bg.moustache = std::numeric_limits<float>::infinity();
+    CHECK(bg.clamped().length == 3.0f);
+    CHECK(bg.clamped().moustache == 1.0f);
+    CHECK(mimic::hair_control_index("recession") >= 0);
+    CHECK(mimic::hair_control_index("nope") < 0);
+    CHECK(mimic::beard_control_index("neck") >= 0);
+    REQUIRE(mimic::beard_style_names().size() == mimic::kBeardStyleCount);
+    REQUIRE(mimic::beard_style_labels().size() == mimic::kBeardStyleCount);
+
+    mimic::Look l;
+    l.hair_style = mimic::HairStyle::Ponytail;
+    l.hair.sweep = -0.5f, l.hair.grey = 0.25f, l.hair.recession = 0.3f;
+    l.beard_style = mimic::BeardStyle::Goatee;
+    l.beard.length = 1.5f, l.beard.moustache = 0.0f;
+    const std::string text = mimic::write_look(l);
+    CHECK(text.find("hair.style ponytail") != std::string::npos);
+    CHECK(text.find("hair.sweep -0.5") != std::string::npos);
+    CHECK(text.find("beard.style goatee") != std::string::npos);
+    CHECK(text.find("beard.moustache 0") != std::string::npos);
+    const auto back = mimic::parse_look(text);
+    CHECK(back.warnings.empty());
+    CHECK(back.look == l);
+    const auto bad = mimic::parse_look("hair.curl 4\nbeard.style braids\nhair.wiggle 1\n");
+    CHECK(bad.look.hair.curl == 1.0f);
+    CHECK(bad.warnings.size() == 3);
+}
+
+TEST_CASE("MIMIC facial hair (ADR-0638): every style grows on the lower face and rides the jaw") {
+    const Body base = mimic::generate();
+    const HeadFrame F = head_frame(base);
+    {
+        Body none = base;
+        mimic::BeardOptions o;
+        o.style = mimic::BeardStyle::None;
+        CHECK_FALSE(mimic::add_beard(none, o));
+        Body other = generate(BodyParams{});
+        CHECK_FALSE(mimic::add_beard(other));
+    }
+    std::uint32_t short_tris = 0;
+    for (std::size_t s = 1; s < mimic::kBeardStyleCount; ++s) {
+        CAPTURE(mimic::beard_style_names()[s]);
+        Body b = base;
+        mimic::BeardOptions o;
+        o.style = mimic::BeardStyle(s);
+        o.texture_size = 256;
+        REQUIRE(mimic::add_beard(b, o));
+        CHECK_FALSE(mimic::add_beard(b, o)); // one beard per body
+        const BodyPart* p = groom_part(b, "hair_beard");
+        REQUIRE(p);
+        REQUIRE(p->base_color_texture >= 0);
+        CHECK(b.textures[std::size_t(p->base_color_texture)].name == "BeardCards");
+        CHECK(p->index_count / 3 > 200);
+        CHECK(b.beard_style == std::uint8_t(s));
+        // On the lower face: below the eyes, in front of the ears, near the midline.
+        const Extent e = extent(b, *p);
+        CHECK(e.wide < 75.0f * F.mm);
+        for (std::uint32_t i = 0; i < p->index_count; i += 97) {
+            const Vec3 v = b.positions[b.indices[p->first_index + i]];
+            CHECK(v.y < F.eyes.y);
+        }
+        if (mimic::BeardStyle(s) == mimic::BeardStyle::Short) short_tris = p->index_count;
+        if (mimic::BeardStyle(s) == mimic::BeardStyle::Full) {
+            // jawOpen carries the chin's beard down with the jaw; rows stay ascending.
+            std::uint32_t v0 = ~0u;
+            for (std::uint32_t i = 0; i < p->index_count; ++i) v0 = std::min(v0, b.indices[p->first_index + i]);
+            const auto shapes = expressions(b);
+            bool found = false;
+            for (const Expression& x : shapes) {
+                CHECK(std::is_sorted(x.indices.begin(), x.indices.end()));
+                CHECK(std::adjacent_find(x.indices.begin(), x.indices.end()) == x.indices.end());
+                if (x.name != "jawOpen") continue;
+                found = true;
+                int beard_rows = 0;
+                double dy = 0;
+                for (std::size_t k = 0; k < x.indices.size(); ++k)
+                    if (x.indices[k] >= v0) ++beard_rows, dy += x.position_deltas[k].y;
+                CHECK(beard_rows > 500);
+                CHECK(dy / std::max(beard_rows, 1) < -2.0f * F.mm); // down with the jaw
+            }
+            CHECK(found);
+        }
+    }
+    {
+        Body b = base;
+        mimic::BeardOptions o;
+        o.style = mimic::BeardStyle::Short;
+        o.texture_size = 256;
+        o.shape.moustache = 0;
+        REQUIRE(mimic::add_beard(b, o));
+        CHECK(groom_part(b, "hair_beard")->index_count < short_tris); // a shaved upper lip
+    }
+    {
+        mimic::Look l;
+        l.beard_style = mimic::BeardStyle::Full;
+        const Body g = mimic::generate(mimic::Design{}, l, false);
+        CHECK(groom_part(g, "hair_beard"));
+        // The untextured preview shows the beard in its hair colour, not black.
+        const auto col = mimic::preview_colors(g);
+        const BodyPart* p = groom_part(g, "hair_beard");
+        const auto c = col[g.indices[p->first_index]];
+        CHECK(c[0] + c[1] + c[2] > 0.02f);
     }
 }

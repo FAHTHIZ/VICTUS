@@ -156,14 +156,36 @@ struct LodOptions {
 };
 void build_lods(Body& body, const LodOptions& options = {});
 
-// ---- Scalp hair (ADR-0622) -------------------------------------------------------------
+// ---- Scalp hair (ADR-0622, ADR-0638) ---------------------------------------------------
 // Hair cards grown on this body's own scalp: a hairline mask from the body's landmarks, strands
 // combed by the style, bent by gravity and kept outside the head, neck and shoulders by a distance
 // field, then laid as tapered alpha-masked ribbons textured with a procedural strand atlas.
-// Grows on any identity (the mask and field are measured per body).
-enum class HairStyle : std::uint8_t { None, Crop, SidePart, Bob, Long };
-// "none", "crop", "side_part", "bob", "long" (indexed by HairStyle).
+// Grows on any identity (the mask and field are measured per body). A style is a set of defaults;
+// HairShape (ADR-0638) grooms it: regional lengths, fade, layers, parting, sweep, volume,
+// gravity, curl, frizz, hairline, recession, crown thinning, grey, roots and tips.
+enum class HairStyle : std::uint8_t {
+    None, Crop, SidePart, Bob, Long,
+    // ADR-0638
+    Buzz, SlickBack, Curly, Afro, Wavy, Ponytail, Pixie,
+};
+inline constexpr std::size_t kHairStyleCount = 12;
+// "none", "crop", "side_part", "bob", "long", "buzz", "slick_back", "curly", "afro", "wavy",
+// "ponytail", "pixie" (indexed by HairStyle).
 [[nodiscard]] std::span<const std::string_view> hair_style_names() noexcept;
+// "None", "Crop", "Side part", ... for menus.
+[[nodiscard]] std::span<const std::string_view> hair_style_labels() noexcept;
+
+// One HairShape field for UIs, text and the command line, in declaration order.
+struct HairControlInfo {
+    std::string_view name;  // "top", "curl", ...
+    std::string_view label; // "Top length", ...
+    std::string_view group; // "Length", "Combing", "Texture", "Hairline", "Colour"
+    float min{0}, max{1}, neutral{0};
+    float HairShape::* field{nullptr};
+};
+[[nodiscard]] std::span<const HairControlInfo> hair_controls() noexcept;
+[[nodiscard]] int hair_control_index(std::string_view name) noexcept;
+
 struct HairOptions {
     HairStyle style{HairStyle::SidePart};
     float length_scale{1.0f};                          // 0.3 .. 2
@@ -171,13 +193,45 @@ struct HairOptions {
     std::array<float, 3> color{0.09f, 0.06f, 0.045f};  // linear RGB (multiplies the atlas)
     std::uint32_t seed{1};
     std::uint32_t texture_size{1024};                  // strand atlas (square, 256 .. 4096)
+    HairShape shape;                                   // groom on top of the style (ADR-0638)
     [[nodiscard]] bool operator==(const HairOptions&) const noexcept = default;
 };
-// Appends the "hair_scalp" part (double-sided, alpha-masked) and its "HairCards" texture.
-// Returns false for non-MIMIC bodies, HairStyle::None, or a body that already has hair.
+// Appends the "hair_scalp" part (double-sided, alpha-masked) and its "HairCards" texture, and
+// records options.shape in body.hair. Returns false for non-MIMIC bodies, HairStyle::None, or a
+// body that already has hair.
 bool add_hair(Body& body, const HairOptions& options = {});
-// Scalp coverage per body vertex (0..1; skin vertices bound to Head, everything else 0).
+// Scalp coverage per body vertex (0..1; skin vertices bound to Head, everything else 0), with
+// body.hair's hairline, recession and crown.
 [[nodiscard]] std::vector<float> scalp_mask(const Body& body);
+
+// ---- Facial hair (ADR-0638) --------------------------------------------------------------
+// Short hair cards on the beard area the skin painter uses for stubble (jaw, chin, upper lip and
+// sideburns), combed down and out over the skin and bound to the skin under each root, so they
+// move with the jaw and lips in every expression.
+enum class BeardStyle : std::uint8_t { None, Moustache, Goatee, ChinStrap, Short, Full, Long };
+inline constexpr std::size_t kBeardStyleCount = 7;
+// "none", "moustache", "goatee", "chin_strap", "short", "full", "long".
+[[nodiscard]] std::span<const std::string_view> beard_style_names() noexcept;
+[[nodiscard]] std::span<const std::string_view> beard_style_labels() noexcept;
+// BeardShape (the facial-hair groom) is declared in anatomy.hpp so Body can record it.
+struct BeardControlInfo {
+    std::string_view name, label;
+    float min{0}, max{1}, neutral{0};
+    float BeardShape::* field{nullptr};
+};
+[[nodiscard]] std::span<const BeardControlInfo> beard_controls() noexcept;
+[[nodiscard]] int beard_control_index(std::string_view name) noexcept;
+struct BeardOptions {
+    BeardStyle style{BeardStyle::Short};
+    BeardShape shape;
+    std::array<float, 3> color{0.09f, 0.06f, 0.045f}; // linear RGB
+    std::uint32_t seed{1};
+    std::uint32_t texture_size{1024}; // same strand density per texel as the scalp atlas
+    [[nodiscard]] bool operator==(const BeardOptions&) const noexcept = default;
+};
+// Appends the "hair_beard" part and its "BeardCards" texture. False for non-MIMIC bodies,
+// BeardStyle::None, or a body that already has a beard.
+bool add_beard(Body& body, const BeardOptions& options = {});
 
 // ---- Pose correctives (ADR-0621) -------------------------------------------------------
 // MHR's pose-corrective network carried to the starter skeleton: per joint, the local rotation
@@ -345,12 +399,17 @@ bool bake_materials(Body& body, const SkinLook& look = {}, const BakeOptions& op
 //   look.pores 1    look.seed 1       look.iris 0.25 0.14 0.06   look.hair_color 0.09 0.06 0.045
 //   look.color 0.8 0.66 0.56 (flat skin colour without textures)   look.textures 2048 (0 = none)
 //   hair.style side_part   hair.length 1   hair.density 1   hair.seed 1
-// Hair colour is look.hair_color (brows and scalp share it).
+//   hair.<control> (hair_controls(): hair.curl 0.5, hair.part -0.3, ...; ADR-0638)
+//   beard.style full   beard.<control> (beard_controls(): beard.length 1.5, ...)
+// Hair colour is look.hair_color (brows, scalp and beard share it).
 struct Look {
     SkinLook skin;
     HairStyle hair_style{HairStyle::None};
     float hair_length{1.0f}, hair_density{1.0f};
     std::uint32_t hair_seed{1};
+    HairShape hair;                                       // groom (ADR-0638): "hair.<control>" lines
+    BeardStyle beard_style{BeardStyle::None};             // "beard.style"
+    BeardShape beard;                                     // "beard.<control>"
     std::uint32_t texture_size{0};                        // skin maps; 0 = flat colours, else 256 .. 8192
     std::array<float, 3> flat_color{0.80f, 0.66f, 0.56f}; // linear skin colour without textures
     [[nodiscard]] bool operator==(const Look&) const noexcept = default;

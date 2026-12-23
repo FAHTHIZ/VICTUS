@@ -59,6 +59,12 @@ float srgb_to_linear(std::uint8_t c) {
 
 bool is_power_of_two(std::uint32_t v) { return v && (v & (v - 1)) == 0; }
 
+std::string join_names(std::span<const std::string_view> names) {
+    std::string out;
+    for (std::size_t i = 0; i < names.size(); ++i) out += std::format("{}{}", i ? ", " : "", names[i]);
+    return out;
+}
+
 } // namespace
 
 std::string write_look(const Look& l) {
@@ -87,6 +93,12 @@ std::string write_look(const Look& l) {
     one("hair.length", l.hair_length, d.hair_length);
     one("hair.density", l.hair_density, d.hair_density);
     if (l.hair_seed != d.hair_seed) out += std::format("hair.seed {}\n", l.hair_seed);
+    for (const HairControlInfo& c : hair_controls())
+        if (l.hair.*c.field != d.hair.*c.field) out += std::format("hair.{} {}\n", c.name, number(l.hair.*c.field));
+    if (l.beard_style != d.beard_style)
+        out += std::format("beard.style {}\n", beard_style_names()[std::size_t(l.beard_style)]);
+    for (const BeardControlInfo& c : beard_controls())
+        if (l.beard.*c.field != d.beard.*c.field) out += std::format("beard.{} {}\n", c.name, number(l.beard.*c.field));
     return out;
 }
 
@@ -143,12 +155,32 @@ Look random_look(std::uint64_t seed, const Look& keep) {
     k.hair_color = kHair[pick(hw)];
     for (float& c : k.hair_color)
         c *= 0.85f + 0.3f * uni();
-    // Hair style: crop, side part, bob, long, or (rarely) none.
-    const std::array<float, 5> sw{0.05f, 0.3f, 0.3f, 0.15f, 0.2f};
+    // Hair style (HairStyle order): none (rarely), crop, side part, bob, long, buzz, slicked back,
+    // curly, afro, wavy, ponytail, pixie.
+    const std::array<float, kHairStyleCount> sw{0.03f, 0.14f, 0.14f, 0.12f, 0.10f, 0.07f, 0.07f, 0.07f, 0.05f, 0.08f, 0.07f, 0.06f};
     l.hair_style = HairStyle(pick(sw));
     l.hair_length = 0.8f + 0.4f * uni();
     l.hair_density = 0.85f + 0.3f * uni();
     l.hair_seed = std::uint32_t(next() & 0x7FFFFFFFu) | 1u;
+    // Groom (ADR-0638): a parting, some sweep, volume, layering and frizz; grey for about one in
+    // eight, receding or thinning for about one in ten. Rounded to 0.01 so the text round-trips.
+    const auto r2 = [](float v) { return std::round(v * 100.0f) / 100.0f; };
+    l.hair.part = r2(0.6f * (uni() - 0.5f));
+    l.hair.sweep = r2(0.5f * (uni() - 0.5f));
+    l.hair.volume = r2(0.6f * (uni() - 0.5f));
+    l.hair.layers = r2(0.5f * uni());
+    l.hair.frizz = r2(0.3f * uni());
+    l.hair.grey = uni() < 0.12f ? r2(0.2f + 0.7f * uni()) : 0.0f;
+    l.hair.recession = uni() < 0.1f ? r2(0.2f + 0.6f * uni()) : 0.0f;
+    l.hair.crown = uni() < 0.08f ? r2(0.2f + 0.5f * uni()) : 0.0f;
+    // Facial hair for about one in five: moustache .. long beard.
+    if (uni() < 0.2f) {
+        const std::array<float, kBeardStyleCount - 1> bw{0.15f, 0.15f, 0.1f, 0.3f, 0.22f, 0.08f};
+        l.beard_style = BeardStyle(1 + pick(bw));
+        l.beard.length = r2(0.75f + 0.5f * uni());
+        l.beard.density = r2(0.8f + 0.4f * uni());
+        l.beard.grey = l.hair.grey > 0 ? r2(std::min(1.0f, l.hair.grey + 0.2f * uni())) : 0.0f;
+    }
     l.flat_color = skin_base_color(k);
     return l;
 }
@@ -164,7 +196,7 @@ LookResult parse_look(std::string_view text) {
         ++line_no;
         if (const std::size_t hash = line.find('#'); hash != std::string_view::npos) line = line.substr(0, hash);
         line = trim(line);
-        if (!line.starts_with("look.") && !line.starts_with("hair.")) continue;
+        if (!line.starts_with("look.") && !line.starts_with("hair.") && !line.starts_with("beard.")) continue;
         r.any = true;
         const auto f = fields(line);
         const std::string_view key = f[0];
@@ -225,7 +257,7 @@ LookResult parse_look(std::string_view text) {
             const auto names = hair_style_names();
             const auto it = f.size() == 2 ? std::find(names.begin(), names.end(), f[1]) : names.end();
             if (it == names.end())
-                warn("'hair.style' needs none, crop, side_part, bob or long");
+                warn(std::format("'hair.style' needs one of {}", join_names(names)));
             else
                 l.hair_style = HairStyle(it - names.begin());
         } else if (key == "hair.length")
@@ -236,6 +268,19 @@ LookResult parse_look(std::string_view text) {
             std::uint64_t v = l.hair_seed;
             whole(v, 0xffffffffull);
             l.hair_seed = std::uint32_t(v);
+        } else if (key == "beard.style") {
+            const auto names = beard_style_names();
+            const auto it = f.size() == 2 ? std::find(names.begin(), names.end(), f[1]) : names.end();
+            if (it == names.end())
+                warn(std::format("'beard.style' needs one of {}", join_names(names)));
+            else
+                l.beard_style = BeardStyle(it - names.begin());
+        } else if (const int hi = key.starts_with("hair.") ? hair_control_index(key.substr(5)) : -1; hi >= 0) {
+            const HairControlInfo& c = hair_controls()[std::size_t(hi)];
+            one(l.hair.*c.field, c.min, c.max);
+        } else if (const int bi = key.starts_with("beard.") ? beard_control_index(key.substr(6)) : -1; bi >= 0) {
+            const BeardControlInfo& c = beard_controls()[std::size_t(bi)];
+            one(l.beard.*c.field, c.min, c.max);
         } else
             warn(std::format("unknown look '{}'", key));
     }
@@ -251,7 +296,16 @@ Body generate(const Design& design, const Look& look, bool textures) {
         h.density = look.hair_density;
         h.color = look.skin.hair_color;
         h.seed = look.hair_seed;
+        h.shape = look.hair;
         (void)add_hair(body, h);
+    }
+    if (look.beard_style != BeardStyle::None) {
+        BeardOptions b;
+        b.style = look.beard_style;
+        b.shape = look.beard;
+        b.color = look.skin.hair_color;
+        b.seed = look.hair_seed + 7u;
+        (void)add_beard(body, b);
     }
     if (textures && look.texture_size >= 256) {
         BakeOptions o;
@@ -285,11 +339,28 @@ std::vector<std::array<float, 3>> preview_colors(const Body& body) {
             tex = nullptr;
         const std::uint32_t end =
             std::min<std::uint32_t>(p.first_index + p.index_count, std::uint32_t(body.indices.size()));
+        // Hair cards (ADR-0638) carry their colour in a strand atlas whose card edges are
+        // transparent: a vertex sample there is black, so they preview in the atlas's mean
+        // opaque colour instead.
+        std::array<float, 3> card_mean{};
+        const bool cards = tex && p.alpha_cutoff > 0 && p.name.starts_with("hair_");
+        if (cards) {
+            double acc[3]{};
+            std::size_t n = 0;
+            for (std::size_t t = 0; t + 3 < tex->rgba.size(); t += 4 * 7)
+                if (tex->rgba[t + 3] >= 128) {
+                    for (int k = 0; k < 3; ++k) acc[k] += srgb_to_linear(tex->rgba[t + std::size_t(k)]);
+                    ++n;
+                }
+            for (int k = 0; k < 3; ++k) card_mean[std::size_t(k)] = n ? float(acc[k] / double(n)) : 1.0f;
+        }
         for (std::uint32_t i = p.first_index; i < end; ++i) {
             const std::uint32_t v = body.indices[i];
             if (v >= V) continue;
             std::array<float, 3> c{p.base_color[0], p.base_color[1], p.base_color[2]};
-            if (tex && v < body.uvs.size()) {
+            if (cards) {
+                for (int k = 0; k < 3; ++k) c[std::size_t(k)] *= card_mean[std::size_t(k)];
+            } else if (tex && v < body.uvs.size()) {
                 // Nearest texel at the vertex UV (row 0 = v 0, wrapped).
                 const float u = body.uvs[v][0] - std::floor(body.uvs[v][0]),
                             w = body.uvs[v][1] - std::floor(body.uvs[v][1]);

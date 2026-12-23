@@ -6,6 +6,7 @@
 // here is scanned or third-party image data; the tone palette follows Humanoit's hand-picked
 // rose-to-gold bands (src/skin/tone.js, MIT).
 #include "gamut/anatomy/mimic.hpp"
+#include "hair_internal.hpp"
 #include "lashes_internal.hpp"
 
 #include <algorithm>
@@ -49,17 +50,17 @@ public:
             s ^= s >> 33;
             s *= 0xFF51AFD7ED558CCDull;
             s ^= s >> 33;
-            std::swap(p_[std::size_t(i)], p_[std::size_t(s % std::uint64_t(i + 1))]);
+            std::swap(p_[std::size_t(i)], p_[std::size_t(s % (std::uint64_t(i) + 1))]);
         }
-        for (int i = 0; i < 256; ++i) p_[std::size_t(256 + i)] = p_[std::size_t(i)];
+        for (int i = 0; i < 256; ++i) p_[256 + std::size_t(i)] = p_[std::size_t(i)];
     }
     float operator()(float x, float y, float z) const noexcept {
         const float fx = std::floor(x), fy = std::floor(y), fz = std::floor(z);
         const int X = int(fx) & 255, Y = int(fy) & 255, Z = int(fz) & 255;
         x -= fx, y -= fy, z -= fz;
         const float u = fade(x), v = fade(y), w = fade(z);
-        const int A = p_[std::size_t(X)] + Y, AA = p_[std::size_t(A)] + Z, AB = p_[std::size_t(A + 1)] + Z;
-        const int B = p_[std::size_t(X + 1)] + Y, BA = p_[std::size_t(B)] + Z, BB = p_[std::size_t(B + 1)] + Z;
+        const int A = p_[std::size_t(X)] + Y, AA = p_[std::size_t(A)] + Z, AB = p_[std::size_t(A) + 1] + Z;
+        const int B = p_[std::size_t(X) + 1] + Y, BA = p_[std::size_t(B)] + Z, BB = p_[std::size_t(B) + 1] + Z;
         return lerp(lerp(lerp(grad(AA, x, y, z), grad(BA, x - 1, y, z), u),
                          lerp(grad(AB, x, y - 1, z), grad(BB, x - 1, y - 1, z), u), v),
                     lerp(lerp(grad(AA + 1, x, y, z - 1), grad(BA + 1, x - 1, y, z - 1), u),
@@ -598,6 +599,10 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
     std::vector<float> scalp;
     if (find_part(b, "hair_scalp")) scalp = scalp_mask(b);
     const Vec3 hair_tone = Vec3{look.hair_color[0], look.hair_color[1], look.hair_color[2]} * 0.55f;
+    // Under a beard (ADR-0638) the skin takes the same dark tone, weaker, so the gaps between
+    // beard cards read as dense hair instead of pale skin.
+    detail::FacePoints fp;
+    const bool beard = b.beard_style != 0 && find_part(b, "hair_beard") && detail::mimic_face_points(b, fp);
     const std::vector<float> cavity = vertex_occlusion(b, L.mm);
     const float S = float(size);
     const std::uint32_t ntri = skin.index_count / 3;
@@ -639,6 +644,10 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
                             s.albedo = lerp(s.albedo, hair_tone, 0.9f * sm);
                             s.roughness = lerp(s.roughness, 0.6f, sm);
                         }
+                    }
+                    if (beard) {
+                        const float bc = detail::mimic_beard_cover(b, fp, p, n);
+                        if (bc > 0) s.albedo = lerp(s.albedo, hair_tone, 0.7f * bc);
                     }
                     // Height slope by central differences along T and B over ~one texel.
                     const float h = std::max(footprint, 0.05f * L.mm);
@@ -848,7 +857,7 @@ bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options
         if (p.name == "eye_brows") p.base_color = {look.hair_color[0], look.hair_color[1], look.hair_color[2], 1};
         if (p.name == "eye_lashes")
             p.base_color = {look.hair_color[0] * 0.25f, look.hair_color[1] * 0.25f, look.hair_color[2] * 0.25f, 1};
-        if (p.name.starts_with("hair_")) p.base_color = {look.hair_color[0], look.hair_color[1], look.hair_color[2], 1};
+        // Scalp and beard cards carry their colour in their atlas (ADR-0638) and keep a white factor.
         if (&p == &body.parts[0]) {
             p.base_color_texture = color, p.normal_texture = normal, p.orm_texture = orm;
             p.base_color = {1, 1, 1, 1};
@@ -867,3 +876,16 @@ std::array<float, 3> skin_base_color(const SkinLook& look) noexcept {
 }
 
 } // namespace gamut::anatomy::mimic
+
+namespace gamut::anatomy::detail {
+bool mimic_face_points(const Body& body, FacePoints& out) {
+    mimic::Landmarks L;
+    if (body.model != Model::Mimic || !mimic::find_landmarks(body, L)) return false;
+    out.eyes = (L.eye[0] + L.eye[1]) * 0.5f;
+    out.nose_tip = L.nose_tip, out.mouth_mid = L.mouth_mid, out.mouth_half = L.mouth_half;
+    out.ear_z = 0.5f * (L.ear[0].z + L.ear[1].z);
+    out.ear_x = 0.5f * (std::abs(L.ear[0].x - L.cx) + std::abs(L.ear[1].x - L.cx));
+    out.mm = L.mm;
+    return true;
+}
+} // namespace gamut::anatomy::detail

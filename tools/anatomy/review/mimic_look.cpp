@@ -5,7 +5,8 @@
 //
 //   mimic_look OUT.ppm [seed=N] [tone=F] [warmth=F] [freckles=F] [stubble=F] [size=2048] [yaw=DEG]
 //                      [dist=M] [pitch=DEG] [tx=M] [ty=M] [w=PX] [h=PX] [ss=3] [expr=name:w,...] [maps=DIR]
-//                      [hide=part,...] [lod=N] [pose=ID] [corr=1] [hair=none|crop|side_part|bob|long] [hair_len=1]
+//                      [hide=part,...] [lod=N] [pose=ID] [corr=1] [hair=STYLE (mimic::hair_style_names())] [hair_len=1]
+//                      [groom=name:value,...] [beard=STYLE (mimic::beard_style_names())] [bgroom=name:value,...]
 //                      [hair_rgb=r,g,b]
 //
 // `maps=DIR` also writes the baked textures there as PPM. Not part of the build; compile with
@@ -71,7 +72,7 @@ int main(int argc, char** argv) {
     mimic::SkinLook look;
     mimic::BakeOptions opt;
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, exposure = 1;
-    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows;
+    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom;
     float hair_len = 1.0f;
     std::array<float, 3> hair_rgb{-1, -1, -1};
     bool corr = true;
@@ -114,6 +115,9 @@ int main(int argc, char** argv) {
         else if (k == "lod") lod = std::max(0, int(f)); // draw baked LOD N (ADR-0620); 0 = full detail
         else if (k == "hair") hair_style = v; // ADR-0622 scalp hair cards
         else if (k == "hair_len") hair_len = f;
+        else if (k == "groom") groom = v; // name:value,... (mimic::hair_controls(), ADR-0638)
+        else if (k == "beard") beard_style = v; // facial hair (ADR-0638)
+        else if (k == "bgroom") bgroom = v;     // name:value,... (mimic::beard_controls())
         else if (k == "hair_rgb") std::sscanf(v.c_str(), "%f,%f,%f", &hair_rgb[0], &hair_rgb[1], &hair_rgb[2]);
         else if (k == "pose") pose_id = v; // anatomy::poses() id, skinned on the CPU
         else if (k == "corr") corr = f != 0.0f; // apply MIMIC pose correctives (ADR-0621) when posed
@@ -152,6 +156,53 @@ int main(int argc, char** argv) {
         at = comma + 1;
     }
     Body body = mimic::generate(d.resolve());
+    if (hair_rgb[0] >= 0) look.hair_color = hair_rgb;
+    if (!hair_style.empty() && hair_style != "none") {
+        mimic::HairOptions ho;
+        const auto names = mimic::hair_style_names();
+        const auto it = std::find(names.begin(), names.end(), hair_style);
+        if (it == names.end()) return std::fprintf(stderr, "unknown hair style %s\n", hair_style.c_str()), 2;
+        ho.style = mimic::HairStyle(it - names.begin());
+        ho.length_scale = hair_len;
+        ho.color = look.hair_color;
+        ho.seed = std::uint32_t(seed + 1);
+        for (std::size_t at = 0; at < groom.size();) {
+            const std::size_t comma = std::min(groom.find(',', at), groom.size());
+            const std::string kv = groom.substr(at, comma - at);
+            const std::size_t colon = kv.find(':');
+            const int gi = colon == std::string::npos ? -1 : mimic::hair_control_index(kv.substr(0, colon));
+            if (gi < 0) return std::fprintf(stderr, "unknown groom control %s\n", kv.c_str()), 2;
+            ho.shape.*mimic::hair_controls()[std::size_t(gi)].field = std::strtof(kv.c_str() + colon + 1, nullptr);
+            at = comma + 1;
+        }
+        const auto h0 = std::chrono::steady_clock::now();
+        if (!mimic::add_hair(body, ho)) return std::fprintf(stderr, "add_hair failed\n"), 1;
+        std::fprintf(stderr, "hair %.0f ms, %u triangles\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - h0).count(),
+                     body.parts.back().index_count / 3);
+    }
+    if (!beard_style.empty() && beard_style != "none") {
+        mimic::BeardOptions bo;
+        const auto names = mimic::beard_style_names();
+        const auto it = std::find(names.begin(), names.end(), beard_style);
+        if (it == names.end()) return std::fprintf(stderr, "unknown beard style %s\n", beard_style.c_str()), 2;
+        bo.style = mimic::BeardStyle(it - names.begin());
+        bo.color = look.hair_color;
+        bo.seed = std::uint32_t(seed + 3);
+        for (std::size_t at = 0; at < bgroom.size();) {
+            const std::size_t comma = std::min(bgroom.find(',', at), bgroom.size());
+            const std::string kv = bgroom.substr(at, comma - at);
+            const std::size_t colon = kv.find(':');
+            const int gi = colon == std::string::npos ? -1 : mimic::beard_control_index(kv.substr(0, colon));
+            if (gi < 0) return std::fprintf(stderr, "unknown beard control %s\n", kv.c_str()), 2;
+            bo.shape.*mimic::beard_controls()[std::size_t(gi)].field = std::strtof(kv.c_str() + colon + 1, nullptr);
+            at = comma + 1;
+        }
+        const auto b0 = std::chrono::steady_clock::now();
+        if (!mimic::add_beard(body, bo)) return std::fprintf(stderr, "add_beard failed\n"), 1;
+        std::fprintf(stderr, "beard %.0f ms, %u triangles\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - b0).count(),
+                     body.parts.back().index_count / 3);
+    }
+    // Expressions after hair and beard: the beard has rows of its own (it rides the jaw).
     if (!exprs.empty()) {
         const std::vector<Expression> ex = expressions(body);
         std::size_t at = 0;
@@ -168,21 +219,6 @@ int main(int argc, char** argv) {
                     }
             at = comma + 1;
         }
-    }
-    if (hair_rgb[0] >= 0) look.hair_color = hair_rgb;
-    if (!hair_style.empty() && hair_style != "none") {
-        mimic::HairOptions ho;
-        const auto names = mimic::hair_style_names();
-        const auto it = std::find(names.begin(), names.end(), hair_style);
-        if (it == names.end()) return std::fprintf(stderr, "unknown hair style %s\n", hair_style.c_str()), 2;
-        ho.style = mimic::HairStyle(it - names.begin());
-        ho.length_scale = hair_len;
-        ho.color = look.hair_color;
-        ho.seed = std::uint32_t(seed + 1);
-        const auto h0 = std::chrono::steady_clock::now();
-        if (!mimic::add_hair(body, ho)) return std::fprintf(stderr, "add_hair failed\n"), 1;
-        std::fprintf(stderr, "hair %.0f ms, %u triangles\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - h0).count(),
-                     body.parts.back().index_count / 3);
     }
     const auto t0 = std::chrono::steady_clock::now();
     if (!mimic::bake_materials(body, look, opt)) return std::fprintf(stderr, "bake failed\n"), 1;

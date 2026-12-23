@@ -16,6 +16,7 @@
 #include "gamut/anatomy/mimic.hpp"
 #include "face_internal.hpp"
 #include "measure_internal.hpp"
+#include "hair_internal.hpp"
 #include "lashes_internal.hpp"
 #include "mouth_internal.hpp"
 #include "mimic_internal.hpp"
@@ -1173,6 +1174,7 @@ std::vector<Expression> mimic_expressions(const Body& body) {
         detail::mimic_adnexa_expressions(body, L, out);
         detail::mimic_brow_expressions(body, out);
     }
+    detail::mimic_beard_expressions(body, out); // beard cards ride their root skin (ADR-0638)
     return out;
 }
 } // namespace detail
@@ -1241,6 +1243,7 @@ std::vector<Expression> facs(const Body& body) {
         detail::mimic_adnexa_expressions(body, L, out);
         detail::mimic_brow_expressions(body, out);
     }
+    detail::mimic_beard_expressions(body, out); // beard cards ride their root skin (ADR-0638)
     return out;
 }
 

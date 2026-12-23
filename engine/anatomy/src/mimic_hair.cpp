@@ -20,6 +20,7 @@
 // Cards are skinned rigidly to Head near the scalp and blend to Neck and Chest where long hair
 // rests on the back and shoulders.
 #include "gamut/anatomy/mimic.hpp"
+#include "hair_internal.hpp"
 
 #include <algorithm>
 #include <array>
@@ -157,8 +158,9 @@ ScalpModel scalp_model(const Body& body, const Frame& F) {
     return S;
 }
 
-// Hairline elevation (degrees) at azimuth a (degrees, 0 = front, 90 = side, 180 = back).
-float hairline(const ScalpModel& S, float a) {
+// Hairline elevation (degrees) at azimuth a (degrees, 0 = front, 90 = side, 180 = back), raised or
+// lowered by the groom's hairline and pulled back at the temples by its recession (ADR-0638).
+float hairline(const ScalpModel& S, float a, const HairShape& g) {
     a = std::abs(a);
     struct K {
         float a, e;
@@ -169,18 +171,39 @@ float hairline(const ScalpModel& S, float a) {
                    {58, S.ear_top + 6},    {66, S.ear_top - 22},  {74, S.ear_top - 32},  {82, S.ear_top - 28},
                    {88, S.ear_top + 2},    {112, S.ear_top + 4},  {128, S.ear_top - 10}, {150, S.ear_top - 34},
                    {180, S.ear_top - 44}};
+    float e = k[std::size(k) - 1].e;
     for (std::size_t i = 1; i < std::size(k); ++i)
         if (a <= k[i].a) {
             const float t = (a - k[i - 1].a) / (k[i].a - k[i - 1].a);
-            return k[i - 1].e + (k[i].e - k[i - 1].e) * smooth(0, 1, t);
+            e = k[i - 1].e + (k[i].e - k[i - 1].e) * smooth(0, 1, t);
+            break;
         }
-    return k[std::size(k) - 1].e;
+    // About 1.7 mm of scalp per degree at the forehead: +-7 deg is about +-12 mm.
+    const float front = 1.0f - smooth(40.0f, 70.0f, a);
+    e += 7.0f * g.hairline * front;
+    // Recession: an M-shaped hairline, the temples (~35 deg either side) going back first, then the
+    // whole front as it deepens. 1 takes the temples back about 22 deg.
+    const float r = std::clamp(g.recession, 0.0f, 1.0f);
+    e += r * (22.0f * std::exp(-std::pow((a - 36.0f) / 15.0f, 2.0f)) + 6.0f * r * front);
+    return e;
 }
 
-float mask_at(const ScalpModel& S, const Frame& F, Vec3 p) {
+// The crown's thinning: 0 outside, up to 1 at the vertex-back of the head (whorl), its radius
+// growing with the groom's crown value (ADR-0638).
+float crown_loss(const ScalpModel& S, Vec3 p, float crown) {
+    if (crown <= 0) return 0;
+    const Vec3 d = unit_or(p - S.centre, Vec3{0, 1, 0});
+    const Vec3 c = unit_or(Vec3{0, 1.0f, -0.55f}, Vec3{0, 1, 0});
+    const float ang = std::acos(std::clamp(math::dot(d, c), -1.0f, 1.0f)) * 180.0f / kPi;
+    const float r0 = 8.0f + 34.0f * crown, r1 = r0 + 10.0f + 8.0f * crown;
+    return std::min(1.0f, crown * 1.6f) * smooth(r1, r0, ang);
+}
+
+float mask_at(const ScalpModel& S, const Frame& F, Vec3 p, const HairShape& g) {
     const Vec3 d = p - S.centre;
     const float az = std::atan2(d.x, d.z) * 180.0f / kPi, el = std::atan2(d.y, std::hypot(d.x, d.z)) * 180.0f / kPi;
-    float m = smooth(hairline(S, az) - 1.0f, hairline(S, az) + 5.0f, el);
+    const float h = hairline(S, az, g);
+    float m = smooth(h - 1.0f, h + 5.0f, el);
     // Ears and the face in front of the sideburns never grow scalp hair.
     const Vec3 q = (p - F.eyes) / F.mm;
     if (std::abs(q.x) > S.ear_maxx - 16.0f) { // the ear: an ellipse around its measured centre
@@ -188,7 +211,7 @@ float mask_at(const ScalpModel& S, const Frame& F, Vec3 p) {
         m *= smooth(0.85f, 1.15f, std::sqrt(ey * ey + ez * ez));
     }
     if (q.z > 10.0f && q.y < 40.0f) m = 0;
-    return m;
+    return m * (1.0f - crown_loss(S, p, g.crown));
 }
 
 // ---- Distance field ------------------------------------------------------------------------
@@ -222,12 +245,12 @@ struct Sdf {
     }
 };
 
-Sdf build_sdf(const Body& body, const Frame& F) {
+Sdf build_sdf(const Body& body, const Frame& F, float reach = 0) {
     Sdf S;
     const float s = F.mm; // metres per head millimetre
     S.cell = 5.0f * s;
     S.band = 4.0f * S.cell;
-    const Vec3 lo = F.eyes + Vec3{-240.0f, -560.0f, -230.0f} * s, hi = F.eyes + Vec3{240.0f, 170.0f, 200.0f} * s;
+    const Vec3 lo = F.eyes + Vec3{-240.0f, -560.0f, -280.0f} * s, hi = F.eyes + Vec3{240.0f, 235.0f, 200.0f} * s;
     S.origin = lo;
     S.nx = int((hi.x - lo.x) / S.cell) + 1;
     S.ny = int((hi.y - lo.y) / S.cell) + 1;
@@ -285,10 +308,47 @@ Sdf build_sdf(const Body& body, const Frame& F) {
         if (std::isfinite(ud[i])) S.d[i] = std::min(ud[i], S.band) * sgn[i];
         else S.d[i] = outside[i] ? S.band : -S.band;
     }
+    if (reach > S.band) {
+        // ADR-0638: voluminous styles (afro, big curls) need distances beyond the exact band. Outside
+        // cells at the band's clamp take a chamfer distance (26-neighbour, two sweeps) from the band,
+        // which is within a few percent of Euclidean and smooth enough for the hug and push.
+        const float far = std::numeric_limits<float>::infinity();
+        for (std::size_t i = 0; i < n; ++i)
+            if (S.d[i] >= S.band * 0.999f && !std::isfinite(ud[i])) S.d[i] = far;
+        const float w[4] = {0, S.cell, S.cell * 1.41421f, S.cell * 1.73205f};
+        for (int pass = 0; pass < 2; ++pass) {
+            const int st = pass == 0 ? 1 : -1;
+            for (int z = pass == 0 ? 0 : S.nz - 1; z >= 0 && z < S.nz; z += st)
+                for (int y = pass == 0 ? 0 : S.ny - 1; y >= 0 && y < S.ny; y += st)
+                    for (int x = pass == 0 ? 0 : S.nx - 1; x >= 0 && x < S.nx; x += st) {
+                        const std::size_t i = idx(x, y, z);
+                        if (S.d[i] <= 0) continue;
+                        float best = S.d[i];
+                        for (int dz = -1; dz <= 1; ++dz)
+                            for (int dy = -1; dy <= 1; ++dy)
+                                for (int dx = -1; dx <= 1; ++dx) {
+                                    // Only the half-neighbourhood already visited in this sweep.
+                                    const int o = (dz * 3 + dy) * 3 + dx;
+                                    if ((pass == 0 && o >= 0) || (pass == 1 && o <= 0)) continue;
+                                    const int X = x + dx, Y = y + dy, Z = z + dz;
+                                    if (X < 0 || Y < 0 || Z < 0 || X >= S.nx || Y >= S.ny || Z >= S.nz) continue;
+                                    const float dn = S.d[idx(X, Y, Z)];
+                                    if (dn <= 0 || !std::isfinite(dn)) continue;
+                                    best = std::min(best, dn + w[std::abs(dx) + std::abs(dy) + std::abs(dz)]);
+                                }
+                        S.d[i] = best;
+                    }
+        }
+        for (float& v : S.d)
+            if (!std::isfinite(v)) v = reach;
+        S.band = reach;
+    }
     return S;
 }
 
 // ---- Styles --------------------------------------------------------------------------------
+
+enum class Flow : std::uint8_t { Crop, SidePart, Fall, Back, Out, Tie };
 
 struct StyleSpec {
     float length;      // head millimetres
@@ -300,26 +360,69 @@ struct StyleSpec {
     float card_width;  // head mm at the root
     float spacing;     // root spacing per layer (head mm)
     float part_x;      // parting (head mm, + = character's left)
+    Flow flow{Flow::Crop};
+    // ADR-0638 defaults the groom adds to.
+    float curl{0};        // amplitude 0..1
+    float curl_r{5.0f};   // curl radius at curl 1 (head mm)
+    float curl_wave{24};  // wavelength (head mm)
+    float curl_flat{1};   // 1 = round helix, 0 = flat wave in the hair surface
+    float volume{0};      // extra stand-off of the hair mass (head mm)
+    float fringe{1}, sides{1}, back{1}; // regional length multipliers (top = 1)
+    float sweep{0};
 };
 
 StyleSpec spec(HairStyle s) {
     switch (s) {
-    case HairStyle::Crop: return {48, 6, 0.40f, 0.02f, 1.0f, -1e9f, 11, 8.0f, 0};
-    case HairStyle::SidePart: return {115, 10, 0.28f, 0.10f, 0.85f, -1e9f, 13, 8.5f, 28};
-    case HairStyle::Bob: return {240, 14, 0.22f, 0.20f, 0.70f, -112, 14, 8.5f, 0};
-    case HairStyle::Long: return {430, 18, 0.22f, 0.22f, 0.65f, -380, 14, 8.5f, -8};
+    case HairStyle::Crop: return {48, 6, 0.40f, 0.02f, 1.0f, -1e9f, 11, 8.0f, 0, Flow::Crop};
+    case HairStyle::SidePart: return {115, 10, 0.28f, 0.10f, 0.85f, -1e9f, 13, 8.5f, 28, Flow::SidePart};
+    case HairStyle::Bob: return {240, 14, 0.22f, 0.20f, 0.70f, -112, 14, 8.5f, 0, Flow::Fall};
+    case HairStyle::Long: return {430, 18, 0.22f, 0.22f, 0.65f, -380, 14, 8.5f, -8, Flow::Fall};
+    case HairStyle::Buzz: {
+        StyleSpec r{9, 3, 0.08f, 0.0f, 1.0f, -1e9f, 3.5f, 3.4f, 0, Flow::Crop};
+        return r;
+    }
+    case HairStyle::SlickBack: {
+        StyleSpec r{150, 12, 0.14f, 0.04f, 0.95f, -1e9f, 13, 8.0f, 0, Flow::Back};
+        r.sides = 0.6f, r.back = 0.8f;
+        return r;
+    }
+    case HairStyle::Curly: {
+        StyleSpec r{120, 16, 0.55f, 0.03f, 0.55f, -1e9f, 11, 7.5f, 0, Flow::Crop};
+        r.curl = 0.8f, r.curl_r = 6.0f, r.curl_wave = 22, r.volume = 10, r.sides = 0.85f, r.back = 0.9f;
+        return r;
+    }
+    case HairStyle::Afro: {
+        StyleSpec r{120, 16, 1.0f, 0.0f, 0.85f, -1e9f, 12, 7.0f, 0, Flow::Out};
+        r.curl = 1.0f, r.curl_r = 4.0f, r.curl_wave = 12, r.volume = 38;
+        return r;
+    }
+    case HairStyle::Wavy: {
+        StyleSpec r{330, 20, 0.24f, 0.2f, 0.65f, -300, 14, 8.5f, -10, Flow::Fall};
+        r.curl = 0.6f, r.curl_r = 9.0f, r.curl_wave = 70, r.curl_flat = 0.35f, r.volume = 3;
+        return r;
+    }
+    case HairStyle::Ponytail: {
+        StyleSpec r{360, 20, 0.10f, 0.25f, 0.95f, -1e9f, 12, 8.0f, 0, Flow::Tie};
+        return r;
+    }
+    case HairStyle::Pixie: {
+        StyleSpec r{75, 8, 0.32f, 0.05f, 0.9f, -1e9f, 12, 8.0f, 24, Flow::SidePart};
+        r.sides = 0.55f, r.back = 0.55f, r.fringe = 1.25f;
+        return r;
+    }
     case HairStyle::None: break;
     }
     return {};
 }
 
 // Comb direction at a root (head-local q in head mm, normal n), before projection onto the scalp.
-Vec3 comb(HairStyle s, const StyleSpec& st, Vec3 q, Vec3 n) {
+// `tie` is the ponytail's gathering point (head mm).
+Vec3 comb(Flow f, const StyleSpec& st, Vec3 q, Vec3 n, Vec3 tie) {
     const float top = std::clamp(n.y * 1.4f, 0.0f, 1.0f);
     const float back = smooth(-40.0f, -100.0f, q.z);
-    switch (s) {
-    case HairStyle::Crop: return unit_or(Vec3{0, 0.25f, -1} * top + Vec3{0.15f * std::clamp(q.x / 40.0f, -1.0f, 1.0f), -1, -0.45f} * (1 - top), Vec3{0, 0, -1});
-    case HairStyle::SidePart: {
+    switch (f) {
+    case Flow::Crop: return unit_or(Vec3{0, 0.25f, -1} * top + Vec3{0.15f * std::clamp(q.x / 40.0f, -1.0f, 1.0f), -1, -0.45f} * (1 - top), Vec3{0, 0, -1});
+    case Flow::SidePart: {
         const float side = q.x > st.part_x ? 1.0f : -1.0f;
         const Vec3 over = side > 0 ? Vec3{1, -0.2f, -0.25f} : Vec3{-1, 0.05f, -0.12f};
         const Vec3 fringe = Vec3{-1, -0.05f, 0.35f};
@@ -328,8 +431,7 @@ Vec3 comb(HairStyle s, const StyleSpec& st, Vec3 q, Vec3 n) {
         const Vec3 v = (over * (1 - front) + fringe * front) * (1 - back) + Vec3{0.1f * soft, -1, -0.3f} * back;
         return unit_or(v * (0.4f + 0.6f * top) + Vec3{0.2f * side, -1, -0.2f} * (0.6f - 0.6f * top), Vec3{side, 0, 0});
     }
-    case HairStyle::Bob:
-    case HairStyle::Long: {
+    case Flow::Fall: {
         // The parting ends at the crown; behind it the hair falls without a split.
         const float soft = std::clamp(q.x / 45.0f, -1.0f, 1.0f);
         const float crown = smooth(-20.0f, -75.0f, q.z);
@@ -337,7 +439,20 @@ Vec3 comb(HairStyle s, const StyleSpec& st, Vec3 q, Vec3 n) {
         const Vec3 v = Vec3{side, -0.15f, -0.1f} * (1 - back) + Vec3{0.08f * soft, -1, -0.25f} * back;
         return unit_or(v * (0.5f + 0.5f * top) + Vec3{0.25f * side, -1, -0.1f} * (0.5f - 0.5f * top), Vec3{0, -1, 0});
     }
-    case HairStyle::None: break;
+    case Flow::Back: {
+        // Slicked back: everything runs over the top toward the nape; the sides go back and down.
+        const float side = std::clamp(q.x / 60.0f, -1.0f, 1.0f);
+        return unit_or(Vec3{0.12f * side, 0.12f, -1} * top + Vec3{0.25f * side, -0.55f, -1} * (1 - top), Vec3{0, 0, -1});
+    }
+    case Flow::Out: {
+        // Coily volume: the hair leaves along the normal and settles round the head on its shell.
+        const float side = std::clamp(q.x / 60.0f, -1.0f, 1.0f);
+        return unit_or(Vec3{0.3f * side, -0.3f, -0.6f}, Vec3{0, -1, 0});
+    }
+    case Flow::Tie: {
+        // Ponytail: combed over the scalp toward the tie, pulled tight.
+        return unit_or(tie - q, Vec3{0, 0, -1});
+    }
     }
     return {0, -1, 0};
 }
@@ -412,44 +527,67 @@ struct SkinTris {
 
 constexpr int kVariants = 8;
 
-std::vector<std::uint8_t> bake_atlas(std::uint32_t size, std::uint32_t seed) {
+struct AtlasLook {
+    Vec3 color{0.09f, 0.06f, 0.045f}; // linear
+    float grey{0}, roots{0}, tips{0}, wave{0}, frizz{0};
+};
+
+// RGBA strand atlas (ADR-0638: colour is baked per strand, so grey strands, dark roots and light
+// tips are in the texture and the part's base colour is white). v runs root (0) to tip (1).
+std::vector<std::uint8_t> bake_atlas(std::uint32_t size, std::uint32_t seed, const AtlasLook& L) {
     const int W = int(size), H = int(size), cw = W / kVariants;
-    std::vector<float> a(std::size_t(W * H), 0.0f), lum(std::size_t(W * H), 0.0f), wsum(std::size_t(W * H), 0.0f);
+    std::vector<float> a(std::size_t(W * H), 0.0f), wsum(std::size_t(W * H), 0.0f);
+    std::vector<Vec3> col(std::size_t(W * H), Vec3{0, 0, 0});
     std::uint32_t s = 0x6A1Bu ^ (seed * 2654435761u);
+    const auto lin = [](Vec3 c) { return Vec3{std::max(c.x, 0.0f), std::max(c.y, 0.0f), std::max(c.z, 0.0f)}; };
     for (int var = 0; var < kVariants; ++var) {
         const int strands = int(float(cw) * 0.6f);
         for (int k = 0; k < strands; ++k) {
             const float x0 = (0.06f + 0.88f * frand(s)) * float(cw);
-            const float amp = (0.5f + 2.5f * frand(s)) * float(cw) / 128.0f, freq = 1.0f + 3.0f * frand(s), ph = 6.28f * frand(s);
-            const float drift = (frand(s) - 0.5f) * 0.12f * float(cw);
+            const float amp = (0.5f + 2.5f * frand(s) + 6.0f * L.wave) * float(cw) / 128.0f, freq = 1.0f + 3.0f * frand(s) + 4.0f * L.wave, ph = 6.28f * frand(s);
+            const float drift = (frand(s) - 0.5f) * (0.12f + 0.3f * L.frizz) * float(cw);
             const float v0 = 0.12f * frand(s) * frand(s), v1 = 0.45f + 0.55f * std::sqrt(frand(s)); // staggered ends hide card edges
             const float w0 = (0.7f + 0.8f * frand(s)) * float(cw) / 128.0f;
             const float bright = 0.8f + 0.3f * frand(s);
+            Vec3 base = L.color * bright;
+            // Grey and white strands: unpigmented keratin, slightly warm. White reads far stronger
+            // than its share, so the fraction follows grey^2.2 ("salt and pepper" at 0.5).
+            if (frand(s) < std::pow(L.grey, 2.2f)) {
+                const float g = 0.16f + 0.32f * frand(s);
+                base = Vec3{g, g * 0.97f, g * 0.92f};
+            }
             for (int y = int(v0 * float(H)); y < int(v1 * float(H)); ++y) {
                 const float v = float(y) / float(H), t = (v - v0) / (v1 - v0);
                 const float xc = float(var * cw) + x0 + amp * std::sin(6.2832f * freq * v + ph) + drift * v;
                 const float w = w0 * (1.0f - 0.65f * t * t), half = 0.5f * w;
+                float shade = (0.85f + 0.15f * smooth(0.0f, 0.1f, v)) * (1.0f - (0.6f * L.roots) * (1.0f - smooth(0.05f, 0.3f, v)));
+                Vec3 c = base * shade;
+                const float tip = smooth(0.45f, 1.0f, v);
+                if (L.tips > 0) c = c + (base * 1.8f + Vec3{0.10f, 0.08f, 0.05f} - c) * (L.tips * tip * 0.8f);
+                else if (L.tips < 0) c = c * (1.0f + 0.6f * L.tips * tip);
+                c = lin(c);
                 for (int x = int(xc - half - 1); x <= int(xc + half + 1); ++x) {
                     if (x < var * cw || x >= (var + 1) * cw) continue;
                     const float cov = std::clamp(half + 0.5f - std::abs(float(x) + 0.5f - xc), 0.0f, 1.0f) * (1.0f - 0.35f * smooth(0.8f, 1.0f, t));
                     if (cov <= 0) continue;
-                    const std::size_t i = std::size_t(y * W + x);
+                    const std::size_t i = std::size_t(y) * std::size_t(W) + std::size_t(x);
                     a[i] = 1.0f - (1.0f - a[i]) * (1.0f - cov);
-                    const float root = 0.85f + 0.15f * smooth(0.0f, 0.1f, v);
-                    lum[i] += cov * bright * root;
+                    col[i] = col[i] + c * cov;
                     wsum[i] += cov;
                 }
             }
         }
     }
     std::vector<std::uint8_t> rgba(std::size_t(W * H) * 4);
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        // Linear brightness in 0.4..1 stored as sRGB; empty texels keep a mid value so filtering
-        // at strand edges does not darken.
-        const float l = wsum[i] > 0 ? std::clamp(lum[i] / wsum[i], 0.0f, 1.0f) : 0.8f;
+    const auto enc = [](float l) {
+        l = std::clamp(l, 0.0f, 1.0f);
         const float srgb = l <= 0.0031308f ? 12.92f * l : 1.055f * std::pow(l, 1.0f / 2.4f) - 0.055f;
-        const auto b = std::uint8_t(std::lround(std::clamp(srgb, 0.0f, 1.0f) * 255.0f));
-        rgba[4 * i] = rgba[4 * i + 1] = rgba[4 * i + 2] = b;
+        return std::uint8_t(std::lround(std::clamp(srgb, 0.0f, 1.0f) * 255.0f));
+    };
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        // Empty texels keep the mean hair colour so filtering at strand edges does not darken.
+        const Vec3 c = wsum[i] > 0 ? col[i] / wsum[i] : L.color * 0.9f;
+        rgba[4 * i] = enc(c.x), rgba[4 * i + 1] = enc(c.y), rgba[4 * i + 2] = enc(c.z);
         rgba[4 * i + 3] = std::uint8_t(std::lround(std::clamp(a[i], 0.0f, 1.0f) * 255.0f));
     }
     return rgba;
@@ -458,8 +596,48 @@ std::vector<std::uint8_t> bake_atlas(std::uint32_t size, std::uint32_t seed) {
 } // namespace
 
 std::span<const std::string_view> hair_style_names() noexcept {
-    static constexpr std::string_view kNames[] = {"none", "crop", "side_part", "bob", "long"};
+    static constexpr std::string_view kNames[] = {"none",  "crop",       "side_part", "bob",  "long",     "buzz",
+                                                  "slick_back", "curly", "afro",      "wavy", "ponytail", "pixie"};
+    static_assert(std::size(kNames) == kHairStyleCount);
     return kNames;
+}
+std::span<const std::string_view> hair_style_labels() noexcept {
+    static constexpr std::string_view kLabels[] = {"None",        "Crop",  "Side part", "Bob",  "Long",     "Buzz cut",
+                                                   "Slicked back", "Curly", "Afro",      "Wavy", "Ponytail", "Pixie"};
+    static_assert(std::size(kLabels) == kHairStyleCount);
+    return kLabels;
+}
+
+std::span<const HairControlInfo> hair_controls() noexcept {
+    static constexpr HairControlInfo k[] = {
+        {"top", "Top length", "Length", 0.2f, 2.5f, 1.0f, &HairShape::top},
+        {"fringe", "Fringe length", "Length", 0.2f, 2.5f, 1.0f, &HairShape::fringe},
+        {"sides", "Side length", "Length", 0.2f, 2.5f, 1.0f, &HairShape::sides},
+        {"back", "Back length", "Length", 0.2f, 2.5f, 1.0f, &HairShape::back},
+        {"fade", "Fade", "Length", 0.0f, 1.0f, 0.0f, &HairShape::fade},
+        {"layers", "Layers", "Length", 0.0f, 1.0f, 0.0f, &HairShape::layers},
+        {"part", "Parting", "Combing", -1.0f, 1.0f, 0.0f, &HairShape::part},
+        {"sweep", "Sweep (forward / back)", "Combing", -1.0f, 1.0f, 0.0f, &HairShape::sweep},
+        {"volume", "Volume", "Combing", -1.0f, 1.0f, 0.0f, &HairShape::volume},
+        {"gravity", "Weight", "Combing", -1.0f, 1.0f, 0.0f, &HairShape::gravity},
+        {"curl", "Curl", "Texture", 0.0f, 1.0f, 0.0f, &HairShape::curl},
+        {"curl_size", "Curl size", "Texture", 0.3f, 3.0f, 1.0f, &HairShape::curl_size},
+        {"frizz", "Frizz", "Texture", 0.0f, 1.0f, 0.0f, &HairShape::frizz},
+        {"width", "Clump width", "Texture", 0.5f, 2.0f, 1.0f, &HairShape::width},
+        {"hairline", "Hairline height", "Hairline", -1.0f, 1.0f, 0.0f, &HairShape::hairline},
+        {"recession", "Temple recession", "Hairline", 0.0f, 1.0f, 0.0f, &HairShape::recession},
+        {"crown", "Crown thinning", "Hairline", 0.0f, 1.0f, 0.0f, &HairShape::crown},
+        {"grey", "Grey", "Colour", 0.0f, 1.0f, 0.0f, &HairShape::grey},
+        {"roots", "Dark roots", "Colour", 0.0f, 1.0f, 0.0f, &HairShape::roots},
+        {"tips", "Tips (darker / lighter)", "Colour", -1.0f, 1.0f, 0.0f, &HairShape::tips},
+    };
+    return k;
+}
+int hair_control_index(std::string_view name) noexcept {
+    const auto c = hair_controls();
+    for (std::size_t i = 0; i < c.size(); ++i)
+        if (c[i].name == name) return int(i);
+    return -1;
 }
 
 std::vector<float> scalp_mask(const Body& body) {
@@ -467,6 +645,7 @@ std::vector<float> scalp_mask(const Body& body) {
     const Frame F = frame_of(body);
     if (body.model != Model::Mimic || !F.ok || body.parts.empty() || body.positions.size() < info().vertices) return m;
     const ScalpModel S = scalp_model(body, F);
+    const HairShape g = body.hair.clamped();
     const int head = joint_index(body, "Head");
     for (std::uint32_t v = 0; v < info().vertices; ++v) {
         float hw = 0; // weight on Head and its descendants (jaw, eyes, face joints)
@@ -475,7 +654,7 @@ std::vector<float> scalp_mask(const Body& body) {
             while (j >= 0 && j != head) j = body.joints[std::size_t(j)].parent;
             if (j == head) hw += body.skin_weights[v][std::size_t(k)];
         }
-        m[v] = hw > 0.5f ? mask_at(S, F, body.positions[v]) : 0.0f;
+        m[v] = hw > 0.5f ? mask_at(S, F, body.positions[v], g) : 0.0f;
     }
     return m;
 }
@@ -487,12 +666,33 @@ bool add_hair(Body& body, const HairOptions& options) {
         if (p.name == "hair_scalp") return false;
     const int head = joint_index(body, "Head"), neck = joint_index(body, "Neck"), chest = joint_index(body, "Chest");
     if (head < 0 || neck < 0 || chest < 0) return false;
-    const StyleSpec st = spec(options.style);
+    const HairShape g = options.shape.clamped();
+    body.hair = g; // the scalp mask (and the skin painter's scalp tone) follow the groom's hairline
+    StyleSpec st = spec(options.style);
+    st.part_x += 45.0f * g.part;
     const float mm = F.mm;
     const float length = st.length * std::clamp(options.length_scale, 0.3f, 2.0f);
+    const float curl = std::clamp(st.curl + g.curl, 0.0f, 1.0f);
+    const float curl_r = st.curl_r * g.curl_size, curl_wave = st.curl_wave * g.curl_size;
+    // Stand-off of the hair mass: the style's plus up to 14 mm (or a flatter mass at -1).
+    const float volume = std::max(0.0f, st.volume * (1.0f + 0.6f * g.volume) + 14.0f * std::max(g.volume, 0.0f));
+    const float gravity = st.gravity * (1.0f + g.gravity) + 0.04f * std::max(g.gravity, 0.0f);
+    const float hug = std::clamp(st.hug * (1.0f - 0.35f * std::max(g.volume, 0.0f)) + 0.15f * std::max(-g.volume, 0.0f), 0.0f, 1.0f);
+    const float sweep = std::clamp(st.sweep + g.sweep, -1.0f, 1.0f);
     const std::vector<float> mask = scalp_mask(body);
-    const Sdf sdf = build_sdf(body, F);
+    const Sdf sdf = build_sdf(body, F, (volume + 30.0f) * mm);
     std::uint32_t rs = 0x9E37u + options.seed * 7919u;
+    const Vec3 centre = F.eyes + Vec3{0, 22.0f * mm, -78.0f * mm};
+
+    // Ponytail tie: on the back of the skull above the occiput, a few mm off the scalp.
+    Vec3 tie_q{0, 0, -1e9f};
+    if (st.flow == Flow::Tie) {
+        const Vec3 dir = unit_or(Vec3{0, 0.45f, -1}, Vec3{0, 0, -1});
+        // March in from outside (the field is only signed near the skin, so never start inside).
+        Vec3 p = centre + dir * (200.0f * mm);
+        for (int i = 0; i < 800 && sdf.sample(p) > 2.0f * mm; ++i) p = p - dir * (0.5f * mm);
+        tie_q = (p + dir * (volume + 8.0f) * mm - F.eyes) / mm;
+    }
 
     // Scalp triangles with their masked areas.
     const BodyPart& skin = body.parts[0];
@@ -509,6 +709,22 @@ bool add_hair(Body& body, const HairOptions& options) {
     }
     if (tri.empty()) return false;
 
+    // Where a root sits (head-centre azimuth / elevation): regional length multiplier and fade.
+    const auto region_length = [&](Vec3 root) {
+        const Vec3 d = root - centre;
+        const float az = std::abs(std::atan2(d.x, d.z)) * 180.0f / kPi, el = std::atan2(d.y, std::hypot(d.x, d.z)) * 180.0f / kPi;
+        const float wf = smooth(60.0f, 30.0f, az) * smooth(72.0f, 48.0f, el);
+        const float wb = smooth(105.0f, 140.0f, az) * smooth(60.0f, 35.0f, el);
+        const float ws = smooth(40.0f, 70.0f, az) * smooth(150.0f, 115.0f, az) * smooth(55.0f, 25.0f, el);
+        const float wt = std::max(0.0f, 1.0f - wf - wb - ws);
+        const float sum = wf + wb + ws + wt;
+        float m = (wf * st.fringe * g.fringe + wb * st.back * g.back + ws * st.sides * g.sides + wt * g.top) / sum;
+        // Clipper fade: short over the ears and the nape, blending into the top's length.
+        const float low = smooth(42.0f, 8.0f, el) * (1.0f - 0.8f * wf);
+        m *= 1.0f - (1.0f - 0.08f) * g.fade * low;
+        return m;
+    };
+
     struct Card {
         std::vector<Vec3> p;
         std::vector<Vec3> side;
@@ -518,6 +734,7 @@ bool add_hair(Body& body, const HairOptions& options) {
     };
     std::vector<Card> cards;
     const float offsets[3] = {1.2f, 3.5f, 6.0f}; // shell per layer, head mm
+    const float vol_frac[3] = {0.55f, 0.85f, 1.0f};
     const float density = std::clamp(options.density, 0.25f, 2.0f);
     for (int layer = 0; layer < 3; ++layer) {
         const float spacing = st.spacing * (layer == 2 ? 1.1f : 1.0f) / std::sqrt(density) * mm;
@@ -527,6 +744,7 @@ bool add_hair(Body& body, const HairOptions& options) {
             const auto cx = std::int64_t(std::floor(p.x / spacing)), cy = std::int64_t(std::floor(p.y / spacing)), cz = std::int64_t(std::floor(p.z / spacing));
             return (cx * 73856093) ^ (cy * 19349663) ^ (cz * 83492791);
         };
+        const float shell = (offsets[layer] + volume * vol_frac[layer]) * mm;
         std::size_t made = 0, tries = 0;
         while (made < target && tries < target * 30) {
             ++tries;
@@ -554,18 +772,35 @@ bool add_hair(Body& body, const HairOptions& options) {
             grid[key(root)].push_back(root);
             ++made;
 
+            // The comb field with the groom's sweep: forward brings the top over the forehead
+            // (bangs), back slicks it toward the crown.
+            const auto flow_at = [&](Vec3 q, Vec3 n) {
+                Vec3 c = comb(st.flow, st, q, n, tie_q);
+                if (sweep != 0 && st.flow != Flow::Tie) {
+                    const float topw = smooth(0.1f, 0.6f, n.y);
+                    // Forward: the whole front of the scalp, forehead-facing roots included
+                    // (their normals are nearly level), or the parting splits the bangs.
+                    const float wgt = sweep < 0 ? smooth(-0.35f, 0.15f, n.y) * smooth(-70.0f, -10.0f, q.z) : topw * smooth(-90.0f, -30.0f, q.z) + 0.5f * (1 - topw);
+                    const Vec3 to = sweep < 0 ? Vec3{0.05f * std::clamp(q.x / 40.0f, -1.0f, 1.0f), -0.35f, 1} : Vec3{0.1f * std::clamp(q.x / 50.0f, -1.0f, 1.0f), 0.1f, -1};
+                    const float f = std::abs(sweep) * std::clamp(wgt, 0.0f, 1.0f);
+                    // Forward bangs override the parting entirely (no V where it would split them).
+                    c = unit_or(c * (1 - f) + unit_or(to, Vec3{0, 0, 1}) * ((sweep < 0 ? 4.0f : 1.6f) * f), c);
+                }
+                return c;
+            };
             // Grow.
             Vec3 q = (root - F.eyes) / mm;
-            Vec3 c = comb(options.style, st, q, nrm);
+            Vec3 c = flow_at(q, nrm);
             c = unit_or(c - nrm * math::dot(c, nrm), Vec3{0, -1, 0});
-            float lift = st.lift * (0.7f + 0.6f * frand(rs));
-            if (options.style == HairStyle::SidePart || options.style == HairStyle::Bob ||
-                options.style == HairStyle::Long) {
+            float lift = st.lift * (0.7f + 0.6f * frand(rs)) * (1.0f + 0.7f * g.volume);
+            const bool flyaway = frand(rs) < 0.12f * g.frizz;
+            if (flyaway) lift += 0.5f;
+            if (st.flow == Flow::SidePart || st.flow == Flow::Fall) {
                 // A parting is a line, not a strip: roots within a spacing of it move back against
                 // the comb to start 0.8 mm from the line and leave the scalp flatter there, as real
                 // parted hair does (ADR-0637). It fades out toward the crown with the split.
                 const float dp = q.x - st.part_x, reach = 1.3f * st.spacing;
-                const float on = (1.0f - smooth(-30.0f, -80.0f, q.z)) * smooth(0.25f, 0.55f, nrm.y);
+                const float on = (1.0f - smooth(-30.0f, -80.0f, q.z)) * smooth(0.25f, 0.55f, nrm.y) * (1.0f - std::max(-sweep, 0.0f));
                 if (on > 0 && std::abs(dp) < reach && c.x * dp > 0) {
                     const float back = std::min((std::abs(dp) - 0.8f) / std::max(std::abs(c.x), 0.35f), 12.0f) * on;
                     if (back > 0) {
@@ -578,48 +813,88 @@ bool add_hair(Body& body, const HairOptions& options) {
                     lift *= 1.0f - 0.5f * on * (1.0f - std::abs(dp) / reach);
                 }
             }
-            const float len = length * (layer == 0 ? 0.88f : 1.0f) * (1.0f - 0.18f * frand(rs)) * (0.55f + 0.45f * m) * mm;
-            const float shell = offsets[layer] * mm;
-            const int S = st.segments * 2;
-            const float ds = len / float(S);
+            const float region = region_length(root);
+            const float rnd_len = (1.0f - 0.18f * frand(rs)) * (1.0f - 0.45f * g.layers * frand(rs));
+            const float len = length * region * (layer == 0 ? 0.88f : 1.0f) * rnd_len * (0.55f + 0.45f * m) * mm;
+            const float cut_scale = std::clamp(options.length_scale, 0.3f, 2.0f) * region * (1.0f - 0.35f * g.layers * frand(rs));
+            const int S = std::max(st.segments * 2, curl > 0 ? int(std::ceil(len / mm / std::max(curl_wave, 4.0f) * 10.0f)) : 0);
+            const float ds = len / float(std::min(S, 160));
+            const int steps = std::min(S, 160);
             Vec3 dir = unit_or(c * std::cos(lift) + nrm * std::sin(lift), c);
             std::vector<Vec3> pts{root - nrm * (0.8f * mm)};
             Vec3 p = root;
             pts.push_back(p);
-            const float cut_y = F.eyes.y + st.cut * mm;
-            bool cut = false;
-            for (int i = 0; i < S && !cut; ++i) {
-                const Vec3 g = sdf.grad(p);
+            const float cut_y = F.eyes.y + st.cut * cut_scale * mm;
+            // Bangs (forward sweep): strands that fall in front of the face are cut at a fringe
+            // line, by default just over the brows; `fringe` lowers it (1.5 eye level), and
+            // layers make the edge wispy. Without this a forward comb drapes over the nose.
+            const bool bangs = sweep < -0.2f;
+            const float bang_y = F.eyes.y + (std::clamp(30.0f - 26.0f * g.fringe, -18.0f, 28.0f) -
+                                             (4.0f + 8.0f * g.layers) * frand(rs)) * mm;
+            bool cut = false, tied = false;
+            Vec3 tail_spread{};
+            const Vec3 tie_w = F.eyes + tie_q * mm;
+            for (int i = 0; i < steps && !cut; ++i) {
+                const Vec3 gr = sdf.grad(p);
                 // Comb flow fades out and gravity takes over along the strand.
-                const float along = float(i) / float(S);
-                Vec3 flow = comb(options.style, st, (p - F.eyes) / mm, g);
-                flow = unit_or(flow - g * math::dot(flow, g), flow);
-                dir = unit_or(dir + flow * (0.35f * (1 - along)) + Vec3{0, -1, 0} * (st.gravity * (0.4f + along)), dir);
+                const float along = float(i) / float(steps);
+                float flow_w = 0.35f * (1 - along);
+                float grav = gravity * (0.4f + along);
+                float hold = hug;
+                if (st.flow == Flow::Tie && !tied) flow_w = 0.9f, grav = 0.0f;
+                if (tied) flow_w = 0.0f, grav = 0.3f, hold = 0.0f;
+                Vec3 flow = flow_at((p - F.eyes) / mm, gr);
+                flow = unit_or(flow - gr * math::dot(flow, gr), flow);
+                dir = unit_or(dir + flow * flow_w + Vec3{0, -1, 0} * grav + tail_spread * (1.0f - along), dir);
                 Vec3 n = p + dir * ds;
                 const float d = sdf.sample(n);
                 if (d < shell) n = n + sdf.grad(n) * (shell - d);
-                else if (st.hug > 0 && d < shell + 14.0f * mm) {
+                else if (hold > 0 && d < shell + 14.0f * mm) {
                     // Hair hugs the skull but hangs free below the occiput (it does not follow the nape).
                     const float skull = smooth(-75.0f, -35.0f, (n.y - F.eyes.y) / mm);
-                    n = n - sdf.grad(n) * ((d - shell) * st.hug * 0.6f * skull);
+                    n = n - sdf.grad(n) * ((d - shell) * hold * 0.6f * skull);
                 }
                 n = p + unit_or(n - p, dir) * ds;
-                if (n.y < cut_y) {
+                // Gathered once it reaches the band, or once it passes it (it never orbits the tie).
+                const bool at_tie = math::length(n - tie_w) < 16.0f * mm ||
+                                    (math::length(n - tie_w) < 45.0f * mm && math::dot(tie_w - n, dir) < 0.0f);
+                bool jumped = false;
+                if (st.flow == Flow::Tie && !tied && at_tie) {
+                    // Gathered: through the band, then the tail hangs back and down.
+                    // A round bunch (disk across the tail axis), each strand fanning slightly outward.
+                    const float ang = 6.2832f * frand(rs), rr = std::sqrt(frand(rs));
+                    const Vec3 radial{std::cos(ang), std::sin(ang) * 0.94f, std::sin(ang) * 0.34f};
+                    n = tie_w + radial * (rr * 9.0f * mm);
+                    dir = unit_or(Vec3{0, -0.35f, -1} + radial * (0.35f * rr), dir);
+                    tail_spread = radial * (0.05f * rr);
+                    tied = true;
+                    jumped = true;
+                }
+                if (bangs && !tied) {
+                    const Vec3 nq = (n - F.eyes) / mm;
+                    const float face = smooth(-30.0f, -10.0f, nq.z) * (1.0f - smooth(50.0f, 62.0f, std::abs(nq.x)));
+                    if (face > 0.5f && n.y < bang_y) {
+                        const float f = (p.y - bang_y) / std::max(p.y - n.y, 1e-6f);
+                        n = p + (n - p) * std::clamp(f, 0.0f, 1.0f);
+                        cut = true;
+                    }
+                }
+                if (!cut && n.y < cut_y) {
                     const float f = (p.y - cut_y) / std::max(p.y - n.y, 1e-6f);
                     n = p + (n - p) * std::clamp(f, 0.0f, 1.0f);
                     cut = true;
                 }
-                dir = unit_or(n - p, dir);
+                if (!jumped) dir = unit_or(n - p, dir);
                 p = n;
                 pts.push_back(p);
             }
-            // Resample to st.segments equal segments (plus the buried root point).
+            // Resample to equal segments (plus the buried root point); curls need more rows.
             std::vector<float> acc{0};
             for (std::size_t i = 1; i < pts.size(); ++i) acc.push_back(acc.back() + math::length(pts[i] - pts[i - 1]));
             const float L = acc.back();
-            if (L < 6.0f * mm) continue;
+            if (L < 3.0f * mm) continue;
             Card card;
-            const int seg = st.segments;
+            const int seg = curl > 0 ? std::clamp(int(std::ceil(L / mm / std::max(curl_wave, 4.0f) * 6.0f)), st.segments, 48) : st.segments;
             for (int i = 0; i <= seg; ++i) {
                 const float target_len = L * float(i) / float(seg);
                 std::size_t j = 1;
@@ -627,13 +902,42 @@ bool add_hair(Body& body, const HairOptions& options) {
                 const float f = (target_len - acc[j - 1]) / std::max(acc[j] - acc[j - 1], 1e-9f);
                 card.p.push_back(pts[j - 1] + (pts[j] - pts[j - 1]) * std::clamp(f, 0.0f, 1.0f));
             }
+            // Curl and frizz (ADR-0638): a helix (or a flat wave) round the combed path, growing in
+            // over the first 12 mm so the roots leave the scalp cleanly, then kept outside the head.
+            if (curl > 0 || g.frizz > 0) {
+                const float r0 = curl * curl_r * (0.75f + 0.5f * frand(rs)) * mm, ph0 = 6.2832f * frand(rs);
+                const float flat = st.curl_flat;
+                const std::vector<Vec3> base = card.p;
+                for (int i = 1; i <= seg; ++i) {
+                    const float sl = L * float(i) / float(seg);
+                    const Vec3 tng = unit_or(base[std::size_t(std::min(i + 1, seg))] - base[std::size_t(i - 1)], Vec3{0, -1, 0});
+                    const Vec3 out = sdf.grad(base[std::size_t(i)]);
+                    const Vec3 sd = unit_or(math::cross(tng, out), Vec3{1, 0, 0});
+                    const Vec3 up = unit_or(math::cross(sd, tng), out);
+                    const float ramp = smooth(0.0f, 12.0f * mm, sl);
+                    Vec3 o{0, 0, 0};
+                    if (curl > 0) {
+                        const float ph = ph0 + 6.2832f * sl / (curl_wave * mm);
+                        o = (sd * std::cos(ph) + up * (flat * std::sin(ph))) * (r0 * ramp);
+                    }
+                    if (g.frizz > 0) {
+                        const float fz = g.frizz * 1.6f * mm * (sl / std::max(L, 1e-6f)) * (flyaway ? 3.0f : 1.0f);
+                        o = o + Vec3{frand(rs) - 0.5f, frand(rs) - 0.5f, frand(rs) - 0.5f} * (2.0f * fz);
+                    }
+                    Vec3 np = base[std::size_t(i)] + o;
+                    const float d = sdf.sample(np), keep = std::max(0.5f * shell, 1.0f * mm);
+                    if (d < keep) np = np + sdf.grad(np) * (keep - d);
+                    card.p[std::size_t(i)] = np;
+                }
+            }
             for (int i = 0; i <= seg; ++i) {
                 const Vec3 tng = unit_or(card.p[std::size_t(std::min(i + 1, seg))] - card.p[std::size_t(std::max(i - 1, 0))], dir);
                 Vec3 out = sdf.grad(card.p[std::size_t(i)]);
                 if (std::abs(math::dot(out, tng)) > 0.95f) out = unit_or(card.p[std::size_t(i)] - (F.eyes + Vec3{0, 20.0f * mm, -70.0f * mm}), Vec3{0, 1, 0});
                 card.side.push_back(unit_or(math::cross(tng, out), Vec3{1, 0, 0}));
             }
-            card.width = st.card_width * (layer == 2 ? 0.85f : 1.0f) * (0.8f + 0.4f * frand(rs)) * mm * (0.6f + 0.4f * m);
+            card.width = st.card_width * g.width * (curl > 0.5f ? 0.8f : 1.0f) * (layer == 2 ? 0.85f : 1.0f) * (0.8f + 0.4f * frand(rs)) * mm * (0.6f + 0.4f * m);
+            if (flyaway) card.width *= 0.35f;
             card.variant = int(frand(rs) * kVariants) % kVariants;
             card.vmax = std::clamp(L / (120.0f * mm), 0.35f, 1.0f); // short cards use the root end of the atlas
             cards.push_back(std::move(card));
@@ -649,11 +953,11 @@ bool add_hair(Body& body, const HairOptions& options) {
             for (std::size_t i = 1; i < c.p.size(); ++i) c.p[i] = tris.push_out(c.p[i], 0.8f * mm);
     }
 
-    // Append the part.
+    // Append the part. The atlas carries the colour (ADR-0638), so the factor is white.
     BodyPart part;
     part.name = "hair_scalp";
     part.first_index = std::uint32_t(body.indices.size());
-    part.base_color = {options.color[0], options.color[1], options.color[2], 1.0f};
+    part.base_color = {1.0f, 1.0f, 1.0f, 1.0f};
     part.roughness = 0.6f; // with the anisotropic highlight (glb.cpp); glossier reads as wet plastic
     part.double_sided = true;
     part.alpha_cutoff = 0.35f;
@@ -702,10 +1006,32 @@ bool add_hair(Body& body, const HairOptions& options) {
     }
     part.index_count = std::uint32_t(body.indices.size()) - part.first_index;
     const std::uint32_t ts = std::clamp<std::uint32_t>(options.texture_size, 256, 4096);
-    body.textures.push_back({"HairCards", ts, ts, bake_atlas(ts, options.seed)});
+    AtlasLook al;
+    al.color = Vec3{options.color[0], options.color[1], options.color[2]};
+    al.grey = g.grey, al.roots = g.roots, al.tips = g.tips, al.wave = 0.5f * curl, al.frizz = g.frizz;
+    body.textures.push_back({"HairCards", ts, ts, bake_atlas(ts, options.seed, al)});
     part.base_color_texture = int(body.textures.size() - 1);
     body.parts.push_back(std::move(part));
     return true;
 }
 
 } // namespace gamut::anatomy::mimic
+
+namespace gamut::anatomy::detail {
+std::vector<std::uint8_t> mimic_strand_atlas(std::uint32_t size, std::uint32_t seed, const StrandLook& look) {
+    mimic::AtlasLook al;
+    al.color = look.color, al.grey = look.grey, al.roots = look.roots, al.tips = look.tips, al.wave = look.wave, al.frizz = look.frizz;
+    return mimic::bake_atlas(size, seed, al);
+}
+} // namespace gamut::anatomy::detail
+
+namespace gamut::anatomy {
+HairShape HairShape::clamped() const noexcept {
+    HairShape r = *this;
+    for (const mimic::HairControlInfo& c : mimic::hair_controls()) {
+        float& v = r.*c.field;
+        v = std::isfinite(v) ? std::clamp(v, c.min, c.max) : c.neutral;
+    }
+    return r;
+}
+} // namespace gamut::anatomy

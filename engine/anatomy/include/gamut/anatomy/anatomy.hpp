@@ -122,6 +122,53 @@ struct BrowShape {
     [[nodiscard]] bool operator==(const BrowShape&) const noexcept = default;
 };
 
+// MIMIC scalp groom (ADR-0638): how a hairstyle is cut, combed and coloured, on top of the style's
+// own defaults. Every field's neutral value leaves the style as designed, so a shape can move
+// between styles. Ranges are in mimic::hair_controls(); clamped() applies them.
+struct HairShape {
+    // Length, as multipliers of the style's length.
+    float top{1.0f};    // crown and top (0.2 .. 2.5)
+    float fringe{1.0f}; // front hairline / bangs (0.2 .. 2.5)
+    float sides{1.0f};  // temples and over the ears (0.2 .. 2.5)
+    float back{1.0f};   // back of the head and nape (0.2 .. 2.5)
+    float fade{0.0f};   // 0 .. 1: clipper fade, sides and back short toward the hairline
+    float layers{0.0f}; // 0 .. 1: length varies strand to strand (choppy, layered ends)
+    // Combing.
+    float part{0.0f};    // -1 .. 1: moves the parting (head mm x 45), + = character's left
+    float sweep{0.0f};   // -1 forward (fringe) .. 1 back (slicked)
+    float volume{0.0f};  // -1 flat .. 1 full: root lift and how far the mass stands off the head
+    float gravity{0.0f}; // -1 stiff .. 1 heavy
+    // Texture.
+    float curl{0.0f};      // 0 straight .. 1 tight: wave / curl amplitude
+    float curl_size{1.0f}; // 0.3 .. 3: curl wavelength and radius
+    float frizz{0.0f};     // 0 .. 1: flyaways and strand noise
+    float width{1.0f};     // 0.5 .. 2: card width (clump size)
+    // Hairline.
+    float hairline{0.0f};  // -1 low .. 1 high (about 12 mm)
+    float recession{0.0f}; // 0 .. 1: temples recede (Norwood-style M shape)
+    float crown{0.0f};     // 0 .. 1: crown thins out, then goes bald
+    // Colour on top of the hair colour.
+    float grey{0.0f};  // 0 .. 1: fraction of grey and white strands
+    float roots{0.0f}; // 0 .. 1: darker roots
+    float tips{0.0f};  // -1 darker .. 1 lighter (sun-bleached) ends
+    [[nodiscard]] HairShape clamped() const noexcept;
+    [[nodiscard]] bool operator==(const HairShape&) const noexcept = default;
+};
+
+// MIMIC facial-hair groom (ADR-0638); mimic::beard_controls() lists the ranges.
+struct BeardShape {
+    float length{1.0f};   // multiplier of the style's length (0.3 .. 3)
+    float density{1.0f};   // 0.2 .. 2
+    float moustache{1.0f}; // moustache coverage (0 .. 1.5; 0 = shaved upper lip)
+    float cheeks{0.0f};    // -1 low .. 1 high cheek line
+    float neck{0.0f};      // -1 short .. 1 down the throat
+    float curl{0.0f};      // 0 .. 1
+    float width{1.0f};     // card width (0.5 .. 2)
+    float grey{0.0f};      // 0 .. 1 grey strands (independent of the scalp)
+    [[nodiscard]] BeardShape clamped() const noexcept;
+    [[nodiscard]] bool operator==(const BeardShape&) const noexcept = default;
+};
+
 // A range of Body::indices drawn with one material (MIMIC eyes, ADR-0611). The skin is always
 // parts[0] and starts at index 0; an empty `parts` means the whole mesh is skin.
 struct BodyPart {
@@ -169,6 +216,12 @@ struct Body {
     std::vector<BodyLod> lods;                      // coarser levels (empty = LOD 0 only; ADR-0620)
     BodyParams params;                              // the (clamped) parameters it was made from
     BrowShape brows;                                // MIMIC: the brow groom it was made with (clamped)
+    HairShape hair;                                 // MIMIC: the scalp groom of its hair (hairline, recession, crown)
+    // MIMIC facial hair as made by mimic::add_beard (style 0 = none): expressions() regrow it on
+    // the expressed skin from these.
+    BeardShape beard;
+    std::uint8_t beard_style{0};
+    std::uint32_t beard_seed{0};
     float height_m{0};
     float model_scale{1.0f}; // uniform scale applied to the base model's units (MIMIC height fit)
     GenerateStats stats;

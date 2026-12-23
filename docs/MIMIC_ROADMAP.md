@@ -12,6 +12,10 @@ run). Nothing here claims production readiness until the [release gate](#release
 
 ## 0. Handoff (read this first when picking the work up)
 
+**Acceptance target.** The owner's baseline image and its gap checklist are in
+[MIMIC_BASELINE.md](MIMIC_BASELINE.md). Every session works toward matching it; tick its rows only on
+render evidence.
+
 Where things stand: M1 and M2 are done. In M3 the eyes (ADR-0611) and the mouth interior
 (ADR-0612, `mimic_mouth.cpp`) the lashes (ADR-0614, `mimic_lashes.cpp`), tear line and caruncle
 (ADR-0615, `mimic_adnexa.cpp`) and eye occlusion (ADR-0618) are done, so M3 is complete; M4 has the
@@ -309,6 +313,9 @@ Design notes from the M3 survey (2026-12-22):
 - [x] Brows (ADR-0616) and lashes (ADR-0614) generated on the MIMIC face as strand geometry.
 - [x] Scalp hair cards on the MIMIC scalp (ADR-0622, `mimic_hair.cpp`): per-body hairline mask,
       four styles, distance-field growth, alpha-masked strand atlas, LOD thinning, GLB MASK material.
+- [x] Parametric groom (ADR-0638): twelve styles, 20 `HairShape` controls, RGB strand atlas with grey,
+      roots and tips; facial hair (six beard styles, eight controls) that follows expressions.
+- [ ] Strand rendering of the MIMIC groom; hair ties and accessories; bangs with wispy tips.
 - [ ] Brow and lash styles as groom regions; groom-module guide simulation bound to the MIMIC
       scalp; curly and coily styles; helmet LOD.
 
@@ -512,3 +519,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: M10: Kaggle job `af8f0e7d` ran `gamut_mimic_gpu_tests` @ 2165227e on a Tesla T4:
   passed, face 6.3 ms / body 4.6 ms per frame (docs/HARDWARE_VALIDATION.md). Interface request 7
   asks the worker to return the PNGs.
+- 2026-12-23: parametric groom and facial hair (ADR-0638): twelve hair styles, `HairShape`
+  (20 controls), ponytail gather, forward-swept bangs, RGB strand atlas; `add_beard` with six styles,
+  rigid per-root-triangle cards bound to expressions, skin under-tone. Baseline image and gap list
+  committed as [MIMIC_BASELINE.md](MIMIC_BASELINE.md). 75 anatomy cases green.
