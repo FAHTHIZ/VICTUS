@@ -1422,6 +1422,31 @@ TEST_CASE("MIMIC: the bust control projects two symmetric mounds") {
     CHECK(mimic::from_sliders(s).girth[std::size_t(mimic::Girth::Bust)] == 0.0f);
 }
 
+TEST_CASE("MIMIC: female presets carry a breast projection in the published range (ADR-0644)") {
+    // Breast projection of young adult women is about 4.3 +- 1.1 cm (ADR-0644). Measured here as the
+    // most forward point 5-14 cm off the midline against the sternum at the same height.
+    const auto projection = [](const Body& b, float sx) {
+        Vec3 apex{0, 0, -1};
+        for (const Vec3& q : b.positions)
+            if (q.x * sx > 0.05f && q.x * sx < 0.14f && q.y > 1.0f && q.y < 1.45f && q.z > apex.z) apex = q;
+        float st = -1;
+        for (const Vec3& q : b.positions)
+            if (std::fabs(q.x) < 0.01f && std::fabs(q.y - apex.y) < 0.01f) st = std::max(st, q.z);
+        return apex.z - st;
+    };
+    for (const char* id : {"average_female", "slim_female", "athletic_female"}) {
+        const Body b = mimic::generate(mimic::find_preset(id)->design.resolve());
+        INFO(id);
+        CHECK(validate(b).empty());
+        const float l = projection(b, 1.0f), r = projection(b, -1.0f);
+        CHECK(l > 0.035f);
+        CHECK(l < 0.055f);
+        CHECK(std::fabs(l - r) < 0.002f);
+    }
+    // Masculine frames get no mound.
+    CHECK(projection(mimic::generate(mimic::find_preset("average_male")->design.resolve()), 1.0f) < 0.025f);
+}
+
 TEST_CASE("MIMIC: length sliders are positive-is-longer in centimetres") {
     const Body base = mimic::generate();
     const auto reach = [](const Body& b, std::string_view from, std::string_view tip_joint) {

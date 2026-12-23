@@ -64,13 +64,13 @@ two seeds and the heavy preset in `gamut_anatomy_tests`.
 | Units, orientation, bounds | 1.734 m, +Y up, +Z forward, left at +X | pass |
 | Skin holes | 120 boundary edges: the eye and mouth openings, closed by the socket and mouth cavity parts | expected |
 | Non-manifold edges, degenerate triangles | 0, 0 | pass |
-| Sliver triangles (min angle < 5°) | 73 of 36,756 (mean minimum angle 36.4°) | warn |
+| Sliver triangles (min angle < 5°) | 73 of 52,340 (mean minimum angle 36.9°; re-measured 2026-12-23 after the toe and nail refinement) | warn |
 | Quad structure | 90.3 % of triangles pair into quads; 83.8 % of vertices are valence 4 after pairing | pass |
 | Winding | outward (signed volume 0.0842 m³) | pass |
 | Vertex normals vs surface | 19,453 of 19,453 within 60° (was 19,401: fixed, see ADR-0641) | pass |
 | UV seams | normals continuous across seams | pass |
 | UVs | 0 outside 0..1, 0 folded, 0 zero-area, 1 overlapping texel at 2048², 92 % of the square used; the left hand's island is mirrored (tangent.w carries handedness) | pass |
-| Texel density spread (90th/10th percentile) | 3.94 | **FAIL** |
+| Texel density spread (90th/10th percentile) | 3.81 (3.94 before the toe and nail refinement) | **FAIL** |
 | Skin weights | all sum to 1; 0 vertices weighted to the other side's joints (was 54: fixed) | pass |
 | Skeleton | left/right mirror error 0.0 mm; 60 of 60 joints inside the skin; `anatomy::validate` clean | pass |
 | Left/right asymmetry | mean 0.02 mm: mirror-symmetric (seed 7: 0.01 mm) | warn (defect D4) |
@@ -93,6 +93,25 @@ two seeds and the heavy preset in `gamut_anatomy_tests`.
 Many of the posed pairs are real contact (an arm resting on the chest, a calf pressed on a thigh)
 that a skinned surface cannot resolve without a contact deformer; they are still counted as
 failures because the surfaces pass through each other instead of flattening.
+
+## Per-preset inspection (2026-12-23, after ADR-0644)
+
+Run with `mimic_inspect OUT preset=ID size=300` on the 2-core sandbox. All presets have 27,409 skin
+render vertices and 52,340 skin triangles, 0 non-manifold or degenerate triangles, 0 rest
+self-intersections, all normals within 60°, 0 folded UV triangles, 1 overlapping UV texel at 2048²,
+60 of 60 joints inside the skin, and no cross-side weights. Generation times are medians of 15 runs.
+
+| Preset | Height | Slivers | Texel spread | Relaxed pairs | Contrapposto pairs | Squat pairs (volume) | Reach min squash | `generate()` |
+|---|---|---|---|---|---|---|---|---|
+| mean | 1.734 m | 73 | 3.81 | 156 | 402 | 860 (-2.6 %) | 0.02× | 31 ms |
+| average_male | 1.770 m | 67 | 3.78 | 148 | 355 | 867 (-2.7 %) | 0.06× | not measured |
+| average_female | 1.640 m | 90 | 3.97 | 687 | 841 | 872 (-2.5 %) | 0.08× | 35 ms |
+| slim_female | 1.670 m | 92 | 3.91 | 107 | 359 | 687 (+1.0 %) | 0.11× | not measured |
+| heavy_female | 1.630 m | 95 | 4.02 | 1,132 | 704 | 1,024 (-5.4 %) | 0.06× | 48-49 ms (budget 50) |
+
+Correction: an inspection earlier on 2026-12-23 reported 70 slivers, 182 overlapping UV texels and
+2 bad normals on the female presets. That run used a library build that still held a parked sliver
+experiment (D10), not the committed code. The table above is from clean builds.
 
 ## Fixed in this pass (ADR-0641)
 
@@ -124,13 +143,16 @@ failures because the surfaces pass through each other instead of flattening.
 | D2 | **Soft anatomical landmarks.** Clavicles, scapulae, spinal furrow, patellae, malleoli, knuckles and tendons barely read | "shoulder", "back", "knee" close-ups | The mean of a scan population averages landmarks away; LOD1 density | Landmark-driven detail deltas tied to joints and body fat, so they fade on heavy bodies |
 | D3 | **Fixed (ADR-0643): nails.** Every finger and toe has a nail plate on the skin surface: the fingertips are refined once more, the plate is raised 0.15 mm with a 0.25 mm fold groove, and the skin bake paints the nail bed, lunula, free edge and a glossy roughness ([nails.jpg](images/mimic/foundation/nails.jpg)); toenails are blocky at the foot's texel density (D5) | "fingers" close-up, `MIMIC: fingertips carry glossy nail plates` | Not modelled | A separate nail mesh with free-edge thickness for macro close-ups (with D9) |
 | D4 | **Mirror symmetry.** Mean and seeds are symmetric to 0.02 mm | asymmetry row | The MHR identity space is symmetric; only `girth_side` breaks it | Seeded low-amplitude asymmetry field (face and limbs), on by default, off for symmetric workflows |
-| D5 | Texel density spread 3.94 | texel row, UV layout | The face and hands get more UV area per metre than the torso (by design for detail, but uneven elsewhere) | Measure per region; rebalance islands, keeping the face's priority explicit |
+| D5 | Texel density spread 3.78-4.02 across presets (3.81 mean) | texel row, UV layout | The face and hands get more UV area per metre than the torso (by design for detail, but uneven elsewhere) | Measure per region; rebalance islands, keeping the face's priority explicit |
 | D6 | Pose contacts | deformation table | Linear blend skinning plus correctives; no contact deformer | Contact flattening in the corrective path; an interface request for a runtime corrective deformer |
 | D7 | Extreme squash in Reach (0.02×) and Squat (0.09×) | deformation table | Twist-joint and shoulder weights collapse small edges | Weight smoothing around the shoulder and knee; pose correctives tuned on edge squash |
 | D8 | No separate high-resolution sculpt or retopology | this page | One scan-derived mesh serves as both | The forefoot subdivision (D1) and landmark detail (D2) can be baked into normal maps for a high/low pair |
 | D9 | The groin is a smooth, non-explicit surface | "pelvis" close-up | MHR's surface | Recorded as a scope decision, not hidden; revisit with the region masks |
-| D10 | 73 sliver triangles | sliver row | Scan topology around the eye and mouth openings | Edge flips at load where they do not cross a UV seam |
+| D10 | 67-95 sliver triangles (mean 73, average male 67, average female 90, slim female 92, heavy female 95), all at the eye and mouth corners | sliver row, per-preset table | Created at generation by the lid fit and lip seal, not in the asset's rest mesh; about a third are needles (one edge about 0.1 mm) that a flip cannot fix | Edge flips at generation where they do not cross a UV seam, plus collapse of needle edges; a first attempt (flips only) reached 53-59 and is parked until it passes the blink and lid tests |
 | D11 | Face shapes are symmetric | KNOWN_LIMITATIONS | Controls are defined on both sides at once | Per-side face controls after D4 |
+| D12 | **Partly fixed (ADR-0644): female chest form.** The female presets had shallow, wide, low mounds (the bust point 2.2 cm in front of the sternum), no breast form and no inframammary fold. They now have a teardrop profile: a straight upper pole, a convex lower pole, a fold, and 4.1-4.4 cm of projection on the average, slim and athletic presets (3.7 cm heavy), inside the published 4.3 ± 1.1 cm ([female_chest.jpg](images/mimic/foundation/female_chest.jpg)). Still open: curves faceted at the 1.5 cm chest edges, no firmness, ptosis or posture response, a fixed cleavage gap | `MIMIC: female presets carry a breast projection in the published range`, three-quarter views | MHR's identity space barely moves the bust; the old dome and a 0.2 frame drive | Local chest refinement (as for the toes) so the fold and lower pole are smooth; firmness and ptosis controls; soft-tissue gravity through ADR-0625 |
+| D13 | Slim and athletic female presets keep a protruding lower belly in profile, and both average presets read soft and forward-bellied | `female_chest.jpg` side views, inspection side views | MHR's mean and `frame` recipe carry the population's abdomen; the presets only set frame, fullness and muscle | Per-preset abdomen terms (torso depth, lower-belly girth) checked against published waist-to-hip ratios for each preset |
+| D14 | Relaxed and contrapposto poses intersect much more on female presets: average female 687 and 841 pairs (mean 156 and 402), heavy female 1,132 relaxed | per-preset table | The arms hang onto wider hips (`Hips` and `Hand` are the worst regions); the relaxed pose is the same arm angle for every body | Pose arm abduction from the hip width, then the D6 contact work |
 
 ## Not claimed
 

@@ -1663,14 +1663,15 @@ void apply_girths(const Asset& A, const std::array<float, kGirthCount>& girth, c
     }
 }
 
-
 // Bust (Gamut, not MHR): MHR's identity space moves the bust's projection by millimetres, so
-// this adds two mounds. Each is centred on the body's own bust point (the most forward surface
-// point 5-14 cm off the midline, 2-16 cm above the Chest joint), has a C1 profile (1 - r^2)^2 over
-// an ellipse scaled to that point's distance from the midline (rounder below, longer above) and
-// pushes forward with a little lift-and-fall and outward spread. Only the front of the torso
-// moves: vertices skinned to the arms or the neck, or behind the Chest joint, fade out smoothly.
-// Negative values push the same field back, more gently, to flatten the chest.
+// this adds two mounds. Each is found from the body's own bust point (the most forward surface
+// point 5-14 cm off the midline, 2-16 cm above the Chest joint) and scaled to that point's distance
+// from the midline. Positive values grow a breast (ADR-0644): a footprint narrower towards the
+// sternum than towards the armpit, centred 1.5 cm below the bust point, with a straight upper pole,
+// a convex lower pole that ends at an inframammary fold and falls slightly, and a little outward
+// spread. Only the front of the torso moves: vertices skinned to the arms or the neck, or behind
+// the Chest joint, fade out smoothly. Negative values push a (1 - r^2)^2 field back, more gently,
+// to flatten the chest.
 // kside is {left, right}, already clamped (side_girth).
 void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J) {
     if (kside[0] == 0.0f && kside[1] == 0.0f) return;
@@ -1700,7 +1701,12 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
         if (ci == A.np) continue;
         const Vec3 c = P[ci];
         const float spread = std::clamp(std::fabs(c.x - chest.x) / 0.095f, 0.7f, 1.4f);
-        const float rx = 0.09f * spread, r_up = 0.13f * spread, r_down = 0.095f * spread, rz = 0.2f * spread;
+        // Footprint (ADR-0644): base width about 15 cm, narrower towards the sternum than towards
+        // the armpit; the upper pole runs further up the chest than the lower pole runs down to
+        // the inframammary fold.
+        const float r_med = 0.065f * spread, r_lat = 0.085f * spread, r_up = 0.095f * spread, r_down = 0.07f * spread;
+        const float rx = 0.5f * (r_med + r_lat), rz = 0.2f * spread;
+        const float cy = kside[0] > 0.0f || kside[1] > 0.0f ? c.y - 0.015f * spread : c.y;
         // The profile uses the straight elliptical distance (smooth). A surface distance in the same
         // metric (Dijkstra on mesh edges, cut at 1.5) gates it: skin below a fold is reachable only
         // through the fold's depth, so its surface distance is much longer than its straight one
@@ -1732,11 +1738,16 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
         }
         for (std::uint32_t p = 0; p < A.np; ++p) {
             const Vec3 q = P[p];
-            const float dx = (q.x - c.x) / rx, dy = (q.y - c.y) / (q.y > c.y ? r_up : r_down);
+            const float out = (q.x - c.x) * sx; // positive towards the armpit
+            const float dx = out / (out > 0.0f ? r_lat : r_med);
+            // The gate compares against the straight distance from the bust point; the growing
+            // profile is centred a little lower (cy), so the lower pole holds more of the volume.
+            const float dyg = (q.y - c.y) / (q.y > c.y ? r_up : r_down);
+            const float dy = (q.y - cy) / (q.y > cy ? r_up : r_down);
             const float dz = (q.z - c.z) / rz;
             const float r2 = dx * dx + dy * dy;
             if (r2 >= 1.0f) continue;
-            const float gate = 1.0f - smooth((dist[p] - std::sqrt(r2 + dz * dz)) / 0.3f);
+            const float gate = 1.0f - smooth((dist[p] - std::sqrt(dx * dx + dyg * dyg + dz * dz)) / 0.3f);
             if (gate <= 0.0f) continue;
             float w = 0;
             for (std::size_t s = 0; s < 4; ++s) {
@@ -1745,10 +1756,29 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
             }
             const float mask = (1.0f - smooth(w / 0.35f)) * smooth((q.z - chest.z) / 0.06f) * smooth((n[p].z + 0.1f) / 0.6f);
             if (mask <= 0.0f) continue;
-            const float f = (1.0f - r2) * (1.0f - r2) * mask * gate;
+            float f;
+            if (k > 0.0f) {
+                // Teardrop profile (ADR-0644): the upper pole is a straight-to-concave slope,
+                // (1 - r)^1.6 (1 + 1.6 r), C1 at both ends; the lower pole is convex,
+                // (1 - r^2)^0.6, so it stays full almost to its edge and turns into the chest at
+                // a defined inframammary fold. Directions blend between the two away from the
+                // apex (so the apex has no kink), and the lateral side takes the softer upper
+                // profile (the breast tails towards the armpit without a fold).
+                const float r = std::sqrt(r2);
+                const float up = std::pow(1.0f - r, 1.6f) * (1.0f + 1.6f * r);
+                const float low = std::pow(1.0f - r2, 0.6f);
+                const float dir_y = r > 1e-4f ? dy / r : 0.0f, dir_out = r > 1e-4f ? std::max(0.0f, dx) / r : 0.0f;
+                const float t = 0.5f + (smooth((dir_y + 0.35f + 0.45f * dir_out) / 0.7f) - 0.5f) * smooth(r / 0.5f);
+                f = (low + (up - low) * t) * mask * gate;
+            } else {
+                f = (1.0f - r2) * (1.0f - r2) * mask * gate;
+            }
             // 6 cm forward at the 0.5 clamp; flattening is gentler (1.8 cm back at -0.3).
             const float d = (k > 0.0f ? 0.12f : 0.06f) * k * f;
-            P[p] = q + Vec3{sx * 0.15f * std::max(0.0f, d) * std::max(0.0f, dx), 0.0f, d};
+            // The lower pole also falls a little (up to a fifth of its projection), which rounds
+            // its curve towards the fold; the fold itself (f = 0) does not move.
+            const float fall = k > 0.0f && q.y < cy ? 0.2f * d * smooth(-dy / 0.3f) : 0.0f;
+            P[p] = q + Vec3{sx * 0.15f * std::max(0.0f, d) * std::max(0.0f, dx), -fall, d};
         }
     }
 }

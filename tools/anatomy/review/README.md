@@ -10,7 +10,8 @@ Developer tools for reviewing MIMIC bodies by eye. CMake does not build them, an
 - `render.py` draws contact sheets from those files with a per-pixel depth buffer and smooth
   shading, welding UV-seam duplicates. Use this one: an earlier painter's-sort renderer drew false
   slivers at folds. When there is a `NAME.parts` file, each part takes its own colour (skin stays
-  light grey) and transparent parts such as the cornea are not drawn. Review eyes with a close
+  light grey) and transparent parts such as the cornea are not drawn. Views are `front`, `side`, `back`
+  and `three` (three-quarter, 35° towards the body's left; use it for the chest fold). Review eyes with a close
   front view of each blink and gaze expression.
 - `mimic_look.cpp` (ADR-0613) bakes a body's materials and renders a textured, normal-mapped,
   GGX-lit perspective view of the face as PPM: `mimic_look OUT.ppm seed=5 tone=0.7 yaw=40

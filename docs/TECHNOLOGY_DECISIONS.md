@@ -7488,6 +7488,58 @@ bake because the foot's texel density is low (D5); there is no nail thickness at
 no separate nail mesh; the plate shape does not change with identity beyond what the shapes carry,
 and nails cannot be painted (no nail colour control).
 
+### ADR-0644: MIMIC female chest: anatomical breast profile and inframammary fold
+
+Status: Accepted (2026-12-23). Partly fixes defect D12 of docs/MIMIC_FOUNDATION.md.
+
+Context. The foundation review of the female presets (average, slim, athletic, heavy) found shallow,
+wide, low chest mounds with no breast form and no inframammary fold
+([female_chest.jpg](images/mimic/foundation/female_chest.jpg), top row). Measured on the average
+female preset, the most forward chest point stood 2.2 cm in front of the sternum. `apply_bust` was a
+symmetric (1 - r^2)^2 dome, and the feminine side of `frame` drove it at 0.2 girth per unit, so the
+presets (frame -0.6) added about 1.4 cm. Published measurements of adult women: base width
+14.3 ± 1.4 cm and nipple-to-fold 9.7 cm ([PMC12986069](https://europepmc.org/articles/pmc12986069?pdf=render)),
+base width 14.0 ± 2.1 cm and nipple-to-fold 7.9 ± 1.6 cm ([PMC9857454](https://pmc.ncbi.nlm.nih.gov/articles/PMC9857454/)),
+projection 4.3 ± 1.1 cm in young women ([Eur J Plast Surg 2023](https://link.springer.com/article/10.1007/s00238-023-02134-5)),
+pre-operative projection about 4.8-5.5 cm ([ASJ 2026](https://academic.oup.com/asj/article/46/Supplement_2/S127/8758957)).
+The shape reference is Mallucci and Branford: an upper to lower pole ratio of about 45:55, a straight
+or slightly concave upper pole and a convex lower pole
+([The perfect breast](https://patrickmallucci.com/wp-content/uploads/2014/01/the-perfect-breast.pdf)).
+
+Decision. (1) For positive values `apply_bust` (`engine/anatomy/src/mimic.cpp`) now uses an
+asymmetric footprint: 6.5 cm towards the sternum, 8.5 cm towards the armpit, 9.5 cm up and 7 cm down,
+times the existing spread factor, centred 1.5 cm below the body's own bust point. The radial profile
+blends an upper-pole curve (1 - r)^1.6 (1 + 1.6 r), straight to slightly concave, with a lower-pole
+curve (1 - r^2)^0.6, convex and ending steeply at the fold. The blend follows the direction from the
+centre, the lateral side takes the upper curve so the breast tails off towards the armpit without a
+fold, and the blend fades to an even mix near the apex so the apex has no kink. The lower pole also
+falls by up to a fifth of its projection. The surface-distance gate, the arm, neck and back masks and
+the flattening path for negative values are unchanged. (2) `from_sliders` drives the bust girth from
+the feminine side of `frame` at 0.5 per unit, up from 0.2. The female presets (frame -0.6) add 0.3,
+and frame -1 reaches the 0.5 clamp. (3) The review renderer gets a three-quarter view (`three`),
+because front and side views hide the fold.
+
+Alternatives. Changing the presets alone would leave the dome shape. A sculpted breast morph from
+a female scan was not used: MIMIC must not copy MetaHuman or Humanoit meshes, and MHR does not ship one.
+A soft-tissue breast with gravity would need the spring layer (ADR-0625) driven from the Creator, which is
+still open.
+
+Consequences. On the average, slim and athletic female presets the bust point now stands
+4.1-4.4 cm in front of the sternum (heavy female 3.7 cm, up from about 2 cm; the heavy body's
+old forward point was its belly). That is inside the published 4.3 ± 1.1 cm. The lower pole is rounded and
+there is a fold ([female_chest.jpg](images/mimic/foundation/female_chest.jpg), bottom row). Bodies with
+no positive bust girth are byte-identical to before: mean, all masculine frames and seeds with
+frame ≥ 0. Rest self-intersections stay at 0 on the average, slim and heavy female presets, and
+posed self-intersection counts change by at most one pair. `generate()` timing is unchanged
+(average female 35 ms, heavy female 48-49 ms, which was already close to the 50 ms budget). A new
+test checks the projection on three female presets, the left-right match within 2 mm and no mound
+on the average male. Limits: the chest has about 1.5 cm edges in MHR's LOD1, so the curves are
+faceted and the fold is one or two edge rings wide (local refinement as for the toes, ADR-0642, would
+fix that). There is no nipple or areola geometry or texture, which is a deliberate non-explicit default
+as for the groin (D9). The shape does not change with posture or gravity, so lying down or raising
+the arms keeps the standing form. The cleavage gap is fixed by the footprint, and there is no
+firmness or ptosis control.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

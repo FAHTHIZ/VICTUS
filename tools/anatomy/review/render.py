@@ -1,7 +1,7 @@
 """MIMIC review renderer: per-pixel z-buffer, smooth shading. See README.md.
 
 python3 render.py '{"dir": "/tmp/rv", "names": ["a", "b"], "out": "sheet.png",
-                    "views": ["front", "side", "back"], "crop": [[x0, y0], [x1, y1]], "W": 260, "H": 520,
+                    "views": ["front", "side", "three", "back"], "crop": [[x0, y0], [x1, y1]], "W": 260, "H": 520,
                     "cut_x": 0.0}'
 "cut_x" drops every triangle with a vertex at x > cut_x: a sagittal section (view it "side").
 """
@@ -26,6 +26,8 @@ def raster(P,I,view,W=260,H=520,crop=None,C=None):
     if C is None: C=np.tile([0.92,0.92,0.92,1.0],(len(I),1))
     if view=="front": X,Y,Z=P[:,0],P[:,1],P[:,2]
     elif view=="side": X,Y,Z=-P[:,2],P[:,1],P[:,0]
+    elif view=="three":  # three-quarter: 35 degrees towards the body's left
+        ca,sa=np.cos(np.radians(35)),np.sin(np.radians(35)); X,Y,Z=P[:,0]*ca-P[:,2]*sa,P[:,1],P[:,0]*sa+P[:,2]*ca
     else: X,Y,Z=-P[:,0],P[:,1],-P[:,2]
     lo=np.array([-0.55,0.0]); hi=np.array([0.55,2.0])
     if crop: lo,hi=np.array(crop[0]),np.array(crop[1])

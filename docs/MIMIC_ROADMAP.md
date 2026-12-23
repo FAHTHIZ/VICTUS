@@ -567,3 +567,8 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: nails (ADR-0643, foundation D3): fingertips refined once more (27,411 skin vertices),
   nail plates raised with a fold groove on all 20 digits, nail bed, lunula, free edge and gloss in the
   skin bake; sorted-sweep contact grid keeps `generate()` at about 43 ms.
+- 2026-12-23: female chest (ADR-0644, foundation D12, partly fixed): a teardrop bust profile with an
+  inframammary fold, and the frame drive raised from 0.2 to 0.5. The female presets go from 2.2 to
+  4.1-4.4 cm in front of the sternum. Masculine bodies are byte-identical. A per-preset inspection table
+  and new defects D13 (female belly), D14 (female pose contacts) are recorded, and a stale-build
+  baseline is corrected.

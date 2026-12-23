@@ -76,13 +76,17 @@ proportions.
 
 `Girth::Bust` (`girth.bust` in `.gbody`) is not radial. MHR's 20 body components change bust
 projection by at most 1.7 cm over ±2σ, so Gamut adds two mounds, each centred on the body's own
-bust point (the most forward point 5-14 cm off the midline, 2-16 cm above the Chest joint). The
-profile is C1 \((1-r^2)^2\) over an ellipse scaled to the body, longer above than below. It is
+bust point (the most forward point 5-14 cm off the midline, 2-16 cm above the Chest joint). Positive
+values grow a breast (ADR-0644): the footprint is narrower towards the sternum than towards the armpit
+and is centred 1.5 cm below the bust point. The upper pole is a straight to slightly concave slope, and the
+convex lower pole ends at an inframammary fold. It is
 masked away from the arms, neck and back, and fades on surfaces that face down. A surface distance
 (Dijkstra on mesh edges) gates it, so skin behind a fold, such as the belly under a full bust,
 never moves through it. +0.5 (the clamp) projects about 6 cm and adds about 7 cm of chest; −0.3
-flattens about 1.8 cm. The `bust` slider drives it (+1 is about 5.4 cm) and so does the feminine
-side of `frame` (−1 is about 2.4 cm). Generation with a bust takes about 1.5 ms instead of 0.7 ms.
+flattens about 1.8 cm with a \((1-r^2)^2\) field. The `bust` slider drives it (+1 is about 5.4 cm) and
+so does the feminine side of `frame` (−1 reaches the clamp). The female presets (frame −0.6) stand
+4.1-4.4 cm in front of the sternum, inside the published 4.3 ± 1.1 cm for young women
+([female_chest.jpg](images/mimic/foundation/female_chest.jpg)). Generation with a bust takes about 1.5 ms instead of 0.7 ms.
 
 ### Face shapes
 
@@ -511,8 +515,9 @@ and animation export.
 - Scalp hair (ADR-0622) is alpha-masked cards in four styles: no strand rendering or hair dynamics, no curly, coily, braided or up styles, no helmet LOD. Hair is grown after the body, does not follow expressions or correctives, and must be regrown when the identity changes.
 - Captured motion (ADR-0623) is BVH only (export FBX from Blender as BVH), retargeted per joint with no IK, so feet can slide on very different proportions; twist joints stay at rest; face files' head and eye rotation columns are ignored (eyes turn through the eye-look shapes); pose correctives do not apply to captured clips in the engine yet.
 - Four baked LODs (ADR-0620), not MetaHuman's eight; the importer ignores them and builds its own.
-- Girths and the bust are symmetric (no per-side control yet). The bust is a sculpted mound, not
-  MHR scan data, so it has no ptosis or volume preservation under pose (pose correctives, ADR-0621, restore volume but are not bust-specific).
+- Girths and the bust are symmetric (no per-side control yet). The bust is a sculpted profile, not
+  MHR scan data: it is faceted at MHR's 1.5 cm chest edges, has no nipple or areola (a non-explicit
+  default) and no firmness or ptosis control, and it keeps its standing form in every pose, with no volume preservation under pose (pose correctives, ADR-0621, restore volume but are not bust-specific).
 - Every slider at its extreme at once leaves the plausible range: MHR's identity extremes give an
   under-chest crease and a groin bulge. Single sliders at their limits stay plausible.
 - `mimic::solve` drags live for a few pins (under 20 ms per step), but many far-off pins take up to
