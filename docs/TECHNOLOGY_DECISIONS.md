@@ -6939,3 +6939,27 @@ Decompositions go through a process-wide cache keyed by the mesh content and set
 **Consequences:** Cuts are hole-free under the same contract as before, without folded duplicates; coincident zero-area slivers can remain in a cut (they rasterize nothing). The check no longer requires edge-manifold cuts on flat meshes, only crack-free ones.
 
 **Evidence (local, GCC 15 Release):** `tests/render/virtual_geometry_tests.cpp`, all 8 virtual geometry cases and all 100 render cases pass. A temporary sweep (resolutions 120 to 200, jitter 0 to 3e-6, eight distances) found no odd-use inner edge after fold removal. Debug and sanitizer builds are verified by CI, not locally.
+
+### ADR-0711: Probe backface weighting on every tier; trilinear probe sun visibility
+
+**Status:** Accepted (2026-12-23). Amends ADR-0592; restores ADR-0136 and ADR-0138 behaviour.
+
+**Context:** ADR-0592 weighted each of the eight corner probes by DDGI's smooth backface term on Medium and higher only, and applied the same weights to the probes' baked sun visibility. Two GPU tests failed on every Linux CI lane since: "gpu: lit surfaces inside the volume take diffuse light from its probes" (Low's unweighted L1 and the weighted L2 differed by 27, limit 24) and the probe sun occlusion case in `gpu_lightmap_tests.cpp` (sphere top under a roof: 212 with probe sun against 228 without and 185 realtime; it must be at least 25 darker and within 16 of realtime). Sun visibility depends on the sun's direction, not the surface normal; weighting it by facing pulled in the sunlit probes above the roof for every upward-facing surface under it. And the two tiers leaked through walls differently.
+
+**Decision:** `volume_irradiance` in `pbr.frag` uses one path: the eight corner probes with trilinear x backface weights for the SH coefficients on every tier (Low reads its 4 L1 coefficients, 32 texels; Medium and higher 9, 72 texels), and plain trilinear weights for the sun visibility (row 1 alpha) and its validity. The base cell is clamped to 0 so a one-probe-thick axis cannot index outside the grid.
+
+**Consequences:** Low no longer leaks lamp light through thin walls more than Medium, at 32 instead of 8 irradiance fetches per pixel on Low. Probe sun occlusion is as before ADR-0592.
+
+**Evidence (local, GCC 15 Release, Mesa lavapipe, software Vulkan):** L1 137 against L2 125 (difference 12); probe sun 194 against 228 without and 185 realtime. The six probe and irradiance GPU cases pass. Not run on physical GPUs yet.
+
+### ADR-0712: Controller graph keeps its height in a bottom-docked Animation panel
+
+**Status:** Accepted (2026-12-23). Amends ADR-0492.
+
+**Context:** The controller graph fills the left half of a wide Animation panel. It was laid out after the panel's header, the controller toolbar and the layer picker. In the Animate layout (the panel docked at the bottom) that left a 60 px canvas once the clip-scrub row (ADR-0607) was added; Frame All placed the nodes below the canvas, where clicks miss, and "studio controller graph: drag states, link them with the mouse" failed on every CI lane.
+
+**Decision:** In side-by-side mode the graph starts right under the tabs and fills the left; the toolbar, messages and layer picker move into the scrolling details column. Side-by-side needs at least 640 x 160 px, otherwise the fixed 260 px graph stacks under the layer picker. The entity name, Scrub a Clip button and controller path share one line, and the Animate layout's bottom dock is 45 % of the height instead of 40 %.
+
+**Consequences:** The graph gets the whole height of the panel, and in the Animate layout it gets more than before the regression. The toolbar is no longer above the graph in wide panels.
+
+**Evidence (local, lavapipe):** the controller graph and animation panel editor cases pass, see the commit message.

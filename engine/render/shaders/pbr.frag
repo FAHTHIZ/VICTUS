@@ -343,43 +343,46 @@ vec3 volume_irradiance(vec3 p, vec3 n, vec3 fallback, out float sun_vis) {
     vec3 eps = (hi - lo) * 1e-4;
     if (any(lessThan(p, lo - eps)) || any(greaterThan(p, hi + eps))) return fallback;
     vec3 f = clamp((p - lo) / (hi - lo) * (counts - 1.0), vec3(0.0), counts - 1.0);
-    float y0 = min(floor(f.y), counts.y - 2.0);
-    float ty = f.y - y0;
-    vec4 c[9];
-    // gi_min.w = 2: L1 only (Low, ADR-0138), the four band 0-1 rows, 8 fetches instead of 18.
+    // gi_min.w = 2: L1 only (Low, ADR-0138), the four band 0-1 rows instead of all nine.
     int bands = lighting.gi_min.w > 1.5 ? 4 : 9;
-    if (bands == 9) {
-        // Backface weighting (ADR-0592, after DDGI's smooth backface term): each of the eight
-        // corner probes weighs (trilinear) * (((dot(dir, n) + 1) / 2)^2 + 0.05), dir from the
-        // surface to the probe, so a probe on the far side of a wall or door the surface faces
-        // away from (the street outside a front door's inner face) barely lights it. 72 fetches
-        // instead of 18, Medium and up only; Low keeps the hardware-filtered path below.
-        vec3 cell = (hi - lo) / max(counts - 1.0, vec3(1.0));
-        vec3 base = min(floor(f), counts - 2.0);
-        vec3 t = f - base;
-        for (int k = 0; k < 9; ++k) c[k] = vec4(0.0);
-        float wsum = 0.0;
-        for (int i = 0; i < 8; ++i) {
-            vec3 o = vec3(float(i & 1), float((i >> 1) & 1), float((i >> 2) & 1));
-            vec3 tri = mix(vec3(1.0) - t, t, o);
-            vec3 dir = lo + (base + o) * cell - surface;
-            float len = length(dir);
-            float facing = len > 1e-4 ? (dot(dir / len, n) + 1.0) * 0.5 : 1.0;
-            float w = tri.x * tri.y * tri.z * (facing * facing + 0.05);
-            if (w <= 0.0) continue;
-            wsum += w;
-            for (int k = 0; k < 9; ++k) c[k] += gi_fetch(k, base.y + o.y, base.xz + o.xz) * w;
+    // Backface weighting (ADR-0592, after DDGI's smooth backface term): each of the eight corner
+    // probes weighs (trilinear) * (((dot(dir, n) + 1) / 2)^2 + 0.05), dir from the surface to the
+    // probe, so a probe on the far side of a wall or door the surface faces away from (the street
+    // outside a front door's inner face) barely lights it. Every tier weighs the same way, so Low
+    // and Medium leak alike (ADR-0711); Low reads 32 texels (4 coefficients), the others 72.
+    // The baked sun visibility (row 1 alpha, ADR-0136) is interpolated trilinearly instead: it
+    // depends on the sun's direction, not the surface normal, and the normal weighting pulled in
+    // the sunlit probes above a roof for the upward-facing surfaces under it (ADR-0711).
+    vec3 cell = (hi - lo) / max(counts - 1.0, vec3(1.0));
+    vec3 base = max(min(floor(f), counts - 2.0), vec3(0.0));
+    vec3 t = f - base;
+    vec4 c[9];
+    for (int k = 0; k < 9; ++k) c[k] = vec4(0.0);
+    float wsum = 0.0, sun_tri = 0.0, valid_tri = 0.0;
+    for (int i = 0; i < 8; ++i) {
+        vec3 o = vec3(float(i & 1), float((i >> 1) & 1), float((i >> 2) & 1));
+        vec3 tri = mix(vec3(1.0) - t, t, o);
+        float wt = tri.x * tri.y * tri.z;
+        if (wt <= 0.0) continue;
+        vec3 dir = lo + (base + o) * cell - surface;
+        float len = length(dir);
+        float facing = len > 1e-4 ? (dot(dir / len, n) + 1.0) * 0.5 : 1.0;
+        float w = wt * (facing * facing + 0.05);
+        wsum += w;
+        for (int k = 0; k < bands; ++k) {
+            vec4 s = gi_fetch(k, base.y + o.y, base.xz + o.xz);
+            c[k] += s * w;
+            if (k == 0) valid_tri += s.a * wt;
+            if (k == 1) sun_tri += s.a * wt;
         }
-        // Normalised by the summed weight so validity stays a 0..1 fraction as on the fast path.
-        for (int k = 0; k < 9; ++k) c[k] /= max(wsum, 1e-6);
-    } else {
-        for (int k = 0; k < 9; ++k) c[k] = k < bands ? mix(gi_fetch(k, y0, f.xz), gi_fetch(k, y0 + 1.0, f.xz), ty) : vec4(0.0);
     }
+    // Normalised by the summed weight so validity stays a 0..1 fraction.
+    for (int k = 0; k < bands; ++k) c[k] /= max(wsum, 1e-6);
     float valid = c[0].a;
     if (valid < 1e-3) return fallback;
     for (int k = 0; k < 9; ++k) c[k].rgb /= valid;
     vec3 v = sh9(c, n) * lighting.gi_max.w;
-    sun_vis = mix(1.0, clamp(c[1].a / valid, 0.0, 1.0), min(valid, 1.0));
+    sun_vis = valid_tri > 1e-3 ? mix(1.0, clamp(sun_tri / valid_tri, 0.0, 1.0), min(valid_tri, 1.0)) : 1.0;
     return mix(fallback, v, min(valid, 1.0));
 }
 vec3 env_irradiance(vec3 n) {
