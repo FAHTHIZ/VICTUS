@@ -360,6 +360,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   will not touch `mimic_hair.cpp` again without asking here. Nova's outfit (moto jacket, crop top,
   belted pants, gloves) is built relic-local in `mimic_relics.cpp` as fixed meshes fitted to
   her body only, with no garment API. When the ADR-0660 wardrobe lands, it can replace them.
+- 2026-12-23, mimic-relics: the owner asked this session directly for hair, cloth and soft-tissue work for Nova. Hair changes go through new `HairShape` controls with neutral defaults (first: `clump`, ADR-0676), so existing grooms are unchanged. The one global change is the denser strand atlas.
 - Changes this session needs in shared systems (renderer, assets importer, editor shell, scripting) are
   listed here as interface requests and are not made silently.
 
@@ -410,6 +411,8 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   following the real eyelid rims) and groom `bang_side` / `tuck` (ADR-0672).
 - 2026-12-23: mimic-relics: accessories (ADR-0673) and the Nova relic (ADR-0674): field-clipped
   garment shells, procedural leather, display pose, `build_relics.py` and the Relics store category.
+- 2026-12-23: mimic-relics: jacket front with notched lapels and a wrapping collar (ADR-0675), groom
+  clumping (ADR-0676), and Nova's face fitted to the reference by landmarks (ADR-0677).
 
 - 2026-12-22: audit, research and this roadmap.
 - 2026-12-22: CI repair in anatomy (unused `M` in `anatomy.cpp`, explicit widening casts, the

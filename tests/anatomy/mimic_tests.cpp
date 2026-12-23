@@ -3447,6 +3447,40 @@ TEST_CASE("MIMIC groom (ADR-0640): frame brings the side hair forward round the 
     CHECK(mimic::hair_control_index("frame") >= 0);
 }
 
+TEST_CASE("MIMIC groom (ADR-0676): clumping gathers the hanging hair into locks") {
+    const Body base = mimic::generate();
+    const HeadFrame F = head_frame(base);
+    // Card tips (each card is a strip of vertex pairs; a tip pair has no row after it) below the
+    // eyes: locks bring each tip close to its neighbours.
+    const auto spread = [&](const Body& b) {
+        const BodyPart& p = *groom_part(b, "hair_scalp");
+        std::set<std::uint32_t> next; // v such that a triangle joins row v to row v + 2
+        for (std::uint32_t i = 0; i + 5 < p.index_count; i += 6) next.insert(b.indices[p.first_index + i]); // {a, b, a + 2, ...}
+        std::vector<Vec3> tips;
+        for (const std::uint32_t v : next)
+            if (!next.count(v + 2)) {
+                const Vec3 q = ((b.positions[v + 2] + b.positions[v + 3]) * 0.5f - F.eyes) / F.mm;
+                if (q.y < -10.0f) tips.push_back(q);
+            }
+        // Mean distance to the 6 nearest tips: locks pack their tips together.
+        double sum = 0;
+        for (std::size_t i = 0; i < tips.size(); ++i) {
+            std::vector<float> d;
+            for (std::size_t j = 0; j < tips.size(); ++j)
+                if (j != i) d.push_back(math::length(tips[i] - tips[j]));
+            std::partial_sort(d.begin(), d.begin() + 6, d.end());
+            for (int k = 0; k < 6; ++k) sum += d[std::size_t(k)] / 6.0;
+        }
+        return tips.size() < 8 ? 0.0 : sum / double(tips.size());
+    };
+    HairShape loose, locks;
+    locks.clump = 1;
+    const double sl = spread(with_hair(base, mimic::HairStyle::Bob, loose)), sc = spread(with_hair(base, mimic::HairStyle::Bob, locks));
+    MESSAGE("mean distance to the 6 nearest tips (head mm): loose " << sl << ", clumped " << sc);
+    CHECK(sc < sl * 0.85);
+    CHECK(mimic::hair_control_index("clump") >= 0);
+}
+
 namespace {
 // Triangle-triangle test: Möller's (1997) plane rejection, then edge crossings; coplanar contact
 // does not count.

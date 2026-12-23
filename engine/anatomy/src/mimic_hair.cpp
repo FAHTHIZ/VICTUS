@@ -546,7 +546,7 @@ std::vector<std::uint8_t> bake_atlas(std::uint32_t size, std::uint32_t seed, con
     std::uint32_t s = 0x6A1Bu ^ (seed * 2654435761u);
     const auto lin = [](Vec3 c) { return Vec3{std::max(c.x, 0.0f), std::max(c.y, 0.0f), std::max(c.z, 0.0f)}; };
     for (int var = 0; var < kVariants; ++var) {
-        const int strands = int(float(cw) * 0.6f);
+        const int strands = int(float(cw) * 1.1f); // dense enough that the alpha test leaves no pinholes (ADR-0676)
         for (int k = 0; k < strands; ++k) {
             const float x0 = (0.06f + 0.88f * frand(s)) * float(cw);
             const float amp = (0.5f + 2.5f * frand(s) + 6.0f * L.wave) * float(cw) / 128.0f, freq = 1.0f + 3.0f * frand(s) + 4.0f * L.wave, ph = 6.28f * frand(s);
@@ -632,6 +632,7 @@ std::span<const HairControlInfo> hair_controls() noexcept {
         {"curl_size", "Curl size", "Texture", 0.3f, 3.0f, 1.0f, &HairShape::curl_size},
         {"frizz", "Frizz", "Texture", 0.0f, 1.0f, 0.0f, &HairShape::frizz},
         {"width", "Clump width", "Texture", 0.5f, 2.0f, 1.0f, &HairShape::width},
+        {"clump", "Clumping (pieces)", "Texture", 0.0f, 1.0f, 0.0f, &HairShape::clump},
         {"hairline", "Hairline height", "Hairline", -1.0f, 1.0f, 0.0f, &HairShape::hairline},
         {"recession", "Temple recession", "Hairline", 0.0f, 1.0f, 0.0f, &HairShape::recession},
         {"crown", "Crown thinning", "Hairline", 0.0f, 1.0f, 0.0f, &HairShape::crown},
@@ -751,6 +752,9 @@ bool add_hair(Body& body, const HairOptions& options) {
         int variant{0};
         float vmax{1};
         float length_mm{0}; // strand length in head mm
+        int layer{0};
+        float shell{0};     // the layer's stand-off (m)
+        Vec3 dir{0, -1, 0};
     };
     std::vector<Card> cards;
     // Shell per layer (head mm). Hair past the jaw gets a fourth, outer layer: a real bob or long
@@ -985,12 +989,7 @@ bool add_hair(Body& body, const HairOptions& options) {
                     card.p[std::size_t(i)] = np;
                 }
             }
-            for (int i = 0; i <= seg; ++i) {
-                const Vec3 tng = unit_or(card.p[std::size_t(std::min(i + 1, seg))] - card.p[std::size_t(std::max(i - 1, 0))], dir);
-                Vec3 out = sdf.grad(card.p[std::size_t(i)]);
-                if (std::abs(math::dot(out, tng)) > 0.95f) out = unit_or(card.p[std::size_t(i)] - (F.eyes + Vec3{0, 20.0f * mm, -70.0f * mm}), Vec3{0, 1, 0});
-                card.side.push_back(unit_or(math::cross(tng, out), Vec3{1, 0, 0}));
-            }
+            card.layer = layer, card.shell = shell, card.dir = dir;
             card.width = st.card_width * g.width * (curl > 0.5f ? 0.8f : 1.0f) * (layer == 2 ? 0.85f : 1.0f) * (0.8f + 0.4f * frand(rs)) * mm * (0.6f + 0.4f * m);
             if (flyaway) card.width *= 0.35f;
             card.variant = int(frand(rs) * kVariants) % kVariants;
@@ -1000,6 +999,72 @@ bool add_hair(Body& body, const HairOptions& options) {
         }
     }
     if (cards.empty()) return false;
+    // Clumping (ADR-0676). Real hair parts into locks: strands that grow near each other are
+    // pulled together toward their ends, which is what makes a cut read as pieces with pointed
+    // tips instead of a smeared sheet. Groomers (XGen, Ornatrix, Houdini, Unreal's groom) do it
+    // with clump guides; here the cards of all layers are split into clumps by a greedy Poisson
+    // pick of leaders over the roots (a lock is a bundle through the whole mass), and each follower is drawn toward its leader at the same arc
+    // length, by `clump` times a profile that is zero at the root and full at the tip.
+    const float clump = g.clump;
+    if (clump > 0) {
+        const float radius = 24.0f * g.width * mm;
+        std::vector<int> leader(cards.size(), -1);
+        std::vector<std::size_t> order(cards.size());
+        for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+        std::uint32_t cs = 0xC1u + options.seed * 31u;
+        for (std::size_t i = order.size(); i > 1; --i) std::swap(order[i - 1], order[std::size_t(frand(cs) * float(i)) % i]);
+        std::vector<std::size_t> leaders;
+        for (const std::size_t i : order) {
+            float best = radius;
+            int lb = -1;
+            for (const std::size_t l : leaders) {
+                const float d = math::length(cards[l].p[1] - cards[i].p[1]);
+                if (d < best) best = d, lb = int(l);
+            }
+            if (lb < 0) leaders.push_back(i);
+            else leader[i] = lb;
+        }
+        // Arc lengths of the leaders, to sample them at a follower's distance from the root.
+        const auto at_length = [&](const Card& c, float sl) {
+            float acc = 0;
+            for (std::size_t i = 1; i < c.p.size(); ++i) {
+                const float l = math::length(c.p[i] - c.p[i - 1]);
+                if (acc + l >= sl) return c.p[i - 1] + (c.p[i] - c.p[i - 1]) * ((sl - acc) / std::max(l, 1e-9f));
+                acc += l;
+            }
+            return c.p.back();
+        };
+        const std::vector<Card> before = cards;
+        for (std::size_t i = 0; i < cards.size(); ++i) {
+            if (leader[i] < 0) continue;
+            const Card& L = before[std::size_t(leader[i])];
+            Card& c = cards[i];
+            // Each strand keeps a little of its own offset at the tip (pieces are not needles).
+            const float own = 0.12f + 0.18f * frand(cs);
+            float sl = 0;
+            for (std::size_t k = 1; k < c.p.size(); ++k) {
+                sl += math::length(before[i].p[k] - before[i].p[k - 1]);
+                const float t = float(k) / float(c.p.size() - 1);
+                const float prof = smooth(0.05f, 0.75f, t);
+                const Vec3 target = at_length(L, sl);
+                Vec3 np = c.p[k] + (target - c.p[k]) * (clump * (1.0f - own) * prof);
+                const float d = sdf.sample(np), keep = std::max(0.5f * c.shell, 1.0f * mm);
+                if (d < keep) np = np + sdf.grad(np) * (keep - d);
+                c.p[k] = np;
+            }
+            c.width *= 1.0f - 0.25f * clump;
+        }
+    }
+    for (Card& c : cards) {
+        const int seg = int(c.p.size()) - 1;
+        c.side.clear();
+        for (int i = 0; i <= seg; ++i) {
+            const Vec3 tng = unit_or(c.p[std::size_t(std::min(i + 1, seg))] - c.p[std::size_t(std::max(i - 1, 0))], c.dir);
+            Vec3 out = sdf.grad(c.p[std::size_t(i)]);
+            if (std::abs(math::dot(out, tng)) > 0.95f) out = unit_or(c.p[std::size_t(i)] - (F.eyes + Vec3{0, 20.0f * mm, -70.0f * mm}), Vec3{0, 1, 0});
+            c.side.push_back(unit_or(math::cross(tng, out), Vec3{1, 0, 0}));
+        }
+    }
     {
         Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
         for (const Card& c : cards)
@@ -1027,7 +1092,8 @@ bool add_hair(Body& body, const HairOptions& options) {
             const float t = float(i) / float(seg);
             // Clumps keep their width to near the end; the atlas's staggered strand tips do the
             // thinning (a linear taper left long hair sparse and see-through below the ears).
-            const float w = c.width * (1.0f - 0.45f * t * t * t) * 0.5f;
+            // Clumped locks (ADR-0676) also narrow to a point, so their ends read as pieces.
+            const float w = c.width * (1.0f - 0.45f * t * t * t) * (1.0f - 0.6f * clump * t * t) * 0.5f;
             const Vec3 P = c.p[std::size_t(i)], B = c.side[std::size_t(i)];
             const Vec3 tng = unit_or(c.p[std::size_t(std::min(i + 1, seg))] - c.p[std::size_t(std::max(i - 1, 0))], Vec3{0, -1, 0});
             Vec3 n = unit_or(math::cross(B, tng), Vec3{0, 1, 0});

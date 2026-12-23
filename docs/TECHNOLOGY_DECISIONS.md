@@ -8804,15 +8804,52 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 **Context:** The first Nova jacket (ADR-0674) cut its opening with a box test on |x| and z. Around the neck the box left thin vertical slivers of leather beside the halter straps, the collar wrapped the front of the throat, and the open front had no lapels, so it read as a bolero rather than the reference's moto jacket.
 
 **Decision:**
-- The open front follows one smooth half-width curve `e(y)`: 64 mm at the neck point, 96 mm at the lapel break (just under the bust apex) and 118 mm at the waist hem. The hem drops 20 mm to the waist.
-- The collar is cut by the neck weight: on vertices mostly skinned to the neck or head, only the half behind the neck joint is kept, so it stands at the back and sides and leaves the throat open.
+- The open front follows one smooth half-width curve `e(y)`: 46 mm at the neck point, 96 mm at the lapel break (just under the bust apex) and 118 mm at the waist hem. The hem drops 20 mm to the waist.
+- The collar is cut by angle around the neck: above the neck joint, only skin more than 55° from the front (seen from the neck axis) is kept, so the collar wraps the sides and back and leaves the throat open. (Neck skin near the base is weighted to the chest, so a neck-weight test missed it.)
 - Lapels are their own shell, `relic_lapels`: a band outside `e(y)` that widens from 0 at the break to 62 mm at the gorge line, with a V notch where it meets the collar. It sits 6 mm further out than the jacket, rolls 2 mm at the edge and uses the glossier top leather, so its rim catches light against the matte body of the jacket.
 
 **Consequences:**
 - The lapel is still a shell, not a folded panel: it has no underside and no roll line.
 - The collar is a flared offset, not a separate stand-and-fall piece.
+- Nova's halter straps narrow to 12 mm and the two under-bust belts widen to 31 mm, spaced 36 mm apart, as in the reference.
 
 **Evidence:** `tests/anatomy/mimic_relics_tests.cpp` requires `relic_lapels` with more than 300 triangles, normalised weights and clearance from the skin, like the other shells. Before/after renders were checked with `mimic_look` (yaw 0 and 20).
+
+
+### ADR-0676: Groom clumping and a denser strand atlas
+
+**Status:** Accepted (2026-12-23). Session mimic-relics (the owner asked this session for hair work; see the roadmap's Coordination section).
+
+**Context:** MIMIC scalp hair (ADR-0622, ADR-0637, ADR-0638) grows each card on its own, so neighbouring cards hang parallel and a cut reads as one smeared sheet, not as locks. Production grooming tools (Maya XGen, Ornatrix, Houdini's hair clump SOP, Unreal's groom pipeline) all add a clumping stage: strands near a clump guide are drawn toward it along their length, most at the tip. The strand atlas also had about 0.6 strands per texel column, so the alpha test left pinholes and fringes read as dotted.
+
+**Decision:**
+- New `HairShape::clump` (0..1, neutral 0; `hair.clump` in `.gbody`, listed in `hair_controls()`). After growth, all cards (every layer, because a lock runs through the whole mass) are split into clumps by a greedy Poisson pick of leaders over the roots, with a radius of 24 head-mm times `width`. Each follower is pulled toward its leader at the same arc length by `clump * (1 - own) * smoothstep(0.05, 0.75, t)`, where `own` (0.12..0.30 per card) keeps some of its offset so pieces are not needles. Points are kept outside the head as during growth. Followers lose up to 25 % of their width, and every card narrows by up to 60 % toward the tip, so locks end in points.
+- Card side vectors are computed after clumping, from the final paths.
+- The strand atlas draws 1.1 strands per texel column instead of 0.6.
+- Nova's groom: `clump 0.75`, `volume 0.2`, `frizz 0.04`, `sides 1.35`, `layers 0.55`, for a sleek, glossy bob that reaches the jaw.
+
+**Consequences:**
+- At `clump 0` the geometry is unchanged. The atlas change affects every style; strands are denser, so cards are more opaque.
+- Clumps are picked by distance only. There are no painted clump maps, multi-level clumps or per-region clump sizes yet, and the hair is still cards (no strand rendering or dynamics).
+
+**Evidence:** `tests/anatomy/mimic_tests.cpp`, "clumping gathers the hanging hair into locks": in the bob, the mean distance from each card tip below the eyes to its six nearest tips falls from 4.38 to 3.25 head-mm at `clump 1` (the test requires below 85 %). The existing groom, parting and frame tests still pass.
+
+### ADR-0677: Nova face fitted to the reference by landmarks
+
+**Status:** Accepted (2026-12-23). Session mimic-relics.
+
+**Context:** Nova's face controls (ADR-0674) were set by eye. The reference's head is turned and tilted, and the preview camera looked at the head from the wrong side, so judging by eye was unreliable.
+
+**Decision:**
+- A render-in-the-loop fit, kept as a workflow rather than engine code. `mimic_look` takes `recipe=FILE` and renders a relic from an edited `.gbody`. The face close-up is rendered with the camera matched to the reference head pose (yaw 19°, pitch 7°). MediaPipe Face Landmarker finds the landmarks, which are aligned with a similarity transform (Umeyama), and the error is the landmark RMS as a percentage of the eye spacing, plus 40 times the mean squared relative error of 12 landmark ratios (eye openings and widths, nose width and length, mouth width, lip height, brow-to-eye heights, jaw and chin). Coordinate descent over 14 face controls, with steps of 0.3, 0.15 and 0.075.
+- The result is written into Nova's recipe. Landmark RMS falls from 2.03 % to 1.36 % of the eye spacing, and the objective from 2.16 to 1.47. The eyes are spaced wider and set higher, the lower lip is fuller, and the jaw and chin are narrower.
+- Skin is warmer (`look.warmth 0.5`) and the flush is lower (`look.flush 0.4`).
+
+**Consequences:**
+- The fit is single-view and limited by the 20 symmetric face controls (ADR-0629). `eye_spacing` reached its +1 limit, and the reference's eye opening is still about 7 % larger than MIMIC can make it without a lid-aperture control.
+- MediaPipe is a review dependency only (`tools/anatomy/fit`), not a runtime one.
+
+**Evidence:** the relic tests pass on the new recipe (it parses with no warnings). The fit log is reproducible with `tools/anatomy/fit/likeness.py` on `mimic_look relic=nova pose=relic dist=0.62 ty=-0.01 yaw=19 pitch=7`.
 
 ### ADR-0950: Draco bitstreams with metadata are refused
 

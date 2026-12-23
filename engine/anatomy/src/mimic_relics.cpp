@@ -566,8 +566,8 @@ bool add_nova_outfit(Body& body) {
     const float brk = F.bust.y - 0.010f;          // lapel break point
     const float notch = ny - 0.028f;              // gorge line: collar meets lapel
     const auto edge = [&](float y) {              // front-edge half-width
-        if (y > ny) return 0.064f;
-        if (y > brk) return lerp(0.096f, 0.064f, (y - brk) / (ny - brk));
+        if (y > ny) return 0.046f;
+        if (y > brk) return lerp(0.096f, 0.046f, (y - brk) / (ny - brk));
         return lerp(0.096f, 0.118f, (brk - y) / 0.07f);
     };
     const auto lapel_w = [&](float y) {           // lapel width from the edge, outwards
@@ -585,9 +585,11 @@ bool add_nova_outfit(Body& body) {
         const float f_hem = p.y - hem + arm * 0.3f;
         const bool front = p.z > neck_j.z + 0.010f;
         // On the neck itself only the back half carries the collar.
-        const float neckw = R.w(v, Regions::kNeck | Regions::kHead);
-        const float f_collar = neckw > 0.35f ? (neck_j.z + 0.028f - p.z) + (0.35f - neckw) * 0.05f : 1.0f;
-        const float f_open = front && arm < 0.5f ? ax - edge(p.y) : 1.0f;
+        // Around the neck the collar keeps the sides and back: more than 50 degrees from the front.
+        const float around = std::atan2(std::abs(p.x - neck_j.x), p.z - neck_j.z) * (180.0f / kPi);
+        const bool on_neck = p.y > ny + 0.004f && arm < 0.2f;
+        const float f_collar = on_neck ? (around - 55.0f) * 0.001f : 1.0f;
+        const float f_open = front && arm < 0.5f && !on_neck ? ax - edge(p.y) : 1.0f;
         const float f_leg = 0.1f - R.w(v, Regions::kLeg | Regions::kFoot);
         jf[v] = std::min({f_wrist, f_neck, f_hem, f_open, f_collar, f_leg});
         float o = 0.009f + 0.003f * std::clamp(arm * 2 - 0.5f, 0.0f, 1.0f);
@@ -660,14 +662,14 @@ bool add_nova_outfit(Body& body) {
         const float f_cup = std::min({p.y - under, (ax - v_edge) * 0.9f, top_edge - p.y, p.z + 0.02f});
         const float f_band = std::min({p.y - under, under + 0.045f - p.y, 0.03f - p.z});
         const float strap_x = lerp(0.048f, 0.030f, (p.y - (cup_top - 0.01f)) / (ny + 0.02f - cup_top));
-        const float f_strap = std::min({0.0085f - std::abs(ax - strap_x), p.y - (cup_top - 0.02f), ny + 0.035f - p.y, p.z});
+        const float f_strap = std::min({0.0062f - std::abs(ax - strap_x), p.y - (cup_top - 0.02f), ny + 0.035f - p.y, p.z});
         tf[v] = std::min(std::max({f_cup, f_band, f_strap}), 0.25f - limb(v));
     }
     add_shell(body, "relic_top", tf, to, top_m, 0.0018f, 4);
 
     // Two buckled straps under the bust, around the ribs.
     std::vector<float> bf(nv, kOut), bo(nv, 0.0058f);
-    const float b1 = under - 0.004f, b2 = under - 0.036f, bw = 0.012f;
+    const float b1 = under - 0.008f, b2 = under - 0.044f, bw = 0.0155f;
     for (const std::uint32_t v : verts) {
         const Vec3 p = body.positions[v];
         bf[v] = std::min(std::max(bw - std::abs(p.y - b1), bw - std::abs(p.y - b2)), 0.2f - limb(v));
@@ -823,26 +825,26 @@ proportion.r_hands -0.013200001
 proportion.l_hands -0.013200001
 proportion.hip_width 0.024600001
 girth.bust 0.120000005
-face.nose_width -0.045588993
-face.nose_length 0.20331296
-face.nose_projection 0.26746944
+face.nose_width 0.329
+face.nose_length 0.0533
+face.nose_projection -0.0325
 face.nose_bridge -0.22316583
-face.cheekbones 0.3385399
+face.cheekbones 0.339
 face.cheek_fullness 0.160758
-face.jaw_width -0.39906004
+face.jaw_width -0.399
 face.chin_projection 0.04194131
-face.chin_height 0.00905405
-face.chin_width -0.32969183
-face.upper_lip 0.320574
-face.lower_lip 0.48723778
-face.mouth_width -0.29491672
-face.brow_ridge -0.51038575
+face.chin_height 0.00905
+face.chin_width -0.48
+face.upper_lip -0.129
+face.lower_lip 0.787
+face.mouth_width -0.145
+face.brow_ridge -0.51
 face.forehead -0.20871648
-face.eye_spacing 0.8729673
-face.eye_height 0.9869276
+face.eye_spacing 1
+face.eye_height 0.987
 face.eye_depth 0.41240528
 face.eye_tilt 0.26553953
-face.eye_size 0.48348042
+face.eye_size 0.783
 brow.density 0.9
 brow.thickness 0.75
 brow.arch 0.3
@@ -854,8 +856,8 @@ slider.neck -3.5
 slider.shoulder_width 1
 slider.hips 3
 look.tone 0.12
-look.warmth 0.35
-look.flush 0.6
+look.warmth 0.5
+look.flush 0.4
 look.iris 0.03 0.02 0.016
 look.hair_color 0.01 0.009 0.01
 makeup.liner 0.95
@@ -872,15 +874,16 @@ look.textures 2048
 hair.style bob
 hair.density 1.6
 hair.fringe 1.15
-hair.sides 1.1
-hair.layers 0.8
+hair.sides 1.35
+hair.layers 0.55
 hair.part 0.3
 hair.sweep -0.8
-hair.volume 0.9
+hair.volume 0.2
 hair.bang_side -0.7
 hair.tuck 1
-hair.frizz 0.3
+hair.frizz 0.04
 hair.width 0.9
+hair.clump 0.75
 accessory.glasses 1
 accessory.earring 1
 accessory.choker 1
