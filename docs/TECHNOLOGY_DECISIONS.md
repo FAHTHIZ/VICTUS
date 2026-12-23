@@ -6880,6 +6880,18 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Consequences:** Head and eye rotation columns of face files (`HeadYaw`, `LeftEyePitch`, ...) are read but not applied (the eyes turn through the eye-look shapes). FBX is not read; export from Blender as BVH. Retargeting is rotation-only per joint (no IK): feet can slide when proportions differ a lot, there is no contact cleanup, and fingers are mapped only when the file has them and the names match. Twist joints keep their rest rotation. Pose correctives (ADR-0621) are not applied to captured clips in the engine until the runtime corrective deformer exists (interface request 6).
 
+### ADR-0624: Per-frame expression evaluation with quantised, vertex-major deltas
+
+**Status:** Accepted (2026-12-23). MIMIC roadmap M4 ([docs/MIMIC_ROADMAP.md](MIMIC_ROADMAP.md)).
+
+**Context:** M4 asks for all 52 ARKit channels to evaluate in under 1 ms per frame on the CPU, so captured faces (ADR-0623), lip sync and the Creator preview can drive MIMIC live. `apply_expressions` copied every vertex, added each shape in turn and renormalised every normal: 1.13 to 1.17 ms per frame on the 2-core sandbox for a MIMIC body (43,800 vertices; the 52 shapes hold 386,903 deltas over 26,321 vertices). An exact float version that only rewrites touched vertices still took 0.96 ms, limited by reading 28 bytes per delta. MetaHuman's RigLogic stores blend-shape deltas compressed for the same reason.
+
+**Decision:** `anatomy::ExpressionEvaluator` (`engine/anatomy/src/face.cpp`, original Gamut code) is built once per body and shape set. It keeps the expressed positions and normals between frames and stores the deltas vertex-major (each touched vertex's deltas in shape order, so each vertex is summed in registers and written once) as six 16-bit integers with a per-shape scale (12 bytes plus a 2-byte shape index). The inner loop is SSE2 on x86-64 and NEON on ARM, with a scalar fallback. Weights times scales are prepared once per frame. Vertices no shape touches are never written and keep their rest values exactly, and `touched()` lists the vertices that change so a renderer can upload only those. `evaluate(weights, job_system)` splits vertices across a `jobs::JobSystem` with identical results. `apply_expressions` is unchanged and stays the exact reference.
+
+**Evidence (local, GCC 15 Release, 2-core sandbox):** new case "MIMIC: the expression evaluator matches apply_expressions and drives 52 channels in under 1 ms" (`tests/anatomy/expression_eval_tests.cpp`). With all 52 weights non-zero, positions stay within 1.7 µm of `apply_expressions` and normals within 5.3×10⁻⁴; untouched vertices are bit-identical to the rest pose; going back to neutral restores the rest pose exactly; the job-system path matches the single-thread path bit for bit. Timing over 200 frames is 0.87 ms single-threaded and 0.51 ms with two workers, against 1.13 ms for `apply_expressions`. The budget check is 1 ms in Release and 20 ms in Debug and sanitizer builds.
+
+**Consequences:** The evaluator is approximate (about a micrometre per active shape). Exports and bakes keep using exact float deltas. The engine's GPU morph path (animation module) is not changed by this. The evaluator holds pointers to the body and shapes, so it must be rebuilt when either changes. The single-thread time is close to the budget on slow machines; the job-system path leaves margin.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

@@ -234,7 +234,8 @@ Design notes from the M3 survey (2026-12-22):
       mapping in `kRecipes`, `mimic::arkit_recipe`; eye-look/tongue case in `mimic_tests.cpp`).
 - [ ] Face rig contract documented (names, ranges, neutral, axes); `Expression`, `Eyes` and lip sync
       drive the MIMIC face in the existing face-channel resolver with no code changes outside MIMIC.
-- [ ] Sparse expression evaluation of all 52 ARKit channels < 1 ms per frame on CPU.
+- [x] Sparse expression evaluation of all 52 ARKit channels < 1 ms per frame on CPU (ADR-0624,
+      `ExpressionEvaluator`: 0.87 ms single-thread, 0.51 ms on two workers, within 1.7 µm).
 - [x] Captured face tracks (Live Link Face CSV, RGB MoCap TXT) drive the 52 ARKit shapes and export
       as glTF morph-weight animation (ADR-0623, `capture.cpp`, `capture_tests.cpp`).
 
@@ -436,3 +437,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   morph weights on every LOD), `gamut body --mocap/--face`. Formats studied from RGB MoCap
   (toyxyz, MIT; no code used). Six new cases; validator 0 errors. Also: `Reader::read` skips
   zero-length copies (the ASan report from engine-core-2 on `mimic.cpp:88`).
+- 2026-12-23: M4 sparse evaluation (ADR-0624): `ExpressionEvaluator` with vertex-major int16 deltas,
+  SSE2/NEON inner loop and optional job-system split; 52 channels in 0.87 ms (0.51 ms on two
+  workers) vs 1.13 ms, within 1.7 µm of `apply_expressions`; new timing and parity case.

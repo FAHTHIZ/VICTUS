@@ -7,10 +7,26 @@
 // the direction from the head centre; expressions are offsets in body space.
 #include "gamut/anatomy/anatomy.hpp"
 #include "face_internal.hpp"
+#include "gamut/core/jobs.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+
+#if defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
+#include <emmintrin.h>
+#define GAMUT_ANATOMY_SSE2 1
+#elif defined(__ARM_NEON) || defined(_M_ARM64)
+#include <arm_neon.h>
+#define GAMUT_ANATOMY_NEON 1
+#endif
+#ifndef GAMUT_ANATOMY_SSE2
+#define GAMUT_ANATOMY_SSE2 0
+#endif
+#ifndef GAMUT_ANATOMY_NEON
+#define GAMUT_ANATOMY_NEON 0
+#endif
 
 namespace gamut::anatomy {
 
@@ -351,6 +367,153 @@ void apply_expressions(const Body& body, std::span<const Expression> shapes, std
         const float l = std::sqrt(math::dot(n, n));
         n = l > 1e-12f ? n * (1.0f / l) : Vec3{0, 1, 0};
     }
+}
+
+ExpressionEvaluator::ExpressionEvaluator(const Body& body, std::span<const Expression> shapes)
+    : body_(&body), shape_count_(shapes.size()), positions_(body.positions), normals_(body.normals) {
+    const std::size_t V = body.positions.size();
+    std::vector<std::uint32_t> count(V, 0);
+    for (const Expression& e : shapes)
+        for (const std::uint32_t v : e.indices)
+            if (v < V) ++count[v];
+    std::vector<std::uint32_t> slot(V, ~0u);
+    start_.push_back(0);
+    for (std::uint32_t v = 0; v < V; ++v)
+        if (count[v] > 0) {
+            slot[v] = std::uint32_t(touched_.size());
+            touched_.push_back(v);
+            start_.push_back(start_.back() + count[v]);
+        }
+    deltas_.assign(std::size_t(start_.back()) * 6 + 4, 0);
+    entry_shape_.resize(start_.back());
+    std::vector<std::uint32_t> fill(start_.begin(), start_.end() - 1);
+    scale_p_.assign(shapes.size(), 0.0f);
+    scale_n_.assign(shapes.size(), 0.0f);
+    const auto q = [](float x, float inv) {
+        return std::int16_t(std::clamp(std::lround(double(x) * double(inv)), -32767l, 32767l));
+    };
+    // Shapes in order, so each vertex's entries are sorted by shape.
+    for (std::size_t s = 0; s < shapes.size(); ++s) {
+        const Expression& e = shapes[s];
+        float mp = 0, mn = 0;
+        for (std::size_t k = 0; k < e.indices.size(); ++k) {
+            const Vec3 d = e.position_deltas[k];
+            mp = std::max({mp, std::fabs(d.x), std::fabs(d.y), std::fabs(d.z)});
+            if (k < e.normal_deltas.size()) {
+                const Vec3 n = e.normal_deltas[k];
+                mn = std::max({mn, std::fabs(n.x), std::fabs(n.y), std::fabs(n.z)});
+            }
+        }
+        scale_p_[s] = mp / 32767.0f;
+        scale_n_[s] = mn / 32767.0f;
+        const float ip = mp > 0 ? 32767.0f / mp : 0.0f, in = mn > 0 ? 32767.0f / mn : 0.0f;
+        for (std::size_t k = 0; k < e.indices.size(); ++k) {
+            const std::uint32_t v = e.indices[k];
+            if (v >= V) continue;
+            const Vec3 d = e.position_deltas[k];
+            const Vec3 n = k < e.normal_deltas.size() ? e.normal_deltas[k] : Vec3{0, 0, 0};
+            const std::uint32_t at = fill[slot[v]]++;
+            std::int16_t* out = deltas_.data() + std::size_t(at) * 6;
+            out[0] = q(d.x, ip), out[1] = q(d.y, ip), out[2] = q(d.z, ip);
+            out[3] = q(n.x, in), out[4] = q(n.y, in), out[5] = q(n.z, in);
+            entry_shape_[at] = std::uint16_t(s);
+        }
+    }
+}
+
+void ExpressionEvaluator::evaluate(std::span<const float> weights, jobs::JobSystem* job_system) {
+    const bool has_normals = normals_.size() == positions_.size();
+    // Weight times dequantisation scale per shape, 0 past the end; `any` decides renormalisation
+    // as in apply_expressions.
+    float local[2 * 128];
+    std::vector<float> wide;
+    float* wp = local;
+    if (shape_count_ > 128) {
+        wide.resize(2 * shape_count_);
+        wp = wide.data();
+    }
+    float* wn = wp + shape_count_;
+    bool any = false;
+    for (std::size_t s = 0; s < shape_count_; ++s) {
+        const float w = s < weights.size() ? weights[s] : 0.0f;
+        any = any || w != 0;
+        wp[s] = w * scale_p_[s];
+        wn[s] = w * scale_n_[s];
+    }
+    const Vec3* rest_p = body_->positions.data();
+    const Vec3* rest_n = body_->normals.data();
+    const std::int16_t* deltas = deltas_.data();
+    const std::uint16_t* shape_of = entry_shape_.data();
+    const auto range = [&](std::size_t t_begin, std::size_t t_end) {
+        for (std::size_t t = t_begin; t < t_end; ++t) {
+            const std::uint32_t v = touched_[t];
+            float px = rest_p[v].x, py = rest_p[v].y, pz = rest_p[v].z;
+            float nx = 0, ny = 0, nz = 0;
+            if (has_normals) nx = rest_n[v].x, ny = rest_n[v].y, nz = rest_n[v].z;
+            const std::uint32_t k0 = start_[t], k1 = start_[t + 1];
+#if GAMUT_ANATOMY_SSE2
+            // Two accumulator pairs break the add-latency chain of long vertex lists.
+            __m128 ap = _mm_setzero_ps(), an = _mm_setzero_ps(), bp = _mm_setzero_ps(), bn = _mm_setzero_ps();
+            const auto step = [&](std::uint32_t k, __m128& acc_p, __m128& acc_n) {
+                // Lanes 0-2 of each load are the deltas; lane 3 is the next value and is discarded.
+                const __m128i lo = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(deltas + std::size_t(k) * 6));
+                const __m128i hi = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(deltas + std::size_t(k) * 6 + 3));
+                const __m128 dp = _mm_cvtepi32_ps(_mm_srai_epi32(_mm_unpacklo_epi16(lo, lo), 16));
+                const __m128 dn = _mm_cvtepi32_ps(_mm_srai_epi32(_mm_unpacklo_epi16(hi, hi), 16));
+                const std::uint16_t s = shape_of[k];
+                acc_p = _mm_add_ps(acc_p, _mm_mul_ps(dp, _mm_set1_ps(wp[s])));
+                acc_n = _mm_add_ps(acc_n, _mm_mul_ps(dn, _mm_set1_ps(wn[s])));
+            };
+            std::uint32_t k = k0;
+            for (; k + 1 < k1; k += 2) {
+                step(k, ap, an);
+                step(k + 1, bp, bn);
+            }
+            if (k < k1) step(k, ap, an);
+            ap = _mm_add_ps(ap, bp);
+            an = _mm_add_ps(an, bn);
+            alignas(16) float sp[4], sn[4];
+            _mm_store_ps(sp, ap);
+            _mm_store_ps(sn, an);
+            px += sp[0], py += sp[1], pz += sp[2], nx += sn[0], ny += sn[1], nz += sn[2];
+#elif GAMUT_ANATOMY_NEON
+            float32x4_t ap = vdupq_n_f32(0), an = vdupq_n_f32(0);
+            for (std::uint32_t k = k0; k < k1; ++k) {
+                const int16x4_t lo = vld1_s16(deltas + std::size_t(k) * 6);
+                const int16x4_t hi = vld1_s16(deltas + std::size_t(k) * 6 + 3);
+                const std::uint16_t s = shape_of[k];
+                ap = vmlaq_n_f32(ap, vcvtq_f32_s32(vmovl_s16(lo)), wp[s]);
+                an = vmlaq_n_f32(an, vcvtq_f32_s32(vmovl_s16(hi)), wn[s]);
+            }
+            px += vgetq_lane_f32(ap, 0), py += vgetq_lane_f32(ap, 1), pz += vgetq_lane_f32(ap, 2);
+            nx += vgetq_lane_f32(an, 0), ny += vgetq_lane_f32(an, 1), nz += vgetq_lane_f32(an, 2);
+#else
+            float sp[3]{}, sn[3]{};
+            for (std::uint32_t k = k0; k < k1; ++k) {
+                const std::int16_t* e = deltas + std::size_t(k) * 6;
+                const float a = wp[shape_of[k]], b = wn[shape_of[k]];
+                for (int c = 0; c < 3; ++c) {
+                    sp[c] += float(e[c]) * a;
+                    sn[c] += float(e[3 + c]) * b;
+                }
+            }
+            px += sp[0], py += sp[1], pz += sp[2], nx += sn[0], ny += sn[1], nz += sn[2];
+#endif
+            positions_[v] = Vec3{px, py, pz};
+            if (!has_normals) continue;
+            Vec3 nrm{nx, ny, nz};
+            if (any) {
+                const float l = std::sqrt(math::dot(nrm, nrm));
+                nrm = l > 1e-12f ? nrm * (1.0f / l) : Vec3{0, 1, 0};
+            }
+            normals_[v] = nrm;
+        }
+    };
+    // Vertices are independent, so the work splits across a job system without changing results.
+    if (job_system && job_system->worker_count() > 0 && touched_.size() >= 4096)
+        job_system->parallel_for(0, touched_.size(), 2048, range);
+    else
+        range(0, touched_.size());
 }
 
 } // namespace gamut::anatomy

@@ -242,6 +242,13 @@ alpha-mask material (glTF `alphaMode` MASK, cutoff 0.35). Review renders:
 `mimic_look out.ppm hair=bob hair_rgb=0.2,0.12,0.06`. From the command line:
 `gamut body out.glb --model mimic --hair bob --hair-color 0.2,0.12,0.06 --textures 2048 --lods`.
 
+## Live expressions
+
+`ExpressionEvaluator ev(body, shapes); ev.evaluate(weights);` (ADR-0624) is the per-frame path for
+captured faces, lip sync and previews. It evaluates all 52 ARKit channels in about 0.9 ms on one
+core, or 0.5 ms with `ev.evaluate(weights, &job_system)`. Results are within 2 µm of
+`apply_expressions`, and `ev.touched()` lists the vertices that can change.
+
 ## Captured motion
 
 `gamut::anatomy::capture` (ADR-0623, `gamut/anatomy/capture.hpp`) puts recorded performances on
@@ -372,7 +379,9 @@ pinned measurements solve within tolerance; measurement sliders hit their own ta
 local girths move only their limb; the bust projects two symmetric mounds and the arms stay put; length sliders lengthen what they name; body sliders at both
 extremes stay valid; presets and seeded Generate are valid and reproducible; `.gbody` round-trips
 every parameter; and generation and expressions stay inside their time budgets (skipped under
-sanitizers).
+sanitizers). `ExpressionEvaluator` (ADR-0624) matches `apply_expressions` within 2 µm and drives all 52
+channels in under 1 ms. Six capture cases (ADR-0623) cover BVH and face-track import, retargeting
+and animation export.
 
 ## Limits
 
