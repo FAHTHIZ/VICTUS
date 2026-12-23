@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Gamut Anatomy: glTF 2.0 binary export, with the starter clips retargeted by joint name.
 #include "gamut/anatomy/anatomy.hpp"
+#include "gamut/anatomy/mimic.hpp"
 #include "gamut/core/json.hpp"
 #include "stb_static.hpp"
 
@@ -9,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <utility>
 
 namespace gamut::anatomy {
 namespace {
@@ -336,6 +338,100 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         }
     }
 
+    Value doc = Value::object();
+    Value asset = Value::object();
+    asset.set("version", "2.0");
+    asset.set("generator", "Gamut Anatomy (ADR-0600)");
+    doc.set("asset", std::move(asset));
+    doc.set("scene", 0);
+    Value scene = Value::object();
+    Value sn = Value::array();
+    sn.push(0);
+    scene.set("nodes", std::move(sn));
+    Value scenes = Value::array();
+    scenes.push(std::move(scene));
+    doc.set("scenes", std::move(scenes));
+    doc.set("nodes", std::move(nodes));
+    Value attrs = Value::object();
+    attrs.set("POSITION", pa);
+    attrs.set("NORMAL", na);
+    if (ta >= 0) attrs.set("TEXCOORD_0", ta);
+    attrs.set("JOINTS_0", ja);
+    attrs.set("WEIGHTS_0", wa);
+    // Face expressions as sparse morph targets (only the moved vertices are stored).
+    Value target_names = Value::array(), target_weights = Value::array(), shared_targets = Value::array();
+    const auto sparse = [&](const std::vector<std::uint32_t>& idx, const std::vector<math::Vec3>& d, bool bounds) {
+        const int iv = w.view(idx.data(), idx.size() * 4);
+        const int dv = w.view(d.data(), d.size() * 12);
+        Value a = Value::object();
+        a.set("componentType", 5126);
+        a.set("count", std::uint64_t(nv));
+        a.set("type", "VEC3");
+        Value sp = Value::object(), si = Value::object(), sv = Value::object();
+        sp.set("count", std::uint64_t(idx.size()));
+        si.set("bufferView", iv);
+        si.set("componentType", 5125);
+        sv.set("bufferView", dv);
+        sp.set("indices", std::move(si));
+        sp.set("values", std::move(sv));
+        a.set("sparse", std::move(sp));
+        if (bounds) { // glTF requires min/max on POSITION; untouched vertices count as 0
+            math::Vec3 l{0, 0, 0}, h{0, 0, 0};
+            for (const auto& x : d) {
+                l = math::min(l, x);
+                h = math::max(h, x);
+            }
+            a.set("min", vec({l.x, l.y, l.z}));
+            a.set("max", vec({h.x, h.y, h.z}));
+        }
+        w.accessors.push(std::move(a));
+        return int(w.accessors.size() - 1);
+    };
+    if (face_shapes) {
+        const std::vector<Expression> shapes = expressions(body);
+        Value targets = Value::array();
+        for (std::size_t k = 0; k < shapes.size(); ++k) {
+            const Expression& e = shapes[k];
+            if (e.indices.empty()) continue;
+            Value t = Value::object();
+            t.set("POSITION", sparse(e.indices, e.position_deltas, true));
+            if (e.normal_deltas.size() == e.indices.size()) t.set("NORMAL", sparse(e.indices, e.normal_deltas, false));
+            targets.push(std::move(t));
+            target_names.push(std::string(e.name));
+            target_weights.push(double(k < face_weights.size() ? std::clamp(face_weights[k], 0.0f, 1.0f) : 0.0f));
+        }
+        if (targets.size()) shared_targets = std::move(targets);
+    }
+    // MIMIC pose correctives (ADR-0621) as one sparse morph target per pose preset
+    // ("corrective_squat", ...), in the rest frame; the matching Pose_* clip drives it to 1 and
+    // display_pose sets it in the default weights. Positions only (normals come from skinning).
+    std::map<std::string, int, std::less<>> corrective_of;
+    if (pose_clips && body.model == Model::Mimic) {
+        for (const PoseInfo& info : poses()) {
+            const std::optional<Pose> P = pose(body.joints, info.id);
+            std::vector<math::Vec3> off;
+            if (!P || !mimic::pose_correctives(body, *P, off)) continue;
+            std::vector<std::uint32_t> idx;
+            std::vector<math::Vec3> d;
+            for (std::size_t v = 0; v < off.size(); ++v)
+                if (math::length(off[v]) > 1e-6f) {
+                    idx.push_back(std::uint32_t(v));
+                    d.push_back(off[v]);
+                }
+            if (idx.empty()) continue;
+            Value t = Value::object();
+            t.set("POSITION", sparse(idx, d, true));
+            corrective_of[std::string(info.id)] = int(shared_targets.size());
+            shared_targets.push(std::move(t));
+            target_names.push("corrective_" + std::string(info.id));
+            target_weights.push(info.id == display_pose ? 1.0 : 0.0);
+        }
+    }
+    const int target_count = int(shared_targets.size());
+    std::vector<float> default_weight(static_cast<std::size_t>(target_count), 0.0f);
+    for (int t = 0; t < target_count; ++t) default_weight[std::size_t(t)] = float(std::as_const(target_weights)[std::size_t(t)].as_number());
+    for (const auto& [id, t] : corrective_of) default_weight[std::size_t(t)] = 0.0f;
+
     // Pose presets as two-key constant clips (every joint's rotation, the root's translation).
     if (pose_clips) {
         const float times[2] = {0.0f, 1.0f};
@@ -373,6 +469,29 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
                     channel(tr, sizeof tr, "VEC3", 2 + j, "translation");
                 }
             }
+            if (const auto c = corrective_of.find(std::string(info.id)); c != corrective_of.end()) {
+                // ADR-0621: the clip also sets the morph weights (default mix, this pose's
+                // corrective at 1) on the body node and every LOD node.
+                std::vector<float> wts(std::size_t(target_count) * 2);
+                for (int t = 0; t < target_count; ++t) wts[std::size_t(t)] = wts[std::size_t(target_count + t)] = default_weight[std::size_t(t)];
+                wts[std::size_t(c->second)] = wts[std::size_t(target_count + c->second)] = 1.0f;
+                const int ov = w.view(wts.data(), wts.size() * 4);
+                const int oa = w.accessor(ov, 5126, wts.size(), "SCALAR");
+                Value smp = Value::object();
+                smp.set("input", ti);
+                smp.set("output", oa);
+                smp.set("interpolation", "LINEAR");
+                samplers.push(std::move(smp));
+                const std::uint64_t si = samplers.size() - 1;
+                for (std::size_t l = 0; l <= body.lods.size(); ++l) {
+                    Value ch = Value::object(), tg = Value::object();
+                    ch.set("sampler", si);
+                    tg.set("node", std::uint64_t(l == 0 ? 1 : lod_node0 + l - 1));
+                    tg.set("path", "weights");
+                    ch.set("target", std::move(tg));
+                    channels.push(std::move(ch));
+                }
+            }
             Value out = Value::object();
             out.set("name", pose_clip_name(info.id));
             out.set("samplers", std::move(samplers));
@@ -381,70 +500,6 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         }
     }
 
-    Value doc = Value::object();
-    Value asset = Value::object();
-    asset.set("version", "2.0");
-    asset.set("generator", "Gamut Anatomy (ADR-0600)");
-    doc.set("asset", std::move(asset));
-    doc.set("scene", 0);
-    Value scene = Value::object();
-    Value sn = Value::array();
-    sn.push(0);
-    scene.set("nodes", std::move(sn));
-    Value scenes = Value::array();
-    scenes.push(std::move(scene));
-    doc.set("scenes", std::move(scenes));
-    doc.set("nodes", std::move(nodes));
-    Value attrs = Value::object();
-    attrs.set("POSITION", pa);
-    attrs.set("NORMAL", na);
-    if (ta >= 0) attrs.set("TEXCOORD_0", ta);
-    attrs.set("JOINTS_0", ja);
-    attrs.set("WEIGHTS_0", wa);
-    // Face expressions as sparse morph targets (only the moved vertices are stored).
-    Value target_names = Value::array(), target_weights = Value::array(), shared_targets = Value::array();
-    if (face_shapes) {
-        const std::vector<Expression> shapes = expressions(body);
-        Value targets = Value::array();
-        const auto sparse = [&](const std::vector<std::uint32_t>& idx, const std::vector<math::Vec3>& d, bool bounds) {
-            const int iv = w.view(idx.data(), idx.size() * 4);
-            const int dv = w.view(d.data(), d.size() * 12);
-            Value a = Value::object();
-            a.set("componentType", 5126);
-            a.set("count", std::uint64_t(nv));
-            a.set("type", "VEC3");
-            Value sp = Value::object(), si = Value::object(), sv = Value::object();
-            sp.set("count", std::uint64_t(idx.size()));
-            si.set("bufferView", iv);
-            si.set("componentType", 5125);
-            sv.set("bufferView", dv);
-            sp.set("indices", std::move(si));
-            sp.set("values", std::move(sv));
-            a.set("sparse", std::move(sp));
-            if (bounds) { // glTF requires min/max on POSITION; untouched vertices count as 0
-                math::Vec3 l{0, 0, 0}, h{0, 0, 0};
-                for (const auto& x : d) {
-                    l = math::min(l, x);
-                    h = math::max(h, x);
-                }
-                a.set("min", vec({l.x, l.y, l.z}));
-                a.set("max", vec({h.x, h.y, h.z}));
-            }
-            w.accessors.push(std::move(a));
-            return int(w.accessors.size() - 1);
-        };
-        for (std::size_t k = 0; k < shapes.size(); ++k) {
-            const Expression& e = shapes[k];
-            if (e.indices.empty()) continue;
-            Value t = Value::object();
-            t.set("POSITION", sparse(e.indices, e.position_deltas, true));
-            if (e.normal_deltas.size() == e.indices.size()) t.set("NORMAL", sparse(e.indices, e.normal_deltas, false));
-            targets.push(std::move(t));
-            target_names.push(std::string(e.name));
-            target_weights.push(double(k < face_weights.size() ? std::clamp(face_weights[k], 0.0f, 1.0f) : 0.0f));
-        }
-        if (targets.size()) shared_targets = std::move(targets);
-    }
     // glTF: every primitive of a mesh has the same morph targets, so each part repeats them.
     Value prims = Value::array();
     for (std::size_t k = 0; k < parts.size(); ++k) {

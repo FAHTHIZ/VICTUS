@@ -475,7 +475,28 @@ TEST_CASE("MIMIC: the GLB carries the model, its expressions and the starter cli
     const std::size_t pos = std::size_t(prim.find("attributes")->find("POSITION")->as_number());
     CHECK(doc.find("accessors")->as_array()[pos].find("count")->as_number() == double(b.positions.size()));
     REQUIRE(prim.find("targets"));
-    CHECK(prim.find("targets")->as_array().size() == expression_names().size());
+    CHECK(prim.find("targets")->as_array().size() == expression_names().size() + poses().size() - 1);
+    // Pose correctives (ADR-0621): one morph target per non-rest preset after the expressions,
+    // driven to 1 by its Pose_* clip (both keys, every other weight 0).
+    const auto& names = (*doc.find("meshes")).as_array()[0].find("extras")->find("targetNames")->as_array();
+    REQUIRE(names.size() == expression_names().size() + poses().size() - 1);
+    const std::size_t squat_target = expression_names().size() + 4;
+    CHECK(names[squat_target].as_string() == "corrective_squat");
+    bool squat_clip = false;
+    for (const json::Value& a : doc.find("animations")->as_array()) {
+        if (a.find("name")->as_string() != "Pose_Squat") continue;
+        for (const json::Value& ch : a.find("channels")->as_array()) {
+            if (ch.find("target")->find("path")->as_string() != "weights") continue;
+            CHECK(ch.find("target")->find("node")->as_number() == 1.0);
+            const json::Value& smp = a.find("samplers")->as_array()[std::size_t(ch.find("sampler")->as_number())];
+            int comps = 0;
+            const std::vector<float> wv = accessor_floats(glb, doc, smp.find("output")->as_int(), comps);
+            REQUIRE(wv.size() == names.size() * 2);
+            for (std::size_t t = 0; t < wv.size(); ++t) CHECK(wv[t] == (t % names.size() == squat_target ? 1.0f : 0.0f));
+            squat_clip = true;
+        }
+    }
+    CHECK(squat_clip);
     const auto& mats = doc.find("materials")->as_array();
     REQUIRE(mats.size() == prims.size());
     CHECK(mats[0].find("name")->as_string() == "MIMIC Human_Skin");
@@ -484,7 +505,7 @@ TEST_CASE("MIMIC: the GLB carries the model, its expressions and the starter cli
         CHECK(std::size_t(prims[k].find("attributes")->find("POSITION")->as_number()) == pos);
         CHECK(std::size_t(prims[k].find("material")->as_number()) == k);
         REQUIRE(prims[k].find("targets"));
-        CHECK(prims[k].find("targets")->as_array().size() == expression_names().size());
+        CHECK(prims[k].find("targets")->as_array().size() == expression_names().size() + poses().size() - 1);
         index_sum += std::size_t(doc.find("accessors")->as_array()[std::size_t(prims[k].find("indices")->as_number())].find("count")->as_number());
     }
     CHECK(index_sum == b.indices.size());
@@ -2065,13 +2086,117 @@ TEST_CASE("MIMIC: baked LODs simplify every part within their error and export a
         std::size_t index_sum = 0;
         for (const json::Value& prim : meshes[m].find("primitives")->as_array()) {
             CHECK(prim.find("attributes")->find("POSITION")->as_number() == pos0);
-            CHECK(prim.find("targets")->as_array().size() == expression_names().size());
+            CHECK(prim.find("targets")->as_array().size() == expression_names().size() + poses().size() - 1);
             const std::size_t mat = std::size_t(prim.find("material")->as_number());
             const std::size_t count = std::size_t(accessors[std::size_t(prim.find("indices")->as_number())].find("count")->as_number());
             CHECK(count == b.lods[l].parts[mat][1]);
             index_sum += count;
         }
         CHECK(index_sum == b.lods[l].indices.size());
-        CHECK(meshes[m].find("extras")->find("targetNames")->as_array().size() == expression_names().size());
+        CHECK(meshes[m].find("extras")->find("targetNames")->as_array().size() == expression_names().size() + poses().size() - 1);
     }
+}
+
+TEST_CASE("MIMIC: pose correctives match the bake reference, vanish at rest and keep a squat's volume") {
+    const Body body = mimic::generate();
+    const auto joint = [&](std::string_view n) {
+        for (std::size_t j = 0; j < body.joints.size(); ++j)
+            if (body.joints[j].name == n) return j;
+        FAIL("missing joint");
+        return std::size_t(0);
+    };
+    Pose P;
+    for (const Joint& j : body.joints) {
+        P.rotation.push_back(j.rotation);
+        P.translation.push_back(j.translation);
+        P.world_position.push_back(j.world_position);
+    }
+    std::vector<Vec3> off;
+    REQUIRE(mimic::pose_correctives(body, P, off));
+    REQUIRE(off.size() == body.positions.size());
+    for (const Vec3& o : off) REQUIRE(math::length(o) == 0.0f);
+
+    // tools/anatomy/bake_mimic_correctives.py --fixture: float64 network, int8 blendshapes.
+    const struct {
+        const char* name;
+        Vec3 axis;
+        float deg;
+    } fixture_pose[] = {{"LowerLeg.L", {1, 0, 0}, 110}, {"UpperLeg.L", {1, 0, 0}, -70},
+                        {"LowerArm.R", {-0.77f, 0, 0.64f}, 100}, {"Spine", {1, 0, 0}, 25}};
+    for (const auto& d : fixture_pose) {
+        const std::size_t j = joint(d.name);
+        P.rotation[j] = body.joints[j].rotation * math::Quat::axis_angle(d.axis, d.deg * 3.14159265f / 180.0f);
+    }
+    REQUIRE(mimic::pose_correctives(body, P, off));
+    const struct {
+        std::uint32_t v;
+        Vec3 d;
+    } expect[] = {{0, {0, 0, 0}},
+                  {6044, {0.0016967f, -0.0012412f, -0.0138191f}},
+                  {11996, {0.0034684f, -0.0075873f, -0.0392581f}},
+                  {12000, {0.0079094f, 0.0053341f, -0.0258606f}},
+                  {12064, {0.0056304f, -0.0367263f, -0.0060595f}},
+                  {14158, {-0.0158722f, -0.0005518f, 0.0151317f}},
+                  {17000, {0, 0, 0}}};
+    for (const auto& e : expect) {
+        INFO("vertex " << e.v);
+        CHECK(math::length(off[e.v] - e.d) < 2e-6f);
+    }
+    // Non-skin parts (eyes, mouth, hair cards) are not corrected.
+    for (std::size_t v = mimic::info().vertices; v < off.size(); ++v) REQUIRE(math::length(off[v]) == 0.0f);
+
+    // Offsets scale with the body (height fit).
+    mimic::Params tall;
+    tall.height_cm = body.height_m * 100.0f * 1.2f;
+    const Body big = mimic::generate(tall);
+    std::vector<Vec3> off_big;
+    REQUIRE(mimic::pose_correctives(big, P, off_big));
+    CHECK(math::length(off_big[11996]) == doctest::Approx(math::length(off[11996]) * big.model_scale).epsilon(1e-4));
+
+    // Mannequin bodies are left alone.
+    const Body mannequin = generate(BodyParams{});
+    CHECK_FALSE(mimic::pose_correctives(mannequin, *pose(mannequin.joints, "squat"), off));
+
+    // Every preset: bounded offsets, finite output, and the enclosed skin volume stays closer to
+    // rest than plain linear blend skinning where LBS collapses (squat, T-pose).
+    const BodyPart& skin_part = body.parts[0];
+    REQUIRE(skin_part.name == "skin");
+    const auto volume = [&](const std::vector<Vec3>& p) {
+        double v = 0;
+        for (std::uint32_t i = skin_part.first_index; i < skin_part.first_index + skin_part.index_count; i += 3)
+            v += double(math::dot(p[body.indices[i]], math::cross(p[body.indices[i + 1]], p[body.indices[i + 2]]))) / 6.0;
+        return v;
+    };
+    const double v0 = volume(body.positions);
+    for (const PoseInfo& info : poses()) {
+        INFO(info.id);
+        const Pose Q = *pose(body.joints, info.id);
+        REQUIRE(mimic::pose_correctives(body, Q, off));
+        float most = 0;
+        for (const Vec3& o : off) most = std::max(most, math::length(o));
+        CHECK(most < 0.09f);
+        std::vector<Vec3> lp, ln, cp, cn;
+        skin(body, Q, lp, ln);
+        mimic::skin_corrected(body, Q, cp, cn);
+        for (std::size_t v = 0; v < cp.size(); ++v) {
+            REQUIRE(std::isfinite(cp[v].x + cp[v].y + cp[v].z));
+            REQUIRE(std::abs(math::length(cn[v]) - 1.0f) < 1e-3f);
+        }
+        const double lbs = std::abs(volume(lp) / v0 - 1.0), corr = std::abs(volume(cp) / v0 - 1.0);
+        MESSAGE(info.id << ": volume change LBS " << lbs * 100 << "%, corrected " << corr * 100 << "%, max offset " << most * 1000 << " mm");
+        if (info.id == "squat") {
+            CHECK(lbs > 0.08);
+            CHECK(corr < 0.04);
+        }
+        if (info.id == "t_pose") CHECK(corr < lbs * 0.5);
+        if (info.id == "a_pose") CHECK(most == 0.0f);
+    }
+#if defined(NDEBUG) && !GAMUT_TEST_SANITIZED
+    const Pose squat = *pose(body.joints, "squat");
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < 20; ++i) (void)mimic::pose_correctives(body, squat, off);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 20.0;
+    MESSAGE("pose correctives: " << ms << " ms per pose");
+    CHECK(ms < 5.0);
+#endif
 }

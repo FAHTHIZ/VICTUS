@@ -251,6 +251,17 @@ The bake checks both `.npz` inputs against pinned SHA-256 digests and is determi
 committed asset has SHA-256 `471f6dad0ab3a16bfd7959f86112834a4e0c461baf782743d924fac243624a92`
 and a rebuild must reproduce it byte for byte. `--report` prints joints and shape statistics.
 
+Pose correctives (ADR-0621) are a second asset from the same inputs:
+
+```sh
+python3 tools/anatomy/bake_mimic_correctives.py --assets mhr   # about 30 s, NumPy only
+```
+
+It reuses `bake_mimic.py` (and so its digest checks), verifies its joint mapping against MHR's
+forward kinematics, and writes `engine/anatomy/data/mimic_correctives.bin` (SHA-256
+`8fd71e97b138c6c6f0377a5a24361124aca8ff3eac44f728f19c7900214f9198`, byte-for-byte reproducible).
+`--fixture` prints the reference used by the C++ parity test.
+
 The bake:
 
 1. reposes MHR from its rest pose into the starter A-pose with linear blend skinning: the upper arm
@@ -327,10 +338,10 @@ sanitizers).
   blends of several expressions are not re-checked. Identities with a low lower lid (scleral show)
   keep up to about 3 mm between the lower lid and the eye, which shows more of the pink socket.
 - `mouthClose` is approximated by MHR's lips-toward shape.
-- No pose correctives, so deep bends lose volume (visible in a squat) (M6).
+- Pose correctives (ADR-0621) run on the CPU (`mimic::skin_corrected`) and ship as one morph target per pose preset in the GLB; arbitrary animation in the engine does not apply them yet (needs a runtime deformer, interface request 6).
 - Four baked LODs (ADR-0620), not MetaHuman's eight; the importer ignores them and builds its own.
 - Girths and the bust are symmetric (no per-side control yet). The bust is a sculpted mound, not
-  MHR scan data, so it has no ptosis or volume preservation under pose (pose correctives are M6).
+  MHR scan data, so it has no ptosis or volume preservation under pose (pose correctives, ADR-0621, restore volume but are not bust-specific).
 - Every slider at its extreme at once leaves the plausible range: MHR's identity extremes give an
   under-chest crease and a groin bulge. Single sliders at their limits stay plausible.
 - `mimic::solve` drags live for a few pins (under 20 ms per step), but many far-off pins take up to

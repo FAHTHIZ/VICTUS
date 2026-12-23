@@ -245,8 +245,13 @@ Design notes from the M3 survey (2026-12-22):
       and brow anisotropy, and the importer setting the skin profile (shared-assets request).
 
 ### M6. Pose correctives
-- [ ] MHR's sparse pose-corrective network evaluated on CPU; elbow/knee/shoulder volume loss
-      measurably reduced versus plain LBS (cross-section area test at 120° flexion).
+- [x] MHR's sparse pose-corrective network evaluated on CPU (ADR-0621, `mimic_correctives.cpp`,
+      about 1 ms per pose); volume loss measurably reduced versus plain LBS: enclosed skin volume
+      in the squat preset -11.5 % (LBS) to -2.6 %, T-pose +1.24 % to +0.09 % (test-enforced:
+      squat under 4 %, T-pose under half of LBS). Bit-level parity with the float64 bake reference.
+- [x] Exported pose-preset clips drive per-preset corrective morph targets (glTF validator clean).
+- [ ] Runtime corrective deformer for arbitrary animation (interface request 6, animation session).
+- [ ] Per-limb cross-section check at 120° elbow/knee flexion (whole-body volume is measured now).
 
 ### M6. Soft-tissue and secondary-motion dynamics (priority: start immediately after the current in-flight MIMIC change)
 - [ ] Research and document an original, anatomy-aware MIMIC soft-tissue system before choosing the solver. Compare position-based dynamics / XPBD, mass-spring approaches, pose-space correctives, and hybrid methods using primary papers, implementation references, stability, authoring cost, collision behavior, determinism, and measured CPU/GPU cost. Do not copy proprietary engine code or assets.
@@ -317,6 +322,13 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
    `extras.MSFT_screencoverage`) instead of running `generate_lods`, and skip importing those
    meshes separately. MIMIC's GLB writes this since ADR-0620; today the importer imports them as
    unused meshes and builds its own LODs.
+6. `engine/animation` (animation session): a runtime corrective deformer hook so MIMIC pose
+   correctives (ADR-0621) apply to any animation, not only the exported pose presets. Proposed
+   contract: a per-skinned-mesh callback `void(std::span<const Quat> local_rotations,
+   std::span<Vec3> rest_positions_out)` run before skinning (CPU) or a per-frame dense delta buffer
+   added in the skinning pass; MIMIC supplies `mimic::pose_correctives` (about 1 ms per pose on
+   one core, 19,455 skin vertices). Until then the importer path sees only the per-preset morph
+   targets that `Pose_*` clips drive.
 
 ### Progress log
 
@@ -404,3 +416,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   Khronos validator 0 errors.
 - 2026-12-23: tongue reshaped (rounded 30 mm tip) and `tongueOut` re-pathed over the incisors and
   lower lip; new checks for tip width and incisor clearance at `jawOpen` 0.55.
+- 2026-12-23: M6 pose correctives (ADR-0621): MHR's corrective network baked for the starter
+  skeleton (5.6 MB, int8, mapping verified against MHR forward kinematics) and evaluated in C++
+  (exact parity with the bake reference, ~1 ms/pose); squat volume loss 11.5 % -> 2.6 %; GLB
+  pose clips drive `corrective_<pose>` morph targets.
