@@ -36,9 +36,19 @@ SKIP = ("/generated/", "/third_party/", "_deps/")
 # dependency of the platform module, so no single host file sees both it and the player headers).
 HOST_PROXIES = {
     "apps/android/main.cpp": ["apps/player/main.cpp", "engine/platform/src/platform.cpp"],  # Gradle/NDK build only
+    "apps/web/main.cpp": ["apps/player/main.cpp", "engine/platform/src/platform.cpp"],  # Emscripten build only
+    # MIMIC fitting and relic tools built by hand, same includes as the anatomy module.
+    "tools/anatomy/fit/landmark_rays.cpp": ["engine/anatomy/src/mimic.cpp"],
+    "tools/anatomy/fit/photo_fit.cpp": ["engine/anatomy/src/mimic.cpp"],
+    "tools/anatomy/relics/make_relic.cpp": ["engine/anatomy/src/mimic.cpp"],
+    "tools/anatomy/review/mimic_inspect.cpp": ["engine/anatomy/src/mimic.cpp"],
     # MIMIC review helper built by hand (tools/anatomy/review/README.md), same includes as the anatomy module.
     "tools/anatomy/review/mimic_dump.cpp": ["engine/anatomy/src/mimic.cpp"],
     "tools/anatomy/review/mimic_look.cpp": ["engine/anatomy/src/mimic.cpp"],
+}
+# Extra include folders for proxied files whose platform SDK headers are missing on hosts.
+PROXY_STUB_INCLUDES = {
+    "apps/web/main.cpp": ["tools/lint/stubs"],  # <emscripten.h>
 }
 
 
@@ -128,6 +138,7 @@ def main() -> int:
         src = str((ROOT / proxy).resolve())
         dst = str((ROOT / target).resolve())
         extra = [f for p in proxies[1:] for f in include_flags(argv(by_file[p]))]
+        extra += [f"-I{(ROOT / d).resolve()}" for d in PROXY_STUB_INCLUDES.get(target, [])]
         cmd = [dst if (a == src or a.endswith("/" + proxy) or a == proxy) else a for a in base]
         cmd = cmd[:1] + extra + cmd[1:]
         entry = {"directory": by_file[proxy]["directory"], "file": dst, "arguments": cmd}
