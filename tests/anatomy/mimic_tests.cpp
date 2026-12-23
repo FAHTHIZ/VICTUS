@@ -7,6 +7,7 @@
 #include <doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -468,7 +469,7 @@ TEST_CASE("MIMIC: the GLB carries the model, its expressions and the starter cli
     // and, as glTF requires, the same morph targets.
     const auto& prims = (*doc.find("meshes")).as_array()[0].find("primitives")->as_array();
     REQUIRE(prims.size() == b.parts.size());
-    REQUIRE(prims.size() == 16);
+    REQUIRE(prims.size() == 19);
     const json::Value& prim = prims[0];
     const std::size_t pos = std::size_t(prim.find("attributes")->find("POSITION")->as_number());
     CHECK(doc.find("accessors")->as_array()[pos].find("count")->as_number() == double(b.positions.size()));
@@ -545,11 +546,12 @@ TEST_CASE("MIMIC: eyes are open, rigged to the eye joints, and the lids clear th
         const auto issues = validate(b); // the socket keeps the whole surface closed
         for (const auto& m : issues) MESSAGE(m);
         CHECK(issues.empty());
-        REQUIRE(b.parts.size() == 16);
-        const char* names[] = {"skin",       "eye_socket", "eye_sclera", "eye_iris",   "eye_pupil",    "eye_cornea",   "mouth_bag", "teeth_upper",
-                               "teeth_lower", "gum_upper", "gum_lower",  "tongue",     "eye_lashes", "eye_tearline", "eye_caruncle", "eye_brows"};
+        REQUIRE(b.parts.size() == 19);
+        const char* names[] = {"skin",          "eye_socket",        "eye_sclera",          "eye_iris",  "eye_pupil",  "eye_cornea",   "mouth_bag",
+                               "teeth_upper",   "teeth_lower",       "gum_upper",           "gum_lower", "tongue",     "eye_lashes",   "eye_tearline",
+                               "eye_caruncle",  "eye_occlusion",     "eye_occlusion_mid",   "eye_occlusion_outer",     "eye_brows"};
         std::uint32_t at = 0;
-        for (std::size_t k = 0; k < 16; ++k) {
+        for (std::size_t k = 0; k < 19; ++k) {
             CHECK(b.parts[k].name == names[k]);
             CHECK(b.parts[k].first_index == at); // contiguous, covering every index once
             CHECK(b.parts[k].index_count % 3 == 0);
@@ -716,7 +718,7 @@ TEST_CASE("MIMIC: the mouth has teeth, gums and a tongue that stay out of the li
     for (const std::uint64_t seed : {0ull, 19ull}) {
         INFO("seed " << seed);
         const Body b = mimic::generate((seed ? mimic::random(seed) : mimic::Design{}).resolve());
-        REQUIRE(b.parts.size() == 16);
+        REQUIRE(b.parts.size() == 19);
         const int head = joint(b, "Head"), jaw = joint(b, "Jaw");
         // Rigid binding: upper teeth/gum to the head, lower teeth/gum and tongue to the jaw.
         for (std::size_t pi = 7; pi < 12; ++pi)
@@ -1580,7 +1582,7 @@ TEST_CASE("MIMIC: eyelashes grow from the lid margins, clear the eyes and turn w
     }
 }
 
-TEST_CASE("MIMIC: tear line and caruncle sit on the eye, clear it and follow the lids") {
+TEST_CASE("MIMIC: tear line, caruncle and eye occlusion sit on the eye, clear it and follow the lids") {
     for (const std::uint64_t seed : {0ull, 19ull}) {
         CAPTURE(seed);
         const Body b = mimic::generate(seed ? mimic::random(seed).resolve() : mimic::Design{}.resolve());
@@ -1641,7 +1643,46 @@ TEST_CASE("MIMIC: tear line and caruncle sit on the eye, clear it and follow the
             const std::uint32_t apex = k0 + std::uint32_t(side * 49);
             CHECK(sgn * (b.positions[apex].x - c[side].x) < -0.6f * r[side]);
         }
+        // Eye occlusion (ADR-0618): three dark translucent bands fading away from the lid margin,
+        // over one strip per eye right after the caruncle, lying on the eye.
+        const BodyPart* occ[3] = {};
+        for (const BodyPart& p : b.parts)
+            for (int k = 0; k < 3; ++k)
+                if (p.name == std::array<const char*, 3>{"eye_occlusion", "eye_occlusion_mid", "eye_occlusion_outer"}[std::size_t(k)]) occ[k] = &p;
+        REQUIRE(occ[0]);
+        REQUIRE(occ[1]);
+        REQUIRE(occ[2]);
+        for (int k = 0; k < 3; ++k) {
+            CHECK(occ[k]->double_sided);
+            CHECK(occ[k]->base_color[0] < 0.2f);
+            CHECK(occ[k]->index_count == occ[0]->index_count);
+            if (k) CHECK(occ[k]->base_color[3] < occ[k - 1]->base_color[3]);
+        }
+        CHECK(occ[0]->base_color[3] < 0.7f);
+        CHECK(occ[2]->base_color[3] > 0.0f);
+        std::uint32_t o0 = ~0u, o1 = 0;
+        for (const BodyPart* p : occ) {
+            const auto [lo, hi] = range(*p);
+            o0 = std::min(o0, lo), o1 = std::max(o1, hi);
+        }
+        CHECK(o0 == k1 + 1);
+        CHECK(count(b.positions, o0, o1, 0.0f, 0.004f) == 0);
         const std::vector<Expression> ex = expressions(b);
+        for (const char* name : {"eyeBlinkLeft", "eyeWideRight", "eyeLookUpLeft", "eyeLookDownRight"}) {
+            CAPTURE(name);
+            const Expression* x = nullptr;
+            for (const Expression& e : ex)
+                if (e.name == name) x = &e;
+            REQUIRE(x);
+            std::vector<Vec3> moved = b.positions;
+            int rows = 0;
+            for (std::size_t i = 0; i < x->indices.size(); ++i) {
+                moved[x->indices[i]] = moved[x->indices[i]] + x->position_deltas[i];
+                rows += x->indices[i] >= o0 && x->indices[i] <= o1;
+            }
+            CHECK(rows > 40);
+            CHECK(count(moved, o0, o1, 0.0f, 0.006f) == 0);
+        }
         for (const char* name : {"eyeBlinkLeft", "eyeBlinkRight", "eyeWideLeft", "eyeSquintRight"}) {
             CAPTURE(name);
             const Expression* x = nullptr;

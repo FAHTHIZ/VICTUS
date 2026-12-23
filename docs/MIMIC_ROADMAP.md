@@ -14,7 +14,8 @@ run). Nothing here claims production readiness until the [release gate](#release
 
 Where things stand: M1 and M2 are done. In M3 the eyes (ADR-0611) and the mouth interior
 (ADR-0612, `mimic_mouth.cpp`) the lashes (ADR-0614, `mimic_lashes.cpp`), tear line and caruncle
-(ADR-0615, `mimic_adnexa.cpp`) are done; M3 is complete apart from an eye-shell occlusion mesh. The [progress log](#progress-log)
+(ADR-0615, `mimic_adnexa.cpp`) and eye occlusion (ADR-0618) are done, so M3 is complete; M4 has the
+full ARKit 52 set (ADR-0617). The [progress log](#progress-log)
 is the history, newest last.
 
 - **Code.** `engine/anatomy/src/mimic.cpp` (asset load, `generate`, girths, bust),
@@ -375,3 +376,5 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: M4 full ARKit 52 (ADR-0617): eight eye-look shapes (FACS lid-follow plus a rigid
   eyeball turn about the eye pivot) and `tongueOut`; the mannequin lists the names empty. 44 anatomy
   cases green; 52 expressions about 270 ms.
+- 2026-12-23: M3 eye occlusion (ADR-0618): three stacked translucent bands per eye from the lid
+  margin onto the eye, rebuilt per expression. 19 parts, 68,096 triangles; 44 anatomy cases, 1,244,459 assertions green.
