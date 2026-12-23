@@ -9,6 +9,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <queue>
+#include <unordered_map>
 #include <string>
 
 namespace gamut::anatomy::detail {
@@ -483,7 +486,211 @@ std::vector<std::uint32_t> mouth_skin(const Body& body, const Frame& F) {
     return out;
 }
 
+// Triangle-triangle intersection (Möller 1997; coplanar contact does not count).
+bool tri_tri(const std::array<Vec3, 3>& a, const std::array<Vec3, 3>& b) {
+    const auto plane_side = [](const std::array<Vec3, 3>& p, const std::array<Vec3, 3>& q, std::array<float, 3>& d) {
+        const Vec3 n = math::cross(p[1] - p[0], p[2] - p[0]);
+        const float off = -math::dot(n, p[0]), eps = len(n) * 1e-7f;
+        for (int i = 0; i < 3; ++i) {
+            d[std::size_t(i)] = math::dot(n, q[std::size_t(i)]) + off;
+            if (std::fabs(d[std::size_t(i)]) < eps) d[std::size_t(i)] = 0;
+        }
+        return n;
+    };
+    const auto one_side = [](const std::array<float, 3>& d) { return (d[0] > 0 && d[1] > 0 && d[2] > 0) || (d[0] < 0 && d[1] < 0 && d[2] < 0); };
+    std::array<float, 3> db{}, da{};
+    const Vec3 na = plane_side(a, b, db);
+    if (one_side(db)) return false;
+    const Vec3 nb = plane_side(b, a, da);
+    if (one_side(da) || (da[0] == 0 && da[1] == 0 && da[2] == 0)) return false;
+    const Vec3 D = math::cross(na, nb);
+    const auto interval = [&](const std::array<Vec3, 3>& t, const std::array<float, 3>& d, float& lo, float& hi) {
+        std::array<float, 3> p{};
+        for (int i = 0; i < 3; ++i) p[std::size_t(i)] = math::dot(D, t[std::size_t(i)]);
+        int k = 0;
+        if ((d[0] > 0) == (d[1] > 0) && d[0] != 0 && d[1] != 0) k = 2;
+        else if ((d[0] > 0) == (d[2] > 0) && d[0] != 0 && d[2] != 0) k = 1;
+        else if ((d[1] > 0) == (d[2] > 0) && d[1] != 0 && d[2] != 0) k = 0;
+        else k = d[0] != 0 ? 0 : (d[1] != 0 ? 1 : 2);
+        const auto K = std::size_t(k), I = std::size_t((k + 1) % 3), J = std::size_t((k + 2) % 3);
+        const float ti = d[K] != d[I] ? p[K] + (p[I] - p[K]) * d[K] / (d[K] - d[I]) : p[K];
+        const float tj = d[K] != d[J] ? p[K] + (p[J] - p[K]) * d[K] / (d[K] - d[J]) : p[K];
+        lo = std::min(ti, tj), hi = std::max(ti, tj);
+    };
+    float a0 = 0, a1 = 0, b0 = 0, b1 = 0;
+    interval(a, da, a0, a1);
+    interval(b, db, b0, b1);
+    return a1 > b0 && b1 > a0;
+}
+
+bool boxes_overlap(const std::array<Vec3, 3>& a, const std::array<Vec3, 3>& b) {
+    const auto lo = [](const std::array<Vec3, 3>& t) { return math::min(t[0], math::min(t[1], t[2])); };
+    const auto hi = [](const std::array<Vec3, 3>& t) { return math::max(t[0], math::max(t[1], t[2])); };
+    const Vec3 la = lo(a), ha = hi(a), lb = lo(b), hb = hi(b);
+    return la.x <= hb.x && lb.x <= ha.x && la.y <= hb.y && lb.y <= ha.y && la.z <= hb.z && lb.z <= ha.z;
+}
+
+// The scan's closed lips cross along the seam: the upper lip's vermilion dips up to ~0.3 mm through
+// the lower lip's in front of the opening (108 intersecting triangle pairs at rest, found by
+// tools/anatomy/review/mimic_inspect). Lips at rest press flat against each other, so each lip
+// vertex near the seam is kept on its own side of the seam height ys(x) (the mid-line of the
+// two rim margins), 0.1 mm clear, up to the corners. Each vertex's lip is that of the
+// rim margin nearest along the skin (ADR-0641).
+void seal_lips(Body& body, const MouthRim& R, const std::vector<std::uint32_t>& zone) {
+    const std::size_t n = R.rim.size();
+    std::vector<std::array<float, 2>> up, lo;
+    float half = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+        const Vec3 p = body.positions[R.rim[i]];
+        (R.lower[i] < 0.5f ? up : lo).push_back({p.x, p.y});
+        half = std::max(half, std::fabs(p.x));
+    }
+    if (up.size() < 3 || lo.size() < 3) return;
+    std::ranges::sort(up), std::ranges::sort(lo);
+    const auto at = [](const std::vector<std::array<float, 2>>& c, float x) {
+        if (x <= c.front()[0]) return c.front()[1];
+        for (std::size_t i = 1; i < c.size(); ++i)
+            if (x <= c[i][0]) {
+                const float t = (x - c[i - 1][0]) / std::max(c[i][0] - c[i - 1][0], 1e-9f);
+                return c[i - 1][1] + (c[i][1] - c[i - 1][1]) * t;
+            }
+        return c.back()[1];
+    };
+    const auto seam = [&](float x) { return 0.5f * (at(up, x) + at(lo, x)); };
+    // Weld the zone by position (UV seams duplicate vertices) and label it from the rim outward.
+    std::unordered_map<std::uint64_t, std::uint32_t> id;
+    const auto key = [&](Vec3 p) {
+        return (std::uint64_t(std::llround(p.x * 1e5) + (1 << 20)) << 42) ^ (std::uint64_t(std::llround(p.y * 1e5) + (1 << 20)) << 21) ^ std::uint64_t(std::llround(p.z * 1e5) + (1 << 20));
+    };
+    std::vector<std::uint32_t> wid(body.positions.size(), ~0u);
+    std::uint32_t count = 0;
+    for (const std::uint32_t v : zone) wid[v] = id.try_emplace(key(body.positions[v]), count).first->second, count += wid[v] == count;
+    for (const std::uint32_t v : R.rim)
+        if (wid[v] == ~0u) wid[v] = id.try_emplace(key(body.positions[v]), count).first->second, count += wid[v] == count;
+    std::vector<std::vector<std::pair<std::uint32_t, float>>> adj(count);
+    const BodyPart& skin = body.parts[0];
+    for (std::uint32_t t = skin.first_index; t + 2 < skin.first_index + skin.index_count; t += 3)
+        for (int k = 0; k < 3; ++k) {
+            const std::uint32_t a = body.indices[t + std::uint32_t(k)], b = body.indices[t + std::uint32_t((k + 1) % 3)];
+            if (wid[a] == ~0u || wid[b] == ~0u) continue;
+            const float l = len(body.positions[a] - body.positions[b]);
+            adj[wid[a]].push_back({wid[b], l}), adj[wid[b]].push_back({wid[a], l});
+        }
+    std::vector<float> dist(count, 1e9f);
+    std::vector<char> lower(count, 0);
+    using Item = std::pair<float, std::uint32_t>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<>> q;
+    for (std::size_t i = 0; i < n; ++i) {
+        const std::uint32_t w = wid[R.rim[i]];
+        dist[w] = 0, lower[w] = R.lower[i] >= 0.5f, q.push({0.0f, w});
+    }
+    while (!q.empty()) {
+        const auto [d, a] = q.top();
+        q.pop();
+        if (d > dist[a]) continue;
+        for (const auto& [b, l] : adj[a])
+            if (d + l < dist[b]) dist[b] = d + l, lower[b] = lower[a], q.push({d + l, b});
+    }
+    constexpr float kGap = 0.0001f, kReach = 0.006f;
+    for (const std::uint32_t v : zone) {
+        Vec3& p = body.positions[v];
+        const std::uint32_t w = wid[v];
+        if (dist[w] > kReach) continue;
+        if (std::fabs(p.x) > half) continue; // past the corners (untangled below)
+        const float ys = seam(p.x);
+        p.y = lower[w] ? std::min(p.y, ys - kGap) : std::max(p.y, ys + kGap);
+    }
+    // What is left (the lips folding under themselves at the corners) is untangled locally:
+    // the vertices of intersecting skin triangles within 8 mm of the opening (and their rings) are
+    // smoothed, a step at a time, until none intersect (at most 60 steps).
+    std::vector<Vec3> wp(count);
+    for (const std::uint32_t v : zone) wp[wid[v]] = body.positions[v];
+    for (const std::uint32_t v : R.rim) wp[wid[v]] = body.positions[v];
+    std::vector<std::array<std::uint32_t, 3>> tris;
+    for (std::uint32_t t = skin.first_index; t + 2 < skin.first_index + skin.index_count; t += 3) {
+        const std::uint32_t a = wid[body.indices[t]], b = wid[body.indices[t + 1]], c = wid[body.indices[t + 2]];
+        if (a == ~0u || b == ~0u || c == ~0u) continue;
+        if (dist[a] > 0.008f || dist[b] > 0.008f || dist[c] > 0.008f) continue;
+        tris.push_back({a, b, c});
+    }
+    // Candidate pairs (boxes within 0.5 mm, no shared vertex), refreshed every fourth step.
+    std::vector<std::array<std::uint32_t, 2>> cand;
+    const auto tri_at = [&](std::uint32_t i) { return std::array<Vec3, 3>{wp[tris[i][0]], wp[tris[i][1]], wp[tris[i][2]]}; };
+    const auto refresh = [&] {
+        cand.clear();
+        std::vector<std::array<Vec3, 2>> bx(tris.size());
+        for (std::size_t i = 0; i < tris.size(); ++i) {
+            const auto t = tri_at(std::uint32_t(i));
+            bx[i] = {math::min(t[0], math::min(t[1], t[2])) - Vec3{5e-4f, 5e-4f, 5e-4f}, math::max(t[0], math::max(t[1], t[2])) + Vec3{5e-4f, 5e-4f, 5e-4f}};
+        }
+        for (std::size_t i = 0; i < tris.size(); ++i)
+            for (std::size_t j = i + 1; j < tris.size(); ++j) {
+                const auto& A0 = bx[i];
+                const auto& B0 = bx[j];
+                if (A0[1].x < B0[0].x || B0[1].x < A0[0].x || A0[1].y < B0[0].y || B0[1].y < A0[0].y || A0[1].z < B0[0].z || B0[1].z < A0[0].z) continue;
+                bool share = false;
+                for (const std::uint32_t u : tris[i])
+                    share |= u == tris[j][0] || u == tris[j][1] || u == tris[j][2];
+                if (!share) cand.push_back({std::uint32_t(i), std::uint32_t(j)});
+            }
+    };
+    for (int it = 0; it < 60; ++it) {
+        if (it % 4 == 0) refresh();
+        std::vector<char> bad(count, 0);
+        bool any = false;
+        for (const auto& [i, j] : cand) {
+            if (!tri_tri(tri_at(i), tri_at(j))) continue;
+            any = true;
+            for (const std::uint32_t u : tris[i]) bad[u] = 1;
+            for (const std::uint32_t u : tris[j]) bad[u] = 1;
+        }
+        if (!any) break;
+        // Crumples unfold under umbrella smoothing of the offending vertices and their ring.
+        std::vector<char> move = bad;
+        for (std::uint32_t w = 0; w < count; ++w)
+            if (bad[w])
+                for (const auto& [b2, l] : adj[w]) move[b2] = 1;
+        std::vector<Vec3> next = wp;
+        for (std::uint32_t w = 0; w < count; ++w) {
+            if (!move[w] || adj[w].empty()) continue;
+            Vec3 c{0, 0, 0};
+            for (const auto& [b2, l] : adj[w]) c = c + wp[b2];
+            next[w] = wp[w] * 0.5f + c * (0.5f / float(adj[w].size()));
+        }
+        wp = std::move(next);
+    }
+    for (const std::uint32_t v : zone) body.positions[v] = wp[wid[v]];
+    for (const std::uint32_t v : R.rim) body.positions[v] = wp[wid[v]];
+}
+
 } // namespace
+
+// Area-weighted skin normals for `verts` after the mouth pass moved them, welded across UV seams
+// (coincident positions share one normal). Without this the lip margin keeps its pre-seal normal
+// and the commissure shades inside out (ADR-0641).
+void refresh_skin_normals(Body& body, const std::vector<std::uint32_t>& verts) {
+    const BodyPart* skin = find_part(body, "skin");
+    const std::size_t first = skin ? skin->first_index : 0, count = skin ? skin->index_count : body.indices.size();
+    std::vector<char> want(body.positions.size(), 0);
+    for (const std::uint32_t v : verts) want[v] = 1;
+    const auto key = [](Vec3 p) {
+        const auto q = [](float x) { return std::uint64_t(std::int64_t(std::lround(x * 1e5f)) & 0x1fffff); };
+        return q(p.x) | q(p.y) << 21 | q(p.z) << 42;
+    };
+    std::unordered_map<std::uint64_t, Vec3> acc;
+    for (const std::uint32_t v : verts) acc.emplace(key(body.positions[v]), Vec3{0, 0, 0});
+    for (std::size_t t = first; t + 2 < first + count; t += 3) {
+        const std::uint32_t a = body.indices[t], b = body.indices[t + 1], c = body.indices[t + 2];
+        if (!want[a] && !want[b] && !want[c]) continue;
+        const Vec3 f = math::cross(body.positions[b] - body.positions[a], body.positions[c] - body.positions[a]);
+        for (const std::uint32_t u : {a, b, c})
+            if (const auto it = acc.find(key(body.positions[u])); it != acc.end()) it->second = it->second + f;
+    }
+    // A vertex only partly inside the zone also collects its outside faces through the weld: the
+    // faces touching any wanted vertex cover every face of a wanted vertex's ring.
+    for (const std::uint32_t v : verts)
+        if (const Vec3 n = acc[key(body.positions[v])]; math::length(n) > 1e-12f) body.normals[v] = unit(n);
+}
 
 bool mimic_has_mouth(const Body& body) { return find_part(body, "mouth_bag") != nullptr; }
 
@@ -511,7 +718,14 @@ void mimic_add_mouth(Body& body, const MouthRim& R) {
     const Dental& D = dental();
     const std::array<Mesh, 5>& mesh = D.mesh;
     // The lips and cheeks rest clear of the teeth and gums.
-    for (const std::uint32_t v : mouth_skin(body, F)) conform_teeth(F, body.positions[v], false, Quat{0, 0, 0, 1}, Vec3{}, Vec3{});
+    const std::vector<std::uint32_t> zone = mouth_skin(body, F);
+    for (const std::uint32_t v : zone) conform_teeth(F, body.positions[v], false, Quat{0, 0, 0, 1}, Vec3{}, Vec3{});
+    seal_lips(body, R, zone);
+    {
+        std::vector<std::uint32_t> moved = zone;
+        moved.insert(moved.end(), R.rim.begin(), R.rim.end());
+        refresh_skin_normals(body, moved);
+    }
     // Bounds of the dental geometry (head-local) for the cavity.
     float W = 0, yhi = -1e9f, ylo = 1e9f, zback = 1e9f;
     constexpr int kBins = 161; // 0.5 mm bins over +-40 mm (head-local)

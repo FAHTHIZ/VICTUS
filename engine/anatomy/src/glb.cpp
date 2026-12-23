@@ -161,9 +161,7 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         const int tview = w.view(body.uvs.data(), nv * 8, 34962);
         ta = w.accessor(tview, 5126, nv, "VEC2");
     }
-    const int jview = w.view(body.skin_joints.data(), nv * 4, 34962);
-    const int ja = w.accessor(jview, 5121, nv, "VEC4");
-    std::vector<std::uint8_t> wq(nv * 4);
+    std::vector<std::uint8_t> wq(nv * 4), jq(nv * 4);
     for (std::size_t v = 0; v < nv; ++v) {
         // Quantise to bytes that sum to exactly 255.
         int sum = 0, best = 0;
@@ -174,7 +172,12 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
             if (wq[v * 4 + std::size_t(i)] > wq[v * 4 + std::size_t(best)]) best = i;
         }
         wq[v * 4 + std::size_t(best)] = std::uint8_t(int(wq[v * 4 + std::size_t(best)]) + 255 - sum);
+        // A slot that quantises to zero names joint 0 (glTF ACCESSOR_JOINTS_USED_ZERO_WEIGHT).
+        for (int i = 0; i < 4; ++i)
+            jq[v * 4 + std::size_t(i)] = wq[v * 4 + std::size_t(i)] ? body.skin_joints[v][std::size_t(i)] : std::uint8_t(0);
     }
+    const int jview = w.view(jq.data(), jq.size(), 34962);
+    const int ja = w.accessor(jview, 5121, nv, "VEC4");
     const int wview = w.view(wq.data(), wq.size(), 34962);
     const int wa = w.accessor(wview, 5121, nv, "VEC4", true);
     const bool wide = nv > 65535;
@@ -214,7 +217,8 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     Value root = Value::object();
     root.set("name", base);
     Value kids = Value::array();
-    kids.push(1);
+    // The skinned mesh node sits at the scene root beside the character root: glTF ignores parent
+    // transforms on skinned meshes (validator NODE_SKINNED_MESH_NON_ROOT).
     for (std::size_t j = 0; j < body.joints.size(); ++j)
         if (body.joints[j].parent < 0) kids.push(std::uint64_t(2 + j));
     const std::size_t socket0 = 2 + body.joints.size(); // sockets follow the joints
@@ -348,6 +352,7 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     Value scene = Value::object();
     Value sn = Value::array();
     sn.push(0);
+    sn.push(1);
     scene.set("nodes", std::move(sn));
     Value scenes = Value::array();
     scenes.push(std::move(scene));

@@ -27,6 +27,8 @@
 #include <cstring>
 #include <limits>
 #include <queue>
+#include <unordered_map>
+#include <unordered_set>
 #include <stdexcept>
 #include <string>
 
@@ -115,6 +117,57 @@ void csr(std::size_t n, const std::vector<std::pair<std::uint32_t, std::uint32_t
     for (const auto& [k, v] : pairs) items[fill[k]++] = v;
 }
 
+// The scan-derived weights let a few limb joints reach a little past the midline (a 5-11 %
+// Shoulder.R share on the left of the neck base, UpperLeg.R in the gluteal cleft): raising one
+// shoulder then tugs the other side's skin. Contralateral limb weight fades into the joint's
+// nearest midline ancestor (Chest, Hips) from 1.5 cm to 3.5 cm off the midline, so each
+// vertex's total is unchanged (ADR-0641).
+void midline_weights(const std::vector<Vec3>& pos, std::vector<std::array<std::uint8_t, 4>>& joints,
+                     std::vector<std::array<float, 4>>& weights) {
+    std::array<int, kLayoutJoints> side{}, central{};
+    for (int j = 0; j < kLayoutJoints; ++j) {
+        const std::string_view n = kLayout[j].name;
+        side[std::size_t(j)] = n.ends_with(".L") ? 1 : n.ends_with(".R") ? -1 : 0;
+        int c = j;
+        while (c >= 0 && (std::string_view(kLayout[c].name).ends_with(".L") || std::string_view(kLayout[c].name).ends_with(".R")))
+            c = kLayout[c].parent;
+        central[std::size_t(j)] = c < 0 ? 0 : c;
+    }
+    for (std::size_t i = 0; i < pos.size(); ++i) {
+        const float x = pos[i].x;
+        const float t = std::clamp((std::abs(x) - 0.015f) / 0.02f, 0.0f, 1.0f);
+        if (t <= 0) continue;
+        const int here = x > 0 ? 1 : -1;
+        std::array<float, kLayoutJoints> acc{};
+        bool moved = false;
+        for (int k = 0; k < 4; ++k) {
+            const int j = joints[i][std::size_t(k)];
+            float w = weights[i][std::size_t(k)];
+            if (w > 0 && side[std::size_t(j)] == -here) {
+                acc[std::size_t(central[std::size_t(j)])] += w * t;
+                w *= 1 - t;
+                moved = true;
+            }
+            acc[std::size_t(j)] += w;
+        }
+        if (!moved) continue;
+        // Keep the four largest influences, renormalised.
+        std::array<std::pair<float, int>, 4> top{};
+        for (int j = 0; j < kLayoutJoints; ++j) {
+            const float w = acc[std::size_t(j)];
+            if (w <= top[3].first) continue;
+            int k = 3;
+            while (k > 0 && w > top[std::size_t(k - 1)].first) top[std::size_t(k)] = top[std::size_t(k - 1)], --k;
+            top[std::size_t(k)] = {w, j};
+        }
+        const float sum = top[0].first + top[1].first + top[2].first + top[3].first;
+        for (int k = 0; k < 4; ++k) {
+            joints[i][std::size_t(k)] = std::uint8_t(top[std::size_t(k)].second);
+            weights[i][std::size_t(k)] = sum > 0 ? top[std::size_t(k)].first / sum : (k == 0 ? 1.0f : 0.0f);
+        }
+    }
+}
+
 Asset load() {
     Reader r(embedded::kMimicLod1());
     char magic[4];
@@ -143,6 +196,11 @@ Asset load() {
             a.weights[i][std::size_t(k)] = float(w8[i][std::size_t(k)]) / 255.0f;
         }
     }
+    midline_weights(a.pos, a.joints, a.weights);
+    // glTF wants unused influence slots to name joint 0 (ACCESSOR_JOINTS_USED_ZERO_WEIGHT).
+    for (std::uint32_t i = 0; i < a.np; ++i)
+        for (int k = 0; k < 4; ++k)
+            if (a.weights[i][std::size_t(k)] <= 0) a.joints[i][std::size_t(k)] = 0;
     a.map.resize(a.nr);
     r.read(a.map.data(), a.nr);
     for (const std::uint32_t m : a.map)
@@ -843,6 +901,20 @@ void add_eyes(Body& body, float eye_scale) {
             if (d > t) body.positions[v] = c + u * (d - k * std::min(kLidFit * body.model_scale * eye_scale, d - t));
         }
         for (std::uint32_t v = 0; v < A.nr; ++v) conform(e, body.positions[v], kLidGap);
+        // Lid normals from the skin without the cover (ADR-0641): the base normals still count the
+        // cover's bridge triangles, which turned the lid margin's normals toward the cornea.
+        {
+            std::vector<Vec3> acc(A.np, Vec3{0, 0, 0});
+            for (std::size_t t = 0; t + 2 < skin.size(); t += 3) {
+                const std::uint32_t a = A.map[skin[t]], b = A.map[skin[t + 1]], c = A.map[skin[t + 2]];
+                if (wgt[a] == 0.0f && wgt[b] == 0.0f && wgt[c] == 0.0f) continue;
+                const Vec3 f = math::cross(body.positions[skin[t + 1]] - body.positions[skin[t]],
+                                           body.positions[skin[t + 2]] - body.positions[skin[t]]);
+                acc[a] = acc[a] + f, acc[b] = acc[b] + f, acc[c] = acc[c] + f;
+            }
+            for (std::uint32_t v = 0; v < A.nr; ++v)
+                if (wgt[A.map[v]] > 0.0f && len(acc[A.map[v]]) > 1e-12f) body.normals[v] = unit(acc[A.map[v]]);
+        }
         // Socket.
         const std::uint32_t s0 = std::uint32_t(body.positions.size());
         std::vector<Vec3> rp(n);
@@ -1634,6 +1706,201 @@ void apply_eye_region(const Asset& A, const std::array<float, kFaceShapeCount>& 
     for (const std::size_t s : {std::size_t(0), std::size_t(1)})
         J[std::size_t(s == 0 ? jl : jr)] = eye[s] + move(s, eye[s]);
 }
+// Rest contacts (ADR-0641): bodies far from the mean push the inner arm into the side of the chest
+// and the inner thighs into each other (tools/anatomy/review/mimic_inspect found 22-80 intersecting
+// triangle pairs on random seeds at the armpits and groin). Each intersecting pair of facing
+// surfaces is pressed apart, both sides moving inward along their own normals 0.25 mm a step
+// (soft tissue in contact flattens; it does not pass through), and a pair facing the same way (a
+// crumple) is smoothed. Only the triangles involved and their rings are retested.
+bool tri_tri(const std::array<Vec3, 3>& a, const std::array<Vec3, 3>& b) {
+    const auto plane_side = [](const std::array<Vec3, 3>& p, const std::array<Vec3, 3>& q, std::array<float, 3>& d) {
+        const Vec3 n = math::cross(p[1] - p[0], p[2] - p[0]);
+        const float off = -math::dot(n, p[0]), eps = len(n) * 1e-7f;
+        for (std::size_t i = 0; i < 3; ++i) {
+            d[i] = math::dot(n, q[i]) + off;
+            if (std::fabs(d[i]) < eps) d[i] = 0;
+        }
+        return n;
+    };
+    const auto one_side = [](const std::array<float, 3>& d) { return (d[0] > 0 && d[1] > 0 && d[2] > 0) || (d[0] < 0 && d[1] < 0 && d[2] < 0); };
+    std::array<float, 3> db{}, da{};
+    const Vec3 na = plane_side(a, b, db);
+    if (one_side(db)) return false;
+    const Vec3 nb = plane_side(b, a, da);
+    if (one_side(da) || (da[0] == 0 && da[1] == 0 && da[2] == 0)) return false;
+    const Vec3 D = math::cross(na, nb);
+    const auto interval = [&](const std::array<Vec3, 3>& t, const std::array<float, 3>& d, float& lo, float& hi) {
+        std::array<float, 3> p{};
+        for (std::size_t i = 0; i < 3; ++i) p[i] = math::dot(D, t[i]);
+        std::size_t k = 0;
+        if ((d[0] > 0) == (d[1] > 0) && d[0] != 0 && d[1] != 0) k = 2;
+        else if ((d[0] > 0) == (d[2] > 0) && d[0] != 0 && d[2] != 0) k = 1;
+        else if ((d[1] > 0) == (d[2] > 0) && d[1] != 0 && d[2] != 0) k = 0;
+        else k = d[0] != 0 ? 0 : (d[1] != 0 ? 1 : 2);
+        const std::size_t i = (k + 1) % 3, j = (k + 2) % 3;
+        const float ti = d[k] != d[i] ? p[k] + (p[i] - p[k]) * d[k] / (d[k] - d[i]) : p[k];
+        const float tj = d[k] != d[j] ? p[k] + (p[j] - p[k]) * d[k] / (d[k] - d[j]) : p[k];
+        lo = std::min(ti, tj), hi = std::max(ti, tj);
+    };
+    float a0 = 0, a1 = 0, b0 = 0, b1 = 0;
+    interval(a, da, a0, a1);
+    interval(b, db, b0, b1);
+    return a1 > b0 && b1 > a0;
+}
+
+// Intersecting pairs among triangles `ts` (indices into A.tri / 3) over positions P. Broad phase:
+// each triangle's box goes into every 2 cm cell it touches (a counting sort over a dense grid); a pair is
+// tested only in the cell holding the low corner of the two boxes' overlap, so once.
+std::vector<std::array<std::uint32_t, 2>> intersecting_pairs(const Asset& A, const std::vector<Vec3>& P, const std::vector<std::uint32_t>& ts) {
+    constexpr float kCell = 0.02f;
+    struct Box {
+        Vec3 lo, hi;
+        std::array<std::uint32_t, 3> v;
+    };
+    std::vector<Box> box(ts.size());
+    for (std::size_t i = 0; i < ts.size(); ++i) {
+        Box& b = box[i];
+        for (std::size_t k = 0; k < 3; ++k) b.v[k] = A.map[A.tri[3 * ts[i] + k]];
+        b.lo = math::min(P[b.v[0]], math::min(P[b.v[1]], P[b.v[2]]));
+        b.hi = math::max(P[b.v[0]], math::max(P[b.v[1]], P[b.v[2]]));
+    }
+    Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+    for (const Box& b : box) lo = math::min(lo, b.lo), hi = math::max(hi, b.hi);
+    const int nx = int((hi.x - lo.x) / kCell) + 1, ny = int((hi.y - lo.y) / kCell) + 1, nz = int((hi.z - lo.z) / kCell) + 1;
+    const auto cx = [&](float v) { return std::clamp(int((v - lo.x) / kCell), 0, nx - 1); };
+    const auto cy = [&](float v) { return std::clamp(int((v - lo.y) / kCell), 0, ny - 1); };
+    const auto cz = [&](float v) { return std::clamp(int((v - lo.z) / kCell), 0, nz - 1); };
+    const auto id = [&](int x, int y, int z) { return (std::size_t(y) * std::size_t(nz) + std::size_t(z)) * std::size_t(nx) + std::size_t(x); };
+    // Counting sort of (cell, box) entries.
+    std::vector<std::uint32_t> start(std::size_t(nx) * std::size_t(ny) * std::size_t(nz) + 1, 0);
+    for (const Box& b : box)
+        for (int y = cy(b.lo.y); y <= cy(b.hi.y); ++y)
+            for (int z = cz(b.lo.z); z <= cz(b.hi.z); ++z)
+                for (int x = cx(b.lo.x); x <= cx(b.hi.x); ++x) ++start[id(x, y, z) + 1];
+    for (std::size_t c = 1; c < start.size(); ++c) start[c] += start[c - 1];
+    std::vector<std::uint32_t> fill(start.begin(), start.end() - 1), entry(start.back());
+    for (std::uint32_t i = 0; i < std::uint32_t(box.size()); ++i) {
+        const Box& b = box[i];
+        for (int y = cy(b.lo.y); y <= cy(b.hi.y); ++y)
+            for (int z = cz(b.lo.z); z <= cz(b.hi.z); ++z)
+                for (int x = cx(b.lo.x); x <= cx(b.hi.x); ++x) entry[fill[id(x, y, z)]++] = i;
+    }
+    std::vector<std::array<std::uint32_t, 2>> out;
+    for (int y = 0; y < ny; ++y)
+        for (int z = 0; z < nz; ++z)
+            for (int x = 0; x < nx; ++x) {
+                const std::size_t c = id(x, y, z);
+                for (std::uint32_t i = start[c]; i < start[c + 1]; ++i)
+                    for (std::uint32_t j = i + 1; j < start[c + 1]; ++j) {
+                        const Box& a = box[entry[i]];
+                        const Box& b = box[entry[j]];
+                        if (a.hi.x < b.lo.x || b.hi.x < a.lo.x || a.hi.y < b.lo.y || b.hi.y < a.lo.y || a.hi.z < b.lo.z || b.hi.z < a.lo.z) continue;
+                        if (cx(std::max(a.lo.x, b.lo.x)) != x || cy(std::max(a.lo.y, b.lo.y)) != y || cz(std::max(a.lo.z, b.lo.z)) != z) continue;
+                        bool share = false;
+                        for (const std::uint32_t u : a.v) share |= u == b.v[0] || u == b.v[1] || u == b.v[2];
+                        if (share) continue;
+                        if (tri_tri({P[a.v[0]], P[a.v[1]], P[a.v[2]]}, {P[b.v[0]], P[b.v[1]], P[b.v[2]]})) out.push_back({ts[entry[i]], ts[entry[j]]});
+                    }
+            }
+    return out;
+}
+
+void resolve_rest_contacts(const Asset& A, std::vector<Vec3>& P, const std::vector<char>& cover) {
+    // The head is left to the mouth (seal_lips untangles the lips once the cavity frame exists).
+    const int head = layout_index("Head"), jaw = layout_index("Jaw");
+    const auto on_head = [&](std::uint32_t p) {
+        float w = 0;
+        for (std::size_t k = 0; k < 4; ++k)
+            if (A.joints[p][k] == head || A.joints[p][k] == jaw) w += A.weights[p][k];
+        return w > 0.5f;
+    };
+    std::vector<std::uint32_t> all;
+    all.reserve(A.nt);
+    for (std::uint32_t t = 0; t < A.nt; ++t)
+        if ((t >= cover.size() || !cover[t]) && !on_head(A.map[A.tri[3 * t]])) all.push_back(t);
+    auto pairs = intersecting_pairs(A, P, all);
+    if (pairs.empty()) return;
+    std::vector<std::vector<std::uint32_t>> ring(A.np), tris_of(A.np);
+    for (const std::uint32_t t : all)
+        for (std::uint32_t k = 0; k < 3; ++k) {
+            const std::uint32_t a = A.map[A.tri[3 * t + k]], b = A.map[A.tri[3 * t + (k + 1) % 3]];
+            ring[a].push_back(b), ring[b].push_back(a), tris_of[a].push_back(t);
+        }
+    const auto verts = [&](std::uint32_t t) {
+        return std::array<std::uint32_t, 3>{A.map[A.tri[3 * t]], A.map[A.tri[3 * t + 1]], A.map[A.tri[3 * t + 2]]};
+    };
+    for (int round = 0; round < 4 && !pairs.empty(); ++round) {
+        for (int it = 0; it < 40 && !pairs.empty(); ++it) {
+            const auto normal_at = [&](std::uint32_t v) {
+                Vec3 m{0, 0, 0};
+                for (const std::uint32_t t : tris_of[v]) {
+                    const auto tv = verts(t);
+                    m = m + math::cross(P[tv[1]] - P[tv[0]], P[tv[2]] - P[tv[0]]);
+                }
+                return math::normalize(m);
+            };
+            // Per vertex: the deepest penetration behind a facing triangle (pushed back out half of
+            // it, plus 0.1 mm, along its own inward normal), or a crumple to smooth.
+            std::vector<float> depth(A.np, 0);
+            std::vector<char> smooth(A.np, 0), active(A.np, 0);
+            for (const auto& [a, b] : pairs) {
+                const auto va = verts(a), vb = verts(b);
+                const Vec3 na = math::normalize(math::cross(P[va[1]] - P[va[0]], P[va[2]] - P[va[0]]));
+                const Vec3 nb = math::normalize(math::cross(P[vb[1]] - P[vb[0]], P[vb[2]] - P[vb[0]]));
+                const bool facing = math::dot(na, nb) < 0;
+                const auto side = [&](const std::array<std::uint32_t, 3>& vs, Vec3 pn, Vec3 p0) {
+                    for (const std::uint32_t u : vs) {
+                        active[u] = 1;
+                        if (!facing) {
+                            smooth[u] = 1;
+                            continue;
+                        }
+                        const float d = math::dot(P[u] - p0, pn); // < 0: behind the other surface
+                        depth[u] = std::max(depth[u], std::max(-d, 0.0f) * 0.5f + 1e-4f);
+                    }
+                };
+                side(va, nb, P[vb[0]]);
+                side(vb, na, P[va[0]]);
+            }
+            std::vector<Vec3> next = P;
+            for (std::uint32_t v = 0; v < A.np; ++v) {
+                if (!active[v]) continue;
+                Vec3 c{0, 0, 0};
+                for (const std::uint32_t u : ring[v]) c = c + P[u];
+                c = c * (1.0f / float(std::max<std::size_t>(ring[v].size(), 1)));
+                next[v] = (smooth[v] ? P[v] * 0.5f + c * 0.5f : P[v]) - (depth[v] > 0 ? normal_at(v) * std::min(depth[v], 0.004f) : Vec3{0, 0, 0});
+            }
+            // The ring of each moved vertex follows partway (no dents).
+            for (std::uint32_t v = 0; v < A.np; ++v)
+                if (active[v])
+                    for (const std::uint32_t u : ring[v])
+                        if (!active[u]) next[u] = next[u] + (next[v] - P[v]) * (0.6f / float(std::max<std::size_t>(ring[u].size(), 1)));
+            std::unordered_set<std::uint32_t> local;
+            for (std::uint32_t v = 0; v < A.np; ++v)
+                if (active[v])
+                    for (const std::uint32_t u : ring[v])
+                        for (const std::uint32_t t : tris_of[u]) local.insert(t);
+            P = std::move(next);
+            pairs = intersecting_pairs(A, P, std::vector<std::uint32_t>(local.begin(), local.end()));
+        }
+        pairs = intersecting_pairs(A, P, all); // anything the local passes pushed into
+    }
+}
+
+// generate() only (the measurement solve's skin-only bodies skip it): the template skin's welded
+// positions, resolved, written back with fresh normals.
+void resolve_body_contacts(Body& body) {
+    const Asset& A = asset();
+    std::vector<Vec3> P(A.np);
+    for (std::uint32_t v = 0; v < A.nr; ++v) P[A.map[v]] = body.positions[v];
+    const std::vector<Vec3> before = P;
+    resolve_rest_contacts(A, P, mouth_rig().cover);
+    if (P == before) return;
+    std::vector<Vec3> pn;
+    position_normals(A, P, pn);
+    for (std::uint32_t v = 0; v < A.nr; ++v) body.positions[v] = P[A.map[v]], body.normals[v] = pn[A.map[v]];
+}
+
 
 } // namespace
 
@@ -1842,6 +2109,7 @@ namespace mimic {
 Body generate(const Params& params) {
     const auto t0 = std::chrono::steady_clock::now();
     Body body = detail::mimic_generate_skin(params);
+    resolve_body_contacts(body);
     {
         const float es = params.face[std::size_t(FaceShape::EyeSize)];
         add_eyes(body, 1.0f + kEyeSizeStep * (std::isfinite(es) ? std::clamp(es, -1.0f, 1.0f) : 0.0f));

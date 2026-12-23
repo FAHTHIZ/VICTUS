@@ -3099,3 +3099,97 @@ TEST_CASE("MIMIC groom (ADR-0640): frame brings the side hair forward round the 
     CHECK(nf > nb + nb / 4 + 200);
     CHECK(mimic::hair_control_index("frame") >= 0);
 }
+
+namespace {
+// Möller (1997) triangle-triangle test; coplanar contact does not count.
+bool rest_tri_tri(const std::array<math::Vec3, 3>& a, const std::array<math::Vec3, 3>& b) {
+    using math::Vec3;
+    const auto side = [](const std::array<Vec3, 3>& p, const std::array<Vec3, 3>& q, std::array<float, 3>& d) {
+        const Vec3 n = math::cross(p[1] - p[0], p[2] - p[0]);
+        const float off = -math::dot(n, p[0]), eps = math::length(n) * 1e-7f;
+        for (std::size_t i = 0; i < 3; ++i) d[i] = std::fabs(math::dot(n, q[i]) + off) < eps ? 0.0f : math::dot(n, q[i]) + off;
+        return n;
+    };
+    const auto one = [](const std::array<float, 3>& d) { return (d[0] > 0 && d[1] > 0 && d[2] > 0) || (d[0] < 0 && d[1] < 0 && d[2] < 0); };
+    std::array<float, 3> db{}, da{};
+    const Vec3 na = side(a, b, db);
+    if (one(db)) return false;
+    const Vec3 nb = side(b, a, da);
+    if (one(da) || (da[0] == 0 && da[1] == 0 && da[2] == 0)) return false;
+    const Vec3 D = math::cross(na, nb);
+    const auto span = [&](const std::array<Vec3, 3>& t, const std::array<float, 3>& d, float& lo, float& hi) {
+        std::array<float, 3> p{};
+        for (std::size_t i = 0; i < 3; ++i) p[i] = math::dot(D, t[i]);
+        std::size_t k = 0;
+        if ((d[0] > 0) == (d[1] > 0) && d[0] != 0 && d[1] != 0) k = 2;
+        else if ((d[0] > 0) == (d[2] > 0) && d[0] != 0 && d[2] != 0) k = 1;
+        else if ((d[1] > 0) == (d[2] > 0) && d[1] != 0 && d[2] != 0) k = 0;
+        else k = d[0] != 0 ? 0 : (d[1] != 0 ? 1 : 2);
+        const std::size_t i = (k + 1) % 3, j = (k + 2) % 3;
+        const float ti = d[k] != d[i] ? p[k] + (p[i] - p[k]) * d[k] / (d[k] - d[i]) : p[k];
+        const float tj = d[k] != d[j] ? p[k] + (p[j] - p[k]) * d[k] / (d[k] - d[j]) : p[k];
+        lo = std::min(ti, tj), hi = std::max(ti, tj);
+    };
+    float a0 = 0, a1 = 0, b0 = 0, b1 = 0;
+    span(a, da, a0, a1);
+    span(b, db, b0, b1);
+    return a1 > b0 && b1 > a0;
+}
+
+// Intersecting pairs of skin triangles that share no (welded) vertex.
+std::size_t rest_skin_intersections(const Body& body) {
+    const BodyPart& skin = body.parts[0];
+    std::map<std::array<long, 3>, std::uint32_t> weld;
+    std::vector<std::uint32_t> id(body.positions.size());
+    for (std::size_t v = 0; v < body.positions.size(); ++v) {
+        const math::Vec3 p = body.positions[v];
+        id[v] = weld.try_emplace({std::lround(p.x * 1e5), std::lround(p.y * 1e5), std::lround(p.z * 1e5)}, std::uint32_t(weld.size())).first->second;
+    }
+    std::map<std::array<int, 3>, std::vector<std::uint32_t>> grid;
+    const auto cell = [](float v) { return int(std::floor(v / 0.02f)); };
+    for (std::uint32_t t = skin.first_index; t < skin.first_index + skin.index_count; t += 3) {
+        math::Vec3 lo = body.positions[body.indices[t]], hi = lo;
+        for (std::uint32_t k = 1; k < 3; ++k) lo = math::min(lo, body.positions[body.indices[t + k]]), hi = math::max(hi, body.positions[body.indices[t + k]]);
+        for (int x = cell(lo.x); x <= cell(hi.x); ++x)
+            for (int y = cell(lo.y); y <= cell(hi.y); ++y)
+                for (int z = cell(lo.z); z <= cell(hi.z); ++z) grid[{x, y, z}].push_back(t);
+    }
+    std::set<std::pair<std::uint32_t, std::uint32_t>> hits;
+    for (const auto& [c, list] : grid)
+        for (std::size_t i = 0; i < list.size(); ++i)
+            for (std::size_t j = i + 1; j < list.size(); ++j) {
+                const std::uint32_t a = list[i], b = list[j];
+                bool share = false;
+                for (std::uint32_t u = 0; u < 3; ++u)
+                    for (std::uint32_t w = 0; w < 3; ++w) share |= id[body.indices[a + u]] == id[body.indices[b + w]];
+                if (share) continue;
+                const std::array<math::Vec3, 3> A{body.positions[body.indices[a]], body.positions[body.indices[a + 1]], body.positions[body.indices[a + 2]]};
+                const std::array<math::Vec3, 3> B{body.positions[body.indices[b]], body.positions[body.indices[b + 1]], body.positions[body.indices[b + 2]]};
+                if (rest_tri_tri(A, B)) hits.insert({std::min(a, b), std::max(a, b)});
+            }
+    return hits.size();
+}
+} // namespace
+
+TEST_CASE("MIMIC: rest bodies do not pass through themselves or weight the other side (ADR-0641)") {
+    std::vector<std::pair<std::string, Body>> bodies;
+    bodies.emplace_back("mean", mimic::generate());
+    for (const std::uint64_t seed : {7ull, 123ull}) bodies.emplace_back("seed " + std::to_string(seed), mimic::generate(mimic::random(seed).resolve()));
+    bodies.emplace_back("heavy_female", mimic::generate(mimic::find_preset("heavy_female")->design.resolve()));
+    for (const auto& [name, body] : bodies) {
+        const std::size_t x = rest_skin_intersections(body);
+        std::size_t cross = 0;
+        for (std::size_t v = 0; v < body.positions.size(); ++v)
+            for (std::size_t k = 0; k < 4; ++k) {
+                if (body.skin_weights[v][k] < 0.05f) continue;
+                const std::string& j = body.joints[body.skin_joints[v][k]].name;
+                if ((j.ends_with(".L") && body.positions[v].x < -0.04f) || (j.ends_with(".R") && body.positions[v].x > 0.04f)) {
+                    ++cross;
+                    break;
+                }
+            }
+        MESSAGE(name << ": " << x << " intersecting skin triangle pairs at rest, " << cross << " vertices weighted to the other side");
+        CHECK(x == 0);
+        CHECK(cross == 0);
+    }
+}

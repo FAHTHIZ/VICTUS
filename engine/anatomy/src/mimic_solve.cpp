@@ -434,7 +434,7 @@ Directions derive_directions() {
         const double step = std::min(h, double(vars[i].hi / vars[i].sigma));
         set(a, vars[i], float(step * vars[i].sigma));
         set(b, vars[i], float(-step * vars[i].sigma));
-        const Measurements ma = measure(generate(a)), mb = measure(generate(b));
+        const Measurements ma = measure(detail::mimic_generate_skin(a)), mb = measure(detail::mimic_generate_skin(b));
         for (std::size_t c = 0; c < k; ++c)
             J[c * n + i] = (double(measurement(ma, Measure(c))) - double(measurement(mb, Measure(c)))) / (2 * step);
     }
@@ -488,7 +488,7 @@ struct LocalCalibration {
 const LocalCalibration& local_calibration() {
     static const LocalCalibration cal = [] {
         LocalCalibration c;
-        c.mean = measure(generate());
+        c.mean = measure(detail::mimic_generate_skin(Params{}));
         static constexpr std::pair<Measure, Girth> kMeasured[] = {
             {Measure::Neck, Girth::Neck},   {Measure::UpperArm, Girth::UpperArm}, {Measure::Wrist, Girth::Wrist},
             {Measure::Thigh, Girth::Thigh}, {Measure::Calf, Girth::Calf},         {Measure::Ankle, Girth::Ankle},
@@ -498,7 +498,7 @@ const LocalCalibration& local_calibration() {
             constexpr float k = 0.1f;
             Params q;
             q.girth[std::size_t(g)] = k;
-            const float before = measurement(c.mean, m), after = measurement(measure(generate(q)), m);
+            const float before = measurement(c.mean, m), after = measurement(measure(detail::mimic_generate_skin(q)), m);
             const float gain = before > 1.0f ? (after - before) / (k * before) : 0.0f;
             c.gain[std::size_t(g)] = gain > 0.2f ? gain : 1.0f;
         }

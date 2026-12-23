@@ -435,6 +435,13 @@ The bake:
 
 ## Verification
 
+### Anatomical foundation inspection (ADR-0641)
+
+`tools/anatomy/review/mimic_inspect.cpp` renders every inspection view and writes a report on
+geometry, topology, UVs, normals, weights, skeleton, symmetry and pose deformation;
+`tools/anatomy/review/check_glb.py` re-imports the export and runs the Khronos glTF validator. The
+results, images and open defect log are in [MIMIC_FOUNDATION](MIMIC_FOUNDATION.md).
+
 ### Against Meta's own runtime
 
 `tools/anatomy/verify_mimic_mhr.py` runs MHR's reference PyTorch code (`mhr._torch_rig`) on the

@@ -7361,6 +7361,49 @@ the cheeks framed against 695 tucked. Bob and long hair grow about 25 % more tri
 and about 1 s per build. Hair output changes for every long style. Limits: the temple in front of
 the ear stays sparse (few scalp roots there), and the clumps are still cards.
 
+### ADR-0641: MIMIC anatomical foundation inspection and rest-geometry fixes
+
+Status: Accepted (2026-12-23). Phase 1 inspection record: docs/MIMIC_FOUNDATION.md.
+
+Context. The anatomical foundation assignment asks for evidence, not renders: geometry, topology,
+UVs, normals, weights, skeleton, deformation and the exported file inspected and validated. No tool
+did this for the whole body, and a first pass found seven failing checks on the mean body: 54
+vertices weighted to the other side's limb joints, 108 intersecting triangle pairs at the lips,
+armpit and groin intersections on random and heavy bodies, 52 skin normals pointing more than 60°
+away from the surface at the lip and lid margins, and 22 glTF validator warnings.
+
+Decision. (1) `tools/anatomy/review/mimic_inspect.cpp` renders the fixed view set (four full-body
+views, sixteen auto-framed close-ups, wireframes, UV layout, region masks, skeleton, seven pose
+presets) and writes `report.md`/`report.json`; `tools/anatomy/review/check_glb.py` re-imports the
+GLB with numpy, compares it with the source and runs the Khronos validator. (2) In `mimic.cpp`,
+`midline_weights` fades contralateral limb weight into the nearest midline ancestor 1.5 to 3.5 cm off
+the midline at asset load, and unused influence slots name joint 0. (3) `resolve_body_contacts`, run
+in `generate()` only (the solver's skin-only bodies skip it), finds skin triangle pairs that
+intersect at rest (2 cm dense-grid counting sort, exact triangle tests, head and mouth cover
+excluded), pushes facing pairs apart by half the penetration plus 0.1 mm (at most 4 mm) and smooths
+crumples. (4) In `mimic_mouth.cpp`, `seal_lips` labels the upper and lower lips by geodesic distance
+from the rim margins, clamps them to the seam and untangles residual crossings by local umbrella
+smoothing. (5) The eye fit recomputes lid normals from the skin without the eye cover, and the mouth
+pass refreshes the normals it moved (`detail::refresh_skin_normals`). (6) `write_glb` zeroes the
+joint of influences that quantise to zero and puts the skinned mesh node at the scene root. (7) The
+measurement solve's calibrations use `detail::mimic_generate_skin` instead of `generate()`.
+
+Alternatives. A y-clamp alone left the lip corners crossed, fading the clamp made it worse, and
+pushing along normals oscillated; smoothing the offending vertices converged. Resolving contacts
+inside the skin path recursed through the mouth rig's static initialisation; doing it in
+`generate()` avoids that. A hash-map broad phase cost 60 ms per body; the counting sort brought the
+pass to about 15 ms.
+
+Consequences. Mean body: 0 rest intersections, 0 cross-side vertices, 19,453 of 19,453 normals agree
+with the surface, 0 folded UV triangles (the left hand's island is mirrored, which tangent.w
+handles), and 0 errors and 0 warnings from the Khronos validator. The same holds for seeds 7 and 123
+and the heavy_female preset (new regression test). `generate()` costs about 41 ms instead of about 13
+ms (2-core sandbox), inside the 50 ms interactive budget. The heavy preset solve fell from 1.5 s to
+0.53 s. Lip and lid shading changes slightly for every body. Limits (docs/MIMIC_FOUNDATION.md defect
+log): no individual toes or nails, soft landmarks, mirror-symmetric identity space, texel density
+spread 3.94, pose contacts in squat and contrapposto, extreme squash in reach, no separate
+high-resolution sculpt.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
