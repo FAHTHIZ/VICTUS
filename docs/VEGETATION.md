@@ -18,6 +18,7 @@ What exists today, with its decision record:
 | Per-species density channels and the Terrain Tools species palette | Done (ADR-0955) |
 | Scene wind read by every vertex function; starter foliage shader bends and flutters with it | Done (ADR-0807, ADR-0243) |
 | Procedural broadleaf and conifer trees with wind | Done, blob crowns without leaf cards (ADR-0243) |
+| Branched procedural trees with individual leaves | Done (ADR-0959); fixed branching parameters, flat-colour leaves |
 | Octahedral impostors for far trees | Done (ADR-0956); bake on first use, no parallax |
 | Local wind zones, gusts, character interaction (grass bending) | Missing |
 | Biome presets, seasonal variants | Missing |

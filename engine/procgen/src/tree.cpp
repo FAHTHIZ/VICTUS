@@ -243,6 +243,136 @@ void conifer(const TreeSettings& st, TreeMeshes& out) {
     }
 }
 
+
+// Branched broadleaf (ADR-0959): a recursive branch hierarchy (trunk, limbs, branches, twigs)
+// in the spirit of Weber-Penn and ez-tree (MIT, read as a reference; this code is our own),
+// with small double-sided leaf polygons clustered on the outer twigs. Still untextured and
+// without alpha testing: every leaf is real geometry. Leaf normals lean outward from the crown
+// centre so the canopy shades as one volume, and inner leaves are darker.
+Vec3 rotate_about(Vec3 v, Vec3 axis, float angle) {
+    const float c = std::cos(angle), s = std::sin(angle);
+    return v * c + math::cross(axis, v) * s + axis * (math::dot(axis, v) * (1.0f - c));
+}
+Vec3 any_perpendicular(Vec3 d) {
+    const Vec3 ref = std::abs(d.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0};
+    return math::normalize(math::cross(ref, d));
+}
+
+void branched(const TreeSettings& st, TreeMeshes& out) {
+    const std::uint32_t seed = st.seed;
+    const float H = std::max(st.height, 0.5f), R = std::max(st.crown_radius, 0.2f);
+    Mesh bark{out.trunk};
+    Mesh crown{out.crown};
+    std::uint32_t stream = 1000;
+    const auto r01 = [&] { return rnd(seed, stream++); };
+    const float trunk_len = 0.55f * H;
+    const float trunk_r = std::clamp(0.045f * H, 0.05f, 0.7f);
+    const Vec3 crown_centre{0, trunk_len + 0.5f * (H - trunk_len), 0};
+    const float leaf_size = std::clamp(0.19f * R, 0.08f, 1.0f);
+    constexpr int kLevels = 4; // 0 trunk, 1 limbs, 2 branches, 3 twigs
+    constexpr int kSides[kLevels] = {10, 7, 5, 4};
+    constexpr int kSections[kLevels] = {8, 6, 4, 3};
+    constexpr int kChildren[kLevels] = {7, 5, 4, 0};
+    constexpr float kAngle[kLevels] = {0.0f, 1.05f, 0.8f, 0.75f};   // radians from the parent
+    constexpr float kGnarl[kLevels] = {0.05f, 0.18f, 0.28f, 0.35f}; // random bend per section
+
+    struct Branch {
+        Vec3 origin, dir;
+        float length, radius;
+        int level;
+    };
+    std::vector<Branch> todo{{{0, -0.2f, 0}, {0, 1, 0}, trunk_len + 0.2f, trunk_r, 0}};
+    const auto leaf = [&](Vec3 at, Vec3 stem_dir) {
+        // A five-point leaf: stem, two shoulders, tip, folded slightly along its midrib.
+        const Vec3 side = any_perpendicular(stem_dir);
+        const float spin = r01() * 2.0f * kPi;
+        const Vec3 fwd = math::normalize(rotate_about(stem_dir, side, 0.6f + 0.6f * r01()));
+        const Vec3 across = rotate_about(math::cross(fwd, side), fwd, spin);
+        const float sz = leaf_size * (0.75f + 0.5f * r01());
+        const Vec3 face = math::normalize(math::cross(across, fwd));
+        const Vec3 p0 = at, p1 = at + fwd * (0.45f * sz) + across * (0.28f * sz) + face * (0.06f * sz),
+                   p2 = at + fwd * sz, p3 = at + fwd * (0.45f * sz) - across * (0.28f * sz) + face * (0.06f * sz);
+        const Vec3 radial = math::normalize(at - crown_centre + Vec3{0, 0.3f * R, 0});
+        const float outer = std::clamp(math::length(at - crown_centre) / (1.1f * R), 0.0f, 1.0f);
+        const float up = std::clamp((at.y - trunk_len * 0.8f) / std::max(H - trunk_len * 0.8f, 0.01f), 0.0f, 1.0f);
+        const float hue = r01();
+        const std::uint32_t c = pack(st.leaf_color, (0.38f + 0.45f * outer + 0.2f * up) * (0.9f + 0.2f * hue), hue * 2.0f - 1.0f);
+        for (const float sgn : {1.0f, -1.0f}) {
+            const Vec3 n = math::normalize(radial * 0.7f + face * (0.3f * sgn));
+            const std::uint32_t a = crown.vertex(p0, n, c), b = crown.vertex(p1, n, c), t = crown.vertex(p2, n, c),
+                                d = crown.vertex(p3, n, c);
+            if (sgn > 0) {
+                crown.tri(a, b, t);
+                crown.tri(a, t, d);
+            } else {
+                crown.tri(a, t, b);
+                crown.tri(a, d, t);
+            }
+        }
+    };
+    while (!todo.empty()) {
+        const Branch br = todo.back();
+        todo.pop_back();
+        const int sections = kSections[br.level];
+        std::vector<Vec3> centres{br.origin};
+        std::vector<float> radii{br.radius};
+        Vec3 p = br.origin, d = br.dir;
+        const float seg = br.length / static_cast<float>(sections);
+        for (int i = 1; i <= sections; ++i) {
+            const float t = static_cast<float>(i) / static_cast<float>(sections);
+            // Random bend, then a pull toward the light (up and away from the trunk axis) that
+            // grows along the branch, so limbs arc out and up like a broadleaf canopy.
+            const Vec3 axis = rotate_about(any_perpendicular(d), d, r01() * 2.0f * kPi);
+            d = math::normalize(rotate_about(d, axis, kGnarl[br.level] * (r01() - 0.3f)));
+            if (br.level > 0) {
+                const Vec3 out_dir = math::normalize(Vec3{p.x, 0, p.z} + Vec3{1e-4f, 0, 0});
+                d = math::normalize(d + (Vec3{0, 0.07f, 0} + out_dir * 0.06f) * t);
+            }
+            p = p + d * seg;
+            centres.push_back(p);
+            radii.push_back(br.radius * std::max(1.0f - 0.85f * t, 0.12f) *
+                            (br.level == 0 ? 1.0f + 0.6f * std::max(0.0f, 1.0f - static_cast<float>(i) * 1.5f) : 1.0f));
+        }
+        if (br.level == 0) radii[0] *= 1.5f; // root flare
+        bark.tube(centres, radii, kSides[br.level], st.bark_color, br.level == 0 ? 0.6f : 0.85f);
+
+        if (br.level >= 2) { // leaves along the outer half of branches and all over twigs
+            const int count = br.level == 3 ? 10 : 4;
+            for (int k = 0; k < count; ++k) {
+                const float t = br.level == 3 ? 0.2f + 0.8f * (static_cast<float>(k) + r01()) / static_cast<float>(count)
+                                              : 0.6f + 0.4f * r01();
+                const float ft = t * static_cast<float>(sections);
+                const auto j = std::min(static_cast<std::size_t>(ft), static_cast<std::size_t>(sections - 1));
+                const Vec3 at = centres[j] + (centres[j + 1] - centres[j]) * (ft - static_cast<float>(j));
+                leaf(at, math::normalize(centres[j + 1] - centres[j]));
+            }
+            if (br.level == 3) leaf(centres.back(), d);
+        }
+        if (br.level + 1 >= kLevels) continue;
+        const int level = br.level + 1;
+        const int n = kChildren[br.level] + (r01() < 0.5f ? 1 : 0);
+        const float start = br.level == 0 ? 0.55f : 0.25f;
+        const float golden = 2.39996f;
+        const float phase = r01() * 2.0f * kPi;
+        for (int k = 0; k < n; ++k) {
+            const float t = start + (1.0f - start) * (static_cast<float>(k) + 0.5f * r01()) / static_cast<float>(n);
+            const float ft = t * static_cast<float>(sections);
+            const auto j = std::min(static_cast<std::size_t>(ft), static_cast<std::size_t>(sections - 1));
+            const Vec3 at = centres[j] + (centres[j + 1] - centres[j]) * (ft - static_cast<float>(j));
+            const Vec3 pd = math::normalize(centres[j + 1] - centres[j]);
+            const Vec3 axis = rotate_about(any_perpendicular(pd), pd, phase + golden * static_cast<float>(k));
+            const Vec3 cd = math::normalize(rotate_about(pd, axis, kAngle[level] * (0.8f + 0.4f * r01())));
+            const float parent_r = radii[j] + (radii[j + 1] - radii[j]) * (ft - static_cast<float>(j));
+            float len;
+            if (level == 1) len = R * (1.3f - 0.5f * (t - start) / (1.0f - start)) * (0.85f + 0.3f * r01());
+            else len = br.length * (level == 2 ? 0.6f : 0.5f) * (1.0f - 0.4f * t) * (0.8f + 0.4f * r01());
+            todo.push_back({at, cd, len, parent_r * (level == 1 ? 0.55f : 0.6f), level});
+        }
+        if (br.level == 0) // the leader continues to the crown top
+            todo.push_back({centres.back(), d, std::max(H - centres.back().y, 0.1f) * 0.9f, radii.back() * 0.9f, 1});
+    }
+}
+
 std::uint64_t settings_hash(const TreeComponent& c) {
     std::uint64_t h = 0xcbf29ce484222325ull;
     const auto mix = [&](const void* p, std::size_t n) {
@@ -267,7 +397,7 @@ void register_schema() {
         using C = TreeComponent;
         scene::Schema<C>("Tree", "World")
             .field(&C::seed, "seed", {.tooltip = "Same seed, same tree"})
-            .enumeration(&C::kind, "kind", {"broadleaf", "conifer"})
+            .enumeration(&C::kind, "kind", {"broadleaf", "conifer", "branched"})
             .field(&C::height, "height", {.min = 0.5f, .max = 60, .tooltip = "m"})
             .field(&C::crown_radius, "crown_radius", {.min = 0.2f, .max = 30, .tooltip = "m"})
             .field(&C::leaf_color, "leaf_color")
@@ -295,6 +425,7 @@ TreeSettings TreeComponent::settings() const {
 TreeMeshes build_tree_meshes(const TreeSettings& settings) {
     TreeMeshes out;
     if (settings.kind == TreeKind::Conifer) conifer(settings, out);
+    else if (settings.kind == TreeKind::Branched) branched(settings, out);
     else broadleaf(settings, out);
     return out;
 }

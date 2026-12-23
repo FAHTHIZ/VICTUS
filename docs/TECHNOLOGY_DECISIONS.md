@@ -8360,6 +8360,18 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Evidence:** `gamut_gpu_tests -tc="*ADR-0956*"` (asynchronous block: meshes only while pending, every instance a card after `finish_loads()`).
 
+### ADR-0959: Branched procedural trees with real leaf geometry
+
+**Status:** Accepted (2026-12-23). Extends ADR-0243.
+
+**Context:** The procedural broadleaf is a ring of lumpy leaf balls on a trunk and the conifer a stack of cones. Both read as stylised blockouts next to SpeedTree, Unreal's procedural foliage or Blender's Sapling/Modular Tree; there was no tree with visible limbs, gaps in the canopy or dappled shadows.
+
+**Decision:** `TreeKind::Branched` (reflected as "branched") grows a four-level hierarchy: trunk, limbs, branches and twigs. Each branch is a tapered tube with a random bend per section and a pull up and outward along its length; children leave the parent at golden-angle spacing; the leader continues to the crown top. Leaves are five-point polygons (two triangles each side, drawn both ways so no double-sided material is needed) clustered on twigs and the outer half of branches, with normals leaning out from the crown centre and darker colours inside, like the other kinds. No textures or alpha testing. The approach follows the published Weber-Penn model and the MIT [ez-tree](https://github.com/dgreenheck/ez-tree) generator, read as references; the code is our own. GPL tree add-ons (Sapling Tree Gen, tree-gen) were not used.
+
+**Consequences:** A 7 to 8 m tree is about 16 000 triangles (about 2 300 leaves) against about 2 800 for the blob broadleaf, so forests of them should use foliage impostors (ADR-0956). Parameters beyond seed, height, crown radius and colours are fixed. Leaves are flat colour, there is no per-leaf wind beyond the starter material's vertex function, and the crown does not avoid self-intersection.
+
+**Evidence:** `gamut_procgen_tests -tc="*ADR-0959*"` (deterministic, finite, outward-facing bark, leaf count, size and triangle budget) and `gamut_gpu_tests -tc="*ADR-0959*"` (the branched tree renders a green canopy with bark visible through it, saved as `trees_kinds.png`).
+
 ### ADR-0900: Debug lines split into short pieces; editor grid fade and major lines
 
 **Status:** Accepted (2026-12-23). Extends ADR-0563 (grid and snap settings).

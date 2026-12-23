@@ -8,6 +8,7 @@
 #include <doctest.h>
 
 #include <algorithm>
+#include <cmath>
 
 using namespace gamut;
 using namespace gamut::procgen;
@@ -128,4 +129,39 @@ TEST_CASE("trees: TreeComponent builds transient trunk and crown meshes and rebu
     CHECK(copy.children(loaded).empty());
     CHECK(build_trees(copy) == 1);
     CHECK(copy.children(loaded).size() == 2);
+}
+
+TEST_CASE("trees: branched kind grows a branch hierarchy with double-sided leaves (ADR-0959)") {
+    TreeSettings st;
+    st.kind = TreeKind::Branched;
+    st.seed = 7;
+    st.height = 8.0f;
+    st.crown_radius = 2.5f;
+    const TreeMeshes a = build_tree_meshes(st);
+    const TreeMeshes b = build_tree_meshes(st);
+    REQUIRE(!a.trunk.indices.empty());
+    REQUIRE(!a.crown.indices.empty());
+    CHECK(a.crown.positions == b.crown.positions);
+    CHECK(a.trunk.positions == b.trunk.positions);
+    st.seed = 8;
+    CHECK(build_tree_meshes(st).trunk.positions != a.trunk.positions);
+    for (const auto* m : {&a.trunk, &a.crown}) {
+        CHECK(m->normals.size() == m->positions.size());
+        CHECK(m->colors.size() == m->positions.size());
+        for (const auto& p : m->positions) CHECK(std::isfinite(p.x + p.y + p.z));
+    }
+    CHECK(outward_share(a.trunk) > 0.97f);
+    // Leaves are quads drawn on both sides: 4 triangles and 8 vertices each.
+    CHECK(a.crown.indices.size() % 12 == 0);
+    const std::size_t leaves = a.crown.indices.size() / 12;
+    MESSAGE("leaves " << leaves << ", bark triangles " << a.trunk.indices.size() / 3);
+    CHECK(leaves > 400);
+    const float top = std::max(max_y(a.crown), max_y(a.trunk));
+    CHECK(top > 0.8f * 8.0f);
+    CHECK(top < 1.25f * 8.0f);
+    CHECK(max_radius(a.crown) > 0.8f * 2.5f);
+    CHECK(max_radius(a.crown) < 1.8f * 2.5f);
+    const std::size_t tris = (a.trunk.indices.size() + a.crown.indices.size()) / 3;
+    MESSAGE("triangles: " << tris);
+    CHECK(tris < 30000);
 }

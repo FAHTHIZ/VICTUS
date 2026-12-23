@@ -150,3 +150,68 @@ TEST_CASE("gpu trees: starter foliage wind sways the crown over time, zero wind 
     CHECK(still < 10);
     cache.clear();
 }
+
+TEST_CASE("gpu trees: a branched tree shows leaves and limbs through its canopy (ADR-0959)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    procgen::register_components();
+    TreeProject proj;
+    Scene s;
+    const Entity cam = s.create("Camera");
+    s.world().get<Transform>(cam)->position = {0, 4, 15};
+    s.world().add<CameraComponent>(cam);
+    const Entity sun = s.create("Sun");
+    s.world().get<Transform>(sun)->rotation = math::Quat::axis_angle({0, 1, 0}, math::radians(30)) * math::Quat::axis_angle({1, 0, 0}, math::radians(-50));
+    auto& light = s.world().add<LightComponent>(sun);
+    light.type = LightComponent::Type::Directional;
+    light.intensity = 3.0f;
+    light.shadows = true;
+    const Entity ground = s.create("Ground");
+    s.world().get<Transform>(ground)->scale = {40, 1, 40};
+    s.world().add<MeshRendererComponent>(ground).primitive = "plane";
+    const procgen::TreeKind kinds[] = {procgen::TreeKind::Broadleaf, procgen::TreeKind::Branched, procgen::TreeKind::Conifer};
+    for (int i = 0; i < 3; ++i) {
+        const Entity tree = s.create("Tree");
+        s.world().get<Transform>(tree)->position = {(i - 1) * 6.5f, 0, 0};
+        auto& tc = s.world().add<procgen::TreeComponent>(tree);
+        tc.kind = kinds[i];
+        tc.seed = 3;
+        tc.height = 7.0f;
+        tc.crown_radius = kinds[i] == procgen::TreeKind::Conifer ? 1.8f : 2.6f;
+        tc.leaf_material = project::starter_leaves_uuid();
+        tc.bark_material = project::starter_bark_uuid();
+    }
+    REQUIRE(procgen::build_trees(s) == 3);
+    s.update_transforms();
+
+    constexpr std::uint32_t VW = 480, VH = 320;
+    auto& dev = gpu().ctx->device();
+    auto sr = render::SceneRenderer::create(*gpu().ctx);
+    REQUIRE(sr.ok());
+    auto settings = render::RenderSettings::preset(render::QualityTier::High);
+    settings.taa = false;
+    (*sr)->set_settings(settings);
+    runtime::GpuAssetCache cache(*gpu().ctx, proj.db.get());
+    auto target = test::make_target(VW, VH);
+    for (int i = 0; i < 2; ++i) {
+        (void)runtime::extract_scene(s, cache, **sr, {});
+        auto cmd = dev.begin_commands();
+        REQUIRE((*sr)->render(cmd, target, VW, VH, rhi::Format::RGBA8_UNORM).ok());
+        cmd.submit_and_wait();
+    }
+    auto px = dev.read_texture(target);
+    REQUIRE(px.ok());
+    test::save_output("trees_kinds", VW, VH, *px);
+    dev.destroy(target);
+    // The middle third (the branched tree): a green canopy with bark visible through gaps.
+    std::size_t green = 0, bark = 0;
+    for (std::uint32_t y = 0; y < VH * 2 / 3; ++y)
+        for (std::uint32_t x = VW / 3 + 10; x < 2 * VW / 3 - 10; ++x) {
+            const std::uint8_t* p = &(*px)[(y * VW + x) * 4];
+            if (p[1] > p[0] + 8 && p[1] > p[2] + 8) ++green;
+            else if (p[0] > p[2] + 10 && p[0] >= p[1] && p[0] < 200) ++bark;
+        }
+    MESSAGE("branched tree: green " << green << " bark " << bark);
+    CHECK(green > 4000);
+    CHECK(bark > 150);
+    cache.clear();
+}

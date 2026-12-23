@@ -17,7 +17,9 @@
 
 namespace gamut::procgen {
 
-enum class TreeKind : std::uint8_t { Broadleaf, Conifer };
+// Broadleaf and Conifer are stylised leaf masses (a few thousand triangles); Branched grows a
+// branch hierarchy with individual leaves (ADR-0959, tens of thousands; pair it with impostors).
+enum class TreeKind : std::uint8_t { Broadleaf, Conifer, Branched };
 
 struct TreeSettings {
     std::uint32_t seed{1};
