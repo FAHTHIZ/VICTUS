@@ -115,6 +115,10 @@ def check_script_reference(root: Path) -> list[str]:
 
     documented: set[str] = set()
     for head, sep, member in REFERENCE_ENTRY.findall(reference.read_text(encoding="utf-8")):
+        # `T` (a test file's table) and `t` (a test case's context) belong to the project-test
+        # harness (ADR-0850), which only test files see; it is not part of the game script API.
+        if head in ("T", "t"):
+            continue
         documented.add(f"{head}{sep}{member}" if sep else head)
     snap = snapshots[-1].relative_to(root)
     problems = [f"docs/SCRIPT_REFERENCE.md does not document `{s}` from {snap}"
