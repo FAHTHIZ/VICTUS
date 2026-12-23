@@ -1,6 +1,6 @@
 # Engine component inventory and ownership matrix
 
-**Date:** 2026-12-19. **Repository state:** `main` at `0f245a04`. **Method:** three parallel audits of the live tree (graphics and content; characters, simulation and media; foundation, authoring and delivery), each reading the implementation, public API, tests, CI and pinned dependencies and comparing them with upstream releases and other engines through primary sources (release notes, source, documentation). Model: the orchestrating agent ran on Claude Opus 5.5, and the three audit sub-agents ran on the default model with web search. The audits were read-only: they ran no builds, tests or benchmarks, so claims marked unverified or [U] remain hypotheses until code, tests or captures confirm them (see [AGENTS.md](../AGENTS.md) and [Engine ownership and component research](ENGINE_OWNERSHIP_AND_RESEARCH.md)).
+**Date:** 2026-12-19. **Repository state:** `main` at `0f245a04`. **Method:** three audits of the live tree (graphics and content; characters, simulation and media; foundation, authoring and delivery), each reading the implementation, public API, tests, CI and pinned dependencies and comparing them with upstream releases and other engines through primary sources (release notes, source, documentation). The audits were read-only: they ran no builds, tests or benchmarks, so claims marked unverified or [U] remain hypotheses until code, tests or captures confirm them (see [Contributing](../CONTRIBUTING.md) and [Engine ownership and component research](ENGINE_OWNERSHIP_AND_RESEARCH.md)).
 
 This is the first deliverable of the ownership programme. Update it as evidence arrives; do not treat a row as settled because it is written here.
 
@@ -26,7 +26,7 @@ This is the first deliverable of the ownership programme. Update it as evidence 
 - Workstream: engine/rhi, engine/render, engine/shadercompiler, tools/shaders, engine/assets, engine/text, engine/ui
 - Repo inspected: the repository at HEAD `0f245a04` (read-only; no builds, no tests run, no git writes). Ownership-doc baseline referenced: `2c6d16a`.
 - Date / access date for every URL below: **2026-12-19**.
-- Model/tools: running on the session's default model with web search and fetch tools (plus read-only shell/`rg` and `gh api` queries against public GitHub repos).
+- Method: web search and primary sources, plus read-only `rg` and `gh api` queries against public GitHub repositories.
 - Evidence rules: "tested" means a test exists in the tree (file + case names/counts); I did NOT run any test or benchmark. Upstream versions come from GitHub releases/tags API or the vendor's release page on the access date. Anything not confirmed from a primary source is labelled **UNVERIFIED**.
 
 ---
@@ -92,7 +92,7 @@ This is the first deliverable of the ownership programme. Update it as evidence 
   3. Emit the bytes into `builtin_shaders.cpp`.
 - **Runtime compiler:** glslang is built without HLSL/optimizer and SPIRV-Cross without HLSL (`GamutDependencies.cmake:381,412`). Turning on `SPIRV_CROSS_ENABLE_HLSL` adds HLSL text generation at negligible licence cost (Apache-2.0, already accepted). DXC is still needed to get DXIL.
 - **ADR-0035 risks are still open:** compilation runs on the render thread, with no disk cache and no async path. Godot ships a shader cache and pipeline precompilation (link above). Unity and Unreal both use persistent derived-data/shader caches (general knowledge; no primary source fetched, so UNVERIFIED in detail).
-- **Proposed cache:** key = SHA-256(source + variant + compiler versions + options), stored under the existing `assets::shared_cooked_cache_dir()` (ADR at `TECHNOLOGY_DECISIONS.md:1853`). It needs no new dependency (SHA-256 already in core per AGENTS.md crypto rule; **UNVERIFIED** which hash helper exists — reuse the cooked-cache hasher).
+- **Proposed cache:** key = SHA-256(source + variant + compiler versions + options), stored under the existing `assets::shared_cooked_cache_dir()` (ADR at `TECHNOLOGY_DECISIONS.md:1853`). It needs no new dependency (SHA-256 already in core per the CONTRIBUTING.md crypto rule; **UNVERIFIED** which hash helper exists — reuse the cooked-cache hasher).
 - **Upstream lag:** glslang 16.6.0 → 16.7.0 (2026-12-01), SPIRV-Cross 1.4.363.0 → 1.4.370.0 (2026-12-02). Low risk; regenerate builtins and diff.
 - **Alternatives considered:** [Slang v2026.24.2](https://github.com/shader-slang/slang/releases) (2026-12-18) emits SPIR-V/DXIL/MSL/WGSL from one front end. It would mean a language migration for 68 shaders plus user surface shaders, so it is **not** recommended now. Re-evaluate only if a WebGPU target is added.
 - **Ownership:** own the pipeline. Retain glslang and SPIRV-Cross, and extend with DXC (NCSA, permissive; maintenance = pin + hash per release).
@@ -272,7 +272,7 @@ Every item is verifiable on Linux with no physical GPU (lavapipe), except where 
 
 - **Date / access date for every URL below:** 2026-12-19
 - **Repository baseline:** the read-only working tree (ownership doc baseline `2c6d16a7`, KNOWN_LIMITATIONS baseline `203dbfd`). No files in the repo were modified, nothing was built or run.
-- **Model / tools used:** the session's default model with web search and fetch tools; plus read-only shell (`rg`, `gh api` for upstream release/compare metadata, `curl` to the OSV.dev query API). No benchmarks, builds, GPU or device runs were performed for this note; every performance statement is either quoted from Gamut docs/tests or marked **unverified**.
+- **Method:** web search and primary sources; read-only `rg`, `gh api` for upstream release/compare metadata, and `curl` to the OSV.dev query API. No benchmarks, builds, GPU or device runs were performed for this note; every performance statement is either quoted from Gamut docs/tests or marked **unverified**.
 - **Scope:** `engine/human`, `groom`, `animation`, `physics` (Jolt, Box2D), `navigation` (Recast/Detour), `ai`, `gameplay`, `traffic`, `world`, `procgen`, `terrain`, `tilemap`, `particles`, `audio` (miniaudio, stb_vorbis), `sequencer`, `net` (ENet, Monocypher).
 - **Evidence conventions:** "tests" = doctest `TEST_CASE` count under `tests/<module>/` (counted with `rg -c TEST_CASE`); names quoted are real test names. "Studio" = presence in `editor/src/*.cpp`. "Unverified" = not checked against code/tests/primary source.
 
@@ -300,7 +300,7 @@ Upstream status gathered with `gh api repos/<owner>/<repo>/releases|tags|compare
 | particles | CPU+GPU emitters, trails, collisions, sub-emitters, mesh particles, lights, 20 presets | 2829 LOC; 51 tests (`particles_tests.cpp`, `particle_physics_tests.cpp`); `benchmarks/particles_bench.cpp`; Studio: presets menu in `panels.cpp:1511`, inspector fields only | none | Experimental | No curve/graph authoring (Niagara, VFX Graph, Godot process material); presets use a soft disc (no smoke/flame flipbooks ship); 3D-only GPU emitters | **Own** | P1 |
 | audio | miniaudio playback, 6 fixed buses, 3D, streaming, reverb, ducking, binaural, mic, occlusion | 3012 LOC; 47 tests (`audio_tests.cpp`, `reverb_tests.cpp`, `binaural_tests.cpp`, `acoustics_tests.cpp`, `voice_fx_tests.cpp`, `microphone_tests.cpp`); `benchmarks/audio_bench.cpp`; Luau `audio` (22 binds) | miniaudio **0.11.26** (Unlicense/MIT-0) → latest **0.11.26 (2026-10-31)**, current; OSV: CVE-2024-41147 (dr_flac, v0.11.21) and CVE-2026-150624 (dr_wav, "up to 0.11.25") — both predate the pin; stb_vorbis v1.22 patched at configure time | Usable | `enum class Bus {Master, Music, Sfx, Ui, Ambient, Voice}` is fixed — no user buses, no per-bus effect chains, no mixer UI, no interactive music/crossfade; Store sounds can't be auditioned | **Own interface + retain backend** | P1 |
 | sequencer | `.vseq` tracks, events, property/camera/anim/audio tracks, curve editor | 1850 LOC; 15 tests ("camera cuts switch the primary camera and restore it", "bezier segments follow key slopes…"); Studio `sequencer_panel.cpp` (1732 LOC) | none | Experimental | No render/video export (UE Movie Render Queue, Unity Recorder), no multi-key select | **Own** | P2 |
-| net | Authoritative server, prediction, interpolation, delta snapshots, lag comp, encryption | 4248 LOC; 38 tests (`net_tests.cpp`: "malformed and abusive client traffic is dropped, then kicked", "two clients over a lossy, delayed link play together"); Studio `network_panel.cpp`; Luau `net` (14 binds) | ENet **v1.3.18** (MIT; tag commit 2024-04-15) → **no newer tag; `master` has 17 unreleased commits** incl. "Fix undefined behaviour with signed left shift in fragment calculations", "add some safety checks to enet_packet_resize", "fragment fixes", "bound totalWaitingData decrement" (2024-06 → 2026-06); Monocypher **4.0.2** (CC0/BSD-2) → **4.0.3 (2026-06-15) "Fixed timing leak vulnerability in EdDSA/Ed25519 signatures"** — Gamut is behind | Experimental | **Custom "NX-style" handshake (ADR-0028, `engine/net/src/secure.cpp`) is a homegrown protocol** — conflicts with AGENTS.md guardrail; no NAT traversal/relay/lobby (GameNetworkingSockets has both) | **Own interface + retain backend**; crypto protocol → replace with vetted spec implementation after review | P0 (deps + protocol review) |
+| net | Authoritative server, prediction, interpolation, delta snapshots, lag comp, encryption | 4248 LOC; 38 tests (`net_tests.cpp`: "malformed and abusive client traffic is dropped, then kicked", "two clients over a lossy, delayed link play together"); Studio `network_panel.cpp`; Luau `net` (14 binds) | ENet **v1.3.18** (MIT; tag commit 2024-04-15) → **no newer tag; `master` has 17 unreleased commits** incl. "Fix undefined behaviour with signed left shift in fragment calculations", "add some safety checks to enet_packet_resize", "fragment fixes", "bound totalWaitingData decrement" (2024-06 → 2026-06); Monocypher **4.0.2** (CC0/BSD-2) → **4.0.3 (2026-06-15) "Fixed timing leak vulnerability in EdDSA/Ed25519 signatures"** — Gamut is behind | Experimental | **Custom "NX-style" handshake (ADR-0028, `engine/net/src/secure.cpp`) is a homegrown protocol** — conflicts with the CONTRIBUTING.md engineering rules; no NAT traversal/relay/lobby (GameNetworkingSockets has both) | **Own interface + retain backend**; crypto protocol → replace with vetted spec implementation after review | P0 (deps + protocol review) |
 
 ---
 
@@ -416,7 +416,7 @@ Upstream status gathered with `gh api repos/<owner>/<repo>/releases|tags|compare
 #### 2.16 net (ENet + Monocypher)
 - **Upstream ENet:** latest tag v1.3.18 (commit 2024-04-15); 17 commits on `master` since, several touching untrusted-input paths (fragment shift UB #256/#257, `enet_packet_resize` checks, `totalWaitingData` accounting, "fragment fixes") ([compare v1.3.18…master](https://github.com/lsalzman/enet/compare/v1.3.18...master)). Gamut has a malformed-traffic test but that test exercises Gamut session code, not every ENet fragment path (unverified). No OSV entries for ENet.
 - **Upstream Monocypher:** 4.0.3 (2026-06-15) fixes "timing leak vulnerability in EdDSA/Ed25519 signatures" ([release](https://github.com/LoupVaillant/Monocypher/releases/tag/4.0.3)). Gamut pins 4.0.2 and uses `crypto_ed25519_sign` in `engine/core/src/pack.cpp:317` for `.vpak` signing (developer-side) and X25519/BLAKE2b/XChaCha20 in `engine/net/src/secure.cpp`. ADR-0028 itself says "Review Monocypher's changelog and advisories before updating" — the update is now due.
-- **Protocol risk:** ADR-0028 records a self-designed "Noise NX-style" handshake that is "not a byte-compatible Noise implementation (simplified key schedule…)". AGENTS.md: "Never create homegrown cryptography or security-sensitive protocols". Recommendation: obtain specialist review, then replace with a spec-conformant Noise `NX` implementation (e.g. Noise-C, or a minimal spec-tested implementation verified against the official Noise test vectors) ([Noise spec rev 34](https://noiseprotocol.org/noise.html)), or adopt a library that already ships encryption + NAT traversal such as Valve GameNetworkingSockets (BSD-3, unverified licence detail) ([repo](https://github.com/ValveSoftware/GameNetworkingSockets)) or yojimbo/netcode ([repo](https://github.com/mas-bandwidth/yojimbo)). Requires ADR; do not rush.
+- **Protocol risk:** ADR-0028 records a self-designed "Noise NX-style" handshake that is "not a byte-compatible Noise implementation (simplified key schedule…)". CONTRIBUTING.md: "Never write homegrown cryptography or security-sensitive protocols". Recommendation: obtain specialist review, then replace with a spec-conformant Noise `NX` implementation (e.g. Noise-C, or a minimal spec-tested implementation verified against the official Noise test vectors) ([Noise spec rev 34](https://noiseprotocol.org/noise.html)), or adopt a library that already ships encryption + NAT traversal such as Valve GameNetworkingSockets (BSD-3, unverified licence detail) ([repo](https://github.com/ValveSoftware/GameNetworkingSockets)) or yojimbo/netcode ([repo](https://github.com/mas-bandwidth/yojimbo)). Requires ADR; do not rush.
 - **Best-in-class gameplay networking:** Godot high-level multiplayer (RPCs, MultiplayerSynchronizer/Spawner) ([docs](https://docs.godotengine.org/en/stable/tutorials/networking/high_level_multiplayer.html)); Unity Netcode for GameObjects ([docs](https://docs.unity3d.com/Packages/com.unity.netcode.gameobjects@2.0/manual/index.html)) and Netcode for Entities prediction ([docs](https://docs.unity3d.com/Packages/com.unity.netcode@6.7/manual/prediction.html)); UE Iris (experimental) ([docs](https://dev.epicgames.com/documentation/en-us/unreal-engine/iris-replication-system-in-unreal-engine)).
 - **Gaps:** no NAT traversal/relay/lobby → normal users cannot play with friends over the internet without port forwarding; no host migration; rewind ignores animation poses.
 - **Ownership:** Own the session/replication layer; retain ENet behind `Transport`; crypto protocol → **Replace** with a vetted spec implementation after review (security-sensitive; P0 review, P1 implementation).
@@ -498,9 +498,9 @@ Verification assumes Linux, no physical GPU, lavapipe available, 2 CPU cores. "B
 
 **Date of research:** 2026-12-19 (all URLs accessed 2026-12-19 unless stated).
 **Repository state inspected:** `main` at `0f245a047ba026299921bd3f4a0ebd6b161830cd` (2026-12-19 10:52 +06), read-only. No builds or tests were run by this agent; every "tested" claim below is from reading test sources, CMake test registrations and CI run metadata, not from local execution.
-**Model/tools used:** the session's default model with web search and fetch tools, plus read-only shell (`rg`, `git log`, `gh api`/`gh run` queries against public GitHub data, `curl` to api.osv.dev). No other models or specialist tools were used.
+**Method:** web search and primary sources, plus read-only `rg`, `git log`, `gh api`/`gh run` queries against public GitHub data, and `curl` to api.osv.dev.
 
-Legend: **[V]** verified from code/CI/upstream primary source in this session; **[U]** unverified (stated by docs only, or inferred); test counts are `TEST_CASE` occurrences (doctest subcases not counted).
+Legend: **[V]** verified from code, CI or an upstream primary source at the time of writing; **[U]** unverified (stated by docs only, or inferred); test counts are `TEST_CASE` occurrences (doctest subcases not counted).
 
 ---
 
@@ -570,7 +570,7 @@ The maturity column quotes KNOWN_LIMITATIONS.md (baseline 2026-11-22, `203dbfd`)
 - **Monocypher advisory [V]:** 4.0.3 (2026-06-15) fixes an Ed25519 signing timing leak ([Monocypher 4.0.3](https://github.com/LoupVaillant/Monocypher/releases/tag/4.0.3)). Gamut signs in `pack.cpp:317` (developer machine, export time) and verifies in `pack.cpp:378`. The risk is mainly to a developer's signing key in shared or CI environments. It is a drop-in update; Gamut has been about 6 months behind.
 - **Correctness [V]:** clang-tidy on 2026-12-19 reports `struct Error` (`core/result.hpp:31`) "Value assigned to field 'code' in implicit constructor is uninitialized". A default member initialiser fixes it, and CI turns green for that job.
 - **Gaps:** no allocation call stacks; one profiler per process; no GPU timings (an SDL_GPU limit). Best-in-class engines (Unreal Insights, Unity Profiler, Tracy) provide memory call stacks and timelines. Tracy is already a recorded candidate (BSD-3).
-- **Ownership:** own contracts (`Result`, `fs`, `pack`, `migration`). Deliberately keep zstd, libdeflate and Monocypher, because security-sensitive codecs and crypto must not be homegrown (AGENTS.md guardrail).
+- **Ownership:** own contracts (`Result`, `fs`, `pack`, `migration`). Deliberately keep zstd, libdeflate and Monocypher, because security-sensitive codecs and crypto must not be homegrown (CONTRIBUTING.md engineering rule).
 - **Milestone (acceptance):**
   - zstd 1.6.0 and Monocypher 4.0.3 pinned with hashes;
   - `gamut_deps.py check` passes;
@@ -579,7 +579,7 @@ The maturity column quotes KNOWN_LIMITATIONS.md (baseline 2026-11-22, `203dbfd`)
 
 #### 2.2 ecs
 - **Current state [V]:** a first-party archetype SoA world (`world.hpp`, 451 lines) with only 11 unit cases. Parallel batches (ADR-0305) are opt-in, and no built-in system uses them.
-- **Flecs [V]:** v4.2.0 (2026-11-04) is a mature reference with pipelines, an automatic scheduler and a web explorer. Gamut should study the scheduling and introspection ideas, not adopt the library (AGENTS: no simultaneous foundation replacement).
+- **Flecs [V]:** v4.2.0 (2026-11-04) is a mature reference with pipelines, an automatic scheduler and a web explorer. Gamut should study the scheduling and introspection ideas, not adopt the library (engineering rule: no simultaneous foundation replacement).
 - **Godot comparison [U]:** Godot uses a node tree rather than an ECS. For normal users, the scene-tree experience matters more than ECS internals.
 - **Gaps:** no archetype/entity inspector in Studio for advanced users, and Luau or plugin systems cannot declare parallel access.
 - **Ownership:** Own, since it is core to the data model and serialization.
@@ -653,7 +653,7 @@ The maturity column quotes KNOWN_LIMITATIONS.md (baseline 2026-11-22, `203dbfd`)
 
 #### 2.9 graph (visual scripting)
 - **Current state [V]:** a graph model that compiles to Luau, with functions, events, Delay, comment frames, breakpoints and pin values; 15 cases in `graph_tests.cpp`; editor `graph_panel.cpp`.
-- **GDevelop and Construct [U]:** both centre no-code logic on event sheets (condition → action rows) rather than node graphs (see [GDevelop features](https://gdevelop.io/features); not re-verified in this session). Gamut's Behaviours plus Inspector "Make it a..." cover the GDevelop "behaviours" half. There is no condition/action sheet [U: product decision].
+- **GDevelop and Construct [U]:** both centre no-code logic on event sheets (condition → action rows) rather than node graphs (see [GDevelop features](https://gdevelop.io/features)). Gamut's Behaviours plus Inspector "Make it a..." cover the GDevelop "behaviours" half. There is no condition/action sheet [U: product decision].
 - **Gap:** no graph diff/merge; Beta maturity.
 - **Ownership:** Own. Priority P2. An event-sheet view compiling to the same graph IR is a candidate, but is not in the top 10 (L size).
 
@@ -706,7 +706,7 @@ The maturity column quotes KNOWN_LIMITATIONS.md (baseline 2026-11-22, `203dbfd`)
   - the CI `android` job exports the 3D template, builds the APK with Gradle and runs `check_apk.sh`;
   - NDK r29 is pinned, while upstream r30 has been stable since 2026-09-08 and r31-beta1 exists ([NDK releases](https://github.com/android/ndk/releases));
   - Gradle in CI is 9.9.1, while upstream v9.9.4 was released 2026-12-10;
-  - the latest AGP version is not verified in this session [U].
+  - the latest AGP version is not verified [U].
 - **Gap:** never installed or run. An emulator lane on GitHub Linux runners with KVM (reactivecircus/android-emulator-runner) is a known pattern [U], and SwiftShader/ANGLE in the emulator provides GLES and Vulkan without a GPU [U]. This would turn "builds" into "launches and renders N frames".
 - **Godot comparison [V]:** one-click deploy over adb to a connected device ([Godot 3.6 export docs](https://docs.godotengine.org/en/3.6/tutorials/export/exporting_basics.html)).
 - **Ownership:** Own. Priority P1.
@@ -769,7 +769,7 @@ Every item can be verified on Linux with no GPU: lavapipe for Vulkan, Xvfb (or `
   - fix or re-threshold the macOS `tests/render/gpu_particle_tests.cpp:1434`;
   - triage the Linux and Windows build-and-test failures from run 50434103447.
 - **Then:** dispatch `release.yml` with `tag=v0.2.0` until all three platform jobs pass, and record the run in `docs/RELEASE_PROCESS.md` "Release history".
-- **Process:** add a CONTRIBUTING/AGENTS rule not to push feature commits while `main` is red. Optionally add a concurrency group so a newer push does not cancel a nearly finished `main` run.
+- **Process:** add a CONTRIBUTING rule not to push feature commits while `main` is red. Optionally add a concurrency group so a newer push does not cancel a nearly finished `main` run.
 - **Verify:**
   - `gh run list --workflow ci.yml --branch main --status success` shows a run after the fix;
   - locally, `cmake --preset dev && ctest --preset dev -R "gamut_core_tests|gamut_asset_tests"` with `VK_ICD_FILENAMES` pointing at lavapipe;
@@ -905,6 +905,6 @@ All dates are from the GitHub Releases API on 2026-12-19.
 - Whether lavapipe from mesa-dist-win works with SDL_GPU on GitHub Windows runners is untested and needs a prototype (item 7).
 - Whether zstd CVE-2026-124851 affects Gamut's one-shot decompression paths is not established; the upgrade is recommended anyway.
 - Dear ImGui Test Engine licence applicability to Gamut forks needs owner/legal review.
-- The latest AGP version and SDL3's display-scale API exact name were not verified in this session.
+- The latest AGP version and SDL3's display-scale API exact name were not verified.
 - No test, build, benchmark or device run was performed by this agent.
 

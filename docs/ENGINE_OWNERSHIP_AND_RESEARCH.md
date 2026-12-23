@@ -72,11 +72,11 @@ Create a component matrix and a detailed research note. For each component, reco
 - First-party ownership opportunities, the value they would provide, implementation/maintenance cost, technical risks and what should remain external.
 - A proposed architecture, milestones, measurable acceptance criteria, regression tests, benchmark plan and migration/fallback strategy.
 
-A subsystem is not researched merely because one model produced a summary. Verify key claims against primary sources, source code, technical papers, reproducible experiments or official documentation. Mark uncertain findings explicitly.
+A subsystem is not researched merely because someone wrote a summary. Verify key claims against primary sources, source code, technical papers, reproducible experiments or official documentation. Mark uncertain findings explicitly.
 
-## 4. Research standard and model use
+## 4. Research standard
 
-For research and architecture analysis, use the strongest/highest-capability reasoning model available to the agent in its current environment. Prefer the top reasoning/research model over a faster or cheaper model for this programme. If the agent can delegate independent work to specialist agents, split the audit into coherent workstreams, then have one lead reconcile the findings. Never claim to have used a model or tool that was not actually available.
+Split a large audit into coherent workstreams and have one lead reconcile the findings.
 
 For each workstream:
 
@@ -84,10 +84,10 @@ For each workstream:
 2. Research current upstream documentation, implementation/source, release notes, issue trackers and maintenance status. For relevant engineering questions, read the original papers or technical references rather than relying on secondary summaries.
 3. Compare the most relevant mature implementations. Include Unreal, Unity and Godot where applicable, but also evaluate focused projects and middleware that may be better technical references for a specific system.
 4. Record URLs, exact versions/commits, publication or release dates, access date, licence, and the claim supported by each source. Prefer official and primary sources. Treat community posts as leads, not authoritative evidence.
-5. Use the model to challenge the proposed design: ask it to identify hidden costs, failure modes, weak assumptions, alternatives and the smallest experiment that could disprove the preferred approach.
-6. Validate important recommendations with code inspection, a prototype, tests, benchmarks or a device capture. Do not turn model-generated estimates into measured facts.
+5. Challenge the proposed design: identify hidden costs, failure modes, weak assumptions, alternatives and the smallest experiment that could disprove the preferred approach.
+6. Validate important recommendations with code inspection, a prototype, tests, benchmarks or a device capture. Do not turn estimates into measured facts.
 
-Research must be current as of the date it is performed. Do not assume a model's training knowledge is current. If a source or version cannot be verified, say so and do not build a decision on an invented detail.
+Research must be current as of the date it is performed. Do not assume prior knowledge is current. If a source or version cannot be verified, say so and do not build a decision on an invented detail.
 
 ## 5. Ownership policy: build, wrap or retain
 

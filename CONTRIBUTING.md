@@ -52,6 +52,16 @@ Changes land directly on `main`, so automated update pull requests (Dependabot) 
 
 Follow [THIRD_PARTY_AND_LICENSES.md](docs/THIRD_PARTY_AND_LICENSES.md): justify it against writing the code, check the licence, pin a release archive by SHA-256 in `cmake/`, record it in `tools/deps/dependencies.json` and the licence register, and run `gamut_deps.py check`. Never copy proprietary engine code or assets.
 
+## Engineering rules
+
+- No wholesale rewrites, and never replace several foundational dependencies at once.
+- Never copy proprietary source, assets or undocumented internals from other engines. Learn from public research and observable behaviour and write original code.
+- Never write homegrown cryptography or security-sensitive protocols.
+- Keep project, asset, save, plugin and export files compatible, with versioned migrations.
+- Keep dependencies pinned, hash-verified, licensed and documented, behind Gamut-owned adapters.
+- Back changes with before/after correctness and performance evidence. Never claim a test, benchmark or device run that did not happen.
+- Record architectural choices as ADRs in [docs/TECHNOLOGY_DECISIONS.md](docs/TECHNOLOGY_DECISIONS.md) and keep [Known limitations](docs/KNOWN_LIMITATIONS.md), the roadmap and the changelog current.
+
 ## Code expectations
 
 C++20; RAII and explicit ownership; no hidden global mutable state; return `Result`/error values with context instead of crashing on bad input; validate everything read from disk or the network; keep module dependencies pointing downward (see ARCHITECTURE.md); add tests with every behaviour change; note platform fallbacks. Do not commit build output, credentials, private data or unlicensed assets.

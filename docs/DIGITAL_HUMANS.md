@@ -114,7 +114,7 @@ Hair is the next major vertical-slice priority. Do not spend the next cycle scat
 8. **Integrated character proof:** integrate groom assets with the existing Eyes, Expression, animation, skinning, materials, and character pipeline. Then continue the facial deformation, eyelid/eye-material, skin shading, dialogue-performance, and broader Studio workstreams based on measured gaps.
 9. **Production validation:** add automated import/simulation/LOD tests, deterministic regression scenes, visual comparisons, stress tests, and documented hardware budgets and limitations.
 
-The agent must inspect existing implementation before changing architecture, preserve working systems, and make incremental, testable changes. Do not claim production-quality strand hair until rendering, simulation, asset workflow, Studio authoring, region reuse, and performance have all been demonstrated together.
+Inspect the existing implementation before changing architecture, preserve working systems, and make incremental, testable changes. Do not claim production-quality strand hair until rendering, simulation, asset workflow, Studio authoring, region reuse, and performance have all been demonstrated together.
 
 ## Completion criteria
 
