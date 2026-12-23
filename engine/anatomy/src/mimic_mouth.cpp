@@ -609,6 +609,41 @@ void mimic_add_mouth(Body& body, const MouthRim& R) {
         }
     for (std::size_t i = 0; i < n; ++i) bag_idx.insert(bag_idx.end(), {ring(kBagRings - 1, i), ring(kBagRings - 1, i + 1), pole});
     for (std::uint32_t v = b0; v <= pole; ++v) conform_teeth(F, body.positions[v], false, Quat{0, 0, 0, 1}, Vec3{}, Vec3{});
+    // The vestibule stays behind the face: where a face shape (a retruded chin, thin lips) leaves
+    // less soft tissue than the pocket's depth, the pocket is pulled back to 2.5 mm under the skin
+    // instead of showing through it. Front surface: per 1 mm head-local bin, the most forward skin
+    // vertex; a bag vertex is held behind the shallowest of its 7x7 bins, so the pocket's coarse
+    // triangles also clear the concave labiomental fold between its vertices.
+    {
+        constexpr int kX = 90, kY = 80; // x -45 .. 45, y -45 .. 35 (mm)
+        std::vector<float> front(std::size_t(kX * kY), -1e9f);
+        const auto bin = [&](float x, float y, int& bx, int& by) {
+            bx = int(std::floor(x + 45.0f)), by = int(std::floor(y + 45.0f));
+            return bx >= 0 && bx < kX && by >= 0 && by < kY;
+        };
+        for (const std::uint32_t v : mouth_skin(body, F)) {
+            const Vec3 u = (body.positions[v] - F.origin) * (1.0f / F.s);
+            int bx = 0, by = 0;
+            if (bin(u.x, u.y, bx, by))
+                front[std::size_t(by * kX + bx)] = std::max(front[std::size_t(by * kX + bx)], u.z);
+        }
+        for (std::uint32_t v = b0; v <= pole; ++v) {
+            Vec3 u = (body.positions[v] - F.origin) * (1.0f / F.s);
+            int bx = 0, by = 0;
+            if (!bin(u.x, u.y, bx, by)) continue;
+            float lim = 1e9f;
+            for (int dy = -3; dy <= 3; ++dy)
+                for (int dx = -3; dx <= 3; ++dx) {
+                    const int x = bx + dx, y = by + dy;
+                    if (x < 0 || x >= kX || y < 0 || y >= kY) continue;
+                    if (const float f = front[std::size_t(y * kX + x)]; f > -1e8f) lim = std::min(lim, f);
+                }
+            if (lim < 1e8f && u.z > lim - 2.5f) {
+                u.z = lim - 2.5f;
+                body.positions[v] = F.world(u);
+            }
+        }
+    }
     // Bag normals from its own triangles (the rim keeps the skin's).
     {
         std::vector<Vec3> nn(body.positions.size() - b0, Vec3{0, 0, 0});

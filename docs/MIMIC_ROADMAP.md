@@ -495,6 +495,9 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   `Body::brows`, shared brow arc for strands and painted skin, Creator Brows card, `brow.<name>`,
   `gamut body --brows`. The face shapes option is renamed `--face-shape` (it collided with the
   ADR-0623 `--face` capture option).
+- 2026-12-23: Generate varies face shapes and brows (ADR-0630). The new variety exposed the mouth
+  cavity showing through a retruded chin; the cavity is now held 2.5 mm under the face, with a
+  ray-cast test ("mouth cavity stays behind the chin").
 - 2026-12-23: M10: Kaggle job `af8f0e7d` ran `gamut_mimic_gpu_tests` @ 2165227e on a Tesla T4:
   passed, face 6.3 ms / body 4.6 ms per frame (docs/HARDWARE_VALIDATION.md). Interface request 7
   asks the worker to return the PNGs.

@@ -138,7 +138,9 @@ other measurement moves more than 15 % of that (shoulder width 7 %, arm length 1
 `athletic_male`, `athletic_female`, `heavy_male`, `heavy_female`, `slim_male`, `slim_female`,
 `bodybuilder`, `tall_lean`, `petite`, `stocky`, `long_limbed`). `mimic::random(seed, spread)` is a
 reproducible Generate: identity components drawn from \(N(0, 0.8\,\mathrm{spread})\) and clamped to
-±2.5σ, plus small symmetric proportion changes.
+±2.5σ, plus small symmetric proportion changes, face shapes from \(N(0, 0.3\,\mathrm{spread})\)
+clamped to ±0.8, and a brow groom around the default (ADR-0630). These later draws come after the
+body's, so a seed's identity and proportions are what they were before face shapes existed.
 
 A `mimic::Design` (raw params plus sliders) saves as `.gbody` text (`mimic::write_text`,
 `mimic::parse_text`): a `model mimic` line, then `height`, `identity.<name>`, `proportion.<name>`,

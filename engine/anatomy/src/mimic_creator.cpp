@@ -154,6 +154,20 @@ Design random(std::uint64_t seed, float spread) {
         d.raw.proportions[std::size_t(a)] = v;
         if (const int b = g[1].empty() ? -1 : proportion_index(g[1]); b >= 0) d.raw.proportions[std::size_t(b)] = v;
     }
+    // Drawn after the body so the identity and proportion stream above stays as it was: regional
+    // face shapes (ADR-0629) within about a third of their range, and a brow groom (ADR-0630).
+    for (float& f : d.raw.face)
+        f = float(std::clamp(rng.normal() * 0.3 * spread, -0.8, 0.8));
+    const auto around = [&](float mid, float sd, float BrowShape::* field) {
+        const BrowControlInfo* bc = nullptr;
+        for (const BrowControlInfo& c : kBrowControls)
+            if (c.field == field) bc = &c;
+        return std::clamp(mid + float(rng.normal()) * sd * spread, bc->min, bc->max);
+    };
+    d.raw.brows.density = around(1.0f, 0.2f, &BrowShape::density);
+    d.raw.brows.thickness = around(1.0f, 0.12f, &BrowShape::thickness);
+    d.raw.brows.arch = around(0.0f, 0.35f, &BrowShape::arch);
+    d.raw.brows.length = around(1.0f, 0.1f, &BrowShape::length);
     return d;
 }
 
