@@ -6778,9 +6778,24 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 - MIMIC eye-look: the lid-follow comes from MHR's FACS gaze shapes (`eyesLookUp/Down/Left/Right_L/R`; down 0.3, up 0.6, in/out 1.0), and the eyeball, iris, pupil and cornea vertices of that eye are rotated rigidly about the eye pivot (up 22°, down 25°, in and out 28°), so the shape works without the eye joints. Lashes, tear line, caruncle and brows are re-conformed after the rotation as for every other shape.
 - `tongueOut`: tongue vertices move forward by up to 22 mm toward the tip (`u^1.6` falloff from the root), narrowing and lifting slightly at the tip; the root stays put. It is meant to be combined with `jawOpen`, as ARKit capture does.
 
-**Evidence (local, GCC 15 Release, 2-core sandbox):** a new case in `tests/anatomy/mimic_tests.cpp` (44 anatomy cases): every eye-look shape moves its own pupil at least 4 mm (3.5 mm vertically) the right way and leaves the other eye still, the sclera turns rigidly (pair distances within 0.02 mm), rows stay sorted, and the tongue tip reaches more than 5 mm past the lower incisors; the existing lid-clearance and closed-surface checks run over all 52 shapes. 52 ARKit expressions in about 270 ms (budget 400 ms). Close-up renders of each gaze and of `jawOpen` + `tongueOut`.
+**Evidence (local, GCC 15 Release, 2-core sandbox):** a new case in `tests/anatomy/mimic_tests.cpp` (44 anatomy cases, 1,244,459 assertions): every eye-look shape moves its own pupil at least 4 mm (3.5 mm vertically) the right way and leaves the other eye still, the sclera turns rigidly (pair distances within 0.02 mm), rows stay sorted, and the tongue tip reaches more than 5 mm past the lower incisors; the existing lid-clearance and closed-surface checks run over all 52 shapes. 52 ARKit expressions in about 270 ms (budget 400 ms). Close-up renders of each gaze and of `jawOpen` + `tongueOut`.
 
 **Consequences:** Eye-look shapes duplicate what the eye joints already do; drive one or the other, not both. `tongueOut` alone with a closed jaw pushes the tongue through the lips. The mannequin's 9 extra names carry no data.
+
+### ADR-0618: MIMIC eye occlusion bands
+
+**Status:** Accepted (2026-12-23). MIMIC roadmap M3 ([docs/MIMIC_ROADMAP.md](MIMIC_ROADMAP.md)).
+
+**Context:** The eyes read as stuck on: the sclera stayed bright right up to the lid margin, where real eyes are shaded by the lid, lashes and socket. MetaHuman ships an "eye occlusion" mesh (a translucent shell over the eye whose alpha fades away from the lids); Humanoit renders the same shell. MIMIC meshes have no vertex colours or vertex alpha, and the baked textures are opt-in, so the fade has to come from geometry and per-part material alpha.
+
+**Decision:**
+- `mimic_adnexa.cpp` adds one strip per eye after the caruncle: 4 vertices per lid-rim vertex, the first tucked 0.1 mm under the margin and the others laid onto the eye (0.02 mm gap) at 0.9, 2.0 and 3.4 mm from the margin under the upper lid. The lower lid's strip is half as wide (smooth blend through the corners).
+- The three bands of the strip are three parts, `eye_occlusion`, `eye_occlusion_mid` and `eye_occlusion_outer`: dark brown (0.10, 0.055, 0.045), roughness 1, alpha 0.55, 0.30 and 0.12, double-sided. Stacked, they fade the shade away from the lids in steps on every glTF viewer, with no shader or texture.
+- Every expression that moves a rim rebuilds the strip from the moved rim, after the tear line, so blinks, squints and the eye-look shapes (ADR-0617) carry it. The review renderer gains `hide=` to compare parts on and off.
+
+**Evidence (local, GCC 15 Release, 2-core sandbox):** the tear-line case in `tests/anatomy/mimic_tests.cpp` now also checks the occlusion: three parts with falling alpha, dark, double-sided, equal triangle counts, the strip right after the caruncle, every vertex on or just outside the eye (0 to 4 mm at rest, 0 to 6 mm in `eyeBlinkLeft`, `eyeWideRight`, `eyeLookUpLeft`, `eyeLookDownRight`), and more than 40 rows in each of those expressions. 19 parts, 68,096 triangles (+492). Close-up renders with and without the bands.
+
+**Consequences:** The fade is three steps rather than continuous, and the shade does not respond to lighting (it is a fixed darkening, as MetaHuman's is). Engines that sort translucent primitives by object, not by triangle, may draw it in either order with the tear line; both are faint enough that the order is not visible.
 
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 

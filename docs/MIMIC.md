@@ -277,7 +277,7 @@ reference") covers six proportions, including a finger segment and a hand scale.
 fixture; exact height scaling, with every joint inside the mesh for random ±2σ identities; identity
 components move the regions they name; the ARKit shapes move the right side and region and keep the
 surface closed; every starter pose skins to finite positions, nothing more than 6 cm below the
-floor and the hands within 8 cm of the forearm height; the GLB carries one primitive per part over 21,703 vertices, 52 morph targets on each, 60 joints and the
+floor and the hands within 8 cm of the forearm height; the GLB carries one primitive per part over 43,800 vertices, 52 morph targets on each, 60 joints and the
 starter clips; the eyes are open and rigged, and the lids clear them at rest, in every expression and at 30° gaze (exact ray casts); the central lid margin rests within 2 mm of the eyeball and a blink closes the eye; proportions lengthen the bones they name, per finger and per side; extreme
 proportions stay valid, closed and skinnable; tape measurements are plausible on the scan body;
 pinned measurements solve within tolerance; measurement sliders hit their own tape with little leak;
@@ -289,7 +289,8 @@ sanitizers).
 ## Limits
 
 - Eyelashes are lid-margin ribbons (ADR-0614, 160 per eye, double-sided, fixed dark colour); the
-  tear line and caruncle (ADR-0615) are simple geometry; no plica or eye-shell occlusion mesh.
+  tear line and caruncle (ADR-0615) are simple geometry; no plica. The eye occlusion (ADR-0618)
+  fades in three steps (three translucent bands), not continuously.
 - Brows are 650 opaque strands each (ADR-0616) with a fixed shape and density; no brow styles yet. The eye-look shapes
   (ADR-0617) duplicate the eye joints, so drive one or the other; `tongueOut` needs `jawOpen` with it.
 - The mouth is checked at full expression weights. Blends of `jawOpen` with lip shapes (for

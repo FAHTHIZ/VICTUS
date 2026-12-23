@@ -9,6 +9,7 @@
 #include "lashes_internal.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -68,6 +69,39 @@ void tear_strip(const LashRig& rig, int side, const std::vector<Vec3>& rp, std::
             Vec3 nn = unit_or(math::cross(along, across), rad);
             if (math::dot(nn, rad) < 0) nn = nn * -1.0f;
             nrm[i * kAcross + std::size_t(k)] = nn;
+        }
+}
+
+// Eye occlusion (ADR-0618) for one eye: kOccAcross vertices per rim vertex, from just under the
+// lid margin onto the eye, wider under the upper lid (the lid and lashes shade it most).
+constexpr int kOccAcross = 4;
+void occlusion_strip(const LashRig& rig, int side, const std::vector<Vec3>& rp, std::vector<Vec3>& pos, std::vector<Vec3>& nrm) {
+    const std::size_t n = rp.size();
+    const Vec3 c = rig.centre[std::size_t(side)];
+    const float s = rig.radius[std::size_t(side)] / 0.012f;
+    Vec3 mid{0, 0, 0};
+    float ylo = 1e9f, yhi = -1e9f;
+    for (const Vec3& p : rp) mid = mid + p, ylo = std::min(ylo, p.y), yhi = std::max(yhi, p.y);
+    mid = mid * (1.0f / float(std::max<std::size_t>(1, n)));
+    const float half = std::max(0.5f * (yhi - ylo), 0.0005f * s);
+    constexpr float kAt[kOccAcross] = {0.0f, 0.9f, 2.0f, 3.4f}; // mm from the margin (upper lid)
+    pos.assign(n * kOccAcross, Vec3{});
+    nrm.assign(n * kOccAcross, Vec3{});
+    for (std::size_t i = 0; i < n; ++i) {
+        const Vec3 p = rp[i];
+        const Vec3 rad = unit_or(p - c, Vec3{0, 0, 1});
+        Vec3 o = mid - p;
+        o = unit_or(o - rad * math::dot(o, rad), Vec3{0, 1, 0});
+        const float t = std::clamp(0.5f + 0.5f * (p.y - mid.y) / half, 0.0f, 1.0f);
+        const float wide = 0.5f + 0.5f * t * t * (3 - 2 * t); // lower lid half as wide
+        pos[i * kOccAcross] = p + o * (0.05f * 0.001f * s) - rad * (0.10f * 0.001f * s);
+        for (int k = 1; k < kOccAcross; ++k)
+            pos[i * kOccAcross + std::size_t(k)] = onto_eye(rig, side, p + o * (kAt[k] * wide * 0.001f * s), 0.00002f * s);
+    }
+    for (std::size_t i = 0; i < n; ++i)
+        for (int k = 0; k < kOccAcross; ++k) {
+            const Vec3 rad = unit_or(pos[i * kOccAcross + std::size_t(k)] - c, Vec3{0, 0, 1});
+            nrm[i * kOccAcross + std::size_t(k)] = rad; // shading-neutral: faces out of the eye
         }
 }
 
@@ -210,12 +244,44 @@ void mimic_add_eye_adnexa(Body& body, const LashRig& rig) {
     car.double_sided = true;
     body.indices.insert(body.indices.end(), idx.begin(), idx.end());
     body.parts.push_back(std::move(car));
+
+    // Eye occlusion (ADR-0618): three stacked translucent bands over one strip per eye, so the
+    // shade fades from the lid margin onto the eye (the mesh has no vertex alpha).
+    std::array<std::vector<std::uint32_t>, kOccAcross - 1> band;
+    for (int side = 0; side < 2; ++side) {
+        const std::vector<std::uint32_t>& rim = rig.rim[std::size_t(side)];
+        const std::size_t n = rim.size();
+        occlusion_strip(rig, side, rim_positions(body, rim), pos, nrm);
+        const std::uint32_t v0 = std::uint32_t(body.positions.size());
+        for (std::size_t i = 0; i < n; ++i)
+            for (int k = 0; k < kOccAcross; ++k)
+                push_vertex(body, pos[i * kOccAcross + std::size_t(k)], nrm[i * kOccAcross + std::size_t(k)],
+                            {float(i) / float(n), float(k) / float(kOccAcross - 1)}, rim[i]);
+        for (std::size_t i = 0; i < n; ++i) {
+            const std::uint32_t a = v0 + std::uint32_t(i * kOccAcross), b = v0 + std::uint32_t(((i + 1) % n) * kOccAcross);
+            for (std::uint32_t k = 0; k + 1 < kOccAcross; ++k) {
+                push_tri(body, band[k], a + k, b + k, a + k + 1);
+                push_tri(body, band[k], b + k, b + k + 1, a + k + 1);
+            }
+        }
+    }
+    constexpr float kAlpha[kOccAcross - 1] = {0.55f, 0.30f, 0.12f};
+    for (int k = 0; k + 1 < kOccAcross; ++k) {
+        BodyPart occ;
+        occ.name = k == 0 ? "eye_occlusion" : (k == 1 ? "eye_occlusion_mid" : "eye_occlusion_outer");
+        occ.first_index = std::uint32_t(body.indices.size());
+        occ.index_count = std::uint32_t(band[std::size_t(k)].size());
+        occ.base_color = {0.10f, 0.055f, 0.045f, kAlpha[k]};
+        occ.roughness = 1.0f;
+        occ.double_sided = true;
+        body.indices.insert(body.indices.end(), band[std::size_t(k)].begin(), band[std::size_t(k)].end());
+        body.parts.push_back(std::move(occ));
+    }
 }
 
-void mimic_adnexa_expressions(const Body& body, const LashRig& rig, std::vector<Expression>& out) {
-    const BodyPart* tear = find_part(body, "eye_tearline");
-    if (!tear || !tear->index_count) return;
-    const std::uint32_t v0 = first_vertex(body, *tear);
+namespace {
+using StripFn = void (*)(const LashRig&, int, const std::vector<Vec3>&, std::vector<Vec3>&, std::vector<Vec3>&);
+void regrow(const Body& body, const LashRig& rig, std::uint32_t v0, int across, StripFn strip, std::vector<Expression>& out) {
     std::vector<Vec3> pos, nrm;
     for (Expression& x : out) {
         std::uint32_t base = v0;
@@ -231,9 +297,9 @@ void mimic_adnexa_expressions(const Body& body, const LashRig& rig, std::vector<
                     any = any || math::length(d) > 1e-6f;
                 }
             }
-            const std::uint32_t count = std::uint32_t(rim.size() * kAcross);
+            const std::uint32_t count = std::uint32_t(rim.size() * std::size_t(across));
             if (any) {
-                tear_strip(rig, side, moved, pos, nrm);
+                strip(rig, side, moved, pos, nrm);
                 for (std::uint32_t i = 0; i < count; ++i) {
                     const std::uint32_t v = base + i;
                     const Vec3 d = pos[i] - body.positions[v];
@@ -246,6 +312,18 @@ void mimic_adnexa_expressions(const Body& body, const LashRig& rig, std::vector<
             base += count;
         }
     }
+}
+
+} // namespace
+
+void mimic_adnexa_expressions(const Body& body, const LashRig& rig, std::vector<Expression>& out) {
+    // Tear line first, then the occlusion strip: their vertices come in that order, so rows stay sorted.
+    if (const BodyPart* tear = find_part(body, "eye_tearline"); tear && tear->index_count)
+        regrow(body, rig, first_vertex(body, *tear), kAcross, tear_strip, out);
+    std::uint32_t occ0 = std::numeric_limits<std::uint32_t>::max();
+    for (const char* name : {"eye_occlusion", "eye_occlusion_mid", "eye_occlusion_outer"})
+        if (const BodyPart* p = find_part(body, name); p && p->index_count) occ0 = std::min(occ0, first_vertex(body, *p));
+    if (occ0 != std::numeric_limits<std::uint32_t>::max()) regrow(body, rig, occ0, kOccAcross, occlusion_strip, out);
 }
 
 } // namespace gamut::anatomy::detail

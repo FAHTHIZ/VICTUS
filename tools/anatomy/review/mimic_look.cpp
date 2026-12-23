@@ -4,7 +4,7 @@
 // diffuse) so skin, eye and mouth materials can be judged without the editor.
 //
 //   mimic_look OUT.ppm [seed=N] [tone=F] [warmth=F] [freckles=F] [size=2048] [yaw=DEG]
-//                      [dist=M] [pitch=DEG] [tx=M] [ty=M] [w=PX] [h=PX] [ss=3] [expr=name:w,...] [maps=DIR]
+//                      [dist=M] [pitch=DEG] [tx=M] [ty=M] [w=PX] [h=PX] [ss=3] [expr=name:w,...] [maps=DIR] [hide=part,...]
 //
 // `maps=DIR` also writes the baked textures there as PPM. Not part of the build; compile with
 //   g++ -std=c++23 -O2 -pthread -Iengine/anatomy/include -Iengine/core/include -I<build>/engine/core/include \
@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
     mimic::SkinLook look;
     mimic::BakeOptions opt;
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0;
-    std::string exprs, maps;
+    std::string exprs, maps, hide;
     std::uint64_t seed = 0;
     int W = 640, H = 800, ss = 3;
     for (int i = 2; i < argc; ++i) {
@@ -84,6 +84,7 @@ int main(int argc, char** argv) {
         else if (k == "dist") dist = f;
         else if (k == "expr") exprs = v;
         else if (k == "maps") maps = v;
+        else if (k == "hide") hide = "," + v + ","; // part-name prefixes to skip, comma separated
         else if (k == "w") W = int(f);
         else if (k == "h") H = int(f);
         else if (k == "ss") ss = std::max(1, int(f));
@@ -149,6 +150,15 @@ int main(int argc, char** argv) {
     for (const BodyPart& part : body.parts) {
         const float alpha = part.base_color[3];
         if ((pass == 0) != (alpha >= 1.0f)) continue;
+        if (!hide.empty()) {
+            bool skip = false;
+            for (std::size_t a = 1; a < hide.size();) {
+                const std::size_t b = hide.find(',', a);
+                if (b > a && part.name.starts_with(hide.substr(a, b - a))) skip = true;
+                a = b + 1;
+            }
+            if (skip) continue;
+        }
         const Tex tc{part.base_color_texture >= 0 ? &body.textures[std::size_t(part.base_color_texture)] : nullptr};
         const Tex tn{part.normal_texture >= 0 ? &body.textures[std::size_t(part.normal_texture)] : nullptr};
         const Tex to{part.orm_texture >= 0 ? &body.textures[std::size_t(part.orm_texture)] : nullptr};
