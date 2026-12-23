@@ -384,6 +384,7 @@ constexpr SliderInfo kSliders[kSliderCount] = {
     {"navel", "Navel depth", "Detail", "", -1, 1},
     {"landmarks", "Bony landmarks", "Detail", "", -1, 1},
     {"belly", "Lower belly", "Body", "", -1, 1},
+    {"ptosis", "Breast ptosis", "Detail", "", -1, 1},
 };
 constexpr std::size_t kFirstMeasureSlider = std::size_t(Slider::Chest);
 
@@ -671,6 +672,7 @@ Params from_sliders(const Sliders& sliders, const Params& base) {
     p.detail.nipple += at(Slider::Nipple);
     p.detail.navel += at(Slider::Navel);
     p.detail.landmarks += at(Slider::Landmarks);
+    p.detail.ptosis += at(Slider::Ptosis);
     p.detail = p.detail.clamped();
     // ADR-0650: the lower belly is a local sculpt, not an identity direction.
     p.belly = std::clamp((std::isfinite(p.belly) ? p.belly : 0.0f) + at(Slider::Belly), -1.0f, 1.0f);

@@ -616,3 +616,5 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   `light=back` review rig.
 - 2026-12-23: buttock form (ADR-0656): a rounded lower cheek and a sharper gluteal fold that fat no
   longer hides, plus the trochanteric hollow on lean bodies.
+- 2026-12-23: breast ptosis (ADR-0657, foundation D12 partly): a Breast ptosis slider and
+  `detail.ptosis` that lift or drop the mound and reshape its upper pole; the fold stays put.

@@ -101,6 +101,7 @@ struct SkinDetail {
     float nipple{0};    // nipple projection, 0.4 .. 1.6 times
     float navel{0};     // navel depth, 0.5 .. 1.5 times
     float landmarks{0}; // surface landmark strength (ADR-0645), 0 .. 2 times
+    float ptosis{0};    // breast ptosis (ADR-0657): -1 lifted and firm .. +1 the lower pole and nipple fall
     [[nodiscard]] SkinDetail clamped() const noexcept;
     [[nodiscard]] bool operator==(const SkinDetail&) const noexcept = default;
 };
@@ -370,8 +371,10 @@ enum class Slider : std::uint8_t {
     Landmarks,
     // ADR-0650: lower belly, -1 flat .. +1 full (Params::belly).
     Belly,
+    // ADR-0657: breast ptosis, -1 lifted .. +1 fallen (SkinDetail::ptosis).
+    Ptosis,
 };
-inline constexpr std::size_t kSliderCount = 39;
+inline constexpr std::size_t kSliderCount = 40;
 struct SliderInfo {
     std::string_view name;  // "frame", "waist", "index_length", ...
     std::string_view label; // "Frame", "Waist", "Index finger length", ...

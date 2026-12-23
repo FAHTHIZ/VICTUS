@@ -3794,3 +3794,39 @@ TEST_CASE("MIMIC: the torso has a linea alba, costal margin and ASIS that fade w
     CHECK(shift("heavy_female", -0.004f, 0.004f, 0.16f, 0.26f)[0] >
           0.5f * shift("athletic_male", -0.004f, 0.004f, 0.16f, 0.26f)[0]);
 }
+
+TEST_CASE("MIMIC: the ptosis control drops or lifts the breast and keeps the fold (ADR-0657)") {
+    // The apex: the forward-most skin point 5-15 cm left of the midline between the hips and the neck.
+    const auto apex = [](const Body& b) {
+        const float hy = b.joints[std::size_t(joint(b, "Hips"))].world_position.y;
+        const float ny = b.joints[std::size_t(joint(b, "Neck"))].world_position.y;
+        Vec3 best{0, 0, -1};
+        for (const Vec3& q : b.positions)
+            if (q.x > 0.05f && q.x < 0.15f && q.y > hy + 0.15f && q.y < ny && q.z > best.z) best = q;
+        return best;
+    };
+    for (const char* id : {"average_female", "slim_female"}) {
+        INFO(id);
+        mimic::Params p = mimic::find_preset(id)->design.resolve();
+        const Vec3 mid = apex(mimic::generate(p));
+        p.detail.ptosis = 1;
+        const Body fallen = mimic::generate(p);
+        p.detail.ptosis = -1;
+        const Body lifted = mimic::generate(p);
+        CHECK(validate(fallen).empty());
+        CHECK(validate(lifted).empty());
+        CHECK(apex(fallen).y < mid.y - 0.004f);
+        CHECK(apex(lifted).y > mid.y + 0.001f);
+    }
+    // The slider and the .gbody field reach the same parameter; a masculine chest ignores it.
+    mimic::Sliders s;
+    s.value[std::size_t(mimic::slider_index("ptosis"))] = 0.5f;
+    CHECK(mimic::from_sliders(s).detail.ptosis == doctest::Approx(0.5f));
+    mimic::Params m = mimic::find_preset("athletic_male")->design.resolve();
+    const Body a = mimic::generate(m);
+    m.detail.ptosis = 1;
+    const Body b = mimic::generate(m);
+    float moved = 0;
+    for (std::size_t v = 0; v < a.positions.size(); ++v) moved = std::max(moved, dist(a.positions[v], b.positions[v]));
+    CHECK(moved < 1e-5f);
+}

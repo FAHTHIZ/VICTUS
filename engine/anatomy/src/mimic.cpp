@@ -1811,8 +1811,13 @@ void apply_girths(const Asset& A, const std::array<float, kGirthCount>& girth, c
 // 19-22 cm in women and 21-25 cm in men (ADR-0646), so 8.5-11.5 cm off the midline. The forward-most
 // point 5-14 cm out (ADR-0644) found the pectoral's front at about 6.5 cm instead.
 constexpr float kBustLineMin = 0.085f, kBustLineMax = 0.115f;
-void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J) {
+// ptosis (ADR-0657, -1 .. 1) moves volume between the poles of a growing mound: positive values flatten
+// the upper pole, let the lower pole fall further and drop the apex (so the nipple points slightly
+// down); negative values fill the upper pole and lift the apex. The inframammary fold stays put.
+void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J,
+                float ptosis) {
     if (kside[0] == 0.0f && kside[1] == 0.0f) return;
+    ptosis = std::isfinite(ptosis) ? std::clamp(ptosis, -1.0f, 1.0f) : 0.0f;
     const Vec3 chest = J[std::size_t(layout_index("Chest"))];
     const bool left_is_plus_x = J[std::size_t(layout_index("UpperArm.L"))].x > chest.x;
     const auto smooth = [](float x) {
@@ -1924,8 +1929,12 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
                 // apex (so the apex has no kink), and the lateral side takes the softer upper
                 // profile (the breast tails towards the armpit without a fold).
                 const float r = std::sqrt(r2);
-                const float up = std::pow(1.0f - r, 1.6f) * (1.0f + 1.6f * r);
+                const float up0 = std::pow(1.0f - r, 1.6f) * (1.0f + 1.6f * r);
                 const float low = std::pow(1.0f - r2, 0.6f);
+                // Ptosis empties the upper pole towards a straight slope (up0 squared is
+                // concave), lift fills it towards the lower pole's convex profile.
+                const float up = ptosis >= 0.0f ? up0 + (up0 * up0 - up0) * 0.45f * ptosis
+                                                : up0 + (low - up0) * 0.35f * -ptosis;
                 const float dir_y = r > 1e-4f ? dy / r : 0.0f, dir_out = r > 1e-4f ? std::max(0.0f, ramp(dx)) / r : 0.0f;
                 const float t = 0.5f + (smooth((dir_y + 0.35f + 0.45f * dir_out) / 0.7f) - 0.5f) * smooth(r / 0.5f);
                 f = (low + (up - low) * t) * mask * gate;
@@ -1936,7 +1945,11 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
             const float d = (k > 0.0f ? 0.13f : 0.06f) * k * f;
             // The lower pole also falls a little (up to a fifth of its projection), which rounds
             // its curve towards the fold; the fold itself (f = 0) does not move.
-            const float fall = k > 0.0f ? 0.2f * d * smooth(-dy / 0.3f) : 0.0f;
+            // ADR-0657: ptosis adds to the fall of the lower pole and drops the whole mound by up to
+            // a quarter of its local projection; lift raises it by up to a tenth.
+            const float fall = k > 0.0f ? d * ((0.2f + 0.25f * ptosis) * smooth(-dy / 0.3f) +
+                                               (ptosis >= 0.0f ? 0.25f : 0.1f) * ptosis * (1.0f - smooth(r2 / 0.9f)))
+                                        : 0.0f;
             P[p] = q + Vec3{sx * 0.15f * std::max(0.0f, d) * std::max(0.0f, ramp(dx)), -fall, d};
         }
     }
@@ -2700,7 +2713,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
     apply_girths(A, params.girth, girth_side, P, J);
     apply_bust(A, {side_girth(params.girth, girth_side, std::size_t(Girth::Bust), 0),
                    side_girth(params.girth, girth_side, std::size_t(Girth::Bust), 1)},
-               P, J);
+               P, J, params.detail.clamped().ptosis);
     apply_belly(A, params.belly, P, J);
     const mimic::SkinDetail sd = params.detail.clamped();
     const std::array<float, 2> softness = apply_landmarks(A, sd.landmarks, std::clamp(0.5f + 0.5f * sd.form, 0.0f, 1.0f), P, J);

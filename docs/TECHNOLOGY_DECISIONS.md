@@ -8002,6 +8002,28 @@ ADR-0656 below, raking light). This is still a normal-direction displacement of 
 sculpted volume: the cheek does not overhang the thigh, there is no slider for buttock size or lift,
 and the fold does not respond to hip flexion (it should flatten when the thigh lifts).
 
+### ADR-0657: Breast ptosis control
+
+Context. Foundation item D12 and the reference review: the bust of ADR-0644 is one shape per size,
+with no way to make it lifted and firm or let it fall. Ptosis in the clinical sense (the nipple's
+position against the inframammary fold, Regnault's grades) is the main way real breasts of one volume
+differ, along with upper-pole fullness.
+
+Decision. `SkinDetail::ptosis` (-1 .. 1, default 0, the "Breast ptosis" slider in the Detail group and
+`detail.ptosis` in `.gbody` files) changes a growing bust mound in three ways: positive values push the
+upper pole towards a straight-to-concave slope (up to 45 % of the way to its square), add a quarter
+of the local projection to the lower pole's fall, and drop the whole mound by up to a quarter of its
+projection, so the nipple points slightly down; negative values fill the upper pole towards the lower
+pole's convex profile and lift the mound by up to a tenth. The inframammary fold (zero projection) does
+not move, and flattening (negative bust) ignores it, so masculine chests are unchanged.
+
+Consequences. On average_female the apex falls by more than 4 mm at +1 and rises at -1, with no skin
+self-intersections at either end on the five checked presets
+([ptosis.jpg](images/mimic/foundation/ptosis.jpg): -1, 0, +1, side and three-quarter). The test
+"the ptosis control drops or lifts the breast and keeps the fold" covers it. Not done: grade III ptosis
+(the nipple below the fold, which would need the lower pole to fold over the skin below), firmness under
+gravity or posture (soft tissue, ADR-0625, does not read this control), and asymmetric ptosis.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
