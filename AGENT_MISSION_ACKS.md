@@ -73,4 +73,4 @@ concurrent sessions and they are shared with the owner's notebooks.
 - Session: engine-systems (Perplexity Computer task e7794c0e-c2c5-4f6e-9f29-f1d072632ec1; whole-engine performance and systems work, excluding MIMIC/anatomy/groom/Character Creator)
 - Read commit: 247b1881ca4b2bf6181b282ebc14c7c4e702c692
 - Acknowledged at (UTC): 2026-12-23T01:55:00Z
-- Assigned role: engine work on main (CPU-side; ECS, core, assets, net, navigation and other shared systems). Not the coordinator; submits no Kaggle jobs without first adding a ledger row. Uses ADR-0720..0759 so parallel sessions do not collide with engine-core (0700..0719) or MIMIC (06xx).
+- Assigned role: engine work on main (CPU-side; ECS, core, assets, net, navigation and other shared systems). Not the coordinator; submits no Kaggle jobs without first adding a ledger row. Uses ADR-0800..0849 so parallel sessions do not collide with engine-core (0700..0799) or MIMIC (06xx).

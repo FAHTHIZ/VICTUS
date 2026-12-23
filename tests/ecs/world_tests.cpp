@@ -328,3 +328,53 @@ TEST_CASE("world: stats report component storage bytes (ADR-0565)") {
     CHECK(half.component_bytes_used == 50 * (sizeof(Position) + sizeof(Velocity)));
     CHECK(half.component_bytes_reserved >= half.component_bytes_used);
 }
+
+TEST_CASE("ecs: plain-data components relocate with memcpy next to non-trivial ones (ADR-0800)") {
+    auto& reg = ComponentRegistry::instance();
+    CHECK(reg.info(component_id<Position>()).trivial);
+    CHECK(reg.info(component_id<Tag>()).trivial);
+    CHECK_FALSE(reg.info(component_id<Named>()).trivial);
+    CHECK_FALSE(reg.info(component_id<Tracked>()).trivial);
+
+    const int live_before = Tracked::live;
+    {
+        World w;
+        std::vector<Entity> es;
+        // Mixed archetypes: grows (reserve), archetype moves (add/remove) and swap-removes all
+        // relocate trivial and non-trivial columns side by side.
+        for (int i = 0; i < 1000; ++i) {
+            const Entity e = w.create();
+            w.add<Position>(e, static_cast<float>(i), static_cast<float>(-i));
+            w.add<Named>(e).name = "entity number " + std::to_string(i) + " with a heap-allocated name";
+            if (i % 2 == 0) w.add<Tracked>(e);
+            if (i % 3 == 0) w.add<Velocity>(e, 1.0f, static_cast<float>(i));
+            es.push_back(e);
+        }
+        for (int i = 0; i < 1000; i += 5) w.remove<Position>(es[static_cast<std::size_t>(i)]);
+        for (int i = 1; i < 1000; i += 7) w.destroy(es[static_cast<std::size_t>(i)]);
+        for (int i = 0; i < 1000; ++i) {
+            const Entity e = es[static_cast<std::size_t>(i)];
+            if (i % 7 == 1) {
+                CHECK_FALSE(w.alive(e));
+                continue;
+            }
+            REQUIRE(w.alive(e));
+            REQUIRE(w.get<Named>(e) != nullptr);
+            CHECK(w.get<Named>(e)->name == "entity number " + std::to_string(i) + " with a heap-allocated name");
+            if (i % 5 == 0) {
+                CHECK(w.get<Position>(e) == nullptr);
+            } else {
+                REQUIRE(w.get<Position>(e) != nullptr);
+                CHECK(w.get<Position>(e)->x == static_cast<float>(i));
+                CHECK(w.get<Position>(e)->y == static_cast<float>(-i));
+            }
+            CHECK((w.get<Tracked>(e) != nullptr) == (i % 2 == 0));
+            if (const auto* t = w.get<Tracked>(e)) CHECK(*t->payload == 7);
+            if (i % 3 == 0) {
+                REQUIRE(w.get<Velocity>(e) != nullptr);
+                CHECK(w.get<Velocity>(e)->y == static_cast<float>(i));
+            }
+        }
+    }
+    CHECK(Tracked::live == live_before);
+}

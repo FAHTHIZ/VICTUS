@@ -19,13 +19,14 @@ ComponentId ComponentRegistry::register_component(ComponentInfo info) {
     const auto id = static_cast<ComponentId>(infos_.size());
     GAMUT_VERIFY(id < kMaxComponents, "too many component types (raise ecs::kMaxComponents)");
     infos_.push_back(std::make_unique<ComponentInfo>(std::move(info)));
+    published_[id].store(infos_.back().get(), std::memory_order_release);
     return id;
 }
 
 const ComponentInfo& ComponentRegistry::info(ComponentId id) const {
-    std::lock_guard lock(mutex_);
-    GAMUT_VERIFY(id < infos_.size(), "unknown component id");
-    return *infos_[id];
+    const ComponentInfo* info = id < kMaxComponents ? published_[id].load(std::memory_order_acquire) : nullptr;
+    GAMUT_VERIFY(info != nullptr, "unknown component id");
+    return *info;
 }
 
 ComponentId ComponentRegistry::find(std::string_view name) const {
@@ -62,10 +63,14 @@ Column::Column(Column&& other) noexcept
 void Column::reserve(std::size_t rows, std::size_t live_rows) {
     if (rows <= capacity_) return;
     auto* fresh = static_cast<std::uint8_t*>(::operator new(rows * info_->size, std::align_val_t(info_->align)));
-    for (std::size_t r = 0; r < live_rows; ++r) {
-        void* src = data_ + r * info_->size;
-        info_->move_construct(fresh + r * info_->size, src);
-        info_->destroy(src);
+    if (info_->trivial) {
+        if (live_rows > 0) std::memcpy(fresh, data_, live_rows * info_->size);
+    } else {
+        for (std::size_t r = 0; r < live_rows; ++r) {
+            void* src = data_ + r * info_->size;
+            info_->move_construct(fresh + r * info_->size, src);
+            info_->destroy(src);
+        }
     }
     if (data_) ::operator delete(data_, std::align_val_t(info_->align));
     data_ = fresh;
@@ -90,6 +95,7 @@ Archetype::~Archetype() { clear(); }
 
 void Archetype::clear() {
     for (auto& column : columns_) {
+        if (column.info().trivial) continue;
         for (std::size_t r = 0; r < entities_.size(); ++r) column.info().destroy(column.at(r));
     }
     entities_.clear();
@@ -112,6 +118,10 @@ Entity Archetype::swap_remove(std::uint32_t row) {
     const auto last = static_cast<std::uint32_t>(entities_.size() - 1);
     for (auto& column : columns_) {
         const ComponentInfo& info = column.info();
+        if (info.trivial) {
+            if (row != last) std::memcpy(column.at(row), column.at(last), info.size);
+            continue;
+        }
         info.destroy(column.at(row));
         if (row != last) {
             info.move_construct(column.at(row), column.at(last));
@@ -174,22 +184,22 @@ Archetype* World::archetype_for(const Signature& sig) {
 }
 
 Archetype* World::with_component(Archetype* from, ComponentId id) {
-    if (const auto it = from->add_edges_.find(id); it != from->add_edges_.end()) return it->second;
+    if (Archetype* cached = Archetype::find_edge(from->add_edges_, id)) return cached;
     Signature sig = from->signature();
     sig.set(id);
     Archetype* to = archetype_for(sig);
-    from->add_edges_[id] = to;
-    to->remove_edges_[id] = from;
+    Archetype::set_edge(from->add_edges_, id, to);
+    Archetype::set_edge(to->remove_edges_, id, from);
     return to;
 }
 
 Archetype* World::without_component(Archetype* from, ComponentId id) {
-    if (const auto it = from->remove_edges_.find(id); it != from->remove_edges_.end()) return it->second;
+    if (Archetype* cached = Archetype::find_edge(from->remove_edges_, id)) return cached;
     Signature sig = from->signature();
     sig.reset(id);
     Archetype* to = archetype_for(sig);
-    from->remove_edges_[id] = to;
-    to->add_edges_[id] = from;
+    Archetype::set_edge(from->remove_edges_, id, to);
+    Archetype::set_edge(to->add_edges_, id, from);
     return to;
 }
 
@@ -265,7 +275,9 @@ std::uint32_t World::move_entity(Entity e, Record& rec, Archetype* to) {
         const int src = from->column_index(to->ids()[i]);
         if (src < 0) continue;
         Column& dst_col = to->column(static_cast<int>(i));
-        dst_col.info().move_construct(dst_col.at(new_row), from->column(src).at(rec.row));
+        const ComponentInfo& info = dst_col.info();
+        if (info.trivial) std::memcpy(dst_col.at(new_row), from->column(src).at(rec.row), info.size);
+        else info.move_construct(dst_col.at(new_row), from->column(src).at(rec.row));
     }
     const Entity moved = from->swap_remove(rec.row);
     if (!moved.is_null()) records_[moved.index].row = rec.row;

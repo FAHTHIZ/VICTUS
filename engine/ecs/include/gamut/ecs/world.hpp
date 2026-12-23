@@ -13,6 +13,7 @@
 #include "gamut/core/jobs.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bitset>
 #include <cstddef>
 #include <cstdint>
@@ -63,6 +64,10 @@ struct ComponentInfo {
     void (*move_construct)(void* dst, void* src){nullptr}; // src remains valid; caller destroys it
     void (*copy_construct)(void* dst, const void* src){nullptr};
     void (*move_assign)(void* dst, void* src){nullptr};
+    // Trivially copyable and destructible (ADR-0800): columns relocate rows with memcpy and skip
+    // destroy calls. Set automatically for such C++ types; runtime-defined components with
+    // explicit lifetime operations leave it false.
+    bool trivial{false};
 };
 
 // Process-wide component registry. Thread-safe registration; lookups are lock-free after
@@ -84,6 +89,8 @@ public:
 private:
     mutable std::mutex mutex_;
     std::vector<std::unique_ptr<ComponentInfo>> infos_;
+    // Lock-free read side of infos_ (ADR-0800): entries are published once and never move.
+    std::array<std::atomic<const ComponentInfo*>, kMaxComponents> published_{};
     std::unordered_map<std::type_index, ComponentId> by_type_;
 };
 
@@ -100,6 +107,7 @@ ComponentInfo make_info() {
     info.destroy = [](void* dst) { static_cast<T*>(dst)->~T(); };
     info.move_construct = [](void* dst, void* src) { new (dst) T(std::move(*static_cast<T*>(src))); };
     info.move_assign = [](void* dst, void* src) { *static_cast<T*>(dst) = std::move(*static_cast<T*>(src)); };
+    info.trivial = std::is_trivially_copyable_v<T> && std::is_trivially_destructible_v<T>;
     if constexpr (std::is_copy_constructible_v<T>) {
         info.copy_construct = [](void* dst, const void* src) { new (dst) T(*static_cast<const T*>(src)); };
     }
@@ -199,7 +207,26 @@ private:
     std::vector<Column> columns_;
     std::vector<Entity> entities_;
     std::size_t capacity_{0};
-    std::unordered_map<ComponentId, Archetype*> add_edges_, remove_edges_;
+    // Archetype graph edges. Flat (id, target) lists searched linearly (ADR-0800): an archetype
+    // has few edges, and a scan of a few contiguous pairs beats hashing on every add/remove.
+    struct Edge {
+        ComponentId id;
+        Archetype* to;
+    };
+    [[nodiscard]] static Archetype* find_edge(const std::vector<Edge>& edges, ComponentId id) noexcept {
+        for (const Edge& e : edges)
+            if (e.id == id) return e.to;
+        return nullptr;
+    }
+    static void set_edge(std::vector<Edge>& edges, ComponentId id, Archetype* to) {
+        for (Edge& e : edges)
+            if (e.id == id) {
+                e.to = to;
+                return;
+            }
+        edges.push_back({id, to});
+    }
+    std::vector<Edge> add_edges_, remove_edges_;
 };
 
 class World;
