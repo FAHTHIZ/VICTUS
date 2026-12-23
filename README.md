@@ -99,7 +99,7 @@ Prefer a blank page? Pick **Empty 2D** or **Empty 3D** and follow the video cour
 | Horror Hallway | `--template horror` | A dark first-person hallway with failing lamps, volumetric fog, film grain and a flashlight battery |
 | Body Cam Night Shift | `--template bodycam` | A rainy night through a distorted body camera with a REC overlay; find three pieces of evidence |
 | 2D Game | `--template 2d` | A Box2D platformer whose gameplay is written in Luau |
-| 3D Scene | `--template 3d` | A third-person a starter mannequin starter character, a navmesh companion, physics crates, a gate, particles, prefabs and save games |
+| 3D Scene | `--template 3d` | A third-person starter mannequin, a navmesh companion, physics crates, a gate, particles, prefabs and save games |
 | Simulation | `--template simulation` | 576 entities driven by native systems |
 | Multiplayer Arena | `--template multiplayer` | A networked coin arena: host with `gamut serve`, join with `gamut run --connect` |
 
@@ -126,7 +126,7 @@ The engine is 34 modules under [`engine/`](engine/), each with its own public he
 - **Gameplay** (`ecs`, `scene`, `gameplay`, `gameui`, `ui`, `text`). Archetype ECS with ordered systems and simulation LOD, scenes with stable IDs, prefabs with overrides, nested prefabs and variants, input actions with gamepad and touch, save games with checkpoints, attributes and tags, localisation with shaped bidirectional text, and an in-game UI toolkit (canvases, layout, buttons, sliders, toggles, text fields, scroll views).
 - **Physics** (`physics`). Jolt for 3D and Box2D for 2D: rigid bodies, triggers, queries, joints, character controllers, convex and mesh colliders, terrain heightfields, ragdolls, cloth, destruction and vehicles.
 - **AI and navigation** (`ai`, `navigation`, `traffic`). Recast/Detour navmeshes, agents with avoidance and off-mesh links, behaviour trees with perception and a visual editor, and a lane-graph traffic system (experimental).
-- **Animation and characters** (`animation`, `human`, `groom`, `sequencer`). GPU skinning, `.vanim` state machines with blend spaces, layers, IK and foot placement, retargeting, morph targets, spring bones, motion matching, procedural eyes and facial expression, lip sync, a body-shape creator, the MIMIC parametric human generator, strand hair grooms and a timeline sequencer for cutscenes. the starter mannequins are ready-made starter characters ([Characters](docs/CHARACTERS.md)).
+- **Animation and characters** (`animation`, `human`, `groom`, `sequencer`). GPU skinning, `.vanim` state machines with blend spaces, layers, IK and foot placement, retargeting, morph targets, spring bones, motion matching, procedural eyes and facial expression, lip sync, a body-shape creator, the MIMIC parametric human generator, strand hair grooms and a timeline sequencer for cutscenes. Two starter mannequins are ready-made characters ([Characters](docs/CHARACTERS.md)).
 - **Worlds** (`terrain`, `procgen`, `world`). Heightmap terrain with sculpt and paint tools and foliage scatter, procedural trees and a seeded procedural city, and world streaming in cells (all experimental).
 - **Audio** (`audio`). miniaudio with 3D spatialisation, streaming, buses, voice budgets, reverb zones and acoustic materials.
 - **Dialogue** (`script`). `.vdlg` screenplays with choices, conditions, variables and events, played by the Conversation Behaviour ([Dialogue](docs/DIALOGUE.md)).
@@ -159,7 +159,7 @@ Run `gamut <command> --help` for options.
 
 ## Status
 
-Gamut builds on Linux, Windows and macOS, and the Android player is packaged in CI. Studio is usable on Linux; nobody has used it on Windows or macOS yet. Every rendering result so far comes from Mesa's software renderers or CI's virtualised Apple GPU, so performance on physical GPUs and phones is not yet measured, and the Android build has not been installed on a device. Multi-user collaboration in Studio, iOS, Web, XR and consoles are not started.
+Gamut builds on Linux, Windows and macOS, and the Android player is packaged in CI. Studio is usable on Linux; nobody has used it on Windows or macOS yet. Every rendering result so far comes from Mesa's software renderers or CI's virtualised Apple GPU, so performance on physical GPUs and phones is not yet measured, and the Android build has not been installed on a device. Multi-user collaboration in Studio, iOS, XR and consoles are not started; Web export is experimental ([Web](docs/WEB.md)).
 
 - [Known limitations](docs/KNOWN_LIMITATIONS.md): the maturity of each subsystem and its concrete limits.
 - [Platform support](docs/PLATFORM_SUPPORT.md): what has actually been built and run on each platform.

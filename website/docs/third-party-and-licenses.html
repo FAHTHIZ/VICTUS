@@ -102,7 +102,7 @@
 <td>Blender (<code>bpy</code> Python module)</td>
 <td>5.0.1 (PyPI wheel <code>bpy==5.0.1</code>, Python 3.11)</td>
 <td>GPL-2.0-or-later (https://www.blender.org/about/license/)</td>
-<td>Build tool only: the Cycles ambient-occlusion bake in <code>tools/characters/bake.py</code> for the the starter mannequins starter characters (ADR-0069, ADR-0121, ADR-0179)</td>
+<td>Build tool only: the Cycles ambient-occlusion bake in <code>tools/characters/bake.py</code> for the starter mannequins (ADR-0069, ADR-0121, ADR-0179)</td>
 <td>Not distributed. Output (GLB textures) is Gamut-owned per the Blender licence; the scripts are Apache-2.0 (GPLv3-compatible)</td>
 </tr>
 <tr>
@@ -130,7 +130,7 @@
 <td>MakeHuman assets (hm08 base mesh, macro and detail targets, modifier list, default rig and weights, facial pose units, high-poly eye proxy)</td>
 <td>commit <code>a8bc2d54ff0ac92e78ff71431b1023eda42bf482</code> of https://github.com/makehumancommunity/makehuman, 1034 asset files vendored gzip-compressed and otherwise unmodified in <code>third_party/makehuman</code> (file list and upstream paths in its <code>README.md</code>)</td>
 <td>CC0-1.0 for assets (upstream <code>LICENSE.md</code> section C; <code>third_party/makehuman/LICENSE.ASSETS.md</code>). The MakeHuman program code is AGPL-3.0 and is <strong>not</strong> used or included</td>
-<td>Source geometry, skinning and facial poses for the the starter mannequins starter characters (<code>tools/characters</code>, ADR-0179); targets and modifiers for the human generator (<code>engine/human</code>, ADR-0423)</td>
+<td>Source geometry, skinning and facial poses for the starter mannequins (<code>tools/characters</code>, ADR-0179); targets and modifiers for the human generator (<code>engine/human</code>, ADR-0423)</td>
 <td>Derived meshes are embedded in the engine and written into projects; CC0 requires no attribution, credited anyway in docs/CHARACTERS.md</td>
 </tr>
 <tr>
@@ -337,6 +337,27 @@
 <td>Statically linked into player, editor and CLI; notice ships in exported games' <code>THIRD_PARTY_NOTICES.txt</code></td>
 </tr>
 <tr>
+<td>Draco</td>
+<td>1.5.9, tag tarball <code>https://github.com/google/draco/archive/refs/tags/1.5.9.tar.gz</code> SHA-256 <code>5b84e0e212ccc7b03ace681760a65a66fe2481a5f54df65154cfc8f0cbb87148</code>, fetched by CMake (<code>gamut_fetch_draco</code>); decoder sources only (no encoder, tools, transcoder, glTF/IO or tests) compiled into the static <code>gamut_draco</code> with a generated <code>draco_features.h</code>; the encoder sources build only as the test-only <code>gamut_draco_encoder</code> that produces test fixtures; unmodified</td>
+<td>Apache-2.0 (<code>LICENSE</code>)</td>
+<td>Decoding <code>KHR_draco_mesh_compression</code> primitives in glTF import (<code>engine/assets</code> <code>importers.cpp</code>, ADR-0801)</td>
+<td>Statically linked into player, editor and CLI; notice ships in exported games' <code>THIRD_PARTY_NOTICES.txt</code></td>
+</tr>
+<tr>
+<td>libwebp</td>
+<td>v1.6.0, tag tarball <code>https://github.com/webmproject/libwebp/archive/refs/tags/v1.6.0.tar.gz</code> SHA-256 <code>93a852c2b3efafee3723efd4636de855b46f9fe1efddd607e1f42f60fc8f2136</code>, fetched by CMake (<code>gamut_fetch_libwebp</code>); the libwebpdecoder sources (<code>src/dec</code>, decoding <code>src/dsp</code> and <code>src/utils</code>) compiled into the static <code>gamut_webp</code>; the encoder and sharpyuv build only as the test-only <code>gamut_webp_encoder</code> that produces test fixtures; unmodified</td>
+<td>BSD-3-Clause (<code>COPYING</code>) plus Google's patent grant (<code>PATENTS</code>)</td>
+<td>WebP decoding in <code>render::decode_image</code> for <code>.webp</code> textures and glTF <code>EXT_texture_webp</code> (ADR-0802)</td>
+<td>Statically linked into player, editor and CLI; <code>COPYING</code> and <code>PATENTS</code> ship in exported games' <code>THIRD_PARTY_NOTICES.txt</code></td>
+</tr>
+<tr>
+<td>Basis Universal</td>
+<td>v2_50, tag tarball <code>https://github.com/BinomialLLC/basis_universal/archive/refs/tags/v2_50.tar.gz</code> SHA-256 <code>216e49e1f4213d4bfa4afaa07527e16bac28533dddd444197d3aa19230ac130c</code>, fetched by CMake (<code>gamut_fetch_basisu</code>); only <code>transcoder/basisu_transcoder.cpp</code> is compiled, into the static <code>gamut_basisu</code> (KTX2 and Zstd supercompression on, PVRTC/ATC/FXT1 targets off, <code>-fno-strict-aliasing</code> as upstream requires), against Gamut's pinned zstd; the encoder is not built; unmodified</td>
+<td>Apache-2.0 (<code>LICENSE</code>)</td>
+<td>KTX2/Basis Universal texture decoding (ETC1S, UASTC LDR, XUASTC, UASTC HDR) in <code>render::decode_image</code> and <code>decode_image_hdr</code> for <code>.ktx2</code> textures and glTF <code>KHR_texture_basisu</code> (ADR-0803)</td>
+<td>Statically linked into player, editor and CLI; <code>LICENSE</code> ships in exported games' <code>THIRD_PARTY_NOTICES.txt</code></td>
+</tr>
+<tr>
 <td>xatlas</td>
 <td>commit <code>f700c7790aaa030e794b52ba7791a05c085faf0c</code>, tarball <code>https://github.com/jpcy/xatlas/archive/f700c7790aaa030e794b52ba7791a05c085faf0c.tar.gz</code> SHA-256 <code>57b56dbedab3bf0a487e4c0ed3cc3fe79210d4a008d59a8326af59196a3487eb</code>, fetched by CMake (<code>gamut_fetch_xatlas</code>); <code>source/xatlas/xatlas.cpp</code> compiled into the static <code>gamut_xatlas</code> with <code>XA_MULTITHREADED=0</code>; unmodified</td>
 <td>MIT (<code>LICENSE</code>: Copyright (c) 2018-2020 Jonathan Young)</td>
@@ -531,6 +552,11 @@
 <td>OpenUSD</td>
 <td>Scene interchange</td>
 <td>Apache-2.0; inspect dependencies</td>
+</tr>
+<tr>
+<td>RGB MoCap (toyxyz, https://github.com/toyxyz/toyxyz_RGBMocap, commit <code>02d07f104cec54d2896d242fb2f6acb262263ecd</code>)</td>
+<td>Reference only: its BVH and face-track export formats are what MIMIC Capture (ADR-0623) reads; no code, models or data are used, and it is not a dependency (users run it in Blender themselves)</td>
+<td>MIT (checked from upstream <code>LICENSE</code>, Copyright (c) 2026 RGB MoCap contributors); its pose and face models carry their own licences</td>
 </tr>
 </tbody>
 </table></div>

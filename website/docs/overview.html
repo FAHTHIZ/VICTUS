@@ -147,7 +147,7 @@ cmake<span class="w"> </span>--preset<span class="w"> </span>release<span class=
 <tr>
 <td>3D Scene</td>
 <td><code>--template 3d</code></td>
-<td>A third-person a starter mannequin starter character, a navmesh companion, physics crates, a gate, particles, prefabs and save games</td>
+<td>A third-person starter mannequin, a navmesh companion, physics crates, a gate, particles, prefabs and save games</td>
 </tr>
 <tr>
 <td>Simulation</td>
@@ -182,7 +182,7 @@ cmake<span class="w"> </span>--preset<span class="w"> </span>release<span class=
 <li><strong>Gameplay</strong> (<code>ecs</code>, <code>scene</code>, <code>gameplay</code>, <code>gameui</code>, <code>ui</code>, <code>text</code>). Archetype ECS with ordered systems and simulation LOD, scenes with stable IDs, prefabs with overrides, nested prefabs and variants, input actions with gamepad and touch, save games with checkpoints, attributes and tags, localisation with shaped bidirectional text, and an in-game UI toolkit (canvases, layout, buttons, sliders, toggles, text fields, scroll views).</li>
 <li><strong>Physics</strong> (<code>physics</code>). Jolt for 3D and Box2D for 2D: rigid bodies, triggers, queries, joints, character controllers, convex and mesh colliders, terrain heightfields, ragdolls, cloth, destruction and vehicles.</li>
 <li><strong>AI and navigation</strong> (<code>ai</code>, <code>navigation</code>, <code>traffic</code>). Recast/Detour navmeshes, agents with avoidance and off-mesh links, behaviour trees with perception and a visual editor, and a lane-graph traffic system (experimental).</li>
-<li><strong>Animation and characters</strong> (<code>animation</code>, <code>human</code>, <code>groom</code>, <code>sequencer</code>). GPU skinning, <code>.vanim</code> state machines with blend spaces, layers, IK and foot placement, retargeting, morph targets, spring bones, motion matching, procedural eyes and facial expression, lip sync, a body-shape creator, the MIMIC parametric human generator, strand hair grooms and a timeline sequencer for cutscenes. the starter mannequins are ready-made starter characters (<a href="characters.html">Characters</a>).</li>
+<li><strong>Animation and characters</strong> (<code>animation</code>, <code>human</code>, <code>groom</code>, <code>sequencer</code>). GPU skinning, <code>.vanim</code> state machines with blend spaces, layers, IK and foot placement, retargeting, morph targets, spring bones, motion matching, procedural eyes and facial expression, lip sync, a body-shape creator, the MIMIC parametric human generator, strand hair grooms and a timeline sequencer for cutscenes. Two starter mannequins are ready-made characters (<a href="characters.html">Characters</a>).</li>
 <li><strong>Worlds</strong> (<code>terrain</code>, <code>procgen</code>, <code>world</code>). Heightmap terrain with sculpt and paint tools and foliage scatter, procedural trees and a seeded procedural city, and world streaming in cells (all experimental).</li>
 <li><strong>Audio</strong> (<code>audio</code>). miniaudio with 3D spatialisation, streaming, buses, voice budgets, reverb zones and acoustic materials.</li>
 <li><strong>Dialogue</strong> (<code>script</code>). <code>.vdlg</code> screenplays with choices, conditions, variables and events, played by the Conversation Behaviour (<a href="dialogue.html">Dialogue</a>).</li>
@@ -257,7 +257,7 @@ cmake<span class="w"> </span>--preset<span class="w"> </span>release<span class=
 </table></div>
 <p>Run <code>gamut &lt;command&gt; --help</code> for options.</p>
 <h2 id="status">Status</h2>
-<p>Gamut builds on Linux, Windows and macOS, and the Android player is packaged in CI. Studio is usable on Linux; nobody has used it on Windows or macOS yet. Every rendering result so far comes from Mesa's software renderers or CI's virtualised Apple GPU, so performance on physical GPUs and phones is not yet measured, and the Android build has not been installed on a device. Multi-user collaboration in Studio, iOS, Web, XR and consoles are not started.</p>
+<p>Gamut builds on Linux, Windows and macOS, and the Android player is packaged in CI. Studio is usable on Linux; nobody has used it on Windows or macOS yet. Every rendering result so far comes from Mesa's software renderers or CI's virtualised Apple GPU, so performance on physical GPUs and phones is not yet measured, and the Android build has not been installed on a device. Multi-user collaboration in Studio, iOS, XR and consoles are not started; Web export is experimental (<a href="https://github.com/FAHTHIZ/gamut/blob/main/docs/WEB.md">Web</a>).</p>
 <ul>
 <li><a href="known-limitations.html">Known limitations</a>: the maturity of each subsystem and its concrete limits.</li>
 <li><a href="platform-support.html">Platform support</a>: what has actually been built and run on each platform.</li>

@@ -1212,7 +1212,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ## ADR-0123 — Terrain layers: height blending, derivative bump and cavity from layer alpha
 
-- Numbering: committed as ADR-0121 in 4213be3 at the same time as the the starter mannequins ADR-0121; renumbered to ADR-0123 so each number is unique (ADR-0122 is baked lightmaps v1).
+- Numbering: committed as ADR-0121 in 4213be3 at the same time as the starter mannequins ADR-0121; renumbered to ADR-0123 so each number is unique (ADR-0122 is baked lightmaps v1).
 - Status: Accepted (2026-11-20)
 - Context: the built-in terrain surface cross-faded four layer textures by splat weight and shaded them with the flat vertex normal. Photoscanned ground (mud, leaf litter, moss, rock) then looks like a printed carpet: transitions are soft smears instead of stones and leaves poking through mud, and the micro relief that sells a photo texture at grazing angles disappears. Shipped engines solve this with height-based layer blending (e.g. Unreal/Unity HDRP "height blend" terrain layers) plus a normal map per layer, but a normal map per layer doubles texture fetches and memory, which the Mali-G52-class phones Gamut targets cannot spare, and the terrain mesh has no tangents.
 - Decision: the alpha channel of each terrain layer texture is an optional height map (1 = top, 0 = crevice). The shader (`terrain_surface_code`, engine/terrain/src/terrain.cpp):
