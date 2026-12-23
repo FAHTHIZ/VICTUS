@@ -65,6 +65,7 @@
 #include "gamut/script/script.hpp"
 #include "gamut/world/world.hpp"
 
+#include <array>
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -473,6 +474,9 @@ int cmd_body(const std::vector<std::string>& a) {
         .flag("no-face", "do not add the expression blend shapes")
         .option("textures", "MIMIC: bake skin/eye textures at this size (power of two, 256..8192; ADR-0613)")
         .option("look", "MIMIC skin look for --textures, e.g. tone=0.6,warmth=0.4,flush=0.5,freckles=0.3,brows=0.7,pores=1,seed=3")
+        .option("hair", "MIMIC: grow scalp hair cards: crop, side_part, bob or long (ADR-0622)")
+        .option("hair-color", "MIMIC hair colour as linear r,g,b in 0..1 (also the brows and lashes with --textures)")
+        .option("hair-length", "MIMIC hair length scale, 0.3..2", "1")
         .flag("lods", "MIMIC: bake four LODs into the GLB as MSFT_lod (ADR-0620; about 2 s)")
         .flag("list", "print the presets, poses, expressions and sliders, then exit")
         .flag("no-clips", "do not copy the starter clip library")
@@ -691,8 +695,26 @@ int cmd_body(const std::vector<std::string>& a) {
     anatomy::Body body = mimic_model ? anatomy::mimic::generate(mimic_params) : anatomy::generate(params);
     if ((p.has("textures") || p.has("look")) && !mimic_model) return error("--textures and --look need --model mimic");
     if (p.has("look") && !p.has("textures")) return error("--look needs --textures");
+    std::optional<std::array<float, 3>> hair_color;
+    if (p.has("hair-color")) {
+        std::array<float, 3> c{};
+        if (std::sscanf(p.get("hair-color").c_str(), "%f,%f,%f", &c[0], &c[1], &c[2]) != 3) return error("--hair-color needs r,g,b");
+        hair_color = c;
+    }
+    if (p.has("hair")) {
+        if (!mimic_model) return error("--hair needs --model mimic");
+        anatomy::mimic::HairOptions hair;
+        const auto names = anatomy::mimic::hair_style_names();
+        const auto it = std::find(names.begin(), names.end(), p.get("hair"));
+        if (it == names.end()) return error(std::format("unknown --hair style '{}' (crop, side_part, bob, long, none)", p.get("hair")));
+        hair.style = anatomy::mimic::HairStyle(it - names.begin());
+        hair.length_scale = std::strtof(p.get("hair-length").c_str(), nullptr);
+        if (hair_color) hair.color = *hair_color;
+        if (hair.style != anatomy::mimic::HairStyle::None && !anatomy::mimic::add_hair(body, hair)) return error("could not grow hair on this body");
+    }
     if (p.has("textures")) {
         anatomy::mimic::SkinLook look;
+        if (hair_color) look.hair_color = *hair_color;
         anatomy::mimic::BakeOptions bake;
         bake.skin_size = std::uint32_t(std::strtoul(p.get("textures").c_str(), nullptr, 10));
         const std::string spec = p.has("look") ? p.get("look") : std::string{};

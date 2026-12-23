@@ -239,7 +239,8 @@ The hairline is measured per body (forehead height, ear position), so it fits an
 `mimic::scalp_mask(b)` returns the per-vertex coverage. Strands are grown in three layers through a
 distance field of the body, pushed clear of the skin and laid as tapered, double-sided cards with an
 alpha-mask material (glTF `alphaMode` MASK, cutoff 0.35). Review renders:
-`mimic_look out.ppm hair=bob hair_rgb=0.2,0.12,0.06`.
+`mimic_look out.ppm hair=bob hair_rgb=0.2,0.12,0.06`. From the command line:
+`gamut body out.glb --model mimic --hair bob --hair-color 0.2,0.12,0.06 --textures 2048 --lods`.
 
 ## LODs
 
