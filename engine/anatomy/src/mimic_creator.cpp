@@ -235,7 +235,8 @@ TextResult parse_text(std::string_view text) {
             saw_model = true;
             continue;
         }
-        if (key.starts_with("look.") || key.starts_with("hair.")) continue; // parse_look()
+        if (key.starts_with("look.") || key.starts_with("hair.") || key.starts_with("beard.") || key.starts_with("makeup."))
+            continue; // parse_look()
         if (key == "preset") {
             if (const Preset* pr = find_preset(val)) r.design = pr->design;
             else warn(std::format("unknown preset '{}'", val));

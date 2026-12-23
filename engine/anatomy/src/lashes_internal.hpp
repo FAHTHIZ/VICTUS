@@ -21,6 +21,10 @@ struct LashRig {
     std::array<std::function<bool(math::Vec3&, float)>, 2> clear;
 };
 
+// The rig of a MIMIC body with eyes (empty rims otherwise); the skin painter's liner follows the
+// rims (ADR-0671).
+[[nodiscard]] LashRig mimic_lash_rig(const Body& body);
+
 // Appends the "eye_lashes" part (tapered ribbons, double-sided) after the existing parts.
 void mimic_add_lashes(Body& body, const LashRig& rig);
 // Adds lash rows to expressions that move a lid rim: lashes are regrown from the moved rim, so

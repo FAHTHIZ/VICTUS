@@ -1149,6 +1149,10 @@ int facs_index(std::string_view n) {
 namespace detail {
 
 std::span<const std::uint32_t> mimic_weld() { return asset().map; }
+LashRig mimic_lash_rig(const Body& body) {
+    if (!has_eyes(body) || !eye_rig().ok) return {};
+    return lash_rig(body);
+}
 std::vector<Expression> mimic_expressions(const Body& body) {
     std::vector<Expression> out;
     if (!compatible(body)) return out;

@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: Apache-2.0
+// MIMIC makeup (ADR-0671) and the swept-bangs / tuck groom controls (ADR-0672).
+#include "gamut/anatomy/mimic.hpp"
+#include <doctest.h>
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+using namespace gamut;
+using namespace gamut::anatomy;
+
+namespace {
+const BodyPart* part(const Body& b, std::string_view n) {
+    for (const BodyPart& p : b.parts)
+        if (p.name == n) return &p;
+    return nullptr;
+}
+math::Vec3 joint(const Body& b, std::string_view n) {
+    for (const Joint& j : b.joints)
+        if (j.name == n) return j.world_position;
+    return {};
+}
+std::vector<std::uint32_t> part_vertices(const Body& b, const BodyPart& p) {
+    std::vector<std::uint32_t> v;
+    for (std::uint32_t i = 0; i < p.index_count; ++i) v.push_back(b.indices[p.first_index + i]);
+    std::sort(v.begin(), v.end());
+    v.erase(std::unique(v.begin(), v.end()), v.end());
+    return v;
+}
+// Linear-ish texel colour of the skin map at a vertex (0..1 sRGB bytes).
+std::array<float, 3> skin_at(const Body& b, std::uint32_t v) {
+    const Texture& t = b.textures[std::size_t(b.parts[0].base_color_texture)];
+    const int x = std::min(int(t.width) - 1, int(b.uvs[v][0] * float(t.width)));
+    const int y = std::min(int(t.height) - 1, int(b.uvs[v][1] * float(t.height)));
+    const std::uint8_t* p = &t.rgba[(std::size_t(y) * t.width + std::size_t(x)) * 4];
+    return {p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f};
+}
+} // namespace
+
+TEST_CASE("MIMIC makeup: liner darkens the lash line, lipstick colours the lips, the forehead is untouched") {
+    const Body base = mimic::generate();
+    mimic::BakeOptions o;
+    o.skin_size = 1024;
+    Body bare = base, made = base;
+    REQUIRE(mimic::bake_materials(bare, {}, o));
+    mimic::SkinLook look;
+    look.makeup.liner = 1;
+    look.makeup.wing = 0.6f;
+    look.makeup.lipstick = 1;
+    look.makeup.lip_color = {0.6f, 0.02f, 0.02f};
+    REQUIRE(mimic::bake_materials(made, look, o));
+    const math::Vec3 eye = joint(base, "Eye.L"), head = joint(base, "Head");
+    std::vector<std::uint8_t> skin(base.positions.size(), 0);
+    for (std::uint32_t v : part_vertices(base, base.parts[0])) skin[v] = 1;
+    // The darkest skin near the left eye: liner reaches near black; bare skin does not.
+    float dark_bare = 1, dark_made = 1;
+    double fore_diff = 0;
+    int nf = 0;
+    for (std::uint32_t v = 0; v < base.positions.size(); ++v) {
+        if (!skin[v]) continue;
+        const math::Vec3 p = base.positions[v];
+        if (math::length(p - eye) < 0.022f && p.y > eye.y && p.z > eye.z - 0.005f) {
+            const auto a = skin_at(bare, v), c = skin_at(made, v);
+            dark_bare = std::min(dark_bare, (a[0] + a[1] + a[2]) / 3);
+            dark_made = std::min(dark_made, (c[0] + c[1] + c[2]) / 3);
+        }
+        if (std::abs(p.x) < 0.02f && p.y > head.y + 0.07f && p.y < head.y + 0.09f && p.z > 0.07f) {
+            const auto a = skin_at(bare, v), c = skin_at(made, v);
+            fore_diff += std::abs(a[0] - c[0]) + std::abs(a[1] - c[1]) + std::abs(a[2] - c[2]), ++nf;
+        }
+    }
+    MESSAGE("darkest lid texel: bare " << dark_bare << ", with liner " << dark_made);
+    CHECK(dark_made < 0.12f);
+    CHECK(dark_bare > dark_made + 0.25f);
+    REQUIRE(nf > 8);
+    CHECK(fore_diff / nf < 1e-6);
+    // Lipstick: the mouth rim is redder (red over green) than bare lips.
+    const BodyPart* bag = part(base, "mouth_bag");
+    REQUIRE(bag);
+    double rg_bare = 0, rg_made = 0;
+    int nr = 0;
+    for (std::uint32_t v : part_vertices(base, *bag)) {
+        if (!skin[v]) continue;
+        const auto a = skin_at(bare, v), c = skin_at(made, v);
+        rg_bare += a[0] / std::max(a[1], 0.01f), rg_made += c[0] / std::max(c[1], 0.01f), ++nr;
+    }
+    REQUIRE(nr > 8);
+    CHECK(rg_made / nr > 1.5 * rg_bare / nr);
+}
+
+TEST_CASE("MIMIC makeup: .gbody makeup lines round-trip and the design parser skips them") {
+    mimic::Look l;
+    l.skin.makeup.liner = 0.8f;
+    l.skin.makeup.wing = 0.4f;
+    l.skin.makeup.mascara = 1;
+    l.skin.makeup.lip_color = {0.5f, 0.1f, 0.08f};
+    const std::string text = mimic::write_text(mimic::random(3, 1.0f)) + mimic::write_look(l);
+    CHECK(text.find("makeup.liner 0.8") != std::string::npos);
+    CHECK(text.find("makeup.lip_color") != std::string::npos);
+    const auto back = mimic::parse_look(text);
+    CHECK(back.warnings.empty());
+    CHECK(back.look == l);
+    CHECK(mimic::parse_text(text).warnings.empty());
+    const auto bad = mimic::parse_look("makeup.liner 3\nmakeup.sparkle 1\n");
+    CHECK(bad.look.skin.makeup.liner == 1.0f);
+    CHECK(bad.warnings.size() == 2);
+}
+
+TEST_CASE("MIMIC makeup: mascara widens and lengthens the lashes") {
+    Body b = mimic::generate();
+    const BodyPart* lp = part(b, "eye_lashes");
+    REQUIRE(lp);
+    const auto lv = part_vertices(b, *lp);
+    const auto extent = [&](const Body& x) {
+        double w = 0, l = 0;
+        for (std::size_t i = 0; i + 10 <= lv.size(); i += 10) {
+            w += math::length(x.positions[lv[i + 1]] - x.positions[lv[i]]);
+            l += math::length((x.positions[lv[i + 8]] + x.positions[lv[i + 9]]) - (x.positions[lv[i]] + x.positions[lv[i + 1]])) * 0.5;
+        }
+        return std::pair{w, l};
+    };
+    const auto [w0, l0] = extent(b);
+    Body m = b;
+    CHECK_FALSE(mimic::apply_mascara(m, 0.0f));
+    REQUIRE(mimic::apply_mascara(m, 1.0f));
+    const auto [w1, l1] = extent(m);
+    CHECK(w1 > 2.0 * w0);
+    CHECK(l1 == doctest::Approx(1.35 * l0).epsilon(0.02));
+    Body bald = mimic::generate();
+    bald.parts.erase(std::remove_if(bald.parts.begin(), bald.parts.end(), [](const BodyPart& p) { return p.name == "eye_lashes"; }), bald.parts.end());
+    CHECK_FALSE(mimic::apply_mascara(bald, 1.0f));
+}
+
+TEST_CASE("MIMIC groom: bangs fall to the chosen side and a tuck clears the front of that ear") {
+    const Body base = mimic::generate();
+    const math::Vec3 eyes = (joint(base, "Eye.L") + joint(base, "Eye.R")) * 0.5f;
+    const auto grow = [&](float bang_side, float tuck) {
+        Body b = base;
+        mimic::HairOptions h;
+        h.style = mimic::HairStyle::Bob;
+        h.shape.sweep = -0.8f;
+        h.shape.bang_side = bang_side;
+        h.shape.tuck = tuck;
+        REQUIRE(mimic::add_hair(b, h));
+        return b;
+    };
+    // Bang tips: hair over the forehead below the brows' height.
+    const auto bangs_x = [&](const Body& b) {
+        const BodyPart* hp = part(b, "hair_scalp");
+        double sx = 0;
+        int n = 0;
+        for (std::uint32_t v : part_vertices(b, *hp)) {
+            const math::Vec3 p = b.positions[v] - eyes;
+            if (p.z > 0.0f && p.y < 0.025f && p.y > -0.01f && std::abs(p.x) < 0.05f) sx += p.x, ++n;
+        }
+        return n ? sx / n : 0.0;
+    };
+    const Body right = grow(-0.8f, 0), left = grow(0.8f, 0);
+    MESSAGE("bang centre: right-swept " << bangs_x(right) << " m, left-swept " << bangs_x(left) << " m");
+    CHECK(bangs_x(right) < -0.004);
+    CHECK(bangs_x(left) > 0.004);
+    // Tuck behind the character's left (+x) ear: fewer hair vertices just in front of that ear.
+    const auto in_front_of_ear = [&](const Body& b, float side) {
+        const BodyPart* hp = part(b, "hair_scalp");
+        int n = 0;
+        for (std::uint32_t v : part_vertices(b, *hp)) {
+            const math::Vec3 p = b.positions[v] - eyes;
+            if (p.x * side > 0.055f && p.y < 0.01f && p.y > -0.04f && p.z > -0.075f && p.z < -0.04f) ++n;
+        }
+        return n;
+    };
+    const Body plain = grow(0, 0), tucked = grow(0, 1.0f);
+    MESSAGE("hair in front of the left ear: " << in_front_of_ear(plain, 1) << " -> " << in_front_of_ear(tucked, 1));
+    CHECK(in_front_of_ear(tucked, 1) * 10 < in_front_of_ear(plain, 1) * 6); // short temple wisps stay
+    CHECK(in_front_of_ear(tucked, -1) > in_front_of_ear(plain, -1) * 3 / 4);
+}

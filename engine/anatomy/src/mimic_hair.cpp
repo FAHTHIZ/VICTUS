@@ -626,6 +626,8 @@ std::span<const HairControlInfo> hair_controls() noexcept {
         {"volume", "Volume", "Combing", -1.0f, 1.0f, 0.0f, &HairShape::volume},
         {"gravity", "Weight", "Combing", -1.0f, 1.0f, 0.0f, &HairShape::gravity},
         {"frame", "Frame the face", "Combing", -1.0f, 1.0f, 0.0f, &HairShape::frame},
+        {"bang_side", "Bangs side (right / left)", "Combing", -1.0f, 1.0f, 0.0f, &HairShape::bang_side},
+        {"tuck", "Tuck behind ear (right / left)", "Combing", -1.0f, 1.0f, 0.0f, &HairShape::tuck},
         {"curl", "Curl", "Texture", 0.0f, 1.0f, 0.0f, &HairShape::curl},
         {"curl_size", "Curl size", "Texture", 0.3f, 3.0f, 1.0f, &HairShape::curl_size},
         {"frizz", "Frizz", "Texture", 0.0f, 1.0f, 0.0f, &HairShape::frizz},
@@ -688,6 +690,16 @@ bool add_hair(Body& body, const HairOptions& options) {
     const float frame = std::clamp(st.frame + g.frame, -1.0f, 1.0f);
     const std::vector<float> mask = scalp_mask(body);
     const Sdf sdf = build_sdf(body, F, (volume + 30.0f) * mm);
+    // Tuck (ADR-0672): the ear on the tucked side, in head mm from the eyes.
+    const float tuck_s = g.tuck >= 0 ? 1.0f : -1.0f;
+    float tuck_w = std::abs(g.tuck);
+    Vec3 ear_q{};
+    if (tuck_w > 0) {
+        detail::FacePoints fp;
+        if (detail::mimic_face_points(body, fp))
+            ear_q = Vec3{fp.ear_x / mm, -12.0f, (fp.ear_z - F.eyes.z) / mm};
+        else tuck_w = 0;
+    }
     std::uint32_t rs = 0x9E37u + options.seed * 7919u;
     const Vec3 centre = F.eyes + Vec3{0, 22.0f * mm, -78.0f * mm};
 
@@ -792,10 +804,21 @@ bool add_hair(Body& body, const HairOptions& options) {
                     // Forward: the whole front of the scalp, forehead-facing roots included
                     // (their normals are nearly level), or the parting splits the bangs.
                     const float wgt = sweep < 0 ? smooth(-0.35f, 0.15f, n.y) * smooth(-70.0f, -10.0f, q.z) : topw * smooth(-90.0f, -30.0f, q.z) + 0.5f * (1 - topw);
-                    const Vec3 to = sweep < 0 ? Vec3{0.05f * std::clamp(q.x / 40.0f, -1.0f, 1.0f), -0.35f, 1} : Vec3{0.1f * std::clamp(q.x / 50.0f, -1.0f, 1.0f), 0.1f, -1};
+                    // bang_side (ADR-0672) turns the whole fringe one way, so it no longer splits
+                    // at the midline.
+                    const float bx = 0.05f * std::clamp(q.x / 40.0f, -1.0f, 1.0f) * (1.0f - std::abs(g.bang_side)) + 0.85f * g.bang_side;
+                    const Vec3 to = sweep < 0 ? Vec3{bx, -0.35f, 1} : Vec3{0.1f * std::clamp(q.x / 50.0f, -1.0f, 1.0f), 0.1f, -1};
                     const float f = std::abs(sweep) * std::clamp(wgt, 0.0f, 1.0f);
                     // Forward bangs override the parting entirely (no V where it would split them).
                     c = unit_or(c * (1 - f) + unit_or(to, Vec3{0, 0, 1}) * ((sweep < 0 ? 4.0f : 1.6f) * f), c);
+                }
+                if (tuck_w > 0) {
+                    // Tuck (ADR-0672): the side above and in front of the ear combs back over it.
+                    const float lat = smooth(ear_q.x - 40.0f, ear_q.x - 20.0f, tuck_s * q.x);
+                    const float tall = smooth(ear_q.y + 60.0f, ear_q.y + 35.0f, q.y);
+                    const float front = smooth(ear_q.z - 20.0f, ear_q.z + 5.0f, q.z);
+                    const float tw = tuck_w * lat * tall * front;
+                    if (tw > 0) c = unit_or(c * (1 - tw) + Vec3{0.15f * tuck_s, -0.45f, -1} * (3.0f * tw), c);
                 }
                 return c;
             };
@@ -840,8 +863,10 @@ bool add_hair(Body& body, const HairOptions& options) {
             // line, by default just over the brows; `fringe` lowers it (1.5 eye level), and
             // layers make the edge wispy. Without this a forward comb drapes over the nose.
             const bool bangs = sweep < -0.2f;
+            // Swept bangs (ADR-0672) are longer on the side they fall to: up to 12 mm at the far side.
+            const float toward = g.bang_side == 0 ? 0.0f : std::clamp((g.bang_side > 0 ? q.x : -q.x) / 40.0f, -1.0f, 1.0f);
             const float bang_y = F.eyes.y + (std::clamp(30.0f - 26.0f * g.fringe, -18.0f, 28.0f) -
-                                             (4.0f + 8.0f * g.layers) * frand(rs)) * mm;
+                                             (4.0f + 8.0f * g.layers) * frand(rs) - 12.0f * std::abs(g.bang_side) * (0.5f + 0.5f * toward)) * mm;
             bool cut = false, tied = false;
             Vec3 tail_spread{};
             const Vec3 tie_w = F.eyes + tie_q * mm;
@@ -866,6 +891,15 @@ bool add_hair(Body& body, const HairOptions& options) {
                 }
                 dir = unit_or(dir + flow * flow_w + Vec3{0, -1, 0} * grav + tail_spread * (1.0f - along) + frame_v, dir);
                 Vec3 n = p + dir * ds;
+                if (tuck_w > 0 && !tied) {
+                    // Tucked (ADR-0672): on the tucked side, hair in front of the ear is led behind it.
+                    const Vec3 nq = (n - F.eyes) / mm;
+                    const float lat = smooth(ear_q.x - 26.0f, ear_q.x - 12.0f, tuck_s * nq.x);
+                    const float tall = smooth(ear_q.y + 34.0f, ear_q.y + 18.0f, nq.y) * smooth(ear_q.y - 40.0f, ear_q.y - 22.0f, nq.y);
+                    const float behind = ear_q.z - 16.0f;
+                    const float tw = tuck_w * lat * tall * smooth(behind - 4.0f, behind + 6.0f, nq.z);
+                    if (tw > 0) n.z += ((behind - nq.z) * mm) * std::min(1.0f, 0.6f * tw);
+                }
                 const float d = sdf.sample(n);
                 if (d < shell) n = n + sdf.grad(n) * (shell - d);
                 else if (hold > 0 && d < shell + 14.0f * mm) {

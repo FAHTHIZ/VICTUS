@@ -139,6 +139,9 @@ struct HairShape {
     float volume{0.0f};  // -1 flat .. 1 full: root lift and how far the mass stands off the head
     float gravity{0.0f}; // -1 stiff .. 1 heavy
     float frame{0.0f};   // -1 tucked behind the ears .. 1 falling forward round the face (ADR-0640)
+    float bang_side{0.0f}; // -1 .. 1: forward-swept bangs fall toward the character's right / left,
+                           // longer on that side (ADR-0672)
+    float tuck{0.0f};      // -1 .. 1: hair tucked behind the character's right / left ear (ADR-0672)
     // Texture.
     float curl{0.0f};      // 0 straight .. 1 tight: wave / curl amplitude
     float curl_size{1.0f}; // 0.3 .. 3: curl wavelength and radius

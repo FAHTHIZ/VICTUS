@@ -87,6 +87,13 @@ std::string write_look(const Look& l) {
     three("look.iris", l.skin.iris_color, d.skin.iris_color);
     three("look.hair_color", l.skin.hair_color, d.skin.hair_color);
     three("look.color", l.flat_color, d.flat_color);
+    for (const MakeupControlInfo& c : makeup_controls())
+        if (l.skin.makeup.*c.field != d.skin.makeup.*c.field)
+            out += std::format("makeup.{} {}\n", c.name, number(l.skin.makeup.*c.field));
+    three("makeup.liner_color", l.skin.makeup.liner_color, d.skin.makeup.liner_color);
+    three("makeup.shadow_color", l.skin.makeup.shadow_color, d.skin.makeup.shadow_color);
+    three("makeup.lip_color", l.skin.makeup.lip_color, d.skin.makeup.lip_color);
+    three("makeup.blush_color", l.skin.makeup.blush_color, d.skin.makeup.blush_color);
     if (l.texture_size != d.texture_size) out += std::format("look.textures {}\n", l.texture_size);
     if (l.hair_style != d.hair_style)
         out += std::format("hair.style {}\n", hair_style_names()[std::size_t(l.hair_style)]);
@@ -196,7 +203,8 @@ LookResult parse_look(std::string_view text) {
         ++line_no;
         if (const std::size_t hash = line.find('#'); hash != std::string_view::npos) line = line.substr(0, hash);
         line = trim(line);
-        if (!line.starts_with("look.") && !line.starts_with("hair.") && !line.starts_with("beard.")) continue;
+        if (!line.starts_with("look.") && !line.starts_with("hair.") && !line.starts_with("beard.") && !line.starts_with("makeup."))
+            continue;
         r.any = true;
         const auto f = fields(line);
         const std::string_view key = f[0];
@@ -281,6 +289,19 @@ LookResult parse_look(std::string_view text) {
         } else if (const int bi = key.starts_with("beard.") ? beard_control_index(key.substr(6)) : -1; bi >= 0) {
             const BeardControlInfo& c = beard_controls()[std::size_t(bi)];
             one(l.beard.*c.field, c.min, c.max);
+        } else if (key == "makeup.liner_color")
+            three(l.skin.makeup.liner_color);
+        else if (key == "makeup.shadow_color")
+            three(l.skin.makeup.shadow_color);
+        else if (key == "makeup.lip_color")
+            three(l.skin.makeup.lip_color);
+        else if (key == "makeup.blush_color")
+            three(l.skin.makeup.blush_color);
+        else if (key.starts_with("makeup.")) {
+            const auto mc = makeup_controls();
+            const auto it = std::find_if(mc.begin(), mc.end(), [&](const MakeupControlInfo& c) { return c.name == key.substr(7); });
+            if (it == mc.end()) warn(std::format("unknown look '{}'", key));
+            else one(l.skin.makeup.*it->field, it->min, it->max);
         } else
             warn(std::format("unknown look '{}'", key));
     }
@@ -307,6 +328,7 @@ Body generate(const Design& design, const Look& look, bool textures) {
         b.seed = look.hair_seed + 7u;
         (void)add_beard(body, b);
     }
+    (void)apply_mascara(body, look.skin.makeup.mascara); // ADR-0671
     if (textures && look.texture_size >= 256) {
         BakeOptions o;
         o.skin_size = look.texture_size;

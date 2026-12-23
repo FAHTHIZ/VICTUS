@@ -389,6 +389,8 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   a bob-with-bangs hair style, accessories (`mimic_accessories.cpp`) and the relic itself
   (`mimic_relics.cpp`). It touches `mimic.hpp` look fields additively and does not land the parked
   `wip/mimic-wardrobe` branch.
+- 2026-12-23: mimic-relics: makeup (ADR-0671: liner, wing, shadow, lipstick, gloss, blush, mascara
+  following the real eyelid rims) and groom `bang_side` / `tuck` (ADR-0672).
 
 - 2026-12-22: audit, research and this roadmap.
 - 2026-12-22: CI repair in anatomy (unused `M` in `anatomy.cpp`, explicit widening casts, the

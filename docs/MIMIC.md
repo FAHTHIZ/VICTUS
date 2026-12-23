@@ -550,3 +550,13 @@ python3 tools/anatomy/fit/likeness.py photo.landmarks fit.landmarks  # % of eye 
 ```
 
 The landmark table (`src/mimic_landmarks.inc`) is regenerated with `tools/anatomy/fit/bake_landmarks.py` when the head topology changes. Landmarks only constrain shape; skin, eyes, makeup and hair come from the look.
+
+## Makeup and groom side-sweep (ADR-0671, ADR-0672)
+
+`SkinLook::makeup` (`mimic::Makeup`) paints liner (with width, wing and lower liner), eye shadow, lipstick with gloss, blush and mascara into the skin albedo/roughness. The masks follow the real eyelid rims of the generated head (taken from the lash rig) and the lip landmarks, so they track the face shape. `mimic::makeup_controls()` lists the sliders. In `.gbody` the keys are `makeup.<name> = value` and `makeup.<name>_color = r g b`. `mimic::apply_mascara` darkens and thickens the lashes.
+
+`HairShape::bang_side` (-1..1) sweeps the fringe toward one side and lets it hang lower there. `HairShape::tuck` (0..1) combs the side hair behind the ear on the side opposite the sweep.
+
+```sh
+mimic_look hair=bob groom=fringe:1.15,bang_side:-0.7,tuck:1 makeup=liner:0.95,wing:0.35,lipstick:0.85,mascara:0.9 lip_rgb=0.45,0.10,0.09
+```

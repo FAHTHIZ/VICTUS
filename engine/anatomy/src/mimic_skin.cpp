@@ -122,7 +122,41 @@ struct Landmarks {
     std::vector<Vec3> rim;                      // the lip line (mouth bag rim)
     std::vector<std::array<Vec3, 2>> rim_edges; // its edges: lip distances are to these segments
     BrowShape brows;       // the groom, so the painted under-tone matches the strands (ADR-0630)
+    // Lid-opening rims (ADR-0671 liner): per eye, the upper and lower arcs as segments, and the
+    // medial and lateral canthi. Empty when the body has no eye rig.
+    struct Rim {
+        std::vector<std::array<Vec3, 2>> arc[2]; // 0 upper, 1 lower
+        Vec3 medial, lateral;
+        bool ok{false};
+    } eye_rim[2];
 };
+
+void find_rims(const Body& b, Landmarks& L) {
+    const detail::LashRig rig = detail::mimic_lash_rig(b);
+    for (int k = 0; k < 2; ++k) {
+        const auto& rim = rig.rim[std::size_t(k)];
+        if (rim.size() < 8) continue;
+        Landmarks::Rim& R = L.eye_rim[k];
+        std::size_t lo = 0, hi = 0;
+        for (std::size_t i = 1; i < rim.size(); ++i) {
+            if (b.positions[rim[i]].x < b.positions[rim[lo]].x) lo = i;
+            if (b.positions[rim[i]].x > b.positions[rim[hi]].x) hi = i;
+        }
+        // Eye 0 is the +x eye: its medial canthus is the smaller x.
+        R.medial = b.positions[rim[k == 0 ? lo : hi]];
+        R.lateral = b.positions[rim[k == 0 ? hi : lo]];
+        const Vec3 axis = R.lateral - R.medial;
+        for (std::size_t i = 0; i < rim.size(); ++i) {
+            const Vec3 a = b.positions[rim[i]], c = b.positions[rim[(i + 1) % rim.size()]];
+            const Vec3 m = (a + c) * 0.5f;
+            // Above or below the canthal line (in the y-z plane of the eye's front).
+            const float t = std::clamp(math::dot(m - R.medial, axis) / std::max(math::dot(axis, axis), 1e-12f), 0.0f, 1.0f);
+            const bool upper = m.y > R.medial.y + (R.lateral.y - R.medial.y) * t;
+            R.arc[upper ? 0 : 1].push_back({a, c});
+        }
+        R.ok = !R.arc[0].empty() && !R.arc[1].empty();
+    }
+}
 
 bool find_landmarks(const Body& b, Landmarks& L) {
     const BodyPart* sclera = find_part(b, "eye_sclera");
@@ -193,6 +227,7 @@ bool find_landmarks(const Body& b, Landmarks& L) {
         const float side = k == 0 ? 1.0f : -1.0f;
         L.ear[k] = {L.cx + side * 74 * mm, ec.y - 12 * mm, ec.z - 88 * mm};
     }
+    find_rims(b, L);
     return true;
 }
 
@@ -208,6 +243,8 @@ public:
     SkinShader(const Landmarks& L, const SkinLook& look) : L_(L), look_(look), n_(look.seed), m_(look.seed ^ 0xA5A5ull) {
         base_ = tone_color(look.tone, look.warmth);
         hair_ = {look.hair_color[0], look.hair_color[1], look.hair_color[2]};
+        const Makeup& mk = look.makeup;
+        makeup_ = mk.liner > 0 || mk.lower_liner > 0 || mk.shadow > 0 || mk.blush > 0;
     }
 
     // Micro relief: pores (0.8 mm), fine crossing lines (2.4 mm) and soft undulation (9 mm);
@@ -329,6 +366,22 @@ public:
             // Under-tone only: the hairs are geometry (ADR-0616); this darkens the skin between them.
             c = lerp(c, math::min(hair_, base_ * 0.45f), 0.30f * brow);
         }
+        // Makeup (ADR-0671): shadow and blush tint the skin, lipstick replaces the vermilion
+        // colour, liner covers last.
+        const Makeup& mk = look_.makeup;
+        const auto rgb = [](const std::array<float, 3>& a) { return Vec3{a[0], a[1], a[2]}; };
+        if (f.blush > 0) {
+            const Vec3 bc = rgb(mk.blush_color);
+            const float peak = std::max({bc.x, bc.y, bc.z, 1e-3f});
+            c = mul(c, lerp(Vec3{1, 1, 1}, bc / peak, 0.55f * clamp01(mk.blush) * f.blush));
+        }
+        if (f.shadow > 0) c = lerp(c, mul(rgb(mk.shadow_color), Vec3{1, 1, 1} + c * 0.5f), 0.75f * clamp01(mk.shadow) * f.shadow);
+        if (mk.lipstick > 0 && f.lip > 0) {
+            const float furrow = 0.08f * n_(pm.x * 1.6f, pm.y * 0.25f, pm.z * 1.6f);
+            c = lerp(c, rgb(mk.lip_color) * (1.0f + furrow), clamp01(mk.lipstick) * f.lip);
+        }
+        const float liner = clamp01(std::max(clamp01(mk.liner) * f.liner, clamp01(mk.lower_liner) * f.lower_liner));
+        if (liner > 0) c = lerp(c, rgb(mk.liner_color), liner);
         // Pores read slightly darker (cavity).
         const float cavity = 1.0f - 0.02f * pore;
         c = c * cavity;
@@ -336,6 +389,8 @@ public:
         float rough = 0.62f + 0.06f * undul;
         rough = lerp(rough, 0.50f, f.tzone);    // forehead and nose: oilier
         rough = lerp(rough, 0.38f, f.lip);      // moist lips
+        rough = lerp(rough, 0.38f - 0.2f * clamp01(mk.gloss), clamp01(mk.lipstick + mk.gloss) * f.lip);
+        rough = lerp(rough, 0.45f, liner);
         rough = lerp(rough, 0.52f, f.under_eye);
         rough = lerp(rough, 0.70f, brow);
         rough = lerp(rough, 0.66f, 0.8f * follicle);
@@ -350,6 +405,8 @@ private:
         float forehead{0}; // above the brows
         float socket{0};   // the orbit around the eye, wider than the lid and tear trough
         float lip_edge{0}; // the vermilion border
+        // Makeup (ADR-0671).
+        float liner{0}, lower_liner{0}, shadow{0}, blush{0};
     };
     static float gauss(Vec3 d, float r) noexcept { return std::exp(-math::dot(d, d) / (r * r)); }
 
@@ -382,6 +439,7 @@ private:
                 f.brow = std::max(f.brow, along * across * front);
             }
         }
+        if (makeup_) paint_makeup(p, f);
         f.nose = gauss(mul(p - L_.nose_tip, Vec3{1.0f, 0.8f, 1.0f}), 13 * mm) * front;
         const Vec3 chin = L_.mouth_mid + Vec3{0, -35 * mm, -5 * mm};
         f.chin = gauss(p - chin, 16 * mm) * front;
@@ -416,10 +474,74 @@ private:
         return f;
     }
 
+    // Nearest point on an arc: distance (mm) and the point.
+    float arc_distance(const std::vector<std::array<Vec3, 2>>& arc, Vec3 p, Vec3& at) const {
+        float d2 = std::numeric_limits<float>::max();
+        for (const auto& [a, c] : arc) {
+            const Vec3 ab = c - a;
+            const float tt = std::clamp(math::dot(p - a, ab) / std::max(math::dot(ab, ab), 1e-12f), 0.0f, 1.0f);
+            const Vec3 r = a + ab * tt, d = p - r;
+            const float dd = math::dot(d, d);
+            if (dd < d2) d2 = dd, at = r;
+        }
+        return std::sqrt(d2) / L_.mm;
+    }
+
+    // Liner, lower liner, shadow and blush masks around each eye and cheek (ADR-0671).
+    void paint_makeup(Vec3 p, Face& f) const {
+        const Makeup& mk = look_.makeup;
+        const float mm = L_.mm;
+        for (int k = 0; k < 2; ++k) {
+            const float side = k == 0 ? 1.0f : -1.0f;
+            if (mk.blush > 0) {
+                const Vec3 c = L_.cheek[k] + Vec3{side * 6 * mm, 7 * mm, -3 * mm};
+                f.blush = std::max(f.blush, gauss(mul(p - c, Vec3{0.8f, 1.25f, 1.0f}), 21 * mm));
+            }
+            const Landmarks::Rim& R = L_.eye_rim[k];
+            if (!R.ok) continue;
+            const Vec3 mid = (R.medial + R.lateral) * 0.5f;
+            if (math::length(p - mid) > 32 * mm || p.z < mid.z - 14 * mm) continue;
+            const float span = std::max(std::abs(R.lateral.x - R.medial.x), 10 * mm);
+            const float t = clamp01((p.x - R.medial.x) * side / span); // 0 medial .. 1 lateral
+            Vec3 up_at, lo_at;
+            const float du = arc_distance(R.arc[0], p, up_at), dl = arc_distance(R.arc[1], p, lo_at);
+            const bool above = p.y > up_at.y - 0.15f * mm && du <= dl + 0.5f;
+            const bool below = p.y < lo_at.y + 0.15f * mm && dl < du;
+            // Past the lateral canthus, along the eye axis (mm), and height above the canthus.
+            const float past = (p.x - R.lateral.x) * side / mm, height = (p.y - R.lateral.y) / mm;
+            const float inside = smooth(1.5f, -0.5f, past); // fades the arc masks beyond the corner
+            if (mk.liner > 0) {
+                const float w = mk.liner_width * (0.6f + 1.2f * std::pow(t, 1.4f));
+                float m = above ? smooth(w + 0.35f, w - 0.25f, du) * inside * smooth(0.0f, 0.12f, t) : 0.0f;
+                if (mk.wing > 0 && past > -1.0f) {
+                    const float len = 7.0f * mk.wing;
+                    const float u = std::max(past, 0.0f);
+                    const float half = 0.55f * w * std::max(0.0f, 1.0f - u / len);
+                    const float vc = 0.45f * u + 0.35f * w; // rises ~24 degrees out of the corner
+                    m = std::max(m, smooth(half + 0.3f, half - 0.2f, std::abs(height - vc)) * smooth(len + 0.3f, len - 0.3f, u) *
+                                        smooth(-1.0f, 0.0f, past));
+                }
+                f.liner = std::max(f.liner, m);
+            }
+            if (mk.lower_liner > 0 && below) {
+                const float w = 0.75f * mk.liner_width;
+                f.lower_liner = std::max(f.lower_liner, smooth(w + 0.4f, w - 0.2f, dl) * smooth(0.25f, 0.6f, t) * inside);
+            }
+            if (mk.shadow > 0 && above) {
+                // From the lash line up to the crease (~9 mm), deeper laterally, and a soft smoke
+                // past the corner.
+                const float reach = 9.0f + 3.0f * t;
+                const float m = smooth(reach, reach * 0.35f, du) * (0.45f + 0.55f * t) * smooth(8.0f, 2.0f, past);
+                f.shadow = std::max(f.shadow, m);
+            }
+        }
+    }
+
     const Landmarks& L_;
     SkinLook look_;
     Noise n_, m_;
     Vec3 base_, hair_;
+    bool makeup_{false};
 };
 
 struct Maps {
@@ -855,8 +977,10 @@ bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options
         if (p.name == "tongue") p.base_color_texture = tongue, p.normal_texture = tongue_n, p.base_color = {1, 1, 1, 1};
         // Hair parts take the look's hair colour: brows as given, lashes darker (ADR-0616).
         if (p.name == "eye_brows") p.base_color = {look.hair_color[0], look.hair_color[1], look.hair_color[2], 1};
-        if (p.name == "eye_lashes")
-            p.base_color = {look.hair_color[0] * 0.25f, look.hair_color[1] * 0.25f, look.hair_color[2] * 0.25f, 1};
+        if (p.name == "eye_lashes") {
+            const float k = 0.25f * (1.0f - 0.7f * std::clamp(look.makeup.mascara, 0.0f, 1.0f)); // ADR-0671
+            p.base_color = {look.hair_color[0] * k, look.hair_color[1] * k, look.hair_color[2] * k, 1};
+        }
         // Scalp and beard cards carry their colour in their atlas (ADR-0638) and keep a white factor.
         if (&p == &body.parts[0]) {
             p.base_color_texture = color, p.normal_texture = normal, p.orm_texture = orm;
@@ -868,6 +992,21 @@ bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options
     }
     for (auto& [p, k] : keep_parts) p->base_color_texture = add(keep[std::size_t(k)].name, keep[std::size_t(k)].width, std::move(keep[std::size_t(k)].rgba));
     return true;
+}
+
+std::span<const MakeupControlInfo> makeup_controls() noexcept {
+    static constexpr MakeupControlInfo kControls[] = {
+        {"liner", "Liner", 0, 1, 0, &Makeup::liner},
+        {"liner_width", "Liner width", 0.3f, 3, 1, &Makeup::liner_width},
+        {"wing", "Liner wing", 0, 1, 0, &Makeup::wing},
+        {"lower_liner", "Lower liner", 0, 1, 0, &Makeup::lower_liner},
+        {"shadow", "Eyeshadow", 0, 1, 0, &Makeup::shadow},
+        {"lipstick", "Lipstick", 0, 1, 0, &Makeup::lipstick},
+        {"gloss", "Lip gloss", 0, 1, 0, &Makeup::gloss},
+        {"blush", "Blush", 0, 1, 0, &Makeup::blush},
+        {"mascara", "Mascara", 0, 1, 0, &Makeup::mascara},
+    };
+    return kControls;
 }
 
 std::array<float, 3> skin_base_color(const SkinLook& look) noexcept {

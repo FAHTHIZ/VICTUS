@@ -7,6 +7,7 @@
 // The layout is a fixed pseudo-random pattern, so topology and UVs are the same on every body.
 // Everything is expressed in the frame (tangent along the rim, eyeball radial, lid direction)
 // and regrown from the moved rim in expressions, so a blink turns the lashes with the lid.
+#include "gamut/anatomy/mimic.hpp"
 #include "lashes_internal.hpp"
 
 #include <algorithm>
@@ -284,3 +285,43 @@ void mimic_lash_expressions(const Body& body, const LashRig& rig, std::vector<Ex
 }
 
 } // namespace gamut::anatomy::detail
+
+namespace gamut::anatomy::mimic {
+
+bool apply_mascara(Body& body, float amount) {
+    using detail::kLashVerts;
+    using detail::kSegments;
+    using math::Vec3;
+    amount = std::clamp(amount, 0.0f, 1.0f);
+    BodyPart* part = nullptr;
+    for (BodyPart& p : body.parts)
+        if (p.name == "eye_lashes") part = &p;
+    if (!part || amount <= 0 || part->index_count == 0) return false;
+    // The lash vertices are one contiguous block of whole lashes (mimic_add_lashes).
+    std::uint32_t v0 = std::numeric_limits<std::uint32_t>::max(), v1 = 0;
+    for (std::uint32_t i = 0; i < part->index_count; ++i) {
+        const std::uint32_t v = body.indices[part->first_index + i];
+        v0 = std::min(v0, v), v1 = std::max(v1, v + 1);
+    }
+    if ((v1 - v0) % std::uint32_t(kLashVerts) != 0) return false;
+    const float widen = 1.0f + 1.2f * amount, lengthen = 1.0f + 0.35f * amount;
+    for (std::uint32_t l = v0; l < v1; l += std::uint32_t(kLashVerts)) {
+        const Vec3 root = (body.positions[l] + body.positions[l + 1]) * 0.5f;
+        for (int k = 0; k <= kSegments; ++k) {
+            Vec3& a = body.positions[l + std::uint32_t(2 * k)];
+            Vec3& b = body.positions[l + std::uint32_t(2 * k + 1)];
+            const Vec3 m = (a + b) * 0.5f, half = (b - a) * 0.5f;
+            // Mascara coats the base most: the ribbon widens there and tapers to the tip.
+            const float w = 1.0f + (widen - 1.0f) * (1.0f - 0.5f * float(k) / float(kSegments));
+            const Vec3 mn = root + (m - root) * lengthen;
+            a = mn - half * w;
+            b = mn + half * w;
+        }
+    }
+    part->base_color = {part->base_color[0] * (1.0f - 0.7f * amount), part->base_color[1] * (1.0f - 0.7f * amount),
+                        part->base_color[2] * (1.0f - 0.7f * amount), 1};
+    part->roughness = 0.45f + 0.2f * amount;
+    return true;
+}
+
+} // namespace gamut::anatomy::mimic

@@ -73,8 +73,9 @@ int main(int argc, char** argv) {
     mimic::BakeOptions opt;
     float roll = 0;
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, exposure = 1;
-    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody;
-    float hair_len = 1.0f;
+    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup;
+    float hair_len = 1.0f, hair_density = 1.0f;
+    std::uint32_t hair_seed = 1;
     std::array<float, 3> hair_rgb{-1, -1, -1};
     bool corr = true;
     std::uint64_t seed = 0;
@@ -117,6 +118,8 @@ int main(int argc, char** argv) {
         else if (k == "lod") lod = std::max(0, int(f)); // draw baked LOD N (ADR-0620); 0 = full detail
         else if (k == "hair") hair_style = v; // ADR-0622 scalp hair cards
         else if (k == "hair_len") hair_len = f;
+        else if (k == "hair_density") hair_density = f; // cards per area (HairOptions::density)
+        else if (k == "hair_seed") hair_seed = std::uint32_t(f);
         else if (k == "groom") groom = v; // name:value,... (mimic::hair_controls(), ADR-0638)
         else if (k == "beard") beard_style = v; // facial hair (ADR-0638)
         else if (k == "bgroom") bgroom = v;     // name:value,... (mimic::beard_controls())
@@ -135,6 +138,11 @@ int main(int argc, char** argv) {
             sliders = v; // name:value,... (mimic::sliders())
         else if (k == "preset")
             preset_id = v; // mimic::presets() id (ignored when seed is set)
+        else if (k == "makeup") makeup = v; // name:value,... (mimic::makeup_controls(), ADR-0671)
+        else if (k == "iris") std::sscanf(v.c_str(), "%f,%f,%f", &look.iris_color[0], &look.iris_color[1], &look.iris_color[2]);
+        else if (k == "lip_rgb") std::sscanf(v.c_str(), "%f,%f,%f", &look.makeup.lip_color[0], &look.makeup.lip_color[1], &look.makeup.lip_color[2]);
+        else if (k == "shadow_rgb") std::sscanf(v.c_str(), "%f,%f,%f", &look.makeup.shadow_color[0], &look.makeup.shadow_color[1], &look.makeup.shadow_color[2]);
+        else if (k == "blush_rgb") std::sscanf(v.c_str(), "%f,%f,%f", &look.makeup.blush_color[0], &look.makeup.blush_color[1], &look.makeup.blush_color[2]);
         else if (k == "gbody")
             gbody = v; // a MIMIC .gbody design (ADR-0670 photo fits write one); look lines are ignored
         else return std::fprintf(stderr, "unknown option %s\n", k.c_str()), 2;
@@ -190,7 +198,18 @@ int main(int argc, char** argv) {
         d.raw.brows.*mimic::brow_controls()[std::size_t(bi)].field = std::strtof(kv.c_str() + c + 1, nullptr);
         at = comma + 1;
     }
+    for (std::size_t at = 0; at < makeup.size();) {
+        const std::size_t comma = std::min(makeup.find(',', at), makeup.size());
+        const std::string kv = makeup.substr(at, comma - at);
+        const auto c = kv.find(':');
+        const auto mc = mimic::makeup_controls();
+        const auto it = std::find_if(mc.begin(), mc.end(), [&](const mimic::MakeupControlInfo& m) { return m.name == kv.substr(0, c); });
+        if (it == mc.end() || c == std::string::npos) return std::fprintf(stderr, "bad makeup %s\n", kv.c_str()), 2;
+        look.makeup.*it->field = std::strtof(kv.c_str() + c + 1, nullptr);
+        at = comma + 1;
+    }
     Body body = mimic::generate(d.resolve());
+    (void)mimic::apply_mascara(body, look.makeup.mascara);
     if (hair_rgb[0] >= 0) look.hair_color = hair_rgb;
     if (!hair_style.empty() && hair_style != "none") {
         mimic::HairOptions ho;
@@ -199,6 +218,8 @@ int main(int argc, char** argv) {
         if (it == names.end()) return std::fprintf(stderr, "unknown hair style %s\n", hair_style.c_str()), 2;
         ho.style = mimic::HairStyle(it - names.begin());
         ho.length_scale = hair_len;
+        ho.density = hair_density;
+        ho.seed = hair_seed;
         ho.color = look.hair_color;
         ho.seed = std::uint32_t(seed + 1);
         for (std::size_t at = 0; at < groom.size();) {

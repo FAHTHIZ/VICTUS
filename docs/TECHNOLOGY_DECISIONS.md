@@ -7819,3 +7819,36 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 - MediaPipe's expression scores are noisy on stylised faces (mouthPucker 0.79 on a neutral mouth), so the tool takes `channels=` and `drop=`.
 
 **Evidence (local, Release, GCC, 2-core sandbox):** new `tests/anatomy/mimic_photo_fit_tests.cpp` (3 cases): anchors lie on skin and keep MediaPipe's layout; a face with five known identity and shape values, turned 14°, is recovered from its own projected landmarks to under 0.6 % of eye spacing, pose within 6° and 3D landmarks within 2.8 mm mean; too few landmarks leave the start untouched. Anchor spread over the bake views: median 1.03 mm, p90 2.9 mm (face oval up to 36 mm, hence the sliding contour).
+
+### ADR-0671: MIMIC makeup
+
+**Status:** Accepted (2026-12-23). Extends ADR-0613 (skin maps) and ADR-0614 (lashes). Session mimic-relics.
+
+**Context:** The Nova reference wears winged liner, dark mascara, a soft lid shadow, coral lipstick and blush. MIMIC could paint bare skin only, and its lashes were thin ribbons that read pale under a key light. MetaHuman Creator, Character Creator and the Sims all treat makeup as a layer of amounts and colours over the skin, separate from identity.
+
+**Decision:**
+- `mimic::Makeup` in `SkinLook::makeup`: liner, liner width, wing, lower liner, eyeshadow, lipstick, gloss, blush and mascara amounts (all 0 by default), and liner, shadow, lip and blush colours. `mimic::makeup_controls()` lists the amounts for UIs; `.gbody` stores them as `makeup.<name>` and `makeup.<colour> r g b` lines. The design parser now skips `makeup.` and `beard.` lines (it warned on beard lines before).
+- The skin painter draws the liner along each eye's lid-opening rim on this body (the lash rig's rim, split into upper and lower arcs at the canthi), so it follows any fitted eye shape. It widens toward the outer corner, and the wing continues from the lateral canthus at about 24°. Eyeshadow fills the upper lid up to the crease, deeper laterally. Lipstick replaces the vermilion colour inside the painted lip mask. Blush sits on the cheekbone.
+- `mimic::apply_mascara(Body&, amount)` widens each lash ribbon (up to 2.2x at the root, tapering), lengthens it 1.35x from the root and darkens it. `generate(Design, Look)` applies it; the bake also darkens the lash colour.
+
+**Consequences:**
+- Makeup costs nothing when unused: the masks are skipped when every amount is 0, so existing bakes are byte-identical.
+- The liner sits on skin texels, so at 2048² it is a few texels wide; a 1024² bake softens it.
+- Mascara is geometry: expression rows for the lashes are regrown from the rim at the bare length, so tips differ by under a millimetre during blinks.
+- No glitter, no foundation (use tone and warmth), no per-side makeup.
+
+**Evidence (local, Release, GCC, 2-core sandbox):** new `tests/anatomy/mimic_makeup_tests.cpp`: the darkest lid texel goes from 0.63 bare to 0.10 with liner while the forehead is byte-identical; lipstick raises the lips' red/green ratio from 2.6 to 5.3; `.gbody` round trip, clamping and unknown-name warnings; mascara widens lashes over 2x and lengthens them 1.35x, and fails without lashes or at 0.
+
+### ADR-0672: Swept bangs and tucked hair
+
+**Status:** Accepted (2026-12-23). Extends ADR-0638 (parametric groom). Session mimic-relics.
+
+**Context:** A forward sweep (ADR-0638) combed bangs straight forward with a slight spread from the midline, so they parted in the middle and showed a strip of forehead. Nova's bob has bangs swept to her right, longer over that eye, and is tucked behind her left ear.
+
+**Decision:** Two Combing controls in `HairShape` (and so in `hair_controls()`, `.gbody` `hair.` lines and the Creator):
+- `bang_side` (-1 .. 1, toward the character's right / left): forward-swept bangs turn one way instead of splitting, and the fringe cut line drops by up to 12 mm toward that side.
+- `tuck` (-1 .. 1, behind the right / left ear): on that side, hair above and in front of the ear is combed back over it, and strand points that would pass in front of the ear are led behind it. The ear comes from the measured face points.
+
+**Consequences:** Neutral values leave every style as before. The tuck leaves short wisps at the temple, as a real tuck does. It removes about half of the hair in front of the ear, not all of it, and it does not pin hair to the scalp.
+
+**Evidence:** new test "bangs fall to the chosen side and a tuck clears the front of that ear": the bang centre moves 18 mm toward the chosen side; hair vertices in front of the tucked ear drop from 195 to 105, while the other side keeps its hair.

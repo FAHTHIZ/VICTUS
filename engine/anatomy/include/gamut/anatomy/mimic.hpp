@@ -370,6 +370,34 @@ struct TextResult {
 // its UV layout and points its parts at them; write_glb() then embeds them as PNGs. Everything
 // is procedural (no scanned or third-party images). The tone palette follows Humanoit's
 // rose-to-gold / light-to-deep bands (MIT).
+// Cosmetics painted over the skin (ADR-0671). Every amount is 0 by default (bare skin) and runs
+// 0..1; colours are linear RGB. The liner follows each eye's lid-opening rim on this body, so it
+// fits any eye shape; the lipstick fills the painted vermilion; the shadow sits on the upper lid
+// under the brow; the blush on the cheekbone.
+struct Makeup {
+    float liner{0.0f};       // upper lash-line liner (opacity)
+    float liner_width{1.0f}; // 0.3 .. 3: thickness (about 0.6 mm medially to 1.8 mm at the outer corner)
+    float wing{0.0f};        // 0 .. 1: flick past the outer corner, up and out (up to 7 mm)
+    float lower_liner{0.0f}; // lower lash line, outer two thirds
+    float shadow{0.0f};      // eyeshadow on the upper lid, deepest at the lash line and outer corner
+    float lipstick{0.0f};    // vermilion colour
+    float gloss{0.0f};       // lip shine (lower roughness)
+    float blush{0.0f};       // cheekbone colour
+    float mascara{0.0f};     // lashes: up to 2.2x wider, 1.35x longer and blacker (apply_mascara)
+    std::array<float, 3> liner_color{0.012f, 0.010f, 0.010f};
+    std::array<float, 3> shadow_color{0.30f, 0.13f, 0.12f};
+    std::array<float, 3> lip_color{0.42f, 0.055f, 0.045f};
+    std::array<float, 3> blush_color{0.78f, 0.32f, 0.30f};
+    [[nodiscard]] bool operator==(const Makeup&) const noexcept = default;
+};
+// One Makeup amount for UIs and text, in declaration order ("liner", "Liner", 0, 1, ...).
+struct MakeupControlInfo {
+    std::string_view name, label;
+    float min{0}, max{1}, neutral{0};
+    float Makeup::* field{nullptr};
+};
+[[nodiscard]] std::span<const MakeupControlInfo> makeup_controls() noexcept;
+
 struct SkinLook {
     float tone{0.3f};     // 0 very light .. 1 very deep
     float warmth{0.5f};   // 0 rose .. 1 gold
@@ -381,6 +409,7 @@ struct SkinLook {
     std::array<float, 3> hair_color{0.09f, 0.06f, 0.045f}; // linear RGB (brows)
     std::array<float, 3> iris_color{0.25f, 0.14f, 0.06f};  // linear RGB (stroma)
     std::uint64_t seed{1};
+    Makeup makeup; // ADR-0671
     [[nodiscard]] bool operator==(const SkinLook&) const noexcept = default;
 };
 struct BakeOptions {
@@ -391,6 +420,12 @@ struct BakeOptions {
 // Adds textures to `body` (replacing any) and binds them to the skin, eye and mouth parts.
 // Returns false (and leaves the body unchanged) if the body is not a MIMIC body with eyes.
 bool bake_materials(Body& body, const SkinLook& look = {}, const BakeOptions& options = {});
+// Mascara (ADR-0671): widens each lash ribbon about its spine, lengthens it from its root and makes
+// the lashes blacker and less shiny. generate(Design, Look) applies Look's makeup.mascara; it is
+// geometry, so call it before expressions() (expression rows are regrown from the rim and keep
+// the bare lash length, a sub-millimetre difference at the tips during blinks). Returns false
+// when the body has no lashes or amount is 0.
+bool apply_mascara(Body& body, float amount);
 // The skin's base albedo for a tone and warmth (linear RGB), before regional colour and detail.
 [[nodiscard]] std::array<float, 3> skin_base_color(const SkinLook& look) noexcept;
 
@@ -400,6 +435,8 @@ bool bake_materials(Body& body, const SkinLook& look = {}, const BakeOptions& op
 //   look.tone 0.3   look.warmth 0.5   look.flush 0.5   look.freckles 0   look.stubble 0   look.brows 0.7
 //   look.pores 1    look.seed 1       look.iris 0.25 0.14 0.06   look.hair_color 0.09 0.06 0.045
 //   look.color 0.8 0.66 0.56 (flat skin colour without textures)   look.textures 2048 (0 = none)
+//   makeup.<control> (makeup_controls(): makeup.liner 0.8, ...)   makeup.lip_color 0.42 0.05 0.04
+//   makeup.liner_color / makeup.shadow_color / makeup.blush_color r g b (ADR-0671)
 //   hair.style side_part   hair.length 1   hair.density 1   hair.seed 1
 //   hair.<control> (hair_controls(): hair.curl 0.5, hair.part -0.3, ...; ADR-0638)
 //   beard.style full   beard.<control> (beard_controls(): beard.length 1.5, ...)
