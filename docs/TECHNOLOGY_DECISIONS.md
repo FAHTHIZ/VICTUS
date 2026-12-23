@@ -7132,6 +7132,41 @@ spacing at +1, and closure. Limits: the eyeball does not roll with the tilt (the
 does not show), there is no eye size or lid-fold control (both would need the lid margins re-shaped
 against the eyeball, not moved with it), and both sides move together.
 
+### ADR-0632: MIMIC random appearance
+
+Status: Accepted (2026-12-23). Extends ADR-0613 (skin look), ADR-0622 (hair) and ADR-0626 (Creator).
+
+Context. Randomize changed only the body and face (`mimic::random`), so every generated person had
+the same default skin, brown eyes and no hair: a crowd or a quick "show me someone" needed a dozen
+manual edits. MetaHuman Creator, Character Creator and Daz all offer a random appearance alongside
+random shape. Reviewing the renders also showed every iris looking pale blue-grey whatever its
+colour.
+
+Decision.
+- `mimic::random_look(seed, keep)` (original Gamut code, SplitMix64 so it is the same on every
+  platform): skin tone uniform in 0.16 .. 0.97 (below about 0.16 the tone ramp's albedo is brighter
+  than measured skin and renders nearly white), warmth, flush, freckles (mostly on light skin),
+  stubble on about a third, brows and pore strength around their defaults, an iris colour (dark
+  brown, brown, hazel, green, blue, grey) and a hair colour (black to red and blond) from palettes
+  weighted by the tone, so lighter skin is more likely to get light eyes and hair, and a hair style
+  (none 5 %, crop 30 %, side part 30 %, bob 15 %, long 20 %), length, density and seed.
+  `flat_color` is `mimic::skin_base_color(skin)`, the colour the skin bake uses. The texture size
+  comes from `keep`, so previews stay as fast as they were.
+- The Character Creator's Randomize uses one seed for `mimic::random` and `mimic::random_look`; a
+  "Look too" checkbox (on by default) keeps the current look when cleared. `gamut body --model mimic
+  --random-look SEED` applies one (`--hair` still overrides the style), and the review tool takes
+  `rlook=SEED`.
+- The cornea's base colour drops from white to 0.02: at 8 % alpha a white base colour laid a grey film
+  over the iris in any renderer that blends it. The cornea now adds only reflections.
+- `.gbody` whole numbers (`look.seed`, `hair.seed`) are parsed as integers. They went through a float,
+  so seeds above 2^24 (which `random_look` produces) were silently rounded and did not round-trip.
+
+Consequences. One click gives a plausible, varied person. The test "random_look is reproducible,
+varied, in range and round-trips" checks reproducibility, that two seeds differ, value ranges, that
+`flat_color` matches the bake colour, that all five styles, freckles and stubble appear over 200
+seeds, and exact `.gbody` round trips. Limits: palettes are fixed (no regional or age models), no
+grey or dyed hair, makeup or scars, and brow groom and hair colour are not tied to age.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

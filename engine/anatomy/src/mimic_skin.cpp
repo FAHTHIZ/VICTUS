@@ -700,4 +700,9 @@ bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options
     return true;
 }
 
+std::array<float, 3> skin_base_color(const SkinLook& look) noexcept {
+    const Vec3 c = tone_color(look.tone, look.warmth);
+    return {c.x, c.y, c.z};
+}
+
 } // namespace gamut::anatomy::mimic
