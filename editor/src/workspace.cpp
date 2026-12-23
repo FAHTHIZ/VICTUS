@@ -507,9 +507,11 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
     switch (l) {
     case Layout::Default:
     case Layout::Count: {
-        ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.20f, nullptr, &center);
-        ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.26f, nullptr, &center);
-        ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.28f, nullptr, &center);
+        // The viewport gets the most room it can at laptop sizes (1600x900 left it about a third
+        // of the window): side columns of 18 % and 23 %, a bottom strip of 25 %.
+        ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, nullptr, &center);
+        ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.23f, nullptr, &center);
+        ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.25f, nullptr, &center);
         // Getting Started sits under the Hierarchy so the Inspector stays visible beside it.
         ImGuiID left_bottom = show_getting_started_ ? ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.55f, nullptr, &left) : right;
         dock(Panel::GettingStarted, left_bottom);
