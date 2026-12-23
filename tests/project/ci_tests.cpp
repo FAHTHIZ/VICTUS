@@ -21,7 +21,7 @@ sfs::path fresh_dir(const char* tag) {
 bool has(const std::string& s, std::string_view part) { return s.find(part) != std::string::npos; }
 } // namespace
 
-TEST_CASE("ci: GitHub workflow runs import, check, simulate, replays and export") {
+TEST_CASE("ci: GitHub workflow runs import, check, simulate, tests and export") {
     CiOptions o;
     o.engine_ref = "a4cc3b19";
     o.project_dir = "games/arena";
@@ -35,7 +35,9 @@ TEST_CASE("ci: GitHub workflow runs import, check, simulate, replays and export"
     CHECK(has(*t, "gamut import \"$GAME\""));
     CHECK(has(*t, "gamut check \"$GAME\""));
     CHECK(has(*t, "simulate \"$GAME\" --frames 300"));
-    CHECK(has(*t, "--replay \"$f\""));
+    CHECK(has(*t, "gamut test \"$GAME\" --junit test-results/junit.xml"));
+    CHECK(has(*t, "name: arena-test-results"));
+    CHECK(has(*t, "if: always()"));
     CHECK(has(*t, "export \"$GAME\" --out export/arena"));
     CHECK(has(*t, "name: arena-linux"));
     CHECK(has(*t, "actions/cache@v4"));
@@ -46,7 +48,7 @@ TEST_CASE("ci: GitHub workflow runs import, check, simulate, replays and export"
     t = ci_recipe_text(o);
     REQUIRE(t);
     CHECK_FALSE(has(*t, "--frames"));
-    CHECK_FALSE(has(*t, "upload-artifact"));
+    CHECK_FALSE(has(*t, "name: arena-linux")); // no export artifact, test results only
     CHECK(has(*t, "gamut check"));
 }
 
@@ -58,6 +60,7 @@ TEST_CASE("ci: GitLab recipe and option checks") {
     CHECK(has(*t, "image: ubuntu:24.04"));
     CHECK(has(*t, "/opt/gamut/build/bin/gamut check \"$GAME\""));
     CHECK(has(*t, "paths: [export/game]"));
+    CHECK(has(*t, "junit: test-results/junit.xml"));
     CHECK(ci_recipe_path(CiProvider::GitLab) == ".gitlab-ci.yml");
     CHECK(ci_recipe_path(CiProvider::GitHub) == ".github/workflows/gamut.yml");
     CHECK(parse_ci_provider("gitlab").value() == CiProvider::GitLab);
