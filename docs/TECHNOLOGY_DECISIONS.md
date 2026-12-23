@@ -6938,6 +6938,59 @@ Consequences: MIMIC is a Creator model with identity, skin, eye and hair control
 an approximation of the exported material (no skin profile, no transparency); saving with maps
 takes a few seconds on the editor thread.
 
+### ADR-0627: MIMIC soft tissue, part 2: collision against the character's own limbs
+
+Status: Accepted (2026-12-23). Extends ADR-0625.
+
+Context. Secondary motion (ADR-0625) moved belly, thigh and arm tissue without any knowledge of
+the rest of the body, so a thigh swinging inward during a walk, or two thighs pressed together,
+sank up to 13 mm into each other. M6 asks for collision against the character's own body with
+safeguards against penetration, inversion and visible seams, and for collision data that cloth,
+hair and attachments can share later without tying MIMIC to one solver.
+
+Options considered.
+1. Capsules per bone (common in game secondary-motion and cloth set-ups). Cheap, but a capsule
+   fitted to a MIMIC thigh is off by 1 to 2 cm from the real surface over much of its length,
+   which is the whole size of the effect; contacts either fire in mid-air or miss.
+2. Cross-section profiles (radius per angle along the bone). Better fit, but they break where the
+   surface is not star-shaped around the bone (the inner thigh near the groin, the buttock fold).
+3. The skinned surface itself, sampled (chosen). Collider samples are the skin vertices bound to
+   the collider's joints, thinned to one per 12 mm cell, taken each step from the already-skinned
+   positions and normals, so they are exact for any identity and pose at no authoring cost.
+
+Decision.
+- Profiles gain named colliders (`collider <name>` / `bone <from> <to>` / `radius_scale` / `end`)
+  and regions list what they collide with (`collide a b`). A collider is the chain of joints from
+  `from` to `to` plus their leaf twist joints; its samples are skin vertices with at least half
+  their weight on that chain and between 2 % and 98 % along it (so a region never collides with
+  its own attachment). Up to 32 colliders; unknown names, duplicates, a missing bone and an
+  unclosed block are parse errors. The default profile adds torso, thighs, calves and upper arms
+  and lets abdomen, pelvis and chest touch arms and thighs, thigh touch thigh and calf touch calf.
+- Each step the samples of every collider in use go into a hashed grid (cell twice the 12 mm
+  contact range, 1024 buckets, 2x2x2 search). The rule is one-sided and relative to the skinned
+  pose: a moved point may be no deeper behind the nearest sample's tangent plane than its skinned
+  position already was. The plane is looked up from the skinned position first, so a fast handle
+  cannot tunnel through to the far side, and from the moved point otherwise.
+- Handles collide (their velocity into the surface is removed, inelastically) and so do vertices
+  at Medium and High quality whose offset exceeds 0.5 mm. The vertices pushed and four rings around
+  them then get four rounds of projected smoothing (half-way to the neighbour mean, the compression
+  limit and the collision rule re-applied, outer ring fixed), so a contact is a soft flattened
+  patch, not a crease. Only pushed vertices are re-projected in the first three rounds.
+- Collider samples come from the skinned surface the caller passes in, so other solvers can
+  reuse the same `Collider` definitions (joint chains and a radius scale) without depending on
+  the tissue simulator.
+
+Results (2-core sandbox, Release). Thighs pressed together: 12.87 mm penetration without colliders,
+under 0.0001 mm with (124 vertices pushed), largest strain 0.18; the walk budget case costs 0.25 ms
+per step (was 0.05 ms) with 37 handles and 5,736 vertices; the thigh-contact stress case 0.35 ms.
+All seven tissue cases pass.
+
+Consequences and limits. Collision cannot undo penetration that skinning itself creates (crossed or
+strongly adducted legs already intersect about 11 mm in the skinned pose, and the rule only stops
+tissue from making it worse); it is one-sided, CPU-only, and samples are 12 mm apart, so very
+thin parts (fingers) are not colliders. Cost rises about five times when contacts are possible;
+`set_quality(Low)` keeps handle-only contacts.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

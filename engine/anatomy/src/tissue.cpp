@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -37,6 +38,7 @@ region abdomen
   max_offset 0.012
   sag 0.006
   handles 6
+  collide upper_arm_l upper_arm_r thigh_l thigh_r
 end
 region pelvis
   joints Hips
@@ -46,6 +48,7 @@ region pelvis
   max_offset 0.012
   sag 0.005
   handles 8
+  collide thigh_l thigh_r
 end
 region chest
   joints Chest
@@ -55,6 +58,7 @@ region chest
   max_offset 0.01
   sag 0.004
   handles 8
+  collide upper_arm_l upper_arm_r
 end
 region thigh_l
   joints UpperLeg.L UpperLegTwist.L
@@ -64,6 +68,7 @@ region thigh_l
   max_offset 0.01
   sag 0.004
   handles 4
+  collide thigh_r
 end
 region thigh_r
   joints UpperLeg.R UpperLegTwist.R
@@ -73,6 +78,7 @@ region thigh_r
   max_offset 0.01
   sag 0.004
   handles 4
+  collide thigh_l
 end
 region calf_l
   joints LowerLeg.L
@@ -82,6 +88,7 @@ region calf_l
   max_offset 0.006
   sag 0.002
   handles 2
+  collide calf_r
 end
 region calf_r
   joints LowerLeg.R
@@ -91,6 +98,7 @@ region calf_r
   max_offset 0.006
   sag 0.002
   handles 2
+  collide calf_l
 end
 region upper_arm_l
   joints UpperArm.L UpperArmTwist.L
@@ -100,6 +108,7 @@ region upper_arm_l
   max_offset 0.008
   sag 0.004
   handles 3
+  collide torso
 end
 region upper_arm_r
   joints UpperArm.R UpperArmTwist.R
@@ -109,6 +118,7 @@ region upper_arm_r
   max_offset 0.008
   sag 0.004
   handles 3
+  collide torso
 end
 region jowls
   joints Jaw
@@ -119,6 +129,29 @@ region jowls
   max_offset 0.003
   sag 0.0015
   handles 3
+end
+
+# Colliders: tapered capsules fitted to the skin round each bone chain.
+collider torso
+  bone Spine Neck
+end
+collider thigh_l
+  bone UpperLeg.L LowerLeg.L
+end
+collider thigh_r
+  bone UpperLeg.R LowerLeg.R
+end
+collider calf_l
+  bone LowerLeg.L Foot.L
+end
+collider calf_r
+  bone LowerLeg.R Foot.R
+end
+collider upper_arm_l
+  bone UpperArm.L LowerArm.L
+end
+collider upper_arm_r
+  bone UpperArm.R LowerArm.R
 end
 )";
 
@@ -133,6 +166,26 @@ float dist_to_segment(Vec3 p, Vec3 a, Vec3 b) {
     const float l2 = math::dot(ab, ab);
     const float t = l2 > 0 ? std::clamp(math::dot(p - a, ab) / l2, 0.0f, 1.0f) : 0.0f;
     return math::length(p - (a + ab * t));
+}
+
+// Contact range: a moving vertex looks for collider samples this close (times radius_scale).
+constexpr float kContactRange = 0.012f;
+// Contact smoothing: rings of skin around the pushed vertices, and rounds of projected smoothing.
+constexpr std::size_t kContactRings = 4;
+constexpr int kContactIterations = 4;
+// Vertices that move less than this are not collision-tested (they cannot sink deeper than it).
+constexpr float kContactSlop = 0.0005f;
+// Collider samples are thinned to one per cell of this size.
+constexpr float kSampleCell = 0.012f;
+constexpr std::uint32_t kGridBuckets = 1024;
+
+std::uint32_t grid_hash(std::int32_t x, std::int32_t y, std::int32_t z) {
+    return (std::uint32_t(x) * 73856093u ^ std::uint32_t(y) * 19349663u ^ std::uint32_t(z) * 83492791u) &
+           (kGridBuckets - 1);
+}
+std::uint32_t grid_bucket(Vec3 p, float cell) {
+    const auto q = [cell](float x) { return std::int32_t(std::floor(x / cell)); };
+    return grid_hash(q(p.x), q(p.y), q(p.z));
 }
 
 float quality_handle_scale(Quality q) {
@@ -227,7 +280,17 @@ std::string to_text(const Profile& p) {
         out += "\n  compression " + fmt_float(r.compression);
         out += "\n  mass " + fmt_float(r.mass);
         out += "\n  sag " + fmt_float(r.sag);
-        out += std::format("\n  handles {}\nend\n", r.handles);
+        out += std::format("\n  handles {}", r.handles);
+        if (!r.collide.empty()) {
+            out += "\n  collide";
+            for (const std::string& c : r.collide)
+                out += " " + c;
+        }
+        out += "\nend\n";
+    }
+    for (const Collider& c : p.colliders) {
+        out += "\ncollider " + c.name + "\n  bone " + c.from + " " + c.to;
+        out += "\n  radius_scale " + fmt_float(c.radius_scale) + "\nend\n";
     }
     return out;
 }
@@ -237,6 +300,7 @@ ProfileResult parse_profile(std::string_view text) {
     Profile p;
     p.regions.clear();
     Region* region = nullptr;
+    Collider* collider = nullptr;
     bool header = false;
     std::size_t line_no = 0, at = 0;
     const auto fail = [&](std::string msg) {
@@ -260,6 +324,21 @@ ProfileResult parse_profile(std::string_view text) {
         const auto number = [&](std::size_t i, float lo, float hi, float& out) -> bool {
             return f.size() > i && to_float(f[i], out) && out >= lo && out <= hi;
         };
+        if (collider) {
+            if (key == "end") {
+                if (collider->from.empty()) return fail(std::format("collider '{}' has no bone", collider->name));
+                collider = nullptr;
+            } else if (key == "bone") {
+                if (f.size() != 3) return fail("bone needs two joint names (from, to)");
+                collider->from = std::string(f[1]);
+                collider->to = std::string(f[2]);
+            } else if (key == "radius_scale") {
+                if (!number(1, 0.5f, 1.5f, collider->radius_scale)) return fail("radius_scale needs 0.5 .. 1.5");
+            } else {
+                return fail(std::format("unknown collider key '{}'", key));
+            }
+            continue;
+        }
         if (region) {
             if (key == "end") {
                 if (region->joints.empty()) return fail(std::format("region '{}' has no joints", region->name));
@@ -285,6 +364,10 @@ ProfileResult parse_profile(std::string_view text) {
                 if (!number(1, 0.0f, 0.05f, region->sag)) return fail("sag needs 0 .. 0.05 m");
             } else if (key == "mass") {
                 if (!number(1, 0.0f, 2.0f, region->mass)) return fail("mass needs 0 .. 2");
+            } else if (key == "collide") {
+                if (f.size() < 2) return fail("collide needs collider names");
+                for (std::size_t i = 1; i < f.size(); ++i)
+                    region->collide.emplace_back(f[i]);
             } else if (key == "handles") {
                 float h = 0;
                 if (!number(1, 1.0f, 64.0f, h) || h != std::floor(h))
@@ -323,6 +406,14 @@ ProfileResult parse_profile(std::string_view text) {
             if (!number(1, -10.0f, 10.0f, p.gravity.x) || !number(2, -10.0f, 10.0f, p.gravity.y) ||
                 !number(3, -10.0f, 10.0f, p.gravity.z) || f.size() != 4)
                 return fail("gravity needs three numbers (world down at 1 g, each -10 .. 10)");
+        } else if (key == "collider") {
+            if (f.size() != 2) return fail("collider needs one name");
+            if (p.colliders.size() >= 32) return fail("at most 32 colliders");
+            for (const Collider& c : p.colliders)
+                if (c.name == f[1]) return fail(std::format("collider '{}' is defined twice", f[1]));
+            p.colliders.push_back(Collider{});
+            collider = &p.colliders.back();
+            collider->name = std::string(f[1]);
         } else if (key == "region") {
             if (f.size() != 2) return fail("region needs one name");
             p.regions.push_back(Region{});
@@ -340,6 +431,16 @@ ProfileResult parse_profile(std::string_view text) {
         res.error = std::format("region '{}' is not closed with 'end'", region->name);
         return res;
     }
+    if (collider) {
+        res.error = std::format("collider '{}' is not closed with 'end'", collider->name);
+        return res;
+    }
+    for (const Region& r : p.regions)
+        for (const std::string& c : r.collide)
+            if (std::none_of(p.colliders.begin(), p.colliders.end(), [&](const Collider& k) { return k.name == c; })) {
+                res.error = std::format("region '{}' collides with unknown collider '{}'", r.name, c);
+                return res;
+            }
     res.profile = std::move(p);
     return res;
 }
@@ -370,6 +471,9 @@ void Simulator::build() {
     vertex_compression_.clear();
     mobility_all_.assign(V, 0.0f);
     offset_.assign(V, Vec3{0, 0, 0});
+    colliders_.clear();
+    grids_.clear();
+    vertex_colliders_.clear();
     primed_ = false;
     have_velocity_ = false;
     accumulator_ = 0;
@@ -453,6 +557,64 @@ void Simulator::build() {
     std::unordered_map<std::string, int> joint_index;
     for (std::size_t j = 0; j < b.joints.size(); ++j)
         joint_index.emplace(b.joints[j].name, int(j));
+
+    // Colliders: the skin weighted at least half to the chain (and its leaf twist joints) between
+    // 2% and 98% along it, thinned to one sample per kSampleCell cell.
+    std::vector<int> collider_slot(profile_.colliders.size(), -1);
+    for (std::size_t c = 0; c < profile_.colliders.size(); ++c) {
+        const Collider& col = profile_.colliders[c];
+        const auto fi = joint_index.find(col.from), ti = joint_index.find(col.to);
+        if (fi == joint_index.end() || ti == joint_index.end()) continue;
+        std::vector<std::uint8_t> on_chain(b.joints.size(), 0);
+        bool reached = false;
+        for (int j = ti->second; j >= 0; j = b.joints[std::size_t(j)].parent) {
+            if (j == fi->second) {
+                reached = true;
+                break;
+            }
+            on_chain[std::size_t(j)] = 1;
+        }
+        if (!reached) continue;
+        // Leaf joints hanging off the chain (twist joints) are part of the limb too.
+        {
+            std::vector<std::uint8_t> has_child(b.joints.size(), 0);
+            for (const Joint& jt : b.joints)
+                if (jt.parent >= 0) has_child[std::size_t(jt.parent)] = 1;
+            for (std::size_t j = 0; j < b.joints.size(); ++j) {
+                const int par = b.joints[j].parent;
+                if (par >= 0 && !has_child[j] && (on_chain[std::size_t(par)] || par == fi->second) &&
+                    int(j) != ti->second)
+                    on_chain[j] = 1;
+            }
+        }
+        const Vec3 a = b.joints[std::size_t(fi->second)].world_position,
+                   e = b.joints[std::size_t(ti->second)].world_position;
+        const Vec3 ab = e - a;
+        const float l2 = math::dot(ab, ab);
+        if (l2 <= 1e-8f) continue;
+        ColliderState cs;
+        std::unordered_map<std::uint64_t, std::uint32_t> taken;
+        for (std::uint32_t v = 0; v < V; ++v) {
+            if (!is_skin[v]) continue;
+            float w = 0;
+            for (std::size_t k = 0; k < 4; ++k)
+                if (const std::size_t jn = b.skin_joints[v][k];
+                    jn < on_chain.size() && (on_chain[jn] || int(jn) == fi->second))
+                    w += b.skin_weights[v][k];
+            if (w < 0.5f) continue;
+            const float t = math::dot(b.positions[v] - a, ab) / l2;
+            if (t < 0.02f || t > 0.98f) continue;
+            const Vec3 p = b.positions[v];
+            const auto q = [](float x) { return std::uint64_t(std::int64_t(std::floor(x / kSampleCell)) & 0x1fffff); };
+            if (taken.emplace(q(p.x) | q(p.y) << 21 | q(p.z) << 42, v).second) cs.samples.push_back(v);
+        }
+        if (cs.samples.size() < 16) continue;
+        cs.range = kContactRange * col.radius_scale;
+        collider_slot[c] = int(colliders_.size());
+        colliders_.push_back(std::move(cs));
+        grids_.emplace_back();
+    }
+    std::vector<std::uint32_t> vmask(V, 0);
 
     // Handle budget: scale every region's count so the total stays under max_handles.
     const float qs = quality_handle_scale(quality_);
@@ -541,8 +703,12 @@ void Simulator::build() {
         for (const std::uint32_t pk : picks)
             handles_.push_back(Handle{verts[pk], std::uint32_t(regions_.size()), {}, {}, verts[pk], verts[pk], {}});
         const float omega = 2.0f * 3.14159265f * reg.frequency_hz;
+        std::uint32_t mask = 0;
+        for (const std::string& cn : reg.collide)
+            for (std::size_t c = 0; c < profile_.colliders.size(); ++c)
+                if (profile_.colliders[c].name == cn && collider_slot[c] >= 0) mask |= 1u << collider_slot[c];
         regions_.push_back(
-            RegionState{omega, reg.damping, reg.max_offset, reg.compression * reg.max_offset, reg.mass, reg.sag});
+            RegionState{omega, reg.damping, reg.max_offset, reg.compression * reg.max_offset, reg.mass, reg.sag, mask});
         for (std::size_t i = 0; i < verts.size(); ++i) {
             const Vec3 p = b.positions[verts[i]];
             // The four nearest handles, plus the fifth's distance: each weight is the Gaussian
@@ -586,6 +752,7 @@ void Simulator::build() {
             for (std::size_t k = 0; k < used; ++k)
                 per_vertex[verts[i]].push_back(Entry{h0 + near[k].second, mob[i] * w[k] / wsum});
             mob_sum[verts[i]] += mob[i];
+            vmask[verts[i]] |= mask;
             comp_sum[verts[i]] += mob[i] * reg.compression * reg.max_offset;
         }
     }
@@ -601,7 +768,31 @@ void Simulator::build() {
         start_.push_back(std::uint32_t(handle_of_.size()));
         vertex_mobility_.push_back(std::min(1.0f, mob_sum[v]));
         vertex_compression_.push_back(comp_sum[v] / mob_sum[v]);
+        vertex_colliders_.push_back(vmask[v]);
         mobility_all_[v] = std::min(1.0f, mob_sum[v]);
+    }
+    // Skin neighbours among the moving vertices, for spreading contact pushes.
+    {
+        std::vector<std::int32_t> local(V, -1);
+        for (std::size_t i = 0; i < vertex_.size(); ++i)
+            local[vertex_[i]] = std::int32_t(i);
+        std::vector<std::vector<std::uint32_t>> nb(vertex_.size());
+        for (const Edge& e : edges) {
+            const std::int32_t la = local[e.a], lb = local[e.b];
+            if (la < 0 || lb < 0) continue;
+            nb[std::size_t(la)].push_back(std::uint32_t(lb));
+            nb[std::size_t(lb)].push_back(std::uint32_t(la));
+        }
+        adj_start_.assign(1, 0);
+        adj_.clear();
+        for (const auto& n : nb) {
+            adj_.insert(adj_.end(), n.begin(), n.end());
+            adj_start_.push_back(std::uint32_t(adj_.size()));
+        }
+        smooth_.assign(vertex_.size(), Vec3{0, 0, 0});
+        in_patch_.assign(vertex_.size(), 0);
+        contact_list_.clear();
+        patch_.clear();
     }
     // Surface frames for gravity: each anchor and the two skin neighbours that span the widest
     // angle (a triangle that turns with the skin; it needs no pose input).
@@ -640,12 +831,14 @@ void Simulator::build() {
     prev_velocity_.assign(handles_.size(), Vec3{0, 0, 0});
     stats_.handles = std::uint32_t(handles_.size());
     stats_.vertices = std::uint32_t(vertex_.size());
+    stats_.colliders = std::uint32_t(colliders_.size());
     stats_.memory_bytes =
         handles_.size() * (sizeof(Handle) + sizeof(Vec3) * 2) + regions_.size() * sizeof(RegionState) +
         (vertex_.size() + start_.size() + handle_of_.size()) * sizeof(std::uint32_t) +
         (weight_of_.size() + vertex_mobility_.size() + vertex_compression_.size() + mobility_all_.size()) *
             sizeof(float) +
-        offset_.size() * sizeof(Vec3);
+        (vertex_colliders_.size() + adj_.size() + adj_start_.size()) * sizeof(std::uint32_t) +
+        smooth_.size() * sizeof(Vec3) + in_patch_.size() + offset_.size() * sizeof(Vec3);
 }
 
 math::Vec3 Simulator::sag_target(const Handle& h, std::span<const math::Vec3> positions) const noexcept {
@@ -682,6 +875,7 @@ void Simulator::step(float dt, std::span<math::Vec3> positions, std::span<const 
     const auto t0 = std::chrono::steady_clock::now();
     stats_.reset = false;
     stats_.substeps = 0;
+    stats_.contacts = 0;
     const std::size_t V = body_->positions.size();
     for (const std::uint32_t v : vertex_)
         offset_[v] = Vec3{0, 0, 0};
@@ -719,6 +913,85 @@ void Simulator::step(float dt, std::span<math::Vec3> positions, std::span<const 
         primed_now = true;
     }
 
+    // Colliders in this frame's pose: their samples' skinned positions, hashed (cell = range).
+    const bool has_normals = normals.size() >= V;
+    const bool use_colliders = has_normals && !colliders_.empty();
+    std::uint32_t used = 0;
+    for (const RegionState& rs : regions_)
+        used |= rs.colliders;
+    std::uint32_t contacts = 0;
+    for (std::size_t c = 0; use_colliders && c < colliders_.size(); ++c) {
+        if (!(used >> c & 1u)) continue;
+        ColliderState& cs = colliders_[c];
+        const float range = cs.range;
+        Grid& g = grids_[c];
+        g.head.assign(kGridBuckets, ~0u);
+        g.next.resize(cs.samples.size());
+        g.item.resize(cs.samples.size());
+        cs.lo = Vec3{1e30f, 1e30f, 1e30f};
+        cs.hi = Vec3{-1e30f, -1e30f, -1e30f};
+        for (std::uint32_t k = 0; k < cs.samples.size(); ++k) {
+            const Vec3 p = positions[cs.samples[k]];
+            const std::uint32_t bkt = grid_bucket(p, 2 * range);
+            g.item[k] = cs.samples[k];
+            g.next[k] = g.head[bkt];
+            g.head[bkt] = k;
+            cs.lo = Vec3{std::min(cs.lo.x, p.x), std::min(cs.lo.y, p.y), std::min(cs.lo.z, p.z)};
+            cs.hi = Vec3{std::max(cs.hi.x, p.x), std::max(cs.hi.y, p.y), std::max(cs.hi.z, p.z)};
+        }
+        cs.lo = cs.lo - Vec3{range, range, range};
+        cs.hi = cs.hi + Vec3{range, range, range};
+    }
+    // Moves p + o back out of the colliders in `mask` so it is no deeper behind the nearest
+    // collider sample's tangent plane than p is; returns the summed push normals (zero if none).
+    const auto collide = [&](std::uint32_t mask, Vec3 p, Vec3& o) {
+        Vec3 pushed{0, 0, 0};
+        if (!use_colliders) return pushed;
+        for (std::uint32_t m = mask; m; m &= m - 1) {
+            const std::size_t c = std::size_t(std::countr_zero(m));
+            const ColliderState& cs = colliders_[c];
+            const Vec3 q = p + o;
+            if (q.x < cs.lo.x || q.y < cs.lo.y || q.z < cs.lo.z || q.x > cs.hi.x || q.y > cs.hi.y || q.z > cs.hi.z)
+                continue;
+            const Grid& g = grids_[c];
+            const float range = cs.range;
+            const auto nearest = [&](Vec3 x) {
+                float best = range * range;
+                std::uint32_t hit = ~0u;
+                // Cells are twice `range` wide, so every sample within range lies in the 2x2x2
+                // block of cells on x's side of its own cell.
+                const float inv = 0.5f / range;
+                const float fx = x.x * inv, fy = x.y * inv, fz = x.z * inv;
+                const std::int32_t cx = std::int32_t(std::floor(fx)), cy = std::int32_t(std::floor(fy)),
+                                   cz = std::int32_t(std::floor(fz));
+                const std::int32_t sx = fx - float(cx) < 0.5f ? -1 : 1, sy = fy - float(cy) < 0.5f ? -1 : 1,
+                                   sz = fz - float(cz) < 0.5f ? -1 : 1;
+                for (int cell = 0; cell < 8; ++cell) {
+                    const std::uint32_t bkt =
+                        grid_hash(cx + (cell & 1 ? sx : 0), cy + (cell & 2 ? sy : 0), cz + (cell & 4 ? sz : 0));
+                    for (std::uint32_t k = g.head[bkt]; k != ~0u; k = g.next[k]) {
+                        const Vec3 d = x - positions[g.item[k]];
+                        if (const float d2 = math::dot(d, d); d2 < best) best = d2, hit = g.item[k];
+                    }
+                }
+                return hit;
+            };
+            // The contact plane is taken where the tissue starts (its skinned position), so a large
+            // offset cannot tunnel through to the far side of the other limb; the end point's
+            // nearest sample is the fallback when the start is out of range.
+            std::uint32_t hit = nearest(p);
+            if (hit == ~0u) hit = nearest(q);
+            if (hit == ~0u) continue;
+            const Vec3 s = positions[hit], n = normals[hit];
+            const float allowed = std::max(0.0f, -math::dot(p - s, n));
+            const float depth = -math::dot(q - s, n);
+            if (depth <= allowed + 1e-6f) continue;
+            o = o + n * (depth - allowed);
+            pushed = pushed + n;
+        }
+        return pushed;
+    };
+
     // Fixed internal rate; a long hitch is clamped (the tissue catches up rather than exploding).
     const float rate = quality_rate(quality_);
     const float h = 1.0f / rate;
@@ -755,13 +1028,21 @@ void Simulator::step(float dt, std::span<math::Vec3> positions, std::span<const 
                 const float out = math::dot(hd.v, n);
                 if (out > 0) hd.v = hd.v - n * out;
             }
+            // Contact is inelastic: the velocity into a collider is removed.
+            if (rs.colliders) {
+                const Vec3 dir = collide(rs.colliders, target, hd.x);
+                if (const float dl = math::length(dir); dl > 0) {
+                    const Vec3 n = dir * (1.0f / dl);
+                    const float in = math::dot(hd.v, n);
+                    if (in < 0) hd.v = hd.v - n * in;
+                }
+            }
         }
     }
     stats_.substeps = steps;
     if (advance) have_velocity_ = true;
 
     // Spread over the skin, then keep the tissue from sinking into the body.
-    const bool has_normals = normals.size() >= V;
     for (std::size_t i = 0; i < vertex_.size(); ++i) {
         Vec3 off{0, 0, 0};
         for (std::uint32_t k = start_[i]; k < start_[i + 1]; ++k)
@@ -773,9 +1054,74 @@ void Simulator::step(float dt, std::span<math::Vec3> positions, std::span<const 
             const float limit = vertex_compression_[i];
             if (c < -limit) off = off - normals[v] * (c + limit);
         }
+        // Low quality keeps contact on the handles only (the spread can then graze the other limb).
+        if (vertex_colliders_[i] && quality_ >= Quality::Medium && math::dot(off, off) > kContactSlop * kContactSlop) {
+            Vec3 pushed = off;
+            collide(vertex_colliders_[i], positions[v], pushed);
+            if (math::dot(pushed - off, pushed - off) > 1e-14f) {
+                contact_list_.push_back(std::uint32_t(i));
+                off = pushed;
+            }
+        }
         offset_[v] = off;
-        positions[v] = positions[v] + off;
     }
+    // Contact flattens the skin over a few centimetres, not one vertex: a few rounds of projected
+    // smoothing over the contact neighbourhood (each offset moves halfway to its neighbours'
+    // mean, then the contact constraint is applied again), so the pushed patch blends into the
+    // free skin instead of creasing.
+    contacts = std::uint32_t(contact_list_.size());
+    if (contacts) {
+        // The neighbourhood: kContactRings rings around the contacts.
+        patch_.clear();
+        for (const std::uint32_t i : contact_list_)
+            if (!in_patch_[i]) in_patch_[i] = 1, patch_.push_back(i);
+        for (std::size_t ring = 0, from = 0; ring < kContactRings; ++ring) {
+            const std::size_t to = patch_.size();
+            for (std::size_t k = from; k < to; ++k)
+                for (std::uint32_t a = adj_start_[patch_[k]]; a < adj_start_[patch_[k] + 1]; ++a)
+                    if (!in_patch_[adj_[a]]) in_patch_[adj_[a]] = 1, patch_.push_back(adj_[a]);
+            from = to;
+        }
+        for (const std::uint32_t i : contact_list_)
+            in_patch_[i] = 2; // constrained
+        for (int iter = 0; iter < kContactIterations; ++iter) {
+            for (const std::uint32_t i : patch_) {
+                const std::uint32_t n0 = adj_start_[i], n1 = adj_start_[i + 1];
+                if (n1 == n0) {
+                    smooth_[i] = offset_[vertex_[i]];
+                    continue;
+                }
+                Vec3 m{0, 0, 0};
+                for (std::uint32_t a = n0; a < n1; ++a)
+                    m = m + offset_[vertex_[adj_[a]]];
+                m = m * (1.0f / float(n1 - n0));
+                smooth_[i] = (offset_[vertex_[i]] + m) * 0.5f;
+            }
+            // The patch's outer ring keeps its offset, so the smoothing never spreads past it.
+            for (const std::uint32_t i : patch_) {
+                const std::uint32_t v = vertex_[i];
+                bool edge = false;
+                for (std::uint32_t a = adj_start_[i]; a < adj_start_[i + 1] && !edge; ++a)
+                    edge = !in_patch_[adj_[a]];
+                if (edge) continue;
+                Vec3 o = smooth_[i];
+                if (has_normals) {
+                    const float c = math::dot(o, normals[v]);
+                    if (c < -vertex_compression_[i]) o = o - normals[v] * (c + vertex_compression_[i]);
+                }
+                // Pushed vertices are re-projected every round, the rest of the patch on the last.
+                if (vertex_colliders_[i] && (in_patch_[i] == 2 || iter + 1 == kContactIterations))
+                    collide(vertex_colliders_[i], positions[v], o);
+                offset_[v] = o;
+            }
+        }
+        for (const std::uint32_t i : patch_)
+            in_patch_[i] = 0;
+        contact_list_.clear();
+    }
+    for (const std::uint32_t v : vertex_)
+        positions[v] = positions[v] + offset_[v];
+    stats_.contacts = contacts;
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     stats_.last_ms = ms;
     stats_.over_budget = ms > double(profile_.budget_ms) ? stats_.over_budget + 1 : 0;
