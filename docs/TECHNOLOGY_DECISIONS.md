@@ -7187,6 +7187,27 @@ Consequences. GPU hair now takes its colour and the sun. The engine frame's hash
 768², 1024² maps: face `189dc3ccb5400ce4`); the Kaggle T4 hashes in HARDWARE_VALIDATION.md are from
 before this fix.
 
+### ADR-0634: MIMIC lip border and lip furrows
+
+Status: Accepted (2026-12-23). Extends ADR-0613 (procedural skin maps).
+
+Context. In close-ups the upper lip's vermilion border was scalloped, and the lower lip read as a
+smooth, glossy balloon with one round highlight. The lip mask measured distance to the nearest lip
+line vertex, so its contour bulged between vertices. The lips had colour furrows only, no relief. On
+photographed lips (and MetaHuman's lip normal maps) vertical furrows break the highlight into streaks.
+
+Decision.
+- The landmarks keep the lip line's edges (mouth-bag triangle edges with both ends on the skin), and
+  the lip mask measures distance to those segments (falling back to the vertices if there are none).
+- The mask is a helper (`lips`) shared by the colour and the relief, and the relief adds vertical lip
+  furrows on the vermilion: grooves 1 to 2 mm apart and about 6 mm long, faded out where a texel is
+  too coarse for them (as the fine lines are). The face gets 0.37 mm per texel at 2048².
+
+Consequences. A smooth border and a broken-up lip highlight in the review and engine renderers. The
+2048² bake still takes about 3.5 s. Checked by eye in the review renderer only: no test measures the
+border or the furrows. The furrows follow a stretched noise, not the lip's own curvature, so near
+the corners they are not quite perpendicular to the lip line.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

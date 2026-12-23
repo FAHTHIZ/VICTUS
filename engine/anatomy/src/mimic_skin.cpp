@@ -118,7 +118,8 @@ struct Landmarks {
     float cx{0}, mm{0.001f};
     Vec3 nose_tip, cheek[2], ear[2], mouth_mid;
     float mouth_half{0.025f};
-    std::vector<Vec3> rim; // the lip line (mouth bag rim)
+    std::vector<Vec3> rim;                      // the lip line (mouth bag rim)
+    std::vector<std::array<Vec3, 2>> rim_edges; // its edges: lip distances are to these segments
     BrowShape brows;       // the groom, so the painted under-tone matches the strands (ADR-0630)
 };
 
@@ -154,6 +155,14 @@ bool find_landmarks(const Body& b, Landmarks& L) {
         }
     }
     if (L.rim.size() < 8) return false;
+    // Rim edges: mouth-bag triangle edges with both ends on the skin. Distances to the nearest rim
+    // vertex instead scalloped the vermilion border between vertices.
+    for (std::uint32_t i = 0; i + 2 < bag->index_count; i += 3)
+        for (int e = 0; e < 3; ++e) {
+            const std::uint32_t va = b.indices[bag->first_index + i + std::uint32_t(e)];
+            const std::uint32_t vb = b.indices[bag->first_index + i + std::uint32_t((e + 1) % 3)];
+            if (is_skin[va] && is_skin[vb]) L.rim_edges.push_back({b.positions[va], b.positions[vb]});
+        }
     Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
     for (const Vec3& p : L.rim) lo = math::min(lo, p), hi = math::max(hi, p);
     L.mouth_mid = (lo + hi) * 0.5f;
@@ -205,6 +214,40 @@ public:
     struct Relief {
         float height, pore, undul;
     };
+    // Lips: distance to the lip line, against a vermilion height that peaks mid-lip (upper with
+    // a Cupid's bow) and tapers to the corners.
+    // `lip`: the vermilion (0..1); `edge`: its border ridge.
+    void lips(Vec3 p, float& lip, float& edge) const {
+        lip = edge = 0;
+        const float t = (p.x - L_.mouth_mid.x) / L_.mouth_half;
+        if (std::abs(t) < 1.25f && std::abs(p.y - L_.mouth_mid.y) < 20 * L_.mm && p.z > L_.mouth_mid.z - 25 * L_.mm) {
+            float d2 = std::numeric_limits<float>::max();
+            float qy = L_.mouth_mid.y;
+            for (const auto& [ea, eb] : L_.rim_edges) {
+                const Vec3 ab = eb - ea;
+                const float tt = std::clamp(math::dot(p - ea, ab) / std::max(math::dot(ab, ab), 1e-12f), 0.0f, 1.0f);
+                const Vec3 r = ea + ab * tt, d = p - r;
+                const float dd = math::dot(d, d);
+                if (dd < d2) d2 = dd, qy = r.y;
+            }
+            if (L_.rim_edges.empty())
+                for (const Vec3& r : L_.rim) {
+                    const Vec3 d = p - r;
+                    const float dd = math::dot(d, d);
+                    if (dd < d2) d2 = dd, qy = r.y;
+                }
+            const float d = std::sqrt(d2) / L_.mm;
+            const float shape = std::sqrt(std::max(0.0f, 1.0f - t * t));
+            const bool upper = p.y > qy;
+            const float bow = upper ? 1.3f * std::exp(-std::pow((std::abs(t) - 0.18f) / 0.1f, 2.0f)) -
+                                          0.6f * std::exp(-t * t / 0.004f)
+                                    : 0.0f;
+            const float h = (upper ? 7.0f : 9.0f) * shape + 1.2f + bow;
+            lip = smooth(h + 0.8f, h - 0.6f, d);
+            edge = std::exp(-std::pow((d - h) / 0.7f, 2.0f));
+        }
+    }
+
     Relief relief(Vec3 p, float footprint) const {
         const float q = 1.0f / L_.mm; // to millimetres
         const Vec3 pm = p * q;
@@ -212,7 +255,18 @@ public:
         const float pore = fp * smooth(0.35f, 0.75f, n_(pm * (1 / 0.6f)));
         const float lines = fl * (std::abs(n_(pm * (1 / 2.4f) + Vec3{41, 7, 3})) - 0.25f);
         const float undul = n_.fbm(pm * (1 / 9.0f) + Vec3{5, 91, 23}, 2);
-        return {(-0.5f * pore + 0.3f * lines + 0.25f * undul) * look_.pores, pore, undul};
+        // Lip furrows: vertical grooves across the vermilion (1 to 2 mm apart, about 6 mm long),
+        // so the lips break up their highlight instead of reading as smooth balloons.
+        float furrow = 0;
+        if (fl > 0) {
+            float lip = 0, edge = 0;
+            lips(p, lip, edge);
+            if (lip > 0)
+                furrow = lip * fl *
+                         (1.0f - smooth(0.0f, 0.35f,
+                                        std::abs(n_(pm.x * (1 / 1.3f), pm.y * (1 / 6.0f), pm.z * (1 / 1.3f) + 17.0f))));
+        }
+        return {(-0.5f * pore + 0.3f * lines + 0.25f * undul - 0.9f * furrow) * look_.pores, pore, undul};
     }
 
     Shade operator()(Vec3 p, Vec3 nrm, float footprint) const {
@@ -333,25 +387,7 @@ private:
         // T-zone: forehead centre band and the nose bridge.
         const float mid = smooth(28 * mm, 8 * mm, std::abs(p.x - L_.cx));
         f.tzone = front * mid * smooth(L_.nose_tip.y - 10 * mm, L_.nose_tip.y, p.y) * smooth(ec.y + 75 * mm, ec.y + 55 * mm, p.y);
-        // Lips: distance to the lip line, against a vermilion height that peaks mid-lip (upper with
-        // a Cupid's bow) and tapers to the corners.
-        const float t = (p.x - L_.mouth_mid.x) / L_.mouth_half;
-        if (std::abs(t) < 1.25f && std::abs(p.y - L_.mouth_mid.y) < 20 * mm && p.z > L_.mouth_mid.z - 25 * mm) {
-            float d2 = std::numeric_limits<float>::max();
-            float qy = L_.mouth_mid.y;
-            for (const Vec3& r : L_.rim) {
-                const Vec3 d = p - r;
-                const float dd = math::dot(d, d);
-                if (dd < d2) d2 = dd, qy = r.y;
-            }
-            const float d = std::sqrt(d2) / mm;
-            const float shape = std::sqrt(std::max(0.0f, 1.0f - t * t));
-            const bool upper = p.y > qy;
-            const float bow = upper ? 1.3f * std::exp(-std::pow((std::abs(t) - 0.18f) / 0.1f, 2.0f)) - 0.6f * std::exp(-t * t / 0.004f) : 0.0f;
-            const float h = (upper ? 7.0f : 9.0f) * shape + 1.2f + bow;
-            f.lip = smooth(h + 0.8f, h - 0.6f, d);
-            f.lip_edge = std::exp(-std::pow((d - h) / 0.7f, 2.0f));
-        }
+        lips(p, f.lip, f.lip_edge);
         // Beard: below a line from under the nose (midline) through the lower cheek to the front of
         // the ear (sideburn), above the jaw's underside, not on the lips or nostrils.
         {
