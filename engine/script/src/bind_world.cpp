@@ -693,7 +693,7 @@ int world_name(lua_State* L) {
     return 1;
 }
 
-// world.cells() -> {{name, id, state, entities, min, max}, ...} in world order ({} without a world).
+// world.cells() -> {{name, id, state, entities, min, max, layers, pinned}, ...} in world order ({} without a world).
 int world_cells(lua_State* L) {
     auto* w = streamer(L);
     if (!w) {
@@ -719,6 +719,14 @@ int world_cells(lua_State* L) {
         lua_setfield(L, -2, "min");
         push_vec3(L, d.bounds.max);
         lua_setfield(L, -2, "max");
+        lua_createtable(L, static_cast<int>(d.layers.size()), 0);
+        for (std::size_t j = 0; j < d.layers.size(); ++j) {
+            lua_pushlstring(L, d.layers[j].data(), d.layers[j].size());
+            lua_rawseti(L, -2, static_cast<int>(j + 1));
+        }
+        lua_setfield(L, -2, "layers");
+        lua_pushboolean(L, w->pinned(d.id));
+        lua_setfield(L, -2, "pinned");
         lua_rawseti(L, -2, ++i);
     }
     return 1;
@@ -808,6 +816,77 @@ int world_stats(lua_State* L) {
     num("loads", static_cast<double>(st.loads));
     num("unloads", static_cast<double>(st.unloads));
     num("pressure", st.pressure);
+    return 1;
+}
+
+// ---- world control (ADR-0713): pins and data layers. Changes apply at the next streamer update. ----
+
+// world.pin(cell) / world.unpin(cell) -> true when a world is bound (errors on an unknown cell).
+static int world_set_pin(lua_State* L, bool on) {
+    auto* w = streamer(L);
+    if (!w) {
+        luaL_checkstring(L, 1);
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, w->pin(check_cell(L, 1, *w)->id, on));
+    return 1;
+}
+int world_pin(lua_State* L) { return world_set_pin(L, true); }
+int world_unpin(lua_State* L) { return world_set_pin(L, false); }
+
+// world.is_pinned(cell) -> boolean.
+int world_is_pinned(lua_State* L) {
+    auto* w = streamer(L);
+    if (!w) {
+        luaL_checkstring(L, 1);
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, w->pinned(check_cell(L, 1, *w)->id));
+    return 1;
+}
+
+// world.set_layer(name, enabled) -> true when a world is bound (errors on an undeclared layer).
+int world_set_layer(lua_State* L) {
+    std::size_t n = 0;
+    const char* name = luaL_checklstring(L, 1, &n);
+    luaL_checktype(L, 2, LUA_TBOOLEAN);
+    auto* w = streamer(L);
+    if (!w) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    if (!w->set_layer(std::string_view(name, n), lua_toboolean(L, 2) != 0)) luaL_error(L, "world: no layer named '%s'", name);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// world.layer(name) -> enabled, or nil for an undeclared layer or without a world.
+int world_layer(lua_State* L) {
+    std::size_t n = 0;
+    const char* name = luaL_checklstring(L, 1, &n);
+    auto* w = streamer(L);
+    const std::optional<bool> on = w ? w->layer_enabled(std::string_view(name, n)) : std::nullopt;
+    if (!on) lua_pushnil(L);
+    else lua_pushboolean(L, *on);
+    return 1;
+}
+
+// world.layers() -> {{name, enabled}, ...} in declaration order ({} without a world).
+int world_layers(lua_State* L) {
+    auto* w = streamer(L);
+    const std::size_t count = w ? w->world().layers.size() : 0;
+    lua_createtable(L, static_cast<int>(count), 0);
+    for (std::size_t i = 0; i < count; ++i) {
+        const world::DataLayerDesc& l = w->world().layers[i];
+        lua_createtable(L, 0, 2);
+        lua_pushlstring(L, l.name.data(), l.name.size());
+        lua_setfield(L, -2, "name");
+        lua_pushboolean(L, w->layer_enabled(l.name).value_or(false));
+        lua_setfield(L, -2, "enabled");
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
     return 1;
 }
 

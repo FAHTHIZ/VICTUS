@@ -484,12 +484,18 @@ For scenes that stream a `.vworld` ([Known limitations](KNOWN_LIMITATIONS.md) li
 
 - `world.available() -> boolean`
 - `world.name() -> string?`
-- `world.cells() -> {{name, id, state, entities, min, max}}`
+- `world.cells() -> {{name, id, state, entities, min, max, layers, pinned}}`
 - `world.state(cell) -> state, error?`: `"unloaded"`, `"loading"`, `"waiting"`, `"active"` or `"failed"`.
 - `world.is_loaded(cell) -> boolean`
 - `world.cell_at(position) -> name, id | nil`
 - `world.cell_of(entity) -> name, id | nil`
 - `world.stats() -> {active, loading, waiting, failed, entities, loads, unloads, pressure}?`
+- `world.pin(cell) -> boolean`: a pinned cell loads first and stays loaded with no streaming source near it and under memory pressure (ADR-0713). Applies at the next streaming update; `false` without a world.
+- `world.unpin(cell) -> boolean`: removes the pin; the cell then streams by distance again.
+- `world.is_pinned(cell) -> boolean`
+- `world.set_layer(name, enabled) -> boolean`: turns a data layer declared in the `.vworld` on or off; a cell streams only while all of its layers are on, and turning one off unloads its cells (their state is kept). Errors on an undeclared layer.
+- `world.layer(name) -> boolean?`: nil for an undeclared layer.
+- `world.layers() -> {{name, enabled}}`
 
 ## traffic
 

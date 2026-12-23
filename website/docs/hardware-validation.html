@@ -95,6 +95,28 @@ tools/hardware/run_validation.sh
 <p>The script runs a single Release build, the test suites and the benchmarks. Stop or destroy the instance when it finishes; nothing in the script keeps it running. Build time is recorded in <code>machine.txt</code>, so the next run can be sized from real numbers instead of estimates.</p>
 <h2 id="recording-results">Recording results</h2>
 <p>Do not edit the platform matrix from memory. Attach the <code>.tar.gz</code> (or link the Actions artifact) to the change that updates <a href="platform-support.html">PLATFORM_SUPPORT.md</a> or <a href="known-limitations.html">KNOWN_LIMITATIONS.md</a>, and compare benchmark runs only between captures from the same machine with <code>tools/perf/compare_bench.py</code>.</p>
+<h2 id="results-so-far">Results so far</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Date (UTC)</th>
+<th>Device</th>
+<th>Commit</th>
+<th>What ran</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2026-12-23</td>
+<td>Kaggle, 2x NVIDIA Tesla T4 (datacenter Turing, 15 GB), driver 580.178.04, Vulkan 1.4.312, headless (<code>GAMUT_HEADLESS_GPU=1</code>, no presentation)</td>
+<td>264e920b</td>
+<td><code>gamut compute submit engine.test</code> job <code>14a5aa80</code>: Release build of <code>gamut_gpu_tests</code> and <code>gamut_editor_tests</code> on the NVIDIA Vulkan driver (the worker refuses software fallback)</td>
+<td><code>gamut_gpu_tests</code> 301/304 cases in 92 s (lavapipe on the 2-core sandbox: well over an hour). Failures: the two probe cases fixed by ADR-0711 (they fail on lavapipe too) and <code>gpu fp16</code> worst pixel 26 against a limit of 24; real FP16 differs on a few highlight-edge pixels (mean 0.008, 13 pixels over 4), so the test now bounds outliers instead of one pixel. <code>gamut_editor_tests</code> 64/65; the failure was the stale picking name also seen on lavapipe. Build 24 min on 4 vCPUs. First run of the whole GPU suite on a physical GPU</td>
+</tr>
+</tbody>
+</table></div>
+<p>This is a datacenter GPU without a display: swapchain, present modes and vsync remain untested on physical hardware, and the result says nothing about AMD, Intel, Apple or mobile GPUs.</p>
 <h2 id="not-covered-yet">Not covered yet</h2>
 <ul>
 <li>Windows and macOS: the script is Linux only. On Windows, the CI steps in <code>.github/workflows/ci.yml</code> can be followed by hand.</li>
@@ -104,7 +126,7 @@ tools/hardware/run_validation.sh
 
     <nav class="pager" aria-label="Next and previous"><a href="diagnostics.html"><span>Previous</span>Diagnostics</a><a class="next" href="release-process.html"><span>Next</span>Release process</a></nav>
   </article>
-  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#one-command-on-a-linux-gpu-machine">One command on a Linux GPU machine</a></li><li class="h2"><a href="#from-github-actions">From GitHub Actions</a></li><li class="h2"><a href="#cost-on-a-rented-machine">Cost on a rented machine</a></li><li class="h2"><a href="#recording-results">Recording results</a></li><li class="h2"><a href="#not-covered-yet">Not covered yet</a></li></ol></aside>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#one-command-on-a-linux-gpu-machine">One command on a Linux GPU machine</a></li><li class="h2"><a href="#from-github-actions">From GitHub Actions</a></li><li class="h2"><a href="#cost-on-a-rented-machine">Cost on a rented machine</a></li><li class="h2"><a href="#recording-results">Recording results</a></li><li class="h2"><a href="#results-so-far">Results so far</a></li><li class="h2"><a href="#not-covered-yet">Not covered yet</a></li></ol></aside>
 </div>
 </main>
 <footer class="site-footer">

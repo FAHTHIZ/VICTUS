@@ -240,9 +240,15 @@
       "cell_of": "function",
       "cells": "function",
       "is_loaded": "function",
+      "is_pinned": "function",
+      "layer": "function",
+      "layers": "function",
       "name": "function",
+      "pin": "function",
+      "set_layer": "function",
       "state": "function",
-      "stats": "function"
+      "stats": "function",
+      "unpin": "function"
     }
   },
   "types": {

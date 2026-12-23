@@ -580,3 +580,135 @@ TEST_CASE("streamer unloads cells that leave in the same update in the world's c
     REQUIRE(order.size() == 8);
     for (std::size_t i = 0; i < order.size(); ++i) CHECK(order[i] == w.desc.cells[i].name);
 }
+
+TEST_CASE("data layers gate cells, round-trip and validate (ADR-0713)") {
+    register_components();
+    LineWorld w("gamut_world_layers", 3);
+    w.desc.layers = {{"night", false}, {"event", true}};
+    w.desc.cells[1].layers = {"night"};
+    w.desc.cells[2].layers = {"night", "event"};
+
+    // Descriptor round-trip keeps layers and their initial states.
+    auto parsed = parse_world(world_to_json(w.desc));
+    REQUIRE(parsed.ok());
+    REQUIRE(parsed->layers.size() == 2);
+    CHECK(parsed->layers[0].name == "night");
+    CHECK_FALSE(parsed->layers[0].enabled);
+    CHECK(parsed->cells[2].layers == std::vector<std::string>{"night", "event"});
+    CHECK(parsed->cells[0].layers.empty());
+    // Undeclared, duplicate and malformed layers are refused.
+    json::Value doc = world_to_json(w.desc);
+    {
+        WorldDesc bad = w.desc;
+        bad.cells[0].layers = {"day"};
+        CHECK_FALSE(parse_world(world_to_json(bad)).ok());
+        bad = w.desc;
+        bad.layers.push_back({"night", true});
+        CHECK_FALSE(parse_world(world_to_json(bad)).ok());
+        json::Value v = doc;
+        v.set("layers", "night");
+        CHECK_FALSE(parse_world(v).ok());
+    }
+
+    // Standing between all three cells (x=150 is in cell 1, 50 from cells 0 and 2).
+    Scene s;
+    WorldStreamer st(w.desc, w.dir.path);
+    const auto& c = w.desc.cells;
+    CHECK(st.layer_enabled("night") == std::optional<bool>(false));
+    CHECK_FALSE(st.layer_enabled("day").has_value());
+    CHECK_FALSE(st.set_layer("day", true));
+    for (int i = 0; i < 4; ++i) st.update(s, at(150));
+    CHECK(st.state(c[0].id) == CellState::Active);
+    CHECK(st.state(c[1].id) == CellState::Unloaded); // even though the source stands in it
+    CHECK(st.state(c[2].id) == CellState::Unloaded);
+
+    REQUIRE(st.set_layer("night", true));
+    for (int i = 0; i < 4; ++i) st.update(s, at(150));
+    CHECK(st.state(c[1].id) == CellState::Active);
+    CHECK(st.state(c[2].id) == CellState::Active); // night and event both on
+
+    // Change cell 1, then turn "event" off: only cell 2 needs it.
+    s.world().get<Transform>(s.find(w.props[1]))->position.y = 9;
+    REQUIRE(st.set_layer("event", false));
+    st.update(s, at(150));
+    CHECK(st.state(c[1].id) == CellState::Active);
+    CHECK(st.state(c[2].id) == CellState::Unloaded);
+    CHECK(s.find(w.props[2]) == scene::kNullEntity);
+    // "night" off unloads cell 1 at once and keeps its state for the next time it loads.
+    REQUIRE(st.set_layer("night", false));
+    st.update(s, at(150));
+    CHECK(st.state(c[1].id) == CellState::Unloaded);
+    REQUIRE(st.set_layer("night", true));
+    for (int i = 0; i < 2; ++i) st.update(s, at(150));
+    REQUIRE(st.state(c[1].id) == CellState::Active);
+    CHECK(s.world().get<Transform>(s.find(w.props[1]))->position.y == doctest::Approx(9));
+
+    // A save carries the layer states into a fresh session.
+    const json::Value save = st.save_state(s);
+    Scene fresh;
+    WorldStreamer st2(w.desc, w.dir.path);
+    REQUIRE(st2.load_state(save).ok());
+    CHECK(st2.layer_enabled("night") == std::optional<bool>(true));
+    CHECK(st2.layer_enabled("event") == std::optional<bool>(false));
+    for (int i = 0; i < 4; ++i) st2.update(fresh, at(150));
+    CHECK(st2.state(c[1].id) == CellState::Active);
+    CHECK(st2.state(c[2].id) == CellState::Unloaded);
+}
+
+TEST_CASE("pinned cells load first and stay without sources or under pressure (ADR-0713)") {
+    register_components();
+    LineWorld w("gamut_world_pins", 4);
+    w.desc.layers = {{"night", true}};
+    w.desc.cells[3].layers = {"night"};
+    const auto& c = w.desc.cells;
+    StreamerSettings one;
+    one.max_loading = 1;
+    Scene s;
+    WorldStreamer st(w.desc, w.dir.path, nullptr, {}, one);
+    CHECK_FALSE(st.pin(Uuid::generate()));
+    REQUIRE(st.pin(c[3].id));
+    CHECK(st.pinned(c[3].id));
+
+    // With one load slot, the pinned far cell loads before the cell the source stands in.
+    st.update(s, at(50));
+    CHECK(st.state(c[3].id) == CellState::Active);
+    CHECK(st.state(c[0].id) == CellState::Unloaded);
+    st.update(s, at(50));
+    CHECK(st.state(c[0].id) == CellState::Active);
+
+    // No sources and full pressure: only the pinned cell stays.
+    st.set_pressure(1.0f);
+    st.update(s, {});
+    CHECK(st.state(c[0].id) == CellState::Unloaded);
+    CHECK(st.state(c[3].id) == CellState::Active);
+    st.set_pressure(0.0f);
+
+    // A disabled layer beats the pin; the pin comes back with the layer.
+    REQUIRE(st.set_layer("night", false));
+    st.update(s, {});
+    CHECK(st.state(c[3].id) == CellState::Unloaded);
+    CHECK(st.pinned(c[3].id));
+    REQUIRE(st.set_layer("night", true));
+    st.update(s, {});
+    CHECK(st.state(c[3].id) == CellState::Active);
+
+    // Pins are saved; loading a save replaces the current pins.
+    REQUIRE(st.pin(c[1].id));
+    const json::Value save = st.save_state(s);
+    Scene fresh;
+    WorldStreamer st2(w.desc, w.dir.path);
+    REQUIRE(st2.pin(c[0].id));
+    REQUIRE(st2.load_state(save).ok());
+    CHECK_FALSE(st2.pinned(c[0].id));
+    CHECK(st2.pinned(c[1].id));
+    CHECK(st2.pinned(c[3].id));
+    for (int i = 0; i < 3; ++i) st2.update(fresh, {});
+    CHECK(st2.state(c[1].id) == CellState::Active);
+    CHECK(st2.state(c[3].id) == CellState::Active);
+    CHECK(st2.state(c[0].id) == CellState::Unloaded);
+
+    // Unpin: the cell unloads at the next update with no source near it.
+    REQUIRE(st2.pin(c[1].id, false));
+    st2.update(fresh, {});
+    CHECK(st2.state(c[1].id) == CellState::Unloaded);
+}
