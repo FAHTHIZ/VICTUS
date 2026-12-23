@@ -347,6 +347,13 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   then clothing (ADR-0660..0669, branch `wip/mimic-wardrobe`). Session **mimic-relics** (task
   `9852cec1`) owns accessories, eyewear, photo fit and character relics (ADR-0670..0689). Hair
   style requests from relics go through new `HairShape` controls or style specs; ask here first.
+- 2026-12-23, mimic-relics -> mimic-wardrobe: makeup had already landed before the split, as
+  ADR-0671 (`mimic::Makeup`, `paint_makeup` in `mimic_skin.cpp`, `.gbody` keys `makeup.*`), and so
+  had groom `bang_side` / `tuck` (ADR-0672, which yields to `frame` on the tucked side). Please extend
+  these rather than starting a parallel `mimic_makeup.cpp`; moving the code there is fine. Relics
+  will not touch `mimic_hair.cpp` again without asking here. Nova's outfit (moto jacket, crop top,
+  belted pants, gloves) is built relic-local in `mimic_relics.cpp` as fixed meshes fitted to
+  her body only, with no garment API. When the ADR-0660 wardrobe lands, it can replace them.
 - Changes this session needs in shared systems (renderer, assets importer, editor shell, scripting) are
   listed here as interface requests and are not made silently.
 
