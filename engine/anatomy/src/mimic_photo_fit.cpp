@@ -171,6 +171,10 @@ PhotoFitResult fit_photo(const PhotoLandmarks& photo, const Params& start, const
     const auto value = [&](const Var& v) -> float& {
         return v.kind == 0 ? res.params.identity[v.index] : v.kind == 1 ? res.params.face[v.index] : res.expression[v.index];
     };
+    // Identity and face priors pull toward the start, so a preset or slider choice the landmarks
+    // cannot decide (one view leaves depth and overall character ambiguous) survives the fit.
+    std::vector<double> x_start(nv);
+    for (std::size_t j = 0; j < nv; ++j) x_start[j] = vars[j].kind == 2 ? 0.0 : double(value(vars[j]));
     const auto bounds = [&](const Var& v, float x) {
         return v.kind == 0 ? std::clamp(x, -o.identity_limit, o.identity_limit)
                : v.kind == 1 ? std::clamp(x, -o.face_limit, o.face_limit)
@@ -340,11 +344,11 @@ PhotoFitResult fit_photo(const PhotoLandmarks& photo, const Params& start, const
                     cost += wk[k] * r[c] * r[c];
                 }
             }
-            // Priors (on absolute values; expressions toward the observation).
+            // Priors (identity and face toward the start; expressions toward the observation).
             for (std::size_t j = 0; j < nv; ++j) {
                 const Var& v = vars[j];
                 const double pw = v.kind == 0 ? o.identity_prior : v.kind == 1 ? o.face_prior : o.expression_prior;
-                const double target = v.kind == 2 ? observed[v.index] : 0.0;
+                const double target = v.kind == 2 ? observed[v.index] : x_start[j];
                 A[j * n + j] += pw;
                 g[j] += pw * (x[j] - target);
                 cost += pw * (x[j] - target) * (x[j] - target);
@@ -377,7 +381,7 @@ PhotoFitResult fit_photo(const PhotoLandmarks& photo, const Params& start, const
                 for (std::size_t j = 0; j < nv; ++j) {
                     const Var& v = vars[j];
                     const double pw = v.kind == 0 ? o.identity_prior : v.kind == 1 ? o.face_prior : o.expression_prior;
-                    const double target = v.kind == 2 ? observed[v.index] : 0.0;
+                    const double target = v.kind == 2 ? observed[v.index] : x_start[j];
                     cn += pw * (xn[j] - target) * (xn[j] - target);
                 }
                 if (cn < cost) {

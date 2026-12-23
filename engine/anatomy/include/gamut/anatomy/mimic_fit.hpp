@@ -41,8 +41,8 @@ struct PhotoFitOptions {
     bool identity{true};            // solve head identity components 20..39
     bool face_shapes{true};         // solve the regional face shapes (ADR-0629, ADR-0631, ADR-0636)
     bool expression{true};          // solve the expression channels that change the landmarks
-    float identity_prior{0.02f};    // Tikhonov weight per identity component (unit variance)
-    float face_prior{0.01f};        // per face shape (range -1..1)
+    float identity_prior{0.02f};    // Tikhonov weight per identity component, toward the start value
+    float face_prior{0.01f};        // per face shape (range -1..1), toward the start value
     float expression_prior{0.05f};  // pull toward PhotoLandmarks::expression (or 0)
     float face_limit{1.0f};         // |face shape| bound
     float identity_limit{2.5f};     // |identity| bound

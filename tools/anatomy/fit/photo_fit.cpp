@@ -2,7 +2,7 @@
 // MIMIC photo face fit driver (ADR-0670): fits a head to a landmark file from
 // detect_landmarks.py and prints the result as .gbody text plus expression weights.
 //
-//   photo_fit PHOTO.landmarks [preset=ID] [iterations=8] [face_limit=1] [no_expr] [overlay=OUT.txt]
+//   photo_fit PHOTO.landmarks [preset=ID] [slider=NAME:V,...] [iterations=8] [face_limit=1] [no_expr] [overlay=OUT.txt]
 //
 // `overlay` writes "x y fx fy" per landmark (detected, fitted) for tools/anatomy/fit/overlay.py.
 // Not part of the build; compile like tools/anatomy/review/mimic_look.cpp.
@@ -58,6 +58,16 @@ int main(int argc, char** argv) {
             const mimic::Preset* p = mimic::find_preset(v);
             if (!p) return std::fprintf(stderr, "unknown preset %s\n", v.c_str()), 2;
             d = p->design;
+        } else if (k == "slider") { // name:value,... start sliders on top of the preset (mimic::sliders())
+            for (std::size_t at = 0; at < v.size();) {
+                const std::size_t comma = std::min(v.find(',', at), v.size());
+                const std::string kv = v.substr(at, comma - at);
+                const auto c = kv.find(':');
+                const int si = mimic::slider_index(kv.substr(0, c));
+                if (si < 0 || c == std::string::npos) return std::fprintf(stderr, "bad slider %s\n", kv.c_str()), 2;
+                d.sliders.value[std::size_t(si)] = std::strtof(kv.c_str() + c + 1, nullptr);
+                at = comma + 1;
+            }
         } else if (k == "iterations") o.iterations = std::atoi(v.c_str());
         else if (k == "face_limit") o.face_limit = std::strtof(v.c_str(), nullptr);
         else if (k == "identity_prior") o.identity_prior = std::strtof(v.c_str(), nullptr);
