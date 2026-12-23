@@ -5,7 +5,7 @@
 //
 //   mimic_look OUT.ppm [seed=N] [tone=F] [warmth=F] [freckles=F] [size=2048] [yaw=DEG]
 //                      [dist=M] [pitch=DEG] [tx=M] [ty=M] [w=PX] [h=PX] [ss=3] [expr=name:w,...] [maps=DIR] [hide=part,...] [lod=N]
-//                      [pose=ID] [corr=1]
+//                      [pose=ID] [corr=1] [hair=none|crop|side_part|bob|long] [hair_len=1] [hair_rgb=r,g,b]
 //
 // `maps=DIR` also writes the baked textures there as PPM. Not part of the build; compile with
 //   g++ -std=c++23 -O2 -pthread -Iengine/anatomy/include -Iengine/core/include -I<build>/engine/core/include \
@@ -14,6 +14,7 @@
 #include "gamut/anatomy/mimic.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -67,7 +68,9 @@ int main(int argc, char** argv) {
     mimic::SkinLook look;
     mimic::BakeOptions opt;
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0;
-    std::string exprs, maps, hide, pose_id;
+    std::string exprs, maps, hide, pose_id, hair_style;
+    float hair_len = 1.0f;
+    std::array<float, 3> hair_rgb{-1, -1, -1};
     bool corr = true;
     std::uint64_t seed = 0;
     int W = 640, H = 800, ss = 3, lod = 0;
@@ -92,6 +95,9 @@ int main(int argc, char** argv) {
         else if (k == "h") H = int(f);
         else if (k == "ss") ss = std::max(1, int(f));
         else if (k == "lod") lod = std::max(0, int(f)); // draw baked LOD N (ADR-0620); 0 = full detail
+        else if (k == "hair") hair_style = v; // ADR-0622 scalp hair cards
+        else if (k == "hair_len") hair_len = f;
+        else if (k == "hair_rgb") std::sscanf(v.c_str(), "%f,%f,%f", &hair_rgb[0], &hair_rgb[1], &hair_rgb[2]);
         else if (k == "pose") pose_id = v; // anatomy::poses() id, skinned on the CPU
         else if (k == "corr") corr = f != 0.0f; // apply MIMIC pose correctives (ADR-0621) when posed
         else if (k == "ty") target_dy = f;
@@ -116,6 +122,21 @@ int main(int argc, char** argv) {
                     }
             at = comma + 1;
         }
+    }
+    if (hair_rgb[0] >= 0) look.hair_color = hair_rgb;
+    if (!hair_style.empty() && hair_style != "none") {
+        mimic::HairOptions ho;
+        const auto names = mimic::hair_style_names();
+        const auto it = std::find(names.begin(), names.end(), hair_style);
+        if (it == names.end()) return std::fprintf(stderr, "unknown hair style %s\n", hair_style.c_str()), 2;
+        ho.style = mimic::HairStyle(it - names.begin());
+        ho.length_scale = hair_len;
+        ho.color = look.hair_color;
+        ho.seed = std::uint32_t(seed + 1);
+        const auto h0 = std::chrono::steady_clock::now();
+        if (!mimic::add_hair(body, ho)) return std::fprintf(stderr, "add_hair failed\n"), 1;
+        std::fprintf(stderr, "hair %.0f ms, %u triangles\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - h0).count(),
+                     body.parts.back().index_count / 3);
     }
     const auto t0 = std::chrono::steady_clock::now();
     if (!mimic::bake_materials(body, look, opt)) return std::fprintf(stderr, "bake failed\n"), 1;
@@ -189,6 +210,7 @@ int main(int argc, char** argv) {
         const Tex tn{part.normal_texture >= 0 ? &body.textures[std::size_t(part.normal_texture)] : nullptr};
         const Tex to{part.orm_texture >= 0 ? &body.textures[std::size_t(part.orm_texture)] : nullptr};
         const bool skin = part.name == "skin";
+        const bool hair = part.name.starts_with("hair_");
         for (std::uint32_t t = 0; t + 2 < part.index_count; t += 3) {
             const std::uint32_t id[3] = {body.indices[part.first_index + t], body.indices[part.first_index + t + 1], body.indices[part.first_index + t + 2]};
             float sx[3], sy[3], sz[3];
@@ -225,7 +247,8 @@ int main(int argc, char** argv) {
                     Vec3 alb{part.base_color[0], part.base_color[1], part.base_color[2]};
                     if (tc.t) {
                         const auto c = tc.at(u, v);
-                        alb = Vec3{s2l(std::uint8_t(c[0] * 255)), s2l(std::uint8_t(c[1] * 255)), s2l(std::uint8_t(c[2] * 255))};
+                        if (part.alpha_cutoff > 0 && c[3] < part.alpha_cutoff) continue; // alpha mask (hair cards)
+                        alb = Vec3{alb.x * s2l(std::uint8_t(c[0] * 255)), alb.y * s2l(std::uint8_t(c[1] * 255)), alb.z * s2l(std::uint8_t(c[2] * 255))};
                     }
                     float rough = part.roughness, ao = 1;
                     if (to.t) {
@@ -241,6 +264,30 @@ int main(int argc, char** argv) {
                     }
                     const Vec3 V = math::normalize(eye - p);
                     if (math::dot(n, V) < 0 && !skin) n = n * -1.0f;
+                    if (hair) { // Kajiya-Kay with two shifted lobes (Scheuermann 2004)
+                        const Vec3 T = math::normalize(dPdv);
+                        Vec3 hc{};
+                        const auto kk = [&](Vec3 L, Vec3 rad) {
+                            const float tl = math::dot(T, L), nl = math::dot(n, L);
+                            const float diff = std::sqrt(std::max(0.0f, 1 - tl * tl)) * std::clamp(0.35f + 0.65f * nl, 0.0f, 1.0f);
+                            const Vec3 Hh = math::normalize(L + V);
+                            const Vec3 T1 = math::normalize(T + n * 0.08f), T2 = math::normalize(T - n * 0.12f);
+                            const float th1 = math::dot(T1, Hh), th2 = math::dot(T2, Hh);
+                            const float s1 = std::pow(std::sqrt(std::max(0.0f, 1 - th1 * th1)), 90.0f) * 0.07f;
+                            const float s2 = std::pow(std::sqrt(std::max(0.0f, 1 - th2 * th2)), 24.0f) * 0.22f;
+                            const float vis = std::clamp(nl * 0.5f + 0.5f, 0.0f, 1.0f);
+                            hc = hc + Vec3{rad.x * (alb.x * diff + (s1 + s2 * alb.x * 2.0f) * vis), rad.y * (alb.y * diff + (s1 + s2 * alb.y * 2.0f) * vis),
+                                           rad.z * (alb.z * diff + (s1 + s2 * alb.z * 2.0f) * vis)};
+                        };
+                        kk(key, Vec3{2.6f, 2.5f, 2.35f});
+                        kk(fill, Vec3{0.55f, 0.6f, 0.7f});
+                        kk(rim, Vec3{0.9f, 0.9f, 1.0f});
+                        // Roots and inner layers sit in the hair's own shadow.
+                        const float occl = 0.8f + 0.2f * std::clamp(v * 8.0f, 0.0f, 1.0f);
+                        zb = z;
+                        col[std::size_t(y * W + x)] = (hc + alb * 0.10f) * occl;
+                        continue;
+                    }
                     Vec3 c{}, spec_sum{};
                     const auto light = [&](Vec3 L, Vec3 rad) {
                         const float nl = math::dot(n, L);

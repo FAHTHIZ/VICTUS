@@ -100,6 +100,28 @@ struct LodOptions {
 };
 void build_lods(Body& body, const LodOptions& options = {});
 
+// ---- Scalp hair (ADR-0622) -------------------------------------------------------------
+// Hair cards grown on this body's own scalp: a hairline mask from the body's landmarks, strands
+// combed by the style, bent by gravity and kept outside the head, neck and shoulders by a distance
+// field, then laid as tapered alpha-masked ribbons textured with a procedural strand atlas.
+// Grows on any identity (the mask and field are measured per body).
+enum class HairStyle : std::uint8_t { None, Crop, SidePart, Bob, Long };
+// "none", "crop", "side_part", "bob", "long" (indexed by HairStyle).
+[[nodiscard]] std::span<const std::string_view> hair_style_names() noexcept;
+struct HairOptions {
+    HairStyle style{HairStyle::SidePart};
+    float length_scale{1.0f};                          // 0.3 .. 2
+    float density{1.0f};                               // cards per area, 0.25 .. 2
+    std::array<float, 3> color{0.09f, 0.06f, 0.045f};  // linear RGB (multiplies the atlas)
+    std::uint32_t seed{1};
+    std::uint32_t texture_size{1024};                  // strand atlas (square, 256 .. 4096)
+};
+// Appends the "hair_scalp" part (double-sided, alpha-masked) and its "HairCards" texture.
+// Returns false for non-MIMIC bodies, HairStyle::None, or a body that already has hair.
+bool add_hair(Body& body, const HairOptions& options = {});
+// Scalp coverage per body vertex (0..1; skin vertices bound to Head, everything else 0).
+[[nodiscard]] std::vector<float> scalp_mask(const Body& body);
+
 // ---- Pose correctives (ADR-0621) -------------------------------------------------------
 // MHR's pose-corrective network carried to the starter skeleton: per joint, the local rotation
 // relative to rest as a 6D feature, a sparse layer to 3,000 ReLU units and 3,000 corrective

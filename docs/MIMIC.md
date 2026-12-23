@@ -219,6 +219,28 @@ All of it is generated from 3D noise and landmarks found on the body; no image d
 2048² the face has about 0.4 mm per texel, so pores fade out; use 4096² for close-ups (about 9 s
 on a 2-core machine). Review with `tools/anatomy/review/mimic_look.cpp`.
 
+## Hair
+
+`mimic::add_hair(body, options)` (ADR-0622) grows hair cards on the body's own scalp. Call it after
+`generate` and before `bake_materials` and `build_lods`:
+
+```cpp
+Body b = mimic::generate(design.resolve());
+mimic::HairOptions hair;
+hair.style = mimic::HairStyle::Bob; // Crop, SidePart (default), Bob, Long
+hair.length_scale = 1.0f;           // 0.3 .. 2
+hair.color = {0.09f, 0.06f, 0.045f};
+mimic::add_hair(b, hair);           // appends "hair_scalp" and the "HairCards" atlas
+mimic::bake_materials(b, look);     // keeps the atlas, tints the scalp under the hair
+mimic::build_lods(b);               // fewer rows and cards per level
+```
+
+The hairline is measured per body (forehead height, ear position), so it fits any identity;
+`mimic::scalp_mask(b)` returns the per-vertex coverage. Strands are grown in three layers through a
+distance field of the body, pushed clear of the skin and laid as tapered, double-sided cards with an
+alpha-mask material (glTF `alphaMode` MASK, cutoff 0.35). Review renders:
+`mimic_look out.ppm hair=bob hair_rgb=0.2,0.12,0.06`.
+
 ## LODs
 
 `mimic::build_lods(body)` (ADR-0620) adds four levels to `body.lods`: index lists over the same
@@ -339,6 +361,7 @@ sanitizers).
   keep up to about 3 mm between the lower lid and the eye, which shows more of the pink socket.
 - `mouthClose` is approximated by MHR's lips-toward shape.
 - Pose correctives (ADR-0621) run on the CPU (`mimic::skin_corrected`) and ship as one morph target per pose preset in the GLB; arbitrary animation in the engine does not apply them yet (needs a runtime deformer, interface request 6).
+- Scalp hair (ADR-0622) is alpha-masked cards in four styles: no strand rendering or hair dynamics, no curly, coily, braided or up styles, no helmet LOD. Hair is grown after the body, does not follow expressions or correctives, and must be regrown when the identity changes.
 - Four baked LODs (ADR-0620), not MetaHuman's eight; the importer ignores them and builds its own.
 - Girths and the bust are symmetric (no per-side control yet). The bust is a sculpted mound, not
   MHR scan data, so it has no ptosis or volume preservation under pose (pose correctives, ADR-0621, restore volume but are not bust-specific).

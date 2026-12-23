@@ -2200,3 +2200,170 @@ TEST_CASE("MIMIC: pose correctives match the bake reference, vanish at rest and 
     CHECK(ms < 5.0);
 #endif
 }
+
+TEST_CASE("MIMIC: scalp hair cards grow on the scalp of any identity, stay outside the skin and export alpha-masked") {
+    REQUIRE(mimic::hair_style_names().size() == 5);
+    CHECK(mimic::hair_style_names()[std::size_t(mimic::HairStyle::SidePart)] == "side_part");
+    {
+        Body none = mimic::generate();
+        mimic::HairOptions o;
+        o.style = mimic::HairStyle::None;
+        CHECK_FALSE(mimic::add_hair(none, o));
+        Body other = generate(BodyParams{}); // non-MIMIC bodies are refused
+        CHECK_FALSE(mimic::add_hair(other));
+    }
+    for (const std::uint64_t seed : {0ull, 19ull}) {
+        CAPTURE(seed);
+        const Body base = mimic::generate(seed ? mimic::random(seed).resolve() : mimic::Design{}.resolve());
+        const BodyPart* sclera = nullptr;
+        for (const BodyPart& p : base.parts)
+            if (p.name == "eye_sclera") sclera = &p;
+        REQUIRE(sclera);
+        Vec3 eye[2]{};
+        int n[2]{};
+        for (std::uint32_t i = 0; i < sclera->index_count; ++i) {
+            const Vec3 p = base.positions[base.indices[sclera->first_index + i]];
+            eye[p.x >= 0 ? 0 : 1] = eye[p.x >= 0 ? 0 : 1] + p, ++n[p.x >= 0 ? 0 : 1];
+        }
+        eye[0] = eye[0] / float(n[0]), eye[1] = eye[1] / float(n[1]);
+        const Vec3 ec = (eye[0] + eye[1]) * 0.5f;
+        const float mm = std::abs(eye[0].x - eye[1].x) / 63.0f;
+
+        // Scalp mask: 1 on the crown, 0 on the face and on the ears.
+        const std::vector<float> mask = mimic::scalp_mask(base);
+        REQUIRE(mask.size() == base.positions.size());
+        std::uint32_t crown = 0, ear = 0;
+        float ear_x = 0;
+        int face_bad = 0;
+        for (std::uint32_t v = 0; v < mimic::info().vertices; ++v) {
+            const Vec3 q = (base.positions[v] - ec) / mm;
+            if (base.positions[v].y > base.positions[crown].y) crown = v;
+            if (q.y > -45 && q.y < 30 && q.z > -75 && q.z < 5 && std::abs(q.x) > ear_x) ear_x = std::abs(q.x), ear = v;
+            if (q.z > 15 && q.y < 45 && q.y > -80 && mask[v] > 0) ++face_bad; // forehead below the hairline, eyes, nose, cheeks
+        }
+        CHECK(mask[crown] == doctest::Approx(1.0f));
+        CHECK(mask[ear] == 0.0f);
+        CHECK(face_bad == 0);
+        for (std::size_t v = mimic::info().vertices; v < mask.size(); ++v) CHECK(mask[v] == 0.0f);
+
+        float prev_low = 1e9f;
+        for (const auto style : {mimic::HairStyle::Crop, mimic::HairStyle::SidePart, mimic::HairStyle::Bob, mimic::HairStyle::Long}) {
+            CAPTURE(int(style));
+            Body b = base;
+            mimic::HairOptions o;
+            o.style = style;
+            o.texture_size = 256;
+            const auto t0 = std::chrono::steady_clock::now();
+            REQUIRE(mimic::add_hair(b, o));
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            MESSAGE("hair style " << int(style) << " grown in " << ms << " ms");
+#if defined(NDEBUG) && !GAMUT_TEST_SANITIZED
+            CHECK(ms < 2000.0);
+#endif
+            CHECK_FALSE(mimic::add_hair(b, o)); // once per body
+            const BodyPart& hair = b.parts.back();
+            CHECK(hair.name == "hair_scalp");
+            CHECK(hair.double_sided);
+            CHECK(hair.alpha_cutoff > 0.0f);
+            REQUIRE(hair.base_color_texture >= 0);
+            const Texture& tex = b.textures[std::size_t(hair.base_color_texture)];
+            CHECK(tex.name == "HairCards");
+            CHECK(tex.rgba.size() == std::size_t(tex.width) * tex.height * 4);
+            CHECK(validate(b).empty());
+            CHECK(b.positions.size() == b.skin_weights.size());
+            // Deterministic.
+            Body again = base;
+            REQUIRE(mimic::add_hair(again, o));
+            CHECK(again.positions == b.positions);
+            CHECK(again.indices == b.indices);
+
+            // Card layout: contiguous ribbons of vertex pairs; walk cards from the index list.
+            const std::uint32_t v0 = b.indices[hair.first_index];
+            std::vector<std::pair<std::uint32_t, int>> cards; // first vertex, segments
+            for (std::uint32_t q = 0; q + 6 <= hair.index_count; q += 6) {
+                const std::uint32_t a = b.indices[hair.first_index + q];
+                if (!cards.empty() && a == cards.back().first + 2u * std::uint32_t(cards.back().second)) ++cards.back().second;
+                else cards.emplace_back(a, 1);
+            }
+            CHECK(v0 == base.positions.size());
+            CHECK(cards.size() > 800);
+            const BodyPart& skin = b.parts[0];
+            // Nearest skin triangle: distance and a signed offset along its outward normal.
+            const auto nearest = [&](Vec3 p) {
+                std::uint32_t best = 0;
+                float bd = 1e9f;
+                for (std::uint32_t t = 0; t < skin.index_count; t += 3) {
+                    const std::uint32_t* ix = &b.indices[skin.first_index + t];
+                    if (const float d = point_triangle(p, b.positions[ix[0]], b.positions[ix[1]], b.positions[ix[2]]); d < bd) bd = d, best = t;
+                }
+                const std::uint32_t* ix = &b.indices[skin.first_index + best];
+                Vec3 fn = math::cross(b.positions[ix[1]] - b.positions[ix[0]], b.positions[ix[2]] - b.positions[ix[0]]);
+                if (math::dot(fn, b.normals[ix[0]] + b.normals[ix[1]] + b.normals[ix[2]]) < 0) fn = fn * -1.0f;
+                const float side = math::dot(p - b.positions[ix[0]], math::normalize(fn));
+                const float m = std::max({mask[ix[0]], mask[ix[1]], mask[ix[2]]});
+                return std::tuple{bd, side, m};
+            };
+            int off_scalp = 0, inside_skin = 0, checked = 0;
+            float low = 1e9f;
+            for (std::size_t c = 0; c < cards.size(); ++c) {
+                const auto [first, seg] = cards[c];
+                for (int r = 0; r <= seg; ++r) low = std::min(low, b.positions[first + 2u * std::uint32_t(r)].y);
+                if (c % 23 != 0) continue;
+                ++checked;
+                // The root row sits on scalp skin (within 1.5 mm of a triangle the mask covers).
+                const Vec3 root = (b.positions[first] + b.positions[first + 1]) * 0.5f;
+                const auto [rd, rside, rm] = nearest(root);
+                off_scalp += rd > 1.5f * mm || rm <= 0.0f;
+                // Every other row is on the outside of the skin.
+                for (int r = 1; r <= seg; ++r) {
+                    const Vec3 p = (b.positions[first + 2u * std::uint32_t(r)] + b.positions[first + 2u * std::uint32_t(r) + 1]) * 0.5f;
+                    const auto [d, side, m] = nearest(p);
+                    (void)m;
+                    if (d < 6.0f * mm && side < -0.3f * mm) {
+                        ++inside_skin;
+                        MESSAGE("inside " << d / mm << " row " << r << "/" << seg << " y " << (p - ec).y / mm << " z " << (p - ec).z / mm);
+                    }
+                }
+            }
+            CHECK(checked > 30);
+            CHECK(off_scalp == 0);
+            CHECK(inside_skin == 0);
+            // Longer styles reach lower (the side part's nape can hang below the bob's cut).
+            if (style != mimic::HairStyle::Bob) CHECK(low < prev_low);
+            if (style != mimic::HairStyle::SidePart) prev_low = low;
+            if (style == mimic::HairStyle::Crop) CHECK(low > ec.y - 90.0f * mm); // above the earlobes
+            if (style == mimic::HairStyle::Long) CHECK(low < ec.y - 250.0f * mm); // past the shoulders
+        }
+    }
+
+    // Materials keep the atlas and tint the hair; LODs thin the cards; the GLB uses an alpha mask.
+    Body b = mimic::generate();
+    REQUIRE(mimic::add_hair(b));
+    mimic::SkinLook look;
+    look.hair_color = {0.3f, 0.2f, 0.1f};
+    mimic::BakeOptions bo;
+    bo.skin_size = 256, bo.eye_size = 64, bo.mouth_size = 64;
+    REQUIRE(mimic::bake_materials(b, look, bo));
+    const BodyPart& hair = b.parts.back();
+    REQUIRE(hair.base_color_texture >= 0);
+    CHECK(b.textures[std::size_t(hair.base_color_texture)].name == "HairCards");
+    CHECK(hair.base_color[0] == doctest::Approx(0.3f));
+    mimic::build_lods(b);
+    REQUIRE(!b.lods.empty());
+    std::uint32_t prev = hair.index_count;
+    for (const BodyLod& l : b.lods) {
+        const std::uint32_t count = l.parts.back()[1];
+        CHECK(count > 0);
+        CHECK(count < prev);
+        prev = count;
+    }
+    const json::Value doc = glb_json(write_glb(b, "MIMIC Human"));
+    bool mask_found = false;
+    for (const json::Value& m : doc.find("materials")->as_array())
+        if (const json::Value* mode = m.find("alphaMode"); mode && mode->as_string() == "MASK") {
+            mask_found = true;
+            CHECK(m.find("alphaCutoff")->as_number() == doctest::Approx(0.35));
+            CHECK(m.find("doubleSided")->as_bool());
+        }
+    CHECK(mask_found);
+}

@@ -64,6 +64,40 @@ constexpr Rule kRules[] = {
     {"eye_brows", {}, 6, {2, 3, 0, 0}},
 };
 
+// Hair cards are ribbons of (segments + 1) vertex rows laid out contiguously, two triangles per
+// segment (a, a+2, a+1 / a+1, a+2, a+3). Far levels re-index fewer rows of the same vertices
+// (index-only, so the cards keep their exact silhouette at the kept rows) and thin whole cards.
+std::vector<std::vector<std::uint32_t>> hair_card_lods(const std::vector<std::uint32_t>& tris, std::size_t levels) {
+    struct Card {
+        std::uint32_t first;
+        int seg;
+    };
+    std::vector<Card> cards;
+    for (std::size_t q = 0; q + 6 <= tris.size(); q += 6) {
+        const std::uint32_t a = tris[q];
+        if (!cards.empty() && a == cards.back().first + std::uint32_t(2 * cards.back().seg)) ++cards.back().seg;
+        else cards.push_back({a, 1});
+    }
+    // Row stride per level relative to the card's segments, and the fraction of cards kept.
+    constexpr int kRows[kLevels] = {2, 3, 4, 6};
+    constexpr int kKeepOf[kLevels][2] = {{1, 1}, {3, 4}, {1, 2}, {1, 3}}; // keep n of every m cards
+    std::vector<std::vector<std::uint32_t>> out(levels);
+    for (std::size_t k = 0; k < levels; ++k)
+        for (std::size_t ci = 0; ci < cards.size(); ++ci) {
+            if (int(ci % std::size_t(kKeepOf[k][1])) >= kKeepOf[k][0]) continue;
+            const Card& c = cards[ci];
+            std::vector<int> rows;
+            const int stride = std::max(1, std::min(kRows[k], c.seg / 2));
+            for (int r = 0; r < c.seg; r += stride) rows.push_back(r);
+            rows.push_back(c.seg);
+            for (std::size_t r = 0; r + 1 < rows.size(); ++r) {
+                const std::uint32_t a = c.first + std::uint32_t(2 * rows[r]), b = a + 1, c2 = c.first + std::uint32_t(2 * rows[r + 1]), d = c2 + 1;
+                out[k].insert(out[k].end(), {a, c2, b, b, c2, d});
+            }
+        }
+    return out;
+}
+
 struct Quadric {
     double a[10]{}; // xx xy xz xw yy yz yw zz zw ww
     double w{0};    // total plane weight: eval() / w is a mean squared distance
@@ -384,6 +418,10 @@ void build_lods(Body& body, const LodOptions& options) {
         for (const Rule& r : kRules)
             if (r.part == part.name) rule = &r;
         per_part[pi].assign(levels, {});
+        if (part.name.starts_with("hair_")) { // scalp hair cards (ADR-0622)
+            per_part[pi] = hair_card_lods(tris, levels);
+            continue;
+        }
         if (!rule) { // unknown part: keep it
             for (std::size_t k = 0; k < levels; ++k) per_part[pi][k] = tris;
             continue;

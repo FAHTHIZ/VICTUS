@@ -642,7 +642,10 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         if (valid(part.normal_texture)) mat.set("normalTexture", tex(part.normal_texture));
         if (part.double_sided) mat.set("doubleSided", true);
         mat.set("pbrMetallicRoughness", std::move(pbr));
-        if (c[3] < 1.0f) mat.set("alphaMode", "BLEND");
+        if (part.alpha_cutoff > 0.0f) {
+            mat.set("alphaMode", "MASK");
+            mat.set("alphaCutoff", double(part.alpha_cutoff));
+        } else if (c[3] < 1.0f) mat.set("alphaMode", "BLEND");
         profile(skin ? std::string_view("skin") : std::string_view(part.name), mat);
         mats.push(std::move(mat));
     }
