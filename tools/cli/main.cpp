@@ -1040,7 +1040,7 @@ int cmd_sprites(const std::vector<std::string>& a) {
             if (!entry.is_regular_file()) continue;
             std::string ext = entry.path().extension().string();
             std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".tga" && ext != ".bmp" && ext != ".webp") continue;
+            if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".tga" && ext != ".bmp" && ext != ".webp" && ext != ".ktx2") continue;
             std::error_code ec;
             if (std::filesystem::exists(out) && std::filesystem::equivalent(entry.path(), out, ec)) continue;
             files.push_back(entry.path());

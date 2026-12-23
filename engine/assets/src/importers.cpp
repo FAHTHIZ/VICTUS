@@ -816,12 +816,13 @@ private:
         return render::decode_image(bytes);
     }
 
-    // The image a texture samples: the EXT_texture_webp source when present (ADR-0802; render::
-    // decode_image reads WebP), else the core `source`, which KHR_texture_basisu files may give as
-    // a PNG/JPEG fallback. Null when only a KTX2 source exists.
+    // The image a texture samples: an extension source when present (EXT_texture_webp, ADR-0802;
+    // KHR_texture_basisu, ADR-0803; render::decode_image reads both), else the core `source`.
+    // Extension sources win because a core fallback is often only a small placeholder.
     static const cgltf_image* image_of(const cgltf_texture* t) {
         if (!t) return nullptr;
         if (t->has_webp && t->webp_image) return t->webp_image;
+        if (t->has_basisu && t->basisu_image) return t->basisu_image;
         return t->image;
     }
 
@@ -831,7 +832,7 @@ private:
         if (!view.texture || !settings_.import_textures) return -1;
         const cgltf_image* image = image_of(view.texture);
         if (!image) {
-            warn(std::format("{} texture uses an unsupported image extension (KTX2/Basis); skipped", slot));
+            warn(std::format("{} texture has no image source; skipped", slot));
             return -1;
         }
         if (view.texcoord != 0) warn(std::format("{} texture uses TEXCOORD_{}; only TEXCOORD_0 is supported", slot, view.texcoord));
@@ -870,7 +871,7 @@ private:
         const cgltf_image* occ_image = image_of(occ.texture);
         const cgltf_image* mr_image = mr ? image_of(mr->texture) : nullptr;
         if (!occ_image) {
-            warn("occlusion texture uses an unsupported image extension (KTX2/Basis); skipped");
+            warn("occlusion texture has no image source; skipped");
             if (mr_image) out.metallic_roughness_texture = texture(*mr, false, "metallicRoughness");
             return;
         }
@@ -1507,10 +1508,12 @@ Result<CookedModel> import_gltf_bytes(std::span<const std::uint8_t> bytes, const
         // cgltf_accessor_read_float / unpack_floats, which dequantise normalised integers.
         // EXT/KHR_meshopt_compression: decoded by decode_meshopt(). KHR_draco_mesh_compression:
         // decoded by decode_draco(). KHR_texture_transform: baked into TEXCOORD_0 per primitive
-        // by import_primitive(). EXT_texture_webp: render::decode_image reads WebP (image_of()).
+        // by import_primitive(). EXT_texture_webp and KHR_texture_basisu:
+        // render::decode_image reads WebP and KTX2 (image_of()).
         if (ext != "KHR_materials_emissive_strength" && ext != "KHR_materials_unlit" && ext != "KHR_mesh_quantization" &&
             ext != "EXT_meshopt_compression" && ext != "KHR_meshopt_compression" && ext != "KHR_texture_transform" &&
-            ext != "KHR_draco_mesh_compression" && ext != "EXT_texture_webp")
+            ext != "KHR_draco_mesh_compression" && ext != "EXT_texture_webp" &&
+            ext != "KHR_texture_basisu")
             res.warnings.push_back(std::format("required extension {} is not supported", ext));
     }
     GltfImporter importer(path, settings, options, ctx, res);

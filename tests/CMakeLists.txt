@@ -116,14 +116,18 @@ gamut_add_test(gamut_asset_tests
         assets/gltf_extension_tests.cpp
         assets/sprite_atlas_tests.cpp
         assets/webp_tests.cpp
+        assets/ktx2_tests.cpp
     DEPS GAMUT::Assets GAMUT::Project gamut_meshoptimizer gamut_draco_encoder gamut_webp_encoder
     LABELS assets)
 include(FetchContent)
-FetchContent_GetProperties(libwebp) # libwebp_SOURCE_DIR: its examples/test.webp conformance pair
+FetchContent_GetProperties(libwebp) # libwebp_SOURCE_DIR: its examples/test.webp conformance file
+FetchContent_GetProperties(basisu) # basisu_SOURCE_DIR: its test_files KTX2 samples
 target_compile_definitions(gamut_asset_tests PRIVATE GAMUT_FBX_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fbx"
     GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
     GAMUT_MAKEHUMAN_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman"
-    GAMUT_LIBWEBP_EXAMPLES_DIR="${libwebp_SOURCE_DIR}/examples")
+    GAMUT_LIBWEBP_EXAMPLES_DIR="${libwebp_SOURCE_DIR}/examples"
+    GAMUT_KTX2_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/ktx2"
+    GAMUT_BASISU_TEST_FILES="${basisu_SOURCE_DIR}/test_files")
 
 gamut_add_test(gamut_robustness_tests
     SOURCES
