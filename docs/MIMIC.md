@@ -560,3 +560,18 @@ The landmark table (`src/mimic_landmarks.inc`) is regenerated with `tools/anatom
 ```sh
 mimic_look hair=bob groom=fringe:1.15,bang_side:-0.7,tuck:1 makeup=liner:0.95,wing:0.35,lipstick:0.85,mascara:0.9 lip_rgb=0.45,0.10,0.09
 ```
+
+## Accessories (ADR-0673)
+
+`mimic::add_glasses`, `add_earring`, `add_choker` and `add_necklace` (`gamut/anatomy/mimic.hpp`) fit glasses and jewellery to the body they are worn on, and `Look::accessories` adds them in `generate(Design, Look)`. Glasses are centred on the eyes and pushed forward until they clear the face, and their temples hook behind the ears. The choker and chain follow the neck section cut from the skin. Metal parts set `BodyPart::metallic`.
+
+```text
+accessory.glasses 1
+accessory.glasses.lens_width_mm 52
+accessory.glasses.roundness 0.8
+accessory.earring 1
+accessory.choker 1
+accessory.necklace 1
+```
+
+`mimic_look acc="glasses;earring;choker;necklace;glasses.wire_mm:1.0"` previews them.

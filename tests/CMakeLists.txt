@@ -586,7 +586,7 @@ gamut_add_test(gamut_animation_tests
 target_compile_definitions(gamut_animation_tests PRIVATE GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 gamut_add_test(gamut_anatomy_tests
-    SOURCES anatomy/anatomy_tests.cpp anatomy/mimic_tests.cpp anatomy/capture_tests.cpp anatomy/expression_eval_tests.cpp anatomy/tissue_tests.cpp anatomy/mimic_appearance_tests.cpp anatomy/mimic_photo_fit_tests.cpp anatomy/mimic_makeup_tests.cpp
+    SOURCES anatomy/anatomy_tests.cpp anatomy/mimic_tests.cpp anatomy/capture_tests.cpp anatomy/expression_eval_tests.cpp anatomy/tissue_tests.cpp anatomy/mimic_appearance_tests.cpp anatomy/mimic_photo_fit_tests.cpp anatomy/mimic_makeup_tests.cpp anatomy/mimic_accessories_tests.cpp
     DEPS GAMUT::Anatomy
     LABELS anatomy)
 target_compile_definitions(gamut_anatomy_tests PRIVATE GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

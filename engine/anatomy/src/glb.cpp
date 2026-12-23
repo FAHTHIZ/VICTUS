@@ -703,7 +703,7 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
                                            : part.base_color;
         Value pbr = Value::object();
         pbr.set("baseColorFactor", vec({c[0], c[1], c[2], c[3]}));
-        pbr.set("metallicFactor", 0.0);
+        pbr.set("metallicFactor", double(part.metallic));
         pbr.set("roughnessFactor", skin ? 0.55 : double(part.roughness));
         Value mat = Value::object();
         if (skin) {

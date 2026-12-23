@@ -441,6 +441,74 @@ bool apply_mascara(Body& body, float amount);
 //   hair.<control> (hair_controls(): hair.curl 0.5, hair.part -0.3, ...; ADR-0638)
 //   beard.style full   beard.<control> (beard_controls(): beard.length 1.5, ...)
 // Hair colour is look.hair_color (brows, scalp and beard share it).
+// ---- Accessories (ADR-0673) -------------------------------------------------------------
+// Jewellery and eyewear built from the body they are worn on and laid against its skin with a
+// clearance; each part is skinned rigidly (glasses and earrings to Head, the choker to Neck, the
+// necklace from Neck to Chest), so it follows the skeleton but not facial expressions. Metal
+// parts set BodyPart::metallic. Each add_* returns false for non-MIMIC bodies or when the body
+// already wears that accessory.
+struct GlassesOptions {
+    float lens_width_mm{50}, lens_height_mm{37};
+    float roundness{0.75f}; // 0 square .. 1 oval
+    float bridge_mm{17};    // gap between the lenses
+    float wire_mm{1.2f};    // rim wire thickness
+    float vertex_mm{12};    // lens distance in front of the cornea (moved forward to clear the face)
+    float lift_mm{1.5f};    // lens centres above the pupils
+    float wrap_deg{6}, tilt_deg{8};
+    std::array<float, 3> frame_color{0.60f, 0.60f, 0.62f}; // linear; metal
+    float frame_roughness{0.28f};
+    std::array<float, 4> lens_color{0.92f, 0.94f, 0.96f, 0.10f}; // alpha: lens opacity
+    [[nodiscard]] bool operator==(const GlassesOptions&) const noexcept = default;
+};
+bool add_glasses(Body& body, const GlassesOptions& options = {});
+struct EarringOptions {
+    int side{1};         // +1 the character's left ear, -1 the right ("acc_earring_l" / "_r")
+    float hoop_mm{4.5f}; // hoop radius through the lobe
+    float drop_mm{15};   // teardrop ring height
+    float wire_mm{0.9f};
+    std::array<float, 3> color{0.80f, 0.80f, 0.82f};
+    float roughness{0.2f};
+    [[nodiscard]] bool operator==(const EarringOptions&) const noexcept = default;
+};
+bool add_earring(Body& body, const EarringOptions& options = {});
+struct ChokerOptions {
+    float height{0.62f}; // 0 at the Neck joint .. 1 at the Head joint
+    float width_mm{14}, thickness_mm{2.2f};
+    std::array<float, 3> color{0.012f, 0.011f, 0.011f}; // black leather
+    float roughness{0.42f};
+    bool buckle{true};
+    float buckle_mm{12};
+    std::array<float, 3> buckle_color{0.80f, 0.80f, 0.82f};
+    [[nodiscard]] bool operator==(const ChokerOptions&) const noexcept = default;
+};
+bool add_choker(Body& body, const ChokerOptions& options = {});
+struct NecklaceOptions {
+    float height_mm{40}; // back of the chain relative to the Neck joint
+    float drop_mm{115};  // how far the front hangs below the back
+    float wire_mm{1.0f};
+    bool pendant{true};
+    float pendant_mm{16}; // V arm length
+    std::array<float, 3> color{0.80f, 0.80f, 0.82f};
+    float roughness{0.22f};
+    [[nodiscard]] bool operator==(const NecklaceOptions&) const noexcept = default;
+};
+bool add_necklace(Body& body, const NecklaceOptions& options = {});
+// A look's accessories (.gbody lines "accessory.<name> 1" and "accessory.<name>.<field> v ...").
+struct Accessories {
+    bool glasses{false}, earring{false}, choker{false}, necklace{false};
+    GlassesOptions glasses_options;
+    EarringOptions earring_options;
+    ChokerOptions choker_options;
+    NecklaceOptions necklace_options;
+    [[nodiscard]] bool operator==(const Accessories&) const noexcept = default;
+};
+// Adds the enabled accessories; true if any was added.
+bool add_accessories(Body& body, const Accessories& accessories);
+// .gbody lines for the non-default accessories, and one line's parse ("accessory.glasses.wire_mm",
+// values); false for an unknown key or a wrong value count.
+[[nodiscard]] std::string write_accessories(const Accessories& accessories);
+bool set_accessory(Accessories& accessories, std::string_view key, std::span<const float> values);
+
 struct Look {
     SkinLook skin;
     HairStyle hair_style{HairStyle::None};
@@ -449,6 +517,7 @@ struct Look {
     HairShape hair;                                       // groom (ADR-0638): "hair.<control>" lines
     BeardStyle beard_style{BeardStyle::None};             // "beard.style"
     BeardShape beard;                                     // "beard.<control>"
+    Accessories accessories;                              // "accessory.<name>" (ADR-0673)
     std::uint32_t texture_size{0};                        // skin maps; 0 = flat colours, else 256 .. 8192
     std::array<float, 3> flat_color{0.80f, 0.66f, 0.56f}; // linear skin colour without textures
     [[nodiscard]] bool operator==(const Look&) const noexcept = default;

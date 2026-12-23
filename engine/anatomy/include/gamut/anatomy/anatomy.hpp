@@ -181,6 +181,7 @@ struct BodyPart {
     std::uint32_t index_count{0};
     std::array<float, 4> base_color{1, 1, 1, 1}; // linear RGBA; alpha < 1 blends
     float roughness{0.6f};
+    float metallic{0.0f}; // glTF metallicFactor without an orm texture (accessories, ADR-0673)
     // Indices into Body::textures, -1 = none (MIMIC materials, ADR-0613). With a texture the
     // factors above multiply it, as in glTF. `orm`: R occlusion, G roughness, B metalness.
     int base_color_texture{-1}, normal_texture{-1}, orm_texture{-1};

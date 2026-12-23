@@ -73,9 +73,9 @@ int main(int argc, char** argv) {
     mimic::BakeOptions opt;
     float roll = 0;
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, exposure = 1;
-    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup;
+    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc;
     float hair_len = 1.0f, hair_density = 1.0f;
-    std::uint32_t hair_seed = 1;
+    std::uint32_t hair_seed = 0; // 0: seed + 1
     std::array<float, 3> hair_rgb{-1, -1, -1};
     bool corr = true;
     std::uint64_t seed = 0;
@@ -138,6 +138,7 @@ int main(int argc, char** argv) {
             sliders = v; // name:value,... (mimic::sliders())
         else if (k == "preset")
             preset_id = v; // mimic::presets() id (ignored when seed is set)
+        else if (k == "acc") acc = v; // accessories (ADR-0673): name[:v1,v2..];... e.g. glasses;choker;glasses.wire_mm:1
         else if (k == "makeup") makeup = v; // name:value,... (mimic::makeup_controls(), ADR-0671)
         else if (k == "iris") std::sscanf(v.c_str(), "%f,%f,%f", &look.iris_color[0], &look.iris_color[1], &look.iris_color[2]);
         else if (k == "lip_rgb") std::sscanf(v.c_str(), "%f,%f,%f", &look.makeup.lip_color[0], &look.makeup.lip_color[1], &look.makeup.lip_color[2]);
@@ -219,9 +220,8 @@ int main(int argc, char** argv) {
         ho.style = mimic::HairStyle(it - names.begin());
         ho.length_scale = hair_len;
         ho.density = hair_density;
-        ho.seed = hair_seed;
         ho.color = look.hair_color;
-        ho.seed = std::uint32_t(seed + 1);
+        ho.seed = hair_seed ? hair_seed : std::uint32_t(seed + 1);
         for (std::size_t at = 0; at < groom.size();) {
             const std::size_t comma = std::min(groom.find(',', at), groom.size());
             const std::string kv = groom.substr(at, comma - at);
@@ -257,6 +257,25 @@ int main(int argc, char** argv) {
         if (!mimic::add_beard(body, bo)) return std::fprintf(stderr, "add_beard failed\n"), 1;
         std::fprintf(stderr, "beard %.0f ms, %u triangles\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - b0).count(),
                      body.parts.back().index_count / 3);
+    }
+    if (!acc.empty()) { // ADR-0673
+        mimic::Accessories ac;
+        for (std::size_t at = 0; at < acc.size();) {
+            const std::size_t semi = std::min(acc.find(';', at), acc.size());
+            const std::string item = acc.substr(at, semi - at);
+            const std::size_t colon = item.find(':');
+            std::vector<float> vals;
+            if (colon == std::string::npos) vals.push_back(1.0f);
+            else
+                for (std::size_t q = colon + 1; q <= item.size();) {
+                    const std::size_t cm = std::min(item.find(',', q), item.size());
+                    vals.push_back(std::strtof(item.substr(q, cm - q).c_str(), nullptr));
+                    q = cm + 1;
+                }
+            if (!mimic::set_accessory(ac, item.substr(0, colon), vals)) return std::fprintf(stderr, "bad accessory %s\n", item.c_str()), 2;
+            at = semi + 1;
+        }
+        if (!mimic::add_accessories(body, ac)) std::fprintf(stderr, "no accessory added\n");
     }
     // Expressions after hair and beard: the beard has rows of its own (it rides the jaw).
     if (!exprs.empty()) {
@@ -350,6 +369,7 @@ int main(int argc, char** argv) {
         const Tex tn{part.normal_texture >= 0 ? &body.textures[std::size_t(part.normal_texture)] : nullptr};
         const Tex to{part.orm_texture >= 0 ? &body.textures[std::size_t(part.orm_texture)] : nullptr};
         const bool skin = part.name == "skin";
+        const float metal = part.metallic;
         const bool hair = part.name.starts_with("hair_");
         // Hair: smooth per-vertex strand tangents (dP/dv summed over each vertex's triangles), as a
         // GPU gets from its tangent attribute. A per-triangle tangent switched the narrow highlight
@@ -460,6 +480,7 @@ int main(int argc, char** argv) {
                             diff = Vec3{d, d, d};
                         }
                         Vec3 r{alb.x * diff.x * rad.x, alb.y * diff.y * rad.y, alb.z * diff.z * rad.z};
+                        r = r * (1 - metal);
                         if (nl > 0) {
                             const Vec3 Hh = math::normalize(L + V);
                             const float a = std::max(0.02f, rough * rough), a2 = a * a;
@@ -468,14 +489,26 @@ int main(int argc, char** argv) {
                             const float D = a2 / (3.14159f * dd * dd);
                             const float k = a * 0.5f;
                             const float G = nl / (nl * (1 - k) + k) * nv / (nv * (1 - k) + k);
-                            const float F = 0.028f + (1 - 0.028f) * std::pow(1 - std::max(0.0f, math::dot(Hh, V)), 5.0f);
+                            const float fw = std::pow(1 - std::max(0.0f, math::dot(Hh, V)), 5.0f);
+                            const float F = 0.028f + (1 - 0.028f) * fw;
                             const float spec = D * G * F / (4 * nl * nv) * nl;
-                            spec_sum = spec_sum + rad * (spec * 0.9f);
+                            if (metal > 0) { // conductor: F0 is the albedo (ADR-0673)
+                                const float sp = D * G / (4 * nl * nv) * nl;
+                                const Vec3 F0 = Vec3{0.028f, 0.028f, 0.028f} * (1 - metal) + alb * metal;
+                                const Vec3 Fc = F0 + (Vec3{1, 1, 1} - F0) * fw;
+                                spec_sum = spec_sum + Vec3{rad.x * Fc.x, rad.y * Fc.y, rad.z * Fc.z} * (sp * 0.9f);
+                            } else
+                                spec_sum = spec_sum + rad * (spec * 0.9f);
                         }
                         return r;
                     };
                     c = light(key, Vec3{2.6f, 2.5f, 2.35f}) + light(fill, Vec3{0.55f, 0.6f, 0.7f}) + light(rim, Vec3{0.9f, 0.9f, 1.0f});
-                    c = c + alb * 0.12f * ao;
+                    c = c + alb * (0.12f * (1 - metal)) * ao;
+                    if (metal > 0) { // studio environment reflected by metal: soft sky, dark floor, a bright strip
+                        const Vec3 R = n * (2 * math::dot(n, V)) - V;
+                        const float env = 0.10f + 0.55f * std::clamp(R.y * 0.5f + 0.5f, 0.0f, 1.0f) + 2.2f * std::pow(std::max(0.0f, math::dot(R, math::normalize(Vec3{0.6f, 0.5f, 0.6f}))), 24.0f);
+                        c = c + alb * (env * metal);
+                    }
                     c = c * ao + spec_sum * ao;
                     if (pass == 1) {
                         Vec3& dst = col[std::size_t(y * W + x)];

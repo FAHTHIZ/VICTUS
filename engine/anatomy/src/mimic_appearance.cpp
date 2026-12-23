@@ -106,6 +106,7 @@ std::string write_look(const Look& l) {
         out += std::format("beard.style {}\n", beard_style_names()[std::size_t(l.beard_style)]);
     for (const BeardControlInfo& c : beard_controls())
         if (l.beard.*c.field != d.beard.*c.field) out += std::format("beard.{} {}\n", c.name, number(l.beard.*c.field));
+    out += write_accessories(l.accessories);
     return out;
 }
 
@@ -203,7 +204,8 @@ LookResult parse_look(std::string_view text) {
         ++line_no;
         if (const std::size_t hash = line.find('#'); hash != std::string_view::npos) line = line.substr(0, hash);
         line = trim(line);
-        if (!line.starts_with("look.") && !line.starts_with("hair.") && !line.starts_with("beard.") && !line.starts_with("makeup."))
+        if (!line.starts_with("look.") && !line.starts_with("hair.") && !line.starts_with("beard.") && !line.starts_with("makeup.") &&
+            !line.starts_with("accessory."))
             continue;
         r.any = true;
         const auto f = fields(line);
@@ -232,6 +234,17 @@ LookResult parse_look(std::string_view text) {
                 return warn(std::format("'{}' needs a whole number 0 .. {}", key, hi));
             out = v;
         };
+        if (key.starts_with("accessory.")) { // ADR-0673
+            std::vector<float> v;
+            bool ok = f.size() >= 2;
+            for (std::size_t i = 1; i < f.size() && ok; ++i) {
+                float x = 0;
+                ok = to_number(f[i], x);
+                v.push_back(x);
+            }
+            if (!ok || !set_accessory(l.accessories, key, v)) warn(std::format("unknown accessory line '{}'", key));
+            continue;
+        }
         if (key == "look.tone")
             one(l.skin.tone, 0, 1);
         else if (key == "look.warmth")
@@ -329,6 +342,7 @@ Body generate(const Design& design, const Look& look, bool textures) {
         (void)add_beard(body, b);
     }
     (void)apply_mascara(body, look.skin.makeup.mascara); // ADR-0671
+    (void)add_accessories(body, look.accessories);      // ADR-0673
     if (textures && look.texture_size >= 256) {
         BakeOptions o;
         o.skin_size = look.texture_size;

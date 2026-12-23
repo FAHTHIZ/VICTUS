@@ -7852,3 +7852,35 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 **Consequences:** Neutral values leave every style as before. The tuck leaves short wisps at the temple, as a real tuck does. It removes about half of the hair in front of the ear, not all of it, and it does not pin hair to the scalp.
 
 **Evidence:** new test "bangs fall to the chosen side and a tuck clears the front of that ear": the bang centre moves 18 mm toward the chosen side; hair vertices in front of the tucked ear drop from 195 to 105, while the other side keeps its hair.
+
+### ADR-0673: MIMIC accessories (glasses, earrings, choker, chain necklace)
+
+**Status:** Accepted (2026-12-23). Session mimic-relics.
+
+**Context:** Nova wears thin metal-frame glasses, a drop earring on her left ear, a leather choker with a square ring, and a fine chain with a V pendant. MIMIC had no worn objects other than hair. Glasses and jewellery are not clothing: they are rigid, small, and have to clear one specific face, so generic meshes do not fit. Character Creator and MetaHuman both fit them per head.
+
+**Decision:**
+- `mimic::add_glasses`, `add_earring`, `add_choker`, `add_necklace` (and `add_accessories` for a look's `Accessories`) build each object from the body it is worn on. The new `mimic_accessories.cpp` holds them:
+  - Glasses: superellipse rims (roundness 0 square .. 1 oval) centred on the eye joints, with wrap and pantoscopic tilt. The frame moves forward until every rim point is at least 3 mm off the skin. Nose pads sit on the measured nose. The temples run level to the ear root and hook down behind it, cleared off the skin.
+  - Earring: the ear is found from the skin standing out past the face points' ear. A hoop goes through the lobe, with a teardrop ring hanging from it and turned three-quarters forward.
+  - Choker: the neck section is cut from the skin triangles at five heights across the band. Per angle the band uses the innermost skin crossing (so the jaw and the trapezius are ignored), then the widest of the five heights, plus a gap. It is a leather band with edge stitching, plus an optional square buckle ring with an O-ring.
+  - Chain: it lies on the neck section behind (capped at the neck's side width), then hangs in front to a lowest point laid onto the chest. It is smoothed and pushed out level. Two twisted strands read as links, and a chevron pendant hangs on a jump ring.
+- Each part is skinned rigidly: Head for glasses and earrings, Neck for the choker, Neck blending to Chest for the chain. Coarser LODs keep the parts whole.
+- `BodyPart::metallic` (default 0) is the glTF `metallicFactor` without an ORM map. The review renderer shades metal with an F0 equal to the albedo and a studio environment term.
+- `.gbody`: `accessory.<name> 1` and `accessory.<name>.<field> v ...` lines in the look (`write_accessories` / `set_accessory`).
+
+**Consequences:**
+- Accessories do not follow facial expressions (glasses ride the Head joint, as real ones do).
+- Clearance uses the nearest skin vertex's tangent plane, which is approximate in creases.
+- The chain is a swept tube, not individual links.
+- Hair is grown before accessories, so temples can pass through hair cards (the review renderer hides them under hair).
+
+**Evidence:** new `tests/anatomy/mimic_accessories_tests.cpp`:
+- the lenses sit in front of the corneas and are centred;
+- the temples reach back past the ears;
+- the earring hangs at the left ear below the eyes;
+- the choker is between the Neck and Head joints and under 20 cm wide;
+- the pendant hangs at least 4 cm below the choker;
+- under 0.2 % of frame, choker or chain vertices come within 0.4 mm of a skin vertex;
+- the add functions run once only, and the GLB carries `metallicFactor` 1;
+- `.gbody` round trip and warnings.
