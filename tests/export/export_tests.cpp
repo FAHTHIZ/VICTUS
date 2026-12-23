@@ -913,3 +913,20 @@ TEST_CASE("export: --bundle appimage builds an AppDir and runs appimagetool (ADR
     CHECK(missing.error().message.find("appimagetool") != std::string::npos);
 #endif
 }
+
+TEST_CASE("player: scripted keys parse taps and held ranges (ADR-0952)") {
+    auto k = gamut::player::parse_scripted_keys("Space@5, D@20-120,Left@0-2");
+    REQUIRE(k);
+    REQUIRE(k->size() == 3);
+    CHECK((*k)[0].key == "Space");
+    CHECK((*k)[0].from == 5);
+    CHECK((*k)[0].to == 6);
+    CHECK((*k)[1].from == 20);
+    CHECK((*k)[1].to == 120);
+    CHECK((*k)[2].key == "Left");
+    CHECK(gamut::player::parse_scripted_keys("")->empty());
+    CHECK_FALSE(gamut::player::parse_scripted_keys("Space"));
+    CHECK_FALSE(gamut::player::parse_scripted_keys("NotAKey@3"));
+    CHECK_FALSE(gamut::player::parse_scripted_keys("D@9-4"));
+    CHECK_FALSE(gamut::player::parse_scripted_keys("D@4x"));
+}

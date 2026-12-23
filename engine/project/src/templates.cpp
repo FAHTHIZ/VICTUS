@@ -1951,6 +1951,61 @@ void face_forward(Scene& s, Entity root) {
             s.world().get<Transform>(c)->rotation = math::Quat::axis_angle({0, 1, 0}, math::kPi);
 }
 
+// Set dressing for the lava course (ADR-0951): basalt spires rising out of the lava around the
+// play area, so the level reads as islands in a lava lake rather than boxes over a flat plane, and
+// a few small trees on the islands' corners. None of it changes the gameplay footprint: spires are
+// out of reach and have no collider; trees get a thin trunk collider so you cannot walk through them.
+void lava_scenery(Scene& s) {
+    const Entity rocks = add(s, "Basalt Spires", {0, 0, 0});
+    const auto unit = [](std::uint32_t i) {
+        std::uint32_t x = i * 0x9E3779B1u + 0x7F4A7C15u;
+        x ^= x >> 16;
+        x *= 0x7feb352du;
+        x ^= x >> 15;
+        x *= 0x846ca68bu;
+        return static_cast<float>((x ^ (x >> 16)) >> 8) / 16777216.0f;
+    };
+    int placed = 0;
+    for (std::uint32_t k = 0; k < 80 && placed < 26; ++k) {
+        const float side = unit(k * 3u) < 0.5f ? -1.0f : 1.0f;
+        const float x = side * (11.0f + 26.0f * unit(k * 3u + 1u));
+        const float z = 8.0f - 62.0f * unit(k * 3u + 2u);
+        if (z > 2.0f && std::abs(x) < 16.0f) continue; // keep the follow camera's view clear
+        const float h = 2.5f + 7.0f * unit(k * 5u) * unit(k * 5u + 1u) + 0.06f * std::abs(x);
+        const float w = 1.4f + 2.2f * unit(k * 5u + 2u);
+        const Entity e = add(s, "Spire " + std::to_string(++placed), {x, -3.0f + h * 0.5f - 0.3f, z}, rocks);
+        auto* t = s.world().get<Transform>(e);
+        t->scale = {w, h, w * (0.7f + 0.5f * unit(k * 5u + 3u))};
+        t->rotation = math::Quat::euler(0.08f * (unit(k * 7u) - 0.5f), unit(k * 7u + 1u) * 6.2831853f,
+                                        0.1f * (unit(k * 7u + 2u) - 0.5f));
+        auto& m = mesh(s, e, "cube", {0.42f, 0.38f, 0.36f, 1}, 0.0f, 0.95f);
+        m.material_asset = starter_material_uuid(StarterMaterial::Rock);
+    }
+    const struct { const char* name; float x, z, h; bool conifer; } trees[] = {
+        {"Island Tree 1", 3.1f, -39.6f, 3.6f, false}, {"Island Tree 2", 4.1f, 3.9f, 3.0f, true},
+        {"Island Tree 3", 5.2f, -15.8f, 4.0f, false}, {"Island Tree 4", -5.2f, -24.2f, 3.4f, true},
+        {"Island Tree 5", -3.2f, -40.2f, 3.2f, false},
+    };
+    std::uint32_t seed = 41;
+    for (const auto& tr : trees) {
+        const Entity e = add(s, tr.name, {tr.x, 0.0f, tr.z});
+        auto& t = s.world().add<procgen::TreeComponent>(e);
+        t.seed = seed++;
+        t.kind = tr.conifer ? procgen::TreeKind::Conifer : procgen::TreeKind::Broadleaf;
+        t.height = tr.h;
+        t.crown_radius = tr.conifer ? 1.1f : 1.5f;
+        t.leaf_color = tr.conifer ? math::Color{0.17f, 0.32f, 0.15f, 1} : math::Color{0.34f, 0.5f, 0.18f, 1};
+        t.leaf_material = starter_leaves_uuid();
+        t.bark_material = starter_bark_uuid();
+        s.world().add<physics::RigidBodyComponent>(e).type = physics::BodyType::Static;
+        auto& trunk = s.world().add<physics::ColliderComponent>(e);
+        trunk.shape = physics::ColliderComponent::Shape::Cylinder;
+        trunk.radius = 0.18f;
+        trunk.height = tr.h * 0.5f;
+        trunk.offset = {0, tr.h * 0.25f, 0};
+    }
+}
+
 void build_nocode3d(Scene& s, const TemplateOptions& options) {
     using namespace script;
     const Entity cam = camera_3d(s, {0, 5.5f, 10}, {0, 0.8f, 2});
@@ -1985,6 +2040,7 @@ void build_nocode3d(Scene& s, const TemplateOptions& options) {
     block(s, "Bridge", {0, -0.2f, -29}, {1.6f, 0.4f, 8}, StarterMaterial::Planks);
     island(s, "Goal Island", {0, -0.5f, -37}, {8, 1, 8});
     block(s, "Wall", {-3.5f, 0.75f, -21.5f}, {1, 1.5f, 3}, StarterMaterial::Paving);
+    lava_scenery(s);
 
     // Lava below everything: falling in costs a life. The glow comes from two warm lights.
     const Entity lava = add(s, "Lava", {0, -3, -18});
@@ -2031,9 +2087,13 @@ void build_nocode3d(Scene& s, const TemplateOptions& options) {
     int n = 0;
     for (const math::Vec3& at : coins) {
         const Entity coin = add(s, "Coin " + std::to_string(++n), at);
-        s.world().get<Transform>(coin)->scale = {0.5f, 0.5f, 0.12f}; // a gold disc
-        mesh(s, coin, "sphere", {1.0f, 0.78f, 0.2f, 1}, 1.0f, 0.25f);
-        s.world().add<RotatorComponent>(coin) = {{0, 1, 0}, 120.0f};
+        // A gold disc standing on its edge: a flat cylinder turned upright, spun about its own axis
+        // (the Rotator turns in local space, so local Z is the world's vertical, ADR-0951).
+        auto* ct = s.world().get<Transform>(coin);
+        ct->scale = {0.55f, 0.09f, 0.55f};
+        ct->rotation = math::Quat::axis_angle({1, 0, 0}, math::kPi * 0.5f);
+        mesh(s, coin, "cylinder", {1.0f, 0.74f, 0.22f, 1}, 1.0f, 0.22f);
+        s.world().add<RotatorComponent>(coin) = {{0, 0, 1}, 140.0f};
         s.world().add<OscillatorComponent>(coin) = {{0, 0.15f, 0}, 0.8f, static_cast<float>(n) * 0.4f, {}, false};
         s.world().add<CollectibleComponent>(coin).sound = "audio/coin.wav";
     }

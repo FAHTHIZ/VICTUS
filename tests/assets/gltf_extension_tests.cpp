@@ -379,6 +379,15 @@ TEST_CASE("gltf import: corrupt or inconsistent Draco streams fail with a messag
         flipped[at] ^= 0xa5;
         (void)assets::import_gltf_memory(bytes_of(draco_gltf(flipped, points, corners.size())), "flip.gltf", plain_settings());
     }
+    // A stream with the metadata flag is refused before Draco's metadata decoder runs (ADR-0950).
+    {
+        REQUIRE(stream.size() > 11);
+        std::vector<std::uint8_t> meta = stream;
+        meta[10] |= 0x80; // flags (uint16, little endian) at offset 9: METADATA_FLAG_MASK 0x8000
+        auto m = assets::import_gltf_memory(bytes_of(draco_gltf(meta, points, corners.size())), "meta.gltf", plain_settings());
+        REQUIRE_FALSE(m.ok());
+        CHECK(m.error().message.find("metadata") != std::string::npos);
+    }
     // 16-bit indices are written in the accessor's own type.
     auto u16 = assets::import_gltf_memory(bytes_of(draco_gltf(stream, points, corners.size(), "5123")), "u16.gltf", plain_settings());
     REQUIRE_MESSAGE(u16.ok(), u16.error().message);

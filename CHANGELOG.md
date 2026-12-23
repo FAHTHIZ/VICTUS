@@ -7,6 +7,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Changed
+- Security: glTF import refuses Draco-compressed primitives whose bitstream carries Draco metadata (ADR-0950). glTF never uses it, and Draco's metadata decoder has five open OSS-Fuzz memory-safety reports.
+- Studio's Assets list hides the Type and then the Status column when the dock is narrow, so file names stay readable; files that need reimporting or failed to import are still flagged next to the name.
 - Studio's default layout gives the viewport more room: the side panels and the bottom dock are narrower (0.18, 0.23 and 0.25 of the window instead of 0.20, 0.26 and 0.28).
 - The OpenGL ES back end reads `GL_MAX_COLOR_ATTACHMENTS` instead of assuming 8 colour attachments.
 - Game Rules banner (title screen, win, lose and pause messages) sits in the upper third of the screen instead of the centre, where it covered the player in every template with a follow camera.
@@ -23,6 +25,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ### Added
 
 - MIMIC toes (ADR-0642): the feet have five sculpted toes instead of a mitten. The forefoot is refined at load (about 2 mm edges; shapes, weights and UVs follow) and shaped with clefts, a plantar web, rounded tips and lesser-toe joints. The skin has 25,021 vertices instead of 19,455; `mimic::generate` stays inside its 50 ms budget because the rest-contact re-check now tests only triangles that moved.
+- `gamut run --keys Space@10,D@30-200` presses keys at given frames of a fixed-frame run, so screenshots and videos can show gameplay instead of the title screen (ADR-0952).
+- The No-Code 3D Adventure template has basalt spires around the lava lake, trees on its islands and spinning gold disc coins (ADR-0951).
 - MIMIC relics (ADR-0674): Nova is the first relic in the Gamut Library (category Relics). She is a finished MIMIC character in one GLB: built from an embedded `.gbody` recipe, with a skinned leather outfit, accessories, a display pose and face shapes (`tools/library/build_relics.py`). Garments are shells clipped from the skin along smooth hems. `anatomy::pose_from_turns` builds a pose from per-joint world rotations.
 - Web export (ADR-0902, experimental): `gamut export --target web` and Studio's File > Export > Web browsers build a folder with `index.html` that plays the game in a browser with WebGL 2. Upload it to itch.io as an HTML game or to any static host. No threads, so no special server headers are needed. The player is built with Emscripten (`apps/web`, see docs/WEB.md). It has only been checked in headless Chromium on software WebGL. Saves and settings are kept in the browser's IndexedDB. There is no networking, and loading blocks the page.
 - MIMIC anatomical foundation inspection (ADR-0641, [docs/MIMIC_FOUNDATION.md](docs/MIMIC_FOUNDATION.md)): `tools/anatomy/review/mimic_inspect.cpp` renders the fixed view, close-up, wireframe, UV, region, skeleton and pose sets and checks geometry, topology, UVs, normals, weights, skeleton and deformation; `tools/anatomy/review/check_glb.py` re-imports the exported GLB and runs the Khronos validator. MIMIC bodies no longer pass through themselves at rest (lips, armpits, groin), no longer move with the other side's shoulder or leg near the midline, shade correctly at the lip and lid margins, and export with no glTF validator warnings. Generation takes about 41 ms instead of 13 ms.

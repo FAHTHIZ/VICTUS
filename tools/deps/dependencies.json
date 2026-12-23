@@ -152,6 +152,11 @@
     "CVE-2026-75148": "cgltf <= 1.15 accessor bounds overflow; mitigated by validate_accessors() in engine/assets/src/importers.cpp (commit 0a6be3c)",
     "CVE-2026-32845": "cgltf <= 1.15 sparse bounds overflow; mitigated by validate_accessors() in engine/assets/src/importers.cpp (commit 0a6be3c)",
     "CVE-2026-112019": "cgltf <= 1.15 sparse stride read; Gamut unpacks sparse accessors itself (importers.cpp, commit 0a6be3c)",
-    "CVE-2026-112018": "cgltf <= 1.15 sparse index write; sparse indices checked against the accessor count before unpacking (importers.cpp, commit 0a6be3c)"
+    "CVE-2026-112018": "cgltf <= 1.15 sparse index write; sparse indices checked against the accessor count before unpacking (importers.cpp, commit 0a6be3c)",
+    "OSV-2020-778": "draco 1.5.9 metadata decoder (OSS-Fuzz, no upstream fix); not reachable: engine/assets/src/importers.cpp rejects Draco bitstreams with the metadata flag before decoding (ADR-0950)",
+    "OSV-2020-800": "draco 1.5.9 metadata decoder (OSS-Fuzz, no upstream fix); not reachable: engine/assets/src/importers.cpp rejects Draco bitstreams with the metadata flag before decoding (ADR-0950)",
+    "OSV-2020-824": "draco 1.5.9 metadata decoder (OSS-Fuzz, no upstream fix); not reachable: engine/assets/src/importers.cpp rejects Draco bitstreams with the metadata flag before decoding (ADR-0950)",
+    "OSV-2020-828": "draco 1.5.9 metadata decoder (OSS-Fuzz, no upstream fix); not reachable: engine/assets/src/importers.cpp rejects Draco bitstreams with the metadata flag before decoding (ADR-0950)",
+    "OSV-2021-1082": "draco 1.5.9 metadata decoder (OSS-Fuzz, no upstream fix); not reachable: engine/assets/src/importers.cpp rejects Draco bitstreams with the metadata flag before decoding (ADR-0950)"
   }
 }

@@ -8017,3 +8017,34 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 - under 8 % of each shell's vertices come within 1.2 mm of a skin vertex;
 - `validate` finds nothing new beyond the shells' open hems;
 - `relic_pose` raises the right hand to head height beside the face.
+
+### ADR-0950: Draco bitstreams with metadata are refused
+
+**Status:** Accepted (2026-12-23). Amends ADR-0801 (Draco glTF decoding). Session engine-studio-ux-2.
+
+**Context:** The dependency gate (`gamut_deps.py osv`) failed on every `main` push after Draco 1.5.9 was added: OSV lists five OSS-Fuzz reports (OSV-2020-778, -800, -824, -828, OSV-2021-1082), use-after-free and wild reads, all in Draco's metadata decoder (`draco::Metadata::AddEntry`, `AddSubMetadata` and the attribute-metadata map). None has an upstream fix. Draco decodes metadata only when the header's flags carry `METADATA_FLAG_MASK` (0x8000). The glTF `KHR_draco_mesh_compression` extension never uses Draco metadata: names and extras live in the glTF JSON.
+
+**Decision:** `import_gltf` reads the 11-byte Draco header itself and refuses a primitive whose flags have the metadata bit, with the message "data carries metadata, which glTF does not use and Gamut does not decode", before `draco::Decoder` runs. The five advisories go into `osv_ignore` with that mitigation, so they are still printed on every run.
+
+**Consequences:** The vulnerable code is unreachable from asset import. A file written by a tool that sets the metadata flag anyway fails to import with a clear message instead of being decoded; none of the Khronos sample models do. If Draco is used for anything other than glTF primitives, this guard must be repeated there. Test: `gltf import: corrupt or inconsistent Draco streams fail with a message, never crash`.
+
+### ADR-0951: The No-Code 3D Adventure gets scenery and readable coins
+
+**Status:** Accepted
+
+**Context:** The No-Code 3D Adventure template opened as a handful of flat islands floating over an empty lava plane. It was the first 3D scene many beginners saw, and its screenshots read as a test level rather than a game. Its coins were spheres, which look like orbs, not pickups.
+
+**Decision:** The template adds a ring of basalt spires (rock-material cubes, no colliders, outside the play area) and a few procedural trees on the islands (static bodies with a thin trunk collider so the player walks around the trunk, not into the canopy). Coins are upright gold discs spinning around their own axis.
+
+**Consequences:** The template costs ~31 more entities and still plays with behaviours alone; the template test still walks the player through the first coin. Spires have no colliders so they never block the camera or the path.
+
+### ADR-0952: `gamut run --keys` scripts key presses for fixed-frame runs
+
+**Status:** Accepted
+
+**Context:** `gamut run --frames N --screenshot` is how screenshots, videos and smoke tests are made, but every template opens on a title screen ("Press Space to start"), so automated pictures showed the title, never the game. Hand-authoring a `.vcapture` replay is not practical: it stores state digests that must match.
+
+**Decision:** `--keys Space@10,D@30-200` holds each key from its first frame (inclusive) to its last (exclusive); a single frame means a one-frame tap. Presses are applied to the platform input after the frame's own events, so they reach scripts, behaviours and input actions exactly like a real keyboard. Unknown key names are an error. Replays ignore them.
+
+**Consequences:** Website and README screenshots can show gameplay and are reproducible. Mouse and gamepad scripting are not covered yet.
+

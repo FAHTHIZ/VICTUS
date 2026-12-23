@@ -66,6 +66,40 @@ struct MountGuard {
 };
 } // namespace
 
+Result<std::vector<PlayerOptions::ScriptedKey>> parse_scripted_keys(std::string_view spec) {
+    std::vector<PlayerOptions::ScriptedKey> out;
+    while (!spec.empty()) {
+        const std::size_t comma = spec.find(',');
+        std::string_view item = spec.substr(0, comma);
+        spec = comma == std::string_view::npos ? std::string_view{} : spec.substr(comma + 1);
+        while (!item.empty() && item.front() == ' ') item.remove_prefix(1);
+        while (!item.empty() && item.back() == ' ') item.remove_suffix(1);
+        if (item.empty()) continue;
+        const std::size_t at = item.find('@');
+        const auto bad = [&](const char* why) {
+            return make_error(ErrorCode::InvalidArgument, std::string("--keys entry '") + std::string(item) + "': " + why);
+        };
+        if (at == std::string_view::npos || at == 0) return bad("expected KEY@FRAME or KEY@FROM-TO");
+        PlayerOptions::ScriptedKey k;
+        k.key = std::string(item.substr(0, at));
+        if (platform::key_from_name(k.key) == platform::Key::Unknown) return bad("unknown key name");
+        const std::string range(item.substr(at + 1));
+        char* end = nullptr;
+        k.from = std::strtoull(range.c_str(), &end, 10);
+        if (end == range.c_str()) return bad("missing frame number");
+        if (*end == '-') {
+            const char* second = end + 1;
+            k.to = std::strtoull(second, &end, 10);
+            if (end == second || k.to <= k.from) return bad("the range must end after it starts");
+        } else {
+            k.to = k.from + 1;
+        }
+        if (*end != '\0') return bad("unexpected text after the frame number");
+        out.push_back(std::move(k));
+    }
+    return out;
+}
+
 Result<PlayerReport> run(const PlayerOptions& o) {
     if (!o.video.empty()) {
         if (!o.max_frames) return make_error(ErrorCode::InvalidArgument, "a video recording needs a frame count (--frames)");
@@ -801,6 +835,13 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         }
         float dt = o.max_frames ? 1.0f / 60.0f : std::clamp(static_cast<float>(now - last), 1e-4f, 0.25f);
         last = now;
+        // Scripted key presses (ADR-0952) arrive after the platform's own events for the frame.
+        if (!replay)
+            for (const auto& k : o.scripted_keys) {
+                const std::uint64_t f = report.frames;
+                if (f == k.from || f == k.to)
+                    (*plat)->input().set_key(platform::key_from_name(k.key), f == k.from);
+            }
         if (replay) {
             if (replay->done()) break;
             dt = replay->begin_tick();

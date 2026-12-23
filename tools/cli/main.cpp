@@ -106,7 +106,7 @@ constexpr const char* kUsage =
     "\n"
     "commands:\n"
     "  new <folder> [--template 3d|2d|empty|empty2d|nocode|...] [--name NAME] [--character mannequin_m|mannequin_f|none]\n"
-    "      [--helmet auto|on|off]                                 ...the player's head: helmet or bare (ADR-0247)\n"
+    "      [--helmet auto|on|off]                                 ...the player's head: helmet or bare\n"
     "  templates                                                  list project templates\n"
     "  info <project>                                             show project settings, scenes, assets\n"
     "  import <project>                                           import changed assets (exit 1 on failure)\n"
@@ -120,7 +120,7 @@ constexpr const char* kUsage =
     "  simulate <project> [--frames N] [--hold KEYS] [--save F]   run gameplay and scripts headless (no GPU)\n"
     "           [--record F.vcapture] [--replay F.vcapture]         ...record a session, or replay one and verify it\n"
     "           [--connect HOST[:PORT]]                           ...as a headless multiplayer client\n"
-    "  test <project> [--filter TEXT] [--file F,...] [--junit F.xml] [--json] [--list] [--stop-on-failure]  run tests/*.test.luau and *.vcapture (ADR-0850)\n"
+    "  test <project> [--filter TEXT] [--file F,...] [--junit F.xml] [--json] [--list] [--stop-on-failure]  run tests/*.test.luau and *.vcapture\n"
     "  serve <project> [--port P] [--max-clients N] [--frames N]  host a multiplayer session (dedicated server)\n"
     "        [--password P] [--key FILE] [--insecure]              ...encrypted by default; prints its public key\n"
     "  debug-adapter                                              Debug Adapter Protocol server on stdio (script debugging)\n"
@@ -142,12 +142,12 @@ constexpr const char* kUsage =
     "  body [params.txt] --out BODY.glb [--preset P] [--set id=v,...] [--sex S] [--height CM] [--pose P] [--expression E] [--list]  Gamut Anatomy body (ADR-0600)\n"
     "  human [file.mhm] --out MODEL.gltf [--height M] [--gender G] [--no-eyes] [--no-clips]  MIMIC human from MakeHuman sliders (ADR-0425)\n"
     "  skeleton <model|mannequin_m|mannequin_f|quadruped|mech> [--migration F]... [--json]  bones, roles, weights; apply/check skeleton migrations\n"
-    "  photo <image> --out MODEL.glb [--resolution N] [--width M] [--inflation X] [--detail M] [--unlit] ...  3D model from one photo (ADR-0264)\n"
-    "  sprites pack <folder> --out ATLAS.png | import <export.json> --out SHEET.vsheet [--project P]  packed sprite atlases (ADR-0496)\n"
+    "  photo <image> --out MODEL.glb [--resolution N] [--width M] [--inflation X] [--detail M] [--unlit] ...  3D model from one photo\n"
+    "  sprites pack <folder> --out ATLAS.png | import <export.json> --out SHEET.vsheet [--project P]  packed sprite atlases\n"
     "  merge <base> <ours> <theirs> [--output F] [--prefer ours|theirs] [--report F.json]  three-way merge of scenes and JSON assets\n"
-    "  ci <project> [--provider github|gitlab] [--engine-ref REF] [--frames N] [--no-export] [--force] [--print]  write a CI workflow (ADR-0604)\n"
-    "  lock <project> [path] [--unlock] [--force] [--json]  list, take or release Git LFS file locks (ADR-0608)\n"
-    "  merge install [project]                                    use `gamut merge` as git's merge driver for Gamut files (ADR-0578)\n"
+    "  ci <project> [--provider github|gitlab] [--engine-ref REF] [--frames N] [--no-export] [--force] [--print]  write a CI workflow\n"
+    "  lock <project> [path] [--unlock] [--force] [--json]  list, take or release Git LFS file locks\n"
+    "  merge install [project]                                    use `gamut merge` as git's merge driver for Gamut files\n"
     "  script-api [--out FILE] [--write DIR] [--check DIR]        print, freeze or check the versioned Luau API\n"
     "  version                                                    print the engine version\n"
     "\n"
@@ -254,7 +254,7 @@ int cmd_skeleton(const std::vector<std::string>& a) {
         .option("migration", "a gamut.skeleton_migration JSON file to apply (repeat in order: comma-separated)")
         .option("write", "also write the JSON report to this file")
         .flag("deformation", "measure LBS against DQS on a twisted, bent limb")
-        .option("corrective", "bake a corrective shape: joint:axis:degrees[:start] (axis x, y = twist, or z; ADR-0220)")
+        .option("corrective", "bake a corrective shape: joint:axis:degrees[:start] (axis x, y = twist, or z)")
         .flag("json", "print the report as JSON");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help());
@@ -493,8 +493,8 @@ int cmd_body(const std::vector<std::string>& a) {
         .option("hair-color", "MIMIC hair colour as linear r,g,b in 0..1 (also the brows and lashes with --textures)")
         .option("hair-length", "MIMIC hair length scale, 0.3..2", "1")
         .flag("lods", "MIMIC: bake four LODs into the GLB as MSFT_lod (ADR-0620; about 2 s)")
-        .option("mocap", "retarget a BVH capture (RGB MoCap, Mixamo, SMPL, Unreal names) into a clip (ADR-0623)")
-        .option("face", "add a face capture: Live Link Face CSV or RGB MoCap face TXT (ADR-0623)")
+        .option("mocap", "retarget a BVH capture (RGB MoCap, Mixamo, SMPL, Unreal names) into a clip")
+        .option("face", "add a face capture: Live Link Face CSV or RGB MoCap face TXT")
         .option("clip-name", "name of the --mocap / --face clip", "Capture")
         .option("mocap-fps", "resample the capture clip to this rate (0 = the file's)", "0")
         .option("mocap-yaw", "turn the capture about +Y by these degrees before retargeting", "0")
@@ -1198,6 +1198,7 @@ int cmd_run(const std::vector<std::string>& all) {
         .option("screenshot", "write the last frame to this PNG (with --frames)")
         .option("capture-dir", "write frames to DIR/frame_NNNNN.png for `gamut compare` (with --frames)")
         .option("capture-every", "with --capture-dir: write every Nth frame", "1")
+        .option("keys", "with --frames: press keys at given frames, e.g. Space@5,D@20-120 (tap Space at frame 5, hold D for frames 20-119)")
         .option("video", "record the run to a video file (.mp4, .webm, .mov, .mkv, .gif) with ffmpeg, game audio included (with --frames)")
         .option("video-fps", "with --video: frames per second, a divisor of 60", "60")
         .option("render-report", "write the rendering path of the last frame (features, reason codes) as JSON; prints it too")
@@ -1210,8 +1211,8 @@ int cmd_run(const std::vector<std::string>& all) {
         .option("fp16", "half-precision shading: on, off or auto (on for phones and Low/Medium where the GPU supports it)", "auto")
         .option("render-scale", "3D resolution scale 0.25..2, overriding the tier and project (e.g. 0.5 to test upscaling)")
         .option("taa", "temporal anti-aliasing and upscaling: on, off or auto (the tier's choice)", "auto")
-        .option("reactive", "TAA reactive mask for particles, water and rain: on or off (ADR-0143)", "on")
-        .option("msaa", "MSAA of the opaque pass without TAA: off, 2, 4, 8 or auto (the tier's choice; ADR-0152)", "auto")
+        .option("reactive", "TAA reactive mask for particles, water and rain: on or off", "on")
+        .option("msaa", "MSAA of the opaque pass without TAA: off, 2, 4, 8 or auto (the tier's choice)", "auto")
         .flag("fullscreen", "run fullscreen")
         .option("preview-textures", "load textures as an export ships them: off, desktop or android (default: project rendering.preview_textures)")
         .flag("sync-assets", "load textures and models on first use instead of in the background")
@@ -1260,6 +1261,11 @@ int cmd_run(const std::vector<std::string>& all) {
     o.screenshot = p.get("screenshot");
     o.capture_dir = p.get("capture-dir");
     o.capture_every = static_cast<std::uint32_t>(std::max(1.0, p.get_number("capture-every", 1)));
+    if (p.has("keys")) {
+        auto keys = player::parse_scripted_keys(p.get("keys"));
+        if (!keys) return error(keys.error().message);
+        o.scripted_keys = std::move(*keys);
+    }
     if (!o.capture_dir.empty() && !o.max_frames) return error("--capture-dir needs --frames");
     o.video = p.get("video");
     o.video_fps = static_cast<std::uint32_t>(std::max(0.0, p.get_number("video-fps", 60)));
@@ -2004,7 +2010,7 @@ int cmd_strings(const std::vector<std::string>& a) {
 
 int cmd_strings_sheet(const std::vector<std::string>& a) {
     cli::Parser p("gamut strings-sheet",
-                  "Exchange string tables with translators as one CSV sheet (ADR-0566): --export writes key,<locale>... "
+                  "Exchange string tables with translators as one CSV sheet: --export writes key,<locale>... "
                   "rows for every assets/localization/*.vstrings; --import reads such a sheet (comma, semicolon or tab "
                   "separated) and, with --write, adds and changes strings (empty cells never delete; new locale columns "
                   "create tables). Exit 3 when an import would change tables (without --write), 1 on errors");
@@ -2130,7 +2136,7 @@ Result<std::vector<std::pair<std::string, render::Image>>> load_frames(const fs:
 
 int cmd_photo(const std::vector<std::string>& a) {
     cli::Parser p("gamut photo",
-                  "Build a textured, watertight 3D model from one photo (ADR-0264). The front matches the photo\n"
+                  "Build a textured, watertight 3D model from one photo. The front matches the photo\n"
                   "pixel for pixel; depth comes from silhouette inflation and shading relief, not from a network.");
     p.positional("image", "PNG, JPEG, TGA or BMP; a transparent background or a plain backdrop gives the best outline", true)
         .option("out", "output binary glTF (.glb) with the photo and normal map embedded")
@@ -2291,7 +2297,7 @@ int cmd_export(const std::vector<std::string>& a) {
         .option("out", "output folder (created; must be empty or a previous export)", "")
         .option("name", "executable name (default: project name)", "")
         .option("player", "player executable to ship (default: gamut_player next to gamut); with --target web, the folder holding gamut_web.html/.js/.wasm (default: web/ next to gamut)", "")
-        .option("target", "auto (desktop, or all with --pack-only), all (cooked cache as is), desktop (no ASTC), android (ASTC, 1024 px cap), web (a folder for a web server: index.html + WebAssembly player, ADR-0902)", "auto")
+        .option("target", "auto (desktop, or all with --pack-only), all (cooked cache as is), desktop (no ASTC), android (ASTC, 1024 px cap), web (a folder for a web server: index.html + WebAssembly player)", "auto")
         .flag("pack-only", "write game/game.vpak and the manifest without copying the player")
         .option("bundle", "packaging: auto (a macOS .app on macOS, else a folder), app (macOS .app bundle), appimage (Linux, needs appimagetool) or none", "auto")
         .option("sign-key", "Ed25519 key file (`gamut pack keygen`) to sign game.vpak with; the player then requires it", "")
@@ -2661,7 +2667,7 @@ int cmd_library(const std::vector<std::string>& a) {
 }
 
 int cmd_bake_lighting(const std::vector<std::string>& a) {
-    cli::Parser p("gamut bake-lighting", "Bake static lighting (lightmaps, ADR-0125) for a scene's Lightmapped mesh renderers");
+    cli::Parser p("gamut bake-lighting", "Bake static lighting (lightmaps) for a scene's Lightmapped mesh renderers");
     p.positional("project", "project folder", true)
         .option("scene", "scene to bake (project-relative; default: the startup scene)", "")
         .option("out", "project-relative .vlightmap to write (default: the Environment's lightmap, else next to the scene)", "")

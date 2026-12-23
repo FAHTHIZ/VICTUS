@@ -686,6 +686,13 @@ Result<void> decode_draco(DataGuard& guard) {
                 return fail("bufferView is out of range or not loaded");
             const std::uint8_t* src = view_bytes(bv);
             if (!src || bv.size == 0) return fail("bufferView has no data");
+            // Refuse bitstreams that carry Draco metadata (header flag 0x8000 after "DRACO", the
+            // version bytes, encoder type and method). glTF never uses it, and Draco's metadata
+            // decoder has open OSS-Fuzz memory-safety reports (OSV-2020-778/800/824/828,
+            // OSV-2021-1082, tools/deps/dependencies.json "osv_ignore"; ADR-0950).
+            if (bv.size >= 11 && std::memcmp(src, "DRACO", 5) == 0 &&
+                ((static_cast<unsigned>(src[9]) | (static_cast<unsigned>(src[10]) << 8)) & 0x8000u) != 0)
+                return fail("data carries metadata, which glTF does not use and Gamut does not decode");
             draco::DecoderBuffer buffer;
             buffer.Init(reinterpret_cast<const char*>(src), bv.size);
             draco::Decoder decoder;

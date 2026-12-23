@@ -2984,11 +2984,16 @@ void Editor::draw_assets() {
             }
         }
         ImGui::EndChild();
-    } else if (!recs.empty() &&
-               ImGui::BeginTable("##assets", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable)) {
+    } else if (const float list_w = ImGui::GetContentRegionAvail().x; !recs.empty() &&
+               // A narrow Assets dock keeps the Name column readable: Type goes first, then Status
+               // Below these widths the extra columns squeezed names to "..." (2026-12-23).
+               ImGui::BeginTable(list_w >= 460.0f ? "##assets3" : list_w >= 330.0f ? "##assets2" : "##assets1",
+                                 list_w >= 460.0f ? 3 : list_w >= 330.0f ? 2 : 1,
+                                 ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable)) {
+        const bool show_type = list_w >= 330.0f, show_status = list_w >= 460.0f;
         ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 120);
-        ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthFixed, 100);
+        if (show_type) ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 120);
+        if (show_status) ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthFixed, 100);
         ImGui::TableHeadersRow();
         const float row = ImGui::GetTextLineHeight() * 1.6f;
         for (const auto& r : recs) {
@@ -3018,9 +3023,25 @@ void Editor::draw_assets() {
                     ImGui::TextColored(ui::tokens::kAccent, "#%s", l.c_str());
                 }
             }
+            if (!show_status && !r.importer.empty()) {
+                // The Status column is hidden: still flag files that need attention next to the name.
+                const auto up = db_->is_up_to_date(r.uuid);
+                if (!up || !*up) {
+                    ImGui::SameLine(0, ui::tokens::kSpace2);
+                    ImGui::TextColored(up ? ui::tokens::kWarning : ui::tokens::kDanger, up ? "(reimport)" : "(failed)");
+                }
+            }
+            if (!show_type) {
+                ImGui::PopID();
+                continue;
+            }
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(ui::tokens::kTextMuted, "%s", asset_kind_label(r.kind));
+            if (!show_status) {
+                ImGui::PopID();
+                continue;
+            }
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
             if (r.importer.empty()) ImGui::TextColored(ui::tokens::kTextMuted, "Ready");

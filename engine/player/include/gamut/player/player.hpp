@@ -104,7 +104,19 @@ struct PlayerOptions {
     // player registers r.quality, r.render_scale and game.time_scale (cvar::Registry::apply_args).
     std::vector<std::string> cvar_args;
     fs::Path replay;
+    // Scripted key presses for fixed-frame runs (ADR-0952): each key is held from frame `from`
+    // (inclusive) to frame `to` (exclusive). Used for screenshots, trailers and smoke tests that
+    // need the game past its title screen. Ignored while replaying a capture.
+    struct ScriptedKey {
+        std::string key; // platform key name, e.g. "Space", "D", "Left"
+        std::uint64_t from{0}, to{0};
+    };
+    std::vector<ScriptedKey> scripted_keys;
 };
+
+// Parses "Space@5,D@20-120" (key held for one frame at 5, D held for frames 20..119) into
+// PlayerOptions::scripted_keys. Returns an error naming the bad entry or unknown key.
+[[nodiscard]] Result<std::vector<PlayerOptions::ScriptedKey>> parse_scripted_keys(std::string_view spec);
 
 struct PlayerReport {
     std::uint64_t frames{0};
