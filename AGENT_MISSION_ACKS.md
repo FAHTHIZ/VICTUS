@@ -94,3 +94,8 @@ concurrent sessions and they are shared with the owner's notebooks.
 - Read commit: 1a269829
 - Acknowledged at (UTC): 2026-12-23T05:07:26Z
 - Assigned role: workload (MIMIC). Not the coordinator; adds a ledger row before any MIMIC GPU job, never submits duplicates, uses the owner's vault entry "Kaggle API (username + key)" through `pplx credentials run`; no credential material in the repository. Coordinates with any concurrent mimic-pipeline session through docs/MIMIC_ROADMAP.md (wardrobe files: `mimic_wardrobe*.cpp`, ADR-0638 onward unless taken).
+
+- Session: mimic-relics (Perplexity Computer task 9852cec1-6d45-4312-9205-551bc404895f; owner-assigned: build the "Nova" MIMIC character relic from an owner reference image, adding whatever MIMIC lacks to match it: accessories, eyewear, styled hair, character presets, Library listing)
+- Read commit: e360aad2ac16467784865e33f026c0b492e21f58
+- Acknowledged at (UTC): 2026-12-23T06:05:29Z
+- Assigned role: workload (MIMIC). Not the coordinator; adds a ledger row before any GPU job, never submits duplicates, no credential material in the repository. Works in new files (`mimic_accessories.cpp`, `mimic_relics.cpp`, ADR-0670..0689) and coordinates with mimic-pipeline and mimic-wardrobe through docs/MIMIC_ROADMAP.md.
