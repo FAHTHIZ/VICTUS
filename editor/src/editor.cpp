@@ -2132,11 +2132,9 @@ void Editor::draw_overlays_3d(render::SceneRenderer& r) {
         }
     }
     draw_terrain_overlay(r);
-    if (show_colliders_) {
-        collider_scratch_.clear();
-        physics::collider_lines(s, collider_scratch_, {}, collider_meshes());
-        for (const auto& l : collider_scratch_) r.line(l.a, l.b, l.color);
-    }
+    // ADR-0901: with the overlay off, the selected entities' colliders are still drawn.
+    collect_collider_lines(s);
+    for (const auto& l : collider_scratch_) r.line(l.a, l.b, l.color);
     if (show_navmesh_) {
         navigation::NavigationSystem* nav = play_state_ == PlayState::Editing ? nullptr : play_navigation_.get();
         if (!nav) {
@@ -2240,11 +2238,18 @@ void Editor::draw_overlays_2d(render::SpriteBatch& b) {
         }
     }
     draw_tile_overlay(b, px);
+    collect_collider_lines(s);
+    for (const auto& l : collider_scratch_) b.draw_line({l.a.x, l.a.y}, {l.b.x, l.b.y}, 1.5f * px, l.color, 999);
+}
+
+void Editor::collect_collider_lines(Scene& s) {
+    collider_scratch_.clear();
     if (show_colliders_) {
-        collider_scratch_.clear();
         physics::collider_lines(s, collider_scratch_, {}, collider_meshes());
-        for (const auto& l : collider_scratch_) b.draw_line({l.a.x, l.a.y}, {l.b.x, l.b.y}, 1.5f * px, l.color, 999);
+        return;
     }
+    for (const Uuid& u : selection_)
+        if (const Entity e = s.find(u); !e.is_null()) physics::collider_lines(s, collider_scratch_, e, collider_meshes());
 }
 
 void Editor::apply_quality() {

@@ -2566,7 +2566,9 @@ void build_hud(Scene& s, Entity rules) {
     const Entity score = hud_text(s, hud, "Score", {0, 0}, {0, 0}, {28, 20}, {420, 48}, 34, gameui::TextAlign::Left);
     const Entity lives = hud_text(s, hud, "Lives", {1, 0}, {1, 0}, {-28, 20}, {320, 48}, 34, gameui::TextAlign::Right);
     const Entity time = hud_text(s, hud, "Time", {0.5f, 0}, {0.5f, 0}, {0, 20}, {240, 48}, 34, gameui::TextAlign::Center);
-    const Entity banner = hud_text(s, hud, "Banner", {0.5f, 0.5f}, {0.5f, 0.5f}, {0, -20}, {1100, 140}, 84,
+    // The banner (title, win and lose messages) sits in the upper third: centred, it covered the
+    // player, which every follow camera keeps in the middle of the screen.
+    const Entity banner = hud_text(s, hud, "Banner", {0.5f, 0.27f}, {0.5f, 0.5f}, {0, 0}, {1100, 140}, 84,
                                    gameui::TextAlign::Center);
     if (auto* r = s.world().get<gameui::UiRectComponent>(banner)) r->visible = false;
     const Entity items = hud_text(s, hud, "Items", {0, 0}, {0, 0}, {28, 70}, {640, 40}, 26, gameui::TextAlign::Left);

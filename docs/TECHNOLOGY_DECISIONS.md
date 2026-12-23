@@ -7724,3 +7724,35 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 - New `gamut_gpu_tests` case "vertex functions read the scene wind from the Environment" passes. A plane moved by `i.wind.x` covers both halves of the view in still air, but only one at 10 m/s, and a NaN wind renders as still air.
 - The surface-shader, foliage, tree-wind (ADR-0243), motion-vector and debug-view cases pass with it: 16/16 cases, 3,455 assertions.
 - `gamut_gameplay_tests` 45/45 and `gamut_project_tests` 49/49 pass.
+
+### ADR-0900: Debug lines split into short pieces; editor grid fade and major lines
+
+**Status:** Accepted (2026-12-23). Extends ADR-0563 (grid and snap settings).
+
+**Context:** Studio drew the No-Code 3D template at about 11 s per frame on llvmpipe, against about 1.2 s for `gamut run` of the same scene. gdb showed the main thread waiting in queue submit while the rasterizer threads were busy. The cause was the collider overlay: the lava kill volume is a 400 m box, and its edges cross the camera plane. llvmpipe clips such a line into a degenerate, screen-filling primitive. Removing the box restored the frame rate. The grid already emitted short segments for the same reason. The grid itself was one flat colour to its edge, so on a large scene it drew a hard-edged lattice up to the horizon.
+
+**Decision:**
+- `SceneRenderer::line` splits any line longer than 4 m into equal pieces of at most 4 m, with at most 256 pieces. Short lines are unchanged. Every debug overlay (colliders, light ranges, paths, selection boxes) benefits without changes at the call sites.
+- `SceneRenderer::grid` draws minor lines at 40 % of the grid colour's alpha and every tenth line at 90 %. The lines through the world origin are tinted like the gizmo axes (X red, Z blue). Each segment fades out with a smoothstep over the outer 60 % of the grid radius, and segments below 0.4 % alpha are skipped.
+
+**Consequences:**
+- Debug-line vertex counts grow for long lines (a 400 m edge becomes 100 pieces). The line buffer is per frame and was far from its limit in the templates.
+- The grid no longer ends in a hard edge. There is still no 2D or vertical grid plane.
+
+**Evidence (local, Release, GCC, Xvfb, Vulkan on lavapipe, 2 cores, 1600x900):** opening a No-Code 3D project in Studio for 2 frames took 40 s before and 17 s after; 10 frames took 129 s before and 40 s after, about 2.9 s per frame instead of 11 s. A 60-frame screenshot matched the player's lava once TAA converged; earlier "grainy lava" Studio shots were taken before TAA settled.
+
+### ADR-0901: Selected colliders only by default
+
+**Status:** Accepted (2026-12-23).
+
+**Context:** The Studio drew every collider in the scene as a wireframe by default. On the templates this put green boxes and capsules over every platform, coin and enemy, so a freshly created project looked like a debug view, and on software rendering the overlay was the largest single frame cost (ADR-0900). Unity draws the colliders of the selected objects and shows all of them only when asked; Godot shows collision shapes of all nodes, but its shapes are separate nodes a user added on purpose.
+
+**Decision:**
+- `show_colliders_` (View > Physics Colliders, the command palette toggle and the Physics panel's "Show all colliders in viewport") starts off.
+- With it off, the colliders of the selected entities are still drawn, in 3D and 2D, through `Editor::collect_collider_lines`. With it on, every collider is drawn as before.
+
+**Consequences:**
+- A trigger or invisible wall that is not selected is not visible until the overlay is turned on; the Getting Started hint now says so.
+- The setting is not saved between sessions, as before.
+
+**Evidence:** see the CHANGELOG entry; covered by the existing editor suite running with the new default.

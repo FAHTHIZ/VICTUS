@@ -2524,7 +2524,7 @@ private:
     std::unique_ptr<script::ScriptHost> edit_scripts_; // inspector property discovery
     std::unique_ptr<player::PlatformInput> input_;     // game input, enabled while the viewport has focus
     float script_poll_{0};
-    bool show_colliders_{true};
+    bool show_colliders_{false}; // ADR-0901: selected colliders are always drawn
     bool show_navmesh_{false};
     bool show_ik_{false};
     bool show_bones_{false};   // selected characters' bones (ADR-0208)
@@ -2538,6 +2538,7 @@ private:
     [[nodiscard]] Status apply_texture_preview();
     render::DebugView debug_view_{render::DebugView::None};
     void apply_quality();
+    void collect_collider_lines(scene::Scene& s); // ADR-0901
     std::vector<physics::DebugLine> collider_scratch_;
     physics::CollisionMeshCache collider_meshes_; // edit-mode overlay of convex/mesh colliders
     const void* collider_meshes_db_{nullptr};     // database the cache's provider reads

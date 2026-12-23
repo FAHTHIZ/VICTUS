@@ -251,8 +251,8 @@ void Editor::draw_physics_panel() {
     if (r.bodies_2d || r.colliders_2d || r.characters_2d)
         row("2D", std::format("{} bodies, {} colliders, {} characters", r.bodies_2d, r.colliders_2d, r.characters_2d));
     kit::end_props();
-    ImGui::Checkbox("Show colliders in viewport", &show_colliders_);
-    kit::tooltip("Draws every collider's shape over the scene");
+    ImGui::Checkbox("Show all colliders in viewport", &show_colliders_);
+    kit::tooltip("Draws every collider's shape over the scene. Selected objects always show theirs.");
     ImGui::SameLine();
     if (ImGui::SmallButton("Collision layers...")) show_panel(Panel::ProjectSettings);
     kit::tooltip("Name layers and choose which layers touch in Project Settings > Physics");

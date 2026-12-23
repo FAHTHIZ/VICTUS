@@ -2983,8 +2983,27 @@ void SceneRenderer::submit_particles(std::span<const ParticleInstance> particles
 
 void SceneRenderer::line(Vec3 a, Vec3 b, Color color) {
     const std::uint32_t c = color.rgba8();
-    lines_.push_back({a, c});
-    lines_.push_back({b, c});
+    // ADR-0900: long lines are split into pieces of at most kMaxLinePiece metres. A line that
+    // crosses the camera plane is clipped by the rasterizer, and some (llvmpipe, observed with the
+    // 400 m lava collider of the No-Code 3D template) turn it into a degenerate, screen-filling
+    // primitive that costs seconds per frame. Short pieces keep the crossing piece tiny.
+    constexpr float kMaxLinePiece = 4.0f;
+    constexpr int kMaxPieces = 256;
+    const Vec3 d = b - a;
+    const float len = std::sqrt(dot(d, d));
+    if (!(len > kMaxLinePiece)) {
+        lines_.push_back({a, c});
+        lines_.push_back({b, c});
+        return;
+    }
+    const int pieces = std::min(kMaxPieces, static_cast<int>(std::ceil(len / kMaxLinePiece)));
+    Vec3 prev = a;
+    for (int i = 1; i <= pieces; ++i) {
+        const Vec3 next = i == pieces ? b : a + d * (static_cast<float>(i) / static_cast<float>(pieces));
+        lines_.push_back({prev, c});
+        lines_.push_back({next, c});
+        prev = next;
+    }
 }
 
 void SceneRenderer::box(const Aabb& bx, Color color) {
@@ -2999,14 +3018,42 @@ void SceneRenderer::grid(float half, float spacing, Color color, Vec3 center) {
     if (spacing <= 0) return;
     // Lines are emitted as short segments: long lines that cross the camera plane are clipped
     // into degenerate, screen-filling primitives by some rasterizers (observed on llvmpipe).
+    // ADR-0900: minor lines are faint, every tenth line is a major line, the lines through the
+    // world origin are tinted like the gizmo axes (X red, Z blue), and every segment fades out
+    // over the outer 60 % of the radius so the grid never ends in a hard edge or covers the
+    // horizon with a lattice.
     const int cells = static_cast<int>(std::floor(2.0f * half / spacing + 1e-4f));
     const float cx = center.x, cz = center.z;
+    const float fade_start = 0.4f * half;
+    const float fade_len = std::max(half - fade_start, 1e-4f);
+    const auto faded = [&](Color c, float px, float pz) {
+        const float d = std::sqrt((px - cx) * (px - cx) + (pz - cz) * (pz - cz));
+        float t = std::clamp((d - fade_start) / fade_len, 0.0f, 1.0f);
+        t = t * t * (3.0f - 2.0f * t);
+        c.a *= 1.0f - t;
+        return c;
+    };
+    const auto line_color = [&](float world) {
+        const long long idx = std::llround(world / spacing);
+        if (std::fabs(world) < 0.5f * spacing) return Color{-1, 0, 0, 0}; // axis: caller picks
+        Color c = color;
+        c.a *= (idx % 10 == 0) ? 0.9f : 0.4f;
+        return c;
+    };
+    const Color x_axis{0.85f, 0.25f, 0.25f, 0.9f * color.a}; // runs along X (z = 0)
+    const Color z_axis{0.25f, 0.45f, 0.9f, 0.9f * color.a};  // runs along Z (x = 0)
     for (int i = 0; i <= cells; ++i) {
         const float o = -half + static_cast<float>(i) * spacing;
+        Color cv = line_color(cx + o); // line of constant x, running along Z
+        if (cv.r < 0) cv = z_axis;
+        Color ch = line_color(cz + o); // line of constant z, running along X
+        if (ch.r < 0) ch = x_axis;
         for (int j = 0; j < cells; ++j) {
-            const float a0 = -half + static_cast<float>(j) * spacing, a1 = a0 + spacing;
-            line({cx + o, 0, cz + a0}, {cx + o, 0, cz + a1}, color);
-            line({cx + a0, 0, cz + o}, {cx + a1, 0, cz + o}, color);
+            const float a0 = -half + static_cast<float>(j) * spacing, a1 = a0 + spacing, am = 0.5f * (a0 + a1);
+            const Color v = faded(cv, cx + o, cz + am);
+            if (v.a > 0.004f) line({cx + o, 0, cz + a0}, {cx + o, 0, cz + a1}, v);
+            const Color h = faded(ch, cx + am, cz + o);
+            if (h.a > 0.004f) line({cx + a0, 0, cz + o}, {cx + a1, 0, cz + o}, h);
         }
     }
 }
