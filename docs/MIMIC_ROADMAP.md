@@ -308,6 +308,8 @@ Design notes from the M3 survey (2026-12-22):
 ### M10. GPU validation on Kaggle
 - [ ] MIMIC regression scene rendered on a Kaggle T4 through `gamut-compute` with hashes and timings;
       CPU fallback reported separately.
+      (ADR-0628: `gamut_mimic_gpu_tests` renders face and body through the engine pipeline with
+      hashes and timings; SwiftShader locally: face 384² about 1.8 s per frame. Open: the T4 run.)
 
 ## Release gate
 
@@ -469,3 +471,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: M6 soft tissue collision (ADR-0627): `collider` blocks and `collide` lists, samples
   from the skinned surface, anti-tunnelling plane lookup, smoothed contact patches; thigh contact
   12.87 mm -> 0.0001 mm; walk step 0.25 ms. M8 export round-trip test (301 assertions).
+- 2026-12-23: engine-renderer review (ADR-0628): `gamut_mimic_gpu_tests` (face and body, TAA,
+  key/fill light, PNG + hash + time). Fixes from its renders: lashes forward, regional skin
+  undertones, stubble, lip border, sclera albedo, skin and hair roughness, hair anisotropy.

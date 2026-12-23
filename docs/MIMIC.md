@@ -207,13 +207,16 @@ the base material. The eye occlusion (ADR-0618) is three dark translucent parts,
 `eye_occlusion`, `eye_occlusion_mid` and `eye_occlusion_outer`, after the caruncle.
 
 ```cpp
-mimic::SkinLook look;      // tone 0 light .. 1 deep, warmth 0 rose .. 1 gold, flush, freckles,
+mimic::SkinLook look;      // tone 0 light .. 1 deep, warmth 0 rose .. 1 gold, flush, freckles, stubble,
 look.tone = 0.6f;          // brows, pores, hair_color, iris_color, seed
 mimic::BakeOptions sizes;  // skin_size 2048, eye_size 512 (powers of two)
 mimic::bake_materials(body, look, sizes);
 ```
 
-From the command line: `gamut body --model mimic --textures 2048 --look tone=0.6,freckles=0.3`.
+From the command line: `gamut body --model mimic --textures 2048 --look tone=0.6,freckles=0.3,stubble=0.5`.
+The skin bake paints regional undertones (yellower forehead, redder cheeks, nose and ears with
+small capillary spots, a darker orbit), a lighter vermilion border on the lips, and with `stubble`
+a beard shadow (blue-grey cast and shaved follicles on jaw, chin, upper lip and sideburns).
 Skin maps are base colour (sRGB), tangent-space normal and ORM (occlusion, roughness, metalness 0).
 All of it is generated from 3D noise and landmarks found on the body; no image data ships. At
 2048² the face has about 0.4 mm per texel, so pores fade out; use 4096² for close-ups (about 9 s
@@ -453,7 +456,7 @@ and animation export.
 
 The editor's Character Creator has a Model switch: Mannequin or MIMIC Human. MIMIC Human shows
 presets, Randomize (with a Variety spread), body sliders with measurements and lengths, the 45
-identity components, a Skin & eyes card (tone, warmth, flush, freckles, brows, pores, seed, iris
+identity components, a Skin & eyes card (tone, warmth, flush, freckles, stubble, brows, pores, seed, iris
 and hair colours), a Hair card (style, length, density, seed) and an Export card (saved map size,
 baked LODs). While a slider is held the preview follows the bare body (about 10 ms); on release it
 is dressed with hair and, if Preview maps is on, a 256² skin bake shown as vertex colours.

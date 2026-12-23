@@ -264,6 +264,7 @@ struct SkinLook {
     float warmth{0.5f};   // 0 rose .. 1 gold
     float flush{0.5f};    // haemoglobin: cheeks, nose, ears, lips (0..1)
     float freckles{0.0f}; // 0..1
+    float stubble{0.0f};  // beard shadow: shaved follicles on jaw, chin and upper lip (0..1)
     float brows{0.7f};    // painted brow density under the groom (0..1)
     float pores{1.0f};    // normal-map relief (0..2)
     std::array<float, 3> hair_color{0.09f, 0.06f, 0.045f}; // linear RGB (brows)
@@ -283,7 +284,7 @@ bool bake_materials(Body& body, const SkinLook& look = {}, const BakeOptions& op
 // ---- Appearance in the Creator (M8) -------------------------------------------------------
 // What a design wears besides its shape: skin look, scalp hair and the texture resolution. It is
 // saved in the same .gbody text as "look.*" and "hair.*" lines (parse_text() ignores them):
-//   look.tone 0.3   look.warmth 0.5   look.flush 0.5   look.freckles 0   look.brows 0.7
+//   look.tone 0.3   look.warmth 0.5   look.flush 0.5   look.freckles 0   look.stubble 0   look.brows 0.7
 //   look.pores 1    look.seed 1       look.iris 0.25 0.14 0.06   look.hair_color 0.09 0.06 0.045
 //   look.color 0.8 0.66 0.56 (flat skin colour without textures)   look.textures 2048 (0 = none)
 //   hair.style side_part   hair.length 1   hair.density 1   hair.seed 1

@@ -739,6 +739,8 @@ int cmd_body(const std::vector<std::string>& a) {
             else if (key == "warmth") look.warmth = v;
             else if (key == "flush") look.flush = v;
             else if (key == "freckles") look.freckles = v;
+            else if (key == "stubble")
+                look.stubble = v;
             else if (key == "brows") look.brows = v;
             else if (key == "pores") look.pores = v;
             else if (key == "seed") look.seed = std::strtoull(kv.c_str() + e + 1, nullptr, 10);

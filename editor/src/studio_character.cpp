@@ -261,6 +261,7 @@ bool mimic_controls(CreatorState& s) {
         committed |= float_row("Flush", l.skin.flush, 0.0f, 1.0f, def.skin.flush, "%.2f",
                                "Colour in cheeks, nose, ears and lips");
         committed |= float_row("Freckles", l.skin.freckles, 0.0f, 1.0f, def.skin.freckles);
+        committed |= float_row("Stubble", l.skin.stubble, 0.0f, 1.0f, def.skin.stubble);
         committed |= float_row("Brow density", l.skin.brows, 0.0f, 1.0f, def.skin.brows);
         committed |= float_row("Pores", l.skin.pores, 0.0f, 2.0f, def.skin.pores, "%.2f", "Relief in the normal map");
         committed |= color_row("Iris", l.skin.iris_color);

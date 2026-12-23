@@ -641,9 +641,21 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     // MIMIC material profiles (ADR-0619) as the glTF extensions Gamut's importer reads: diffuse
     // transmission (light through skin, teeth and mouth tissue, imported as subsurface) and
     // clearcoat (the wet film on the cornea, tear line, caruncle, teeth and tongue). Factors only.
-    bool used_coat = false, used_transmission = false;
+    bool used_coat = false, used_transmission = false, used_aniso = false;
     const auto profile = [&](std::string_view part_name, Value& mat) {
         if (body.model != Model::Mimic) return;
+        // Scalp hair cards (ADR-0622): strands run along the card's v, a quarter turn from the
+        // UV tangent, so the highlight stretches across them as on real hair.
+        if (part_name == "hair_scalp") {
+            Value an = Value::object();
+            an.set("anisotropyStrength", 0.8);
+            an.set("anisotropyRotation", 1.5707963);
+            Value ext = Value::object();
+            ext.set("KHR_materials_anisotropy", std::move(an));
+            mat.set("extensions", std::move(ext));
+            used_aniso = true;
+            return;
+        }
         struct Profile {
             std::string_view part;
             float coat, coat_rough, transmit, tr, tg, tb;
@@ -734,11 +746,13 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         mats.push(std::move(mat));
     }
     doc.set("materials", std::move(mats));
-    if (used_coat || used_transmission || !body.lods.empty()) { // optional: viewers without them fall back
+    if (used_coat || used_transmission || used_aniso ||
+        !body.lods.empty()) { // optional: viewers without them fall back
         Value used = Value::array();
         if (!body.lods.empty()) used.push("MSFT_lod");
         if (used_coat) used.push("KHR_materials_clearcoat");
         if (used_transmission) used.push("KHR_materials_diffuse_transmission");
+        if (used_aniso) used.push("KHR_materials_anisotropy");
         doc.set("extensionsUsed", std::move(used));
     }
     if (!body.textures.empty()) {

@@ -21,6 +21,7 @@ TEST_CASE("MIMIC look: .gbody look and hair lines round-trip next to the design"
     l.skin.tone = 0.72f;
     l.skin.warmth = 0.31f;
     l.skin.freckles = 0.4f;
+    l.skin.stubble = 0.6f;
     l.skin.seed = 77;
     l.skin.iris_color = {0.1f, 0.2f, 0.3f};
     l.skin.hair_color = {0.3f, 0.2f, 0.1f};

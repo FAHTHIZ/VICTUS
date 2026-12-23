@@ -3,13 +3,15 @@
 // textured, normal-mapped, lit image (perspective software rasteriser, GGX specular, wrapped
 // diffuse) so skin, eye and mouth materials can be judged without the editor.
 //
-//   mimic_look OUT.ppm [seed=N] [tone=F] [warmth=F] [freckles=F] [size=2048] [yaw=DEG]
-//                      [dist=M] [pitch=DEG] [tx=M] [ty=M] [w=PX] [h=PX] [ss=3] [expr=name:w,...] [maps=DIR] [hide=part,...] [lod=N]
-//                      [pose=ID] [corr=1] [hair=none|crop|side_part|bob|long] [hair_len=1] [hair_rgb=r,g,b]
+//   mimic_look OUT.ppm [seed=N] [tone=F] [warmth=F] [freckles=F] [stubble=F] [size=2048] [yaw=DEG]
+//                      [dist=M] [pitch=DEG] [tx=M] [ty=M] [w=PX] [h=PX] [ss=3] [expr=name:w,...] [maps=DIR]
+//                      [hide=part,...] [lod=N] [pose=ID] [corr=1] [hair=none|crop|side_part|bob|long] [hair_len=1]
+//                      [hair_rgb=r,g,b]
 //
 // `maps=DIR` also writes the baked textures there as PPM. Not part of the build; compile with
 //   g++ -std=c++23 -O2 -pthread -Iengine/anatomy/include -Iengine/core/include -I<build>/engine/core/include \
-//       tools/anatomy/review/mimic_look.cpp <build>/engine/anatomy/libgamut_anatomy.a <build>/engine/core/libgamut_core.a
+//       tools/anatomy/review/mimic_look.cpp <build>/engine/anatomy/libgamut_anatomy.a
+//       <build>/engine/core/libgamut_core.a
 #include "gamut/anatomy/anatomy.hpp"
 #include "gamut/anatomy/mimic.hpp"
 
@@ -83,6 +85,8 @@ int main(int argc, char** argv) {
         else if (k == "tone") look.tone = f;
         else if (k == "warmth") look.warmth = f;
         else if (k == "freckles") look.freckles = f;
+        else if (k == "stubble")
+            look.stubble = f;
         else if (k == "flush") look.flush = f;
         else if (k == "size") opt.skin_size = std::uint32_t(f);
         else if (k == "yaw") yaw = f;

@@ -74,6 +74,7 @@ std::string write_look(const Look& l) {
     one("look.warmth", l.skin.warmth, d.skin.warmth);
     one("look.flush", l.skin.flush, d.skin.flush);
     one("look.freckles", l.skin.freckles, d.skin.freckles);
+    one("look.stubble", l.skin.stubble, d.skin.stubble);
     one("look.brows", l.skin.brows, d.skin.brows);
     one("look.pores", l.skin.pores, d.skin.pores);
     if (l.skin.seed != d.skin.seed) out += std::format("look.seed {}\n", l.skin.seed);
@@ -133,6 +134,8 @@ LookResult parse_look(std::string_view text) {
             one(l.skin.flush, 0, 1);
         else if (key == "look.freckles")
             one(l.skin.freckles, 0, 1);
+        else if (key == "look.stubble")
+            one(l.skin.stubble, 0, 1);
         else if (key == "look.brows")
             one(l.skin.brows, 0, 1);
         else if (key == "look.pores")
