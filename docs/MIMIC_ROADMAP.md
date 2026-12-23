@@ -614,3 +614,5 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: back strength review (ADR-0655, foundation D2 partly): deeper spinal furrow, erectors,
   scapulae, sacral dimples, cleft and gluteal fold (now gated on pelvis and thigh), and a raking
   `light=back` review rig.
+- 2026-12-23: buttock form (ADR-0656): a rounded lower cheek and a sharper gluteal fold that fat no
+  longer hides, plus the trochanteric hollow on lean bodies.

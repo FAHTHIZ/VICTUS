@@ -51,6 +51,7 @@ struct Feature {
     int power;          // 1 Gaussian, 2 flat-topped (super-Gaussian)
     bool midline;       // one feature on x = 0 rather than one per side
     bool masculine{false}; // scaled by BodyDetailInput::masculine (a breast covers it otherwise)
+    bool soft{false};      // soft-tissue form (the buttock and its fold): fat does not hide it
 };
 
 // Positions measured on the mean MHR body (1.734 m) against its joints (Neck 1.450 m, Hips 0.932 m,
@@ -286,6 +287,36 @@ constexpr Feature kFeatures[] = {
      9,
      1,
      false},
+    // Buttock form (ADR-0656): a rounded cheek above the fold, and the hollow behind the greater
+    // trochanter where gluteus medius meets maximus on lean bodies.
+    {"gluteal mass",
+     DetailRegion::Lumbar,
+     View::Back,
+     Group::Torso,
+     Set::Hip,
+     "Hips",
+     {0.060f, -0.060f, 0},
+     {0.070f, -0.085f, 0},
+     7.0f,
+     9.0f,
+     34,
+     2,
+     false,
+     false,
+     true},
+    {"trochanteric hollow",
+     DetailRegion::Lumbar,
+     View::Lateral,
+     Group::Torso,
+     Set::Hip,
+     "Hips",
+     {0.140f, -0.020f, 0},
+     {0.140f, -0.060f, 0},
+     -3.5f,
+     -2.5f,
+     18,
+     1,
+     false},
     // Buttocks (ADR-0654): the gluteal fold, deepest medially, and the intergluteal cleft.
     {"gluteal fold",
      DetailRegion::Lumbar,
@@ -295,11 +326,13 @@ constexpr Feature kFeatures[] = {
      "Hips",
      {0.025f, -0.125f, 0},
      {0.115f, -0.105f, 0},
-     -6.0f,
-     -1.5f,
-     9,
+     -7.0f,
+     -2.0f,
+     8,
      1,
-     false},
+     false,
+     false,
+     true},
     {"intergluteal cleft",
      DetailRegion::Lumbar,
      View::Back,
@@ -702,7 +735,7 @@ void apply_body_detail(std::vector<Vec3>& pos, const BodyDetailInput& in, const 
             // girth leaves the other half put.
             const std::size_t r = std::size_t(f.region);
             const float v = f.midline ? std::max(vis[0][r], vis[1][r]) : vis[std::size_t(sidei)][r];
-            if (v < 0.02f) continue; // under 0.1 mm everywhere: not worth the scan
+            if (v < 0.02f && !f.soft) continue; // under 0.1 mm everywhere: not worth the scan
             const float side = right ? -1.0f : 1.0f;
             const int j = joint(mirrored(f.joint, right));
             if (j < 0) continue;
@@ -755,7 +788,7 @@ void apply_body_detail(std::vector<Vec3>& pos, const BodyDetailInput& in, const 
                 const float x = d2 / (sigma * sigma);
                 const float prof = std::exp(-(f.power == 2 ? x * x : x));
                 const float amp = (f.amp_a + (f.amp_b - f.amp_a) * t) * 0.001f * scale * (f.masculine ? in.masculine : 1.0f);
-                const float vp = f.midline ? vis[pos[p].x > mid_x ? 0 : 1][r] : v;
+                const float vp = f.soft ? 1.0f : f.midline ? vis[pos[p].x > mid_x ? 0 : 1][r] : v;
                 disp[p] += amp * prof * facing * gate * vp;
             }
         }

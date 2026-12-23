@@ -7985,6 +7985,23 @@ form change (the buttocks remain MHR's surface). Fat still hides the sacral dimp
 44 ms), close to the 50 ms interactive budget the timing test checks; one full-suite run measured
 51.5 ms under load.
 
+### ADR-0656: Buttock form and a fold that fat does not hide
+
+Context. After ADR-0655 the buttocks were still MHR's soft scan-mean surface: the cheek blended into
+the thigh with no crease from three-quarter rear views, and the gluteal fold faded on heavy bodies,
+the opposite of real anatomy, where more soft tissue overhangs the fold further.
+
+Decision. Landmark features gain a `soft` flag: soft-tissue form that ignores the fat fade. Two new
+entries on the pelvis-and-thigh weight set: "gluteal mass", a flat-topped rounding of the lower cheek
+(+7 to +9 mm, sigma 34 mm), and "trochanteric hollow", a lateral -3.5 to -2.5 mm dent behind the
+greater trochanter (fat fades it). The gluteal fold is now soft and sharper (-7 to -2 mm, sigma 8).
+
+Consequences. The athletic, average and heavy female presets show a crease under each cheek and a
+rounder lower pole from behind ([buttocks.jpg](images/mimic/foundation/buttocks.jpg): ADR-0655 above,
+ADR-0656 below, raking light). This is still a normal-direction displacement of up to 9 mm, not a
+sculpted volume: the cheek does not overhang the thigh, there is no slider for buttock size or lift,
+and the fold does not respond to hip flexion (it should flatten when the thigh lifts).
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
