@@ -7230,6 +7230,27 @@ map darkens the lip line and leaves the forehead open" checks the mean occlusion
 millimetres apart, so very fine creases are not resolved), baked at rest (expressions and poses do
 not update it), and the mean face is smooth, so the effect on the face is subtle.
 
+### ADR-0636: MIMIC eye size control
+
+Status: Accepted (2026-12-23). Extends ADR-0631 (eye-region shapes).
+
+Context. ADR-0631 moved and tilted each eye with its lids, but every face had the same eyeball and
+palpebral opening. Eye size is among the most-used sliders in MetaHuman Creator, MakeHuman and game
+character creators, and the starter-rig face shaping (ADR-0410) already had one.
+
+Decision. A 20th face shape, `eye_size` (Eyes group), scales the eye region of ADR-0631 about each
+eye joint by \(1 + 0.08v\) (the rigid 17 mm core blending out by 30 mm), and `add_eyes` grows the
+eyeball with it: the sclera radius, the eyeball centre's offset ahead of the pivot and the largest
+lid-fit move all take the same factor, so the lids conform to the scaled eyeball exactly as at rest.
+The eye joints do not move. Original Gamut code.
+
+Consequences. The eye-region test checks the scale within 12 mm (the falloff is reached sooner
+than for a translation), the 8 % eyeball radius, the joints and the 35 mm stillness; the face-shape
+test checks the 1.4 mm peak, symmetry and no turned-over skin triangles. Without scaling the
+eyeball offset and lid fit with the radius, four lid-margin triangles flipped at -1. Limits: the
+range is modest (plus or minus 8 %) because the lids, socket and lashes are fitted for one eyeball
+size; the iris and cornea scale with the eyeball rather than independently.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
