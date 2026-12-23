@@ -45,6 +45,7 @@
 #include "gamut/project/characters.hpp"
 #include "gamut/project/ci.hpp"
 #include "gamut/project/vcs.hpp"
+#include "gamut/project/tests.hpp"
 #include "gamut/scene/merge.hpp"
 #include "gamut/core/process.hpp"
 #include "gamut/assets/correctives.hpp"
@@ -119,6 +120,7 @@ constexpr const char* kUsage =
     "  simulate <project> [--frames N] [--hold KEYS] [--save F]   run gameplay and scripts headless (no GPU)\n"
     "           [--record F.vcapture] [--replay F.vcapture]         ...record a session, or replay one and verify it\n"
     "           [--connect HOST[:PORT]]                           ...as a headless multiplayer client\n"
+    "  test <project> [--filter TEXT] [--file F,...] [--junit F.xml] [--json] [--list] [--stop-on-failure]  run tests/*.test.luau and *.vcapture (ADR-0850)\n"
     "  serve <project> [--port P] [--max-clients N] [--frames N]  host a multiplayer session (dedicated server)\n"
     "        [--password P] [--key FILE] [--insecure]              ...encrypted by default; prints its public key\n"
     "  debug-adapter                                              Debug Adapter Protocol server on stdio (script debugging)\n"
@@ -1400,7 +1402,8 @@ struct Headless {
     }
 
     Status open(const std::string& project_dir, const std::string& scene_arg, const std::string& saves = {},
-                std::uint64_t random_seed = 0, bool debugger = false) {
+                std::uint64_t random_seed = 0, bool debugger = false,
+                std::unordered_map<std::string, std::string> virtual_modules = {}) {
         project::register_components();
         auto pr = project::Project::open(project_dir);
         if (!pr) return pr.error();
@@ -1419,6 +1422,7 @@ struct Headless {
         so.random_seed = random_seed;
         so.debugger = debugger;
         so.project_root = proj->root();
+        so.virtual_modules = std::move(virtual_modules);
         so.bridge_launcher = [project = &*proj, save_dir = so.save_directory](std::string_view name) {
             return project::bridge_launch(*project, name, save_dir);
         };
@@ -1478,6 +1482,123 @@ struct Headless {
     }
     [[nodiscard]] std::string game_id() const { return net::make_game_id(proj->settings().name, scene_rel); }
 };
+
+// `gamut test` (ADR-0850): the project's Luau test cases and recorded sessions, each in a fresh
+// headless copy of the game with every runtime system the player has.
+class HeadlessTestSession final : public project::TestSession {
+public:
+    std::unique_ptr<Headless> hs = std::make_unique<Headless>();
+    fs::Path saves;
+    ~HeadlessTestSession() override {
+        hs.reset();
+        std::error_code ec;
+        if (!saves.empty()) std::filesystem::remove_all(saves, ec);
+    }
+    scene::Scene& scene() override { return hs->scene; }
+    script::ScriptHost& host() override { return *hs->host; }
+    gameplay::Simulation& simulation() override { return hs->sim; }
+    gameplay::ManualInput& input() override { return hs->input; }
+    void after_tick() override { hs->stream_world(); }
+};
+
+int cmd_test(const std::vector<std::string>& a) {
+    cli::Parser p("gamut test", "Run the project's tests: tests/**/*.test.luau cases and tests/**/*.vcapture replays");
+    p.positional("project", "project folder", true)
+        .option("filter", "only cases whose file::name contains this text, e.g. player or jump.test.luau::test_double")
+        .option("file", "comma-separated project-relative test files to run (default: all under tests/)")
+        .option("timeout", "frames a case may run before it fails (a file's T.timeout overrides it)", "600")
+        .option("junit", "also write a JUnit XML report to this file (for CI test views)")
+        .option("seed", "script random seed for every case (default: fixed, so runs repeat)", "0")
+        .flag("json", "print one JSON object per result instead of text (the Studio Test Runner reads this)")
+        .flag("list", "list the test cases without running them")
+        .flag("stop-on-failure", "stop at the first failing case");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message);
+    project::register_components();
+    auto proj = project::Project::open(p.get("project"));
+    if (!proj) return error(proj.error().message);
+    const fs::Path root = proj->root();
+    const std::string project_dir = p.get("project");
+    auto seed = static_cast<std::uint64_t>(p.get_number("seed", 0));
+    if (!seed) seed = player::kFixedRunSeed;
+    project::TestSessionFactory factory = [&](const project::TestSessionRequest& req)
+        -> Result<std::unique_ptr<project::TestSession>> {
+        auto s = std::make_unique<HeadlessTestSession>();
+        // Each case gets its own empty save folder: saves written by one case never leak into the next.
+        static std::uint64_t counter = 0;
+        s->saves = std::filesystem::temp_directory_path() /
+                   std::format("gamut_test_saves_{}_{}", static_cast<unsigned long long>(Uuid::generate().hi), ++counter);
+        if (auto st = s->hs->open(project_dir, req.scene, s->saves.string(), req.seed ? req.seed : seed, false,
+                                  req.virtual_modules);
+            !st)
+            return st.error();
+        return std::unique_ptr<project::TestSession>(std::move(s));
+    };
+    const bool as_json = p.has("json");
+    project::TestRunOptions o;
+    o.filter = p.get("filter");
+    o.files = split_list(p.get("file"));
+    o.default_timeout_frames = std::max(1, static_cast<int>(p.get_number("timeout", 600)));
+    o.stop_on_failure = p.has("stop-on-failure");
+    if (p.has("list")) {
+        std::size_t n = 0;
+        for (const auto& f : project::discover_tests(root)) {
+            if (!o.files.empty() && std::find(o.files.begin(), o.files.end(), f.path) == o.files.end()) continue;
+            if (f.kind == project::TestFileKind::Capture) {
+                const std::string name = fs::Path(f.path).filename().string();
+                if (!o.filter.empty() && (f.path + "::" + name).find(o.filter) == std::string::npos) continue;
+                std::printf("%s::%s\n", f.path.c_str(), name.c_str());
+                ++n;
+                continue;
+            }
+            auto list = project::list_test_cases(root, f.path, factory);
+            if (!list) {
+                std::fprintf(stderr, "%s: %s\n", f.path.c_str(), list.error().message.c_str());
+                continue;
+            }
+            for (const auto& c : list->cases) {
+                if (!o.filter.empty() && (f.path + "::" + c).find(o.filter) == std::string::npos) continue;
+                std::printf("%s::%s\n", f.path.c_str(), c.c_str());
+                ++n;
+            }
+        }
+        if (!as_json) std::printf("%zu test cases\n", n);
+        return 0;
+    }
+    project::TestObserver obs;
+    obs.on_case_end = [&](const project::TestCaseResult& r) {
+        if (as_json) {
+            std::printf("%s\n", json::stringify(project::to_json(r), false).c_str());
+        } else {
+            const char* tag = r.status == project::TestStatus::Passed    ? "PASS"
+                              : r.status == project::TestStatus::Failed  ? "FAIL"
+                              : r.status == project::TestStatus::Skipped ? "SKIP"
+                                                                         : "ERROR";
+            std::printf("%-5s %s::%s (%llu frames, %.2f s)\n", tag, r.file.c_str(), r.name.c_str(),
+                        static_cast<unsigned long long>(r.frames), r.seconds);
+            if (r.status != project::TestStatus::Passed) {
+                if (!r.location.empty()) std::printf("      %s:%d: %s\n", r.location.c_str(), r.line, r.message.c_str());
+                else if (!r.message.empty()) std::printf("      %s\n", r.message.c_str());
+                for (const auto& l : r.logs) std::printf("      log: %s\n", l.c_str());
+            }
+        }
+        std::fflush(stdout);
+    };
+    auto run = project::run_tests(root, o, factory, obs);
+    if (!run) return error(run.error().message);
+    if (p.has("junit")) {
+        const fs::Path out = p.get("junit");
+        if (out.has_parent_path()) std::filesystem::create_directories(out.parent_path());
+        if (auto st = fs::write_text_atomic(out, project::junit_xml(*run, proj->settings().name)); !st)
+            return error(st.error().message);
+    }
+    if (!as_json) {
+        if (run->results.empty()) std::printf("no tests: add tests/<name>.test.luau files or record tests/<name>.vcapture sessions\n");
+        std::printf("%zu passed, %zu failed, %zu skipped, %zu errors in %.2f s\n", run->passed, run->failed, run->skipped,
+                    run->errors, run->seconds);
+    }
+    return run->ok() ? 0 : 1;
+}
 
 std::atomic<bool> g_stop{false};
 extern "C" void on_signal(int) { g_stop.store(true); }
@@ -3068,6 +3189,7 @@ int main(int argc, char** argv) {
     if (cmd == "import") return cmd_import(args);
     if (cmd == "run") return cmd_run(args);
     if (cmd == "simulate") return cmd_simulate(args);
+    if (cmd == "test") return cmd_test(args);
     if (cmd == "serve") return cmd_serve(args);
     if (cmd == "debug-adapter") return cmd_debug_adapter(args);
     if (cmd == "check") return cmd_check(args);
