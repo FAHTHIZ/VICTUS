@@ -5290,3 +5290,36 @@ TEST_CASE("studio assets panel: labels for the selection and saved searches (ADR
     h.ed->set_asset_kind_filter(std::nullopt);
     h.frames(2);
 }
+
+TEST_CASE("studio: Frame Selected frames a character's child meshes, and several selected entities together") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "FrameChildren", "FrameChildren", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    // The template's Player draws nothing itself; its body is the child model.
+    const scene::Entity player = s.find_by_name("Player");
+    REQUIRE_FALSE(player.is_null());
+    REQUIRE_FALSE(s.children(player).empty());
+    ed.select(player, false);
+    ed.frame_selected();
+    const math::Vec3 at = s.world_matrix(player).transform_point({0, 0, 0});
+    // Centred on the body (above the feet) and far enough back to show a ~1.8 m character.
+    CHECK(ed.camera().target.y > at.y + 0.4f);
+    CHECK(ed.camera().distance > 2.4f);
+
+    // Two cubes 20 m apart: both framed, centred between them.
+    const scene::Entity a = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity b = ed.create_entity(editor::Primitive::Cube);
+    s.world().get<scene::Transform>(a)->position = {-10, 50, 0};
+    s.world().get<scene::Transform>(b)->position = {10, 50, 0};
+    s.update_transforms();
+    ed.select(a, false);
+    ed.select(b, true);
+    ed.frame_selected();
+    CHECK(std::abs(ed.camera().target.x) < 0.01f);
+    CHECK(ed.camera().target.y == doctest::Approx(50.0f));
+    CHECK(ed.camera().distance > 28.0f);
+}

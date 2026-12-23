@@ -7534,3 +7534,39 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 - A single stored level is filled to the 7-level chain. `max_size` 32 starts at the stored 32x24 level. BC1 on an alpha file becomes BC3. ASTC 6x6 from 4x4 data is encoded by astcenc.
 - glTF `KHR_texture_basisu` with `astc4x4` keeps the 7 stored levels, and its level-1 blocks equal the transcoder's output.
 
+
+### ADR-0806: Wireframe and LOD colouring view modes, and Studio first-run polish
+
+**Status:** Accepted (2026-12-23). Extends ADR-0567 (viewport view modes). Closes the wireframe and LOD parts of audit row R1.
+
+**Context:**
+- ADR-0567 added the material and lighting views, but Studio still had no wireframe or LOD view. Unity, Unreal and Godot all have both. Without them, a user cannot see mesh density or check which LOD a distant object draws.
+- A review of Studio as a new user found three first-run problems:
+  - Selecting the 3D template's Player and pressing F framed a 1 m box at its feet. Frame Selected used only the entity's own mesh, and the Player's body is a child model.
+  - The Inspector put four suggestion cards (ragdoll, foot IK, IK rig, skeleton) above the entity header and Transform. On a character, those two were pushed below the fold.
+  - The quality combo read "high" in lower case, and the 3D template's mannequin said "An Mannequin".
+
+**Decision:**
+- `render::DebugView` gains `Wireframe` and `Lod`. Like Overdraw, they skip the lit passes, which the render graph then culls. They redraw the visible mesh batches straight into the target over the depth pre-pass vertex path (`depth.vert`, `depth_skinned.vert`), through one new built-in fragment shader, `debug_flat.frag`. Its colour per draw is a uniform.
+  - Wireframe uses a line-fill pipeline (`PipelineDesc::wireframe`) with culling off, so hidden and back edges show, as in Unreal. Edges are blended over a dark background, and skinned meshes are slightly brighter.
+  - Lod fills each batch with `lod_view_color(batch LOD)`, then draws its edges at 28% black on top. Fills are depth-biased back so their own edges pass the depth test. Fills are faceted by the screen-space face normal, rebuilt from `gl_FragCoord` and the view depth, so the shapes read without lighting. The viewport overlay shows the colour legend.
+- Pipelines are made on first use per target format. Studio lists both modes in View > View Mode and the command palette.
+- Frame Selected frames the world bounds of every selected entity and everything under it, transforming all eight corners. If nothing in the selection draws, it falls back to the entities' own default boxes.
+- The Inspector shows the entity header and Transform before the suggestion cards.
+- Quality tiers get display labels (`render::quality_tier_label`: Low, Medium, High, Ultra) for the toolbar, menus, palette, guide and overlay. Settings keep the lower-case ids.
+
+**Consequences:**
+- Only meshes appear in these views: particles, sky, water, decals, sprites and strands do not.
+- Project vertex functions are not applied, so foliage shows its rest pose.
+- A virtual-geometry mesh is coloured by its draw LOD, not per cluster.
+- There is still no texel-density view.
+
+**Evidence (local, Release, GCC 15, -Werror, Vulkan on lavapipe):**
+- New `gamut_gpu_tests` case "wireframe draws only edges, LOD colouring fills by level" passes, along with the existing debug-view and overdraw cases (4/4).
+  - The wireframe frame has more than 60 edge pixels, fewer than a quarter of the image, and no material red.
+  - The LOD frame's three visible cube faces are neutral grey with distinct facet shades (158, 143 and 66), on a grey backdrop.
+- New `gamut_editor_tests` case "Frame Selected frames a character's child meshes, and several selected entities together" passes, with the related Inspector, quality and hide/lock cases (8/8).
+- A full `gamut_editor_tests` run reached its 60-minute limit with no failure reported. It did not complete.
+- `debug_flat.frag` was compiled with glslang 16.2.0 (Debian), spirv-cross (Debian) and DXC 1.10.2611 (`tools/shaders/fetch_dxc.py`), and has SPIR-V, MSL, GLSL ES and DXIL blobs. `compile_shaders.py --check` passes.
+- Only the Vulkan path was rendered here; Metal, GLSL ES and D3D12 were not run.
+- A Studio screenshot with `--select Player` shows the whole character framed and the Inspector starting with Transform.

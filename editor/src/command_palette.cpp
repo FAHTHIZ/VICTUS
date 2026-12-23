@@ -248,7 +248,7 @@ std::vector<EditorCommand> Editor::commands() {
     add("Plugins: Reload", {}, play_state_ == PlayState::Editing && project_ && !safe_mode_, [this] { reload_plugins(); });
     for (auto tier :
          {render::QualityTier::Low, render::QualityTier::Medium, render::QualityTier::High, render::QualityTier::Ultra})
-        add("View: Rendering Quality " + std::string(render::quality_tier_name(tier)), {}, quality_ != tier,
+        add("View: Rendering Quality " + std::string(render::quality_tier_label(tier)), {}, quality_ != tier,
             [this, tier] {
                 if (auto st = set_quality(tier); !st.ok())
                     notify("could not save quality: " + st.error().message, true);
@@ -261,7 +261,8 @@ std::vector<EditorCommand> Editor::commands() {
             });
 
     for (const render::DebugView v : {render::DebugView::None, render::DebugView::BaseColor, render::DebugView::Normals,
-                                      render::DebugView::Roughness, render::DebugView::Metallic, render::DebugView::LightingOnly}) {
+                                      render::DebugView::Roughness, render::DebugView::Metallic, render::DebugView::LightingOnly,
+                                      render::DebugView::Wireframe, render::DebugView::Lod}) {
         std::string name(render::debug_view_name(v));
         name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
         add("View Mode: " + name, {}, true, [this, v] { set_debug_view(v); });

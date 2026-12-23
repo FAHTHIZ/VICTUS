@@ -769,8 +769,16 @@ std::string_view debug_view_name(DebugView v) noexcept {
     case DebugView::Roughness: return "roughness";
     case DebugView::Metallic: return "metallic";
     case DebugView::LightingOnly: return "lighting only";
+    case DebugView::Wireframe: return "wireframe";
+    case DebugView::Lod: return "LOD colouring";
     }
     return "lit";
+}
+
+math::Vec3 lod_view_color(std::uint32_t lod) noexcept {
+    static constexpr math::Vec3 kColors[] = {{0.80f, 0.80f, 0.80f}, {0.90f, 0.22f, 0.18f}, {0.22f, 0.78f, 0.28f}, {0.22f, 0.42f, 0.95f},
+                                             {0.95f, 0.82f, 0.18f}, {0.85f, 0.28f, 0.85f}, {0.25f, 0.85f, 0.85f}};
+    return kColors[std::min<std::uint32_t>(lod, 6)];
 }
 
 std::string_view quality_tier_name(QualityTier t) noexcept {
@@ -781,6 +789,16 @@ std::string_view quality_tier_name(QualityTier t) noexcept {
     case QualityTier::Ultra: return "ultra";
     }
     return "high";
+}
+
+std::string_view quality_tier_label(QualityTier t) noexcept {
+    switch (t) {
+    case QualityTier::Low: return "Low";
+    case QualityTier::Medium: return "Medium";
+    case QualityTier::High: return "High";
+    case QualityTier::Ultra: return "Ultra";
+    }
+    return "High";
 }
 
 std::optional<QualityTier> parse_quality_tier(std::string_view n) noexcept {
@@ -929,7 +947,7 @@ RenderSettings RenderSettings::sanitized() const noexcept {
     s.foliage_distance_scale = std::isfinite(s.foliage_distance_scale) ? std::clamp(s.foliage_distance_scale, 0.25f, 1.0f) : 1.0f;
     s.foliage_shadow_fraction = std::isfinite(s.foliage_shadow_fraction) ? std::clamp(s.foliage_shadow_fraction, 0.0f, 1.0f) : 1.0f;
     s.shadow_lod_texels = std::isfinite(s.shadow_lod_texels) ? std::clamp(s.shadow_lod_texels, 0.0f, 8.0f) : 1.0f;
-    if (static_cast<std::uint8_t>(s.debug_view) > static_cast<std::uint8_t>(DebugView::LightingOnly)) s.debug_view = DebugView::None;
+    if (static_cast<std::uint8_t>(s.debug_view) > static_cast<std::uint8_t>(DebugView::Lod)) s.debug_view = DebugView::None;
     if (is_material_debug_view(s.debug_view)) {
         // Surface data views (ADR-0567) show raw values: nothing may add light or haze on top.
         s.bloom = false;
@@ -1188,6 +1206,8 @@ Result<std::unique_ptr<SceneRenderer>> SceneRenderer::create(GpuContext& ctx, co
     p = dev.create_pipeline(skin_prepass);
     if (!p) return std::move(p).error();
     r->skin_prepass_double_ = p.value();
+    r->flat_desc_[0] = r->prepass_desc_;
+    r->flat_desc_[1] = skin_prepass;
     // DebugView::Overdraw: the pre-pass geometry path, counting into an RGBA8 target additively
     // with depth testing off.
     auto overdraw_fs = get("overdraw.frag");
@@ -1671,6 +1691,10 @@ SceneRenderer::~SceneRenderer() {
     for (const auto& row : overdraw_)
         for (auto pl : row)
             if (pl) d.destroy(pl);
+    for (const auto& [format, set] : flat_pipelines_)
+        for (const auto& row : set)
+            for (auto pl : row)
+                if (pl) d.destroy(pl);
     if (overdraw_tex_) d.destroy(overdraw_tex_);
     if (capture_tex_) d.destroy(capture_tex_);
     if (motion_buffer_) d.destroy(motion_buffer_);
@@ -1946,6 +1970,33 @@ Result<OverdrawStats> SceneRenderer::read_overdraw() {
         s.particle_max_layers = std::max(s.particle_max_layers, p);
     }
     return s;
+}
+
+Result<rhi::PipelineHandle> SceneRenderer::flat_pipeline(bool skinned, bool wire, rhi::Format format) {
+    auto& slot = flat_pipelines_[static_cast<std::uint32_t>(format)][skinned ? 1 : 0][wire ? 1 : 0];
+    if (slot) return slot;
+    auto fs = ctx_.shader("debug_flat.frag");
+    if (!fs) return std::move(fs).error();
+    rhi::PipelineDesc d = flat_desc_[skinned ? 1 : 0];
+    d.name = std::format("debug_{}{}", wire ? "wire" : "fill", skinned ? "_skinned" : "");
+    d.fragment = fs.value();
+    d.cull = rhi::CullMode::None; // back faces too: hidden edges are part of the wireframe
+    d.wireframe = wire;
+    d.depth_format = depth_format_;
+    d.depth_compare = rhi::CompareOp::LessEqual;
+    // Fills write depth pushed slightly back so their own edges win the depth test; the
+    // Wireframe view's edges test nothing (every edge shows), the Lod view's test the fills.
+    d.depth_test = true;
+    d.depth_write = !wire;
+    if (!wire) {
+        d.depth_bias_constant = 1.0f;
+        d.depth_bias_slope = 1.0f;
+    }
+    d.color_targets = {{format, wire ? rhi::BlendMode::Alpha : rhi::BlendMode::Opaque}};
+    auto p = ctx_.device().create_pipeline(d);
+    if (!p) return p;
+    slot = p.value();
+    return p;
 }
 
 Result<rhi::PipelineHandle> SceneRenderer::overdraw_particle_pipeline(int kind) {
@@ -6709,6 +6760,74 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         return {};
     }
     overdraw_valid_ = false;
+    if (S.debug_view == DebugView::Wireframe || S.debug_view == DebugView::Lod) {
+        // Wireframe / Lod views (ADR-0806): the visible mesh batches drawn again straight into the
+        // target with a flat colour per batch; the lit passes have no consumer and are culled.
+        const bool lod_view = S.debug_view == DebugView::Lod;
+        rhi::PipelineHandle pl[2][2]{}; // [skinned][wire]
+        for (int skin = 0; skin < 2; ++skin)
+            for (int wire = lod_view ? 0 : 1; wire < 2; ++wire) {
+                auto p = flat_pipeline(skin != 0, wire != 0, target_format);
+                if (!p) return std::move(p).error();
+                pl[skin][wire] = p.value();
+            }
+        rhi::TextureDesc dd = color_desc(depth_format_, width, height);
+        dd.usage = rhi::TextureUsageDepthTarget;
+        const RGTexture flat_depth = graph.create_texture("debug_view_depth", dd);
+        struct FlatUniforms {
+            Vec4 color, shade;
+        };
+        const float focal = 0.5f * static_cast<float>(height) / std::tan(0.5f * camera_.fov_y);
+        const Vec4 shade{0.0f, focal, 0.5f * static_cast<float>(width), 0.5f * static_cast<float>(height)};
+        const math::Color background = lod_view ? math::Color{0.26f, 0.28f, 0.31f, 1} : math::Color{0.035f, 0.04f, 0.05f, 1};
+        graph.add_pass(
+            lod_view ? "debug_lod" : "debug_wireframe",
+            [&](PassBuilder& b) {
+                b.write_color(out, rhi::LoadOp::Clear, background);
+                b.write_depth(flat_depth, rhi::LoadOp::Clear, 1.0f);
+            },
+            [&, lod_view, shade](PassContext& ctx) {
+                rhi::RenderPass& pass = *ctx.pass;
+                FrameUniforms frame{view_proj};
+                ctx.cmd.push_uniforms(rhi::ShaderStage::Vertex, 0, frame);
+                for (int wire = lod_view ? 0 : 1; wire < 2; ++wire) {
+                    rhi::PipelineHandle bound{};
+                    for (const std::vector<Batch>* list : {&main_batches, &transparent_batches})
+                        for (const Batch& b : *list) {
+                            const Draw* d = b.first;
+                            const rhi::PipelineHandle want = pl[d->skinned ? 1 : 0][wire];
+                            if (!(bound == want)) {
+                                pass.bind_pipeline(want);
+                                bound = want;
+                            }
+                            FlatUniforms fu;
+                            if (!lod_view) fu = {Vec4(0.55f, 0.78f, 1.0f, d->skinned ? 0.75f : 0.55f), shade};
+                            else if (wire) fu = {Vec4(0.0f, 0.0f, 0.0f, 0.28f), shade};
+                            else {
+                                const math::Vec3 c = lod_view_color(b.lod);
+                                fu = {Vec4(c.x, c.y, c.z, 1.0f), Vec4(1.0f, shade.y, shade.z, shade.w)};
+                            }
+                            ctx.cmd.push_uniforms(rhi::ShaderStage::Fragment, 0, fu);
+                            if (d->skinned) {
+                                pass.bind_vertex_buffer(2, d->mesh->skin);
+                                pass.bind_storage_buffer(rhi::ShaderStage::Vertex, 0, palette_of(*d));
+                            }
+                            pass.bind_vertex_buffer(0, d->mesh->vertices);
+                            pass.bind_vertex_buffer(1, b.buffer ? b.buffer : instance_buffer_, b.instance_offset * kInstanceStride);
+                            pass.bind_index_buffer(d->mesh->indices, rhi::IndexType::U32);
+                            draw_mesh_lod(pass, *d->mesh, b.lod, b.instance_count, vg_runs_of(*d));
+                        }
+                }
+            });
+        stage.reset();
+        GAMUT_TRY_STATUS(graph.compile());
+        GAMUT_TRY_STATUS(prepare_frame_capture(graph, width, height));
+        GAMUT_TRY_STATUS(graph.execute(dev, cmd, pool_));
+        graph_info_ = graph.info();
+        history_valid_ = false;
+        adaptation_valid_ = false;
+        return {};
+    }
 
     const std::uint32_t pw = spatial ? rw : width, ph = spatial ? rh : height; // tonemap / FXAA size
     const bool ldr_buffer = fxaa || sharpen_pass;

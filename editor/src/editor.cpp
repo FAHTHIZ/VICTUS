@@ -1238,14 +1238,46 @@ math::Aabb Editor::entity_bounds(Entity e, bool* has_mesh) {
 }
 
 void Editor::frame_selected() {
-    const Entity e = selected();
-    if (e.is_null()) return;
+    prune_selection();
+    if (selection_.empty()) return;
     Scene& s = active_scene();
-    const math::Mat4 m = s.world_matrix(e);
-    const math::Aabb local = entity_bounds(e, nullptr);
-    const math::Vec3 c = m.transform_point((local.min + local.max) * 0.5f);
-    const math::Vec3 ext = m.transform_vector(local.max - local.min);
-    const float radius = std::max(0.5f, math::length(ext) * 0.5f);
+    // Frames the world bounds of every selected entity and everything under it, so a character
+    // whose mesh lives on a child model is framed whole rather than as a 1 m box at its feet.
+    math::Vec3 lo{std::numeric_limits<float>::max(), std::numeric_limits<float>::max(), std::numeric_limits<float>::max()};
+    math::Vec3 hi{-lo.x, -lo.y, -lo.z};
+    bool any = false;
+    const auto add = [&](Entity x, bool fallback) {
+        bool has_mesh = false;
+        const math::Aabb local = entity_bounds(x, &has_mesh);
+        if (!has_mesh && !fallback) return;
+        const math::Mat4 m = s.world_matrix(x);
+        for (int i = 0; i < 8; ++i) {
+            const math::Vec3 corner{(i & 1) ? local.max.x : local.min.x, (i & 2) ? local.max.y : local.min.y,
+                                    (i & 4) ? local.max.z : local.min.z};
+            const math::Vec3 w = m.transform_point(corner);
+            lo = {std::min(lo.x, w.x), std::min(lo.y, w.y), std::min(lo.z, w.z)};
+            hi = {std::max(hi.x, w.x), std::max(hi.y, w.y), std::max(hi.z, w.z)};
+        }
+        any = true;
+    };
+    std::vector<Entity> stack;
+    for (const Uuid& u : selection_) {
+        const Entity root = s.find(u);
+        if (root.is_null()) continue;
+        stack.assign(1, root);
+        while (!stack.empty()) {
+            const Entity x = stack.back();
+            stack.pop_back();
+            add(x, false);
+            for (const Entity c : s.children(x)) stack.push_back(c);
+        }
+    }
+    if (!any) // nothing in the selection draws: frame the entities' own (default) boxes
+        for (const Uuid& u : selection_)
+            if (const Entity x = s.find(u); !x.is_null()) add(x, true);
+    if (!any) return;
+    const math::Vec3 c = (lo + hi) * 0.5f;
+    const float radius = std::max(0.5f, math::length(hi - lo) * 0.5f);
     camera_.target = c;
     camera_.distance = radius * 2.8f;
     camera_.cam2d.position = {c.x, c.y};
@@ -2237,7 +2269,7 @@ Status Editor::set_quality(render::QualityTier tier) {
     if (!project_) return {};
     project_->settings().render_quality = std::string(render::quality_tier_name(tier));
     GAMUT_TRY_STATUS(project_->save());
-    notify(std::string("Rendering quality: ") + std::string(render::quality_tier_name(tier)));
+    notify(std::string("Rendering quality: ") + std::string(render::quality_tier_label(tier)));
     return {};
 }
 

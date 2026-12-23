@@ -910,7 +910,7 @@ void Editor::draw_menu_bar() {
         if (ImGui::BeginMenu("Rendering Quality")) {
             for (auto tier : {render::QualityTier::Low, render::QualityTier::Medium, render::QualityTier::High,
                               render::QualityTier::Ultra}) {
-                const std::string label(render::quality_tier_name(tier));
+                const std::string label(render::quality_tier_label(tier));
                 if (ImGui::MenuItem(label.c_str(), nullptr, quality_ == tier) && quality_ != tier)
                     if (auto st = set_quality(tier); !st.ok()) notify("could not save quality: " + st.error().message, true);
             }
@@ -930,12 +930,13 @@ void Editor::draw_menu_bar() {
             static constexpr std::pair<const char*, DV> kViews[] = {
                 {"Lit", DV::None},          {"Base Colour", DV::BaseColor}, {"Normals", DV::Normals},
                 {"Roughness", DV::Roughness}, {"Metallic", DV::Metallic},   {"Lighting Only", DV::LightingOnly},
-                {"Overdraw", DV::Overdraw}};
+                {"Overdraw", DV::Overdraw}, {"Wireframe", DV::Wireframe},       {"LOD Colouring", DV::Lod}};
             for (const auto& [label, v] : kViews)
                 if (ImGui::MenuItem(label, nullptr, debug_view_ == v)) set_debug_view(v);
             ImGui::EndMenu();
         }
-        kit::tooltip("Show one input of the lighting instead of the lit image (editor only, never saved)");
+        kit::tooltip("Show one input of the lighting, the triangle edges or each mesh's level of detail instead of the lit image "
+                     "(editor only, never saved)");
         if (ImGui::MenuItem("Overdraw View", nullptr, debug_view_ == render::DebugView::Overdraw))
             set_debug_view(debug_view_ == render::DebugView::Overdraw ? render::DebugView::None : render::DebugView::Overdraw);
         ImGui::EndMenu();
@@ -1354,7 +1355,7 @@ void Editor::draw_viewport() {
         {
             namespace tk = ui::tokens;
             const bool two_d = runtime::scene_view_mode(active_scene()) == runtime::ViewMode::TwoD;
-            const std::string tier(render::quality_tier_name(quality_));
+            const std::string tier(render::quality_tier_label(quality_));
             const auto& rs = render_stats();
             std::vector<std::string> lines;
             lines.push_back(std::format("{} {}  |  {} quality  |  {} meshes ({} draws, {:.1f}k tris, {} at LOD, {:.1f}k shadow tris)  {} sprites  {} lights",
@@ -1388,6 +1389,8 @@ void Editor::draw_viewport() {
             }
             if (!two_d && debug_view_ == render::DebugView::Overdraw)
                 lines.push_back("overdraw view: layers per pixel, black 0  blue 1  green 2  yellow 3  orange 4  red 5-7  white 8+");
+            if (!two_d && debug_view_ == render::DebugView::Lod)
+                lines.push_back("LOD colouring: level drawn, white 0  red 1  green 2  blue 3  yellow 4  magenta 5  cyan 6+");
             // A one-line summary sits in the top-right corner, away from the gizmo strip (top left)
             // and the game's own HUD and control hints (along the bottom); hovering it opens every
             // line above (Unity's Stats and Godot's View Information overlays work the same way).
@@ -1407,7 +1410,7 @@ void Editor::draw_viewport() {
             const float left_tools = (play_state_ == PlayState::Editing ? gizmo_strip_width() : 0.0f) + game_view_picker_width();
             const ImVec2 s0(std::max(origin.x + pad + left_tools, s1.x - s_size.x - pad * 2.0f), pill_y);
             const bool corner_hovered = ImGui::IsMouseHoveringRect(s0, s1);
-            const bool show_all = debug_view_ == render::DebugView::Overdraw || corner_hovered;
+            const bool show_all = debug_view_ == render::DebugView::Overdraw || debug_view_ == render::DebugView::Lod || corner_hovered;
             // While playing, the game's own HUD owns the corners (score, lives, health bars): the
             // summary appears only when the pointer is in that corner (ADR-0397).
             // ADR-0402 moved the summary into the tool bar above the image, so it is shown in Play too.
@@ -2674,11 +2677,6 @@ void Editor::draw_inspector() {
         const bool multi = selection_.size() > 1;
         if (multi) ImGui::TextColored(ui::tokens::kInfo, "%zu selected: changes apply to all", selection_.size());
         draw_prefab_section(e);
-        if (!multi) draw_ragdoll_section(e);
-        if (!multi) draw_foot_section(e);
-        if (!multi) draw_ik_rig_section(e);
-        if (!multi) draw_skeleton_section(e);
-        if (!multi) draw_vehicle_section(e);
         begin_inspector_frame(e);
         const json::Value before_frame = multi ? active_scene().save_entity(e) : json::Value();
         const bool changed = inspect_components(e);
@@ -2694,6 +2692,15 @@ void Editor::draw_inspector() {
             if (auto st = revert_prefab_override(e, r->first, r->second); !st) notify("Revert failed: " + st.error().message, true);
         }
         if (auto r = std::exchange(pending_role_, std::nullopt)) make_role(e, *r);
+        // Character and vehicle tools come after the entity's own settings, so its name and
+        // Transform are the first thing the Inspector shows (they used to sit below four cards).
+        if (!multi) {
+            draw_ragdoll_section(e);
+            draw_foot_section(e);
+            draw_ik_rig_section(e);
+            draw_skeleton_section(e);
+            draw_vehicle_section(e);
+        }
         draw_network_section(e);
     }
     if (play_state_ != PlayState::Editing) {
