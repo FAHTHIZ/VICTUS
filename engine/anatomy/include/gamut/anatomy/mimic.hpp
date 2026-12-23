@@ -94,6 +94,17 @@ struct BrowControlInfo {
 [[nodiscard]] std::span<const BrowControlInfo> brow_controls() noexcept;
 [[nodiscard]] int brow_control_index(std::string_view name) noexcept;
 
+// Surface micro-detail (ADR-0645, ADR-0646), each clamped to -1 .. 1; 0 is the default.
+struct SkinDetail {
+    float form{0};      // -1 feminine .. +1 masculine nipple-areola and navel form; `frame` drives it
+    float areola{0};    // areola diameter, -1 .. +1 is 0.7 .. 1.3 times the form's default
+    float nipple{0};    // nipple projection, 0.4 .. 1.6 times
+    float navel{0};     // navel depth, 0.5 .. 1.5 times
+    float landmarks{0}; // surface landmark strength (ADR-0645), 0 .. 2 times
+    [[nodiscard]] SkinDetail clamped() const noexcept;
+    [[nodiscard]] bool operator==(const SkinDetail&) const noexcept = default;
+};
+
 struct Params {
     // Raw identity coefficients (roughly unit variance; -3 .. 3 covers the population).
     std::array<float, kIdentityCount> identity{};
@@ -111,6 +122,8 @@ struct Params {
     std::array<float, kFaceShapeCount> face{};
     // Strand eyebrow groom (ADR-0630); also shapes the painted brow under-tone.
     BrowShape brows;
+    // Nipples, areolae, navel and landmark strength (ADR-0646).
+    SkinDetail detail;
     // Standing height in centimetres after identity; 0 keeps the identity's natural height.
     float height_cm{0};
 
@@ -302,15 +315,49 @@ struct SolveResult {
 // Values are clamped to SliderInfo::min .. max; the resulting identity is clamped to +/-5 and
 // proportions to MHR's limits.
 enum class Slider : std::uint8_t {
-    Frame, Fullness, Muscle, Bust, Seat, TorsoDepth, Knees,
-    Chest, Waist, Hips, Neck, ShoulderWidth, UpperArm, Wrist, Thigh, Calf, Ankle, ArmLength, InsideLeg, TorsoLength,
-    HandSize, FootLength, ThumbLength, IndexLength, MiddleLength, RingLength, PinkyLength, Forearm,
+    Frame,
+    Fullness,
+    Muscle,
+    Bust,
+    Seat,
+    TorsoDepth,
+    Knees,
+    Chest,
+    Waist,
+    Hips,
+    Neck,
+    ShoulderWidth,
+    UpperArm,
+    Wrist,
+    Thigh,
+    Calf,
+    Ankle,
+    ArmLength,
+    InsideLeg,
+    TorsoLength,
+    HandSize,
+    FootLength,
+    ThumbLength,
+    IndexLength,
+    MiddleLength,
+    RingLength,
+    PinkyLength,
+    Forearm,
     // Asymmetry, left minus right: limb girths in cm (forearm in %) and hand size in %.
-    UpperArmSide, ForearmSide, ThighSide, CalfSide, HandSide,
+    UpperArmSide,
+    ForearmSide,
+    ThighSide,
+    CalfSide,
+    HandSide,
     // ADR-0639: the face's sex characteristics (-1 feminine .. +1 masculine), independent of Frame.
     FaceCharacter,
+    // ADR-0646: surface micro-detail (SkinDetail), -1 .. 1.
+    Areola,
+    Nipple,
+    Navel,
+    Landmarks,
 };
-inline constexpr std::size_t kSliderCount = 34;
+inline constexpr std::size_t kSliderCount = 38;
 struct SliderInfo {
     std::string_view name;  // "frame", "waist", "index_length", ...
     std::string_view label; // "Frame", "Waist", "Index finger length", ...

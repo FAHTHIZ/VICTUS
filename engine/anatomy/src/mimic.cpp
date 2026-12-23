@@ -95,6 +95,8 @@ struct Asset {
     // Nails (ADR-0643): fingers L thumb..pinky, R, then toes L hallux..fifth, R; per-position coords.
     std::array<detail::NailFrame, detail::kNails> nails;
     std::vector<detail::NailCoord> nail_pos;
+    // Micro-detail sites (ADR-0646): navel, nipple on +x, nipple on -x.
+    std::array<detail::MicroSite, 3> micro;
 };
 
 class Reader {
@@ -403,7 +405,8 @@ void refine_extremities(Asset& a) {
     }
     finger_frames(a, J);
     const std::span<const detail::NailFrame> fingers(a.nails.data(), 10);
-    for (int level = 1; level <= 2; ++level) {
+    const detail::MicroAnchors micro = detail::micro_anchors(a.pos, J);
+    for (int level = 1; level <= 3; ++level) {
         std::vector<char> mark(a.nt, 0);
         for (std::uint32_t t = 0; t < a.nt; ++t) {
             Vec3 c{0, 0, 0};
@@ -412,6 +415,7 @@ void refine_extremities(Asset& a) {
             for (const auto& F : a.toes)
                 if (detail::toe_refine_level(F, c) >= level) mark[t] = 1;
             if (level == 1 && !mark[t] && detail::nail_refine(fingers, c)) mark[t] = 1;
+            if (!mark[t] && detail::micro_refine_level(micro, c) >= level) mark[t] = 1;
         }
         refine_pass(a, mark);
     }
@@ -435,6 +439,36 @@ void refine_extremities(Asset& a) {
     }
     detail::sculpt_nails(a.nails, a.pos, welded);
     a.nail_pos = detail::nail_coords(a.nails, a.pos, welded);
+    // Micro-detail sites on the refined template (ADR-0646).
+    const std::array<std::pair<Vec3, detail::MicroKind>, 3> sites = {{{micro.navel, detail::MicroKind::Navel},
+                                                                      {micro.nipple_l, detail::MicroKind::Nipple},
+                                                                      {micro.nipple_r, detail::MicroKind::Nipple}}};
+    for (std::size_t s = 0; s < 3; ++s) {
+        detail::MicroSite& site = a.micro[s];
+        site.kind = sites[s].second;
+        const Vec3 target = sites[s].first;
+        float best = 1e9f;
+        for (std::uint32_t p = 0; p < a.np; ++p) {
+            const Vec3 d = a.pos[p] - target;
+            if (const float d2 = math::dot(d, d); d2 < best) best = d2, site.anchor = p;
+        }
+        if (best > 0.01f * 0.01f) continue;
+        const Vec3 c = a.pos[site.anchor];
+        const float reach = site.kind == detail::MicroKind::Navel ? 0.04f : 0.035f;
+        for (std::uint32_t p = 0; p < a.np; ++p) {
+            const Vec3 d = a.pos[p] - c;
+            if (math::dot(d, d) < reach * reach && d.z > -0.03f) site.region.push_back(p);
+        }
+        for (std::size_t t = 0; t < welded.size(); t += 3) {
+            bool in = true;
+            for (int e = 0; e < 3; ++e) {
+                const Vec3 d = a.pos[welded[t + std::size_t(e)]] - c;
+                in = in && math::dot(d, d) < 0.012f * 0.012f;
+            }
+            if (in) site.frame_tris.push_back({welded[t], welded[t + 1], welded[t + 2]});
+        }
+        site.ok = !site.frame_tris.empty();
+    }
 }
 
 Asset load() {
@@ -1674,6 +1708,10 @@ void apply_girths(const Asset& A, const std::array<float, kGirthCount>& girth, c
 // the Chest joint, fade out smoothly. Negative values push a (1 - r^2)^2 field back, more gently,
 // to flatten the chest.
 // kside is {left, right}, already clamped (side_girth).
+// The bust point is searched on the nipple line: published inter-nipple distances are about
+// 19-22 cm in women and 21-25 cm in men (ADR-0646), so 8.5-11.5 cm off the midline. The forward-most
+// point 5-14 cm out (ADR-0644) found the pectoral's front at about 6.5 cm instead.
+constexpr float kBustLineMin = 0.085f, kBustLineMax = 0.115f;
 void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J) {
     if (kside[0] == 0.0f && kside[1] == 0.0f) return;
     const Vec3 chest = J[std::size_t(layout_index("Chest"))];
@@ -1693,10 +1731,14 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
         const float sx = side == 0 ? 1.0f : -1.0f;
         const float k = kside[std::size_t((sx > 0.0f) == left_is_plus_x ? 0 : 1)];
         if (k == 0.0f) continue;
-        std::uint32_t ci = A.np;
-        for (std::uint32_t p = 0; p < A.np; ++p) {
+        // The mound is centred on this side's nipple (ADR-0646), so the nipple sits on the bust
+        // point and faces forward; without a nipple site, on the forward-most point of the nipple line.
+        const detail::MicroSite& nip = A.micro[std::size_t(sx > 0.0f ? 1 : 2)];
+        std::uint32_t ci = nip.ok ? nip.anchor : A.np;
+        for (std::uint32_t p = 0; p < A.np && !nip.ok; ++p) {
             const float ax = (P[p].x - chest.x) * sx;
-            if (ax < 0.05f || ax > 0.14f || P[p].y < chest.y + 0.02f || P[p].y > chest.y + 0.16f) continue;
+            if (ax < kBustLineMin || ax > kBustLineMax || P[p].y < chest.y + 0.02f || P[p].y > chest.y + 0.16f)
+                continue;
             if (ci == A.np || P[p].z > P[ci].z) ci = p;
         }
         if (ci == A.np) continue;
@@ -1775,7 +1817,7 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
                 f = (1.0f - r2) * (1.0f - r2) * mask * gate;
             }
             // 6 cm forward at the 0.5 clamp; flattening is gentler (1.8 cm back at -0.3).
-            const float d = (k > 0.0f ? 0.12f : 0.06f) * k * f;
+            const float d = (k > 0.0f ? 0.13f : 0.06f) * k * f;
             // The lower pole also falls a little (up to a fifth of its projection), which rounds
             // its curve towards the fold; the fold itself (f = 0) does not move.
             const float fall = k > 0.0f && q.y < cy ? 0.2f * d * smooth(-dy / 0.3f) : 0.0f;
@@ -1787,7 +1829,8 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
 // Body landmarks (ADR-0645, mimic_body_detail.cpp): clavicles, neck tendons, spine, scapulae,
 // elbows, knees and ankles, each region faded by this body's soft-tissue thickness against the
 // mean body's.
-void apply_landmarks(const Asset& A, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J) {
+std::array<float, 2> apply_landmarks(const Asset& A, float strength, std::vector<Vec3>& P,
+                                     const std::array<Vec3, kLayoutJoints>& J) {
     static const detail::BodyDetailRef ref = [&A] {
         std::array<Vec3, kLayoutJoints> J0{};
         for (int j = 0; j < kLayoutJoints; ++j) {
@@ -1799,10 +1842,34 @@ void apply_landmarks(const Asset& A, std::vector<Vec3>& P, const std::array<Vec3
         }
         return detail::BodyDetailRef{true, detail::detail_thickness(A.pos, J0)};
     }();
-    const auto vis = detail::detail_visibility(ref, P, J);
-    std::vector<Vec3> n;
-    position_normals(A, P, n);
-    detail::apply_body_detail(P, {n, A.joints, A.weights, J}, vis);
+    std::array<float, 2> softness{1.0f, 1.0f};
+    auto vis = detail::detail_visibility(ref, P, J, &softness);
+    // The landmarks slider (ADR-0646): -1 none, +1 twice the default.
+    const float gain = 1.0f + std::clamp(strength, -1.0f, 1.0f);
+    for (auto& side : vis)
+        for (float& v : side)
+            v *= gain;
+    if (gain > 0.0f) {
+        std::vector<Vec3> n;
+        position_normals(A, P, n);
+        detail::apply_body_detail(P, {n, A.joints, A.weights, J}, vis);
+    }
+    return softness;
+}
+
+// Navel and nipple-areola complexes (ADR-0646) on the sites refined at load.
+void apply_micro(const Asset& A, const mimic::SkinDetail& sd, std::array<float, 2> softness, std::vector<Vec3>& P,
+                 const std::array<Vec3, kLayoutJoints>& J) {
+    const float torso = (J[std::size_t(layout_index("Neck"))].y - J[std::size_t(layout_index("Hips"))].y) / 0.518f;
+    detail::MicroShape sh;
+    sh.feminine = std::clamp(0.5f - 0.5f * sd.form, 0.0f, 1.0f);
+    sh.areola = 1.0f + 0.3f * sd.areola;
+    sh.nipple = 1.0f + 0.6f * sd.nipple;
+    sh.navel = 1.0f + 0.5f * sd.navel;
+    sh.softness = softness;
+    sh.scale = std::clamp(torso, 0.5f, 1.5f);
+    for (const detail::MicroSite& site : A.micro)
+        detail::sculpt_micro(P, site, sh);
 }
 
 // Face shapes (ADR-0629): MHR's head components are global, so like the local girths these are
@@ -2037,9 +2104,9 @@ void apply_eye_region(const Asset& A, const std::array<float, kFaceShapeCount>& 
 bool tri_tri(const std::array<Vec3, 3>& a, const std::array<Vec3, 3>& b) {
     const auto plane_side = [](const std::array<Vec3, 3>& p, const std::array<Vec3, 3>& q, std::array<float, 3>& d) {
         const Vec3 n = math::cross(p[1] - p[0], p[2] - p[0]);
-        const float off = -math::dot(n, p[0]), eps = len(n) * 1e-7f;
+        const float eps = len(n) * 1e-7f; // distances from p[0]: from the origin, float rounding flips them
         for (std::size_t i = 0; i < 3; ++i) {
-            d[i] = math::dot(n, q[i]) + off;
+            d[i] = math::dot(n, q[i] - p[0]);
             if (std::fabs(d[i]) < eps) d[i] = 0;
         }
         return n;
@@ -2050,24 +2117,27 @@ bool tri_tri(const std::array<Vec3, 3>& a, const std::array<Vec3, 3>& b) {
     if (one_side(db)) return false;
     const Vec3 nb = plane_side(b, a, da);
     if (one_side(da) || (da[0] == 0 && da[1] == 0 && da[2] == 0)) return false;
-    const Vec3 D = math::cross(na, nb);
-    const auto interval = [&](const std::array<Vec3, 3>& t, const std::array<float, 3>& d, float& lo, float& hi) {
-        std::array<float, 3> p{};
-        for (std::size_t i = 0; i < 3; ++i) p[i] = math::dot(D, t[i]);
-        std::size_t k = 0;
-        if ((d[0] > 0) == (d[1] > 0) && d[0] != 0 && d[1] != 0) k = 2;
-        else if ((d[0] > 0) == (d[2] > 0) && d[0] != 0 && d[2] != 0) k = 1;
-        else if ((d[1] > 0) == (d[2] > 0) && d[1] != 0 && d[2] != 0) k = 0;
-        else k = d[0] != 0 ? 0 : (d[1] != 0 ? 1 : 2);
-        const std::size_t i = (k + 1) % 3, j = (k + 2) % 3;
-        const float ti = d[k] != d[i] ? p[k] + (p[i] - p[k]) * d[k] / (d[k] - d[i]) : p[k];
-        const float tj = d[k] != d[j] ? p[k] + (p[j] - p[k]) * d[k] / (d[k] - d[j]) : p[k];
-        lo = std::min(ti, tj), hi = std::max(ti, tj);
+    // They straddle each other's planes, so they intersect if an edge of one passes through the
+    // other. Projecting both onto the planes' intersection line instead (Moller's last step) is
+    // unstable when neighbouring triangles are nearly parallel, where that line's direction is
+    // noise: the refined navel and nipple patches (ADR-0646) read as false contacts.
+    (void)na, (void)nb;
+    const auto crosses = [](Vec3 p, Vec3 q, const std::array<Vec3, 3>& t) {
+        const Vec3 e1 = t[1] - t[0], e2 = t[2] - t[0], d = q - p, h = math::cross(d, e2);
+        const float det = math::dot(e1, h);
+        if (std::fabs(det) < 1e-20f) return false;
+        const Vec3 s = p - t[0];
+        const float u = math::dot(s, h) / det;
+        if (u <= 0 || u >= 1) return false;
+        const Vec3 qv = math::cross(s, e1);
+        const float v = math::dot(d, qv) / det;
+        if (v <= 0 || u + v >= 1) return false;
+        const float w = math::dot(e2, qv) / det;
+        return w > 0 && w < 1;
     };
-    float a0 = 0, a1 = 0, b0 = 0, b1 = 0;
-    interval(a, da, a0, a1);
-    interval(b, db, b0, b1);
-    return a1 > b0 && b1 > a0;
+    for (std::size_t i = 0; i < 3; ++i)
+        if (crosses(a[i], a[(i + 1) % 3], b) || crosses(b[i], b[(i + 1) % 3], a)) return true;
+    return false;
 }
 
 // Intersecting pairs among triangles `ts` (indices into A.tri / 3) over positions P. Broad phase:
@@ -2099,6 +2169,28 @@ std::vector<std::array<std::uint32_t, 2>> intersecting_pairs(const Asset& A, con
         b.c1 = {cell(b.hi.x, lo.x, nx), cell(b.hi.y, lo.y, ny), cell(b.hi.z, lo.z, nz)};
     }
     const auto id = [&](int x, int y, int z) { return (std::size_t(y) * std::size_t(nz) + std::size_t(z)) * std::size_t(nx) + std::size_t(x); };
+    if (focus) {
+        // Only boxes sharing a cell with a focused box can pair with one: drop the rest (the
+        // later rounds of resolve_rest_contacts retest a few moved patches against the whole body).
+        std::vector<char> hot(std::size_t(nx) * std::size_t(ny) * std::size_t(nz), 0);
+        for (std::size_t i = 0; i < box.size(); ++i)
+            if ((*focus)[i])
+                for (int y = box[i].c0[1]; y <= box[i].c1[1]; ++y)
+                    for (int z = box[i].c0[2]; z <= box[i].c1[2]; ++z)
+                        for (int x = box[i].c0[0]; x <= box[i].c1[0]; ++x)
+                            hot[id(x, y, z)] = 1;
+        std::vector<std::uint32_t> keep_ts;
+        std::vector<char> keep_focus;
+        for (std::size_t i = 0; i < box.size(); ++i) {
+            bool near = (*focus)[i] != 0;
+            for (int y = box[i].c0[1]; y <= box[i].c1[1] && !near; ++y)
+                for (int z = box[i].c0[2]; z <= box[i].c1[2] && !near; ++z)
+                    for (int x = box[i].c0[0]; x <= box[i].c1[0] && !near; ++x)
+                        near = hot[id(x, y, z)] != 0;
+            if (near) keep_ts.push_back(ts[i]), keep_focus.push_back((*focus)[i]);
+        }
+        if (keep_ts.size() < ts.size()) return intersecting_pairs(A, P, keep_ts, &keep_focus);
+    }
     // Counting sort of (cell, box) entries.
     std::vector<std::uint32_t> start(std::size_t(nx) * std::size_t(ny) * std::size_t(nz) + 1, 0);
     for (const Box& b : box)
@@ -2338,7 +2430,9 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
     apply_bust(A, {side_girth(params.girth, params.girth_side, std::size_t(Girth::Bust), 0),
                    side_girth(params.girth, params.girth_side, std::size_t(Girth::Bust), 1)},
                P, J);
-    apply_landmarks(A, P, J);
+    const mimic::SkinDetail sd = params.detail.clamped();
+    const std::array<float, 2> softness = apply_landmarks(A, sd.landmarks, P, J);
+    apply_micro(A, sd, softness, P, J);
     apply_face(A, params.face, P, J);
     apply_eye_region(A, params.face, P, J);
     float ymin = kInf, ymax = -kInf;

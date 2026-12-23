@@ -235,12 +235,12 @@ Weld weld(const std::vector<Vec3>& P, float eps = 1e-6f) {
     return w;
 }
 
-// Triangle-triangle intersection (Möller 1997, interval overlap on the line of the planes).
+// Triangle-triangle intersection (Möller 1997 plane rejection, then edge crossings).
 bool tri_tri(const Vec3 a[3], const Vec3 b[3]) {
     const auto plane_side = [](const Vec3 p[3], const Vec3 q[3], float d[3]) {
         const Vec3 n = cross(sub(p[1], p[0]), sub(p[2], p[0]));
-        const float off = -dot(n, p[0]);
-        for (int i = 0; i < 3; ++i) d[i] = dot(n, q[i]) + off;
+        for (int i = 0; i < 3; ++i)
+            d[i] = dot(n, sub(q[i], p[0])); // from p[0]: from the origin, rounding flips it
         const float s = len(n) * 1e-7f;
         for (int i = 0; i < 3; ++i)
             if (std::abs(d[i]) < s) d[i] = 0;
@@ -252,25 +252,25 @@ bool tri_tri(const Vec3 a[3], const Vec3 b[3]) {
     const Vec3 nb = plane_side(b, a, da);
     if ((da[0] > 0 && da[1] > 0 && da[2] > 0) || (da[0] < 0 && da[1] < 0 && da[2] < 0)) return false;
     if (da[0] == 0 && da[1] == 0 && da[2] == 0) return false; // coplanar: ignored (touching skin)
-    const Vec3 D = cross(na, nb);
-    const auto interval = [&](const Vec3 t[3], const float d[3], float& lo, float& hi) {
-        float p[3];
-        for (int i = 0; i < 3; ++i) p[i] = dot(D, t[i]);
-        // The vertex alone on its side.
-        int k = 0;
-        if ((d[0] > 0) == (d[1] > 0) && d[0] != 0 && d[1] != 0) k = 2;
-        else if ((d[0] > 0) == (d[2] > 0) && d[0] != 0 && d[2] != 0) k = 1;
-        else if ((d[1] > 0) == (d[2] > 0) && d[1] != 0 && d[2] != 0) k = 0;
-        else k = d[0] != 0 ? 0 : (d[1] != 0 ? 1 : 2);
-        const int i = (k + 1) % 3, j = (k + 2) % 3;
-        const float ti = d[k] != d[i] ? p[k] + (p[i] - p[k]) * d[k] / (d[k] - d[i]) : p[k];
-        const float tj = d[k] != d[j] ? p[k] + (p[j] - p[k]) * d[k] / (d[k] - d[j]) : p[k];
-        lo = std::min(ti, tj), hi = std::max(ti, tj);
+    // Edge crossings, not Moller's projection onto the planes' line, which is noise when the
+    // triangles are nearly parallel (false hits on the refined navel and nipples, ADR-0646).
+    (void)na, (void)nb;
+    const auto crosses = [](Vec3 p, Vec3 q, const Vec3 t[3]) {
+        const Vec3 e1 = sub(t[1], t[0]), e2 = sub(t[2], t[0]), d = sub(q, p), h = cross(d, e2);
+        const float det = dot(e1, h);
+        if (std::abs(det) < 1e-20f) return false;
+        const Vec3 s = sub(p, t[0]);
+        const float u = dot(s, h) / det;
+        if (u <= 0 || u >= 1) return false;
+        const Vec3 qv = cross(s, e1);
+        const float v = dot(d, qv) / det;
+        if (v <= 0 || u + v >= 1) return false;
+        const float w = dot(e2, qv) / det;
+        return w > 0 && w < 1;
     };
-    float a0, a1, b0, b1;
-    interval(a, da, a0, a1);
-    interval(b, db, b0, b1);
-    return a1 > b0 && b1 > a0;
+    for (int i = 0; i < 3; ++i)
+        if (crosses(a[i], a[(i + 1) % 3], b) || crosses(b[i], b[(i + 1) % 3], a)) return true;
+    return false;
 }
 
 struct Intersections {

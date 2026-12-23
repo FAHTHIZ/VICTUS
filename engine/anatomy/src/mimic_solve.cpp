@@ -379,6 +379,10 @@ constexpr SliderInfo kSliders[kSliderCount] = {
     {"calf_side", "Calf, left minus right", "Asymmetry", "cm", -4, 4},
     {"hand_side", "Hand size, left minus right", "Asymmetry", "%", -8, 8},
     {"face_character", "Face (feminine to masculine)", "Body", "", -1, 1},
+    {"areola", "Areola size", "Detail", "", -1, 1},
+    {"nipple", "Nipple projection", "Detail", "", -1, 1},
+    {"navel", "Navel depth", "Detail", "", -1, 1},
+    {"landmarks", "Bony landmarks", "Detail", "", -1, 1},
 };
 constexpr std::size_t kFirstMeasureSlider = std::size_t(Slider::Chest);
 
@@ -659,6 +663,14 @@ Params from_sliders(const Sliders& sliders, const Params& base) {
         p.brows.arch -= 0.4f * fc;
         p.brows = p.brows.clamped();
     }
+
+    // Micro-detail (ADR-0646): frame sets the nipple-areola and navel form.
+    p.detail.form += frame;
+    p.detail.areola += at(Slider::Areola);
+    p.detail.nipple += at(Slider::Nipple);
+    p.detail.navel += at(Slider::Navel);
+    p.detail.landmarks += at(Slider::Landmarks);
+    p.detail = p.detail.clamped();
 
     for (float& c : p.identity) c = std::clamp(c, -5.0f, 5.0f);
     for (float& g : p.girth) g = std::clamp(g, -0.3f, 0.5f);

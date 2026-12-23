@@ -13,7 +13,7 @@ The name MIMIC is the owner's existing name for Gamut's digital-human work (see
 | | |
 |---|---|
 | Source | Meta's Momentum Human Rig (MHR) v1.2.2, LOD1, Apache-2.0 ([upstream](https://github.com/facebookresearch/MHR), [paper](https://arxiv.org/html/2511.15586)); see [third_party/mhr/NOTICE](../third_party/mhr/NOTICE) |
-| Surface | 26,231 positions (27,411 after UV seam splits), 52,458 triangles (MHR LOD1's 18,439 positions with the forefoot refined for the toes, ADR-0642, and the fingertips for the nails, ADR-0643), one closed, manifold surface with a sculpted mouth cavity and eyelids |
+| Surface | 26,809 positions (27,989 after UV seam splits), 53,614 triangles (MHR LOD1's 18,439 positions with the forefoot refined for the toes, ADR-0642, the fingertips for the nails, ADR-0643, and the navel and nipples, ADR-0646), one closed, manifold surface with a sculpted mouth cavity and eyelids |
 | Identity | 45 components learned from scans: body 0-19, head 20-39, hands 40-44 (roughly unit variance; -3..3 covers the population) |
 | Face | 72 FACS-style expression shapes; all 52 ARKit shapes are built from them (ADR-0617) |
 | Skeleton | Gamut's 60-joint starter layout (Humanoid, fingers with three joints each, eyes, jaw, twist joints); MHR's 127-joint skin is remapped onto it |
@@ -85,7 +85,7 @@ masked away from the arms, neck and back, and fades on surfaces that face down. 
 never moves through it. +0.5 (the clamp) projects about 6 cm and adds about 7 cm of chest; −0.3
 flattens about 1.8 cm with a \((1-r^2)^2\) field. The `bust` slider drives it (+1 is about 5.4 cm) and
 so does the feminine side of `frame` (−1 reaches the clamp). The female presets (frame −0.6) stand
-4.1-4.4 cm in front of the sternum, inside the published 4.3 ± 1.1 cm for young women
+4.0-4.6 cm in front of the sternum (ADR-0646), inside the published 4.3 ± 1.1 cm for young women
 ([female_chest.jpg](images/mimic/foundation/female_chest.jpg)). Generation with a bust takes about 1.5 ms instead of 0.7 ms.
 
 MIMIC is one body. The presets are saved slider positions, and every slider reshapes the same mesh,
@@ -100,6 +100,16 @@ view and is weighted to its joints. Their strength follows soft-tissue depth aga
 so sliders that add fat soften them (gone at 1.25 times the mean depth). The jugular notch is about
 13 mm deep on the mean body and 8.5 mm on slim_female, and the heavy presets are unchanged
 ([landmarks.jpg](images/mimic/foundation/landmarks.jpg)). The pass costs about 1.5 ms.
+
+The navel and the nipple-areola complexes (ADR-0646) sit on patches refined at load (three more
+levels around each site) and are sculpted as height fields: the navel as a funnel in a shallow dish
+with a hood over the upper rim on feminine settings and the lower rim on masculine ones (8-11 mm deep
+on the presets, deeper with soft tissue), the nipple as a flat-topped cylinder on a low areola dome
+(feminine 40 mm areola and 13 mm nipple, masculine 27 x 19 mm and 7 mm). The bust mound is centred on
+the nipple. Four Creator sliders, Areola, Nipple, Navel and Landmarks (`Params::detail`,
+`detail.NAME` in the text format), scale them; the masculine-feminine form follows the frame slider
+([micro_detail.jpg](images/mimic/foundation/micro_detail.jpg)). They are geometry only so far: no
+areola pigment or Montgomery glands in the skin maps.
 
 ### Face shapes
 

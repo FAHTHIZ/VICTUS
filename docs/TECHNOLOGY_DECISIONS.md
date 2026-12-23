@@ -7591,6 +7591,83 @@ mean 32-33 ms, average_female 36 ms, heavy_female 51-52 ms on the 2-core sandbox
 the costal margin, linea alba, iliac crest and ASIS, the tibial crest, knuckles, hand and foot
 tendons, the Adam's apple, and a per-slider detail-strength control.
 
+### ADR-0646: MIMIC navel, nipple-areola complexes and detail sliders on the one body
+
+Status: Accepted (2026-12-23). Partly fixes defects D2 and D13 of docs/MIMIC_FOUNDATION.md.
+
+Context. MIMIC is one body whose shape the Creator sliders change; the presets are saved slider
+positions on it. After ADR-0644 and ADR-0645, the abdomen still had no navel and the chest had
+no nipples or areolae on any slider setting: the MHR skin is a scan-population average with a
+10-17 mm median edge, which smooths out features this small. Clinical anthropometry gives the
+targets. Female areola about 4.0 cm across, nipple 1.3 cm wide and 0.9 cm tall ([Aesthetic Plast
+Surg](https://link.springer.com/article/10.1007/s00266-008-9194-y)); nipple-areola complex about 37
+mm with a nipple-to-areola ratio near 1:3 ([ASJ 2026](https://academic.oup.com/asj/advance-article/doi/10.1093/asj/sjag244/9003324)).
+Male complex 26.9 x 19.3 mm, nipple 6.9 mm wide and 2.7 mm tall ([Krause, JDDG](https://onlinelibrary.wiley.com/doi/full/10.1111/j.1610-0387.2011.07720.x);
+[PubMed 11743381](https://pubmed.ncbi.nlm.nih.gov/11743381/)); male areola 26.6 mm and inter-nipple
+distance 249 mm ([ASJ 2018](https://academic.oup.com/asj/article-abstract/38/7/742/4796827)).
+Inter-nipple 20.7-23.4 cm and notch-to-nipple 18-19 cm ([SciELO](http://www.scielo.br/j/rbcp/a/x5SWNwWPyLSQDXbRQV9389q/abstract/?lang=en)),
+female inter-nipple about 21 cm ([d-nb](https://d-nb.info/1256547662/34)). Navel 2.1 x 2.3 cm at the
+level of the iliac crests ([Ann Plast Surg](https://pubmed.ncbi.nlm.nih.gov/25695459/)), about 15 mm
+deep and deeper with BMI ([Ann Chir Plast Esthet](https://pubmed.ncbi.nlm.nih.gov/22206899/)),
+vertical with a superior hood in women and horizontal in men ([PubMed 35169914](https://pubmed.ncbi.nlm.nih.gov/35169914/);
+[PubMed 40451944](https://pubmed.ncbi.nlm.nih.gov/40451944/)), in a periumbilical depression
+2.5-3 cm across ([Eur J Plast Surg](https://link.springer.com/article/10.1007/s00238-018-1486-0)).
+
+Decision. Three micro-detail sites are refined at load and sculpted on every body
+(`engine/anatomy/src/mimic_body_detail.cpp`, called from `generate` after the landmarks of ADR-0645).
+- Sites. The navel sits on the midline 10.8 cm above the hips joint; the nipples sit 10 cm either
+  side of the midline and 15.6 cm below the neck joint, each on the nearest front-surface vertex.
+  `refine_extremities` subdivides the skin around each site up to three more levels (navel 45, 28
+  and 17 mm radii; nipples 40, 26 and 11 mm), so the skin has 27,989 vertices, 26,809 welded
+  positions and 53,614 triangles (from 27,411).
+- Sculpt. Each site is a height field along one normal taken from the triangles around its anchor,
+  so the profile cannot fold. The navel is a funnel (9 mm times the Navel slider, deeper as the torso's
+  soft tissue thickens, 2-20 mm), a 1.6 mm periumbilical dish and a 1.8 mm hood over the upper rim
+  (feminine) or the lower rim (masculine); the opening is 16 x 22 mm vertical on the feminine side,
+  23 x 16 mm horizontal on the masculine. The nipple-areola complex is an areola dome of 0.5-1.4 mm
+  (20 mm radius, or 13.5 x 9.6 mm on the masculine side, scaled by the Areola slider) under a
+  flat-topped nipple of 3.5-6.5 mm radius and 2.7-7 mm height scaled by the Nipple slider. Feminine
+  and masculine forms blend continuously with the existing frame slider (`detail.form`).
+- The bust mound of ADR-0644 is centred on the nipple site, so the nipple sits on the bust point and
+  faces forward. Before this, the mound was centred on the forward-most point of a search window,
+  which on average_female put the nipple 2 cm up the upper pole, facing upwards.
+- Detail sliders. `mimic::SkinDetail {form, areola, nipple, navel, landmarks}` in `Params::detail`,
+  four new Creator sliders (Areola, Nipple, Navel, Landmarks; 38 in all), clamped to -1..1, saved in
+  the text format as `detail.NAME value`. Landmarks scales the ADR-0645 field from none (-1) to twice
+  the default (+1).
+- Fixes found on the way. The ADR-0645 torso thickness probes read the left side for both sides;
+  they now sit on their own side, and each half of a midline landmark follows its own side, so a
+  one-sided bust leaves the other half unchanged. The rest-contact triangle test took plane
+  distances from the origin and projected onto the planes' intersection line, which is noise for
+  nearly parallel neighbours; it now measures from a triangle vertex and tests edge crossings, which
+  removed false contacts on the refined patches (they cost 12 ms on average_female). Focused contact
+  rounds now keep only the triangles that share a grid cell with a moved one. The chest girth band in
+  `measure.cpp` is 0.42 of chest-to-neck (was 0.45), because the old band top fell on the mean body's
+  nipples and jumped 0.4 cm.
+
+Alternatives. Normal-map-only detail would not change the silhouette or the navel's depth, and
+the side and three-quarter views show both. Raising the resolution everywhere would cost every
+downstream buffer for three small sites. A sculpted detail mesh would need artist work; MIMIC must
+not copy MetaHuman or Humanoit meshes. Centring the bust on the search window and moving the nipple
+to the found apex would put the nipple off its refined patch.
+
+Consequences. Measured relief (depth below the surrounding skin): navel 8.7 mm on the mean body,
+9.7 average_male, 10.8 athletic_male, 10.7 heavy_male, 8.2 average_female, 8.5 slim_female,
+9.2 heavy_female; the Navel slider moves the mean body's navel from 4.7 mm (-1) to 13.1 mm (+1).
+The nipple slider lifts the feminine nipple more than 5 mm and the masculine 2-4.5 mm (test). The
+average_female bust point is now at the nipple (apex 0.106, 1.232 m; nipple 0.106, 1.234 m), with
+bust projection over the sternum of 4.0 cm on average_female, 4.5 slim_female, 4.6 athletic_female
+and 3.1 heavy_female (4.4, 4.5, 4.4 and 3.9 before). Rest self-intersections stay 0 and slivers
+are 73, 90 and 95 (mean, average_female, heavy_female). Posed contacts are unchanged except the squat
+(mean 860 to 930, average_female 871 to 949, heavy_female 1032 to 1085). Median generation on the
+2-core sandbox: mean 34.3 ms, average_female 36.7 ms, heavy_female 46.1 ms (was 32-33, 36 and 51-53);
+the budget test body 42.1 ms against its 50 ms limit. Evidence:
+[micro_detail.jpg](images/mimic/foundation/micro_detail.jpg). Limits: geometry only, with no areola
+pigment, Montgomery glands or skin texture yet; the masculine-feminine form follows only the frame
+slider, so raw identity bodies get the masculine-feminine midpoint; heavy_female's nipple sits close
+to the mound's lower fold; small shading facets show where the refined patches meet the coarse skin;
+a midline vertex follows the left side when the two sides' girths differ.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

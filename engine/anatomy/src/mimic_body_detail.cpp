@@ -467,13 +467,15 @@ std::array<float, kDetailRegions> detail_thickness(std::span<const Vec3> pos, st
     const auto at = [&](int j) { return J[std::size_t(j)]; };
     std::array<float, kDetailRegions> t{};
     const float ty = s.torso_y;
+    // The torso probes sit on this side of the midline (ADR-0646; before, both sides read the left).
+    const float sx = at(la).x >= at(hips).x ? 1.0f : -1.0f;
     t[std::size_t(DetailRegion::Neck)] = probe(pos, at(neck) + Vec3{0, 0.03f * ty, 0}, {0, 0, 1}, 0.15f) / ty;
     t[std::size_t(DetailRegion::Chest)] =
-        probe(pos, Vec3{0.07f * s.torso_x, at(neck).y - 0.05f * ty, at(chest).z}, {0, 0, 1}, 0.3f, 0.035f) / ty;
+        probe(pos, Vec3{sx * 0.07f * s.torso_x, at(neck).y - 0.05f * ty, at(chest).z}, {0, 0, 1}, 0.3f, 0.035f) / ty;
     t[std::size_t(DetailRegion::Back)] =
-        probe(pos, Vec3{0.07f * s.torso_x, at(chest).y + 0.13f * ty, at(chest).z}, {0, 0, -1}, 0.25f, 0.035f) / ty;
+        probe(pos, Vec3{sx * 0.07f * s.torso_x, at(chest).y + 0.13f * ty, at(chest).z}, {0, 0, -1}, 0.25f, 0.035f) / ty;
     t[std::size_t(DetailRegion::Lumbar)] =
-        probe(pos, Vec3{0.035f * s.torso_x, at(spine).y, at(spine).z}, {0, 0, -1}, 0.25f, 0.035f) / ty;
+        probe(pos, Vec3{sx * 0.035f * s.torso_x, at(spine).y, at(spine).z}, {0, 0, -1}, 0.25f, 0.035f) / ty;
     t[std::size_t(DetailRegion::Elbow)] = probe(pos, at(la), {0, 0, -1}, 0.1f) / s.arm;
     t[std::size_t(DetailRegion::Knee)] = probe(pos, at(ll) + Vec3{0, 0.02f * s.leg, 0}, {0, 0, 1}, 0.12f) / s.leg;
     const Vec3 f = at(foot);
@@ -482,7 +484,8 @@ std::array<float, kDetailRegions> detail_thickness(std::span<const Vec3> pos, st
     return t;
 }
 
-DetailVisibility detail_visibility(const BodyDetailRef& ref, std::span<const Vec3> pos, std::span<const Vec3> J) {
+DetailVisibility detail_visibility(const BodyDetailRef& ref, std::span<const Vec3> pos, std::span<const Vec3> J,
+                                   std::array<float, 2>* torso_ratio) {
     DetailVisibility v{};
     if (!ref.ok) return v;
     for (int side = 0; side < 2; ++side) {
@@ -496,6 +499,7 @@ DetailVisibility detail_visibility(const BodyDetailRef& ref, std::span<const Vec
         // and lumbar depths, which carry the fat. Limbs fade with their own depth or half the
         // torso's, whichever is more.
         const float torso = std::max(ratio(DetailRegion::Chest), ratio(DetailRegion::Lumbar));
+        if (torso_ratio) (*torso_ratio)[std::size_t(side)] = torso;
         const float limb_floor = 1.0f + 0.5f * (torso - 1.0f);
         for (std::size_t r = 0; r < kDetailRegions; ++r) {
             const auto region = DetailRegion(r);
@@ -536,7 +540,10 @@ void apply_body_detail(std::vector<Vec3>& pos, const BodyDetailInput& in, const 
     for (const Feature& f : kFeatures) {
         for (int sidei = 0; sidei < (f.midline ? 1 : 2); ++sidei) {
             const bool right = sidei == 1;
-            const float v = vis[std::size_t(sidei)][std::size_t(f.region)];
+            // Each half of a midline feature follows its own side (+x is the left), so a one-sided
+            // girth leaves the other half put.
+            const std::size_t r = std::size_t(f.region);
+            const float v = f.midline ? std::max(vis[0][r], vis[1][r]) : vis[std::size_t(sidei)][r];
             if (v < 0.02f) continue; // under 0.1 mm everywhere: not worth the scan
             const float side = right ? -1.0f : 1.0f;
             const int j = joint(mirrored(f.joint, right));
@@ -590,12 +597,116 @@ void apply_body_detail(std::vector<Vec3>& pos, const BodyDetailInput& in, const 
                 const float x = d2 / (sigma * sigma);
                 const float prof = std::exp(-(f.power == 2 ? x * x : x));
                 const float amp = (f.amp_a + (f.amp_b - f.amp_a) * t) * 0.001f * scale;
-                disp[p] += amp * prof * facing * gate * v;
+                const float vp = f.midline ? vis[pos[p].x > mid_x ? 0 : 1][r] : v;
+                disp[p] += amp * prof * facing * gate * vp;
             }
         }
     }
     for (std::size_t p = 0; p < pos.size(); ++p)
         if (disp[p] != 0.0f) pos[p] = pos[p] + in.normals[p] * disp[p];
+}
+
+// ---- Micro-detail: navel and nipple-areola complex (ADR-0646) --------------------------------
+
+namespace {
+
+// Mean-body anchors (1.734 m; Hips 0.932 m, Neck 1.450 m). The navel sits about 1 cm below the
+// iliac crests, at about 0.6 of stature; the nipples about 10 cm off the midline (inter-nipple
+// distance 19-25 cm) and 15.6 cm below the jugular notch (notch to nipple about 18.5 cm).
+constexpr float kNavelAboveHips = 0.108f, kNippleOut = 0.100f, kNippleBelowNeck = 0.156f;
+
+// The front-surface position nearest (x, y) in the frontal plane: the most forward of the
+// positions within 3 cm, then the one nearest in x and y among those within 2 cm of its depth.
+Vec3 front_point(std::span<const Vec3> pos, float x, float y) {
+    float front = -1.0f;
+    for (const Vec3& p : pos)
+        if (std::fabs(p.x - x) < 0.03f && std::fabs(p.y - y) < 0.03f) front = std::max(front, p.z);
+    Vec3 best{x, y, -1.0f};
+    float bd = 1e9f;
+    for (const Vec3& p : pos) {
+        const float d = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y);
+        if (p.z > front - 0.02f && d < bd) bd = d, best = p;
+    }
+    return best;
+}
+
+} // namespace
+
+MicroAnchors micro_anchors(std::span<const Vec3> pos, std::span<const Vec3> J) {
+    const float hips = J[std::size_t(joint("Hips"))].y, neck = J[std::size_t(joint("Neck"))].y;
+    MicroAnchors m;
+    m.navel = front_point(pos, 0.0f, hips + kNavelAboveHips);
+    m.nipple_l = front_point(pos, kNippleOut, neck - kNippleBelowNeck);
+    m.nipple_r = front_point(pos, -kNippleOut, neck - kNippleBelowNeck);
+    return m;
+}
+
+int micro_refine_level(const MicroAnchors& m, Vec3 c) {
+    const auto lvl = [&](Vec3 a, float r1, float r2, float r3) {
+        const Vec3 d = c - a;
+        const float d2 = math::dot(d, d);
+        return d2 < r3 * r3 ? 3 : d2 < r2 * r2 ? 2 : d2 < r1 * r1 ? 1 : 0;
+    };
+    return std::max({lvl(m.navel, 0.045f, 0.028f, 0.017f), lvl(m.nipple_l, 0.04f, 0.026f, 0.011f),
+                     lvl(m.nipple_r, 0.04f, 0.026f, 0.011f)});
+}
+
+void sculpt_micro(std::vector<Vec3>& pos, const MicroSite& site, const MicroShape& sh) {
+    if (!site.ok || site.anchor >= pos.size()) return;
+    // One normal for the whole site (from the triangles around the anchor), so the profile is a
+    // height field over the site's tangent plane and cannot fold.
+    Vec3 n{0, 0, 0};
+    for (const auto& t : site.frame_tris)
+        n = n + math::cross(pos[t[1]] - pos[t[0]], pos[t[2]] - pos[t[0]]);
+    if (math::dot(n, n) < 1e-14f) return;
+    n = math::normalize(n);
+    Vec3 up = Vec3{0, 1, 0} - n * n.y;
+    if (math::dot(up, up) < 1e-6f) return;
+    up = math::normalize(up);
+    const Vec3 side = math::cross(up, n);
+    const Vec3 c = pos[site.anchor];
+    const float f = std::clamp(sh.feminine, 0.0f, 1.0f);
+    const auto mix = [f](float male, float female) { return male + (female - male) * f; };
+    const float k = 0.001f * sh.scale; // millimetres on the mean body to metres on this one
+    std::vector<float> h(site.region.size(), 0.0f);
+    for (std::size_t i = 0; i < site.region.size(); ++i) {
+        const Vec3 d = pos[site.region[i]] - c;
+        const float a = math::dot(d, side) / k, b = math::dot(d, up) / k; // mm across, mm up
+        if (site.kind == MicroKind::Navel) {
+            // Navel 2.3 cm wide and 2.1 cm high on average, about 15 mm deep (deeper with BMI):
+            // a horizontal oval with a lower hood on the masculine side, a vertical oval with an
+            // upper hood on the feminine side, in a shallow periumbilical dish 5 cm across.
+            const float ha = mix(11.5f, 8.0f), hb = mix(8.0f, 11.0f);
+            const float e = std::sqrt((a / ha) * (a / ha) + (b / hb) * (b / hb));
+            // Each half follows its own side's soft-tissue depth (+x is the left).
+            const float soft = sh.softness[pos[site.region[i]].x > c.x ? 0 : 1];
+            const float depth = std::clamp(9.0f * sh.navel * (1.0f + 1.5f * std::max(0.0f, soft - 1.0f)), 2.0f, 20.0f);
+            // A funnel rather than a crater: the wall steepens towards the bottom and the rim rolls
+            // into the dish.
+            float z = -depth * (1.0f - smooth((e - 0.15f) / 0.95f));
+            z += -1.6f * (1.0f - smooth(e / 2.4f));
+            // The hood: a fold over the upper rim (feminine) or the lower rim (masculine) that
+            // narrows the opening on that side.
+            const float hood_side = f > 0.5f ? 1.0f : -1.0f;
+            const float toward = smooth((hood_side * b / hb - 0.3f) / 0.6f);
+            const float ring = (e - 0.9f) / 0.3f;
+            z += 1.8f * std::exp(-ring * ring) * toward;
+            h[i] = z;
+        } else {
+            // Nipple-areola complex: areola 4.0 cm round on the feminine side, 2.7 x 1.9 cm oval
+            // on the masculine side, a low dome; nipple 1.3 cm wide and up to 9 mm tall (feminine),
+            // 6.9 mm wide and 2.7 mm tall (masculine), flat-topped.
+            const float ra = mix(13.5f, 20.0f) * sh.areola, rb = mix(9.6f, 20.0f) * sh.areola;
+            const float e = std::sqrt((a / ra) * (a / ra) + (b / rb) * (b / rb));
+            float z = mix(0.5f, 1.4f) * (1.0f - smooth((e - 0.7f) / 0.4f));
+            const float rn = mix(3.5f, 6.5f), hn = mix(2.7f, 7.0f) * sh.nipple;
+            const float r = std::sqrt(a * a + b * b) / rn;
+            z += hn * std::exp(-r * r * r * r);
+            h[i] = z;
+        }
+    }
+    for (std::size_t i = 0; i < site.region.size(); ++i)
+        pos[site.region[i]] = pos[site.region[i]] + n * (h[i] * k);
 }
 
 } // namespace gamut::anatomy::detail

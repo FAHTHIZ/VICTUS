@@ -136,9 +136,10 @@ TEST_CASE("MIMIC: the embedded model loads with the baked topology") {
 #if defined(NDEBUG) && !GAMUT_TEST_SANITIZED
     CHECK(load_ms < 50.0);
 #endif
-    CHECK(i.vertices == 27411); // 19,455 baked + forefoot (ADR-0642) and fingertip (ADR-0643) refinement
-    CHECK(i.positions == 26231);
-    CHECK(i.triangles == 52458);
+    // 19,455 baked + forefoot (ADR-0642), fingertip (ADR-0643), navel and nipple (ADR-0646) refinement
+    CHECK(i.vertices == 27989);
+    CHECK(i.positions == 26809);
+    CHECK(i.triangles == 53614);
     CHECK(i.rest_height_m == doctest::Approx(1.7342).epsilon(0.001));
     CHECK(mimic::identity_names().size() == mimic::kIdentityCount);
     CHECK(mimic::facs_names().size() == mimic::kFacsCount);
@@ -1207,13 +1208,14 @@ TEST_CASE("MIMIC: local girths are local and leave the skeleton alone") {
         for (std::size_t j = 0; j < b.joints.size(); ++j)
             CHECK(dist(b.joints[j].world_position, base.joints[j].world_position) < 1e-5f);
         // Vertices with no weight on the limb chain do not move; the far side of the body stays put.
+        // The bust reaches round to the mid-axillary line (z about 0 at the chest's side), not the back.
         std::size_t moved = 0, far_moved = 0;
         for (std::size_t v = 0; v < b.positions.size(); ++v) {
             const float d = dist(b.positions[v], base.positions[v]);
             if (d > 1e-5f) ++moved;
             const Vec3 q = base.positions[v];
-            const bool far = g == std::size_t(mimic::Girth::Bust)  ? q.y < 0.95f || q.y > 1.45f || q.z < 0.0f
-                             : g == std::size_t(mimic::Girth::Neck) ? q.y < 1.2f
+            const bool far = g == std::size_t(mimic::Girth::Bust)    ? q.y < 0.95f || q.y > 1.45f || q.z < -0.02f
+                             : g == std::size_t(mimic::Girth::Neck)  ? q.y < 1.2f
                              : g <= std::size_t(mimic::Girth::Wrist) ? q.y < 0.7f
                                                                      : q.y > 1.1f;
             if (far && d > 1e-5f) ++far_moved;
@@ -1343,6 +1345,9 @@ TEST_CASE("MIMIC: girth_side makes the left and right limbs differ") {
         float dev_left = 0, dev_right = 0;
         for (std::size_t v = 0; v < ba.positions.size(); ++v) {
             const Vec3 q = ba.positions[v];
+            // Vertices on the midline belong to both halves (the navel, the jugular notch), so
+            // they cannot match two different symmetric bodies at once (ADR-0646).
+            if (std::fabs(q.x) < 1e-4f) continue;
             if (q.x > 0.0f) dev_left = std::max(dev_left, dist(q, bl.positions[v]));
             else dev_right = std::max(dev_right, dist(q, br.positions[v]));
         }
@@ -1470,6 +1475,85 @@ TEST_CASE("MIMIC: lean bodies show surface landmarks that fade on heavy ones (AD
     }
     CHECK(notch(mimic::generate(mimic::find_preset("heavy_female")->design.resolve())) < 0.001f);
     CHECK(notch(mimic::generate(mimic::find_preset("heavy_male")->design.resolve())) < 0.001f);
+}
+
+TEST_CASE("MIMIC: the body has a navel and nipple-areola complexes driven by the detail sliders (ADR-0646)") {
+    // Navel depth: the deepest midline point 5-17 cm above the hips against the mean depth of the
+    // skin 15-25 mm around it. Published navels average about 15 mm deep; before ADR-0646 the
+    // abdomen had no navel (under 1 mm).
+    const auto navel = [](const Body& b) {
+        const Vec3 h = b.joints[std::size_t(joint(b, "Hips"))].world_position;
+        std::vector<Vec3> near;
+        for (const Vec3& q : b.positions)
+            if (std::fabs(q.x) < 0.04f && q.y > h.y + 0.02f && q.y < h.y + 0.2f && q.z > 0) near.push_back(q);
+        float best = 0;
+        for (const Vec3& q : near) {
+            if (std::fabs(q.x) > 0.006f || q.y < h.y + 0.05f || q.y > h.y + 0.17f) continue;
+            float s = 0;
+            int n = 0;
+            for (const Vec3& r : near)
+                if (const float d = std::hypot(r.x - q.x, r.y - q.y); d > 0.015f && d < 0.025f) s += r.z, ++n;
+            if (n) best = std::max(best, s / float(n) - q.z);
+        }
+        return best;
+    };
+    // How far the nipple slider moves the chest skin on one side (the nipple tip, along its normal).
+    const auto lift = [](const Body& hi, const Body& lo, float sx) {
+        float m = 0;
+        for (std::size_t v = 0; v < hi.positions.size(); ++v)
+            if (hi.positions[v].x * sx > 0.03f && hi.positions[v].y > 1.0f && hi.positions[v].y < 1.5f)
+                m = std::max(m, dist(hi.positions[v], lo.positions[v]));
+        return m;
+    };
+    for (const char* id : {"average_male", "average_female", "athletic_male", "slim_female"}) {
+        mimic::Params p = mimic::find_preset(id)->design.resolve();
+        INFO(std::string(id));
+        const Body b = mimic::generate(p);
+        CHECK(validate(b).empty());
+        CHECK(navel(b) > 0.006f);
+        CHECK(navel(b) < 0.02f);
+        // The nipple slider moves the tip forward and back, more on the feminine form (nipple
+        // height 2.7 mm masculine, 7-9 mm feminine).
+        p.detail.nipple = 1;
+        const Body hi = mimic::generate(p);
+        p.detail.nipple = -1;
+        const Body lo = mimic::generate(p);
+        const bool fem = std::string_view(id).ends_with("female");
+        REQUIRE(hi.positions.size() == lo.positions.size());
+        for (float sx : {1.0f, -1.0f}) {
+            const float d = lift(hi, lo, sx);
+            CHECK(d > (fem ? 0.005f : 0.002f));
+            CHECK(d < (fem ? 0.012f : 0.0045f));
+        }
+        CHECK(std::fabs(lift(hi, lo, 1.0f) - lift(hi, lo, -1.0f)) < 0.0005f);
+    }
+    // Navel slider: deeper and shallower; areola slider changes the surface but not the topology.
+    mimic::Sliders s;
+    const float base = navel(mimic::generate(mimic::from_sliders(s)));
+    s.value[std::size_t(mimic::slider_index("navel"))] = 1;
+    CHECK(navel(mimic::generate(mimic::from_sliders(s))) > base + 0.003f);
+    s.value[std::size_t(mimic::slider_index("navel"))] = -1;
+    CHECK(navel(mimic::generate(mimic::from_sliders(s))) < base - 0.003f);
+    s = {};
+    s.value[std::size_t(mimic::slider_index("areola"))] = 1;
+    const Body wide = mimic::generate(mimic::from_sliders(s)), plain = mimic::generate();
+    REQUIRE(wide.positions.size() == plain.positions.size());
+    float moved = 0;
+    for (std::size_t v = 0; v < wide.positions.size(); ++v)
+        moved = std::max(moved, dist(wide.positions[v], plain.positions[v]));
+    CHECK(moved > 0.0003f);
+    CHECK(moved < 0.005f);
+    // Frame drives the form; values clamp; the design text round-trips.
+    s = {};
+    s.value[std::size_t(mimic::slider_index("frame"))] = -1;
+    CHECK(mimic::from_sliders(s).detail.form == -1.0f);
+    CHECK(mimic::SkinDetail{5, -5, std::nanf(""), 0.5f, 0}.clamped() == mimic::SkinDetail{1, -1, 0, 0.5f, 0});
+    mimic::Design d;
+    d.raw.detail = {0, 0.5f, -0.25f, 0.75f, -1};
+    const std::string txt = mimic::write_text(d);
+    CHECK(txt.find("detail.navel 0.75") != std::string::npos);
+    CHECK(mimic::parse_text(txt).design.raw.detail == d.raw.detail);
+    CHECK(mimic::write_text(mimic::Design{}).find("detail.") == std::string::npos);
 }
 
 TEST_CASE("MIMIC: length sliders are positive-is-longer in centimetres") {
@@ -3263,13 +3347,19 @@ TEST_CASE("MIMIC groom (ADR-0640): frame brings the side hair forward round the 
 }
 
 namespace {
-// Möller (1997) triangle-triangle test; coplanar contact does not count.
+// Triangle-triangle test: Möller's (1997) plane rejection, then edge crossings; coplanar contact
+// does not count.
 bool rest_tri_tri(const std::array<math::Vec3, 3>& a, const std::array<math::Vec3, 3>& b) {
     using math::Vec3;
     const auto side = [](const std::array<Vec3, 3>& p, const std::array<Vec3, 3>& q, std::array<float, 3>& d) {
         const Vec3 n = math::cross(p[1] - p[0], p[2] - p[0]);
-        const float off = -math::dot(n, p[0]), eps = math::length(n) * 1e-7f;
-        for (std::size_t i = 0; i < 3; ++i) d[i] = std::fabs(math::dot(n, q[i]) + off) < eps ? 0.0f : math::dot(n, q[i]) + off;
+        // Distances from p[0], not from the origin: at 1 m from the origin float rounding is about
+        // 0.1 um, which flips the side of nearly coplanar millimetre triangles.
+        const float eps = math::length(n) * 1e-7f;
+        for (std::size_t i = 0; i < 3; ++i) {
+            const float s = math::dot(n, q[i] - p[0]);
+            d[i] = std::fabs(s) < eps ? 0.0f : s;
+        }
         return n;
     };
     const auto one = [](const std::array<float, 3>& d) { return (d[0] > 0 && d[1] > 0 && d[2] > 0) || (d[0] < 0 && d[1] < 0 && d[2] < 0); };
@@ -3278,24 +3368,26 @@ bool rest_tri_tri(const std::array<math::Vec3, 3>& a, const std::array<math::Vec
     if (one(db)) return false;
     const Vec3 nb = side(b, a, da);
     if (one(da) || (da[0] == 0 && da[1] == 0 && da[2] == 0)) return false;
-    const Vec3 D = math::cross(na, nb);
-    const auto span = [&](const std::array<Vec3, 3>& t, const std::array<float, 3>& d, float& lo, float& hi) {
-        std::array<float, 3> p{};
-        for (std::size_t i = 0; i < 3; ++i) p[i] = math::dot(D, t[i]);
-        std::size_t k = 0;
-        if ((d[0] > 0) == (d[1] > 0) && d[0] != 0 && d[1] != 0) k = 2;
-        else if ((d[0] > 0) == (d[2] > 0) && d[0] != 0 && d[2] != 0) k = 1;
-        else if ((d[1] > 0) == (d[2] > 0) && d[1] != 0 && d[2] != 0) k = 0;
-        else k = d[0] != 0 ? 0 : (d[1] != 0 ? 1 : 2);
-        const std::size_t i = (k + 1) % 3, j = (k + 2) % 3;
-        const float ti = d[k] != d[i] ? p[k] + (p[i] - p[k]) * d[k] / (d[k] - d[i]) : p[k];
-        const float tj = d[k] != d[j] ? p[k] + (p[j] - p[k]) * d[k] / (d[k] - d[j]) : p[k];
-        lo = std::min(ti, tj), hi = std::max(ti, tj);
+    // The triangles straddle each other's planes, so they intersect if an edge of one passes through
+    // the other. Projecting both onto the planes' intersection line instead (Moller's last step) is
+    // unstable when neighbouring triangles are nearly parallel, where that line's direction is noise.
+    (void)na, (void)nb;
+    const auto crosses = [](Vec3 p, Vec3 q, const std::array<Vec3, 3>& t) {
+        const Vec3 e1 = t[1] - t[0], e2 = t[2] - t[0], d = q - p, h = math::cross(d, e2);
+        const float det = math::dot(e1, h);
+        if (std::fabs(det) < 1e-20f) return false;
+        const Vec3 s = p - t[0];
+        const float u = math::dot(s, h) / det;
+        if (u <= 0 || u >= 1) return false;
+        const Vec3 qv = math::cross(s, e1);
+        const float v = math::dot(d, qv) / det;
+        if (v <= 0 || u + v >= 1) return false;
+        const float w = math::dot(e2, qv) / det;
+        return w > 0 && w < 1;
     };
-    float a0 = 0, a1 = 0, b0 = 0, b1 = 0;
-    span(a, da, a0, a1);
-    span(b, db, b0, b1);
-    return a1 > b0 && b1 > a0;
+    for (std::size_t i = 0; i < 3; ++i)
+        if (crosses(a[i], a[(i + 1) % 3], b) || crosses(b[i], b[(i + 1) % 3], a)) return true;
+    return false;
 }
 
 // Intersecting pairs of skin triangles that share no (welded) vertex.

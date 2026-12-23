@@ -576,3 +576,10 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   features (collar, back, elbow, knee, ankle) on the one body, faded by soft-tissue depth so heavy
   slider settings stay smooth. Jugular notch 13 mm on the mean body (was 1.5 mm); heavy presets
   unchanged. Limb strength is per side (the girth_side test caught a coupling). About 1.5 ms per body.
+- 2026-12-23: navel and nipple-areola complexes (ADR-0646, foundation D2, partly fixed): three sites
+  refined at load (27,989 skin vertices) and sculpted from clinical sizes; Areola, Nipple, Navel and
+  Landmarks sliders. Navel 8.2-10.8 mm deep on the presets (slider 4.7-13.1 mm on the mean body).
+  The average_female nipple first rendered as a crease: it sat 2 cm up the bust's upper pole, facing
+  up, so the mound is now centred on the nipple. That exposed a coupling (the ADR-0645 torso probes
+  read the left side for both); fixed and caught by the girth_side test. Contact pass faster
+  (heavy_female 46 ms). 95 anatomy cases green. Geometry only: areola pigment is next.

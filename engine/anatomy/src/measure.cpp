@@ -230,7 +230,12 @@ Measurements detail::measure_rows(const Body& body, std::uint32_t mask, std::spa
     const auto on_axis = [&](double y) { return V3{0, y, spine_axis.z}; };
     const double cm = 100.0;
 
-    if (want(1)) m.chest_cm = float(s.extreme(on_axis(chest.y), on_axis(chest.y + (neck.y - chest.y) * 0.45), up, true) * cm);
+    // Chest girth at its widest between the chest joint and 0.42 of the way to the neck. The band's
+    // top must not fall on the nipples (ADR-0646): at 0.45 it met the mean body's nipple line, so the
+    // reading jumped by 0.4 cm when a slider moved them across it; above about 0.5 the loop reaches
+    // the armpits.
+    if (want(1))
+        m.chest_cm = float(s.extreme(on_axis(chest.y), on_axis(chest.y + (neck.y - chest.y) * 0.42), up, true) * cm);
     if (want(2)) m.waist_cm = float(s.extreme(on_axis(hips.y + (chest.y - hips.y) * 0.35), on_axis(chest.y), up, false) * cm);
     const V3 leg_l = J("UpperLeg.L");
     if (want(3)) m.hips_cm = float(s.extreme(on_axis(leg_l.y - 0.02), on_axis(hips.y + 0.02), up, true) * cm);

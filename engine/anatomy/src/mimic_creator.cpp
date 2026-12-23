@@ -122,6 +122,27 @@ int brow_control_index(std::string_view name) noexcept {
     return -1;
 }
 
+namespace {
+constexpr std::pair<std::string_view, float SkinDetail::*> kDetailFields[] = {
+    {"form", &SkinDetail::form},   {"areola", &SkinDetail::areola},       {"nipple", &SkinDetail::nipple},
+    {"navel", &SkinDetail::navel}, {"landmarks", &SkinDetail::landmarks},
+};
+int detail_field_index(std::string_view name) noexcept {
+    for (std::size_t i = 0; i < std::size(kDetailFields); ++i)
+        if (kDetailFields[i].first == name) return int(i);
+    return -1;
+}
+} // namespace
+
+SkinDetail SkinDetail::clamped() const noexcept {
+    SkinDetail d = *this;
+    for (const auto& [name, field] : kDetailFields) {
+        float& v = d.*field;
+        v = std::isfinite(v) ? std::clamp(v, -1.0f, 1.0f) : 0.0f;
+    }
+    return d;
+}
+
 int face_shape_index(std::string_view name) noexcept {
     for (std::size_t i = 0; i < kFaceShapeCount; ++i)
         if (kFaceShapes[i].name == name) return int(i);
@@ -208,6 +229,8 @@ std::string write_text(const Design& d) {
         if (p.face[i] != 0.0f) out += std::format("face.{} {}\n", kFaceShapes[i].name, number(p.face[i]));
     for (const BrowControlInfo& bc : kBrowControls)
         if (p.brows.*bc.field != bc.neutral) out += std::format("brow.{} {}\n", bc.name, number(p.brows.*bc.field));
+    for (const auto& [name, field] : kDetailFields)
+        if (p.detail.*field != 0.0f) out += std::format("detail.{} {}\n", name, number(p.detail.*field));
     const auto sl = sliders();
     for (std::size_t i = 0; i < kSliderCount; ++i)
         if (d.sliders.value[i] != 0.0f) out += std::format("slider.{} {}\n", sl[i].name, number(d.sliders.value[i]));
@@ -281,6 +304,8 @@ TextResult parse_text(std::string_view text) {
         } else if (group == "brow" && (i = brow_control_index(name)) >= 0) {
             const BrowControlInfo& bc = kBrowControls[std::size_t(i)];
             set(r.design.raw.brows.*bc.field, bc.min, bc.max);
+        } else if (group == "detail" && (i = detail_field_index(name)) >= 0) {
+            set(r.design.raw.detail.*kDetailFields[std::size_t(i)].second, -1.0f, 1.0f);
         } else if (group == "slider" && (i = slider_index(name)) >= 0) {
             const SliderInfo& si = sliders()[std::size_t(i)];
             set(r.design.sliders.value[std::size_t(i)], si.min, si.max);
