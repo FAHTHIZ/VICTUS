@@ -5,10 +5,14 @@
 // parameters as `characters/<name>.gbody` (plain "id value" text) next to the generated, rigged
 // `characters/<name>.glb`, which carries the starter clips, so the result animates at once.
 // MakeHuman `.mhm` files still import through the asset database (ADR-0431) and `gamut human`.
+// The model switch at the top picks the mannequin or MIMIC Human (ADR-0610): MIMIC designs use
+// its presets, measurement sliders, identity components, skin look and scalp hair, and save as a
+// "model mimic" .gbody with look / hair lines (ADR-0626).
 #include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
 #include "gamut/anatomy/anatomy.hpp"
+#include "gamut/anatomy/mimic.hpp"
 #include "gamut/assets/database.hpp"
 #include "gamut/core/fs.hpp"
 #include "gamut/gameplay/gameplay.hpp"
@@ -50,7 +54,19 @@ const Swatch kSwatches[] = {
 
 constexpr const char* kGroups[] = {"Body", "Torso", "Legs", "Arms", "Head", "Face"};
 
+enum class CreatorModel : int { Mannequin, Mimic };
+
 struct CreatorState {
+    CreatorModel model{CreatorModel::Mannequin};
+    anatomy::mimic::Design design;
+    anatomy::mimic::Look look;
+    bool preview_textures{false}; // bake small maps for the preview (about 0.2 s per change)
+    bool lods{false};             // save with baked LODs (MSFT_lod)
+    // What the MIMIC preview body was built from; hair and maps only follow on release.
+    std::optional<anatomy::mimic::Design> mimic_for;
+    std::optional<anatomy::mimic::Look> mimic_look_for;
+    bool mimic_dressed{false};               // the preview body wears the look's hair and (preview) maps
+    std::optional<CreatorModel> built_model; // which model the cached preview body is
     anatomy::BodyParams params;
     std::string name{"Hero"};
     std::string filter;
@@ -109,6 +125,183 @@ bool param_row(anatomy::BodyParams& p, const anatomy::ParamInfo& info) {
     return done;
 }
 
+namespace mimic = anatomy::mimic;
+
+// Packed RGBA8 vertex colour (sRGB RGB, red in the lowest byte) from linear RGB.
+std::uint32_t pack_srgb(const std::array<float, 3>& c) {
+    std::uint32_t out = 0xff000000u;
+    for (int k = 0; k < 3; ++k) {
+        const float v = std::clamp(c[std::size_t(k)], 0.0f, 1.0f);
+        const float e = v <= 0.0031308f ? v * 12.92f : 1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f;
+        out |= std::uint32_t(std::lround(e * 255.0f)) << (8 * k);
+    }
+    return out;
+}
+
+bool reset_button(bool edited) {
+    if (!edited) return false;
+    ImGui::SameLine(0, 2);
+    const bool r = ImGui::SmallButton("<");
+    kit::tooltip("Reset");
+    return r;
+}
+
+// A float slider row with double-click / arrow reset; true when an edit finished.
+bool float_row(const char* label, float& v, float lo, float hi, float neutral, const char* fmt = "%.2f",
+               const char* tip = nullptr) {
+    ImGui::PushID(label);
+    bool done = false;
+    ImGui::SliderFloat(kit::prop(label), &v, lo, hi, fmt);
+    done |= ImGui::IsItemDeactivatedAfterEdit();
+    if (tip) kit::tooltip(tip);
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) v = neutral, done = true;
+    if (reset_button(std::abs(v - neutral) > 1e-4f)) v = neutral, done = true;
+    ImGui::PopID();
+    return done;
+}
+
+bool color_row(const char* label, std::array<float, 3>& c) {
+    ImGui::ColorEdit3(kit::prop(label), c.data(), ImGuiColorEditFlags_Float);
+    return ImGui::IsItemDeactivatedAfterEdit();
+}
+
+// MIMIC Human controls: presets, measurement sliders, height, identity components, look, hair.
+// Returns true when an edit finished this frame.
+bool mimic_controls(CreatorState& s) {
+    namespace tk = ui::tokens;
+    bool committed = false;
+    mimic::Design& d = s.design;
+    kit::section_label("Start from");
+    const float right_edge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    bool first = true;
+    const auto wrap = [&](const char* text) {
+        const float bw = ImGui::CalcTextSize(text).x + style.FramePadding.x * 2;
+        if (!first && ImGui::GetItemRectMax().x + style.ItemSpacing.x + bw <= right_edge) ImGui::SameLine();
+        first = false;
+    };
+    for (const mimic::Preset& pr : mimic::presets()) {
+        const std::string label(pr.label);
+        wrap(label.c_str());
+        if (ImGui::Button(label.c_str())) d = pr.design, committed = true;
+    }
+    static float spread = 1.0f;
+    wrap("Randomize");
+    if (ImGui::Button("Randomize")) {
+        static std::mt19937_64 rng{std::random_device{}()};
+        d = mimic::random(rng(), spread);
+        committed = true;
+    }
+    kit::tooltip("A plausible random person (the same seed gives the same body on every platform)");
+    wrap("Reset");
+    if (ImGui::Button("Reset")) d = {}, committed = true;
+    kit::begin_props();
+    committed |= float_row("Variety", spread, 0.0f, 2.0f, 1.0f, "%.2f", "How far Randomize strays from the average");
+    kit::end_props();
+
+    // Measurement sliders, grouped as mimic::sliders() names them.
+    (void)kit::search_input("##mimicfilter", "Filter controls", s.filter, -1);
+    const auto sl = mimic::sliders();
+    for (const char* group : {"Body", "Measurements", "Lengths"}) {
+        int edited = 0, shown = 0;
+        for (std::size_t i = 0; i < sl.size(); ++i) {
+            if (sl[i].group != group) continue;
+            if (!s.filter.empty() && !kit::contains_icase(sl[i].label, s.filter) &&
+                !kit::contains_icase(sl[i].name, s.filter))
+                continue;
+            ++shown;
+            edited += d.sliders.value[i] != 0.0f;
+        }
+        if (shown == 0) continue;
+        const std::string badge = edited ? std::format("{} edited", edited) : std::string{};
+        if (!kit::component_card(group, kit::Icon::Entity, tk::kAccent, nullptr, badge,
+                                 !s.filter.empty() || std::string_view(group) == "Body"))
+            continue;
+        kit::begin_props();
+        if (std::string_view(group) == "Body") {
+            bool natural = d.raw.height_cm == 0.0f;
+            if (ImGui::Checkbox(kit::prop("Natural height"), &natural)) {
+                d.raw.height_cm = natural ? 0.0f : 170.0f;
+                committed = true;
+            }
+            kit::tooltip("Keep the height the identity implies, or set it");
+            if (!natural) committed |= float_row("Height", d.raw.height_cm, 140.0f, 210.0f, 170.0f, "%.0f cm");
+        }
+        for (std::size_t i = 0; i < sl.size(); ++i) {
+            if (sl[i].group != group) continue;
+            if (!s.filter.empty() && !kit::contains_icase(sl[i].label, s.filter) &&
+                !kit::contains_icase(sl[i].name, s.filter))
+                continue;
+            const std::string label(sl[i].label);
+            const std::string fmt = sl[i].unit.empty() ? std::string("%.2f")
+                                                       : std::format("%.1f {}", sl[i].unit == "%" ? "%%" : sl[i].unit);
+            committed |= float_row(label.c_str(), d.sliders.value[i], sl[i].min, sl[i].max, 0.0f, fmt.c_str());
+        }
+        kit::end_props();
+    }
+    // Raw identity components (the scan model's shape space), for fine control.
+    if (kit::component_card("Identity", kit::Icon::Entity, tk::kAccent, nullptr, {}, false)) {
+        ImGui::TextDisabled("The scan model's own shape components (body 0-19, head 20-39, hands 40-44).");
+        kit::begin_props();
+        const auto names = mimic::identity_names();
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            const std::string label(names[i]);
+            committed |= float_row(label.c_str(), d.raw.identity[i], -3.0f, 3.0f, 0.0f);
+        }
+        kit::end_props();
+    }
+
+    // Look: skin, eyes, hair colour, maps.
+    mimic::Look& l = s.look;
+    if (kit::component_card("Skin & eyes", kit::Icon::Material, tk::kSuccess, nullptr, {}, false)) {
+        kit::begin_props();
+        const mimic::Look def;
+        committed |= float_row("Tone", l.skin.tone, 0.0f, 1.0f, def.skin.tone, "%.2f", "Very light .. very deep");
+        committed |= float_row("Warmth", l.skin.warmth, 0.0f, 1.0f, def.skin.warmth, "%.2f", "Rose .. gold undertone");
+        committed |= float_row("Flush", l.skin.flush, 0.0f, 1.0f, def.skin.flush, "%.2f",
+                               "Colour in cheeks, nose, ears and lips");
+        committed |= float_row("Freckles", l.skin.freckles, 0.0f, 1.0f, def.skin.freckles);
+        committed |= float_row("Brow density", l.skin.brows, 0.0f, 1.0f, def.skin.brows);
+        committed |= float_row("Pores", l.skin.pores, 0.0f, 2.0f, def.skin.pores, "%.2f", "Relief in the normal map");
+        committed |= color_row("Iris", l.skin.iris_color);
+        committed |= color_row("Hair & brows", l.skin.hair_color);
+        committed |= color_row("Flat skin", l.flat_color);
+        kit::tooltip("Skin colour when saved without textures");
+        static constexpr const char* kSizes[] = {"No textures", "1024", "2048", "4096"};
+        static constexpr std::uint32_t kSize[] = {0, 1024, 2048, 4096};
+        int at = 0;
+        for (int i = 0; i < 4; ++i)
+            if (kSize[i] == l.texture_size) at = i;
+        if (ImGui::Combo(kit::prop("Saved maps"), &at, kSizes, 4)) l.texture_size = kSize[at], committed = true;
+        kit::tooltip("Procedural skin, eye and mouth maps baked when saving (2048: about 3 s)");
+        if (ImGui::Checkbox(kit::prop("Preview maps"), &s.preview_textures)) committed = true;
+        kit::tooltip("Bake small maps for the preview (about 0.2 s after each change)");
+        kit::end_props();
+    }
+    if (kit::component_card("Hair", kit::Icon::Material, tk::kSuccess, nullptr, {}, false)) {
+        kit::begin_props();
+        static constexpr const char* kStyles[] = {"None", "Crop", "Side part", "Bob", "Long"};
+        int st = int(l.hair_style);
+        if (ImGui::Combo(kit::prop("Style"), &st, kStyles, 5)) l.hair_style = mimic::HairStyle(st), committed = true;
+        if (l.hair_style != mimic::HairStyle::None) {
+            committed |= float_row("Length", l.hair_length, 0.3f, 2.0f, 1.0f);
+            committed |= float_row("Density", l.hair_density, 0.25f, 2.0f, 1.0f);
+            int seed = int(l.hair_seed);
+            if (ImGui::InputInt(kit::prop("Seed"), &seed)) l.hair_seed = std::uint32_t(std::max(seed, 0));
+            committed |= ImGui::IsItemDeactivatedAfterEdit();
+        }
+        kit::end_props();
+        ImGui::TextDisabled("Hair cards grow on this body's scalp; they follow on release.");
+    }
+    if (kit::component_card("Export", kit::Icon::Save, tk::kAccent, nullptr, {}, false)) {
+        kit::begin_props();
+        ImGui::Checkbox(kit::prop("Baked LODs"), &s.lods);
+        kit::tooltip("Four levels of detail in the saved file (MSFT_lod, about 2 s)");
+        kit::end_props();
+    }
+    return committed;
+}
+
 constexpr std::uint32_t kPreviewW = 384, kPreviewH = 512;
 
 } // namespace
@@ -136,6 +329,9 @@ struct Editor::CharacterPreview {
     std::vector<anatomy::Expression> shapes; // made on demand for `cached`
     bool shapes_stale{true};
     std::vector<math::Vec3> positions, normals;
+    // MIMIC: opaque parts only, coloured per vertex from the parts' colours and maps.
+    bool vertex_colored{false};
+    std::vector<std::uint32_t> preview_indices, colors;
 };
 
 void Editor::CharacterPreviewDeleter::operator()(CharacterPreview* p) const noexcept {
@@ -230,13 +426,16 @@ Status Editor::render_character_preview(rhi::CommandBuffer& cmd) {
     mesh.normals = pv->normals;
     mesh.uvs.reserve(pv->cached.uvs.size());
     for (const auto& uv : pv->cached.uvs) mesh.uvs.push_back({uv[0], uv[1]});
-    mesh.indices = pv->cached.indices;
+    mesh.indices = pv->vertex_colored ? pv->preview_indices : pv->cached.indices;
+    if (pv->vertex_colored && !pv->clay) mesh.colors = pv->colors;
     auto published = publish_mesh(std::move(mesh));
     if (!published) return std::move(published).error();
     Scene& s = pv->scene;
     s.world().add<ProceduralMeshComponent>(pv->body).mesh = *published;
     auto* mr = s.world().get<MeshRendererComponent>(pv->body);
-    mr->base_color = pv->clay ? math::Color{0.72f, 0.70f, 0.67f, 1} : math::Color{pv->color.x, pv->color.y, pv->color.z, 1};
+    mr->base_color = pv->clay             ? math::Color{0.72f, 0.70f, 0.67f, 1}
+                     : pv->vertex_colored ? math::Color{1, 1, 1, 1}
+                                          : math::Color{pv->color.x, pv->color.y, pv->color.z, 1};
     mr->roughness = pv->clay ? 0.95f : 0.55f;
     s.update_transforms();
     // Orbit camera round the body's middle.
@@ -285,6 +484,15 @@ void Editor::draw_character_creator() {
                        "Shape a body with Gamut Anatomy, then save it as a rigged character that plays every starter clip.");
     ImGui::PopTextWrapPos();
 
+    // Model: the stylised mannequin or the scan-derived MIMIC Human.
+    {
+        static constexpr const char* kModels[] = {"Mannequin", "MIMIC Human"};
+        int m = int(s.model);
+        if (kit::segmented("##model", &m, kModels, 2)) s.model = CreatorModel(m);
+        kit::tooltip("MIMIC Human: scan-derived body with eyes, teeth, 52 face shapes, skin maps and hair");
+    }
+    const bool is_mimic = s.model == CreatorModel::Mimic;
+
     // Name and existing bodies.
     kit::begin_props();
     ImGui::InputText(kit::prop("Name"), &s.name);
@@ -309,9 +517,21 @@ void Editor::draw_character_creator() {
             for (const std::string& f : s.files)
                 if (ImGui::Selectable(f.c_str())) {
                     auto text = fs::read_text(db_->assets_dir() / f);
-                    if (text) {
+                    if (text && mimic::is_mimic_text(*text)) {
+                        auto parsed = mimic::parse_text(*text);
+                        auto look = mimic::parse_look(*text);
+                        s.model = CreatorModel::Mimic;
+                        s.design = parsed.design;
+                        s.look = look.look;
+                        s.name = std::filesystem::path(f).stem().string();
+                        for (const auto& w : parsed.warnings)
+                            notify("Open body: " + w, true);
+                        for (const auto& w : look.warnings)
+                            notify("Open body: " + w, true);
+                    } else if (text) {
                         auto parsed = anatomy::parse_params(*text);
                         p = parsed.params;
+                        s.model = CreatorModel::Mannequin;
                         s.name = std::filesystem::path(f).stem().string();
                         for (const auto& w : parsed.warnings) notify("Open body: " + w, true);
                     } else {
@@ -375,84 +595,113 @@ void Editor::draw_character_creator() {
 
     bool committed = false; // an edit finished this frame (drives auto-update)
 
-    // Presets.
-    kit::section_label("Start from");
-    const float right_edge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-    const ImGuiStyle& style = ImGui::GetStyle();
-    const auto wrap = [&](const char* text, bool first) {
-        const float bw = ImGui::CalcTextSize(text).x + style.FramePadding.x * 2;
-        if (!first && ImGui::GetItemRectMax().x + style.ItemSpacing.x + bw <= right_edge) ImGui::SameLine();
-    };
-    bool first = true;
-    for (const anatomy::Preset& pr : anatomy::presets()) {
-        const std::string label(pr.label);
-        wrap(label.c_str(), first);
-        first = false;
-        if (ImGui::Button(label.c_str())) p = pr.params, committed = true;
-    }
-    wrap("Randomize", false);
-    if (ImGui::Button("Randomize")) {
-        static std::mt19937 rng{std::random_device{}()};
-        std::normal_distribution<float> n(0.0f, 0.35f);
-        std::uniform_real_distribution<float> u(0.0f, 1.0f);
-        const float sex = u(rng) < 0.5f ? 0.0f : 1.0f;
-        anatomy::BodyParams r;
-        for (const anatomy::ParamInfo& info : anatomy::parameters()) {
-            float& v = r.*info.field;
-            if (info.id == "height") v = (sex > 0.5f ? 176.0f : 163.0f) + n(rng) * 20.0f;
-            else if (info.id == "sex") v = sex;
-            else v = n(rng);
-            v = std::clamp(v, info.min, info.max);
+    if (is_mimic) committed |= mimic_controls(s);
+    if (!is_mimic) {
+        // Presets.
+        kit::section_label("Start from");
+        const float right_edge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const auto wrap = [&](const char* text, bool first) {
+            const float bw = ImGui::CalcTextSize(text).x + style.FramePadding.x * 2;
+            if (!first && ImGui::GetItemRectMax().x + style.ItemSpacing.x + bw <= right_edge) ImGui::SameLine();
+        };
+        bool first = true;
+        for (const anatomy::Preset& pr : anatomy::presets()) {
+            const std::string label(pr.label);
+            wrap(label.c_str(), first);
+            first = false;
+            if (ImGui::Button(label.c_str())) p = pr.params, committed = true;
         }
-        p = r;
-        committed = true;
-    }
-    wrap("Reset", false);
-    if (ImGui::Button("Reset")) p = {}, committed = true;
+        wrap("Randomize", false);
+        if (ImGui::Button("Randomize")) {
+            static std::mt19937 rng{std::random_device{}()};
+            std::normal_distribution<float> n(0.0f, 0.35f);
+            std::uniform_real_distribution<float> u(0.0f, 1.0f);
+            const float sex = u(rng) < 0.5f ? 0.0f : 1.0f;
+            anatomy::BodyParams r;
+            for (const anatomy::ParamInfo& info : anatomy::parameters()) {
+                float& v = r.*info.field;
+                if (info.id == "height")
+                    v = (sex > 0.5f ? 176.0f : 163.0f) + n(rng) * 20.0f;
+                else if (info.id == "sex")
+                    v = sex;
+                else
+                    v = n(rng);
+                v = std::clamp(v, info.min, info.max);
+            }
+            p = r;
+            committed = true;
+        }
+        wrap("Reset", false);
+        if (ImGui::Button("Reset")) p = {}, committed = true;
 
-    // Sliders, grouped like Humanoit's body panel.
-    (void)kit::search_input("##bodyfilter", "Filter controls", s.filter, -1);
-    for (const char* group : kGroups) {
-        int edited = 0, shown = 0;
-        for (const anatomy::ParamInfo& info : anatomy::parameters()) {
-            if (info.group != group) continue;
-            if (!s.filter.empty() && !kit::contains_icase(info.label, s.filter) && !kit::contains_icase(info.id, s.filter)) continue;
-            ++shown;
-            edited += std::abs(p.*info.field - info.neutral) > 1e-4f && info.id != "height" && info.id != "sex";
+        // Sliders, grouped like Humanoit's body panel.
+        (void)kit::search_input("##bodyfilter", "Filter controls", s.filter, -1);
+        for (const char* group : kGroups) {
+            int edited = 0, shown = 0;
+            for (const anatomy::ParamInfo& info : anatomy::parameters()) {
+                if (info.group != group) continue;
+                if (!s.filter.empty() && !kit::contains_icase(info.label, s.filter) &&
+                    !kit::contains_icase(info.id, s.filter))
+                    continue;
+                ++shown;
+                edited += std::abs(p.*info.field - info.neutral) > 1e-4f && info.id != "height" && info.id != "sex";
+            }
+            if (shown == 0) continue;
+            const std::string badge = edited ? std::format("{} edited", edited) : std::string{};
+            if (!kit::component_card(group, kit::Icon::Entity, tk::kAccent, nullptr, badge,
+                                     !s.filter.empty() || group == kGroups[0]))
+                continue;
+            kit::begin_props();
+            for (const anatomy::ParamInfo& info : anatomy::parameters()) {
+                if (info.group != group) continue;
+                if (!s.filter.empty() && !kit::contains_icase(info.label, s.filter) &&
+                    !kit::contains_icase(info.id, s.filter))
+                    continue;
+                committed |= param_row(p, info);
+            }
+            kit::end_props();
         }
-        if (shown == 0) continue;
-        const std::string badge = edited ? std::format("{} edited", edited) : std::string{};
-        if (!kit::component_card(group, kit::Icon::Entity, tk::kAccent, nullptr, badge, !s.filter.empty() || group == kGroups[0]))
-            continue;
-        kit::begin_props();
-        for (const anatomy::ParamInfo& info : anatomy::parameters()) {
-            if (info.group != group) continue;
-            if (!s.filter.empty() && !kit::contains_icase(info.label, s.filter) && !kit::contains_icase(info.id, s.filter)) continue;
-            committed |= param_row(p, info);
-        }
-        kit::end_props();
-    }
-    p = anatomy::clamp(p);
+        p = anatomy::clamp(p);
 
-    // Skin.
-    if (kit::component_card("Skin", kit::Icon::Material, tk::kSuccess, nullptr, {}, false)) {
-        for (std::size_t i = 0; i < std::size(kSwatches); ++i) {
-            if (i > 0) ImGui::SameLine(0, 4);
-            ImGui::PushID(static_cast<int>(i));
-            if (ImGui::ColorButton(kSwatches[i].name, display(kSwatches[i].color), ImGuiColorEditFlags_NoAlpha, ImVec2(26, 26)))
-                s.color = kSwatches[i].color, committed = true;
-            ImGui::PopID();
+        // Skin.
+        if (kit::component_card("Skin", kit::Icon::Material, tk::kSuccess, nullptr, {}, false)) {
+            for (std::size_t i = 0; i < std::size(kSwatches); ++i) {
+                if (i > 0) ImGui::SameLine(0, 4);
+                ImGui::PushID(static_cast<int>(i));
+                if (ImGui::ColorButton(kSwatches[i].name, display(kSwatches[i].color), ImGuiColorEditFlags_NoAlpha,
+                                       ImVec2(26, 26)))
+                    s.color = kSwatches[i].color, committed = true;
+                ImGui::PopID();
+            }
+            kit::begin_props();
+            float rgb[3] = {s.color.x, s.color.y, s.color.z};
+            if (ImGui::ColorEdit3(kit::prop("Colour"), rgb, ImGuiColorEditFlags_Float))
+                s.color = {rgb[0], rgb[1], rgb[2]};
+            committed |= ImGui::IsItemDeactivatedAfterEdit();
+            kit::end_props();
         }
-        kit::begin_props();
-        float rgb[3] = {s.color.x, s.color.y, s.color.z};
-        if (ImGui::ColorEdit3(kit::prop("Colour"), rgb, ImGuiColorEditFlags_Float)) s.color = {rgb[0], rgb[1], rgb[2]};
-        committed |= ImGui::IsItemDeactivatedAfterEdit();
-        kit::end_props();
-    }
 
-    // Pose: every saved character carries all presets as Pose_* clips; this one is also written
-    // into the joint nodes so the file shows it in any viewer.
-    if (kit::component_card("Pose", kit::Icon::Entity, tk::kAccent, nullptr, {}, false)) {
+        // Pose: every saved character carries all presets as Pose_* clips; this one is also written
+        // into the joint nodes so the file shows it in any viewer.
+        if (kit::component_card("Pose", kit::Icon::Entity, tk::kAccent, nullptr, {}, false)) {
+            const auto list = anatomy::poses();
+            s.pose = std::clamp(s.pose, 0, int(list.size()) - 1);
+            kit::begin_props();
+            const std::string current(list[std::size_t(s.pose)].label);
+            if (ImGui::BeginCombo(kit::prop("Shown pose"), current.c_str())) {
+                for (std::size_t i = 0; i < list.size(); ++i) {
+                    const std::string label(list[i].label);
+                    if (ImGui::Selectable(label.c_str(), int(i) == s.pose)) s.pose = int(i), committed = true;
+                    if (ImGui::IsItemHovered()) kit::tooltip(std::string(list[i].description).c_str());
+                }
+                ImGui::EndCombo();
+            }
+            kit::end_props();
+            ImGui::TextDisabled("Clips Pose_APose ... Pose_Reach are added to every saved character.");
+        }
+    } // mannequin controls
+    if (is_mimic && kit::component_card("Pose", kit::Icon::Entity, tk::kAccent, nullptr, {}, false)) {
         const auto list = anatomy::poses();
         s.pose = std::clamp(s.pose, 0, int(list.size()) - 1);
         kit::begin_props();
@@ -461,18 +710,45 @@ void Editor::draw_character_creator() {
             for (std::size_t i = 0; i < list.size(); ++i) {
                 const std::string label(list[i].label);
                 if (ImGui::Selectable(label.c_str(), int(i) == s.pose)) s.pose = int(i), committed = true;
-                if (ImGui::IsItemHovered()) kit::tooltip(std::string(list[i].description).c_str());
             }
             ImGui::EndCombo();
         }
         kit::end_props();
-        ImGui::TextDisabled("Clips Pose_APose ... Pose_Reach are added to every saved character.");
     }
 
     // Measurements: regenerate when the parameters change (a body takes a few milliseconds).
-    const bool body_changed = !s.measured_for || !(*s.measured_for == p);
-    if (body_changed) {
-        anatomy::Body body = anatomy::generate(p);
+    bool body_changed = false;
+    std::optional<anatomy::Body> built;
+    if (is_mimic) {
+        // While a slider is held the body follows without hair or maps (a MIMIC body takes about
+        // 10 ms); on release it is dressed (hair 0.2-0.3 s, preview maps about 0.2 s more).
+        const bool shape_changed = s.built_model != s.model || !s.mimic_for || !(*s.mimic_for == s.design);
+        const bool look_changed = !s.mimic_look_for || !(*s.mimic_look_for == s.look);
+        const bool holding = ImGui::IsAnyItemActive();
+        if (shape_changed || look_changed || !s.mimic_dressed) {
+            if (holding && (shape_changed || look_changed)) {
+                mimic::Look quick = s.look;
+                quick.hair_style = mimic::HairStyle::None;
+                built = mimic::generate(s.design, quick, false);
+                s.mimic_dressed = false;
+            } else if (!holding) {
+                mimic::Look shown = s.look;
+                shown.texture_size = s.preview_textures ? 256u : 0u;
+                built = mimic::generate(s.design, shown, s.preview_textures);
+                s.mimic_dressed = true;
+            }
+            if (built) {
+                s.mimic_for = s.design;
+                s.mimic_look_for = s.look;
+            }
+        }
+    } else if (s.built_model != s.model || !s.measured_for || !(*s.measured_for == p)) {
+        built = anatomy::generate(p);
+    }
+    if (built) {
+        body_changed = true;
+        s.built_model = s.model;
+        anatomy::Body body = std::move(*built);
         s.height_m = body.height_m;
         s.generate_ms = body.stats.milliseconds;
         s.issues = anatomy::validate(body).size();
@@ -491,8 +767,19 @@ void Editor::draw_character_creator() {
                     if (spec.find(presets[std::size_t(i)].id) != std::string_view::npos) pv0.expression = i;
             }
         }
-        character_preview_->cached = std::move(body);
-        character_preview_->shapes_stale = true;
+        CharacterPreview& pvb = *character_preview_;
+        pvb.vertex_colored = is_mimic;
+        pvb.preview_indices.clear();
+        pvb.colors.clear();
+        if (is_mimic) {
+            pvb.preview_indices = mimic::preview_indices(body);
+            const auto lin = mimic::preview_colors(body);
+            pvb.colors.reserve(lin.size());
+            for (const auto& c : lin)
+                pvb.colors.push_back(pack_srgb(c));
+        }
+        pvb.cached = std::move(body);
+        pvb.shapes_stale = true;
     }
     if (CharacterPreview* pv = character_preview_.get()) {
         // The card at the top shows it from the next frame on.
@@ -530,7 +817,9 @@ void Editor::draw_character_creator() {
         }
         ImGui::EndDisabled();
     }
-    ImGui::TextDisabled("Height %.1f cm  |  %u vertices  |  built in %.1f ms%s", s.height_m * 100.0f, anatomy::template_vertex_count(),
+    const std::uint32_t shown_vertices = character_preview_ ? std::uint32_t(character_preview_->cached.positions.size())
+                                                            : anatomy::template_vertex_count();
+    ImGui::TextDisabled("Height %.1f cm  |  %u vertices  |  built in %.1f ms%s", s.height_m * 100.0f, shown_vertices,
                         s.generate_ms, s.issues ? "  |  check failed" : "");
 
     // Save.
@@ -541,13 +830,20 @@ void Editor::draw_character_creator() {
         const fs::Path dir = db_->assets_dir() / "characters";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
-        const anatomy::Body body = anatomy::generate(p);
+        anatomy::Body body = is_mimic ? mimic::generate(s.design, s.look, true) : anatomy::generate(p);
+        if (is_mimic && s.lods) mimic::build_lods(body);
         std::span<const std::uint8_t> clips;
-        if (const project::StarterCharacter* c = project::find_starter_character(p.sex >= 0.5f ? "mannequin_m" : "mannequin_f"))
+        if (const project::StarterCharacter* c =
+                project::find_starter_character(is_mimic || p.sex >= 0.5f ? "mannequin_m" : "mannequin_f"))
             clips = project::starter_character_glb(*c);
-        const auto glb = anatomy::write_glb(body, safe_name(s.name), clips, s.color, true,
-                                             anatomy::poses()[std::size_t(std::clamp(s.pose, 0, int(anatomy::poses().size()) - 1))].id);
-        if (auto st = fs::write_text_atomic(db_->assets_dir() / (base + ".gbody"), anatomy::write_params(p)); !st.ok()) {
+        const math::Vec3 tint =
+            is_mimic ? math::Vec3{s.look.flat_color[0], s.look.flat_color[1], s.look.flat_color[2]} : s.color;
+        const auto glb = anatomy::write_glb(
+            body, safe_name(s.name), clips, tint, true,
+            anatomy::poses()[std::size_t(std::clamp(s.pose, 0, int(anatomy::poses().size()) - 1))].id);
+        const std::string text =
+            is_mimic ? mimic::write_text(s.design) + mimic::write_look(s.look) : anatomy::write_params(p);
+        if (auto st = fs::write_text_atomic(db_->assets_dir() / (base + ".gbody"), text); !st.ok()) {
             notify("Save body: " + st.error().message, true);
             return;
         }
@@ -584,7 +880,8 @@ void Editor::draw_character_creator() {
     kit::tooltip("Rebuild the saved character whenever a slider is released, so placed copies follow the edit.");
     ImGui::EndDisabled();
     if (can_save && s.auto_update && committed && s.last_saved == base) save(false);
-    ImGui::TextDisabled("Saves assets/%s.gbody and .glb", base.c_str());
+    ImGui::TextDisabled("Saves assets/%s.gbody and .glb%s", base.c_str(),
+                        is_mimic && s.look.texture_size ? " (baking maps takes a few seconds)" : "");
     ImGui::End();
 }
 

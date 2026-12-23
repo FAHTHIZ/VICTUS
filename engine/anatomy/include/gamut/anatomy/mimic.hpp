@@ -23,6 +23,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -115,6 +116,7 @@ struct HairOptions {
     std::array<float, 3> color{0.09f, 0.06f, 0.045f};  // linear RGB (multiplies the atlas)
     std::uint32_t seed{1};
     std::uint32_t texture_size{1024};                  // strand atlas (square, 256 .. 4096)
+    [[nodiscard]] bool operator==(const HairOptions&) const noexcept = default;
 };
 // Appends the "hair_scalp" part (double-sided, alpha-masked) and its "HairCards" texture.
 // Returns false for non-MIMIC bodies, HairStyle::None, or a body that already has hair.
@@ -267,6 +269,7 @@ struct SkinLook {
     std::array<float, 3> hair_color{0.09f, 0.06f, 0.045f}; // linear RGB (brows)
     std::array<float, 3> iris_color{0.25f, 0.14f, 0.06f};  // linear RGB (stroma)
     std::uint64_t seed{1};
+    [[nodiscard]] bool operator==(const SkinLook&) const noexcept = default;
 };
 struct BakeOptions {
     std::uint32_t skin_size{2048}; // skin maps (square, power of two, 256..8192)
@@ -276,6 +279,43 @@ struct BakeOptions {
 // Adds textures to `body` (replacing any) and binds them to the skin, eye and mouth parts.
 // Returns false (and leaves the body unchanged) if the body is not a MIMIC body with eyes.
 bool bake_materials(Body& body, const SkinLook& look = {}, const BakeOptions& options = {});
+
+// ---- Appearance in the Creator (M8) -------------------------------------------------------
+// What a design wears besides its shape: skin look, scalp hair and the texture resolution. It is
+// saved in the same .gbody text as "look.*" and "hair.*" lines (parse_text() ignores them):
+//   look.tone 0.3   look.warmth 0.5   look.flush 0.5   look.freckles 0   look.brows 0.7
+//   look.pores 1    look.seed 1       look.iris 0.25 0.14 0.06   look.hair_color 0.09 0.06 0.045
+//   look.color 0.8 0.66 0.56 (flat skin colour without textures)   look.textures 2048 (0 = none)
+//   hair.style side_part   hair.length 1   hair.density 1   hair.seed 1
+// Hair colour is look.hair_color (brows and scalp share it).
+struct Look {
+    SkinLook skin;
+    HairStyle hair_style{HairStyle::None};
+    float hair_length{1.0f}, hair_density{1.0f};
+    std::uint32_t hair_seed{1};
+    std::uint32_t texture_size{0};                        // skin maps; 0 = flat colours, else 256 .. 8192
+    std::array<float, 3> flat_color{0.80f, 0.66f, 0.56f}; // linear skin colour without textures
+    [[nodiscard]] bool operator==(const Look&) const noexcept = default;
+};
+// Only non-default lines (empty for Look{}).
+[[nodiscard]] std::string write_look(const Look& look);
+struct LookResult {
+    Look look;
+    bool any{false};                   // the text had at least one look / hair line
+    std::vector<std::string> warnings; // "line 4: ..."
+};
+[[nodiscard]] LookResult parse_look(std::string_view text);
+// The design's body wearing `look`: generate(), then hair, then (texture_size > 0) baked
+// materials. Without textures, the skin part takes flat_color and brows / scalp hair the hair
+// colour. `textures` false skips the bake whatever texture_size says (fast previews).
+[[nodiscard]] Body generate(const Design& design, const Look& look, bool textures = true);
+
+// Preview helpers for viewports that draw one untextured mesh with vertex colours: per vertex
+// linear RGB from its part's base colour times its base-colour texture (sampled at the vertex UV,
+// sRGB decoded), and the triangles of opaque parts (blended parts such as the cornea and eye
+// occlusion are left out; alpha-masked hair cards only with `masked`).
+[[nodiscard]] std::vector<std::array<float, 3>> preview_colors(const Body& body);
+[[nodiscard]] std::vector<std::uint32_t> preview_indices(const Body& body, bool masked = true);
 
 // The 72 FACS shapes for this body (sparse position and normal offsets at full weight).
 [[nodiscard]] std::vector<Expression> facs(const Body& body);

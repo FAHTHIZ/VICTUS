@@ -279,8 +279,10 @@ Design notes from the M3 survey (2026-12-22):
       `MSFT_lod`, interface request 5; per-expression error; more than four levels.)
 
 ### M8. Character Creator and export
-- [ ] Creator: model switch (Mannequin / MIMIC Human), identity sliders, face, eyes, teeth, skin tone,
-      expression preview; live preview uses the engine renderer.
+- [x] Creator: model switch (Mannequin / MIMIC Human), identity sliders, face, eyes, teeth, skin tone,
+      expression preview; live preview uses the engine renderer (ADR-0626: look lines in `.gbody`,
+      bare body while dragging, dressed with hair and a 256² vertex-colour bake on release). Open:
+      the preview uses the editor's lit preview shader, not the skin profile; no captured clips.
 - [ ] Export GLB with morph targets, eye/teeth/tongue meshes and materials; re-import passes validation.
 - [x] Captured body motion: BVH (RGB MoCap, Mixamo, SMPL, Unreal names) retargeted onto any body
       and exported as a glTF clip with `gamut body --mocap/--face` (ADR-0623). Open: FBX, IK foot
@@ -450,3 +452,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: M4 sparse evaluation (ADR-0624): `ExpressionEvaluator` with vertex-major int16 deltas,
   SSE2/NEON inner loop and optional job-system split; 52 channels in 0.87 ms (0.51 ms on two
   workers) vs 1.13 ms, within 1.7 µm of `apply_expressions`; new timing and parity case.
+- 2026-12-23: M8 Creator MIMIC mode (ADR-0626): `mimic::Look` with `write_look`/`parse_look`,
+  `generate(design, look)`, `preview_colors`/`preview_indices`; Creator model switch, identity,
+  skin, eye, hair and export cards; save writes `.gbody` + rigged `.glb`. Two new cases
+  (`mimic_appearance_tests.cpp`, 28 assertions).

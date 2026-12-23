@@ -6913,6 +6913,31 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Consequences:** No collision against the body or attachments (offsets are small and the inward limit keeps them out of the bone, but skin-on-skin contact such as thigh to thigh is not handled), no rotation-induced (centrifugal) response beyond what the anchors' velocities carry, and no GPU path. Nothing drives it yet in the editor, the CLI or GLB export; offsets are not baked into clips. Visual review renders and low-end CPU measurements are still to do. The profile format and the `Simulator` interface are what a later solver (XPBD cage, learned deformer) would replace without changing character content.
 
+### ADR-0626: MIMIC in the Character Creator and the look format
+
+Status: Accepted (2026-12-23)
+
+Context: MIMIC was reachable only from C++ and `gamut body --model mimic`. Creator users could not
+choose it, and a `.gbody` stored only the shape (design), so skin, eye and hair choices were lost.
+Character creators we studied (MetaHuman Creator, Character Creator 4, MakeHuman/MPFB, the Blender
+Human Generator) keep shape and appearance as separate presets and show a cheap preview while a
+slider moves, finishing the expensive look on release.
+
+Decision:
+- `mimic::Look` (skin look, hair style/length/density/seed, saved map size, untextured colour) is
+  written as `look.*` and `hair.*` lines after the design text; `parse_text` skips them and
+  `parse_look` reads them with warnings for bad values, so old files stay valid.
+- `mimic::generate(design, look, textures)` is the one entry point the Creator and CLI share.
+- The Creator gets a Model switch. While any control is held it rebuilds the bare body (about
+  10 ms); on release it rebuilds with hair and, optionally, a 256² skin bake that is sampled into
+  per-vertex colours (`preview_colors`) with translucent parts (cornea, tear line, occlusion)
+  dropped from the preview index list (`preview_indices`). The saved `.glb` bakes the chosen map
+  size and optional LODs.
+
+Consequences: MIMIC is a Creator model with identity, skin, eye and hair controls; the preview is
+an approximation of the exported material (no skin profile, no transparency); saving with maps
+takes a few seconds on the editor thread.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

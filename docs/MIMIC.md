@@ -429,4 +429,27 @@ and animation export.
 - Without `--textures`, exported MIMIC GLBs have no textures, so character-check reports two
   warnings for each of the twelve materials; with it, the skin, eye and mouth materials are
   textured, and the socket, pupil, cornea and the parts without normal maps still warn.
-- Selectable in `gamut body --model mimic`, not yet in the Character Creator (M8).
+- Selectable in `gamut body --model mimic` and in the Character Creator (Model: MIMIC Human, ADR-0626).
+
+## Character Creator and looks (ADR-0626)
+
+The editor's Character Creator has a Model switch: Mannequin or MIMIC Human. MIMIC Human shows
+presets, Randomize (with a Variety spread), body sliders with measurements and lengths, the 45
+identity components, a Skin & eyes card (tone, warmth, flush, freckles, brows, pores, seed, iris
+and hair colours), a Hair card (style, length, density, seed) and an Export card (saved map size,
+baked LODs). While a slider is held the preview follows the bare body (about 10 ms); on release it
+is dressed with hair and, if Preview maps is on, a 256² skin bake shown as vertex colours.
+
+A MIMIC `.gbody` is the design text followed by look lines, which older readers skip:
+
+```
+look.tone 0.45
+look.warmth 0.5
+look.iris 0.32 0.22 0.12
+look.textures 2048
+hair.style short
+hair.length 1
+```
+
+API: `mimic::Look`, `write_look`, `parse_look`, `generate(design, look, textures)`,
+`preview_colors(body)` and `preview_indices(body, masked)` in `gamut/anatomy/mimic.hpp`.
