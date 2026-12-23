@@ -8766,6 +8766,24 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 - `validate` finds nothing new beyond the shells' open hems;
 - `relic_pose` raises the right hand to head height beside the face.
 
+
+### ADR-0675: Nova jacket front: edge line, notched lapels, back-only collar
+
+**Status:** Accepted (2026-12-23). Session mimic-relics.
+
+**Context:** The first Nova jacket (ADR-0674) cut its opening with a box test on |x| and z. Around the neck the box left thin vertical slivers of leather beside the halter straps, the collar wrapped the front of the throat, and the open front had no lapels, so it read as a bolero rather than the reference's moto jacket.
+
+**Decision:**
+- The open front follows one smooth half-width curve `e(y)`: 64 mm at the neck point, 96 mm at the lapel break (just under the bust apex) and 118 mm at the waist hem. The hem drops 20 mm to the waist.
+- The collar is cut by the neck weight: on vertices mostly skinned to the neck or head, only the half behind the neck joint is kept, so it stands at the back and sides and leaves the throat open.
+- Lapels are their own shell, `relic_lapels`: a band outside `e(y)` that widens from 0 at the break to 62 mm at the gorge line, with a V notch where it meets the collar. It sits 6 mm further out than the jacket, rolls 2 mm at the edge and uses the glossier top leather, so its rim catches light against the matte body of the jacket.
+
+**Consequences:**
+- The lapel is still a shell, not a folded panel: it has no underside and no roll line.
+- The collar is a flared offset, not a separate stand-and-fall piece.
+
+**Evidence:** `tests/anatomy/mimic_relics_tests.cpp` requires `relic_lapels` with more than 300 triangles, normalised weights and clearance from the skin, like the other shells. Before/after renders were checked with `mimic_look` (yaw 0 and 20).
+
 ### ADR-0950: Draco bitstreams with metadata are refused
 
 **Status:** Accepted (2026-12-23). Amends ADR-0801 (Draco glTF decoding). Session engine-studio-ux-2.

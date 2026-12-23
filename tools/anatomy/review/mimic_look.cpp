@@ -109,6 +109,7 @@ int main(int argc, char** argv) {
     mimic::BakeOptions opt;
     float roll = 0;
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, exposure = 1;
+    std::string recipe_path;
     std::string relic, bg, light_rig, exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc, asym;
     float hair_len = 1.0f, hair_density = 1.0f;
     std::uint32_t hair_seed = 0; // 0: seed + 1
@@ -176,6 +177,7 @@ int main(int argc, char** argv) {
             sliders = v; // name:value,... (mimic::sliders())
         else if (k == "preset")
             preset_id = v; // mimic::presets() id (ignored when seed is set)
+        else if (k == "recipe") recipe_path = v; // with relic=: a .gbody file used instead of the embedded recipe (tuning)
         else if (k == "relic") relic = v; // mimic::relics() id (ADR-0674): the finished character; pose=relic for its display pose
         else if (k == "bg") bg = v;       // "city": night-city bokeh backdrop
         else if (k == "light") light_rig = v; // "portrait": soft key, cool and warm rims; "back": raking key from behind
@@ -260,7 +262,20 @@ int main(int argc, char** argv) {
     Body body;
     if (!relic.empty()) {
         const auto t0r = std::chrono::steady_clock::now();
-        std::optional<Body> rb = mimic::make_relic(relic, opt.skin_size);
+        std::optional<Body> rb;
+        if (!recipe_path.empty()) {
+            FILE* rf = std::fopen(recipe_path.c_str(), "rb");
+            if (!rf) return std::fprintf(stderr, "cannot read %s\n", recipe_path.c_str()), 2;
+            std::string text;
+            char buf[4096];
+            for (std::size_t n; (n = std::fread(buf, 1, sizeof buf, rf)) > 0;) text.append(buf, n);
+            std::fclose(rf);
+            mimic::LookResult rl = mimic::parse_look(text);
+            rl.look.texture_size = opt.skin_size;
+            rb = mimic::generate(mimic::parse_text(text).design, rl.look, true);
+            mimic::add_relic_outfit(*rb, relic);
+        } else
+            rb = mimic::make_relic(relic, opt.skin_size);
         if (!rb) return std::fprintf(stderr, "unknown relic %s\n", relic.c_str()), 2;
         body = std::move(*rb);
         std::fprintf(stderr, "relic %s %.0f ms, %zu vertices, %zu triangles\n", relic.c_str(),

@@ -45,7 +45,7 @@ TEST_CASE("mimic relics: Nova's outfit is skinned shells outside her skin") {
     const std::optional<Body> nova = mimic::make_relic("nova", 0);
     REQUIRE(nova);
     const Body& b = *nova;
-    for (const char* n : {"relic_jacket", "relic_top", "relic_top_straps", "relic_pants", "relic_belt", "relic_gloves", "relic_jacket_patch",
+    for (const char* n : {"relic_jacket", "relic_lapels", "relic_top", "relic_top_straps", "relic_pants", "relic_belt", "relic_gloves", "relic_jacket_patch",
                           "relic_jacket_strap", "relic_buckle_belt"}) {
         INFO(n);
         const BodyPart* p = part(b, n);
@@ -53,6 +53,7 @@ TEST_CASE("mimic relics: Nova's outfit is skinned shells outside her skin") {
         CHECK(p->index_count > 30);
     }
     CHECK(part(b, "relic_jacket")->index_count / 3 > 5000);
+    CHECK(part(b, "relic_lapels")->index_count / 3 > 300); // notched lapels lie over the open front (ADR-0675)
     // Every outfit vertex is weighted like a body vertex (weights sum to 1, valid joints).
     const BodyPart& skin = b.parts[0];
     std::vector<char> is_skin(b.positions.size(), 0);

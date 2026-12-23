@@ -556,28 +556,54 @@ bool add_nova_outfit(Body& body) {
     };
 
     // Jacket ---------------------------------------------------------------------------------
+    // A cropped moto jacket worn open. The front edge is a smooth line e(y) (half-width from the
+    // midline): narrow at the neck point, opening around the bust and hanging straight to the
+    // waist hem. Above the break point a notched lapel lies over the front (its own part, so its
+    // rim reads), and the collar stands only behind the neck.
     std::vector<float> jf(nv, kOut), jo(nv, 0.009f);
-    const float hem = F.spine_y - 0.025f;
+    const float hem = F.spine_y - 0.045f;
+    const Vec3 neck_j = J("Neck");
+    const float brk = F.bust.y - 0.010f;          // lapel break point
+    const float notch = ny - 0.028f;              // gorge line: collar meets lapel
+    const auto edge = [&](float y) {              // front-edge half-width
+        if (y > ny) return 0.064f;
+        if (y > brk) return lerp(0.096f, 0.064f, (y - brk) / (ny - brk));
+        return lerp(0.096f, 0.118f, (brk - y) / 0.07f);
+    };
+    const auto lapel_w = [&](float y) {           // lapel width from the edge, outwards
+        if (y < brk || y > ny + 0.022f) return 0.0f;
+        const float t = (y - brk) / (notch - brk);
+        if (y <= notch) return lerp(0.0f, 0.062f, t);
+        return lerp(0.042f, 0.012f, (y - notch) / (ny + 0.022f - notch)); // collar end above notch
+    };
+    std::vector<float> lpf(nv, kOut), lpo(nv, 0);
     for (const std::uint32_t v : verts) {
         const Vec3 p = body.positions[v];
         const float arm = limb(v), ax = std::abs(p.x);
         const float f_wrist = -0.006f - past_wrist(p);
-        const float f_neck = ny + 0.068f - p.y;
+        const float f_neck = ny + 0.060f - p.y;
         const float f_hem = p.y - hem + arm * 0.3f;
-        const float open = p.y > ny - 0.02f ? 0.062f
-                          : p.y > F.bust.y ? lerp(0.120f, 0.062f, (p.y - F.bust.y) / (ny - 0.02f - F.bust.y))
-                                           : lerp(0.120f, 0.135f, (F.bust.y - p.y) / 0.08f);
-        const float f_open = std::max({ax - open, 0.012f - p.z, arm * 0.5f - 0.04f});
+        const bool front = p.z > neck_j.z + 0.010f;
+        // On the neck itself only the back half carries the collar.
+        const float neckw = R.w(v, Regions::kNeck | Regions::kHead);
+        const float f_collar = neckw > 0.35f ? (neck_j.z + 0.028f - p.z) + (0.35f - neckw) * 0.05f : 1.0f;
+        const float f_open = front && arm < 0.5f ? ax - edge(p.y) : 1.0f;
         const float f_leg = 0.1f - R.w(v, Regions::kLeg | Regions::kFoot);
-        jf[v] = std::min({f_wrist, f_neck, f_hem, f_open, f_leg});
+        jf[v] = std::min({f_wrist, f_neck, f_hem, f_open, f_collar, f_leg});
         float o = 0.009f + 0.003f * std::clamp(arm * 2 - 0.5f, 0.0f, 1.0f);
         // The collar stands off the neck and flares as it rises.
-        if (arm < 0.3f) o += 0.016f * std::clamp((p.y - (ny - 0.015f)) / 0.06f, 0.0f, 1.0f);
-        // Lapels: the front edge rolls out a little.
-        if (p.z > 0.012f && p.y > F.bust.y - 0.03f) o += 0.004f * std::clamp(1 - (ax - open) / 0.02f, 0.0f, 1.0f);
+        if (arm < 0.3f) o += 0.014f * std::clamp((p.y - (ny - 0.015f)) / 0.06f, 0.0f, 1.0f);
         jo[v] = o;
+        // Lapel: a band outside the front edge, with the notch cut where it meets the collar.
+        if (front && arm < 0.4f && p.y > brk - 0.004f && p.y < ny + 0.022f) {
+            const float d = ax - edge(p.y);
+            const float notch_cut = std::abs(p.y - notch) * 1.4f + (d - 0.040f) * 0.6f; // V notch
+            lpf[v] = std::min({d + 0.002f, lapel_w(p.y) - d, notch_cut + 0.004f});
+            lpo[v] = o + 0.0060f + 0.002f * std::clamp(1 - d / 0.03f, 0.0f, 1.0f); // rolls at the edge
+        }
     }
     add_shell(body, "relic_jacket", jf, jo, jacket_m, 0.004f);
+    add_shell(body, "relic_lapels", lpf, lpo, top_m, 0.0045f, 3);
 
     // Shoulder strap (her left) over the jacket.
     const float sx = 0.122f;
