@@ -148,6 +148,13 @@
 <td>Compiled into <code>engine/human</code>; notice ships in exported games' <code>THIRD_PARTY_NOTICES.txt</code></td>
 </tr>
 <tr>
+<td>Momentum Human Rig (MHR) assets (LOD1 body, identity and expression shapes, skin weights, rest skeleton)</td>
+<td>v1.2.2 release assets of https://github.com/facebookresearch/MHR (source commit <code>eaa6b64da221e15cded4d0141bd85870beb5969d</code>); <code>common/rig.npz</code> SHA-256 <code>58edb549bda280c0f42a991b5d7f623cf5193c95afc524b252bf0c546de276b7</code>, <code>lod1/lod1.npz</code> SHA-256 <code>c49cbd7cb05938c9c650b8f52a267769b23eb3a901c4eba272a66336eedebef4</code>, pinned in <code>tools/anatomy/bake_mimic.py</code></td>
+<td>Apache-2.0 (<code>third_party/mhr/LICENSE</code>, Copyright Meta Platforms, Inc. and affiliates; the upstream README applies it to the project)</td>
+<td>MIMIC Human base model (ADR-0610): baked offline into <code>engine/anatomy/data/mimic_lod1.bin</code>; no MHR code is used</td>
+<td>Derived data embedded in <code>gamut_anatomy</code> and in every exported MIMIC body; modifications listed in <code>third_party/mhr/NOTICE</code> (reposed, skin remapped to 60 joints, regressor added, quantised, correctives dropped)</td>
+</tr>
+<tr>
 <td>doctest</td>
 <td>2.5.3 (vendored <code>third_party/doctest</code>)</td>
 <td>MIT</td>
@@ -334,6 +341,13 @@
 <td>commit <code>f700c7790aaa030e794b52ba7791a05c085faf0c</code>, tarball <code>https://github.com/jpcy/xatlas/archive/f700c7790aaa030e794b52ba7791a05c085faf0c.tar.gz</code> SHA-256 <code>57b56dbedab3bf0a487e4c0ed3cc3fe79210d4a008d59a8326af59196a3487eb</code>, fetched by CMake (<code>gamut_fetch_xatlas</code>); <code>source/xatlas/xatlas.cpp</code> compiled into the static <code>gamut_xatlas</code> with <code>XA_MULTITHREADED=0</code>; unmodified</td>
 <td>MIT (<code>LICENSE</code>: Copyright (c) 2018-2020 Jonathan Young)</td>
 <td>Lightmap UV unwrapping and chart packing for baked lighting (<code>engine/render</code> <code>lightmap.cpp</code>, ADR-0122)</td>
+<td>Statically linked into player, editor and CLI; notice ships in exported games' <code>THIRD_PARTY_NOTICES.txt</code></td>
+</tr>
+<tr>
+<td>V-HACD</td>
+<td>4.1.0, tarball <code>https://github.com/kmammou/v-hacd/archive/refs/tags/v4.1.0.tar.gz</code> SHA-256 <code>9fe895cd10ec995d2171b11bde97aaaa221b418a3aaed0f5d9a068ae057d626b</code>, fetched by CMake (<code>gamut_fetch_vhacd</code>); single header <code>include/VHACD.h</code> compiled into <code>gamut_physics</code> with <code>VHACD_DISABLE_THREADING</code>; unmodified</td>
+<td>BSD-3-Clause (<code>LICENSE</code>: Copyright (c) 2011, Khaled Mamou)</td>
+<td>Approximate convex decomposition of collision meshes for dynamic bodies (<code>engine/physics</code> <code>convex_decomposition.cpp</code>, ADR-0705)</td>
 <td>Statically linked into player, editor and CLI; notice ships in exported games' <code>THIRD_PARTY_NOTICES.txt</code></td>
 </tr>
 <tr>

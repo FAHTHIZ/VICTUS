@@ -208,7 +208,7 @@ can export a C function. The engine never passes C++ types across the boundary.<
 <span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">GAMUT_PLUGIN_OK</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre></div>
-<h3 id="interfaces-api-11">Interfaces (API 1.1)</h3>
+<h3 id="interfaces-api-12">Interfaces (API 1.2)</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -224,6 +224,10 @@ can export a C function. The engine never passes C++ types across the boundary.<
 <tr>
 <td><code>gamut.systems.1</code></td>
 <td><code>add_system(host, name, phase, fn, user)</code>: a per-frame system <code>plugin.&lt;plugin&gt;.&lt;name&gt;</code> in PreUpdate, FixedUpdate, Update or PostUpdate; only during <code>init</code></td>
+</tr>
+<tr>
+<td><code>gamut.systems.2</code> (API 1.2)</td>
+<td><code>add_system(host, name, phase, fn, user, options)</code> with <code>GamutSystemOptions</code> (ADR-0708): <code>after</code>/<code>before</code> (comma-separated full system names), <code>interval</code>/<code>offset</code>, and <code>parallel</code> with <code>reads</code>/<code>writes</code> keys (component names such as <code>Transform</code>, or any shared key; <code>*</code> = everything) under the engine's parallel-batch rules (ADR-0305). A parallel system may run on a worker thread beside non-conflicting systems: it must be thread-safe, touch only what it declares, and make no structural change (<code>gamut.scene.1</code> <code>create</code> returns <code>GAMUT_NULL_ENTITY</code> and <code>destroy</code> does nothing inside it, with an error in the log). Set the manifest's <code>&quot;api&quot;</code> to <code>&quot;1.2&quot;</code> when you use it</td>
 </tr>
 <tr>
 <td><code>gamut.scene.1</code></td>
@@ -280,8 +284,13 @@ its Studio state and its state in the last Play session, the reason for any fail
 registered, an Enabled checkbox (rewrites <code>enabled</code> in the manifest and reloads), a Run button
 per command, the CMake build command for plugins whose library is not built yet, and a
 New Plugin field that writes the same template as <code>gamut plugins --new</code>.</li>
-<li><strong>Reload</strong> rescans <code>plugins/</code> and reloads the editor plugins, picking up rebuilt libraries.
-<strong>Unload</strong> releases them; on Windows a loaded <code>.dll</code> is locked, so unload before rebuilding.</li>
+<li><strong>Automatic hot reload</strong> (ADR-0707): while you edit, the Studio checks <code>plugins/</code> once a
+second. When a manifest or this platform's library changes (or a plugin folder appears or
+goes away) and stays unchanged for half a second, the editor plugins reload by themselves
+and a notification says so. Libraries are loaded from copies in <code>.gamut/cache/plugins/</code>, so
+you can rebuild a plugin while it is loaded, on Windows too. Play/Stop uses the same copies.</li>
+<li><strong>Reload</strong> rescans <code>plugins/</code> and reloads the editor plugins at once. <strong>Unload</strong> releases
+them and pauses automatic reloading until the next Reload.</li>
 <li><strong>Play</strong> unloads the editor plugins and loads the <code>&quot;player&quot;</code> plugins fresh, like <code>gamut run</code>:
 their systems tick, <code>plugins.call</code> reaches their functions, and failures appear as
 notifications. <strong>Stop</strong> unloads them and reloads the editor plugins, so each Play starts from
@@ -303,9 +312,11 @@ library reports it was built against (after loading).</li>
 <ul>
 <li>No sandbox: plugins are native code with full process access. A crash in a plugin crashes the
 game (and writes a crash report, docs/DIAGNOSTICS.md).</li>
-<li>No hot reload: plugins load once at startup; restart to pick up a rebuilt library.</li>
-<li>Reload is manual (Reload in the Plugins panel or Play/Stop); the Studio does not watch the
-library for changes, and state inside a plugin does not survive a reload.</li>
+<li><code>gamut run</code> and exported games load plugins once at startup; restart to pick up a rebuilt
+library. Only the Studio reloads automatically, and only while editing (not during Play).</li>
+<li>State inside a plugin does not survive a reload: it gets <code>shutdown</code> then a fresh <code>init</code>.</li>
+<li>Changes are found by file size and modification time; a rewrite that keeps both (within the
+filesystem's clock resolution) is missed until the next change or a manual Reload.</li>
 <li>Editor commands receive the whole scene but not the selection, and cannot add panels,
 inspectors or viewport drawing.</li>
 <li>No custom components, renderer hooks, asset importers or physics callbacks through the C ABI
@@ -316,7 +327,7 @@ yet; plugins change transforms, create and destroy entities, log, and serve func
 
     <nav class="pager" aria-label="Next and previous"><a href="photo-mesh.html"><span>Previous</span>Photo to mesh</a><a class="next" href="library.html"><span>Next</span>Gamut Library</a></nav>
   </article>
-  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#quick-start">Quick start</a></li><li class="h2"><a href="#layout">Layout</a></li><li class="h2"><a href="#manifest-vplugin">Manifest (.vplugin)</a></li><li class="h2"><a href="#load-order-and-failures">Load order and failures</a></li><li class="h2"><a href="#writing-a-plugin-c-abi">Writing a plugin (C ABI)</a></li><li class="h3"><a href="#interfaces-api-11">Interfaces (API 1.1)</a></li><li class="h3"><a href="#rules">Rules</a></li><li class="h2"><a href="#plugins-in-the-studio">Plugins in the Studio</a></li><li class="h2"><a href="#compatibility-promise">Compatibility promise</a></li><li class="h2"><a href="#limitations">Limitations</a></li></ol></aside>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#quick-start">Quick start</a></li><li class="h2"><a href="#layout">Layout</a></li><li class="h2"><a href="#manifest-vplugin">Manifest (.vplugin)</a></li><li class="h2"><a href="#load-order-and-failures">Load order and failures</a></li><li class="h2"><a href="#writing-a-plugin-c-abi">Writing a plugin (C ABI)</a></li><li class="h3"><a href="#interfaces-api-12">Interfaces (API 1.2)</a></li><li class="h3"><a href="#rules">Rules</a></li><li class="h2"><a href="#plugins-in-the-studio">Plugins in the Studio</a></li><li class="h2"><a href="#compatibility-promise">Compatibility promise</a></li><li class="h2"><a href="#limitations">Limitations</a></li></ol></aside>
 </div>
 </main>
 <footer class="site-footer">

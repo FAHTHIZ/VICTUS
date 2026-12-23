@@ -3253,6 +3253,71 @@ return world.available() and world.name() == "Line"
     CHECK(world::streamer_of(s) == nullptr);
 }
 
+TEST_CASE("script: world.pin and world.set_layer drive the streamer (ADR-0713)") {
+    TempDir d("gamut_script_world_control");
+    world::register_components();
+    world::WorldDesc desc;
+    desc.name = "Line";
+    desc.load_radius = 60.0f;
+    desc.layers = {{"night", false}};
+    for (int i = 0; i < 3; ++i) {
+        Scene cs;
+        const Entity p = cs.create("prop_" + std::to_string(i));
+        cs.world().get<Transform>(p)->position = {100.0f * static_cast<float>(i) + 50.0f, 0, 0};
+        world::CellDesc c;
+        c.id = Uuid::generate();
+        c.name = "cell_" + std::to_string(i);
+        c.scene = "cells/" + c.name + ".vscene";
+        c.bounds.min = {100.0f * static_cast<float>(i), -10, -50};
+        c.bounds.max = {100.0f * static_cast<float>(i + 1), 10, 50};
+        if (i == 1) c.layers = {"night"};
+        std::filesystem::create_directories(d.path / "cells");
+        REQUIRE(cs.save_file(d.path / c.scene).ok());
+        desc.cells.push_back(std::move(c));
+    }
+    auto host = make_host(d);
+    Scene s;
+    // No world bound: control calls answer false/nil/{} without errors.
+    auto none = host->eval(R"lua(
+return not world.pin("cell_0") and not world.unpin("cell_0") and not world.is_pinned("cell_0")
+   and not world.set_layer("night", true) and world.layer("night") == nil and #world.layers() == 0
+)lua", &s);
+    REQUIRE(none.ok());
+    CHECK(none->as_bool());
+
+    world::WorldStreamer st(desc, d.path);
+    world::bind(s, &st);
+    auto setup = host->eval(R"lua(
+local layers = world.layers()
+assert(#layers == 1 and layers[1].name == "night" and layers[1].enabled == false)
+assert(world.layer("night") == false and world.layer("day") == nil)
+assert(not pcall(world.set_layer, "day", true))
+assert(not pcall(world.set_layer, "night"))
+assert(not pcall(world.pin, "nope"))
+assert(world.pin("cell_2") and world.is_pinned("cell_2"))
+local cells = world.cells()
+assert(cells[2].layers[1] == "night" and #cells[1].layers == 0 and cells[3].pinned)
+return world.set_layer("night", true) and world.layer("night")
+)lua", &s);
+    if (!setup.ok()) MESSAGE(setup.error().message);
+    REQUIRE(setup.ok());
+    CHECK(setup->as_bool());
+    for (int i = 0; i < 3; ++i) st.update(s, {}); // no sources: only the pin loads
+    CHECK(st.state(desc.cells[2].id) == world::CellState::Active);
+    CHECK(st.state(desc.cells[0].id) == world::CellState::Unloaded);
+    const std::vector<world::StreamingSource> mid{world::StreamingSource{{150, 0, 0}, 1.0f}};
+    for (int i = 0; i < 3; ++i) st.update(s, mid);
+    CHECK(st.state(desc.cells[1].id) == world::CellState::Active);
+
+    auto off = host->eval(R"lua(return world.set_layer("night", false) and world.unpin("cell_2"))lua", &s);
+    REQUIRE(off.ok());
+    st.update(s, std::vector<world::StreamingSource>{world::StreamingSource{{50, 0, 0}, 1.0f}});
+    CHECK(st.state(desc.cells[1].id) == world::CellState::Unloaded);
+    CHECK(st.state(desc.cells[2].id) == world::CellState::Unloaded);
+    CHECK(st.state(desc.cells[0].id) == world::CellState::Active);
+    world::bind(s, nullptr);
+}
+
 TEST_CASE("script: a script sends a car to a destination and traffic.* queries the roads (ADR-0473)") {
     TempDir d("gamut_script_traffic");
     traffic::register_components();

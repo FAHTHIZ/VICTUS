@@ -952,6 +952,12 @@ int world_is_loaded(lua_State* L);
 int world_cell_at(lua_State* L);
 int world_cell_of(lua_State* L);
 int world_stats(lua_State* L);
+int world_pin(lua_State* L);
+int world_unpin(lua_State* L);
+int world_is_pinned(lua_State* L);
+int world_set_layer(lua_State* L);
+int world_layer(lua_State* L);
+int world_layers(lua_State* L);
 int entity_nav_state(lua_State* L);
 
 // bind_audio.cpp

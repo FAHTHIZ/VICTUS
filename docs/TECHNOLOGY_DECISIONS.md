@@ -6977,3 +6977,15 @@ Decompositions go through a process-wide cache keyed by the mesh content and set
 **Consequences:** The graph gets the whole height of the panel, and in the Animate layout it gets more than before the regression. The toolbar is no longer above the graph in wide panels.
 
 **Evidence (local, lavapipe):** the controller graph and animation panel editor cases pass, see the commit message.
+
+### ADR-0713: World data layers and script-controlled cell pins
+
+**Status:** Accepted (2026-12-23). Extends ADR-0090 and ADR-0472.
+
+**Context:** A streamed world could only load cells by distance to a source. Games need content that exists only in some states (night-only props, a quest's aftermath, a seasonal event) and cells that must stay loaded away from the player (a boss arena a cutscene shows, the destination of a teleport loaded before the jump). Scripts could read cell state (ADR-0472) but could not change it.
+
+**Decision:** `.vworld` gains an optional top-level `layers` list (`{name, enabled}`, `enabled` being the initial state) and per-cell `layers` names. A cell streams only while every layer it lists is enabled, like Unreal's data layers for an actor in several layers. Parsing refuses undeclared, duplicate or empty layer names. `WorldStreamer::set_layer`/`layer_enabled` change and read layers; `pin(cell)` makes a cell wanted ahead of every distance-wanted cell and keeps it with no source near and under memory pressure, but a disabled layer still unloads a pinned cell (layers decide whether content exists, pins decide where it streams). Changes apply at the next `update()`, so unloads stay in the world's cell order (ADR-0477) and still keep the cell's state. `save_state` writes layer states and pins; `load_state` restores them and a save's pin list replaces the current pins. Luau gets `world.pin`, `world.unpin`, `world.is_pinned`, `world.set_layer`, `world.layer`, `world.layers`, and `layers`/`pinned` fields on `world.cells()` entries (script API 1.2, additive).
+
+**Consequences:** Existing `.vworld` files and saves load unchanged (the keys are optional, the format version stays 1). The streamer stays authoritative over what is in the scene; scripts request rather than add or remove entities directly. Not done: layers in the Studio World panel or partitioning by layer, per-client layers on a server (the server and each client run their own streamer), and runtime layers that are not declared in the descriptor.
+
+**Evidence (local, Release, GCC 15):** `gamut_world_tests` 17/17 (7,293 assertions; new cases "data layers gate cells, round-trip and validate" and "pinned cells load first and stay without sources or under pressure"), `gamut_script_tests` 193/193 (new "script: world.pin and world.set_layer drive the streamer"), `gamut script-api --check engine/script/api` matches.

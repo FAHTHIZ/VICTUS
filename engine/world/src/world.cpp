@@ -72,8 +72,34 @@ Result<WorldDesc> parse_world(const Value& source) {
             return bad(where + ": invalid bounds");
         d.load_radius = c["load_radius"].as_float(0.0f);
         if (!(d.load_radius >= 0.0f) || !std::isfinite(d.load_radius)) return bad(where + ": load_radius must be zero or positive");
+        if (const Value& ls = c["layers"]; !ls.is_null()) {
+            if (!ls.is_array()) return bad(where + ": layers must be an array of names");
+            for (std::size_t j = 0; j < ls.size(); ++j) {
+                if (!ls[j].is_string() || ls[j].as_string().empty()) return bad(where + ": layer names must be non-empty strings");
+                if (std::find(d.layers.begin(), d.layers.end(), ls[j].as_string()) == d.layers.end())
+                    d.layers.push_back(ls[j].as_string());
+            }
+        }
         w.cells.push_back(std::move(d));
     }
+    if (const Value& layers = doc["layers"]; !layers.is_null()) {
+        if (!layers.is_array()) return bad("layers must be an array");
+        for (std::size_t i = 0; i < layers.size(); ++i) {
+            const Value& l = layers[i];
+            DataLayerDesc d;
+            if (!l.is_object() || !l["name"].is_string() || l["name"].as_string().empty())
+                return bad("layer " + std::to_string(i) + ": missing name");
+            d.name = l["name"].as_string();
+            d.enabled = l["enabled"].as_bool(true);
+            for (const DataLayerDesc& e : w.layers)
+                if (e.name == d.name) return bad("duplicate layer '" + d.name + "'");
+            w.layers.push_back(std::move(d));
+        }
+    }
+    for (const CellDesc& c : w.cells)
+        for (const std::string& l : c.layers)
+            if (std::none_of(w.layers.begin(), w.layers.end(), [&](const DataLayerDesc& d) { return d.name == l; }))
+                return bad("cell " + c.name + ": undeclared layer '" + l + "'");
     return w;
 }
 
@@ -92,9 +118,24 @@ Value world_to_json(const WorldDesc& w) {
         cv.set("scene", c.scene);
         cv.set("bounds", aabb_to_json(c.bounds));
         if (c.load_radius > 0.0f) cv.set("load_radius", c.load_radius);
+        if (!c.layers.empty()) {
+            Value ls = Value::array();
+            for (const std::string& l : c.layers) ls.push(l);
+            cv.set("layers", std::move(ls));
+        }
         cells.push(std::move(cv));
     }
     v.set("cells", std::move(cells));
+    if (!w.layers.empty()) {
+        Value ls = Value::array();
+        for (const DataLayerDesc& l : w.layers) {
+            Value lv = Value::object();
+            lv.set("name", l.name);
+            lv.set("enabled", l.enabled);
+            ls.push(std::move(lv));
+        }
+        v.set("layers", std::move(ls));
+    }
     return v;
 }
 
@@ -231,6 +272,40 @@ WorldStreamer::WorldStreamer(WorldDesc world, fs::Path root, jobs::JobSystem* jo
         if (!c.desc) order_.push_back(&c); // the world's cell order (ADR-0477)
         c.desc = &d;
     }
+    for (const DataLayerDesc& l : world_.layers) layers_[l.name] = l.enabled;
+}
+
+bool WorldStreamer::set_layer(std::string_view layer, bool enabled) {
+    const auto it = layers_.find(layer);
+    if (it == layers_.end()) return false;
+    it->second = enabled;
+    return true;
+}
+
+std::optional<bool> WorldStreamer::layer_enabled(std::string_view layer) const {
+    const auto it = layers_.find(layer);
+    if (it == layers_.end()) return std::nullopt;
+    return it->second;
+}
+
+bool WorldStreamer::layers_allow(const CellDesc& cell) const {
+    for (const std::string& l : cell.layers) {
+        const auto it = layers_.find(l);
+        if (it == layers_.end() || !it->second) return false;
+    }
+    return true;
+}
+
+bool WorldStreamer::pin(const Uuid& cell, bool pinned) {
+    const auto it = cells_.find(cell);
+    if (it == cells_.end()) return false;
+    it->second.pinned = pinned;
+    return true;
+}
+
+bool WorldStreamer::pinned(const Uuid& cell) const {
+    const auto it = cells_.find(cell);
+    return it != cells_.end() && it->second.pinned;
 }
 
 WorldStreamer::~WorldStreamer() { wait_idle(); }
@@ -434,6 +509,14 @@ void WorldStreamer::update(scene::Scene& scene, std::span<const StreamingSource>
             nearest = predicted;
             ++prefetching;
         }
+        if (cell.pinned) { // ADR-0713: ahead of every distance want, kept without sources
+            nearest = -1.0f;
+            keep = true;
+        }
+        if (!layers_allow(*cell.desc)) { // a disabled data layer unloads its cells
+            nearest = std::numeric_limits<float>::infinity();
+            keep = false;
+        }
         const bool want = std::isfinite(nearest);
         switch (cell.state) {
         case CellState::Unloaded:
@@ -499,7 +582,7 @@ void WorldStreamer::update(scene::Scene& scene, std::span<const StreamingSource>
             GAMUT_LOG_WARN("world", "cell {}: assets still loading after {} updates; activating anyway", cell.desc->name,
                             settings_.max_wait_updates);
         }
-        float nearest = std::numeric_limits<float>::infinity();
+        float nearest = cell.pinned ? -1.0f : std::numeric_limits<float>::infinity();
         for (const StreamingSource& s : sources) nearest = std::min(nearest, distance_to(cell.desc->bounds, s.position));
         ready.push_back({&cell, nearest});
     }
@@ -573,6 +656,15 @@ Value WorldStreamer::save_state(const scene::Scene& scene) const {
     v.set("format", "gamut.world_state");
     v.set("version", 1);
     v.set("cells", std::move(cells));
+    if (!layers_.empty()) { // ADR-0713: layer states the game changed are part of a save
+        Value ls = Value::object();
+        for (const auto& [name, on] : layers_) ls.set(name, on);
+        v.set("layers", std::move(ls));
+    }
+    Value pins = Value::array();
+    for (const CellDesc& d : world_.cells)
+        if (cells_.at(d.id).pinned) pins.push(d.id.to_string());
+    if (pins.size() > 0) v.set("pinned", std::move(pins));
     return v;
 }
 
@@ -593,6 +685,16 @@ Status WorldStreamer::load_state(const Value& state) {
         if (doc["format"].as_string_or("") != "gamut.scene" || !doc["entities"].is_array())
             return bad("world state: cell " + key + " is not a gamut.scene document");
         it->second.saved = doc;
+    }
+    if (const Value& ls = state["layers"]; ls.is_object())
+        for (const auto& [name, on] : ls.as_object())
+            if (!set_layer(name, on.as_bool(true))) GAMUT_LOG_WARN("world", "saved state for unknown layer {} ignored", name);
+    if (const Value& pins = state["pinned"]; pins.is_array()) {
+        for (Cell* c : order_) c->pinned = false;
+        for (std::size_t i = 0; i < pins.size(); ++i) {
+            Uuid id;
+            if (!read_uuid(pins[i], id) || !pin(id)) GAMUT_LOG_WARN("world", "saved pin for unknown cell ignored");
+        }
     }
     return {};
 }

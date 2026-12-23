@@ -11,7 +11,14 @@
 //     {"format": "gamut.world", "version": 1, "name": "Island",
 //      "load_radius": 96, "unload_margin": 16,
 //      "cells": [{"id": "<uuid>", "name": "cell_0_0", "scene": "worlds/island/cell_0_0.vscene",
-//                 "bounds": {"min": [x, y, z], "max": [x, y, z]}, "load_radius": 0}, ...]}
+//                 "bounds": {"min": [x, y, z], "max": [x, y, z]}, "load_radius": 0,
+//                 "layers": ["night"]}, ...],
+//      "layers": [{"name": "night", "enabled": false}, ...]}
+//
+// Data layers (ADR-0713, optional): a cell listing layers streams only while every one of them
+// is enabled (as in Unreal, an actor in several layers needs all of them); a disabled layer
+// unloads its cells at the next update and keeps their state. "enabled" is the initial state.
+// Pinned cells (WorldStreamer::pin) stay loaded regardless of distance and memory pressure.
 //
 // Cell paths are relative to the project root. Cell identity is the uuid, stable across edits.
 // Entities keep their uuids; the state of an unloaded cell (moved, destroyed or changed
@@ -25,6 +32,7 @@
 #include "gamut/scene/scene.hpp"
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -45,6 +53,12 @@ struct CellDesc {
     std::string scene; // project-relative path of the cell's gamut.scene file
     math::Aabb bounds; // world-space extent of the cell's content
     float load_radius{0.0f}; // 0 = the world's load_radius
+    std::vector<std::string> layers; // data layers (ADR-0713); all must be enabled to stream
+};
+
+struct DataLayerDesc {
+    std::string name;
+    bool enabled{true}; // initial state
 };
 
 struct WorldDesc {
@@ -52,10 +66,11 @@ struct WorldDesc {
     float load_radius{96.0f};   // cells within this distance of a source load
     float unload_margin{16.0f}; // and unload beyond load_radius + unload_margin (hysteresis)
     std::vector<CellDesc> cells;
+    std::vector<DataLayerDesc> layers;
 };
 
-// Validates format/version, unique non-nil cell ids, non-empty scene paths, valid bounds and
-// non-negative radii.
+// Validates format/version, unique non-nil cell ids, non-empty scene paths, valid bounds,
+// non-negative radii, unique non-empty layer names and that cells name only declared layers.
 [[nodiscard]] Result<WorldDesc> parse_world(const json::Value& doc);
 [[nodiscard]] json::Value world_to_json(const WorldDesc& world);
 [[nodiscard]] Result<WorldDesc> load_world_file(const fs::Path& path);
@@ -177,8 +192,21 @@ public:
     // Entities the cell has in the scene right now (0 unless Active).
     [[nodiscard]] std::uint32_t cell_entities(const Uuid& cell) const;
 
+    // Data layers (ADR-0713). set_layer returns false for an undeclared layer; the change takes
+    // effect at the next update(). layer_enabled is nullopt for an undeclared layer.
+    bool set_layer(std::string_view layer, bool enabled);
+    [[nodiscard]] std::optional<bool> layer_enabled(std::string_view layer) const;
+    // True when every layer the cell lists is enabled (always for a cell with no layers).
+    [[nodiscard]] bool layers_allow(const CellDesc& cell) const;
+    // Pinned cells load (ahead of every distance-wanted cell) and stay loaded with no source near
+    // them and under memory pressure, but not while one of their layers is disabled. Returns
+    // false for an unknown cell. Takes effect at the next update().
+    bool pin(const Uuid& cell, bool pinned = true);
+    [[nodiscard]] bool pinned(const Uuid& cell) const;
+
     // Saved state of cells that have been unloaded at least once, plus the current state of
-    // active cells (snapshots of their entities). load_state() must run before cells activate.
+    // active cells (snapshots of their entities), layer states and pins. load_state() must run
+    // before cells activate; layers and pins it reads apply at the next update().
     [[nodiscard]] json::Value save_state(const scene::Scene& scene) const;
     [[nodiscard]] Status load_state(const json::Value& state);
 
@@ -195,6 +223,7 @@ private:
         std::vector<Uuid> roots;      // Active: uuids of the cell's root entities
         std::uint32_t entities{0};
         std::optional<json::Value> saved; // state captured at the last unload
+        bool pinned{false};
         Error error;
     };
     void start_load(Cell& cell);
@@ -215,6 +244,7 @@ private:
     float pressure_{0};
     std::vector<CellEvent> events_;
     std::uint64_t next_event_{1};
+    std::map<std::string, bool, std::less<>> layers_;
 };
 
 // Makes `streamer` the world scripts see in `scene` (world.* in Luau); nullptr unbinds. The

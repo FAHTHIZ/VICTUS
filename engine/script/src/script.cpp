@@ -346,6 +346,9 @@ void open_gamut_libs(lua_State* L) {
                                   {"cells", world_cells},         {"state", world_state},
                                   {"is_loaded", world_is_loaded}, {"cell_at", world_cell_at},
                                   {"cell_of", world_cell_of},     {"stats", world_stats},
+                                  {"pin", world_pin},             {"unpin", world_unpin},
+                                  {"is_pinned", world_is_pinned}, {"set_layer", world_set_layer},
+                                  {"layer", world_layer},         {"layers", world_layers},
                                   {nullptr, nullptr}};
     register_lib(L, "world", world_fns);
     const luaL_Reg traffic_fns[] = {{"available", traffic_available}, {"stats", traffic_stats},
