@@ -76,12 +76,22 @@ int main(int argc, char** argv) {
     bool corr = true;
     std::uint64_t seed = 0;
     int W = 640, H = 800, ss = 3, lod = 0;
+    // rlook=N (ADR-0632): start from mimic::random_look(N); later keys override it.
+    for (int i = 2; i < argc; ++i)
+        if (const std::string a = argv[i]; a.starts_with("rlook=")) {
+            const mimic::Look rl = mimic::random_look(std::strtoull(a.c_str() + 6, nullptr, 10));
+            look = rl.skin;
+            hair_style = std::string(mimic::hair_style_names()[std::size_t(rl.hair_style)]);
+            hair_len = rl.hair_length;
+        }
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
         const auto e = a.find('=');
         const std::string k = a.substr(0, e), v = e == std::string::npos ? "" : a.substr(e + 1);
         const float f = std::strtof(v.c_str(), nullptr);
         if (k == "seed") seed = std::strtoull(v.c_str(), nullptr, 10);
+        else if (k == "rlook")
+            continue;
         else if (k == "tone") look.tone = f;
         else if (k == "warmth") look.warmth = f;
         else if (k == "freckles") look.freckles = f;

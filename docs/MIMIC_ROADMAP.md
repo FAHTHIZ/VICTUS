@@ -501,6 +501,8 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   ray-cast test ("mouth cavity stays behind the chin").
 - 2026-12-23: eye-region shapes (ADR-0631): spacing, height, depth, canthal tilt move the eye joints
   with a rigid 17 mm core (lids and socket) that blends out by 30 mm.
+- 2026-12-23: random appearance (ADR-0632): `mimic::random_look`, Creator Randomize "Look too",
+  `gamut body --random-look`; cornea base colour fixed (grey iris film); `.gbody` seeds parsed as integers.
 - 2026-12-23: M10: Kaggle job `af8f0e7d` ran `gamut_mimic_gpu_tests` @ 2165227e on a Tesla T4:
   passed, face 6.3 ms / body 4.6 ms per frame (docs/HARDWARE_VALIDATION.md). Interface request 7
   asks the worker to return the PNGs.

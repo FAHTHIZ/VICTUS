@@ -332,6 +332,8 @@ struct BakeOptions {
 // Adds textures to `body` (replacing any) and binds them to the skin, eye and mouth parts.
 // Returns false (and leaves the body unchanged) if the body is not a MIMIC body with eyes.
 bool bake_materials(Body& body, const SkinLook& look = {}, const BakeOptions& options = {});
+// The skin's base albedo for a tone and warmth (linear RGB), before regional colour and detail.
+[[nodiscard]] std::array<float, 3> skin_base_color(const SkinLook& look) noexcept;
 
 // ---- Appearance in the Creator (M8) -------------------------------------------------------
 // What a design wears besides its shape: skin look, scalp hair and the texture resolution. It is
@@ -352,6 +354,12 @@ struct Look {
 };
 // Only non-default lines (empty for Look{}).
 [[nodiscard]] std::string write_look(const Look& look);
+// A plausible random appearance (ADR-0632), reproducible on every platform: skin tone and warmth,
+// with iris and hair colours drawn from palettes weighted by the tone (lighter skin is more likely
+// to have blue, green or grey eyes and light hair), flush, freckles (mostly light skin), stubble
+// on about a third, a hair style, length and density, and flat_color from the tone. The texture
+// size is taken from `keep`, so a preview stays as fast as it was.
+[[nodiscard]] Look random_look(std::uint64_t seed, const Look& keep = {});
 struct LookResult {
     Look look;
     bool any{false};                   // the text had at least one look / hair line

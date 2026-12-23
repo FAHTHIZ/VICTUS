@@ -144,6 +144,9 @@ reproducible Generate: identity components drawn from \(N(0, 0.8\,\mathrm{spread
 ±2.5σ, plus small symmetric proportion changes, face shapes from \(N(0, 0.3\,\mathrm{spread})\)
 clamped to ±0.8, and a brow groom around the default (ADR-0630). These later draws come after the
 body's, so a seed's identity and proportions are what they were before face shapes existed.
+`mimic::random_look(seed, keep)` (ADR-0632) is the matching random appearance: skin tone, warmth,
+flush, freckles, stubble, iris and hair colours weighted by the tone, and a hair style, length and
+density (`gamut body --random-look SEED`).
 
 A `mimic::Design` (raw params plus sliders) saves as `.gbody` text (`mimic::write_text`,
 `mimic::parse_text`): a `model mimic` line, then `height`, `identity.<name>`, `proportion.<name>`,
@@ -491,7 +494,7 @@ and animation export.
 ## Character Creator and looks (ADR-0626)
 
 The editor's Character Creator has a Model switch: Mannequin or MIMIC Human. MIMIC Human shows
-presets, Randomize (with a Variety spread), body sliders with measurements and lengths, the 45
+presets, Randomize (with a Variety spread and a Look too switch that also draws a random appearance, ADR-0632), body sliders with measurements and lengths, the 45
 identity components, a Skin & eyes card (tone, warmth, flush, freckles, stubble, brows, pores, seed, iris
 and hair colours), a Hair card (style, length, density, seed) and an Export card (saved map size,
 baked LODs). While a slider is held the preview follows the bare body (about 10 ms); on release it

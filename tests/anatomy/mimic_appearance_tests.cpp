@@ -100,3 +100,42 @@ TEST_CASE("MIMIC look: dressed bodies and preview colours") {
     const Body quick = mimic::generate(mimic::Design{}, l, false);
     CHECK(part(quick, "skin")->base_color_texture < 0);
 }
+
+TEST_CASE("random_look is reproducible, varied, in range and round-trips (ADR-0632)") {
+    mimic::Look keep;
+    keep.texture_size = 512;
+    CHECK(mimic::random_look(11, keep) == mimic::random_look(11, keep));
+    CHECK_FALSE(mimic::random_look(11) == mimic::random_look(12));
+    int styles[5] = {}, freckled = 0, stubbled = 0;
+    float tone_lo = 1, tone_hi = 0;
+    for (std::uint64_t s = 1; s <= 200; ++s) {
+        const mimic::Look l = mimic::random_look(s, keep);
+        CHECK(l.texture_size == 512);
+        CHECK(l.skin.tone >= 0.15f);
+        CHECK(l.skin.tone <= 1.0f);
+        for (int k = 0; k < 3; ++k) {
+            CHECK(l.skin.iris_color[std::size_t(k)] >= 0.0f);
+            CHECK(l.skin.iris_color[std::size_t(k)] <= 1.0f);
+            CHECK(l.skin.hair_color[std::size_t(k)] >= 0.0f);
+            CHECK(l.skin.hair_color[std::size_t(k)] <= 1.0f);
+        }
+        CHECK(l.flat_color == mimic::skin_base_color(l.skin));
+        tone_lo = std::min(tone_lo, l.skin.tone);
+        tone_hi = std::max(tone_hi, l.skin.tone);
+        ++styles[int(l.hair_style)];
+        freckled += l.skin.freckles > 0;
+        stubbled += l.skin.stubble > 0;
+        if (s % 20 == 0) {
+            const auto back = mimic::parse_look(mimic::write_look(l));
+            CHECK(back.warnings.empty());
+            CHECK(back.look == l);
+        }
+    }
+    CHECK(tone_lo < 0.3f);
+    CHECK(tone_hi > 0.8f);
+    for (int n : styles)
+        CHECK(n > 0);
+    CHECK(freckled > 0);
+    CHECK(stubbled > 30);
+    CHECK(stubbled < 110);
+}

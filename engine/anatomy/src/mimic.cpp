@@ -952,7 +952,9 @@ void add_eyes(Body& body) {
     part("eye_sclera", sclera, {0.86f, 0.83f, 0.78f, 1}, 0.25f);
     part("eye_iris", iris, {0.22f, 0.13f, 0.06f, 1}, 0.4f);
     part("eye_pupil", pupil, {0.01f, 0.01f, 0.01f, 1}, 0.3f);
-    part("eye_cornea", cornea, {1, 1, 1, 0.08f}, 0.02f);
+    // A clear film: almost no diffuse of its own (a white base colour at 8 % alpha laid a grey
+    // haze over every iris, ADR-0632); it shows as wet reflections over the iris.
+    part("eye_cornea", cornea, {0.02f, 0.02f, 0.02f, 0.08f}, 0.02f);
 }
 
 // Expressions on a body with eyes: lid vertices stay outside the eye, and each socket follows
@@ -1583,7 +1585,8 @@ void apply_eye_region(const Asset& A, const std::array<float, kFaceShapeCount>& 
     const float spacing = at(FaceShape::EyeSpacing), height = at(FaceShape::EyeHeight), depth = at(FaceShape::EyeDepth),
                 tilt = at(FaceShape::EyeTilt);
     if (spacing == 0.0f && height == 0.0f && depth == 0.0f && tilt == 0.0f) return;
-    const int jl = layout_index("Eye.L"), jr = layout_index("Eye.R"), jh = layout_index("Head"), jj = layout_index("Jaw");
+    const int jl = layout_index("Eye.L"), jr = layout_index("Eye.R"), jh = layout_index("Head"),
+              jj = layout_index("Jaw");
     const Vec3 eye[2] = {J[std::size_t(jl)], J[std::size_t(jr)]};
     const float cx = 0.5f * (eye[0].x + eye[1].x);
     const float mm = std::max(std::abs(eye[0].x - eye[1].x), 0.03f) / 63.0f;
@@ -1619,7 +1622,8 @@ void apply_eye_region(const Asset& A, const std::array<float, kFaceShapeCount>& 
         if (g <= 0.0f) continue;
         P[p] = q + move(s, q) * g;
     }
-    for (const std::size_t s : {std::size_t(0), std::size_t(1)}) J[std::size_t(s == 0 ? jl : jr)] = eye[s] + move(s, eye[s]);
+    for (const std::size_t s : {std::size_t(0), std::size_t(1)})
+        J[std::size_t(s == 0 ? jl : jr)] = eye[s] + move(s, eye[s]);
 }
 
 } // namespace

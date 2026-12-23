@@ -1932,17 +1932,20 @@ TEST_CASE("MIMIC: eye-region shapes move each eye with its lids and socket, symm
         const Vec3 e = side == 0 ? el : er;
         const float sx = side == 0 ? 1.0f : -1.0f, m = 0.003f * scale * k;
         switch (f) {
-        case mimic::FaceShape::EyeSpacing: return Vec3{sx * m, 0, 0};
-        case mimic::FaceShape::EyeHeight: return Vec3{0, m, 0};
-        case mimic::FaceShape::EyeDepth: return Vec3{0, 0, -m};
+        case mimic::FaceShape::EyeSpacing:
+            return Vec3{sx * m, 0, 0};
+        case mimic::FaceShape::EyeHeight:
+            return Vec3{0, m, 0};
+        case mimic::FaceShape::EyeDepth:
+            return Vec3{0, 0, -m};
         default: {
             const float a = sx * k / 6.0f, x = q.x - e.x, y = q.y - e.y;
             return Vec3{x * std::cos(a) - y * std::sin(a) - x, x * std::sin(a) + y * std::cos(a) - y, 0};
         }
         }
     };
-    for (const mimic::FaceShape f : {mimic::FaceShape::EyeSpacing, mimic::FaceShape::EyeHeight, mimic::FaceShape::EyeDepth,
-                                     mimic::FaceShape::EyeTilt})
+    for (const mimic::FaceShape f : {mimic::FaceShape::EyeSpacing, mimic::FaceShape::EyeHeight,
+                                     mimic::FaceShape::EyeDepth, mimic::FaceShape::EyeTilt})
         for (const float k : {-1.0f, 1.0f}) {
             mimic::Params p;
             p.face[std::size_t(f)] = k;
@@ -1960,7 +1963,8 @@ TEST_CASE("MIMIC: eye-region shapes move each eye with its lids and socket, symm
             float worst = 0, far = 0;
             const BodyPart& skin = b.parts[0];
             std::vector<char> on_skin(b.positions.size(), 0);
-            for (std::uint32_t i = 0; i < skin.index_count; ++i) on_skin[b.indices[skin.first_index + i]] = 1;
+            for (std::uint32_t i = 0; i < skin.index_count; ++i)
+                on_skin[b.indices[skin.first_index + i]] = 1;
             for (std::size_t v = 0; v < base.positions.size(); ++v) {
                 if (!on_skin[v]) continue; // the brows and lashes are regrown from the moved skin
                 const Vec3 q = base.positions[v];
@@ -1981,7 +1985,8 @@ TEST_CASE("MIMIC: eye-region shapes move each eye with its lids and socket, symm
                     for (std::uint32_t i = 0; i < part.index_count; ++i) {
                         const std::uint32_t v = b.indices[part.first_index + i];
                         const int s = base.positions[v].x >= cx ? 0 : 1;
-                        off = std::max(off, dist(b.positions[v] - base.positions[v], expect(f, k, s, base.positions[v])));
+                        off =
+                            std::max(off, dist(b.positions[v] - base.positions[v], expect(f, k, s, base.positions[v])));
                     }
                     CHECK(off < 2e-5f);
                 }
@@ -1992,7 +1997,8 @@ TEST_CASE("MIMIC: eye-region shapes move each eye with its lids and socket, symm
     mimic::Params wide;
     wide.face[std::size_t(mimic::FaceShape::EyeSpacing)] = 1.0f;
     const Body w = mimic::generate(wide);
-    const float ipd0 = dist(el, er), ipd1 = dist(w.joints[std::size_t(eye_l)].world_position, w.joints[std::size_t(eye_r)].world_position);
+    const float ipd0 = dist(el, er),
+                ipd1 = dist(w.joints[std::size_t(eye_l)].world_position, w.joints[std::size_t(eye_r)].world_position);
     CHECK(ipd1 - ipd0 == doctest::Approx(0.006f * scale).epsilon(0.02));
 }
 

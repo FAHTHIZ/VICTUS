@@ -60,6 +60,7 @@ struct CreatorState {
     CreatorModel model{CreatorModel::Mannequin};
     anatomy::mimic::Design design;
     anatomy::mimic::Look look;
+    bool randomize_look{true};    // Randomize also draws a look (ADR-0632)
     bool preview_textures{false}; // bake small maps for the preview (about 0.2 s per change)
     bool lods{false};             // save with baked LODs (MSFT_lod)
     // What the MIMIC preview body was built from; hair and maps only follow on release.
@@ -189,10 +190,15 @@ bool mimic_controls(CreatorState& s) {
     wrap("Randomize");
     if (ImGui::Button("Randomize")) {
         static std::mt19937_64 rng{std::random_device{}()};
-        d = mimic::random(rng(), spread);
+        const std::uint64_t seed = rng();
+        d = mimic::random(seed, spread);
+        if (s.randomize_look) s.look = mimic::random_look(seed, s.look);
         committed = true;
     }
     kit::tooltip("A plausible random person (the same seed gives the same body on every platform)");
+    wrap("Look too");
+    ImGui::Checkbox("Look too", &s.randomize_look);
+    kit::tooltip("Randomize also picks skin tone, eye and hair colour and a hairstyle");
     wrap("Reset");
     if (ImGui::Button("Reset")) d = {}, committed = true;
     kit::begin_props();

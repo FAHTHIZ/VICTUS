@@ -90,6 +90,69 @@ std::string write_look(const Look& l) {
     return out;
 }
 
+Look random_look(std::uint64_t seed, const Look& keep) {
+    // SplitMix64, the same stream as random() (platform independent).
+    std::uint64_t s = seed ^ 0x4C6F6F6B5EEDull;
+    const auto next = [&] {
+        std::uint64_t z = (s += 0x9E3779B97F4A7C15ull);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        return z ^ (z >> 31);
+    };
+    const auto uni = [&] { return float(double(next() >> 11) * (1.0 / 9007199254740992.0)); };
+    const auto pick = [&](std::span<const float> w) {
+        float total = 0;
+        for (const float x : w)
+            total += x;
+        float u = uni() * total;
+        for (std::size_t i = 0; i < w.size(); ++i)
+            if ((u -= w[i]) < 0) return i;
+        return w.size() - 1;
+    };
+    Look l;
+    l.texture_size = keep.texture_size;
+    SkinLook& k = l.skin;
+    k.seed = seed;
+    k.tone = std::clamp(uni() * 0.81f + 0.16f, 0.0f, 1.0f);
+    k.warmth = std::clamp(0.2f + 0.65f * uni(), 0.0f, 1.0f);
+    k.flush = std::clamp(0.3f + 0.45f * uni() - 0.15f * k.tone, 0.0f, 1.0f);
+    const float light = std::clamp(1.0f - (k.tone - 0.16f) * 2.6f, 0.0f, 1.0f); // 1 for the lightest, 0 from tone 0.54
+    k.freckles = uni() < 0.35f * light ? 0.15f + 0.6f * uni() : 0.0f;
+    k.stubble = uni() < 0.33f ? 0.2f + 0.6f * uni() : 0.0f;
+    k.brows = 0.55f + 0.3f * uni();
+    k.pores = 0.8f + 0.4f * uni();
+    // Iris (linear RGB stroma): dark brown, brown, hazel, green, blue, grey.
+    static constexpr std::array<std::array<float, 3>, 6> kIris{{{0.10f, 0.05f, 0.02f},
+                                                                {0.25f, 0.14f, 0.06f},
+                                                                {0.28f, 0.21f, 0.08f},
+                                                                {0.16f, 0.22f, 0.10f},
+                                                                {0.18f, 0.28f, 0.42f},
+                                                                {0.27f, 0.29f, 0.31f}}};
+    const std::array<float, 6> iw{
+        0.25f + 0.6f * (1 - light), 0.3f, 0.1f + 0.1f * light, 0.15f * light, 0.4f * light, 0.1f * light};
+    k.iris_color = kIris[pick(iw)];
+    // Hair (linear RGB): black, dark brown, brown, light brown, blonde, red.
+    static constexpr std::array<std::array<float, 3>, 6> kHair{{{0.018f, 0.015f, 0.014f},
+                                                                {0.045f, 0.032f, 0.024f},
+                                                                {0.09f, 0.06f, 0.045f},
+                                                                {0.18f, 0.12f, 0.07f},
+                                                                {0.42f, 0.30f, 0.16f},
+                                                                {0.30f, 0.10f, 0.04f}}};
+    const std::array<float, 6> hw{
+        0.2f + 0.6f * (1 - light), 0.3f + 0.2f * (1 - light), 0.3f, 0.2f * light, 0.2f * light, 0.06f * light};
+    k.hair_color = kHair[pick(hw)];
+    for (float& c : k.hair_color)
+        c *= 0.85f + 0.3f * uni();
+    // Hair style: crop, side part, bob, long, or (rarely) none.
+    const std::array<float, 5> sw{0.05f, 0.3f, 0.3f, 0.15f, 0.2f};
+    l.hair_style = HairStyle(pick(sw));
+    l.hair_length = 0.8f + 0.4f * uni();
+    l.hair_density = 0.85f + 0.3f * uni();
+    l.hair_seed = std::uint32_t(next() & 0x7FFFFFFFu) | 1u;
+    l.flat_color = skin_base_color(k);
+    return l;
+}
+
 LookResult parse_look(std::string_view text) {
     LookResult r;
     Look& l = r.look;
@@ -121,10 +184,13 @@ LookResult parse_look(std::string_view text) {
             out = v;
         };
         const auto whole = [&](std::uint64_t& out, std::uint64_t hi) {
-            float v = 0;
-            if (f.size() != 2 || !to_number(f[1], v) || v < 0 || v != std::floor(v) || double(v) > double(hi))
+            // Parsed as an integer: through a float, seeds above 2^24 were silently rounded.
+            std::uint64_t v = 0;
+            const auto rc =
+                f.size() == 2 ? std::from_chars(f[1].data(), f[1].data() + f[1].size(), v) : std::from_chars_result{};
+            if (f.size() != 2 || rc.ec != std::errc{} || rc.ptr != f[1].data() + f[1].size() || v > hi)
                 return warn(std::format("'{}' needs a whole number 0 .. {}", key, hi));
-            out = std::uint64_t(v);
+            out = v;
         };
         if (key == "look.tone")
             one(l.skin.tone, 0, 1);

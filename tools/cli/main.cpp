@@ -486,6 +486,9 @@ int cmd_body(const std::vector<std::string>& a) {
         .option(
             "look",
             "MIMIC skin look for --textures, e.g. tone=0.6,warmth=0.4,flush=0.5,freckles=0.3,brows=0.7,pores=1,seed=3")
+        .option("random-look",
+                "MIMIC: a random appearance (skin, eyes, hair) with this seed (ADR-0632); --look, --hair and "
+                "--hair-color override parts of it")
         .option("hair", "MIMIC: grow scalp hair cards: crop, side_part, bob or long (ADR-0622)")
         .option("hair-color", "MIMIC hair colour as linear r,g,b in 0..1 (also the brows and lashes with --textures)")
         .option("hair-length", "MIMIC hair length scale, 0.3..2", "1")
@@ -756,9 +759,29 @@ int cmd_body(const std::vector<std::string>& a) {
         if (std::sscanf(p.get("hair-color").c_str(), "%f,%f,%f", &c[0], &c[1], &c[2]) != 3) return error("--hair-color needs r,g,b");
         hair_color = c;
     }
+    std::optional<anatomy::mimic::Look> random_look;
+    if (p.has("random-look")) {
+        if (!mimic_model) return error("--random-look needs --model mimic");
+        char* stop = nullptr;
+        const std::string seed = p.get("random-look");
+        const unsigned long long n = std::strtoull(seed.c_str(), &stop, 10);
+        if (seed.empty() || *stop != 0) return error("--random-look must be a whole number");
+        random_look = anatomy::mimic::random_look(std::uint64_t(n));
+        if (!hair_color) hair_color = random_look->skin.hair_color;
+    }
+    if (random_look && !p.has("hair") && random_look->hair_style != anatomy::mimic::HairStyle::None) {
+        anatomy::mimic::HairOptions hair;
+        hair.style = random_look->hair_style;
+        hair.length_scale = random_look->hair_length;
+        hair.density = random_look->hair_density;
+        hair.seed = random_look->hair_seed;
+        hair.color = *hair_color;
+        if (!anatomy::mimic::add_hair(body, hair)) return error("could not grow hair on this body");
+    }
     if (p.has("hair")) {
         if (!mimic_model) return error("--hair needs --model mimic");
         anatomy::mimic::HairOptions hair;
+        if (random_look) hair.density = random_look->hair_density, hair.seed = random_look->hair_seed;
         const auto names = anatomy::mimic::hair_style_names();
         const auto it = std::find(names.begin(), names.end(), p.get("hair"));
         if (it == names.end()) return error(std::format("unknown --hair style '{}' (crop, side_part, bob, long, none)", p.get("hair")));
@@ -768,7 +791,7 @@ int cmd_body(const std::vector<std::string>& a) {
         if (hair.style != anatomy::mimic::HairStyle::None && !anatomy::mimic::add_hair(body, hair)) return error("could not grow hair on this body");
     }
     if (p.has("textures")) {
-        anatomy::mimic::SkinLook look;
+        anatomy::mimic::SkinLook look = random_look ? random_look->skin : anatomy::mimic::SkinLook{};
         if (hair_color) look.hair_color = *hair_color;
         anatomy::mimic::BakeOptions bake;
         bake.skin_size = std::uint32_t(std::strtoul(p.get("textures").c_str(), nullptr, 10));
