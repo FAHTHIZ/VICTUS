@@ -736,6 +736,136 @@ TEST_CASE("terrain: Plant and Clear paint the foliage density, saved and undone 
     CHECK(brush_mode_name(BrushMode::Clear) == "Clear");
 }
 
+TEST_CASE("terrain: per-species density channels paint one Foliage layer without the others (ADR-0955)") {
+    const math::Vec3 size{64, 16, 64};
+    auto flat = make_flat(65, 0.5f);
+    REQUIRE(flat.ok());
+    Heightfield hf = std::move(*flat);
+    FoliageComponent grass, ferns;
+    grass.layer = ferns.layer = -1;
+    grass.density = ferns.density = 1.0f;
+    ferns.seed = 2;
+    ferns.density_channel = 3;
+    const float spacing = foliage_spacing(size, grass);
+    const auto count = [&](const Heightfield& h, const FoliageComponent& fc) {
+        std::size_t n = 0;
+        for (std::uint32_t cz = 0; cz < 2; ++cz)
+            for (std::uint32_t cx = 0; cx < 2; ++cx) n += scatter_chunk(h, size, fc, spacing, cx, cz).size();
+        return n;
+    };
+    const std::size_t grass_full = count(hf, grass), ferns_full = count(hf, ferns);
+    REQUIRE(grass_full > 1000);
+    // Channel bookkeeping: 0 is the shared mask, 1..8 species, anything above is invalid.
+    CHECK(hf.foliage_mask(0) == &hf.foliage);
+    CHECK(hf.foliage_mask(1) == &hf.foliage_channels[0]);
+    CHECK(hf.foliage_mask(kFoliageChannels + 1) == nullptr);
+    CHECK(hf.foliage_density(0.5f, 0.5f, 3) == 1.0f);
+    CHECK(apply_brush(hf, size, {.mode = BrushMode::Clear, .radius = 8, .strength = 1, .channel = kFoliageChannels + 1}, 0, 0, 1).empty());
+
+    // Clearing channel 3 removes ferns only; the shared mask (and the grass) stays untouched.
+    const HeightfieldRegion before = copy_region(hf, {0, 0, 64, 64});
+    for (int i = 0; i < 4; ++i)
+        (void)apply_brush(hf, size, {.mode = BrushMode::Clear, .radius = 8, .strength = 1, .falloff = 0.2f, .channel = 3}, 0, 0, 1);
+    CHECK_FALSE(hf.has_foliage_mask());
+    REQUIRE(hf.has_foliage_mask(3));
+    CHECK_FALSE(hf.has_foliage_mask(2));
+    CHECK(hf.foliage_density(0.5f, 0.5f, 3) == 0.0f);
+    CHECK(hf.foliage_density(0.5f, 0.5f) == 1.0f);
+    CHECK(count(hf, grass) == grass_full);
+    const std::size_t ferns_cleared = count(hf, ferns);
+    CHECK(ferns_cleared < ferns_full - 150);
+    // The shared brush leaves the fern channel alone.
+    for (int i = 0; i < 4; ++i)
+        (void)apply_brush(hf, size, {.mode = BrushMode::Clear, .radius = 4, .strength = 1, .falloff = 0.2f}, 20, 20, 1);
+    CHECK(count(hf, grass) < grass_full);
+    CHECK(count(hf, ferns) == ferns_cleared);
+
+    // Version 4 round trip keeps exactly the channels that exist, with the right sizes.
+    const auto bytes = serialize(hf);
+    CHECK(bytes[4] == 4);
+    CHECK(bytes.size() == 16 + 65u * 65u * (6 + 1 + 1) + 4 + 8);
+    auto back = deserialize(bytes);
+    REQUIRE(back.ok());
+    CHECK(back->foliage == hf.foliage);
+    CHECK(back->foliage_channels[2] == hf.foliage_channels[2]);
+    CHECK_FALSE(back->has_foliage_mask(1));
+    CHECK(count(*back, ferns) == ferns_cleared);
+    // A field without channels is still written with the old versions.
+    CHECK(serialize(*make_flat(65, 0.5f))[4] == 1);
+    // Corrupt channel bits are refused, not read past the end.
+    auto bad = bytes;
+    const std::size_t bits_at = 16 + 65u * 65u * 7;
+    bad[bits_at] = 0;
+    CHECK_FALSE(deserialize(bad).ok());
+    bad = bytes;
+    bad[bits_at + 1] = 0x01; // channel 9
+    CHECK_FALSE(deserialize(bad).ok());
+    // A version-3 file never had flag 4.
+    bad = bytes;
+    bad[4] = 3;
+    CHECK_FALSE(deserialize(bad).ok());
+
+    // Undo through regions: pasting the pre-stroke copy restores full fern density, redo clears again.
+    const HeightfieldRegion after = copy_region(hf, {0, 0, 64, 64});
+    CHECK(after.foliage_channels[2].size() == after.rect.count());
+    CHECK(after.foliage_channels[0].empty());
+    paste_region(hf, before);
+    CHECK(count(hf, ferns) == ferns_full);
+    CHECK(count(hf, grass) == grass_full);
+    paste_region(hf, after);
+    CHECK(count(hf, ferns) == ferns_cleared);
+    // Planting brings the very same ferns back.
+    for (int i = 0; i < 6; ++i)
+        (void)apply_brush(hf, size, {.mode = BrushMode::Plant, .radius = 10, .strength = 1, .channel = 3}, 0, 0, 1);
+    CHECK(count(hf, ferns) == ferns_full);
+}
+
+TEST_CASE("terrain: the system follows a Foliage layer's density channel and finds free channels (ADR-0955)") {
+    register_components();
+    auto data = std::make_shared<Heightfield>(*make_flat(65, 0.5f));
+    TerrainSystem system;
+    const Uuid id = Uuid::generate();
+    system.add_data(id, data);
+    Scene scene;
+    const Entity t = scene.create("Terrain");
+    TerrainComponent comp;
+    comp.data = id;
+    comp.size = {64, 16, 64};
+    comp.collision = false;
+    scene.world().add<TerrainComponent>(t, comp);
+    const auto layer = [&](std::uint32_t channel) {
+        const Entity e = scene.create("Foliage", t);
+        FoliageComponent f;
+        f.layer = -1;
+        f.density = 1.0f;
+        f.density_channel = channel;
+        scene.world().add<FoliageComponent>(e, f);
+        return e;
+    };
+    const Entity shared = layer(0), own = layer(1);
+    CHECK(free_foliage_channel(scene, t) == 2);
+    scene.update_transforms();
+    system.update(scene);
+    const std::uint32_t shared_full = scene.world().get<FoliageRuntime>(shared)->instances;
+    const std::uint32_t own_full = scene.world().get<FoliageRuntime>(own)->instances;
+    REQUIRE(shared_full > 0);
+    for (int i = 0; i < 4; ++i)
+        (void)apply_brush(*data, comp.size, {.mode = BrushMode::Clear, .radius = 10, .strength = 1, .channel = 1}, 0, 0, 1);
+    system.update(scene);
+    CHECK(scene.world().get<FoliageRuntime>(shared)->instances == shared_full);
+    CHECK(scene.world().get<FoliageRuntime>(own)->instances < own_full);
+    // Changing the channel is a settings change: the layer rebuilds against the new mask.
+    scene.world().get<FoliageComponent>(own)->density_channel = 0;
+    system.update(scene);
+    CHECK(scene.world().get<FoliageRuntime>(own)->instances == own_full);
+    // All eight taken: no free channel. Layers elsewhere in the scene do not count.
+    scene.world().get<FoliageComponent>(own)->density_channel = 1;
+    for (std::uint32_t c = 2; c <= kFoliageChannels; ++c) (void)layer(c);
+    CHECK(free_foliage_channel(scene, t) == 0);
+    const Entity other = scene.create("Other terrain");
+    CHECK(free_foliage_channel(scene, other) == 1);
+}
+
 TEST_CASE("terrain: holes cut the mesh, collision, rays, heights and foliage, and are saved and undone (ADR-0411)") {
     const math::Vec3 size{64, 16, 64};
     auto flat = make_flat(65, 0.5f);

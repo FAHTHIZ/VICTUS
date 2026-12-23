@@ -8196,6 +8196,24 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 - The surface-shader, foliage, tree-wind (ADR-0243), motion-vector and debug-view cases pass with it: 16/16 cases, 3,455 assertions.
 - `gamut_gameplay_tests` 45/45 and `gamut_project_tests` 49/49 pass.
 
+### ADR-0955: Per-species foliage density channels and the Terrain Tools species palette
+
+**Status:** Accepted (2026-12-23). Audit T3. Extends ADR-0409 (foliage density mask).
+
+**Context:** Every Foliage layer on a terrain followed one shared density mask, so Plant and Clear thinned grass, ferns and trees together. A level designer could not clear trees from a path and keep the grass, or paint a fern patch without painting a forest. Unreal's Foliage mode and Unity's terrain details paint each species separately, and that is the first thing people coming from either engine try.
+
+**Decision:**
+- `Heightfield::foliage_channels` adds eight per-species density masks next to the shared `foliage` mask (channel 0). They follow the shared mask's rules: empty means full density, the first Clear stroke fills a channel with 255, and Plant on an empty channel changes nothing.
+- `FoliageComponent::density_channel` (0..8, reflected and saved) picks the mask a layer follows; 0 keeps today's behaviour, so existing scenes are unchanged. It is part of the layer's settings hash, so changing it rebuilds that layer only.
+- `Brush::channel` picks the mask Plant and Clear write. Regions (undo) carry the channels; a region copied before a channel's first stroke pastes back as full density.
+- `.vterrain` version 4 adds section flag 4: a u32 bit set of the stored channels, then one byte per sample for each. Files without channels are still written as version 1 to 3, so older builds open them. The reader refuses empty or out-of-range bit sets. `load_file` now allows 16 bytes per sample plus the header, the most a version 4 file can hold.
+- Luau: `terrain.brush` takes `channel = 0..8` (integers only).
+- Studio: Terrain Tools lists the Foliage layers on the selected terrain (name, mesh, live instances, channel). Clicking a row points Plant/Clear at the density it follows, and "Own" moves a shared layer to the lowest free channel, seeded with a copy of the shared mask so nothing visibly changes. That is one undo step, covering both the component and the heightfield channel, and it restores any paint a deleted layer left in the channel. `terrain::free_foliage_channel` finds the free channel; layers on other terrains do not count.
+
+**Consequences:** Eight independently painted species per terrain, plus any number sharing channel 0. A brush stroke on any channel bumps the touched chunks' revision, so every layer on the terrain rescatters those chunks, not only the painted one. That is cheap (one jittered grid per chunk) and keeps one revision counter. Channels are not resampled when a heightmap import changes the resolution, the same as the shared mask. There is no per-channel overlay in the viewport yet: the painted density shows only through the plants.
+
+**Evidence:** `gamut_terrain_tests -tc="*density channels*"` (channel isolation, v4 round trip and sizes, corrupt bit sets refused, undo through regions, Plant restoring the same instances) and `-tc="*follows a Foliage layer's density channel*"` (the TerrainSystem rebuilds a layer when its channel changes; free-channel search). Studio: `studio: foliage species palette gives a layer its own density in one undo step (ADR-0955)`.
+
 ### ADR-0900: Debug lines split into short pieces; editor grid fade and major lines
 
 **Status:** Accepted (2026-12-23). Extends ADR-0563 (grid and snap settings).

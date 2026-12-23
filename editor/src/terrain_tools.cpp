@@ -91,6 +91,81 @@ Result<Entity> Editor::add_foliage(Entity terrain_entity, std::int32_t layer) {
     return e;
 }
 
+namespace {
+// The project path of a layer's mesh for the species palette ("(none)" when unset).
+std::string palette_asset_label(assets::AssetDatabase* db, const Uuid& id) {
+    if (id.is_nil()) return "(none)";
+    if (db)
+        if (const auto* r = db->find(id)) return r->path;
+    return "(missing)";
+}
+} // namespace
+
+std::vector<Entity> Editor::foliage_layers(Entity terrain_entity) {
+    std::vector<Entity> out;
+    Scene& s = active_scene();
+    auto& w = s.world();
+    if (terrain_entity.is_null() || !w.alive(terrain_entity)) return out;
+    if (w.has<terrain::FoliageComponent>(terrain_entity)) out.push_back(terrain_entity);
+    for (const Entity c : s.children(terrain_entity))
+        if (w.has<terrain::FoliageComponent>(c)) out.push_back(c);
+    return out;
+}
+
+Result<std::uint32_t> Editor::give_foliage_own_density(Entity foliage) {
+    if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop play mode to change foliage density");
+    Scene& s = active_scene();
+    auto& w = s.world();
+    auto* f = w.alive(foliage) ? w.get<terrain::FoliageComponent>(foliage) : nullptr;
+    if (!f) return make_error(ErrorCode::InvalidArgument, "the entity has no Foliage component");
+    if (f->density_channel != 0)
+        return make_error(ErrorCode::InvalidArgument, std::format("this layer already paints its own density (channel {})", f->density_channel));
+    const Entity t = w.has<terrain::TerrainComponent>(foliage) ? foliage : s.parent(foliage);
+    if (t.is_null() || !w.has<terrain::TerrainComponent>(t))
+        return make_error(ErrorCode::InvalidArgument, "the Foliage layer is not on a terrain");
+    Uuid data_id;
+    const auto data = editable_terrain(t, &data_id);
+    if (!data) return make_error(ErrorCode::InvalidArgument, "the terrain has no loaded heightfield");
+    const std::uint32_t channel = terrain::free_foliage_channel(s, t);
+    if (channel == 0)
+        return make_error(ErrorCode::InvalidArgument,
+                          std::format("all {} species channels on this terrain are in use", terrain::kFoliageChannels));
+    // The channel may hold paint left by a deleted layer: undo restores it exactly.
+    auto masks = std::make_shared<const std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>>>(
+        data->foliage_channels[channel - 1], data->has_foliage_mask() ? data->foliage : std::vector<std::uint8_t>{});
+    const Uuid id = s.uuid(foliage);
+    auto before = capture(s, {id});
+    f->density_channel = channel;
+    data->foliage_channels[channel - 1] = masks->second;
+    data->touch_all();
+    dirty_terrains_.insert(data_id);
+    SceneCommand c;
+    c.label = "Give foliage its own density";
+    c.before = std::move(before);
+    c.after = capture(s, {id});
+    c.external = [this, data_id, channel, masks](bool redo) -> Status {
+        const auto hf = terrains_ ? terrains_->data(data_id) : nullptr;
+        if (!hf) return make_error(ErrorCode::NotFound, "terrain data " + data_id.to_string() + " is not loaded");
+        hf->foliage_channels[channel - 1] = redo ? masks->second : masks->first;
+        hf->touch_all();
+        dirty_terrains_.insert(data_id);
+        return {};
+    };
+    undo_.push(std::move(c));
+    update_title();
+    terrain_brush_.channel = channel;
+    return channel;
+}
+
+void Editor::paint_foliage_layer(Entity foliage) {
+    const auto* f = active_scene().world().get<terrain::FoliageComponent>(foliage);
+    if (!f) return;
+    terrain_brush_.channel = std::min(f->density_channel, terrain::kFoliageChannels);
+    if (terrain_brush_.mode != terrain::BrushMode::Plant && terrain_brush_.mode != terrain::BrushMode::Clear)
+        terrain_brush_.mode = terrain::BrushMode::Plant;
+    terrain_tool_ = true;
+}
+
 Entity Editor::terrain_target() {
     if (play_state_ != PlayState::Editing) return kNullEntity;
     const Entity e = selected();
@@ -142,6 +217,7 @@ bool Editor::begin_terrain_stroke(Entity t, math::Vec3 world_point, bool invert)
     terrain_stroke_.original.heights = data->heights;
     terrain_stroke_.original.splat = data->splat;
     terrain_stroke_.original.foliage = data->foliage;
+    terrain_stroke_.original.foliage_channels = data->foliage_channels;
     terrain_stroke_.original.holes = data->holes;
     return true;
 }
@@ -361,6 +437,67 @@ void Editor::draw_terrain_overlay(render::SceneRenderer& r) {
            color);
 }
 
+
+// The species palette (ADR-0955): one row per Foliage layer on the terrain with its mesh, live
+// instance count and density channel. Clicking a row points Plant/Clear at what it follows.
+void Editor::draw_foliage_palette(Entity t) {
+    const std::vector<Entity> layers = foliage_layers(t);
+    if (layers.empty()) return;
+    Scene& s = active_scene();
+    auto& w = s.world();
+    ImGui::SeparatorText("Foliage species");
+    const bool painting = terrain_brush_.mode == terrain::BrushMode::Plant || terrain_brush_.mode == terrain::BrushMode::Clear;
+    if (ImGui::Selectable("Shared density (every layer without its own)", painting && terrain_brush_.channel == 0)) {
+        terrain_brush_.channel = 0;
+        if (!painting) terrain_brush_.mode = terrain::BrushMode::Plant;
+        terrain_tool_ = true;
+    }
+    if (!ImGui::BeginTable("##foliage_species", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) return;
+    ImGui::TableSetupColumn("Layer", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+    ImGui::TableSetupColumn("Mesh", ImGuiTableColumnFlags_WidthStretch, 1.5f);
+    ImGui::TableSetupColumn("Instances", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn("Density", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableHeadersRow();
+    Entity own_request;
+    for (const Entity e : layers) {
+        const auto* f = w.get<terrain::FoliageComponent>(e);
+        const auto* rt = w.get<terrain::FoliageRuntime>(e);
+        const auto* mr = w.get<MeshRendererComponent>(e);
+        const auto* n = w.get<scene::Name>(e);
+        ImGui::PushID(static_cast<int>(e.index));
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        const bool current = painting && f->density_channel != 0 && terrain_brush_.channel == f->density_channel;
+        const std::string label = n && !n->value.empty() ? n->value : std::string("Foliage");
+        if (ImGui::Selectable(label.c_str(), current, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap)) {
+            paint_foliage_layer(e);
+            if (ImGui::GetIO().KeyCtrl) selection_ = {s.uuid(e)};
+        }
+        ImGui::SetItemTooltip("Click to paint what this layer follows; Ctrl-click also selects it");
+        ImGui::TableNextColumn();
+        if (!mr) ImGui::TextDisabled("no mesh");
+        else if (!mr->mesh_asset.is_nil()) ImGui::TextUnformatted(palette_asset_label(db_.get(), mr->mesh_asset).c_str());
+        else ImGui::TextUnformatted(mr->primitive.empty() ? "mesh" : mr->primitive.c_str());
+        ImGui::TableNextColumn();
+        ImGui::Text("%u", rt ? rt->instances : 0u);
+        ImGui::TableNextColumn();
+        if (f->density_channel == 0) {
+            ImGui::TextDisabled("shared");
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Own")) own_request = e;
+            ImGui::SetItemTooltip("Give this species its own painted density (starts as a copy of the shared one)");
+        } else {
+            ImGui::Text("#%u", f->density_channel);
+        }
+        ImGui::PopID();
+    }
+    ImGui::EndTable();
+    if (!own_request.is_null()) {
+        if (auto c = give_foliage_own_density(own_request); !c) notify("foliage density: " + c.error().message, true);
+        else notify(std::format("The layer now paints its own density (channel {})", *c));
+    }
+}
+
 void Editor::draw_terrain_tools() {
     if (!show_terrain_tools_) return;
     const Entity t = terrain_target();
@@ -412,8 +549,10 @@ void Editor::draw_terrain_tools() {
         ImGui::DragFloat("Step height (m)", &terrain_brush_.step, 0.05f, 0.1f, 100.0f, "%.2f");
         ImGui::TextDisabled("Pulls slopes onto flat steps, for fields, rice terraces and stepped cliffs.");
     }
-    if (terrain_brush_.mode == terrain::BrushMode::Plant || terrain_brush_.mode == terrain::BrushMode::Clear)
-        ImGui::TextDisabled("Plant and Clear paint where Foliage grows (all species on this terrain).");
+    if (terrain_brush_.mode == terrain::BrushMode::Plant || terrain_brush_.mode == terrain::BrushMode::Clear) {
+        if (terrain_brush_.channel == 0) ImGui::TextDisabled("Painting the shared density: every layer without its own follows it.");
+        else ImGui::TextDisabled("Painting species channel %u: only the layers below marked #%u change.", terrain_brush_.channel, terrain_brush_.channel);
+    }
     if (terrain_brush_.mode == terrain::BrushMode::Hole || terrain_brush_.mode == terrain::BrushMode::Fill)
         ImGui::TextDisabled("Hole cuts the surface, collision and navmesh for cave and tunnel entrances; Fill closes it.");
     ImGui::TextDisabled("Shift swaps raise/lower, plant/clear and hole/fill, [ and ] resize, 1-9 and 0 pick a mode.");
@@ -460,6 +599,7 @@ void Editor::draw_terrain_tools() {
     }
     ImGui::SameLine();
     ImGui::TextDisabled("scatters on the paint layer; Plant/Clear (6, 7) thin it");
+    draw_foliage_palette(t);
     if (!dirty_terrains_.empty()) ImGui::TextDisabled("%zu edited terrain(s) are written on save.", dirty_terrains_.size());
     ImGui::End();
 }

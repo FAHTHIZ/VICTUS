@@ -6,6 +6,10 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+### Added
+- Per-species foliage painting (ADR-0955): a Foliage layer can follow its own density channel (up to 8 per terrain, saved in terrain file version 4), so Plant and Clear paint one species without touching the others. Studio's Terrain tool shows a species palette under the terrain (layer, mesh, instance count, density) with an "Own" button that gives a layer its own channel in one undo step; scripts pick the channel with `terrain.brush{channel = n}`.
+- Studio viewport views (ADR-0954): orthographic Top/Bottom/Front/Back/Left/Right views (Alt+G/J/K/L, Shift for the opposite side) with orthographic shadows, LOD and light clusters, camera speed 1-8 (RMB+wheel), Pilot Selected with Eject, Alt+drag duplicate and a Show menu.
+
 ### Changed
 - Faster builds: Gamut targets precompile the common standard headers, and Studio also precompiles `editor.hpp` (a typical Studio file compiles 2.4x faster). `ccache`/`sccache` and `mold`/`lld` are used automatically when installed, and the new `studio` preset builds only the Studio, player and CLI. Measurements and tips: docs/BUILDING.md.
 - Navigation: a sphere, capsule or cylinder collider turning in place no longer rebuilds the navmesh. The 3D template's sentry rebuilt it 8 times in 120 frames (5 ms each); simulation p95 there drops from 5.9 ms to 0.74 ms.

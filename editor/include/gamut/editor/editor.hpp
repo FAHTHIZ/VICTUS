@@ -917,6 +917,15 @@ public:
     // Adds a "Foliage" child to `terrain` with a Foliage scatter on `layer` (-1: everywhere) and a
     // green sphere mesh renderer (undoable); swap the mesh for real grass/tree models.
     Result<scene::Entity> add_foliage(scene::Entity terrain, std::int32_t layer = 0);
+    // Foliage species palette (ADR-0955). The Foliage layers growing on `terrain` (on the entity
+    // itself and its direct children), in hierarchy order.
+    [[nodiscard]] std::vector<scene::Entity> foliage_layers(scene::Entity terrain);
+    // Moves a Foliage layer off the shared density onto the lowest free species channel, seeded
+    // with a copy of the shared mask so nothing visibly changes, and points the Plant/Clear brush
+    // at it. One undo step. Fails when the layer already has a channel or all 8 are in use.
+    Result<std::uint32_t> give_foliage_own_density(scene::Entity foliage);
+    // Points Plant/Clear at the density `foliage` follows (its channel, or the shared mask).
+    void paint_foliage_layer(scene::Entity foliage);
     // Terrain sculpting and painting. While the tool is on (and the selected entity has a Terrain
     // in a 3D scene) left-dragging in the viewport applies the brush instead of selecting; Shift
     // inverts Raise/Lower, Ctrl-click in Flatten picks the target height. Each stroke is one undo
@@ -3100,6 +3109,7 @@ private:
         std::uint64_t revision{0};
     };
     void draw_terrain_tools();
+    void draw_foliage_palette(scene::Entity terrain);
     void draw_ai_debugger();
     void terrain_viewport_input(math::Vec2 origin, math::Vec2 size, bool hovered);
     void draw_terrain_overlay(render::SceneRenderer& r);

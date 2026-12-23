@@ -3140,6 +3140,94 @@ TEST_CASE("editor: terrain strokes sculpt and paint, undo and redo, and are writ
     CHECK_FALSE(ed.add_foliage(none).ok());
 }
 
+TEST_CASE("studio: foliage species palette gives a layer its own density in one undo step (ADR-0955)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Species", "Species", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    auto made = ed.create_terrain();
+    REQUIRE(made.ok());
+    Scene& s = ed.edit_scene();
+    const Entity t = *made;
+    const Uuid data_id = s.world().get<terrain::TerrainComponent>(t)->data;
+    const std::filesystem::path file = ed.assets()->assets_dir() / ed.assets()->find(data_id)->path;
+    h.frames(2);
+    auto data = s.world().get<terrain::TerrainRuntime>(t)->data;
+    REQUIRE(data);
+    const std::size_t centre = data->index(64, 64);
+    const math::Vec3 p = s.world().get<WorldTransform>(t)->matrix.transform_point(
+        {0, data->heights[centre] * s.world().get<terrain::TerrainComponent>(t)->size.y, 0});
+
+    auto grass = ed.add_foliage(t, -1);
+    auto trees = ed.add_foliage(t, -1);
+    REQUIRE(grass.ok());
+    REQUIRE(trees.ok());
+    const std::vector<Entity> layers = ed.foliage_layers(t);
+    REQUIRE(layers.size() == 2);
+    CHECK(ed.foliage_layers(s.create("Empty")).empty());
+
+    // Clearing the shared density first, so the copy into the new channel is observable.
+    ed.select(t, false);
+    ed.terrain_brush() = {.mode = terrain::BrushMode::Clear, .radius = 6, .strength = 1};
+    REQUIRE(ed.begin_terrain_stroke(t, p));
+    for (int i = 0; i < 6; ++i) ed.continue_terrain_stroke(p, 0.5f);
+    ed.end_terrain_stroke();
+    REQUIRE(data->has_foliage_mask());
+    CHECK(data->foliage[centre] == 0);
+    h.frames(2);
+    const std::uint32_t trees_before = s.world().get<terrain::FoliageRuntime>(layers[1])->instances;
+
+    // "Own": channel 1, seeded with the shared mask (same plants), and the brush follows.
+    const std::size_t undo_own = ed.undo_stack().size();
+    auto channel = ed.give_foliage_own_density(layers[1]);
+    REQUIRE(channel.ok());
+    CHECK(*channel == 1);
+    CHECK(ed.undo_stack().size() == undo_own + 1);
+    CHECK(s.world().get<terrain::FoliageComponent>(layers[1])->density_channel == 1);
+    CHECK(data->foliage_channels[0] == data->foliage);
+    CHECK(ed.terrain_brush().channel == 1);
+    h.frames(2);
+    CHECK(s.world().get<terrain::FoliageRuntime>(layers[1])->instances == trees_before);
+    CHECK_FALSE(ed.give_foliage_own_density(layers[1]).ok()); // already has one
+
+    // Planting channel 1 brings the trees back, the grass stays cleared.
+    const std::uint32_t grass_cleared = s.world().get<terrain::FoliageRuntime>(layers[0])->instances;
+    ed.terrain_brush().mode = terrain::BrushMode::Plant;
+    REQUIRE(ed.begin_terrain_stroke(t, p));
+    for (int i = 0; i < 8; ++i) ed.continue_terrain_stroke(p, 0.5f);
+    ed.end_terrain_stroke();
+    h.frames(2);
+    CHECK(data->foliage_channels[0][centre] == 255);
+    CHECK(data->foliage[centre] == 0);
+    CHECK(s.world().get<terrain::FoliageRuntime>(layers[0])->instances == grass_cleared);
+    CHECK(s.world().get<terrain::FoliageRuntime>(layers[1])->instances > trees_before);
+
+    // Saved as a version 4 field with the channel.
+    REQUIRE(ed.save_scene().ok());
+    auto saved = terrain::load_file(file);
+    REQUIRE(saved.ok());
+    CHECK(saved->foliage_channels[0] == data->foliage_channels[0]);
+
+    // Undo the plant stroke, then "Own": the layer is shared again and the channel is empty.
+    ed.undo();
+    ed.undo();
+    CHECK(s.world().get<terrain::FoliageComponent>(s.children(t)[1])->density_channel == 0);
+    CHECK(data->foliage_channels[0].empty());
+    ed.redo();
+    CHECK(s.world().get<terrain::FoliageComponent>(s.children(t)[1])->density_channel == 1);
+    CHECK(data->foliage_channels[0] == data->foliage);
+
+    // Picking a row points the brush at what that layer follows.
+    ed.terrain_brush().mode = terrain::BrushMode::Raise;
+    ed.paint_foliage_layer(s.children(t)[0]);
+    CHECK(ed.terrain_brush().channel == 0);
+    CHECK(ed.terrain_brush().mode == terrain::BrushMode::Plant);
+    ed.paint_foliage_layer(s.children(t)[1]);
+    CHECK(ed.terrain_brush().channel == 1);
+}
+
 TEST_CASE("editor: play sessions run behaviour trees and expose them to the AI debugger") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;

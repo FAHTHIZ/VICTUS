@@ -48,7 +48,7 @@ std::uint64_t settings_hash(const FoliageComponent& f) noexcept {
     add(&f.min_scale, sizeof f.min_scale), add(&f.max_scale, sizeof f.max_scale);
     add(&f.align_to_normal, sizeof f.align_to_normal), add(&f.random_yaw, sizeof f.random_yaw);
     add(&f.max_slope, sizeof f.max_slope), add(&f.min_height, sizeof f.min_height), add(&f.max_height, sizeof f.max_height);
-    add(&f.use_density, sizeof f.use_density);
+    add(&f.use_density, sizeof f.use_density), add(&f.density_channel, sizeof f.density_channel);
     add(&f.offset, sizeof f.offset), add(&f.seed, sizeof f.seed), add(&f.max_instances, sizeof f.max_instances);
     return h;
 }
@@ -115,7 +115,7 @@ std::vector<math::Mat4> scatter_chunk(const Heightfield& hf, math::Vec3 size, co
             const float u = x / size.x + 0.5f, v = z / size.z + 0.5f;
             // Splat weight and painted density (ADR-0409) thin the same candidates, so painting
             // density back in restores exactly the plants that were there.
-            const float density = f.use_density ? hf.foliage_density(u, v) : 1.0f;
+            const float density = f.use_density ? hf.foliage_density(u, v, f.density_channel) : 1.0f;
             if (layer >= 0) {
                 const float w = hf.weights(u, v)[layer];
                 if (w < min_weight || keep >= w * density) continue;
@@ -142,6 +142,18 @@ std::vector<math::Mat4> scatter_chunk(const Heightfield& hf, math::Vec3 size, co
         }
     }
     return out;
+}
+
+std::uint32_t free_foliage_channel(Scene& scene, Entity terrain) {
+    auto& world = scene.world();
+    std::uint32_t used = 0;
+    world.each<FoliageComponent>([&](Entity e, FoliageComponent& f) {
+        if ((e == terrain || scene.parent(e) == terrain) && f.density_channel >= 1 && f.density_channel <= kFoliageChannels)
+            used |= 1u << (f.density_channel - 1);
+    });
+    for (std::uint32_t c = 1; c <= kFoliageChannels; ++c)
+        if (!(used & (1u << (c - 1)))) return c;
+    return 0;
 }
 
 void TerrainSystem::update_foliage(Scene& scene) {

@@ -89,6 +89,9 @@ void register_components() {
             .field(&FoliageComponent::fade_distance, "fade_distance",
                    {.min = 0, .max = 1e5f, .speed = 0.5f, .tooltip = "Metres before the draw distance over which foliage dissolves instead of popping"})
             .field(&FoliageComponent::use_density, "use_density", {.tooltip = "Follow the density painted with the Plant and Clear brushes"})
+            .field(&FoliageComponent::density_channel, "density_channel",
+                   {.min = 0, .max = static_cast<float>(kFoliageChannels),
+                    .tooltip = "0: share the terrain's density with every layer; 1-8: this species' own painted density"})
             .field(&FoliageComponent::seed, "seed")
             .field(&FoliageComponent::max_instances, "max_instances", {.min = 1, .max = static_cast<float>(kMaxFoliageInstances)});
         const scene::ComponentSchema* ffields = &f.commit();

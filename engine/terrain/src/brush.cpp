@@ -234,9 +234,13 @@ SampleRect apply_brush(Heightfield& hf, math::Vec3 size, const Brush& brush, flo
     const math::Vec4 onehot{brush.layer == 0 ? 1.0f : 0.0f, brush.layer == 1 ? 1.0f : 0.0f, brush.layer == 2 ? 1.0f : 0.0f,
                             brush.layer == 3 ? 1.0f : 0.0f};
     const bool foliage_mode = brush.mode == BrushMode::Plant || brush.mode == BrushMode::Clear;
+    // Plant and Clear write one density channel: the shared mask or a species' own (ADR-0955).
+    std::vector<std::uint8_t>* density_mask = nullptr;
     if (foliage_mode) {
-        if (brush.mode == BrushMode::Plant && !hf.has_foliage_mask()) return {}; // already full everywhere
-        hf.ensure_foliage_mask();
+        if (brush.channel > kFoliageChannels) return {};
+        if (brush.mode == BrushMode::Plant && !hf.has_foliage_mask(brush.channel)) return {}; // already full everywhere
+        hf.ensure_foliage_mask(brush.channel);
+        density_mask = hf.foliage_mask(brush.channel);
     }
     if (brush.mode == BrushMode::Fill && !hf.has_holes()) return {}; // nothing to fill
     if (brush.mode == BrushMode::Hole) hf.ensure_hole_mask();
@@ -308,13 +312,14 @@ SampleRect apply_brush(Heightfield& hf, math::Vec3 size, const Brush& brush, flo
             case BrushMode::Clear: {
                 // Like Paint: a full-strength dab moves most of the way; at least one step.
                 const float k = std::clamp(strength * amount * w * 4.0f, 0.0f, 1.0f);
-                const float cur = static_cast<float>(hf.foliage[i]);
+                std::uint8_t& cell = (*density_mask)[i];
+                const float cur = static_cast<float>(cell);
                 const float goal = brush.mode == BrushMode::Plant ? 255.0f : 0.0f;
                 float next = cur + (goal - cur) * k;
                 if (k > 0.0f && std::lround(next) == std::lround(cur) && cur != goal) next = cur + (goal > cur ? 1.0f : -1.0f);
                 const auto v = static_cast<std::uint8_t>(std::clamp(std::lround(next), 0l, 255l));
-                did = v != hf.foliage[i];
-                hf.foliage[i] = v;
+                did = v != cell;
+                cell = v;
                 break;
             }
             case BrushMode::Noise: {
@@ -381,6 +386,15 @@ HeightfieldRegion copy_region(const Heightfield& hf, SampleRect rect) {
             if (mask) out.foliage.push_back(hf.foliage[i]);
             if (holes) out.holes.push_back(hf.holes[i]);
         }
+    for (std::uint32_t c = 1; c <= kFoliageChannels; ++c) {
+        if (!hf.has_foliage_mask(c)) continue;
+        const std::vector<std::uint8_t>& src = hf.foliage_channels[c - 1];
+        std::vector<std::uint8_t>& dst = out.foliage_channels[c - 1];
+        dst.reserve(out.rect.count());
+        for (std::int32_t z = out.rect.z0; z <= out.rect.z1; ++z)
+            for (std::int32_t x = out.rect.x0; x <= out.rect.x1; ++x)
+                dst.push_back(src[hf.index(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(z))]);
+    }
     return out;
 }
 
@@ -404,6 +418,19 @@ void paste_region(Heightfield& hf, const HeightfieldRegion& region) {
             if (hf.has_foliage_mask()) hf.foliage[i] = mask ? region.foliage[k] : 255u;
             if (hf.has_holes()) hf.holes[i] = holes ? region.holes[k] : 0u;
         }
+    // Species channels follow the shared mask's rule: a channel the region lacks was copied before
+    // its first stroke, so it reads back as full density (ADR-0955).
+    for (std::uint32_t c = 1; c <= kFoliageChannels; ++c) {
+        const std::vector<std::uint8_t>& src = region.foliage_channels[c - 1];
+        const bool has = src.size() == r.count();
+        if (!has && !hf.has_foliage_mask(c)) continue;
+        hf.ensure_foliage_mask(c);
+        std::vector<std::uint8_t>& dst = hf.foliage_channels[c - 1];
+        std::size_t j = 0;
+        for (std::int32_t z = r.z0; z <= r.z1; ++z)
+            for (std::int32_t x = r.x0; x <= r.x1; ++x, ++j)
+                dst[hf.index(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(z))] = has ? src[j] : 255u;
+    }
     hf.touch(r.x0, r.z0, r.x1, r.z1);
 }
 

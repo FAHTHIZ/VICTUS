@@ -6,7 +6,22 @@
 
 The engine already has terrain splat layers, deterministic terrain-aware foliage scatter, chunk-local retained instance groups, LOD selection and culling. The starter library now adds three original CC0 OBJ blockout meshes (grass, fern, sapling), three SVG 2D card sources and a separate machine-readable catalogue under `library/vegetation/`.
 
-The three OBJ starter models are now published in the first-party Gamut Asset Store catalogue and can be installed into a project through the existing OBJ model-import path. They remain intentionally simple blockout geometry, not final high-definition models, and are not yet connected to species-based runtime rendering. The SVG cards remain source artwork pending raster/texture import support. No runtime wind, 2D/3D transitions, species brush workflow, biome authoring or per-instance fade is claimed as implemented.
+The three OBJ starter models are published in the first-party Gamut Asset Store catalogue and can be installed into a project through the existing OBJ model-import path. They remain intentionally simple blockout geometry, not final high-definition models. The SVG cards remain source artwork pending raster/texture import support.
+
+What exists today, with its decision record:
+
+| Feature | Status |
+|---|---|
+| Deterministic scatter per terrain chunk, rebuilt only where the terrain changed | Done (ADR-0063) |
+| Cluster dissolve before the draw distance (screen-door dither, smoothed by TAA) | Done (ADR-0407) |
+| Shared painted density, Plant and Clear brushes | Done (ADR-0409) |
+| Per-species density channels and the Terrain Tools species palette | Done (ADR-0955) |
+| Scene wind read by every vertex function; starter foliage shader bends and flutters with it | Done (ADR-0807, ADR-0243) |
+| Procedural broadleaf and conifer trees with wind | Done, blob crowns without leaf cards (ADR-0243) |
+| Octahedral impostors for far trees | Missing |
+| Local wind zones, gusts, character interaction (grass bending) | Missing |
+| Biome presets, seasonal variants | Missing |
+| Collision for scattered trees | Missing |
 
 ## Architecture direction
 

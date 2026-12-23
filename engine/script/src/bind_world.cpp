@@ -91,7 +91,8 @@ float opt_field_number(lua_State* L, int t, const char* name, float fallback) {
 
 // terrain.brush(x, z, { mode = "raise"|"lower"|"smooth"|"flatten"|"paint"|"plant"|"clear"|"hole"|"fill"|"noise"|"erode"|
 //     "terrace", radius = 4, strength = 1, falloff = 0.5, amount = 1, depth = m, height = m, layer = 0..3, scale = 8 (noise
-//     bump size, m), step = 2 (terrace step, m), seed = 1, entity = e })
+//     bump size, m), step = 2 (terrace step, m), seed = 1, channel = 0..8 (plant/clear: foliage density channel,
+//     ADR-0955), entity = e })
 // -> number of changed samples. Sculpts or paints the terrain under world (x, z) (or `entity`'s)
 // on a private copy (the asset and the Studio's level never change). `depth` (raise/lower) is
 // metres at the centre and replaces `amount`; `height` (flatten) is the world height to level to.
@@ -134,6 +135,10 @@ int terrain_brush(lua_State* L) {
         if (layer < 0.0f || layer >= static_cast<float>(terrain::kLayerCount))
             luaL_error(L, "terrain.brush: layer must be 0..%d", static_cast<int>(terrain::kLayerCount) - 1);
         b.layer = static_cast<std::uint32_t>(layer);
+        const float channel = opt_field_number(L, 3, "channel", 0.0f);
+        if (!(channel >= 0.0f && channel <= static_cast<float>(terrain::kFoliageChannels)) || channel != std::floor(channel))
+            luaL_error(L, "terrain.brush: channel must be an integer 0..%d", static_cast<int>(terrain::kFoliageChannels));
+        b.channel = static_cast<std::uint32_t>(channel);
         b.scale = opt_field_number(L, 3, "scale", b.scale);
         b.step = opt_field_number(L, 3, "step", b.step);
         b.seed = static_cast<std::uint32_t>(std::max(0.0f, opt_field_number(L, 3, "seed", static_cast<float>(b.seed))));

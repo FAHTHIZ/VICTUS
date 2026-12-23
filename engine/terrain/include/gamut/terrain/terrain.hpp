@@ -16,11 +16,14 @@
 // ignored (use `size`).
 //
 // .vterrain (binary, little endian):
-//   "VTRN"  u32 version (1, 2 or 3)  u32 resolution  u32 flags (version 3: 1 = foliage, 2 = holes)
+//   "VTRN"  u32 version (1 .. 4)  u32 resolution  u32 flags (version 3+: 1 = foliage, 2 = holes,
+//                                                          version 4: 4 = species channels)
 //   u16 heights[resolution^2]      normalized height * 65535, row-major
 //   u32 splat[resolution^2]        RGBA8 layer weights, layer 0 in the lowest byte
 //   u8  foliage[resolution^2]      version 2, or 3 with flag 1: foliage density 0..255 (ADR-0409)
 //   u8  holes[resolution^2]        version 3 with flag 2: 1 = hole sample (ADR-0411)
+//   u32 channel bits               version 4 with flag 4: bit k set = species channel k + 1 follows
+//   u8  channel[resolution^2]      one per set bit, ascending: per-species density (ADR-0955)
 //   u64 FNV-1a 64 of every preceding byte
 #pragma once
 
@@ -45,12 +48,18 @@ namespace gamut::terrain {
 
 inline constexpr std::string_view kTerrainExtension = ".vterrain";
 // 2 adds the foliage density mask (ADR-0409), 3 the hole mask and section flags (ADR-0411);
-// every file is written with the lowest version that holds its data.
-inline constexpr std::uint32_t kTerrainVersion = 3;
+// 4 the per-species foliage density channels (ADR-0955); every file is written with the lowest
+// version that holds its data.
+inline constexpr std::uint32_t kTerrainVersion = 4;
 inline constexpr std::uint32_t kChunkQuads = 32;      // quads per chunk side
 inline constexpr std::uint32_t kMinResolution = 33;   // samples per side: 2^n + 1, 33 .. 4097
 inline constexpr std::uint32_t kMaxResolution = 4097;
 inline constexpr std::uint32_t kLayerCount = 4;
+// Per-species foliage density channels besides the shared mask (ADR-0955). Channel 0 is the
+// shared `Heightfield::foliage` mask every Foliage layer follows by default; channels 1..8 are
+// owned by the Foliage layers whose `density_channel` names them, so grass, ferns and trees can
+// be painted independently.
+inline constexpr std::uint32_t kFoliageChannels = 8;
 
 [[nodiscard]] bool valid_resolution(std::uint32_t resolution) noexcept;
 
@@ -63,6 +72,9 @@ struct Heightfield {
     // Foliage density per sample, 0..255 (ADR-0409), painted with the Plant and Clear brushes.
     // Empty means full density everywhere; the first foliage stroke fills it with 255.
     std::vector<std::uint8_t> foliage;
+    // Species density channels 1..kFoliageChannels (index 0 here is channel 1), same layout and
+    // meaning as `foliage`: empty = full density, filled with 255 by the first stroke (ADR-0955).
+    std::array<std::vector<std::uint8_t>, kFoliageChannels> foliage_channels;
     // Holes (ADR-0411) for caves, tunnels and wells: nonzero marks a hole sample. Every surface
     // triangle touching a hole sample is gone from the mesh, collision, ray casts, height queries,
     // foliage and the navmesh (the rule Jolt's height field uses). Empty means no holes.
@@ -86,6 +98,14 @@ struct Heightfield {
     [[nodiscard]] bool has_foliage_mask() const noexcept { return !foliage.empty() && foliage.size() == heights.size(); }
     // Makes the foliage mask explicit (255 everywhere) so a brush can lower it.
     void ensure_foliage_mask();
+    // The same for a density channel: 0 = the shared mask, 1..kFoliageChannels = a species
+    // channel. Channels above kFoliageChannels read as full density and are never written.
+    [[nodiscard]] float foliage_density(float u, float v, std::uint32_t channel) const noexcept;
+    [[nodiscard]] bool has_foliage_mask(std::uint32_t channel) const noexcept;
+    void ensure_foliage_mask(std::uint32_t channel);
+    // The mask of a channel (nullptr above kFoliageChannels); may be empty.
+    [[nodiscard]] std::vector<std::uint8_t>* foliage_mask(std::uint32_t channel) noexcept;
+    [[nodiscard]] const std::vector<std::uint8_t>* foliage_mask(std::uint32_t channel) const noexcept;
     [[nodiscard]] bool has_holes() const noexcept { return !holes.empty() && holes.size() == heights.size(); }
     // Hole flag of a sample (false outside the grid or without a mask).
     [[nodiscard]] bool hole(std::int32_t x, std::int32_t z) const noexcept;
@@ -310,6 +330,9 @@ struct FoliageComponent {
     float fade_distance{20.0f};
     // Follow the terrain's painted foliage density (Plant and Clear brushes, ADR-0409).
     bool use_density{true};
+    // Which density mask to follow (ADR-0955): 0 = the shared mask all layers paint together,
+    // 1..kFoliageChannels = this species' own mask, painted with a brush whose `channel` matches.
+    std::uint32_t density_channel{0};
     std::uint32_t seed{1};
     std::uint32_t max_instances{100000}; // the grid is coarsened to stay below this
 };
@@ -325,6 +348,9 @@ struct FoliageRuntime {
     std::vector<std::uint64_t> chunk_built;    // terrain chunk revision each was built at
     std::uint32_t instances{0};
 };
+// The lowest species channel (1..kFoliageChannels) no Foliage layer of `terrain` uses yet, or 0
+// when all are taken (ADR-0955). Layers on the terrain entity itself and its children count.
+[[nodiscard]] std::uint32_t free_foliage_channel(scene::Scene& scene, scene::Entity terrain);
 // Builds the instances of chunk (cx, cz) for a foliage layer (exposed for tests and tools).
 [[nodiscard]] std::vector<math::Mat4> scatter_chunk(const Heightfield& hf, math::Vec3 size, const FoliageComponent& f,
                                                     float spacing, std::uint32_t cx, std::uint32_t cz);
@@ -359,6 +385,7 @@ struct Brush {
     float strength{0.5f};   // 0..1
     float falloff{0.5f};    // fraction of the radius that fades out (0 = hard edge)
     std::uint32_t layer{0}; // Paint
+    std::uint32_t channel{0}; // Plant and Clear: foliage density channel (0 = shared, ADR-0955)
     float target{0.5f};     // Flatten: normalized height
     float scale{8.0f};      // Noise: feature size (metres)
     float step{2.0f};       // Terrace: step height (metres)
@@ -380,6 +407,8 @@ struct HeightfieldRegion {
     std::vector<std::uint32_t> splat;
     std::vector<std::uint8_t> foliage; // empty when the field has no foliage mask
     std::vector<std::uint8_t> holes;   // empty when the field has no hole mask
+    // Species channels (ADR-0955), each empty when the field has no mask for it.
+    std::array<std::vector<std::uint8_t>, kFoliageChannels> foliage_channels;
 };
 [[nodiscard]] HeightfieldRegion copy_region(const Heightfield& hf, SampleRect rect);
 // Writes a region back and touch()es it. Regions that do not fit the field are ignored.

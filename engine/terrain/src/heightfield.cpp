@@ -5,6 +5,7 @@
 #include "gamut/core/fs.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <format>
@@ -109,8 +110,26 @@ math::Vec4 Heightfield::weights(float u, float v) const noexcept {
     return sum > 1e-6f ? r * (1.0f / sum) : math::Vec4{1, 0, 0, 0};
 }
 
-float Heightfield::foliage_density(float u, float v) const noexcept {
-    if (resolution == 0 || !has_foliage_mask()) return 1.0f;
+std::vector<std::uint8_t>* Heightfield::foliage_mask(std::uint32_t channel) noexcept {
+    if (channel == 0) return &foliage;
+    return channel <= kFoliageChannels ? &foliage_channels[channel - 1] : nullptr;
+}
+
+const std::vector<std::uint8_t>* Heightfield::foliage_mask(std::uint32_t channel) const noexcept {
+    if (channel == 0) return &foliage;
+    return channel <= kFoliageChannels ? &foliage_channels[channel - 1] : nullptr;
+}
+
+bool Heightfield::has_foliage_mask(std::uint32_t channel) const noexcept {
+    const auto* m = foliage_mask(channel);
+    return m && !m->empty() && m->size() == heights.size();
+}
+
+float Heightfield::foliage_density(float u, float v) const noexcept { return foliage_density(u, v, 0); }
+
+float Heightfield::foliage_density(float u, float v, std::uint32_t channel) const noexcept {
+    if (resolution == 0 || !has_foliage_mask(channel)) return 1.0f;
+    const std::vector<std::uint8_t>& mask = *foliage_mask(channel);
     const auto last = static_cast<float>(resolution - 1);
     const float x = std::clamp(u, 0.0f, 1.0f) * last, z = std::clamp(v, 0.0f, 1.0f) * last;
     const auto lim = static_cast<std::int32_t>(resolution) - 1;
@@ -118,13 +137,16 @@ float Heightfield::foliage_density(float u, float v) const noexcept {
     const auto x1 = std::min(x0 + 1, lim), z1 = std::min(z0 + 1, lim);
     const float tx = x - static_cast<float>(x0), tz = z - static_cast<float>(z0);
     auto d = [&](std::int32_t sx, std::int32_t sz) {
-        return static_cast<float>(foliage[index(static_cast<std::uint32_t>(sx), static_cast<std::uint32_t>(sz))]) / 255.0f;
+        return static_cast<float>(mask[index(static_cast<std::uint32_t>(sx), static_cast<std::uint32_t>(sz))]) / 255.0f;
     };
     return std::lerp(std::lerp(d(x0, z0), d(x1, z0), tx), std::lerp(d(x0, z1), d(x1, z1), tx), tz);
 }
 
-void Heightfield::ensure_foliage_mask() {
-    if (!has_foliage_mask()) foliage.assign(heights.size(), 255u);
+void Heightfield::ensure_foliage_mask() { ensure_foliage_mask(0); }
+
+void Heightfield::ensure_foliage_mask(std::uint32_t channel) {
+    auto* m = foliage_mask(channel);
+    if (m && !has_foliage_mask(channel)) m->assign(heights.size(), 255u);
 }
 
 bool Heightfield::hole(std::int32_t x, std::int32_t z) const noexcept {
@@ -215,12 +237,16 @@ std::vector<std::uint8_t> serialize(const Heightfield& hf) {
     const std::size_t n = hf.heights.size();
     const bool mask = hf.has_foliage_mask();
     const bool holes = hf.has_holes() && std::any_of(hf.holes.begin(), hf.holes.end(), [](std::uint8_t h) { return h != 0; });
-    out.reserve(kHeaderBytes + n * (6 + (mask ? 1 : 0) + (holes ? 1 : 0)) + 8);
+    std::uint32_t channels = 0; // bit k: species channel k + 1 is stored (ADR-0955)
+    for (std::uint32_t c = 1; c <= kFoliageChannels; ++c)
+        if (hf.has_foliage_mask(c)) channels |= 1u << (c - 1);
+    const auto channel_count = static_cast<std::size_t>(std::popcount(channels));
+    out.reserve(kHeaderBytes + n * (6 + (mask ? 1 : 0) + (holes ? 1 : 0) + channel_count) + (channels ? 4 : 0) + 8);
     out.insert(out.end(), kMagic, kMagic + 4);
     // The lowest version that holds the data, so older readers still open what they can.
-    put_u32(out, holes ? 3u : mask ? 2u : 1u);
+    put_u32(out, channels ? 4u : holes ? 3u : mask ? 2u : 1u);
     put_u32(out, hf.resolution);
-    put_u32(out, holes ? (mask ? 1u : 0u) | 2u : 0u);
+    put_u32(out, channels || holes ? (mask ? 1u : 0u) | (holes ? 2u : 0u) | (channels ? 4u : 0u) : 0u);
     for (const float h : hf.heights) {
         const float c = std::isfinite(h) ? std::clamp(h, 0.0f, 1.0f) : 0.0f;
         put_u16(out, static_cast<std::uint16_t>(std::lround(c * 65535.0f)));
@@ -229,6 +255,11 @@ std::vector<std::uint8_t> serialize(const Heightfield& hf) {
     if (mask) out.insert(out.end(), hf.foliage.begin(), hf.foliage.end());
     if (holes)
         for (const std::uint8_t h : hf.holes) out.push_back(h != 0 ? 1u : 0u);
+    if (channels) {
+        put_u32(out, channels);
+        for (std::uint32_t c = 1; c <= kFoliageChannels; ++c)
+            if (channels & (1u << (c - 1))) out.insert(out.end(), hf.foliage_channels[c - 1].begin(), hf.foliage_channels[c - 1].end());
+    }
     put_u64(out, fnv1a64(std::span<const std::uint8_t>(out)));
     return out;
 }
@@ -242,9 +273,16 @@ Result<Heightfield> deserialize(std::span<const std::uint8_t> bytes) {
     if (!valid_resolution(res)) return bad(std::format("invalid resolution {}", res));
     const std::size_t n = static_cast<std::size_t>(res) * res;
     const std::uint32_t flags = version >= 3 ? get_u32(bytes.data() + 12) : version == 2 ? 1u : 0u;
-    if (flags & ~3u) return bad(std::format("unknown section flags {:#x}", flags));
-    const bool has_mask = (flags & 1u) != 0, has_holes = (flags & 2u) != 0;
-    const std::size_t expected = kHeaderBytes + n * (6 + (has_mask ? 1 : 0) + (has_holes ? 1 : 0)) + 8;
+    if (flags & ~(version >= 4 ? 7u : 3u)) return bad(std::format("unknown section flags {:#x}", flags));
+    const bool has_mask = (flags & 1u) != 0, has_holes = (flags & 2u) != 0, has_channels = (flags & 4u) != 0;
+    const std::size_t base = kHeaderBytes + n * (6 + (has_mask ? 1 : 0) + (has_holes ? 1 : 0));
+    std::uint32_t channels = 0;
+    if (has_channels) {
+        if (bytes.size() < base + 4 + 8) return bad("file too small for its species channels");
+        channels = get_u32(bytes.data() + base);
+        if (channels == 0 || channels >> kFoliageChannels) return bad(std::format("invalid species channel bits {:#x}", channels));
+    }
+    const std::size_t expected = base + (has_channels ? 4 + n * static_cast<std::size_t>(std::popcount(channels)) : 0) + 8;
     if (bytes.size() != expected) return bad(std::format("size {} does not match resolution {} ({} bytes expected)", bytes.size(), res, expected));
     const std::uint64_t stored = get_u64(bytes.data() + expected - 8);
     if (stored != fnv1a64(bytes.subspan(0, expected - 8))) return bad("checksum mismatch (file is corrupt)");
@@ -262,13 +300,22 @@ Result<Heightfield> deserialize(std::span<const std::uint8_t> bytes) {
     if (has_holes) {
         hf.holes.resize(n);
         for (std::size_t i = 0; i < n; ++i) hf.holes[i] = p[i] != 0 ? 1u : 0u;
+        p += n;
+    }
+    if (has_channels) {
+        p += 4;
+        for (std::uint32_t c = 1; c <= kFoliageChannels; ++c)
+            if (channels & (1u << (c - 1))) {
+                hf.foliage_channels[c - 1].assign(p, p + n);
+                p += n;
+            }
     }
     hf.touch_all();
     return hf;
 }
 
 Result<Heightfield> load_file(const std::filesystem::path& path) {
-    auto bytes = fs::read_binary(path, 8ull * kMaxResolution * kMaxResolution);
+    auto bytes = fs::read_binary(path, 16ull * kMaxResolution * kMaxResolution + 64);
     if (!bytes) return std::move(bytes).error();
     return deserialize(*bytes);
 }
