@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/core/jobs.hpp"
 #include "groom_rendering.hpp"
 #include "gamut/render/skinning.hpp"
 #include "gamut/animation/body_shape.hpp"
@@ -172,6 +173,15 @@ void GpuAssetCache::trim_world_text() {
         }
     }
 }
+
+struct GpuAssetCache::ImpostorBakeJob {
+    render::MeshData mesh;
+    render::Image texture;
+    render::ImpostorLook look;
+    render::ImpostorBakeSettings settings;
+    Result<render::ImpostorAtlas> result{Error{ErrorCode::InvalidArgument, "impostor bake did not run"}};
+    jobs::Counter counter;
+};
 
 void GpuAssetCache::clear() {
     if (grooms_) grooms_->clear(*ctx_);
@@ -834,6 +844,9 @@ Result<rhi::TextureHandle> GpuAssetCache::texture(const Uuid& uuid) {
 void GpuAssetCache::set_async_loading(jobs::JobSystem* jobs, const AsyncLoadingSettings& settings) {
     // Shader compiles in flight belong to the old job system: finish and install them.
     wait_shader_compiles();
+    if (jobs_) // impostor bakes too (ADR-0958); their uploads happen on the next impostor() call
+        for (auto& [key, imp] : impostors_)
+            if (imp.pending) jobs_->wait(imp.pending->counter);
     if (!pending_shaders_.empty() && install_compiled_shaders()) materials_.clear();
     if (loader_) {
         loader_->wait_idle();
@@ -926,6 +939,9 @@ std::uint32_t GpuAssetCache::pump() {
 
 void GpuAssetCache::finish_loads() {
     wait_shader_compiles();
+    if (jobs_)
+        for (auto& [key, imp] : impostors_)
+            if (imp.pending) jobs_->wait(imp.pending->counter); // uploaded on the next impostor() call (ADR-0958)
     if (!pending_shaders_.empty() && install_compiled_shaders()) materials_.clear();
     if (!loader_) return;
     for (;;) {
@@ -1248,6 +1264,7 @@ Result<rhi::ShaderHandle> GpuAssetCache::eye_shader() {
     return *eye_shader_;
 }
 
+
 const GpuAssetCache::Impostor* GpuAssetCache::impostor(const scene::MeshRendererComponent& mr, const scene::ProceduralMesh* pm,
                                                        const render::ImpostorBakeSettings& bake) {
     std::uint64_t key = 1469598103934665603ull;
@@ -1265,7 +1282,16 @@ const GpuAssetCache::Impostor* GpuAssetCache::impostor(const scene::MeshRenderer
     mix_in(&mr.material_asset, sizeof(mr.material_asset));
     mix_in(&mr.base_color, sizeof(mr.base_color));
     mix_in(&bake, sizeof(bake));
-    if (const auto it = impostors_.find(key); it != impostors_.end()) return it->second.failed ? nullptr : &it->second;
+    if (const auto it = impostors_.find(key); it != impostors_.end()) {
+        Impostor& found = it->second;
+        if (found.pending) {
+            if (!found.pending->counter.done()) return nullptr;
+            auto job = std::move(found.pending);
+            found.pending.reset();
+            return finish_impostor(found, std::move(job->result));
+        }
+        return found.failed ? nullptr : &found;
+    }
     Impostor& out = impostors_[key];
     out.failed = true;
     const auto fail = [&](std::string_view why) -> const Impostor* {
@@ -1331,8 +1357,43 @@ const GpuAssetCache::Impostor* GpuAssetCache::impostor(const scene::MeshRenderer
     }
     look.base_color = {look.base_color.r * mr.base_color.r, look.base_color.g * mr.base_color.g, look.base_color.b * mr.base_color.b,
                        look.base_color.a * mr.base_color.a};
+    out.cast_shadows = mr.cast_shadows;
+    out.roughness = mr.roughness;
+    if (jobs_) {
+        auto job = std::make_shared<ImpostorBakeJob>();
+        job->mesh = std::move(mesh);
+        job->texture = std::move(texture);
+        job->look = look;
+        job->settings = bake;
+        out.pending = job;
+        jobs_->submit(
+            [job] {
+                if (!job->texture.empty()) job->look.base_color_texture = &job->texture;
+                job->result = render::bake_impostor(job->mesh, job->look, job->settings);
+                job->mesh = {};
+                job->texture = {};
+            },
+            &job->counter, jobs::Priority::Background);
+        out.failed = false;
+        return nullptr;
+    }
     if (!texture.empty()) look.base_color_texture = &texture;
     auto atlas = render::bake_impostor(mesh, look, bake);
+    return finish_impostor(out, std::move(atlas));
+}
+
+std::uint32_t GpuAssetCache::impostor_bakes_pending() const noexcept {
+    std::uint32_t n = 0;
+    for (const auto& [key, imp] : impostors_) n += imp.pending ? 1u : 0u;
+    return n;
+}
+
+const GpuAssetCache::Impostor* GpuAssetCache::finish_impostor(Impostor& out, Result<render::ImpostorAtlas> atlas) {
+    out.failed = true;
+    const auto fail = [&](std::string_view why) -> const Impostor* {
+        GAMUT_LOG_WARN("render", "foliage impostor not baked: {}", why);
+        return nullptr;
+    };
     if (!atlas) return fail(atlas.error().message);
     ++impostor_bakes_;
     auto albedo = ctx_->create_texture(atlas->albedo, {.srgb = true, .mipmaps = true, .name = "impostor albedo"});
@@ -1358,8 +1419,8 @@ const GpuAssetCache::Impostor* GpuAssetCache::impostor(const scene::MeshRenderer
     m.base_color_texture = out.albedo; // shadow casters alpha-test the nearest frame through it
     m.alpha_cutoff = 0.5f;
     m.double_sided = true;
-    m.cast_shadows = mr.cast_shadows;
-    m.roughness = std::clamp(mr.roughness, 0.6f, 1.0f);
+    m.cast_shadows = out.cast_shadows;
+    m.roughness = std::clamp(out.roughness, 0.6f, 1.0f);
     m.metallic = 0.0f;
     // The quad turns to face the viewer: bounds grow by the sphere radius (instances may scale it).
     m.max_vertex_offset = std::min(atlas->radius * 2.0f, 100.0f);

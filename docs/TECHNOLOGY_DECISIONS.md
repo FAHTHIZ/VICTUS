@@ -8348,6 +8348,18 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Evidence:** `gamut_gpu_tests -tc="gpu: foliage draws*"` (touching one chunk rebuilds exactly one group, all instances still drawn) and `-tc="*ADR-0956*"` (every instance drawn in the split frame).
 
+### ADR-0958: Foliage impostor bakes on Background jobs
+
+**Status:** Accepted (2026-12-23). Extends ADR-0956.
+
+**Context:** The first frame that needed an impostor baked it on the main thread (about 100 ms for a sphere on lavapipe, more for a real tree), a visible hitch every time a level with impostor foliage loaded.
+
+**Decision:** When the GpuAssetCache has asynchronous loading on (V.A.U.L.T., the Player's default), `impostor()` gathers the mesh, material and texture on the main thread, then runs `bake_impostor` on a Background job and returns nullptr until it finishes; the runtime keeps drawing meshes at every distance meanwhile, and the next call after completion uploads the atlases. `finish_loads()` and `set_async_loading()` wait for bakes in flight. `impostor_bakes_pending()` reports them. Without asynchronous loading the bake stays synchronous.
+
+**Consequences:** No main-thread bake hitch in the Player; mesh and texture reads for the bake are still synchronous. Studio does not turn asynchronous loading on, so editing still bakes on the main thread. Until the bake lands, distant foliage costs full mesh draws.
+
+**Evidence:** `gamut_gpu_tests -tc="*ADR-0956*"` (asynchronous block: meshes only while pending, every instance a card after `finish_loads()`).
+
 ### ADR-0900: Debug lines split into short pieces; editor grid fade and major lines
 
 **Status:** Accepted (2026-12-23). Extends ADR-0563 (grid and snap settings).

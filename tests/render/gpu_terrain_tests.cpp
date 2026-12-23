@@ -3,6 +3,7 @@
 // follow the splat map and edits re-upload only the touched chunks.
 #include <limits>
 #include "gpu_fixture.hpp"
+#include "gamut/core/jobs.hpp"
 #include "gamut/runtime/scene_rendering.hpp"
 #include "gamut/terrain/terrain.hpp"
 
@@ -361,6 +362,26 @@ TEST_CASE("gpu: foliage beyond its impostor distance draws baked octahedral card
     // Beyond the draw distance (or 0) there are no cards.
     s.world().get<terrain::FoliageComponent>(bushes)->impostor_distance = 2000.0f;
     CHECK(draw(s, cache).stats.foliage_impostors == 0u);
+
+    // With asynchronous loading the bake runs on a Background job: meshes keep drawing at
+    // every distance until it finishes, then the cards take over.
+    {
+        jobs::JobSystem js(2);
+        runtime::GpuAssetCache async_cache(*gpu().ctx, nullptr);
+        async_cache.set_async_loading(&js);
+        s.world().get<terrain::FoliageComponent>(bushes)->impostor_distance = 5.0f;
+        const Frame first = draw(s, async_cache);
+        CHECK(first.stats.foliage_instances == rt->instances);
+        CHECK(first.stats.foliage_impostors <= rt->instances);
+        if (async_cache.impostor_bakes_pending() == 1u) CHECK(first.stats.foliage_impostors == 0u);
+        async_cache.finish_loads();
+        const Frame later = draw(s, async_cache);
+        CHECK(async_cache.impostor_bakes_pending() == 0u);
+        CHECK(async_cache.impostor_bakes() == 1u);
+        CHECK(later.stats.foliage_impostors == rt->instances);
+        async_cache.set_async_loading(nullptr);
+        async_cache.clear();
+    }
 }
 
 TEST_CASE("gpu: terrain chunk seams stay closed across FOV zoom and mixed LODs") {

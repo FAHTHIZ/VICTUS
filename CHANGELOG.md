@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Foliage impostors bake on Background jobs when asynchronous loading is on (ADR-0958), so loading a level with impostor foliage no longer stalls the first frame in the Player.
 - Foliage painting re-uploads only the touched area (ADR-0957): each layer draws from up to 8x8 retained groups, one per tile of terrain chunks, instead of one group rebuilt on every brush dab; the mesh-to-impostor hand-off no longer drops clusters in its fade band.
 - Octahedral impostors for distant foliage (ADR-0956): a Foliage layer with an Impostor Distance draws baked hemi-octahedral cards (two triangles per tree) beyond it, cross-dissolving with the meshes over a 10% band; atlases are baked once per mesh on first use.
 - Per-species foliage painting (ADR-0955): a Foliage layer can follow its own density channel (up to 8 per terrain, saved in terrain file version 4), so Plant and Clear paint one species without touching the others. Studio's Terrain tool shows a species palette under the terrain (layer, mesh, instance count, density) with an "Own" button that gives a layer its own channel in one undo step; scripts pick the channel with `terrain.brush{channel = n}`.

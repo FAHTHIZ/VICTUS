@@ -277,16 +277,24 @@ public:
     // on the CPU into an atlas on first use, with the quad and impostor material that draw it.
     // Cached per mesh, material, tint and bake size until clear(); failures (no geometry, an
     // unreadable model, a shader that does not compile) are cached as nullptr.
+    struct ImpostorBakeJob; // a bake running on a Background job (asynchronous loading only)
     struct Impostor {
         render::GpuMesh quad;
         render::Material material;
         rhi::TextureHandle albedo, normal;
         render::ImpostorAtlas atlas_info; // bake metadata; pixel data is released after upload
         bool failed{false};
+        std::shared_ptr<ImpostorBakeJob> pending; // set while the bake runs
+        bool cast_shadows{true};
+        float roughness{1.0f};
     };
+    // Octahedral impostor of a renderer's mesh (ADR-0956), baked once and cached. With
+    // asynchronous loading on, the bake runs on a Background job and this returns nullptr until
+    // it has finished (callers keep drawing the mesh); otherwise it bakes synchronously.
     [[nodiscard]] const Impostor* impostor(const scene::MeshRendererComponent& renderer, const scene::ProceduralMesh* procedural,
                                            const render::ImpostorBakeSettings& bake = {});
     [[nodiscard]] std::uint32_t impostor_bakes() const noexcept { return impostor_bakes_; }
+    [[nodiscard]] std::uint32_t impostor_bakes_pending() const noexcept;
     // Built-in primitive mesh: "cube", "sphere", "plane", "cylinder". nullptr when unknown.
     [[nodiscard]] const render::GpuMesh* primitive(std::string_view name);
     // GPU copy of a procedural mesh (scene::ProceduralMeshComponent), uploaded on first use and
@@ -456,6 +464,7 @@ private:
     std::optional<Result<SurfaceShaderObjects>> impostor_shader_; // ADR-0956, compiled on first use
     std::unordered_map<std::uint64_t, Impostor> impostors_;
     std::uint32_t impostor_bakes_{0};
+    const Impostor* finish_impostor(Impostor& out, Result<render::ImpostorAtlas> atlas);
     std::optional<Result<rhi::ShaderHandle>> eye_shader_;
     struct ProceduralEntry {
         render::GpuMesh mesh;
