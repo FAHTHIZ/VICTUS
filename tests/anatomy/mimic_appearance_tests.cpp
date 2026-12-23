@@ -161,3 +161,44 @@ TEST_CASE("MIMIC look: double-sided parts are wound to face their normals (hair 
         CHECK(agree >= total * 97 / 100);
     }
 }
+
+TEST_CASE("MIMIC look: the skin occlusion map darkens the lip line and leaves the forehead open (ADR-0635)") {
+    Body b = mimic::generate();
+    mimic::BakeOptions o;
+    o.skin_size = 512;
+    REQUIRE(mimic::bake_materials(b, {}, o));
+    const BodyPart& sk = b.parts[0];
+    REQUIRE(sk.orm_texture >= 0);
+    const Texture& t = b.textures[std::size_t(sk.orm_texture)];
+    const auto occ = [&](std::uint32_t v) {
+        const int x = std::min(int(t.width) - 1, int(b.uvs[v][0] * float(t.width)));
+        const int y = std::min(int(t.height) - 1, int(b.uvs[v][1] * float(t.height)));
+        return float(t.rgba[(std::size_t(y) * t.width + std::size_t(x)) * 4]) / 255.0f;
+    };
+    float head_y = 0;
+    for (const Joint& j : b.joints)
+        if (j.name == "Head") head_y = j.world_position.y;
+    std::vector<std::uint8_t> is_skin(b.positions.size(), 0);
+    for (std::uint32_t i = 0; i < sk.index_count; ++i)
+        is_skin[b.indices[sk.first_index + i]] = 1;
+    const BodyPart* bag = part(b, "mouth_bag");
+    REQUIRE(bag);
+    double rim = 0, forehead = 0;
+    int nr = 0, nf = 0;
+    std::vector<std::uint8_t> seen(b.positions.size(), 0);
+    for (std::uint32_t i = 0; i < bag->index_count; ++i)
+        if (const std::uint32_t v = b.indices[bag->first_index + i]; is_skin[v] && !seen[v])
+            seen[v] = 1, rim += occ(v), ++nr;
+    for (std::uint32_t v = 0; v < b.positions.size(); ++v) {
+        const auto p = b.positions[v];
+        if (is_skin[v] && std::abs(p.x) < 0.02f && p.y > head_y + 0.07f && p.y < head_y + 0.09f && p.z > 0.07f)
+            forehead += occ(v), ++nf;
+    }
+    REQUIRE(nr > 8);
+    REQUIRE(nf > 8);
+    rim /= nr;
+    forehead /= nf;
+    MESSAGE("occlusion: lip line " << rim << ", forehead " << forehead);
+    CHECK(forehead > 0.8);
+    CHECK(rim < forehead - 0.25);
+}
