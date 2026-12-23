@@ -340,6 +340,13 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   Creator, and coordinates Kaggle jobs. Its existing work is preserved. It should keep the Kaggle
   coordinator role and send anatomy or Creator change requests through this section (append below)
   instead of editing these files, so that the two sessions do not overwrite each other.
+- 2026-12-23, baseline split (docs/MIMIC_BASELINE.md). Session **mimic-wardrobe** (task `cf2add90`,
+  this owner's Creator-first session) owns the groom and facial hair (`mimic_hair.cpp`,
+  `mimic_beard.cpp`, `hair_internal.hpp`), face and body controls (`mimic_solve.cpp` sliders,
+  face shapes), makeup (claimed: `mimic_makeup.cpp`, ADR-0641..0659) and the Creator MIMIC panel,
+  then clothing (ADR-0660..0669, branch `wip/mimic-wardrobe`). Session **mimic-relics** (task
+  `9852cec1`) owns accessories, eyewear, photo fit and character relics (ADR-0670..0689). Hair
+  style requests from relics go through new `HairShape` controls or style specs; ask here first.
 - Changes this session needs in shared systems (renderer, assets importer, editor shell, scripting) are
   listed here as interface requests and are not made silently.
 
