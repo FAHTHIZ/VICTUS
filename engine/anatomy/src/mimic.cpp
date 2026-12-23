@@ -1568,6 +1568,60 @@ void apply_face(const Asset& A, const std::array<float, kFaceShapeCount>& face, 
     }
 }
 
+// ADR-0631: eye-region controls. Each eye's region moves as one piece: a rigid core of 17 mm about
+// the eye joint (the eyeball, lids, lid margins and the socket), blending to nothing at 30 mm (the
+// nasal bridge, cheek and brow take up the change), gated by the head skin weight. Spacing moves
+// each eye out (+) along x, height up, depth back (+, a deeper set eye); tilt turns the region about
+// the eye's front axis so the lateral canthus rises (+). The eye joints move with their core,
+// so everything fitted to them afterwards follows. Values at +1: 3 mm (tilt: 3 mm peak, 1/6 rad).
+void apply_eye_region(const Asset& A, const std::array<float, kFaceShapeCount>& face, std::vector<Vec3>& P,
+                      std::array<Vec3, kLayoutJoints>& J) {
+    const auto at = [&](FaceShape f) {
+        const float v = face[std::size_t(f)];
+        return std::isfinite(v) ? std::clamp(v, -1.0f, 1.0f) : 0.0f;
+    };
+    const float spacing = at(FaceShape::EyeSpacing), height = at(FaceShape::EyeHeight), depth = at(FaceShape::EyeDepth),
+                tilt = at(FaceShape::EyeTilt);
+    if (spacing == 0.0f && height == 0.0f && depth == 0.0f && tilt == 0.0f) return;
+    const int jl = layout_index("Eye.L"), jr = layout_index("Eye.R"), jh = layout_index("Head"), jj = layout_index("Jaw");
+    const Vec3 eye[2] = {J[std::size_t(jl)], J[std::size_t(jr)]};
+    const float cx = 0.5f * (eye[0].x + eye[1].x);
+    const float mm = std::max(std::abs(eye[0].x - eye[1].x), 0.03f) / 63.0f;
+    const auto smooth = [](float x) {
+        x = std::clamp(x, 0.0f, 1.0f);
+        return x * x * (3.0f - 2.0f * x);
+    };
+    // The move of a point at full weight on side s (x > cx is side 0, the body's left).
+    const auto move = [&](std::size_t s, Vec3 q) {
+        const float sx = s == 0 ? 1.0f : -1.0f;
+        Vec3 d{sx * 3.0f * mm * spacing, 3.0f * mm * height, -3.0f * mm * depth};
+        if (tilt != 0.0f) {
+            // Rotate about the eye's z axis; the lateral side (sx * x > 0) goes up for +tilt.
+            const float a = sx * tilt / 6.0f, c = std::cos(a), sn = std::sin(a);
+            const float x = q.x - eye[s].x, y = q.y - eye[s].y;
+            d.x += x * c - y * sn - x;
+            d.y += x * sn + y * c - y;
+        }
+        return d;
+    };
+    for (std::uint32_t p = 0; p < A.np; ++p) {
+        float w = 0;
+        for (std::size_t k = 0; k < 4; ++k) {
+            const int j = int(A.joints[p][k]);
+            if (j == jh || j == jj || j == jl || j == jr) w += A.weights[p][k];
+        }
+        const float hw = smooth(w / 0.8f);
+        if (hw <= 0.0f) continue;
+        const Vec3 q = P[p];
+        const std::size_t s = q.x >= cx ? 0 : 1;
+        const float r = len(q - eye[s]) / mm;
+        const float g = hw * (1.0f - smooth((r - 17.0f) / 13.0f));
+        if (g <= 0.0f) continue;
+        P[p] = q + move(s, q) * g;
+    }
+    for (const std::size_t s : {std::size_t(0), std::size_t(1)}) J[std::size_t(s == 0 ? jl : jr)] = eye[s] + move(s, eye[s]);
+}
+
 } // namespace
 
 } // namespace mimic
@@ -1635,6 +1689,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
                    side_girth(params.girth, params.girth_side, std::size_t(Girth::Bust), 1)},
                P, J);
     apply_face(A, params.face, P, J);
+    apply_eye_region(A, params.face, P, J);
     float ymin = kInf, ymax = -kInf;
     for (const Vec3& p : P) {
         ymin = std::min(ymin, p.y);
