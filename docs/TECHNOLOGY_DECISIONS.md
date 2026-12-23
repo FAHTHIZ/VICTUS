@@ -8384,6 +8384,16 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Evidence:** `gamut_editor_tests -tc="*surface snapping*"` (top and front faces with their normals, sky and the mover itself never hit, resting heights, repeatable drag, one undo step).
 
+### ADR-0961: Controller graph multi-selection, transition picking and grid snap
+
+**Status:** Accepted
+
+**Context:** The Studio controller graph (ADR-0492) selected one state at a time, could not pick a transition, and had no snapping. Arranging a dozen states meant dragging each, and deleting a transition meant finding it in the detail form. Unreal's animation graph and Unity's Animator window both support box selection, picking transitions on the canvas and grid snapping.
+
+**Decision:** The graph keeps a sorted list of picked states (Any State included). Left-drag on the empty canvas draws a box, and every node it touches joins the pick (Shift or Ctrl keeps the old pick). Ctrl- or Shift-click toggles one node. Dragging a picked node moves every picked node by the same canvas delta, and the move is still one undo step. Clicking within 5 px of a transition line picks that transition; it draws thicker and blue, and the detail form shows its source state. Delete, or the context menu, removes the picked transition, or else the picked states (highest index first, Any State skipped, refused if it would leave the machine empty). Snap to Grid is an opt-in toggle in the canvas context menu. Dropped nodes round to a 20-unit grid, and holding Ctrl while dragging flips the toggle. The editor exposes `controller_graph_selection`, `set_controller_graph_selection`, `controller_graph_selected_transition`, `set_controller_graph_snap` and `delete_controller_graph_selection` for tests and scripts.
+
+**Consequences:** Large state machines can be laid out and cleaned up on the canvas. Snapping is off by default, so existing pixel-exact drags behave as before. Copy/paste of states, reroute points and comment boxes are still missing (KNOWN_LIMITATIONS Animation row). Test: "studio controller graph: box select moves states together, edges pick and delete, grid snap (ADR-0961)".
+
 ### ADR-0900: Debug lines split into short pieces; editor grid fade and major lines
 
 **Status:** Accepted (2026-12-23). Extends ADR-0563 (grid and snap settings).

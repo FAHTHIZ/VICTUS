@@ -4376,6 +4376,116 @@ TEST_CASE("studio controller graph: drag states, link them with the mouse, posit
     h.frames(1);
 }
 
+TEST_CASE("studio controller graph: box select moves states together, edges pick and delete, grid snap (ADR-0961)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "CtrlBox", "CtrlBox", "3d").ok());
+    h.frames(2);
+    const scene::Entity robot = h.ed->edit_scene().find_by_name("Robot");
+    REQUIRE_FALSE(robot.is_null());
+    h.ed->apply_layout(editor::Layout::Animation);
+    h.ed->select(robot);
+    h.ed->show_animation_tab(true);
+    h.frames(3);
+    REQUIRE(h.ed->edited_controller() != nullptr);
+    REQUIRE(h.ed->edit_controller([](animation::Controller& c) -> Status {
+        if (!animation::add_state(c, "Wave", "Idle").ok() || !animation::add_state(c, "Run", "Idle").ok())
+            return make_error(ErrorCode::InvalidArgument, "add_state");
+        return Status{};
+    }).ok());
+    const std::int32_t n = static_cast<std::int32_t>(h.ed->edited_controller()->states.size());
+    REQUIRE(n >= 3);
+    REQUIRE(h.ed->link_controller_states(0, 1).ok());
+    h.ed->frame_controller_graph();
+    h.frames(3);
+
+    ImGuiIO& io = ImGui::GetIO();
+    const auto drag = [&](float x0, float y0, float x1, float y1) {
+        io.AddMousePosEvent(x0, y0);
+        h.frames(1);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        h.frames(1);
+        for (int i = 1; i <= 4; ++i) {
+            const float u = static_cast<float>(i) / 4.0f;
+            io.AddMousePosEvent(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u);
+            h.frames(1);
+        }
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        h.frames(2);
+    };
+
+    // A box from the empty canvas around every node picks them all, Any State included.
+    float lx = 1e9f, ly = 1e9f, hx = -1e9f, hy = -1e9f;
+    for (std::int32_t i = -1; i < n; ++i) {
+        const auto r = h.ed->controller_graph_node_screen(i);
+        REQUIRE(r);
+        lx = std::min(lx, r->x);
+        ly = std::min(ly, r->y);
+        hx = std::max(hx, r->x + r->z);
+        hy = std::max(hy, r->y + r->w);
+    }
+    drag(lx - 6.0f, ly - 6.0f, hx + 6.0f, hy + 6.0f);
+    CHECK(h.ed->controller_graph_selection().size() == static_cast<std::size_t>(n) + 1);
+
+    // Dragging one picked node moves them all by the same amount, as one undo step.
+    const auto before0 = *h.ed->controller_graph_node_screen(0), before2 = *h.ed->controller_graph_node_screen(2);
+    const auto beforeany = *h.ed->controller_graph_node_screen(-1);
+    drag(before2.x + 10.0f, before2.y + 10.0f, before2.x + 50.0f, before2.y + 30.0f);
+    const auto after0 = *h.ed->controller_graph_node_screen(0), after2 = *h.ed->controller_graph_node_screen(2);
+    const auto afterany = *h.ed->controller_graph_node_screen(-1);
+    CHECK(after2.x - before2.x == doctest::Approx(40.0f).epsilon(0.05));
+    CHECK(after0.x - before0.x == doctest::Approx(after2.x - before2.x).epsilon(0.01));
+    CHECK(after0.y - before0.y == doctest::Approx(after2.y - before2.y).epsilon(0.01));
+    CHECK(afterany.x - beforeany.x == doctest::Approx(after2.x - before2.x).epsilon(0.01));
+    REQUIRE(h.ed->undo_controller_edit());
+    h.frames(2);
+    CHECK(h.ed->controller_graph_node_screen(0)->x == doctest::Approx(before0.x));
+    CHECK(h.ed->controller_graph_node_screen(2)->x == doctest::Approx(before2.x));
+
+    // A plain click on the empty canvas clears the selection; clicking the Idle -> Wave line picks it.
+    drag(lx - 6.0f, ly - 6.0f, lx - 6.0f, ly - 6.0f);
+    CHECK(h.ed->controller_graph_selection().empty());
+    const auto a = *h.ed->controller_graph_node_screen(0), b = *h.ed->controller_graph_node_screen(1);
+    const float ax = a.x + a.z * 0.5f, ay = a.y + a.w * 0.5f, bx = b.x + b.z * 0.5f, by = b.y + b.w * 0.5f;
+    const float dx = bx - ax, dy = by - ay, len = std::sqrt(dx * dx + dy * dy);
+    REQUIRE(len > 1.0f);
+    const float mx = (ax + bx) * 0.5f - dy / len * 5.0f, my = (ay + by) * 0.5f + dx / len * 5.0f;
+    drag(mx, my, mx, my);
+    const std::int32_t picked = h.ed->controller_graph_selected_transition();
+    REQUIRE(picked >= 0);
+    const auto& tr = h.ed->edited_controller()->transitions[static_cast<std::size_t>(picked)];
+    CHECK(tr.from == 0);
+    CHECK(tr.to == 1);
+    const std::size_t transitions = h.ed->edited_controller()->transitions.size();
+    REQUIRE(h.ed->delete_controller_graph_selection().ok());
+    CHECK(h.ed->edited_controller()->transitions.size() == transitions - 1);
+    CHECK(h.ed->controller_graph_selected_transition() == -1);
+
+    // Snapping: a dropped node lands on the 20-unit grid.
+    h.ed->set_controller_graph_snap(true);
+    h.frames(1);
+    const auto r1 = *h.ed->controller_graph_node_screen(1);
+    drag(r1.x + 8.0f, r1.y + 8.0f, r1.x + 21.0f, r1.y + 15.0f);
+    const math::Vec2 p1 = animation::graph_position(*h.ed->edited_controller(), 1);
+    CHECK(std::fmod(std::abs(p1.x), 20.0f) == doctest::Approx(0.0f).epsilon(0.001));
+    CHECK(std::fmod(std::abs(p1.y), 20.0f) == doctest::Approx(0.0f).epsilon(0.001));
+    h.ed->set_controller_graph_snap(false);
+
+    // Deleting a multi-selection removes those states (Any State is skipped); all of them is refused.
+    const std::string first = h.ed->edited_controller()->states[0].name;
+    h.ed->set_controller_graph_selection({-1, 1, 2});
+    REQUIRE(h.ed->delete_controller_graph_selection().ok());
+    CHECK(static_cast<std::int32_t>(h.ed->edited_controller()->states.size()) == n - 2);
+    CHECK(h.ed->edited_controller()->find_state(first) == 0);
+    std::vector<std::int32_t> all;
+    for (std::int32_t i = 0; i < n - 2; ++i) all.push_back(i);
+    h.ed->set_controller_graph_selection(all);
+    CHECK_FALSE(h.ed->delete_controller_graph_selection().ok());
+    io.AddMousePosEvent(-1000, -1000);
+    h.frames(1);
+}
+
 TEST_CASE("studio model import settings: scale, LODs and compression re-import the model in place (ADR-0499)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

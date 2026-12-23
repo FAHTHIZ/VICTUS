@@ -737,6 +737,16 @@ public:
     void start_controller_link(std::int32_t from) noexcept { ctrl_link_from_ = from; }
     void frame_controller_graph() noexcept { ctrl_graph_fit_ = true; }
     [[nodiscard]] float controller_graph_zoom() const noexcept { return ctrl_graph_zoom_; }
+    // Graph selection (ADR-0961): the states picked by click, Ctrl-click or a box drag on the
+    // empty canvas (dragging any of them moves them all), and the transition picked by clicking
+    // its line (-1 none). Delete removes the picked transition, else the picked states.
+    // With snapping on, dropped nodes land on the 20-unit grid (holding Ctrl flips it).
+    [[nodiscard]] const std::vector<std::int32_t>& controller_graph_selection() const noexcept { return ctrl_graph_sel_; }
+    void set_controller_graph_selection(std::vector<std::int32_t> states);
+    [[nodiscard]] std::int32_t controller_graph_selected_transition() const noexcept { return ctrl_graph_transition_; }
+    void set_controller_graph_snap(bool on) noexcept { ctrl_graph_snap_ = on; }
+    [[nodiscard]] bool controller_graph_snap() const noexcept { return ctrl_graph_snap_; }
+    Status delete_controller_graph_selection();
     // The base-layer state the graph shows as playing ("" when nothing previews or plays it).
     [[nodiscard]] const std::string& controller_graph_live_state() const noexcept { return ctrl_live_state_; }
     Status link_controller_states(std::int32_t from, std::int32_t to);
@@ -3300,6 +3310,11 @@ private:
     std::int32_t ctrl_graph_menu_{-2};  // node the context menu is for, -3 the empty canvas
     math::Vec2 ctrl_graph_menu_at_{0.0f, 0.0f};
     std::vector<math::Vec4> ctrl_graph_screen_; // [0] Any State, [i + 1] state i: x, y, w, h
+    std::vector<std::int32_t> ctrl_graph_sel_;  // picked states, sorted (ADR-0961)
+    std::int32_t ctrl_graph_transition_{-1};    // picked transition, -1 none
+    bool ctrl_graph_snap_{false};
+    bool ctrl_graph_boxing_{false};             // a box selection is being dragged
+    math::Vec2 ctrl_graph_box_from_{0.0f, 0.0f}; // its screen-space start
     std::unordered_map<std::string, std::uint64_t> written_sequences_; // path -> hash of our last write
     // visual script graph editor (graph_panel.cpp)
     void draw_graph_editor();

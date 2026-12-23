@@ -722,9 +722,55 @@ Status Editor::link_controller_states(std::int32_t from, std::int32_t to) {
     });
 }
 
+void Editor::set_controller_graph_selection(std::vector<std::int32_t> states) {
+    std::sort(states.begin(), states.end());
+    states.erase(std::unique(states.begin(), states.end()), states.end());
+    ctrl_graph_sel_ = std::move(states);
+    ctrl_graph_transition_ = -1;
+    if (!ctrl_graph_sel_.empty()) {
+        auto it = std::find_if(ctrl_graph_sel_.begin(), ctrl_graph_sel_.end(), [](std::int32_t i) { return i >= 0; });
+        if (it != ctrl_graph_sel_.end()) ctrl_state_ = *it;
+    }
+}
+
+Status Editor::delete_controller_graph_selection() {
+    if (!ctrl_doc_) return make_error(ErrorCode::InvalidArgument, "no controller is open");
+    const std::int32_t layer = ctrl_layer_;
+    if (ctrl_graph_transition_ >= 0) {
+        const std::int32_t t = ctrl_graph_transition_;
+        const Status st = edit_controller([&](Controller& x) {
+            return animation::edit_machine(x, layer, [&](Controller& m) { return animation::remove_transition(m, t); });
+        });
+        if (st.ok()) ctrl_graph_transition_ = -1;
+        return st;
+    }
+    std::vector<std::int32_t> doomed;
+    for (const std::int32_t i : ctrl_graph_sel_)
+        if (i >= 0) doomed.push_back(i); // Any State cannot be deleted
+    if (doomed.empty()) return make_error(ErrorCode::InvalidArgument, "nothing deletable is selected");
+    const Status st = edit_controller([&](Controller& x) {
+        return animation::edit_machine(x, layer, [&](Controller& m) -> Status {
+            if (doomed.size() >= m.states.size()) return make_error(ErrorCode::InvalidArgument, "a state machine keeps at least one state");
+            // highest first so the lower indices stay valid
+            for (auto it = doomed.rbegin(); it != doomed.rend(); ++it)
+                if (Status r = animation::remove_state(m, *it); !r.ok()) return r;
+            return {};
+        });
+    });
+    if (st.ok()) {
+        ctrl_graph_sel_.clear();
+        ctrl_state_ = 0;
+    } else {
+        ctrl_message_ = std::string(st.error().message);
+    }
+    return st;
+}
+
 namespace {
 
 // Where the segment from the centre of `a` towards `towards` leaves the node rectangle.
+constexpr float kGraphSnap = 20.0f; // canvas units (ADR-0961)
+
 ImVec2 rect_exit(ImVec2 centre, ImVec2 half, ImVec2 towards) {
     const float dx = towards.x - centre.x, dy = towards.y - centre.y;
     const float tx = std::abs(dx) > 1e-4f ? half.x / std::abs(dx) : 1e9f;
@@ -799,9 +845,48 @@ void Editor::draw_controller_graph(const Controller& c, std::int32_t layer, bool
             }
         }
 
-    // input: left selects / drags / completes a link, right opens a menu, middle pans
+    // The screen segment a transition draws (lanes keep A->B and B->A apart); false for loops.
+    const ImVec2 half{node.x * 0.5f, node.y * 0.5f};
+    auto edge_segment = [&](const animation::ControllerTransition& t, ImVec2& s0, ImVec2& e0) {
+        if (t.to < 0 || t.to >= n || t.from >= n || t.from == t.to) return false;
+        const ImVec2 a0 = at(t.from), b0 = at(t.to);
+        ImVec2 ca{a0.x + half.x, a0.y + half.y}, cb{b0.x + half.x, b0.y + half.y};
+        const float dx = cb.x - ca.x, dy = cb.y - ca.y, len = std::max(std::sqrt(dx * dx + dy * dy), 1.0f);
+        const ImVec2 off{-dy / len * 5.0f, dx / len * 5.0f};
+        ca = {ca.x + off.x, ca.y + off.y};
+        cb = {cb.x + off.x, cb.y + off.y};
+        s0 = rect_exit(ca, half, cb);
+        e0 = rect_exit(cb, half, ca);
+        return true;
+    };
+    // the transition line under the mouse (within 5 px), only off the nodes
+    std::int32_t edge_under = -1;
+    if ((hovered || active) && under == -2) {
+        float best = 5.0f;
+        for (std::size_t ti = 0; ti < c.transitions.size(); ++ti) {
+            ImVec2 a, b;
+            if (!edge_segment(c.transitions[ti], a, b)) continue;
+            const float vx = b.x - a.x, vy = b.y - a.y, l2 = std::max(vx * vx + vy * vy, 1e-4f);
+            const float u = std::clamp(((io.MousePos.x - a.x) * vx + (io.MousePos.y - a.y) * vy) / l2, 0.0f, 1.0f);
+            const float px = a.x + vx * u - io.MousePos.x, py = a.y + vy * u - io.MousePos.y;
+            const float d = std::sqrt(px * px + py * py);
+            if (d < best) {
+                best = d;
+                edge_under = static_cast<std::int32_t>(ti);
+            }
+        }
+    }
+    auto picked = [&](std::int32_t i) { return std::binary_search(ctrl_graph_sel_.begin(), ctrl_graph_sel_.end(), i); };
+    // states that went away (undo, delete) leave the selection
+    std::erase_if(ctrl_graph_sel_, [&](std::int32_t i) { return i >= n; });
+    if (ctrl_graph_transition_ >= static_cast<std::int32_t>(c.transitions.size())) ctrl_graph_transition_ = -1;
+
+    // input: left selects / drags / boxes / completes a link, right opens a menu, middle pans
     if (ImGui::IsKeyPressed(ImGuiKey_Escape) && ctrl_link_from_ != -2) ctrl_link_from_ = -2;
     if (hovered && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F, false)) ctrl_graph_fit_ = true;
+    if (hovered && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Delete, false) &&
+        (ctrl_graph_transition_ >= 0 || !ctrl_graph_sel_.empty()))
+        (void)delete_controller_graph_selection();
     if (activated && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         if (ctrl_link_from_ != -2) {
             if (under >= 0) {
@@ -811,22 +896,76 @@ void Editor::draw_controller_graph(const Controller& c, std::int32_t layer, bool
             }
             ctrl_link_from_ = -2;
         } else if (under != -2) {
-            if (under >= 0) ctrl_state_ = under;
-            ctrl_graph_drag_ = under;
-            ctrl_drag_before_ = ctrl_doc_->c;
+            ctrl_graph_transition_ = -1;
+            if (io.KeyCtrl || io.KeyShift) { // toggle membership, no drag
+                std::vector<std::int32_t> next = ctrl_graph_sel_;
+                if (picked(under)) std::erase(next, under);
+                else next.push_back(under);
+                set_controller_graph_selection(std::move(next));
+            } else {
+                if (!picked(under)) set_controller_graph_selection({under});
+                if (under >= 0) ctrl_state_ = under;
+                ctrl_graph_drag_ = under;
+                ctrl_drag_before_ = ctrl_doc_->c;
+            }
+        } else if (edge_under >= 0) {
+            ctrl_graph_sel_.clear();
+            ctrl_graph_transition_ = edge_under;
+            const auto& t = c.transitions[static_cast<std::size_t>(edge_under)];
+            ctrl_state_ = t.from >= 0 ? t.from : t.to; // the details list it
+        } else { // empty canvas: box selection
+            ctrl_graph_boxing_ = true;
+            ctrl_graph_box_from_ = {io.MousePos.x, io.MousePos.y};
+            if (!io.KeyCtrl && !io.KeyShift) {
+                ctrl_graph_sel_.clear();
+                ctrl_graph_transition_ = -1;
+            }
         }
     }
     if (active && ctrl_graph_drag_ != -2 && ImGui::IsMouseDown(ImGuiMouseButton_Left) && (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f)) {
-        const std::int32_t i = ctrl_graph_drag_;
-        const math::Vec2 p = canvas(i);
-        const math::Vec2 next{p.x + io.MouseDelta.x / zoom, p.y + io.MouseDelta.y / zoom};
-        (void)animation::edit_machine(ctrl_doc_->c, layer, [&](Controller& m) { return animation::set_graph_position(m, i, next); });
+        // every picked node moves with the one held
+        const math::Vec2 d{io.MouseDelta.x / zoom, io.MouseDelta.y / zoom};
+        std::vector<std::int32_t> moving = ctrl_graph_sel_;
+        if (!picked(ctrl_graph_drag_)) moving = {ctrl_graph_drag_};
+        (void)animation::edit_machine(ctrl_doc_->c, layer, [&](Controller& m) -> Status {
+            for (const std::int32_t i : moving) {
+                const math::Vec2 p = i < 0 ? animation::any_state_position(m) : animation::graph_position(m, i);
+                if (Status st = animation::set_graph_position(m, i, {p.x + d.x, p.y + d.y}); !st.ok()) return st;
+            }
+            return {};
+        });
     }
     if (active && ImGui::IsMouseDown(ImGuiMouseButton_Middle)) {
         ctrl_graph_pan_.x += io.MouseDelta.x;
         ctrl_graph_pan_.y += io.MouseDelta.y;
     }
+    if (deactivated && ctrl_graph_boxing_) {
+        // every node the box touches joins the selection
+        const float x0 = std::min(ctrl_graph_box_from_.x, io.MousePos.x), x1 = std::max(ctrl_graph_box_from_.x, io.MousePos.x);
+        const float y0 = std::min(ctrl_graph_box_from_.y, io.MousePos.y), y1 = std::max(ctrl_graph_box_from_.y, io.MousePos.y);
+        std::vector<std::int32_t> next = ctrl_graph_sel_;
+        if (x1 - x0 > 2.0f || y1 - y0 > 2.0f)
+            for (std::int32_t i = -1; i < n; ++i) {
+                const ImVec2 p = at(i);
+                if (p.x < x1 && p.x + node.x > x0 && p.y < y1 && p.y + node.y > y0 && !picked(i)) next.push_back(i);
+            }
+        set_controller_graph_selection(std::move(next));
+        ctrl_graph_boxing_ = false;
+    }
     if (deactivated && ctrl_graph_drag_ != -2) {
+        // snapping: the moved nodes land on the 20-unit grid (Ctrl flips the toggle)
+        if (ctrl_graph_snap_ != io.KeyCtrl) {
+            std::vector<std::int32_t> moving = ctrl_graph_sel_;
+            if (!picked(ctrl_graph_drag_)) moving = {ctrl_graph_drag_};
+            (void)animation::edit_machine(ctrl_doc_->c, layer, [&](Controller& m) -> Status {
+                for (const std::int32_t i : moving) {
+                    const math::Vec2 p = i < 0 ? animation::any_state_position(m) : animation::graph_position(m, i);
+                    const math::Vec2 q{std::round(p.x / kGraphSnap) * kGraphSnap, std::round(p.y / kGraphSnap) * kGraphSnap};
+                    if (Status st = animation::set_graph_position(m, i, q); !st.ok()) return st;
+                }
+                return {};
+            });
+        }
         // the whole move is one undo step
         if (ctrl_drag_before_ && !same(*ctrl_drag_before_, ctrl_doc_->c)) {
             ctrl_doc_->undo.push_back(std::move(*ctrl_drag_before_));
@@ -860,26 +999,26 @@ void Editor::draw_controller_graph(const Controller& c, std::int32_t layer, bool
     for (float gy = std::fmod(ctrl_graph_pan_.y, step); gy < size.y; gy += step)
         dl->AddLine({top.x, top.y + gy}, {bottom.x, top.y + gy}, grid);
 
-    const ImVec2 half{node.x * 0.5f, node.y * 0.5f};
     const ImU32 edge = ImGui::GetColorU32(ImGuiCol_Text, 0.55f);
     const ImU32 edge_hot = IM_COL32(255, 190, 80, 255);
-    for (const auto& t : c.transitions) {
+    const ImU32 edge_sel = IM_COL32(90, 170, 255, 255);
+    for (std::size_t ti = 0; ti < c.transitions.size(); ++ti) {
+        const auto& t = c.transitions[ti];
         if (t.to < 0 || t.to >= n || t.from >= n) continue;
-        const ImVec2 a0 = at(t.from), b0 = at(t.to);
-        ImVec2 ca{a0.x + half.x, a0.y + half.y}, cb{b0.x + half.x, b0.y + half.y};
-        const ImU32 col = (t.from == ctrl_state_ || (t.from < 0 && t.to == ctrl_state_)) ? edge_hot : edge;
+        const auto tix = static_cast<std::int32_t>(ti);
+        const bool tsel = tix == ctrl_graph_transition_;
+        const ImU32 col = tsel ? edge_sel
+                               : (tix == edge_under || t.from == ctrl_state_ || (t.from < 0 && t.to == ctrl_state_)) ? edge_hot : edge;
         if (t.from == t.to) { // self transition: a loop on the right edge
-            dl->AddCircle({ca.x + half.x, ca.y}, 10.0f, col, 16, 1.5f);
+            const ImVec2 a0 = at(t.from);
+            dl->AddCircle({a0.x + node.x, a0.y + half.y}, 10.0f, col, 16, tsel ? 2.5f : 1.5f);
             continue;
         }
-        // lanes: A->B and B->A sit side by side
-        const float dx = cb.x - ca.x, dy = cb.y - ca.y, len = std::max(std::sqrt(dx * dx + dy * dy), 1.0f);
-        const ImVec2 off{-dy / len * 5.0f, dx / len * 5.0f};
-        ca = {ca.x + off.x, ca.y + off.y};
-        cb = {cb.x + off.x, cb.y + off.y};
-        const ImVec2 s = rect_exit(ca, half, cb), e2 = rect_exit(cb, half, ca);
-        dl->AddLine(s, e2, col, 2.0f);
+        ImVec2 s, e2;
+        if (!edge_segment(t, s, e2)) continue;
+        dl->AddLine(s, e2, col, tsel ? 3.5f : 2.0f);
         // arrowhead at the middle so overlapping ends stay readable
+        const float dx = e2.x - s.x, dy = e2.y - s.y, len = std::max(std::sqrt(dx * dx + dy * dy), 1.0f);
         const ImVec2 m{(s.x + e2.x) * 0.5f, (s.y + e2.y) * 0.5f};
         const ImVec2 d{dx / len, dy / len};
         dl->AddTriangleFilled({m.x + d.x * 7.0f, m.y + d.y * 7.0f}, {m.x - d.x * 5.0f - d.y * 5.0f, m.y - d.y * 5.0f + d.x * 5.0f},
@@ -891,7 +1030,7 @@ void Editor::draw_controller_graph(const Controller& c, std::int32_t layer, bool
     }
     for (std::int32_t i = -1; i < n; ++i) {
         const ImVec2 p = at(i), q{p.x + node.x, p.y + node.y};
-        const bool sel = i >= 0 && i == ctrl_state_;
+        const bool sel = picked(i) || (ctrl_graph_sel_.empty() && ctrl_graph_transition_ < 0 && i >= 0 && i == ctrl_state_);
         ImU32 body = i < 0 ? IM_COL32(52, 120, 110, 255) : i == c.default_state ? IM_COL32(150, 92, 40, 255) : IM_COL32(70, 74, 84, 255);
         if (i == under) {
             ImVec4 f = ImGui::ColorConvertU32ToFloat4(body);
@@ -927,9 +1066,14 @@ void Editor::draw_controller_graph(const Controller& c, std::int32_t layer, bool
         }
         dl->PopClipRect();
     }
+    if (ctrl_graph_boxing_) {
+        const ImVec2 b0{ctrl_graph_box_from_.x, ctrl_graph_box_from_.y};
+        dl->AddRectFilled(b0, io.MousePos, IM_COL32(90, 170, 255, 40));
+        dl->AddRect(b0, io.MousePos, IM_COL32(90, 170, 255, 200));
+    }
     // hint, bottom-left inside the canvas
     const char* hint = ctrl_link_from_ != -2 ? "Click the target state (Esc cancels)"
-                                             : "Drag to arrange - right-click to link or add - wheel zooms - F frames all";
+                                             : "Drag to arrange or box-select - Ctrl-click adds - Del deletes - right-click links - F frames";
     const ImVec2 hs = ImGui::CalcTextSize(hint);
     dl->AddText({top.x + 6.0f, bottom.y - hs.y - 4.0f},
                 ctrl_link_from_ != -2 ? IM_COL32(255, 190, 80, 255) : ImGui::GetColorU32(ImGuiCol_TextDisabled), hint);
@@ -954,7 +1098,10 @@ void Editor::draw_controller_graph(const Controller& c, std::int32_t layer, bool
                 if (ImGui::MenuItem("Make Default")) apply([&](Controller& x) { return animation::set_default_state(x, i); });
                 ImGui::EndDisabled();
                 ImGui::BeginDisabled(n <= 1);
-                if (ImGui::MenuItem("Delete State")) apply([&](Controller& x) { return animation::remove_state(x, i); });
+                if (ImGui::MenuItem(ctrl_graph_sel_.size() > 1 && picked(i) ? "Delete Selected States" : "Delete State", "Del")) {
+                    if (!picked(i)) set_controller_graph_selection({i});
+                    (void)delete_controller_graph_selection();
+                }
                 ImGui::EndDisabled();
             }
         } else {
@@ -971,6 +1118,7 @@ void Editor::draw_controller_graph(const Controller& c, std::int32_t layer, bool
                 if (added >= 0) ctrl_state_ = added;
             }
             if (ImGui::MenuItem("Frame All", "F")) ctrl_graph_fit_ = true;
+            ImGui::MenuItem("Snap to Grid", nullptr, &ctrl_graph_snap_);
         }
         ImGui::EndPopup();
     }
