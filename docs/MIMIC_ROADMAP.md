@@ -255,8 +255,8 @@ Design notes from the M3 survey (2026-12-22):
 - [x] Exported pose-preset clips drive per-preset corrective morph targets (glTF validator clean).
 - [ ] Runtime corrective deformer for arbitrary animation (interface request 6, animation session).
 - [ ] Per-limb cross-section check at 120° elbow/knee flexion (whole-body volume is measured now).
-      (2026-12-23 probe: plane sections 6 cm from the joint keep area with correctives to 90°
-      (elbow 53 -> 77 cm² vs LBS 53, knee 75 -> 90 vs LBS 75) but past 90° the plane cuts the
+      (2026-12-23 probe: forearm/calf sections 6 cm from the joint at 90°: rest 56 / 110 cm²,
+      LBS 53 / 75, corrected 77 / 90, so correctives over-fill the forearm; past 90° the plane cuts the
       opposite segment and the joint-bisector section is noisy; the check needs sections limited
       to vertices weighted to one segment before it can gate.)
 
