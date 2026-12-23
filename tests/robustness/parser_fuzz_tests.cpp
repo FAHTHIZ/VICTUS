@@ -783,6 +783,51 @@ TEST_CASE("fuzz: image decoding") {
     });
 }
 
+TEST_CASE("fuzz: WebP and KTX2/Basis Universal decoding") {
+    // Seeds: libwebp's lossy conformance file (ADR-0802) and the Basis-encoded KTX2 fixtures
+    // (ETC1S, UASTC with Zstd and mips, UASTC HDR; ADR-0803).
+    const Bytes webp = read_file(stdfs::path(GAMUT_LIBWEBP_EXAMPLES_DIR) / "test.webp");
+    const auto rgba = [](const Bytes& b, bool& ok) {
+        auto img = render::decode_image(b);
+        ok = img.ok();
+        if (ok && img->pixels.size() != static_cast<std::size_t>(img->width) * img->height * 4)
+            return std::string("decoded pixel buffer does not match its size");
+        return verdict(img);
+    };
+    fuzz_bytes("webp", {webp}, rgba);
+    fuzz_bytes("ktx2", {read_file(source_path("tests/data/ktx2/etc1s_alpha.ktx2")),
+                        read_file(source_path("tests/data/ktx2/uastc_zstd_mips.ktx2"))}, rgba);
+    fuzz_bytes("ktx2_hdr", {read_file(source_path("tests/data/ktx2/uastc_hdr.ktx2"))}, [](const Bytes& b, bool& ok) {
+        auto img = render::decode_image_hdr(b);
+        ok = img.ok();
+        if (ok && img->pixels.size() != static_cast<std::size_t>(img->width) * img->height * 4)
+            return std::string("decoded pixel buffer does not match its size");
+        if (ok)
+            for (const float v : img->pixels)
+                if (!std::isfinite(v)) return std::string("decoded HDR texel is not finite");
+        return verdict(img);
+    });
+}
+
+TEST_CASE("fuzz: Draco-compressed glTF import") {
+    // Seed: Draco's own KHR_draco_mesh_compression sample (ADR-0801). Byte mutations reach the
+    // GLB container, the glTF JSON and the Draco bitstream in the binary chunk.
+    const stdfs::path dir = work_dir() / "draco";
+    stdfs::create_directories(dir);
+    const stdfs::path file = dir / "model.glb";
+    assets::ModelImportSettings settings;
+    settings.optimize_meshes = false;
+    settings.import_textures = false;
+    fuzz_bytes("gltf_draco", {read_file(stdfs::path(GAMUT_DRACO_TESTDATA_DIR) / "Box/glTF_Binary/Box_Draco.glb")},
+               [&](const Bytes& b, bool& ok) {
+                   write_file(file, b);
+                   auto m = assets::import_gltf(file, settings, dir);
+                   ok = m.ok();
+                   if (ok && !assets::validate_model(*m).ok()) return std::string("import_gltf returned an invalid model");
+                   return verdict(m);
+               });
+}
+
 TEST_CASE("fuzz: audio clip decoding") {
     // Seeds: engine-written WAVs (mono and stereo), the shipped sample WAVs, and the first bytes of
     // miniaudio's Ogg Vorbis and FLAC test files (truncated so each iteration stays fast; a

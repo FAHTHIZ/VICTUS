@@ -7135,7 +7135,7 @@ Decompositions go through a process-wide cache keyed by the mesh content and set
 - After meshopt decoding, `decode_draco` decodes each compressed primitive once. Shared accessors are decoded once too. Indices are written in the accessor's own component type, and each mapped attribute is converted with Draco's `ConvertValue` into the accessor's component type and normalisation. Every accessor gets a fresh tightly packed buffer view, so the rest of the importer and `validate_accessors` see an ordinary uncompressed primitive.
 - Point and index counts must match the accessors, attribute ids must exist in the stream, and indices must fit the accessor type. Any failure fails the import with a message naming Draco, rather than producing partial geometry.
 
-**Consequences:** Draco-compressed glTF and GLB files import with the same triangles as their source, within the encoder's quantisation. The importer gains a new parser, of about 120 decoder translation units, and that parser is attack surface. Its inputs are covered by truncation and byte-flip tests, but not yet by the libFuzzer lane. Draco primitives without an indices accessor (point clouds) are rejected with a message; the extension is defined for triangle primitives. Draco can reorder vertices, so vertex order is not preserved. Draco *encoding* on export is not offered. KTX2/Basis and WebP textures remain unsupported.
+**Consequences:** Draco-compressed glTF and GLB files import with the same triangles as their source, within the encoder's quantisation. The importer gains a new parser, of about 120 decoder translation units, and that parser is attack surface. Its inputs are covered by truncation and byte-flip tests and by the parser-fuzz suite (`gamut_robustness_tests`, ADR-0804). Draco primitives without an indices accessor (point clouds) are rejected with a message; the extension is defined for triangle primitives. Draco can reorder vertices, so vertex order is not preserved. Draco *encoding* on export is not offered. KTX2/Basis and WebP textures remain unsupported.
 
 **Evidence (local, Release, GCC 15, -Werror, 2-core sandbox):** `gamut_asset_tests` 136/136 cases, 606,380 assertions. The two new cases in `tests/assets/gltf_extension_tests.cpp` encode a 12x12 dome (positions, normals, uvs) with Draco's encoder, using edgebreaker and sequential methods with 14/10/12-bit quantisation. They check that every imported triangle matches a source triangle within quantisation error, with no "not supported" warning. They also check that garbage streams fail with a Draco message, that mismatched vertex and index counts fail, that 16-bit index accessors import, and that every third truncation and every other single-byte flip of the stream imports or fails without crashing. Both cases are clean under valgrind memcheck. A first version reused the compressed buffer for the decoded views. `cgltf_validate` then read index bounds from the compressed bytes, which the tests caught; each decoded view now has its own buffer. No external Blender-produced Draco file is in the test data yet.
 
@@ -7151,7 +7151,7 @@ Decompositions go through a process-wide cache keyed by the mesh content and set
 - glTF textures use the `EXT_texture_webp` source when present, otherwise the core `source`. A `KHR_texture_basisu` texture with a PNG/JPEG fallback source therefore imports that fallback. `EXT_texture_webp` counts as a supported required extension.
 - `.webp` is a texture extension for the asset database, references scanning and `gamut sprites pack`.
 
-**Consequences:** WebP textures import like PNGs through the same cook (mips, compression, streaming). Animated WebP and KTX2/Basis-only textures are still unsupported. The decoder adds about 40 C translation units, and its new parser is covered by truncation and byte-flip tests but not yet by the libFuzzer lane. Without the upstream build's SSE4.1 runtime dispatch, decoding on x86-64 uses the SSE2 paths. Those produce the same output but may be slightly slower than a stock libwebp build.
+**Consequences:** WebP textures import like PNGs through the same cook (mips, compression, streaming). Animated WebP and KTX2/Basis-only textures are still unsupported. The decoder adds about 40 C translation units, and its new parser is covered by truncation and byte-flip tests and by the parser-fuzz suite (ADR-0804). Without the upstream build's SSE4.1 runtime dispatch, decoding on x86-64 uses the SSE2 paths. Those produce the same output but may be slightly slower than a stock libwebp build.
 
 **Evidence (local, Release, GCC 15, -Werror, 2-core sandbox):** `gamut_asset_tests` 141/141 cases, 623,173 assertions. The five new cases are in `tests/assets/webp_tests.cpp`.
 - libwebp's `examples/test.webp` decodes bit-exactly to upstream dwebp 1.6.0's output (FNV-1a hash of the RGB bytes, from libwebp's own CMake build). Its bundled `test_ref.ppm` predates the current rounding: upstream dwebp 1.6.0 itself differs from it by 1 in 13,265 of 49,152 values, so the test only bounds that difference.
@@ -7172,10 +7172,28 @@ Decompositions go through a process-wide cache keyed by the mesh content and set
 - Cube maps, texture arrays, animated (video) KTX2, images over 16384 px and KTX2 files whose payload is a raw GPU format rather than Basis are rejected with a message.
 - glTF textures prefer `EXT_texture_webp`, then `KHR_texture_basisu`, then the core `source`. `KHR_texture_basisu` counts as a supported required extension. `.ktx2` is a texture extension for the asset database, references scanning and `gamut sprites pack`.
 
-**Consequences:** KTX2 textures import through the same cook as PNG (mips, BC/ASTC compression, streaming). Transcoding to RGBA and re-encoding loses the GPU-format advantage Basis is designed for: a direct Basis-to-BC7/ASTC transcode at load time would skip the re-encode but is not implemented. The transcoder adds one large translation unit. Its parser is covered by truncation and byte-flip tests, but not yet by the libFuzzer lane.
+**Consequences:** KTX2 textures import through the same cook as PNG (mips, BC/ASTC compression, streaming). Transcoding to RGBA and re-encoding loses the GPU-format advantage Basis is designed for: a direct Basis-to-BC7/ASTC transcode at load time would skip the re-encode but is not implemented. The transcoder adds one large translation unit. Its parser is covered by truncation and byte-flip tests and by the parser-fuzz suite (ADR-0804).
 
 **Evidence (local, Release, GCC 15, -Werror, 2-core sandbox):** `gamut_asset_tests` 146/146 cases. The five new cases are in `tests/assets/ktx2_tests.cpp`, with fixtures made by the upstream `basisu` v2_50 tool in `tests/data/ktx2/` plus upstream's `test_files`.
 - Against their source images, the PSNR is: UASTC+Zstd with 7 mips 43.1 dB RGB and 52.4 dB alpha; ETC1S 35.1/45.1 dB; upstream kodim23 (ETC1S) 35.3 dB; kodim01 (XUASTC) 34.8 dB RGB.
 - UASTC HDR is bit-exact against upstream `basisu -unpack` RGBA_HALF output at six pinned texels. Against the source it has a mean error of 1.49% of each texel's peak channel. The worst error is 35.8% on a hard edge, the same as upstream's own unpack.
 - Corrupt, truncated and raw-format KTX2 inputs fail with a message. `.ktx2` files import with mips (LDR) or with the HDR flag. glTF `KHR_texture_basisu` imports with and without a PNG fallback.
 - The KTX2 cases are clean under valgrind memcheck. arm64 and MSVC builds have not been run here.
+### ADR-0804: Parser-fuzz targets for the Draco, WebP and KTX2 decoders
+
+**Status:** Accepted (2026-12-23). Extends the parser-fuzz suite in `tests/robustness/parser_fuzz_tests.cpp`.
+
+**Context:** ADR-0801 to ADR-0803 added three third-party binary parsers (Draco, libwebp and the Basis Universal transcoder) that read untrusted project and download content. Until now only hand-written truncation and byte-flip cases covered them.
+
+**Decision:** Add four `fuzz_bytes` targets, each with a seed that must load unmodified:
+- `webp`: libwebp's `examples/test.webp`, through `render::decode_image`.
+- `ktx2`: the ETC1S and UASTC+Zstd fixtures, through `render::decode_image`.
+- `ktx2_hdr`: the UASTC HDR fixture, through `render::decode_image_hdr`. Every accepted texel must also be finite.
+- `gltf_draco`: Draco's own `Box_Draco.glb` sample, through `assets::import_gltf` and then `validate_model`.
+
+They run in the existing CI lane, at 1,000 mutations per target under ASan and UBSan.
+
+**Consequences:** All three decoders now get the same mutation coverage as stb_image, cgltf and ufbx. The harness mutates bytes at random and is not coverage-guided, so deep Draco and Basis states are reached less often than a libFuzzer corpus would reach them.
+
+**Evidence (local, Release, GCC 15, 2-core sandbox):** At 100,000 mutations per target there was no failure. Accepted inputs were 56,474 for WebP, 9,843 for KTX2, 6,295 for KTX2 HDR and 2,492 for Draco. At 3,000 mutations per target under valgrind memcheck there were no errors. The sanitizer CI lane has not yet run on these targets.
+
