@@ -816,13 +816,22 @@ private:
         return render::decode_image(bytes);
     }
 
+    // The image a texture samples: the EXT_texture_webp source when present (ADR-0802; render::
+    // decode_image reads WebP), else the core `source`, which KHR_texture_basisu files may give as
+    // a PNG/JPEG fallback. Null when only a KTX2 source exists.
+    static const cgltf_image* image_of(const cgltf_texture* t) {
+        if (!t) return nullptr;
+        if (t->has_webp && t->webp_image) return t->webp_image;
+        return t->image;
+    }
+
     // `alpha_cutoff` > 0: the texture feeds an alpha-tested (MASK) material, so its mips keep the
     // alpha-test coverage of the source (render::preserve_alpha_coverage).
     std::int32_t texture(const cgltf_texture_view& view, bool srgb, const char* slot, float alpha_cutoff = 0.0f) {
         if (!view.texture || !settings_.import_textures) return -1;
-        const cgltf_image* image = view.texture->image;
+        const cgltf_image* image = image_of(view.texture);
         if (!image) {
-            warn(std::format("{} texture uses an unsupported image extension (e.g. KTX2/WebP); skipped", slot));
+            warn(std::format("{} texture uses an unsupported image extension (KTX2/Basis); skipped", slot));
             return -1;
         }
         if (view.texcoord != 0) warn(std::format("{} texture uses TEXCOORD_{}; only TEXCOORD_0 is supported", slot, view.texcoord));
@@ -853,15 +862,15 @@ private:
     [[nodiscard]] bool separate_occlusion(const cgltf_material& m) const {
         const cgltf_texture_view& occ = m.occlusion_texture;
         const cgltf_texture_view& mr = m.pbr_metallic_roughness.metallic_roughness_texture;
-        return settings_.import_textures && occ.texture && occ.texture->image && mr.texture && mr.texture->image &&
-               occ.texture->image != mr.texture->image;
+        return settings_.import_textures && image_of(occ.texture) && image_of(mr.texture) &&
+               image_of(occ.texture) != image_of(mr.texture);
     }
     void occlusion(const cgltf_texture_view& occ, const cgltf_texture_view* mr, ModelMaterial& out) {
         if (!occ.texture || !settings_.import_textures) return;
-        const cgltf_image* occ_image = occ.texture->image;
-        const cgltf_image* mr_image = mr && mr->texture ? mr->texture->image : nullptr;
+        const cgltf_image* occ_image = image_of(occ.texture);
+        const cgltf_image* mr_image = mr ? image_of(mr->texture) : nullptr;
         if (!occ_image) {
-            warn("occlusion texture uses an unsupported image extension (e.g. KTX2/WebP); skipped");
+            warn("occlusion texture uses an unsupported image extension (KTX2/Basis); skipped");
             if (mr_image) out.metallic_roughness_texture = texture(*mr, false, "metallicRoughness");
             return;
         }
@@ -1498,10 +1507,10 @@ Result<CookedModel> import_gltf_bytes(std::span<const std::uint8_t> bytes, const
         // cgltf_accessor_read_float / unpack_floats, which dequantise normalised integers.
         // EXT/KHR_meshopt_compression: decoded by decode_meshopt(). KHR_draco_mesh_compression:
         // decoded by decode_draco(). KHR_texture_transform: baked into TEXCOORD_0 per primitive
-        // by import_primitive().
+        // by import_primitive(). EXT_texture_webp: render::decode_image reads WebP (image_of()).
         if (ext != "KHR_materials_emissive_strength" && ext != "KHR_materials_unlit" && ext != "KHR_mesh_quantization" &&
             ext != "EXT_meshopt_compression" && ext != "KHR_meshopt_compression" && ext != "KHR_texture_transform" &&
-            ext != "KHR_draco_mesh_compression")
+            ext != "KHR_draco_mesh_compression" && ext != "EXT_texture_webp")
             res.warnings.push_back(std::format("required extension {} is not supported", ext));
     }
     GltfImporter importer(path, settings, options, ctx, res);

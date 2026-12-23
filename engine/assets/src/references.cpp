@@ -27,7 +27,7 @@ std::string lower(std::string_view s) {
 
 // Files that cannot name another asset: decoded media, model containers and archives.
 bool binary_extension(const std::string& ext) {
-    static const std::set<std::string> kBinary = {".png", ".jpg", ".jpeg", ".tga", ".bmp", ".hdr", ".exr", ".ktx2", ".dds",
+    static const std::set<std::string> kBinary = {".png", ".jpg", ".jpeg", ".tga", ".bmp", ".webp", ".hdr", ".exr", ".ktx2", ".dds",
                                                   ".glb", ".fbx", ".bin", ".wav", ".ogg", ".mp3", ".flac", ".ttf", ".otf",
                                                   ".zip", ".vpak", ".meta", ".blend", ".psd"};
     return kBinary.contains(ext);

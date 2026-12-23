@@ -115,11 +115,15 @@ gamut_add_test(gamut_asset_tests
         assets/human_model_tests.cpp
         assets/gltf_extension_tests.cpp
         assets/sprite_atlas_tests.cpp
-    DEPS GAMUT::Assets GAMUT::Project gamut_meshoptimizer gamut_draco_encoder
+        assets/webp_tests.cpp
+    DEPS GAMUT::Assets GAMUT::Project gamut_meshoptimizer gamut_draco_encoder gamut_webp_encoder
     LABELS assets)
+include(FetchContent)
+FetchContent_GetProperties(libwebp) # libwebp_SOURCE_DIR: its examples/test.webp conformance pair
 target_compile_definitions(gamut_asset_tests PRIVATE GAMUT_FBX_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fbx"
     GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
-    GAMUT_MAKEHUMAN_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman")
+    GAMUT_MAKEHUMAN_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman"
+    GAMUT_LIBWEBP_EXAMPLES_DIR="${libwebp_SOURCE_DIR}/examples")
 
 gamut_add_test(gamut_robustness_tests
     SOURCES
