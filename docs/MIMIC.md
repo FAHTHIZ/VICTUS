@@ -441,6 +441,11 @@ The bake checks both `.npz` inputs against pinned SHA-256 digests and is determi
 committed asset has SHA-256 `471f6dad0ab3a16bfd7959f86112834a4e0c461baf782743d924fac243624a92`
 and a rebuild must reproduce it byte for byte. `--report` prints joints and shape statistics.
 
+The Lower belly slider (`Params::belly`, -1..1, ADR-0650) pulls the front midline between the pubis
+and the lower ribs back towards the chord between them (negative) or adds a forward belly of up to
+3 cm (positive), fading off at the flanks; the slim, athletic and average female presets use -0.7,
+-0.8 and -0.5. It is saved as `belly` in `.gbody`.
+
 Pose presets are fitted to each body with `anatomy::pose(body, id)` (ADR-0649): an arm that hangs
 beside the body (relaxed, contrapposto, stride, the free arm in reach) opens just enough, at most 20°
 per side, for the forearm and hand to clear the hips and thighs by 4 mm, so wide-hipped and full

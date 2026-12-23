@@ -56,13 +56,13 @@ std::vector<Preset> build_presets() {
     return {
         {"mean", "Mean (MHR average)", make(0, {})},
         {"average_male", "Average male", make(177, {{S::Frame, 0.6f}})},
-        {"average_female", "Average female", make(164, {{S::FaceCharacter, -0.5f}, {S::Frame, -0.6f}})},
+        {"average_female", "Average female", make(164, {{S::FaceCharacter, -0.5f}, {S::Frame, -0.6f}, {S::Belly, -0.5f}})},
         {"athletic_male", "Athletic male", make(183, {{S::Frame, 0.7f}, {S::Muscle, 0.8f}, {S::Fullness, -0.3f}, {S::ShoulderWidth, 2}})},
-        {"athletic_female", "Athletic female", make(170, {{S::FaceCharacter, -0.5f}, {S::Frame, -0.6f}, {S::Muscle, 0.6f}, {S::Fullness, -0.3f}})},
+        {"athletic_female", "Athletic female", make(170, {{S::FaceCharacter, -0.5f}, {S::Frame, -0.6f}, {S::Muscle, 0.6f}, {S::Fullness, -0.3f}, {S::Belly, -0.8f}})},
         {"heavy_male", "Heavy male", make(176, {{S::Frame, 0.5f}, {S::Fullness, 0.7f}})},
         {"heavy_female", "Heavy female", make(163, {{S::FaceCharacter, -0.4f}, {S::Frame, -0.5f}, {S::Fullness, 0.7f}, {S::Hips, 4}})},
         {"slim_male", "Slim male", make(181, {{S::Frame, 0.5f}, {S::Fullness, -0.6f}})},
-        {"slim_female", "Slim female", make(167, {{S::FaceCharacter, -0.5f}, {S::Frame, -0.6f}, {S::Fullness, -0.6f}})},
+        {"slim_female", "Slim female", make(167, {{S::FaceCharacter, -0.5f}, {S::Frame, -0.6f}, {S::Fullness, -0.6f}, {S::Belly, -0.7f}})},
         {"bodybuilder", "Bodybuilder",
          make(180, {{S::Frame, 0.9f}, {S::Muscle, 1}, {S::Fullness, 0.1f}, {S::UpperArm, 6}, {S::Thigh, 6}, {S::Neck, 3}})},
         {"tall_lean", "Tall and lean", make(196, {{S::Frame, 0.3f}, {S::Fullness, -0.4f}, {S::InsideLeg, 5}, {S::ArmLength, 3}})},
@@ -234,6 +234,7 @@ std::string write_text(const Design& d) {
         if (p.brows.*bc.field != bc.neutral) out += std::format("brow.{} {}\n", bc.name, number(p.brows.*bc.field));
     for (const auto& [name, field] : kDetailFields)
         if (p.detail.*field != 0.0f) out += std::format("detail.{} {}\n", name, number(p.detail.*field));
+    if (p.belly != 0.0f) out += "belly " + number(p.belly) + "\n";
     if (p.asymmetry != 0.0f) out += "asymmetry " + number(p.asymmetry) + "\n";
     if (p.asymmetry_seed != Params{}.asymmetry_seed) out += std::format("asymmetry_seed {}\n", p.asymmetry_seed);
     const auto sl = sliders();
@@ -300,6 +301,10 @@ TextResult parse_text(std::string_view text) {
         if (key == "height") {
             if (v != 0.0f) set(r.design.raw.height_cm, 50.0f, 250.0f);
             else r.design.raw.height_cm = 0;
+            continue;
+        }
+        if (key == "belly") {
+            set(r.design.raw.belly, -1.0f, 1.0f);
             continue;
         }
         if (key == "asymmetry") {

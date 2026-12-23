@@ -595,3 +595,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: pose presets fitted to the body (ADR-0649, foundation D14 fixed): hanging arms open
   0-13° on the presets until forearm and hand clear the hips by 4 mm. Relaxed pairs: average female
   687 -> 142, heavy female 1,132 -> 143; contrapposto 841 -> 137. GLB clips, Creator, inspector use it.
+- 2026-12-23: lower belly control (ADR-0650, foundation D13 fixed): `Params::belly` and a Lower belly
+  slider; slim/athletic/average female presets -0.7/-0.8/-0.5 bring the belly back to the rib line
+  (lead +1.6/+1.3/+2.3 -> +0.1/-0.2/+1.1 cm), hips unchanged.

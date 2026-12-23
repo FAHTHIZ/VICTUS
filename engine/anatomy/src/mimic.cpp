@@ -1874,6 +1874,87 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
     }
 }
 
+// Lower belly (ADR-0650). MHR's mean and its frame recipe carry the scan population's abdomen,
+// which on the female side bulges ahead of the lower ribs. The front midline profile between the
+// pubic mons (2 cm below the Hips joint) and the lower sternum (3 cm above the Chest joint) is
+// sampled in 1 cm bins and compared with the straight chord between its ends. k < 0 removes that
+// fraction of the bulge beyond a 4 mm allowance (a lean abdomen keeps a slight convexity), k > 0
+// adds a rounded belly up to 3 cm forward, peaking just below the navel. The change fades across the
+// front of the torso (full within 30 % of the hip joints' spacing, none beyond 1.25 times it), on
+// surfaces that face forward and away from the arms, so the flanks, hips and back do not move.
+void apply_belly(const Asset& A, float k, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J) {
+    if (!std::isfinite(k) || k == 0.0f) return;
+    k = std::clamp(k, -1.0f, 1.0f);
+    const Vec3 hips = J[std::size_t(layout_index("Hips"))], chest = J[std::size_t(layout_index("Chest"))];
+    const float spacing = std::fabs(J[std::size_t(layout_index("UpperLeg.L"))].x - J[std::size_t(layout_index("UpperLeg.R"))].x);
+    const float y0 = hips.y - 0.02f, y1 = chest.y + 0.03f;
+    if (y1 < y0 + 0.12f || spacing < 0.05f) return;
+    const float bin = 0.01f;
+    const int nb = int(std::ceil((y1 - y0) / bin)) + 1;
+    std::vector<float> fz(std::size_t(nb), -kInf);
+    for (std::uint32_t p = 0; p < A.np; ++p) {
+        const Vec3 q = P[p];
+        if (std::fabs(q.x - hips.x) > 0.025f || q.z < hips.z || q.y < y0 - 0.5f * bin || q.y > y1 + 0.5f * bin) continue;
+        const int b = std::clamp(int(std::lround((q.y - y0) / bin)), 0, nb - 1);
+        fz[std::size_t(b)] = std::max(fz[std::size_t(b)], q.z);
+    }
+    // The chord runs between the lowest and highest sampled bins (the midline below the navel is
+    // sparse on some bodies); bins outside that span are left alone. Gaps inside it fill linearly.
+    int lo = 0, hi = nb - 1;
+    while (lo < nb && !std::isfinite(fz[std::size_t(lo)])) ++lo;
+    while (hi > lo && !std::isfinite(fz[std::size_t(hi)])) --hi;
+    if (hi - lo < 8 || float(lo) * bin > 0.10f) return;
+    for (int b = 0; b < lo; ++b) fz[std::size_t(b)] = fz[std::size_t(lo)];
+    for (int b = hi + 1; b < nb; ++b) fz[std::size_t(b)] = fz[std::size_t(hi)];
+    for (int b = 1, last = 0; b < nb; ++b) {
+        if (!std::isfinite(fz[std::size_t(b)])) continue;
+        for (int m = last + 1; m < b; ++m)
+            fz[std::size_t(m)] = fz[std::size_t(last)] + (fz[std::size_t(b)] - fz[std::size_t(last)]) * float(m - last) / float(b - last);
+        last = b;
+    }
+    for (int pass = 0; pass < 2; ++pass) {
+        std::vector<float> t = fz;
+        for (int b = 1; b + 1 < nb; ++b) t[std::size_t(b)] = 0.25f * fz[std::size_t(b - 1)] + 0.5f * fz[std::size_t(b)] + 0.25f * fz[std::size_t(b + 1)];
+        fz = std::move(t);
+    }
+    const auto smooth = [](float x) {
+        x = std::clamp(x, 0.0f, 1.0f);
+        return x * x * (3.0f - 2.0f * x);
+    };
+    std::vector<float> move(std::size_t(nb), 0.0f); // forward (+) or back (-), per bin
+    for (int b = 0; b < nb; ++b) {
+        const float t = float(b) / float(nb - 1);
+        if (k < 0.0f) {
+            if (b < lo || b > hi) continue;
+            const float chord = fz[std::size_t(lo)] + (fz[std::size_t(hi)] - fz[std::size_t(lo)]) * float(b - lo) / float(hi - lo);
+            move[std::size_t(b)] = k * std::max(0.0f, fz[std::size_t(b)] - chord - 0.004f);
+        } else {
+            const float u = std::clamp((t - 0.05f) / 0.8f, 0.0f, 1.0f); // peak at t = 0.4
+            move[std::size_t(b)] = k * 0.03f * std::pow(std::sin(3.14159265f * std::pow(u, 0.75f)), 2.0f);
+        }
+    }
+    static const std::array<int, 8> kArms = {layout_index("UpperArm.L"), layout_index("UpperArm.R"), layout_index("UpperArmTwist.L"),
+                                             layout_index("UpperArmTwist.R"), layout_index("LowerArm.L"), layout_index("LowerArm.R"),
+                                             layout_index("Hand.L"), layout_index("Hand.R")};
+    std::vector<Vec3> n;
+    position_normals(A, P, n);
+    for (std::uint32_t p = 0; p < A.np; ++p) {
+        const Vec3 q = P[p];
+        if (q.y <= y0 || q.y >= y1 || q.z <= hips.z) continue;
+        const float fb = (q.y - y0) / bin;
+        const int b = std::min(int(fb), nb - 2);
+        const float d = move[std::size_t(b)] + (move[std::size_t(b + 1)] - move[std::size_t(b)]) * (fb - float(b));
+        if (d == 0.0f) continue;
+        const float lat = 1.0f - smooth((std::fabs(q.x - hips.x) / spacing - 0.3f) / 0.95f);
+        if (lat <= 0.0f) continue;
+        float arm = 0.0f;
+        for (std::size_t s4 = 0; s4 < 4; ++s4)
+            if (std::find(kArms.begin(), kArms.end(), int(A.joints[p][s4])) != kArms.end()) arm += A.weights[p][s4];
+        const float w = lat * smooth((n[p].z + 0.2f) / 0.7f) * (1.0f - smooth(arm / 0.3f));
+        P[p].z += d * w;
+    }
+}
+
 // Body landmarks (ADR-0645, mimic_body_detail.cpp): clavicles, neck tendons, spine, scapulae,
 // elbows, knees and ankles, each region faded by this body's soft-tissue thickness against the
 // mean body's.
@@ -2533,6 +2614,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
     apply_bust(A, {side_girth(params.girth, girth_side, std::size_t(Girth::Bust), 0),
                    side_girth(params.girth, girth_side, std::size_t(Girth::Bust), 1)},
                P, J);
+    apply_belly(A, params.belly, P, J);
     const mimic::SkinDetail sd = params.detail.clamped();
     const std::array<float, 2> softness = apply_landmarks(A, sd.landmarks, P, J);
     apply_micro(A, sd, softness, P, J);

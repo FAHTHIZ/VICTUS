@@ -7787,6 +7787,39 @@ presets (heavy female 10° relaxed). The fit costs 2-12 ms per pose. Limits: the
 at the armpits, elbows and groin (D6); poses applied through animation clips other than the exported
 presets are not fitted; the fit is per pose, not per frame.
 
+### ADR-0650: Lower belly control and leaner female presets
+
+Status: Accepted (2026-12-23). Fixes defect D13 of docs/MIMIC_FOUNDATION.md.
+
+Context. In profile the slim and athletic female presets had a lower belly that stood ahead of the lower
+ribs: on the slim female the front midline at the navel was 1.6 cm ahead of the ribs, on the athletic
+female 1.3 cm, on the average female 2.3 cm. ANSUR II women have a median waist depth / breadth at the
+navel of 20.9 / 29.8 cm (0.70) and a waist / hip circumference of 85.2 / 101.8 cm
+([ANSUR II](https://apps.dtic.mil/sti/pdfs/AD1109537.pdf),
+[data explorer](https://ergoassessment.cam/ansur-2-data-explorer/)); the slim preset had 20.9 / 30.3 cm at
+a much smaller girth, so its depth was the outlier, not its breadth. MHR's body components 1-19 barely
+move the abdomen (component 0 is overall fullness), so no identity recipe fixes it without changing the
+whole body.
+
+Decision. A local sculpt, `Params::belly` (-1..1), driven by a new Body slider "Lower belly" and saved
+as `belly` in `.gbody`. It samples the front midline (|x| < 2.5 cm) in 1 cm bins from 2 cm below the hips
+joint to 3 cm above the chest joint, anchors a chord on the lowest and highest sampled bins and, for
+k < 0, moves each bin back by |k| times its bulge ahead of that chord (less 4 mm). k > 0 adds a forward
+bump of up to 3 cm peaking at 40% of the span. The move fades laterally with the leg spacing, with the
+vertex normal's forward component, and off arm-weighted vertices, so the flanks, back and hands stay put.
+Presets: slim female -0.7, athletic female -0.8, average female -0.5; heavy female and all male presets
+keep 0, and 0 leaves the body bit-identical.
+
+Alternatives. Per-preset identity terms: no MHR component moves the lower belly alone. A girth term at
+the navel shrinks the sides as well, which ANSUR says are already right.
+
+Consequences. Navel girth / depth / front lead over the lower ribs: slim female 82.1 / 20.9 / +1.6 ->
+80.2 / 19.3 / +0.1 cm, athletic female 91.2 / 24.2 / +1.3 -> 89.1 / 22.7 / -0.2 cm, average female
+103.6 / 29.4 / +2.3 -> 101.9 / 28.1 / +1.1 cm. Hips and chest are unchanged and the natural waist moves
+0.2-0.4 cm ([belly.jpg](images/mimic/foundation/belly.jpg)). The navel complex (ADR-0646) is sculpted
+afterwards and follows. Limits: front profile only (no love-handle or flank control), no change with
+posture or breathing, and the measurement solve does not target navel girth.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

@@ -130,6 +130,10 @@ struct Params {
     // a dominant-side arm girth (right in 9 of 10 patterns) and small limb and bust girth offsets,
     // all added on top of girth_side. asymmetry_seed picks the pattern; the same seed gives the
     // same pattern on every platform.
+    // Lower belly (ADR-0650), -1 .. 1: negative flattens the front of the abdomen towards the line
+    // from the lower sternum to the pubis (-1 removes the whole bulge beyond 4 mm), positive adds a
+    // rounded belly up to 3 cm forward. The flanks, hips and back do not move.
+    float belly{0};
     float asymmetry{0};
     std::uint32_t asymmetry_seed{1};
     // Standing height in centimetres after identity; 0 keeps the identity's natural height.
@@ -364,8 +368,10 @@ enum class Slider : std::uint8_t {
     Nipple,
     Navel,
     Landmarks,
+    // ADR-0650: lower belly, -1 flat .. +1 full (Params::belly).
+    Belly,
 };
-inline constexpr std::size_t kSliderCount = 38;
+inline constexpr std::size_t kSliderCount = 39;
 struct SliderInfo {
     std::string_view name;  // "frame", "waist", "index_length", ...
     std::string_view label; // "Frame", "Waist", "Index finger length", ...
@@ -409,7 +415,7 @@ struct Preset {
 
 // .gbody text, sharing the mannequin's "id value" lines: a "model mimic" line, then
 // "height", "identity.<name>", "proportion.<name>", "girth.<name>", "girth_side.<name>", "face.<name>",
-// "brow.<name>" (non-default values only), "detail.<name>", "asymmetry", "asymmetry_seed" and
+// "brow.<name>" (non-default values only), "detail.<name>", "belly" (ADR-0650), "asymmetry", "asymmetry_seed" and
 // "slider.<name>", with
 // '#' comments; zero values are omitted and floats round-trip exactly.
 [[nodiscard]] std::string write_text(const Design& d);

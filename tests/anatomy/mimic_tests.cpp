@@ -3618,3 +3618,46 @@ TEST_CASE("MIMIC: hanging arms open to clear wide hips (ADR-0649)") {
     CHECK(before > 0.01f);
     CHECK(after < 0.003f);
 }
+
+TEST_CASE("MIMIC: the lower belly control flattens the front profile (ADR-0650)") {
+    // Frontmost midline z (|x| < 2.5 cm) in a 2 cm band around height y.
+    const auto front = [](const Body& b, float y) {
+        float z = -1e9f;
+        for (const math::Vec3& p : b.positions)
+            if (std::fabs(p.x) < 0.025f && std::fabs(p.y - y) < 0.01f) z = std::max(z, p.z);
+        return z;
+    };
+    const auto hips_y = [](const Body& b) {
+        for (const auto& j : b.joints)
+            if (j.name == "Hips") return j.world_position.y;
+        return 0.0f;
+    };
+    const mimic::Preset* slim = mimic::find_preset("slim_female");
+    REQUIRE(slim);
+    mimic::Design flat = slim->design, none = slim->design;
+    none.sliders.value[std::size_t(mimic::Slider::Belly)] = 0.0f;
+    flat.sliders.value[std::size_t(mimic::Slider::Belly)] = -1.0f;
+    const Body b0 = mimic::generate(none.resolve()), b1 = mimic::generate(flat.resolve());
+    const float hy = hips_y(b0), navel = hy + 0.108f;
+    const float before = front(b0, navel), after = front(b1, navel);
+    MESSAGE("slim_female navel front " << before * 100 << " -> " << after * 100 << " cm");
+    CHECK(after < before - 0.01f);
+    // The belly no longer leads the lower ribs (hips + 26 cm) by more than 5 mm.
+    CHECK(after - front(b1, hy + 0.26f) < 0.005f);
+    const Measurements m0 = measure(b0), m1 = measure(b1);
+    CHECK(std::fabs(m1.hips_cm - m0.hips_cm) < 1.0f);
+    CHECK(std::fabs(m1.chest_cm - m0.chest_cm) < 0.5f);
+    const auto issues = validate(b1);
+    for (const auto& s : issues) MESSAGE(s);
+    CHECK(issues.empty());
+    // Zero leaves the body untouched; the heavy preset keeps its belly.
+    mimic::Design mean;
+    mean.sliders.value[std::size_t(mimic::Slider::Belly)] = 0.0f;
+    CHECK(mimic::generate(mean.resolve()).positions == mimic::generate().positions);
+    CHECK(mimic::find_preset("heavy_female")->design.sliders.value[std::size_t(mimic::Slider::Belly)] == 0.0f);
+    // It round-trips through .gbody.
+    mimic::Design raw;
+    raw.raw.belly = -0.6f;
+    const auto parsed = mimic::parse_text(mimic::write_text(raw));
+    CHECK(parsed.design.raw.belly == -0.6f);
+}

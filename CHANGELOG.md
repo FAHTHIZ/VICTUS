@@ -34,6 +34,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- MIMIC Lower belly slider (ADR-0650): `Params::belly` flattens or rounds the front of the abdomen between the pubis and the ribs, saved as `belly` in `.gbody`. The slim, athletic and average female presets now have a flatter lower belly (slim female navel depth 20.9 to 19.3 cm); hips and chest are unchanged.
 - MIMIC pose presets fit each body (ADR-0649): `anatomy::pose(body, id)` opens hanging arms just enough to clear the hips, so wide-hipped and full bodies no longer push their hands into their sides (average female relaxed 687 to 142 intersecting pairs, heavy female 1,132 to 143). Exported pose clips and the Character Creator use it.
 - MIMIC natural asymmetry (ADR-0648): `Params::asymmetry` and `asymmetry_seed` give a body a seeded left-right pattern (per-side face shapes, a dominant arm, small leg and bust differences; face mirror RMS 0.6-1.0 mm at strength 1, as measured on adult faces). Generate (`random()`) turns it on; presets stay symmetric. `.gbody` keys `asymmetry`/`asymmetry_seed`, `gamut body --asymmetry STRENGTH[,SEED]`, and an Asymmetry card in the Character Creator.
 - Studio vertex snapping, as in Unreal: hold V while dragging the Move gizmo and the pivot snaps to the nearest mesh vertex of another object within 18 pixels of the pointer, marked in the viewport. Works for primitives and imported models; release V to go back to the constrained move.
