@@ -14,6 +14,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Gamut Anatomy expression shapes are about three times faster to make (11 ms to 3.4 ms for all 43, ADR-0606): each shape re-accumulates normals only on the triangles around the face instead of the whole body. The saved GLB is byte-identical.
 
 ### Added
+- MIMIC baked skin occlusion (ADR-0635): short-range ray-traced AO per skin vertex in the ORM map darkens the lip line, nostrils, ears, armpits and fingers.
 - MIMIC random appearance (ADR-0632): `mimic::random_look`, the Character Creator's Randomize (with a Look too switch) and `gamut body --random-look SEED` draw skin tone, warmth, flush, freckles, stubble, iris and hair colours weighted by tone, and a hair style.
 - MIMIC eye-region shapes (ADR-0631): eye spacing, height, depth and canthal tilt in the Character Creator's Face card, `.gbody` (`face.eye_spacing`, ...) and `gamut body --face-shape`. Each eye moves with its lids and socket, so blinks and gaze still clear the eyeball.
 - MIMIC Generate (`mimic::random`, the Creator's Generate button, `gamut body --seed`) varies the face shapes and the brow groom too, so random characters no longer share one nose, chin and brow (ADR-0630).

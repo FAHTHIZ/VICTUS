@@ -7208,6 +7208,28 @@ Consequences. A smooth border and a broken-up lip highlight in the review and en
 border or the furrows. The furrows follow a stretched noise, not the lip's own curvature, so near
 the corners they are not quite perpendicular to the lip line.
 
+### ADR-0635: MIMIC baked skin occlusion
+
+Status: Accepted (2026-12-23). Extends ADR-0613 (procedural skin maps).
+
+Context. The skin's occlusion channel carried pore cavities only, so creases a renderer's screen-space
+AO misses or blurs (the lip line, mouth corners, nostrils, lid crease, ears, armpits, between
+fingers) were lit as open skin. MetaHuman and scanned characters ship baked AO and cavity maps.
+
+Decision. `bake_materials` computes short-range ambient occlusion per skin vertex (original Gamut
+code): 32 cosine-weighted rays per vertex (a Fibonacci hemisphere about the normal) through a 6 mm
+grid of the body's opaque single-sided triangles (skin, eyes, mouth; not hair, lashes, brows or the
+blended eye layers), Moller-Trumbore intersection, out to 25 mm with nearer hits counting more
+(\(1 - (d/R)^2\)). The value is interpolated across each skin texel's triangle and multiplies the
+pore occlusion in the ORM map's red channel. It runs on up to 8 threads.
+
+Consequences. Creases and contact regions read darker under ambient light in every renderer that
+uses the occlusion map. The 2048² bake goes from about 3.5 s to 4.0 s. The test "the skin occlusion
+map darkens the lip line and leaves the forehead open" checks the mean occlusion at the lip line
+(0.30) against the forehead (0.86). Limits: per-vertex resolution (the face's vertices are a few
+millimetres apart, so very fine creases are not resolved), baked at rest (expressions and poses do
+not update it), and the mean face is smooth, so the effect on the face is subtle.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

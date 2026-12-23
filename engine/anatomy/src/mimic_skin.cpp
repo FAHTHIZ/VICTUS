@@ -457,6 +457,129 @@ void dilate(Maps& m, int passes) {
     }
 }
 
+// Short-range ambient occlusion per skin vertex (ADR-0635): the fraction of a cosine-weighted
+// hemisphere blocked within 25 mm by the body's opaque, single-sided parts (skin, eyes, mouth), with
+// nearer hits counting more. It darkens creases the shading cannot see on a smooth mesh: the
+// nasolabial fold, lid crease, nostrils, mouth corners, ears, armpits, between fingers. 32 rays
+// per vertex through a 6 mm grid of triangles; Moller-Trumbore intersection.
+std::vector<float> vertex_occlusion(const Body& b, float mm) {
+    const BodyPart& skin = b.parts[0];
+    std::vector<float> ao(b.positions.size(), 1.0f);
+    std::vector<std::array<std::uint32_t, 3>> tris;
+    for (const BodyPart& p : b.parts) {
+        if (p.double_sided || p.base_color[3] < 1.0f || p.alpha_cutoff > 0) continue;
+        for (std::uint32_t i = 0; i + 2 < p.index_count; i += 3)
+            tris.push_back(
+                {b.indices[p.first_index + i], b.indices[p.first_index + i + 1], b.indices[p.first_index + i + 2]});
+    }
+    if (tris.empty()) return ao;
+    const float R = 25.0f * mm, cell = 6.0f * mm;
+    Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+    for (const auto& t : tris)
+        for (const std::uint32_t v : t)
+            lo = math::min(lo, b.positions[v]), hi = math::max(hi, b.positions[v]);
+    const int nx = int((hi.x - lo.x) / cell) + 1, ny = int((hi.y - lo.y) / cell) + 1,
+              nz = int((hi.z - lo.z) / cell) + 1;
+    const auto cell_of = [&](Vec3 q, int& cx, int& cy, int& cz) {
+        cx = int(std::floor((q.x - lo.x) / cell)), cy = int(std::floor((q.y - lo.y) / cell)),
+        cz = int(std::floor((q.z - lo.z) / cell));
+        return cx >= 0 && cy >= 0 && cz >= 0 && cx < nx && cy < ny && cz < nz;
+    };
+    std::vector<std::uint32_t> start(std::size_t(nx) * std::size_t(ny) * std::size_t(nz) + 1, 0), items;
+    {
+        std::vector<std::vector<std::uint32_t>> lists(start.size() - 1);
+        for (std::uint32_t t = 0; t < tris.size(); ++t) {
+            Vec3 a = b.positions[tris[t][0]], c = a;
+            for (const std::uint32_t v : tris[t])
+                a = math::min(a, b.positions[v]), c = math::max(c, b.positions[v]);
+            int x0, y0, z0, x1, y1, z1;
+            cell_of(a, x0, y0, z0), cell_of(c, x1, y1, z1);
+            for (int z = std::max(z0, 0); z <= std::min(z1, nz - 1); ++z)
+                for (int y = std::max(y0, 0); y <= std::min(y1, ny - 1); ++y)
+                    for (int x = std::max(x0, 0); x <= std::min(x1, nx - 1); ++x)
+                        lists[(std::size_t(z) * std::size_t(ny) + std::size_t(y)) * std::size_t(nx) + std::size_t(x)]
+                            .push_back(t);
+        }
+        for (std::size_t i = 0; i < lists.size(); ++i)
+            start[i + 1] = start[i] + std::uint32_t(lists[i].size());
+        items.reserve(start.back());
+        for (const auto& l : lists)
+            items.insert(items.end(), l.begin(), l.end());
+    }
+    // Cosine-weighted hemisphere about +z (Fibonacci spiral), rotated onto each normal.
+    constexpr int kRays = 32;
+    std::array<Vec3, kRays> dirs;
+    for (int k = 0; k < kRays; ++k) {
+        const float r = std::sqrt((float(k) + 0.5f) / float(kRays)), phi = float(k) * 2.39996323f;
+        dirs[std::size_t(k)] = Vec3{r * std::cos(phi), r * std::sin(phi), std::sqrt(std::max(0.0f, 1 - r * r))};
+    }
+    std::vector<std::uint32_t> verts;
+    {
+        std::vector<std::uint8_t> seen(b.positions.size(), 0);
+        for (std::uint32_t i = 0; i < skin.index_count; ++i)
+            if (const std::uint32_t v = b.indices[skin.first_index + i]; !seen[v]) seen[v] = 1, verts.push_back(v);
+    }
+    const auto work = [&](std::size_t v0, std::size_t v1) {
+        std::vector<std::uint32_t> stamp(tris.size(), 0);
+        std::uint32_t ray_id = 0;
+        for (std::size_t vi = v0; vi < v1; ++vi) {
+            const std::uint32_t v = verts[vi];
+            const Vec3 n = math::normalize(b.normals[v]);
+            const Vec3 t =
+                math::normalize(std::abs(n.y) < 0.9f ? math::cross(n, Vec3{0, 1, 0}) : math::cross(n, Vec3{1, 0, 0}));
+            const Vec3 bt = math::cross(n, t);
+            const Vec3 o = b.positions[v] + n * (0.25f * mm);
+            float blocked = 0;
+            for (const Vec3& d0 : dirs) {
+                const Vec3 d = t * d0.x + bt * d0.y + n * d0.z;
+                ++ray_id;
+                float best = R;
+                int last = -1;
+                for (float s = 0; s <= R + cell; s += 0.5f * cell) {
+                    int cx, cy, cz;
+                    if (!cell_of(o + d * std::min(s, R), cx, cy, cz)) continue;
+                    const int ci = (cz * ny + cy) * nx + cx;
+                    if (ci == last) continue;
+                    last = ci;
+                    for (std::uint32_t k = start[std::size_t(ci)]; k < start[std::size_t(ci) + 1]; ++k) {
+                        const std::uint32_t tri = items[k];
+                        if (stamp[tri] == ray_id) continue;
+                        stamp[tri] = ray_id;
+                        const auto& q = tris[tri];
+                        if (q[0] == v || q[1] == v || q[2] == v) continue;
+                        const Vec3 p0 = b.positions[q[0]], e1 = b.positions[q[1]] - p0, e2 = b.positions[q[2]] - p0;
+                        const Vec3 pv = math::cross(d, e2);
+                        const float det = math::dot(e1, pv);
+                        if (std::abs(det) < 1e-14f) continue;
+                        const float inv = 1.0f / det;
+                        const Vec3 tv = o - p0;
+                        const float u = math::dot(tv, pv) * inv;
+                        if (u < 0 || u > 1) continue;
+                        const Vec3 qv = math::cross(tv, e1);
+                        const float w = math::dot(d, qv) * inv;
+                        if (w < 0 || u + w > 1) continue;
+                        const float hit = math::dot(e2, qv) * inv;
+                        if (hit > 0.2f * mm && hit < best) best = hit;
+                    }
+                    if (best < s) break; // nothing nearer lies further along
+                }
+                if (best < R) blocked += 1.0f - (best / R) * (best / R);
+            }
+            ao[v] = 1.0f - blocked / float(kRays);
+        }
+    };
+    const unsigned hw = std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
+    std::vector<std::thread> pool;
+    const std::size_t chunk = (verts.size() + hw - 1) / hw;
+    for (unsigned k = 0; k < hw; ++k) {
+        const std::size_t a = std::size_t(k) * chunk, c = std::min(verts.size(), a + chunk);
+        if (a < c) pool.emplace_back(work, a, c);
+    }
+    for (auto& th : pool)
+        th.join();
+    return ao;
+}
+
 Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uint32_t size) {
     Maps m{size, {}, {}, {}, {}};
     const std::size_t texels = std::size_t(size) * size;
@@ -475,6 +598,7 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
     std::vector<float> scalp;
     if (find_part(b, "hair_scalp")) scalp = scalp_mask(b);
     const Vec3 hair_tone = Vec3{look.hair_color[0], look.hair_color[1], look.hair_color[2]} * 0.55f;
+    const std::vector<float> cavity = vertex_occlusion(b, L.mm);
     const float S = float(size);
     const std::uint32_t ntri = skin.index_count / 3;
     const auto work = [&](std::uint32_t t0, std::uint32_t t1) {
@@ -529,7 +653,8 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
                     m.normal[i * 4 + 0] = to_unorm8(0.5f + 0.5f * tn.x);
                     m.normal[i * 4 + 1] = to_unorm8(0.5f + 0.5f * tn.y);
                     m.normal[i * 4 + 2] = to_unorm8(0.5f + 0.5f * tn.z);
-                    m.orm[i * 4 + 0] = to_unorm8(s.occlusion);
+                    const float ao = cavity[i0] * w0 + cavity[i1] * w1 + cavity[i2] * w2;
+                    m.orm[i * 4 + 0] = to_unorm8(s.occlusion * ao);
                     m.orm[i * 4 + 1] = to_unorm8(s.roughness);
                     m.orm[i * 4 + 2] = 0;
                     m.filled[i] = 1;

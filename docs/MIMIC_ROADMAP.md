@@ -506,6 +506,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: hair card winding (ADR-0633): GPU hair was black (inward-wound double-sided cards);
   review tool gets a filmic tone map and smooth hair tangents.
 - 2026-12-23: lip border and furrows (ADR-0634): lip mask from rim segments, vertical furrows in relief.
+- 2026-12-23: baked skin occlusion (ADR-0635): 32-ray short-range AO per skin vertex in the ORM map.
 - 2026-12-23: M10: Kaggle job `af8f0e7d` ran `gamut_mimic_gpu_tests` @ 2165227e on a Tesla T4:
   passed, face 6.3 ms / body 4.6 ms per frame (docs/HARDWARE_VALIDATION.md). Interface request 7
   asks the worker to return the PNGs.
