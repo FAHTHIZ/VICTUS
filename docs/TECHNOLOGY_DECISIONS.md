@@ -8579,6 +8579,16 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Consequences:** A shipped or headless build can be profiled from Studio or a shell with the same numbers as `--profile`. Limits: summaries only, twice a second, with no per-frame zones and no remote trace capture. There is no LAN discovery, so the address must be typed. There is no encryption or password, so the port should only be opened on trusted networks. Tests: "profile link streams frame reports to a viewer (ADR-0964)", "profile link trims an oversized report to the payload limit", "frame reports round-trip through JSON (ADR-0964)", "editor: profiler watches a remote player over the profile link (ADR-0964)". Verified by hand: `gamut run samples/arena --profile-port 27999` with `gamut profile-watch` received 20 reports with 106 scopes.
 
+### ADR-0965: Export presets in the project folder, shared by Studio and the CLI
+
+**Status:** Accepted
+
+**Context:** The Export dialog kept its settings only for the session: a folder, a name and a desktop/web switch. Android packs could only be made from the command line, and CI scripts repeated every flag (audit P1). Godot keeps `export_presets.cfg` in the project, Unity has Build Profiles and Unreal has Project Launcher profiles.
+
+**Decision:** `player::ExportPreset` (`engine/player/include/gamut/player/export_presets.hpp`) is a name, a target (desktop, web, android, all), an output folder, an executable name, a pack-only flag, packaging, pack compression and level, texture compression and a signing key file path. A project's presets live in `<project>/export_presets.json`, which is version 1 and lists the presets in order. The file sits beside `gamut.project` rather than under `assets/`, so the asset database never packs it, and it is versioned with the game. `export_options_for` turns a preset into `ExportOptions`. It resolves relative paths from the project folder, and android and all never ship a player. Studio saves the dialog's current settings under a name, replacing an existing preset with that name. It writes folders near the project as relative paths (the default `../<Name> Export`), so presets survive a checkout on another machine. A key is stored as a path, never as key bytes. The dialog gains an Android (game pack) target and an Advanced section (texture compression, zstd level, signing key). `gamut export --preset NAME` and `--list-presets` read the same file, and `--out` overrides the folder.
+
+**Consequences:** One preset file serves Studio, local CLI exports and CI. Studio still exports desktop builds for the host OS only, and the Android APK is still built with Gradle outside Studio. Tests: "export presets save, load and drive an export (ADR-0965)" and "studio export: presets per target are saved, applied and shared with the CLI (ADR-0965)".
+
 ### ADR-0900: Debug lines split into short pieces; editor grid fade and major lines
 
 **Status:** Accepted (2026-12-23). Extends ADR-0563 (grid and snap settings).

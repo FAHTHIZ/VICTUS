@@ -91,6 +91,7 @@ gamut_add_module(player
         src/video.cpp
         src/bundle.cpp
         src/export.cpp
+        src/export_presets.cpp
         src/validate.cpp
         src/migrate.cpp
         src/diagnostics.cpp

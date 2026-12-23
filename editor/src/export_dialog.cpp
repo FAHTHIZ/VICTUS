@@ -9,6 +9,7 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -45,8 +46,87 @@ void Editor::open_export_dialog() {
     if (export_output_.empty()) export_output_ = default_export_dir().string();
     if (export_name_.empty()) export_name_ = player::executable_base_name(project_->settings().name);
     show_export_ = true;
+    if (auto st = reload_export_presets(); !st) export_error_ = st.error().message;
     // Show the latest state of the project: the check runs while the dialog opens.
     if (!checking_project()) check_project();
+}
+
+void Editor::set_export_target(std::string_view target) {
+    if (target == "desktop" || target == "web" || target == "android") export_target_ = std::string(target);
+}
+
+Status Editor::reload_export_presets() {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    auto presets = player::load_export_presets(project_->root());
+    if (!presets) return std::move(presets).error();
+    export_presets_ = std::move(presets).value();
+    if (!player::find_export_preset(export_presets_, export_preset_)) export_preset_.clear();
+    return {};
+}
+
+Status Editor::apply_export_preset(std::string_view name) {
+    GAMUT_TRY_STATUS(reload_export_presets());
+    const player::ExportPreset* p = player::find_export_preset(export_presets_, name);
+    if (!p) return make_error(ErrorCode::NotFound, std::format("no export preset named '{}'", name));
+    if (p->target == "all") return make_error(ErrorCode::Unsupported, "target 'all' presets are for `gamut export --preset`; Studio exports desktop, web or android");
+    auto o = player::export_options_for(*p, project_->root());
+    if (!o) return std::move(o).error();
+    export_target_ = p->target;
+    export_output_ = o->output.string();
+    export_name_ = p->executable_name.empty() ? player::executable_base_name(project_->settings().name) : p->executable_name;
+    export_settings_.compress_textures = p->compress_textures;
+    export_settings_.compression_level = p->compression_level;
+    export_settings_.signing_key = p->signing_key;
+    export_preset_ = p->name;
+    export_preset_name_ = p->name;
+    return {};
+}
+
+Status Editor::save_export_preset(std::string name) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    while (!name.empty() && name.back() == ' ') name.pop_back();
+    while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+    if (name.empty()) return make_error(ErrorCode::InvalidArgument, "give the preset a name");
+    GAMUT_TRY_STATUS(reload_export_presets());
+    player::ExportPreset p;
+    p.name = name;
+    p.target = export_target_;
+    // Stored relative to the project when it sits next to it, so the preset works on every
+    // machine that checks out the project (the default "<Name> Export" folder is "../<Name> Export").
+    const fs::Path root = project_->root().lexically_normal();
+    std::error_code ec;
+    const fs::Path out = std::filesystem::absolute(fs::Path(export_output_), ec).lexically_normal();
+    const fs::Path rel = out.lexically_relative(root);
+    const std::string rel_s = rel.generic_string();
+    const bool near = !rel_s.empty() && rel.root_path().empty() && !rel_s.starts_with("../../../");
+    p.output = near ? rel_s : out.string();
+    if (export_name_ != player::executable_base_name(project_->settings().name)) p.executable_name = export_name_;
+    p.pack_only = export_target_ == "android";
+    p.compress_textures = export_settings_.compress_textures;
+    p.compression_level = export_settings_.compression_level;
+    p.signing_key = export_settings_.signing_key;
+    if (auto problems = player::validate_export_preset(p); !problems.empty())
+        return make_error(ErrorCode::InvalidArgument, problems.front());
+    std::vector<player::ExportPreset> next = export_presets_;
+    auto it = std::find_if(next.begin(), next.end(), [&](const player::ExportPreset& e) { return e.name == name; });
+    if (it != next.end()) *it = p;
+    else next.push_back(p);
+    GAMUT_TRY_STATUS(player::save_export_presets(project_->root(), next));
+    export_presets_ = std::move(next);
+    export_preset_ = name;
+    notify(std::format("Saved export preset '{}' in {}", name, player::kExportPresetsFile));
+    return {};
+}
+
+Status Editor::delete_export_preset(std::string_view name) {
+    GAMUT_TRY_STATUS(reload_export_presets());
+    std::vector<player::ExportPreset> next = export_presets_;
+    const auto removed = std::erase_if(next, [&](const player::ExportPreset& e) { return e.name == name; });
+    if (removed == 0) return make_error(ErrorCode::NotFound, std::format("no export preset named '{}'", name));
+    GAMUT_TRY_STATUS(player::save_export_presets(project_->root(), next));
+    export_presets_ = std::move(next);
+    if (export_preset_ == name) export_preset_.clear();
+    return {};
 }
 
 bool Editor::web_player_available() {
@@ -77,8 +157,17 @@ Status Editor::start_export(const fs::Path& output, std::string executable_name)
     o.project = project_->root();
     o.output = output;
     o.executable_name = std::move(executable_name);
-    if (export_web_) {
+    o.compress_textures = export_settings_.compress_textures;
+    o.compression_level = std::clamp(export_settings_.compression_level, 1, 19);
+    if (!export_settings_.signing_key.empty()) {
+        const fs::Path key(export_settings_.signing_key);
+        o.signing_key = key.is_absolute() ? key : project_->root() / key;
+    }
+    if (export_target_ == "web") {
         o.target = "web"; // the web player ships in bin/web beside Studio
+    } else if (export_target_ == "android") {
+        o.target = "android"; // ASTC textures, 1024 px cap; the Gradle project adds the player
+        o.include_player = false;
     } else {
         o.player_executable = options_.player_executable;
     }
@@ -138,12 +227,42 @@ void Editor::draw_export_dialog() {
     constexpr const char* kStart = "players run the program inside";
 #endif
     const bool web_ok = web_player_available();
-    if (!web_ok) export_web_ = false;
+    if (!web_ok && export_target_ == "web") export_target_ = "desktop";
+    const bool export_web = export_target_ == "web";
+    // Presets (ADR-0965): saved settings per target, shared with `gamut export --preset`.
     ImGui::BeginDisabled(running);
-    if (ImGui::RadioButton(kHostOs, !export_web_)) export_web_ = false;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Preset");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(220);
+    if (ImGui::BeginCombo("##export_preset", export_preset_.empty() ? "(none)" : export_preset_.c_str())) {
+        if (ImGui::Selectable("(none)", export_preset_.empty())) export_preset_.clear();
+        for (const player::ExportPreset& pr : export_presets_) {
+            const std::string label = std::format("{}  ({})", pr.name, pr.target);
+            if (ImGui::Selectable(label.c_str(), pr.name == export_preset_))
+                if (auto st = apply_export_preset(pr.name); !st) export_error_ = st.error().message;
+        }
+        ImGui::EndCombo();
+    }
+    kit::tooltip("Saved in export_presets.json in the project folder; `gamut export <project> --preset NAME` uses the same file");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(160);
+    ImGui::InputTextWithHint("##export_preset_name", "preset name", &export_preset_name_);
+    ImGui::SameLine();
+    if (ImGui::Button("Save Preset"))
+        if (auto st = save_export_preset(export_preset_name_); !st) export_error_ = st.error().message;
+    if (!export_preset_.empty()) {
+        ImGui::SameLine();
+        if (ImGui::Button("Delete"))
+            if (auto st = delete_export_preset(export_preset_); !st) export_error_ = st.error().message;
+    }
+    ImGui::EndDisabled();
+    ImGui::Dummy(ImVec2(0, tk::kSpace2));
+    ImGui::BeginDisabled(running);
+    if (ImGui::RadioButton(kHostOs, export_target_ == "desktop")) export_target_ = "desktop";
     ImGui::SameLine(0, tk::kSpace5);
     ImGui::BeginDisabled(!web_ok);
-    if (ImGui::RadioButton("Web browsers", export_web_)) export_web_ = true;
+    if (ImGui::RadioButton("Web browsers", export_web)) export_target_ = "web";
     ImGui::EndDisabled();
     if (!web_ok && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("This copy of Gamut has no web player (the web folder beside Studio). See docs/WEB.md.");
@@ -153,7 +272,14 @@ void Editor::draw_export_dialog() {
         ImGui::SameLine(0, tk::kSpace2);
         ImGui::TextDisabled("(not included in this copy of Gamut)");
     }
-    if (export_web_) {
+    ImGui::SameLine(0, tk::kSpace5);
+    ImGui::BeginDisabled(running);
+    if (ImGui::RadioButton("Android (game pack)", export_target_ == "android")) export_target_ = "android";
+    ImGui::EndDisabled();
+    if (export_target_ == "android") {
+        ImGui::TextColored(tk::kTextMuted, "Writes game/game.vpak with ASTC textures (up to 1024 px) for phones. Build the APK from "
+                                           "platforms/android with this pack as its game folder; see docs/ANDROID.md.");
+    } else if (export_web) {
         ImGui::TextColored(tk::kTextMuted, "Builds a folder for any web host: zip it and upload it to itch.io as an HTML "
                                            "game, or put it on your own site. Players need a browser with WebGL 2 "
                                            "(current Chrome, Edge, Firefox or Safari); nothing to install. Browsers do "
@@ -184,6 +310,16 @@ void Editor::draw_export_dialog() {
         platform_->show_folder_dialog(window_, export_output_, [this](std::string path) {
             if (!path.empty()) export_output_ = std::move(path);
         });
+    }
+    if (ImGui::CollapsingHeader("Advanced")) {
+        ImGui::Checkbox("Compress 3D textures for the GPU", &export_settings_.compress_textures);
+        kit::tooltip("BC7 on desktop and web, ASTC on Android: about a quarter of the GPU memory. Cached in .gamut/export_cache.");
+        ImGui::SetNextItemWidth(200);
+        ImGui::SliderInt("Pack compression (zstd level)", &export_settings_.compression_level, 1, 19);
+        kit::tooltip("Higher is smaller and slower to export; loading speed does not depend on it.");
+        ImGui::SetNextItemWidth(-browse_w - tk::kSpace2);
+        ImGui::InputTextWithHint("##export_key", "signing key file (optional, `gamut pack keygen`)", &export_settings_.signing_key);
+        kit::tooltip("An Ed25519 key file: the pack is signed and the player refuses a pack not signed by it. Relative paths are from the project folder.");
     }
     ImGui::EndDisabled();
     ImGui::Dummy(ImVec2(0, tk::kSpace3));

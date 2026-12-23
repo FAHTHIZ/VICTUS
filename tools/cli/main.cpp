@@ -33,6 +33,7 @@
 #include "gamut/navigation/navigation.hpp"
 #include "gamut/net/net.hpp"
 #include "gamut/net/profile_link.hpp"
+#include "gamut/player/export_presets.hpp"
 #include "gamut/particles/particles.hpp"
 #include "gamut/physics/physics.hpp"
 #include "gamut/player/bake_lighting.hpp"
@@ -2384,23 +2385,47 @@ int cmd_export(const std::vector<std::string>& a) {
         .option("sign-key", "Ed25519 key file (`gamut pack keygen`) to sign game.vpak with; the player then requires it", "")
         .flag("no-compress", "store every entry raw (faster export, larger pack)")
         .flag("no-texture-compression", "ship 3D textures uncompressed (default: BC7 for desktop, ASTC for android; cached)")
-        .option("compression-level", "zstd level 1..19 (decoding speed does not depend on it)", "12");
+        .option("compression-level", "zstd level 1..19 (decoding speed does not depend on it)", "12")
+        .option("preset", "use a saved export preset from <project>/export_presets.json (Studio: Export Game > Preset); --out still overrides its folder", "")
+        .flag("list-presets", "print the project's export presets and exit");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
-    if (p.get("out").empty()) return error("export needs --out DIR");
     player::ExportOptions o;
-    o.project = p.get("project");
-    o.output = p.get("out");
-    o.executable_name = p.get("name");
-    o.player_executable = p.get("player");
-    o.include_player = !p.has("pack-only");
-    o.target = p.get("target");
-    o.bundle = p.get("bundle");
-    o.compress = !p.has("no-compress");
-    o.compress_textures = !p.has("no-texture-compression");
-    o.compression_level = static_cast<int>(p.get_number("compression-level", 12));
-    if (o.compression_level < 1 || o.compression_level > 19) return error("--compression-level must be 1..19");
-    o.signing_key = p.get("sign-key");
+    if (p.has("list-presets") || !p.get("preset").empty()) {
+        fs::Path root = p.get("project");
+        if (root.filename() == "gamut.project") root = root.parent_path();
+        auto presets = player::load_export_presets(root);
+        if (!presets) return error(presets.error().message);
+        if (p.has("list-presets")) {
+            if (presets->empty()) std::printf("no export presets (save one in Studio: File > Export Game > Save Preset)\n");
+            for (const auto& pr : *presets)
+                std::printf("%-24s %-8s %s%s\n", pr.name.c_str(), pr.target.c_str(), pr.output.c_str(),
+                            validate_export_preset(pr).empty() ? "" : "  (incomplete)");
+            return 0;
+        }
+        const player::ExportPreset* preset = player::find_export_preset(*presets, p.get("preset"));
+        if (!preset) return error(std::format("no export preset named '{}' in {}", p.get("preset"), (root / player::kExportPresetsFile).string()));
+        player::ExportPreset chosen = *preset;
+        if (!p.get("out").empty()) chosen.output = std::filesystem::absolute(p.get("out")).string();
+        auto opts = player::export_options_for(chosen, root);
+        if (!opts) return error(opts.error().message);
+        o = std::move(opts).value();
+        o.player_executable = p.get("player");
+    } else {
+        if (p.get("out").empty()) return error("export needs --out DIR (or --preset NAME)");
+        o.project = p.get("project");
+        o.output = p.get("out");
+        o.executable_name = p.get("name");
+        o.player_executable = p.get("player");
+        o.include_player = !p.has("pack-only");
+        o.target = p.get("target");
+        o.bundle = p.get("bundle");
+        o.compress = !p.has("no-compress");
+        o.compress_textures = !p.has("no-texture-compression");
+        o.compression_level = static_cast<int>(p.get_number("compression-level", 12));
+        if (o.compression_level < 1 || o.compression_level > 19) return error("--compression-level must be 1..19");
+        o.signing_key = p.get("sign-key");
+    }
     auto r = player::export_game(o);
     if (!r) return error(r.error().message);
     for (const auto& w : r->warnings) std::printf("warning: %s\n", w.c_str());

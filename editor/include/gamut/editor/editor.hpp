@@ -47,6 +47,7 @@
 #include "gamut/editor/thumbnails.hpp"
 #include "gamut/editor/undo.hpp"
 #include "gamut/player/export.hpp"
+#include "gamut/player/export_presets.hpp"
 #include "gamut/player/validate.hpp"
 #include "gamut/player/diagnostics.hpp"
 #include "gamut/core/jobs.hpp"
@@ -2017,8 +2018,29 @@ public:
     void request_export_run() { export_run_request_ = true; }
     void request_export_close() { export_close_request_ = true; }
     // Export for web browsers (a folder for any web host) instead of this computer (ADR-0902).
-    void set_export_web(bool web) noexcept { export_web_ = web; }
-    [[nodiscard]] bool export_web() const noexcept { return export_web_; }
+    void set_export_web(bool web) noexcept { export_target_ = web ? "web" : "desktop"; }
+    [[nodiscard]] bool export_web() const noexcept { return export_target_ == "web"; }
+    // Export target (ADR-0965): "desktop" (this OS), "web" or "android" (a pack for the Android
+    // Gradle project, docs/ANDROID.md). Unknown names are ignored.
+    void set_export_target(std::string_view target);
+    [[nodiscard]] const std::string& export_target() const noexcept { return export_target_; }
+    // Export settings beyond the folder and name (the dialog's Advanced section).
+    struct ExportSettings {
+        bool compress_textures{true};
+        int compression_level{12};
+        std::string signing_key; // key file path, empty = unsigned
+    };
+    [[nodiscard]] ExportSettings& export_settings() noexcept { return export_settings_; }
+    // Export presets (ADR-0965): named settings in <project>/export_presets.json, shared with
+    // `gamut export --preset NAME`. apply_ fills the dialog from one; save_ stores the dialog's
+    // current settings under `name` (replacing a preset of that name), with the folder relative
+    // to the project when it is near it; delete_ removes one. All re-read the file first.
+    [[nodiscard]] const std::vector<player::ExportPreset>& export_presets() const noexcept { return export_presets_; }
+    Status reload_export_presets();
+    Status apply_export_preset(std::string_view name);
+    Status save_export_preset(std::string name);
+    Status delete_export_preset(std::string_view name);
+    [[nodiscard]] const std::string& active_export_preset() const noexcept { return export_preset_; }
     // Whether the web player (bin/web/gamut_web.*) ships beside Studio.
     [[nodiscard]] static bool web_player_available();
     // <project>/build/<GameName>: where Export Game writes unless the user picks a folder.
@@ -3046,7 +3068,11 @@ private:
     bool export_run_request_{false}, export_close_request_{false};
     double export_started_at_{0};
     bool show_export_{false};
-    bool export_web_{false}; // ADR-0902: export for web browsers instead of this computer
+    std::string export_target_{"desktop"}; // ADR-0902 web, ADR-0965 android
+    ExportSettings export_settings_;
+    std::vector<player::ExportPreset> export_presets_;
+    std::string export_preset_;        // the preset the dialog was filled from, "" = none
+    std::string export_preset_name_;   // the Save Preset name field
     std::future<Result<player::BundleResult>> bundle_future_;
     std::optional<player::BundleResult> bundle_result_;
     std::string bundle_error_, bundle_output_;

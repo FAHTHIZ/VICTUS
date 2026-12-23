@@ -3804,6 +3804,69 @@ TEST_CASE("start screen: a guided lesson makes its own project in one click (ADR
     h.frames(2);
 }
 
+TEST_CASE("studio export: presets per target are saved, applied and shared with the CLI (ADR-0965)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Preset Game", "Preset Game", "2d").ok());
+    h.ed->open_export_dialog();
+    h.frames(2);
+    CHECK(h.ed->export_presets().empty());
+    CHECK_FALSE(h.ed->save_export_preset("  ").ok());
+
+    // An Android preset: pack only, ASTC, stored relative to the project.
+    h.ed->set_export_target("android");
+    h.ed->export_settings().compression_level = 17;
+    REQUIRE(h.ed->save_export_preset("Android").ok());
+    // A desktop preset with a custom name and folder.
+    h.ed->set_export_target("desktop");
+    h.ed->export_settings().compression_level = 12;
+    h.ed->export_settings().compress_textures = false;
+    REQUIRE(h.ed->save_export_preset("Desktop fast").ok());
+    REQUIRE(h.ed->export_presets().size() == 2);
+    auto on_disk = player::load_export_presets(h.dir / "Preset Game");
+    REQUIRE(on_disk);
+    REQUIRE(on_disk->size() == 2);
+    CHECK((*on_disk)[0].target == "android");
+    CHECK((*on_disk)[0].pack_only);
+    CHECK((*on_disk)[0].output == "../Preset Game Export");
+    CHECK_FALSE((*on_disk)[1].compress_textures);
+
+    // Applying fills the dialog; drawing it with presets does not crash.
+    REQUIRE(h.ed->apply_export_preset("Android").ok());
+    CHECK(h.ed->export_target() == "android");
+    CHECK(h.ed->export_settings().compression_level == 17);
+    CHECK(h.ed->active_export_preset() == "Android");
+    h.frames(2);
+    CHECK_FALSE(h.ed->apply_export_preset("Missing").ok());
+
+    // The Android export writes a pack without a player.
+    h.ed->wait_for_project_check();
+    const sfs::path out = h.dir / "android_out";
+    REQUIRE(h.ed->start_export(out, "Preset_Game").ok());
+    h.ed->wait_for_export();
+    REQUIRE_MESSAGE(h.ed->last_export().has_value(), h.ed->export_error());
+    CHECK(h.ed->last_export()->executable.empty());
+    CHECK(h.ed->last_export()->target == "android");
+    CHECK(sfs::exists(out / "game" / "game.vpak"));
+    h.frames(2);
+
+    // Saving over a name replaces it; deleting removes it from the file.
+    h.ed->set_export_target("desktop");
+    REQUIRE(h.ed->save_export_preset("Android").ok());
+    CHECK(h.ed->export_presets().size() == 2);
+    CHECK(h.ed->export_presets()[0].target == "desktop");
+    REQUIRE(h.ed->delete_export_preset("Android").ok());
+    on_disk = player::load_export_presets(h.dir / "Preset Game");
+    REQUIRE(on_disk);
+    CHECK(on_disk->size() == 1);
+    CHECK(h.ed->active_export_preset().empty());
+    h.ed->request_export_close();
+    h.frames(2);
+    h.ed->close_project();
+}
+
 TEST_CASE("demo timelines open the Export dialog, press Export and close it (ADR-0414)") {
     using gamut::editor::DemoAction;
     auto ok = gamut::editor::parse_demo_script("1 export open\n2 export run\n3 export close\n");

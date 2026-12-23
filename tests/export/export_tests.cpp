@@ -12,6 +12,7 @@
 #include "gamut/gameplay/gameplay.hpp"
 #include "gamut/player/bundle.hpp"
 #include "gamut/player/export.hpp"
+#include "gamut/player/export_presets.hpp"
 #include "gamut/player/player.hpp"
 #include "gamut/player/video.hpp"
 #include "gamut/project/project.hpp"
@@ -929,4 +930,72 @@ TEST_CASE("player: scripted keys parse taps and held ranges (ADR-0952)") {
     CHECK_FALSE(gamut::player::parse_scripted_keys("NotAKey@3"));
     CHECK_FALSE(gamut::player::parse_scripted_keys("D@9-4"));
     CHECK_FALSE(gamut::player::parse_scripted_keys("D@4x"));
+}
+
+TEST_CASE("export presets save, load and drive an export (ADR-0965)") {
+    TempDir tmp("gamut_export_presets");
+    const fs::Path project = make_project(tmp.path);
+    // No file: no presets, not an error.
+    auto none = player::load_export_presets(project);
+    REQUIRE(none);
+    CHECK(none->empty());
+
+    std::vector<player::ExportPreset> presets(3);
+    presets[0].name = "Android";
+    presets[0].target = "android";
+    presets[0].output = "../builds/android";
+    presets[0].compression_level = 19;
+    presets[1].name = "Pack for CI";
+    presets[1].target = "all";
+    presets[1].output = "../builds/all";
+    presets[1].compress_textures = false;
+    presets[2].name = "Pack for CI"; // duplicate names are refused
+    presets[2].output = "x";
+    CHECK_FALSE(player::save_export_presets(project, presets).ok());
+    presets.pop_back();
+    REQUIRE(player::save_export_presets(project, presets).ok());
+    auto loaded = player::load_export_presets(project);
+    REQUIRE(loaded);
+    REQUIRE(loaded->size() == 2);
+    CHECK((*loaded)[0].target == "android");
+    CHECK((*loaded)[0].compression_level == 19);
+    CHECK_FALSE((*loaded)[1].compress_textures);
+    CHECK(player::find_export_preset(*loaded, "Pack for CI") == &(*loaded)[1]);
+    CHECK(player::find_export_preset(*loaded, "nope") == nullptr);
+
+    // Options: android and all never ship a player; paths resolve from the project folder.
+    auto android = player::export_options_for((*loaded)[0], project);
+    REQUIRE(android);
+    CHECK_FALSE(android->include_player);
+    CHECK(android->target == "android");
+    CHECK(android->bundle == "none");
+    CHECK(android->output == (tmp.path / "builds" / "android").lexically_normal());
+
+    // Invalid presets say why.
+    player::ExportPreset bad;
+    bad.name = "Bad";
+    bad.target = "ps5";
+    bad.compression_level = 40;
+    CHECK(player::validate_export_preset(bad).size() == 3); // target, output, level
+    CHECK_FALSE(player::export_options_for(bad, project));
+
+    // The preset exports: a pack with the cooked cache as is.
+    auto all = player::export_options_for((*loaded)[1], project);
+    REQUIRE(all);
+    auto r = player::export_game(*all);
+    REQUIRE_MESSAGE(r, r.error().message);
+    CHECK(r->executable.empty());
+    CHECK(std::filesystem::exists(tmp.path / "builds" / "all" / "game" / "game.vpak"));
+    // The presets file is project metadata, not game content.
+    auto pk = pack::Pack::open(r->pack);
+    REQUIRE(pk);
+    for (const auto& e : (*pk)->entries()) CHECK(e.path.find("export_presets") == std::string::npos);
+
+    // Malformed and future files are errors that name the file.
+    REQUIRE(fs::write_text_atomic(project / player::kExportPresetsFile, "{\"version\": 9, \"presets\": []}").ok());
+    auto future = player::load_export_presets(project);
+    REQUIRE_FALSE(future);
+    CHECK(future.error().message.find("export_presets.json") != std::string::npos);
+    REQUIRE(fs::write_text_atomic(project / player::kExportPresetsFile, "[1, 2").ok());
+    CHECK_FALSE(player::load_export_presets(project));
 }
