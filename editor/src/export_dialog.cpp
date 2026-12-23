@@ -148,6 +148,11 @@ void Editor::draw_export_dialog() {
     if (!web_ok && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("This copy of Gamut has no web player (the web folder beside Studio). See docs/WEB.md.");
     ImGui::EndDisabled();
+    if (!web_ok) {
+        // Say why the option is off without needing a hover (a disabled radio is easy to miss).
+        ImGui::SameLine(0, tk::kSpace2);
+        ImGui::TextDisabled("(not included in this copy of Gamut)");
+    }
     if (export_web_) {
         ImGui::TextColored(tk::kTextMuted, "Builds a folder for any web host: zip it and upload it to itch.io as an HTML "
                                            "game, or put it on your own site. Players need a browser with WebGL 2 "

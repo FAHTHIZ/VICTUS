@@ -539,6 +539,20 @@ std::string asset_label(assets::AssetDatabase* db, const Uuid& id) {
     return "(missing) " + id.to_string();
 }
 
+// "Label: file.png" with the full project path in the tooltip, so the row fits a narrow
+// Inspector and leaves room for the buttons after it. The text stays the last item (drop target).
+void asset_row(const char* label, assets::AssetDatabase* db, const Uuid& id, const char* help = nullptr) {
+    const std::string full = asset_label(db, id);
+    const std::size_t slash = full.find_last_of('/');
+    const bool path = !id.is_nil() && slash != std::string::npos && full.rfind("(missing)", 0) != 0;
+    ImGui::Text("%s: %s", label, path ? full.c_str() + slash + 1 : full.c_str());
+    if (ImGui::IsItemHovered()) {
+        if (path && help) ImGui::SetTooltip("%s\n%s", full.c_str(), help);
+        else if (path) ImGui::SetTooltip("%s", full.c_str());
+        else if (help) ImGui::SetTooltip("%s", help);
+    }
+}
+
 } // namespace
 
 kit::Icon studio_entity_icon(scene::Scene& s, scene::Entity e, ImVec4& tint) { return entity_icon(s, e, tint); }
@@ -1814,7 +1828,8 @@ void Editor::draw_hierarchy() {
         ImGui::EndPopup();
     }
     ImGui::SameLine();
-    kit::search_input("hierarchy_search", "Search (t:Light for a type)", hierarchy_filter_);
+    kit::search_input("hierarchy_search", "Search objects", hierarchy_filter_);
+    kit::tooltip("Type part of a name. t:Light (or t:Sprite, t:Camera...) shows only objects with that component.");
     kit::tooltip("Search by name; t:Light, t:Script or t:RigidBody finds objects with that component. Combine terms: t:light lamp");
 
     // Reveal the selection: when it changes (e.g. a click in the viewport), open every parent
@@ -2111,7 +2126,7 @@ bool Editor::inspect_components(Entity e) {
         }
     }
     if (auto* sp = w.get<SpriteComponent>(e); sp && removable(ecs::component_id<SpriteComponent>(), "Sprite", remove_sprite, "Rendering")) {
-        ImGui::Text("Texture: %s", asset_label(db_.get(), sp->texture_asset).c_str());
+        asset_row("Texture", db_.get(), sp->texture_asset, "Drop an image from Assets here");
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kAssetPayload)) {
                 Uuid id;
@@ -2130,8 +2145,7 @@ bool Editor::inspect_components(Entity e) {
                 changed = true;
             }
         }
-        ImGui::Text("Normal Map: %s", asset_label(db_.get(), sp->normal_map_asset).c_str());
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Tangent-space normal map (green up) shaded by 2D lights");
+        asset_row("Normal Map", db_.get(), sp->normal_map_asset, "Tangent-space normal map (green up) shaded by 2D lights");
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kAssetPayload)) {
                 Uuid id;

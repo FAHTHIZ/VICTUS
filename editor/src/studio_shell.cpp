@@ -166,9 +166,11 @@ bool Editor::draw_inspector_header(Entity e) {
         kit::tooltip("Name of this object (scripts can find it by name)");
     }
     // Facts about the object as chips: prefab, children, component count, ID (Expert).
+    // Count what the Inspector can show: every saved component (hand-drawn cards included), not
+    // only the reflected ones, which made a Transform + Mesh Renderer + Goal object read "1 components".
     std::size_t comps = 0;
-    for (const ComponentSchema* sc : schemas())
-        if (w.get_raw(e, sc->id)) ++comps;
+    for (const ecs::ComponentId id : w.components_of(e))
+        if (scene::SerializerRegistry::instance().by_id(id)) ++comps;
     if (!scene::instance_root(s, e).is_null()) {
         kit::pill("Prefab", ui::Tone::Info);
         ImGui::SameLine();
@@ -177,7 +179,7 @@ bool Editor::draw_inspector_header(Entity e) {
         kit::pill(std::format("{} children", kids), ui::Tone::Muted);
         ImGui::SameLine();
     }
-    kit::pill(std::format("{} components", comps), ui::Tone::Muted);
+    kit::pill(comps == 1 ? std::string("1 component") : std::format("{} components", comps), ui::Tone::Muted);
     if (experience_ == Experience::Expert) {
         ImGui::SameLine();
         const std::string id = s.uuid(e).to_string();

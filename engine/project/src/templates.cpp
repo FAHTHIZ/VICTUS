@@ -1982,9 +1982,10 @@ void lava_scenery(Scene& s) {
         m.material_asset = starter_material_uuid(StarterMaterial::Rock);
     }
     const struct { const char* name; float x, z, h; bool conifer; } trees[] = {
-        {"Island Tree 1", 3.1f, -39.6f, 3.6f, false}, {"Island Tree 2", 4.1f, 3.9f, 3.0f, true},
-        {"Island Tree 3", 5.2f, -15.8f, 4.0f, false}, {"Island Tree 4", -5.2f, -24.2f, 3.4f, true},
-        {"Island Tree 5", -3.2f, -40.2f, 3.2f, false},
+        // Back halves of the far islands only: the follow camera trails 8 m behind the player, so
+        // a tree on the near half of an island would fill the bottom of the screen.
+        {"Island Tree 1", 5.0f, -24.2f, 4.0f, false}, {"Island Tree 2", -5.2f, -24.2f, 3.4f, true},
+        {"Island Tree 3", 3.0f, -40.4f, 3.6f, false}, {"Island Tree 4", -3.2f, -40.2f, 3.2f, true},
     };
     std::uint32_t seed = 41;
     for (const auto& tr : trees) {

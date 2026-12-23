@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Changed
+- Studio polish: the Inspector counts every component of an object (it showed "1 components" for a Transform, Mesh Renderer and Goal), Sprite texture rows show the file name with the full path on hover so Clear is no longer cut off, the Hierarchy search hint is short with the `t:` filter in its tooltip, and Export says inline when Web browsers is unavailable.
 - New projects use Auto rendering quality, which picks the tier from the computer's GPU and memory; the Studio now honours Auto and shows it as "Auto (Low)" and so on instead of silently using High (ADR-0953).
 - Security: glTF import refuses Draco-compressed primitives whose bitstream carries Draco metadata (ADR-0950). glTF never uses it, and Draco's metadata decoder has five open OSS-Fuzz memory-safety reports.
 - Studio's Assets list hides the Type and then the Status column when the dock is narrow, so file names stay readable; files that need reimporting or failed to import are still flagged next to the name.
