@@ -260,7 +260,10 @@ Design notes from the M3 survey (2026-12-22):
 - [ ] Record the architecture in a new ADR and update MIMIC docs, roadmap, known limitations, and the technology registry. Keep this subsystem modular so a future full soft-body solver can replace or augment the first implementation without changing character content formats.
 
 ### M7. LODs
-- [ ] At least three baked LODs; shared skeleton and expression names; LOD switch error documented.
+- [x] At least three baked LODs; shared skeleton and expression names; LOD switch error documented.
+      (ADR-0620: four levels, 34,880 / 19,342 / 7,766 / 3,196 triangles, 1.16 / 2.96 / 7.95 / 19.7 mm,
+      shared vertices, skin and 52 targets, `MSFT_lod` with screen coverage; open: importer reads
+      `MSFT_lod`, interface request 5; per-expression error; more than four levels.)
 
 ### M8. Character Creator and export
 - [ ] Creator: model switch (Mannequin / MIMIC Human), identity sliders, face, eyes, teeth, skin tone,
@@ -309,6 +312,11 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
    but this session has not done so until the owner agrees.
 4. `engine/assets` importer: read `KHR_materials_ior` and `KHR_materials_volume` (or a thin
    refraction approximation) so the MIMIC cornea can refract the iris as MetaHuman's eye shader does.
+5. `engine/assets` importer: when a node has `extensions.MSFT_lod`, read the listed nodes' meshes as
+   that mesh's `MeshData::lods` (index ranges over the same vertices, switch from
+   `extras.MSFT_screencoverage`) instead of running `generate_lods`, and skip importing those
+   meshes separately. MIMIC's GLB writes this since ADR-0620; today the importer imports them as
+   unused meshes and builds its own LODs.
 
 ### Progress log
 
@@ -391,3 +399,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   margin onto the eye, rebuilt per expression. 19 parts, 68,096 triangles; 44 anatomy cases, 1,244,459 assertions green.
 - 2026-12-23: M5 material profiles in the GLB (ADR-0619): clearcoat and diffuse transmission per
   part for MIMIC (11 materials), optional extensions; cgltf parse + validate reads them back.
+- 2026-12-23: M7 LODs (ADR-0620, `mimic_lod.cpp`): four baked levels with part rules, local
+  Hausdorff-gated quadric simplification, `MSFT_lod` export, `gamut body --lods`, `mimic_look lod=N`.
+  Khronos validator 0 errors.

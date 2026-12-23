@@ -129,6 +129,17 @@ struct Texture {
     std::vector<std::uint8_t> rgba; // width * height * 4
 };
 
+// A coarser level of detail (MIMIC, ADR-0620): triangles over the SAME vertices as Body::indices,
+// so skinning, morph targets and UVs carry over unchanged (the engine's LODs are index-only too).
+// parts[k] = {first, count} into `indices` for Body::parts[k]; count 0 = the part is dropped.
+struct BodyLod {
+    std::vector<std::uint32_t> indices;
+    std::vector<std::array<std::uint32_t, 2>> parts;
+    float max_error{0};  // metres: farthest kept-part vertex of LOD 0 from this level's surface
+    float face_error{0}; // the same over the head (Head, Jaw and eye joints)
+    float screen_coverage{0}; // suggested switch: use this level below this fraction of screen height
+};
+
 struct Body {
     Model model{Model::Mannequin};
     std::vector<Joint> joints; // the 60-joint layout, in starter order
@@ -140,6 +151,7 @@ struct Body {
     std::vector<BodyPart> parts;                    // material ranges of `indices` (see BodyPart)
     std::vector<Texture> textures;                  // images the parts sample (empty = flat colours)
     std::vector<Socket> sockets;                    // the eight starter sockets, fitted to this body
+    std::vector<BodyLod> lods;                      // coarser levels (empty = LOD 0 only; ADR-0620)
     BodyParams params;                              // the (clamped) parameters it was made from
     float height_m{0};
     float model_scale{1.0f}; // uniform scale applied to the base model's units (MIMIC height fit)

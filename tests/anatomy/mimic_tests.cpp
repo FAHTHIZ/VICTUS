@@ -14,6 +14,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <set>
 #include <string>
 
@@ -1872,4 +1873,173 @@ TEST_CASE("MIMIC: the eye-look shapes turn the eyeballs inside the lids and tong
         tip = std::max(tip, p.z);
     }
     CHECK(tip > incisor + 0.005f);
+}
+
+TEST_CASE("MIMIC: baked LODs simplify every part within their error and export as MSFT_lod") {
+    Body b = mimic::generate();
+    // Without build_lods() nothing changes: no levels, no MSFT_lod in the GLB.
+    {
+        const json::Value doc = glb_json(write_glb(b, "MIMIC Human"));
+        CHECK(doc.find("meshes")->as_array().size() == 1);
+        const json::Value* used = doc.find("extensionsUsed");
+        if (used)
+            for (const json::Value& u : used->as_array()) CHECK(u.as_string() != "MSFT_lod");
+    }
+    const auto t0 = std::chrono::steady_clock::now();
+    mimic::build_lods(b);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    MESSAGE("MIMIC LODs built in " << ms << " ms");
+#if defined(NDEBUG) && !GAMUT_TEST_SANITIZED
+    CHECK(ms < 4000.0);
+#endif
+    REQUIRE(b.lods.size() == 4);
+    const auto part = [&](std::string_view name) {
+        for (std::size_t k = 0; k < b.parts.size(); ++k)
+            if (b.parts[k].name == name) return k;
+        FAIL("missing part " << name);
+        return std::size_t(0);
+    };
+    // Each level's part vertices come from the same part of LOD 0 (attributes and morph targets
+    // are shared), ranges tile the index list, and no triangle is degenerate.
+    std::vector<std::set<std::uint32_t>> part_verts(b.parts.size());
+    for (std::size_t k = 0; k < b.parts.size(); ++k)
+        for (std::uint32_t i = 0; i < b.parts[k].index_count; ++i) part_verts[k].insert(b.indices[b.parts[k].first_index + i]);
+    const auto boundary_edges = [&](const std::vector<std::uint32_t>& idx, std::size_t first, std::size_t count) {
+        std::map<std::pair<std::uint32_t, std::uint32_t>, int> edges;
+        for (std::size_t t = first; t + 2 < first + count; t += 3)
+            for (int e = 0; e < 3; ++e) {
+                const std::uint32_t u = idx[t + std::size_t(e)], v = idx[t + std::size_t((e + 1) % 3)];
+                ++edges[{std::min(u, v), std::max(u, v)}];
+            }
+        std::size_t open = 0;
+        for (const auto& [edge, n] : edges) open += n == 1;
+        return open;
+    };
+    const std::size_t skin = part("skin");
+    const std::size_t skin_open = boundary_edges(b.indices, b.parts[skin].first_index, b.parts[skin].index_count);
+    std::size_t previous = b.indices.size();
+    float previous_error = 0, previous_coverage = 1;
+    for (std::size_t l = 0; l < b.lods.size(); ++l) {
+        const BodyLod& lod = b.lods[l];
+        CAPTURE(l);
+        REQUIRE(lod.parts.size() == b.parts.size());
+        std::size_t at = 0;
+        for (std::size_t k = 0; k < b.parts.size(); ++k) {
+            CHECK(lod.parts[k][0] == at);
+            CHECK(lod.parts[k][1] % 3 == 0);
+            CHECK(lod.parts[k][1] <= b.parts[k].index_count);
+            for (std::uint32_t i = 0; i < lod.parts[k][1]; ++i) {
+                const std::uint32_t v = lod.indices[lod.parts[k][0] + i];
+                REQUIRE(v < b.positions.size());
+                REQUIRE(part_verts[k].count(v));
+            }
+            at += lod.parts[k][1];
+        }
+        CHECK(at == lod.indices.size());
+        for (std::size_t t = 0; t + 2 < lod.indices.size(); t += 3) {
+            const Vec3 a = b.positions[lod.indices[t]], c = b.positions[lod.indices[t + 1]], d = b.positions[lod.indices[t + 2]];
+            REQUIRE(math::length(math::cross(c - a, d - a)) > 0.0f);
+        }
+        // Borders and UV seams are locked, so the skin stays exactly as open as LOD 0.
+        CHECK(boundary_edges(lod.indices, lod.parts[skin][0], lod.parts[skin][1]) == skin_open);
+        CHECK(lod.indices.size() < previous);
+        CHECK(lod.max_error >= previous_error);
+        CHECK(lod.face_error <= lod.max_error);
+        CHECK(lod.screen_coverage < previous_coverage);
+        CHECK(lod.screen_coverage > 0.0f);
+        previous = lod.indices.size();
+        previous_error = lod.max_error;
+        previous_coverage = lod.screen_coverage;
+    }
+    // Budgets (MetaHuman-style halving): LOD1 about half of LOD0, the last one under 6 %.
+    CHECK(b.lods[0].indices.size() <= b.indices.size() * 55 / 100);
+    CHECK(b.lods[1].indices.size() <= b.indices.size() * 30 / 100);
+    CHECK(b.lods[2].indices.size() <= b.indices.size() * 13 / 100);
+    CHECK(b.lods[3].indices.size() <= b.indices.size() * 6 / 100);
+    // Error: near levels are sub-millimetre to millimetres, the face simplifies last.
+    CHECK(b.lods[0].max_error < 0.0015f);
+    CHECK(b.lods[0].face_error < 0.001f);
+    CHECK(b.lods[1].max_error < 0.004f);
+    CHECK(b.lods[1].face_error < 0.0025f);
+    CHECK(b.lods[2].max_error < 0.012f);
+    CHECK(b.lods[2].face_error < 0.005f);
+    CHECK(b.lods[3].max_error < 0.025f);
+    CHECK(b.lods[3].face_error < 0.012f);
+    // Independent brute-force check of the reported LOD1 error on sampled skin vertices.
+    {
+        const BodyLod& lod = b.lods[0];
+        float worst = 0;
+        const BodyPart& s = b.parts[skin];
+        for (std::uint32_t i = 0; i < s.index_count; i += 97) {
+            const Vec3 p = b.positions[b.indices[s.first_index + i]];
+            float best = 1e9f;
+            for (std::uint32_t t = lod.parts[skin][0]; t < lod.parts[skin][0] + lod.parts[skin][1]; t += 3)
+                best = std::min(best, point_triangle(p, b.positions[lod.indices[t]], b.positions[lod.indices[t + 1]], b.positions[lod.indices[t + 2]]));
+            worst = std::max(worst, best);
+        }
+        CHECK(worst <= lod.max_error + 1e-4f);
+    }
+    // Eyes stay to the last level, the cornea and strands go first; the mouth interior goes at LOD4.
+    for (std::size_t l = 0; l < 4; ++l) {
+        CHECK(b.lods[l].parts[part("eye_sclera")][1] > 0);
+        CHECK(b.lods[l].parts[part("eye_iris")][1] > 0);
+    }
+    CHECK(b.lods[1].parts[part("eye_lashes")][1] > 0);
+    CHECK(b.lods[1].parts[part("eye_lashes")][1] < b.parts[part("eye_lashes")].index_count);
+    CHECK(b.lods[2].parts[part("eye_lashes")][1] == 0);
+    CHECK(b.lods[3].parts[part("eye_cornea")][1] == 0);
+    CHECK(b.lods[3].parts[part("teeth_upper")][1] == 0);
+
+    // GLB: node 1 lists the LOD nodes (MSFT_lod) with decreasing screen coverage; each LOD node
+    // instances its own mesh with skin 0 and lies outside the scene; meshes share LOD0's streams.
+    std::vector<std::uint8_t> clips;
+    {
+        std::ifstream f(GAMUT_SOURCE_DIR "/engine/project/data/characters/gamut_mannequin_m.glb", std::ios::binary);
+        clips.assign(std::istreambuf_iterator<char>(f), {});
+    }
+    const json::Value doc = glb_json(write_glb(b, "MIMIC Human", clips));
+    bool declared = false;
+    for (const json::Value& u : doc.find("extensionsUsed")->as_array()) declared |= u.as_string() == "MSFT_lod";
+    CHECK(declared);
+    CHECK(!doc.find("extensionsRequired"));
+    const auto& nodes = doc.find("nodes")->as_array();
+    const json::Value& body_node = nodes[1];
+    REQUIRE(body_node.find("extensions"));
+    const auto& ids = body_node.find("extensions")->find("MSFT_lod")->find("ids")->as_array();
+    REQUIRE(ids.size() == 4);
+    const auto& coverage = body_node.find("extras")->find("MSFT_screencoverage")->as_array();
+    REQUIRE(coverage.size() == 5);
+    for (std::size_t i = 1; i < coverage.size(); ++i) CHECK(coverage[i].as_number() < coverage[i - 1].as_number());
+    CHECK(coverage[4].as_number() == 0.0);
+    std::set<std::size_t> reachable;
+    std::vector<std::size_t> stack{0};
+    while (!stack.empty()) {
+        const std::size_t n = stack.back();
+        stack.pop_back();
+        if (!reachable.insert(n).second) continue;
+        if (const json::Value* ch = nodes[n].find("children"))
+            for (const json::Value& c : ch->as_array()) stack.push_back(std::size_t(c.as_number()));
+    }
+    const auto& meshes = doc.find("meshes")->as_array();
+    REQUIRE(meshes.size() == 5);
+    const auto& accessors = doc.find("accessors")->as_array();
+    const auto pos0 = meshes[0].find("primitives")->as_array()[0].find("attributes")->find("POSITION")->as_number();
+    for (std::size_t l = 0; l < 4; ++l) {
+        const std::size_t n = std::size_t(ids[l].as_number());
+        CHECK(!reachable.count(n));
+        CHECK(nodes[n].find("skin")->as_number() == 0);
+        const std::size_t m = std::size_t(nodes[n].find("mesh")->as_number());
+        CHECK(m == l + 1);
+        std::size_t index_sum = 0;
+        for (const json::Value& prim : meshes[m].find("primitives")->as_array()) {
+            CHECK(prim.find("attributes")->find("POSITION")->as_number() == pos0);
+            CHECK(prim.find("targets")->as_array().size() == expression_names().size());
+            const std::size_t mat = std::size_t(prim.find("material")->as_number());
+            const std::size_t count = std::size_t(accessors[std::size_t(prim.find("indices")->as_number())].find("count")->as_number());
+            CHECK(count == b.lods[l].parts[mat][1]);
+            index_sum += count;
+        }
+        CHECK(index_sum == b.lods[l].indices.size());
+        CHECK(meshes[m].find("extras")->find("targetNames")->as_array().size() == expression_names().size());
+    }
 }

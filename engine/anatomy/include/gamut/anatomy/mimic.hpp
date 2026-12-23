@@ -89,6 +89,17 @@ struct ProportionInfo {
 // A MIMIC body: standing on Y = 0, facing +Z, character's left = +X, metres.
 [[nodiscard]] Body generate(const Params& params = {});
 
+// ---- Levels of detail (ADR-0620) -------------------------------------------------------
+// Fills body.lods with coarser index-only levels: the skin and eye/mouth parts are simplified by
+// quadric edge collapse that keeps original vertices (part borders, UV seams, the lid and lip
+// openings are locked, and the head is weighted so the face keeps detail longest); lashes and brow
+// hairs are thinned by whole strands, then dropped with the tear line, caruncle and mouth interior.
+// Level k keeps about skin_ratio[k] of the skin's triangles. Errors are measured, not estimated.
+struct LodOptions {
+    std::vector<float> skin_ratio{0.5f, 0.25f, 0.12f, 0.05f}; // LOD 1, 2, 3, 4
+};
+void build_lods(Body& body, const LodOptions& options = {});
+
 // ---- MetaHuman-style measurement solve -------------------------------------------------
 // Pin any subset of tape measurements (anatomy::measure(), centimetres) and solve for the most
 // probable body that has them: the minimum-norm identity in MHR's statistical space plus the

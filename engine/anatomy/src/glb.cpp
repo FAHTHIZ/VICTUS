@@ -223,6 +223,23 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     meshnode.set("name", base + "_Body");
     meshnode.set("mesh", 0);
     meshnode.set("skin", 0);
+    // Baked LODs (ADR-0620) as MSFT_lod: one extra node per level after the sockets, outside the
+    // scene, each instancing its own mesh with the same skin. Viewers without it show LOD0.
+    const std::size_t lod_node0 = socket0 + body.sockets.size();
+    if (!body.lods.empty()) {
+        Value ids = Value::array(), coverage = Value::array();
+        for (std::size_t l = 0; l < body.lods.size(); ++l) {
+            ids.push(std::uint64_t(lod_node0 + l));
+            coverage.push(double(body.lods[l].screen_coverage));
+        }
+        coverage.push(0.0); // the last level stays down to nothing
+        Value ext = Value::object(), msft = Value::object(), extras = Value::object();
+        msft.set("ids", std::move(ids));
+        ext.set("MSFT_lod", std::move(msft));
+        meshnode.set("extensions", std::move(ext));
+        extras.set("MSFT_screencoverage", std::move(coverage)); // minimum coverage of LOD0, LOD1, ...
+        meshnode.set("extras", std::move(extras));
+    }
     nodes.push(std::move(meshnode));
     std::map<std::string, int, std::less<>> by_name;
     for (std::size_t j = 0; j < body.joints.size(); ++j) {
@@ -247,6 +264,13 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         n.set("name", sock.name);
         n.set("translation", vec({sock.translation.x, sock.translation.y, sock.translation.z}));
         n.set("rotation", vec({sock.rotation.x, sock.rotation.y, sock.rotation.z, sock.rotation.w}));
+        nodes.push(std::move(n));
+    }
+    for (std::size_t l = 0; l < body.lods.size(); ++l) {
+        Value n = Value::object();
+        n.set("name", base + "_Body_LOD" + std::to_string(l + 1));
+        n.set("mesh", std::uint64_t(1 + l));
+        n.set("skin", 0);
         nodes.push(std::move(n));
     }
 
@@ -443,6 +467,36 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     }
     Value meshes = Value::array();
     meshes.push(std::move(mesh));
+    // LOD meshes share every vertex attribute and morph target with LOD0; only the indices differ.
+    for (std::size_t l = 0; l < body.lods.size(); ++l) {
+        const BodyLod& lod = body.lods[l];
+        Value lprims = Value::array();
+        for (std::size_t k = 0; k < parts.size() && k < lod.parts.size(); ++k) {
+            const std::size_t first = std::min<std::size_t>(lod.parts[k][0], lod.indices.size());
+            const std::size_t count = std::min<std::size_t>(lod.parts[k][1], lod.indices.size() - first);
+            if (count == 0 || parts[k].index_count == 0) continue;
+            int ia;
+            if (wide) {
+                ia = w.accessor(w.view(lod.indices.data() + first, count * 4, 34963), 5125, count, "SCALAR");
+            } else {
+                std::vector<std::uint16_t> i16(count);
+                for (std::size_t i = 0; i < count; ++i) i16[i] = static_cast<std::uint16_t>(lod.indices[first + i]);
+                ia = w.accessor(w.view(i16.data(), i16.size() * 2, 34963), 5123, count, "SCALAR");
+            }
+            Value prim = Value::object();
+            prim.set("attributes", attrs);
+            prim.set("indices", ia);
+            prim.set("material", std::uint64_t(k));
+            if (shared_targets.size()) prim.set("targets", shared_targets);
+            lprims.push(std::move(prim));
+        }
+        Value lm = Value::object();
+        lm.set("name", base + "_Body_LOD" + std::to_string(l + 1));
+        lm.set("primitives", std::move(lprims));
+        if (meshes[0].find("weights")) lm.set("weights", meshes[0]["weights"]);
+        if (meshes[0].find("extras")) lm.set("extras", meshes[0]["extras"]);
+        meshes.push(std::move(lm));
+    }
     doc.set("meshes", std::move(meshes));
     Value mats = Value::array();
     // MIMIC material profiles (ADR-0619) as the glTF extensions Gamut's importer reads: diffuse
@@ -538,8 +592,9 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         mats.push(std::move(mat));
     }
     doc.set("materials", std::move(mats));
-    if (used_coat || used_transmission) { // optional extensions: viewers without them fall back to the base PBR
+    if (used_coat || used_transmission || !body.lods.empty()) { // optional: viewers without them fall back
         Value used = Value::array();
+        if (!body.lods.empty()) used.push("MSFT_lod");
         if (used_coat) used.push("KHR_materials_clearcoat");
         if (used_transmission) used.push("KHR_materials_diffuse_transmission");
         doc.set("extensionsUsed", std::move(used));
