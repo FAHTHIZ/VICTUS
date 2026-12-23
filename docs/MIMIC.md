@@ -88,6 +88,19 @@ so does the feminine side of `frame` (−1 reaches the clamp). The female preset
 4.1-4.4 cm in front of the sternum, inside the published 4.3 ± 1.1 cm for young women
 ([female_chest.jpg](images/mimic/foundation/female_chest.jpg)). Generation with a bust takes about 1.5 ms instead of 0.7 ms.
 
+MIMIC is one body. The presets are saved slider positions, and every slider reshapes the same mesh,
+so detail is checked across slider settings rather than built per body. Surface landmarks
+(ADR-0645, `mimic_body_detail.cpp`) add what the scan average smooths away: the jugular notch,
+sternocleidomastoid, clavicles and the fossae above and below them, the spinal furrow, C7, erector
+spinae, sacral dimples, the scapula's medial border, inferior angle and spine, the olecranon, the
+patella and its tendon with the hollows beside them, vastus medialis, and the malleoli with the
+hollows beside the Achilles tendon. Each is a joint-anchored capsule of 2-6 mm, scaled with the
+body's limb and torso lengths, displaced along the skin normal where the skin faces the feature's
+view and is weighted to its joints. Their strength follows soft-tissue depth against the mean body,
+so sliders that add fat soften them (gone at 1.25 times the mean depth). The jugular notch is about
+13 mm deep on the mean body and 8.5 mm on slim_female, and the heavy presets are unchanged
+([landmarks.jpg](images/mimic/foundation/landmarks.jpg)). The pass costs about 1.5 ms.
+
 ### Face shapes
 
 MHR's twenty head components (identity 20..39) change the whole head at once, so

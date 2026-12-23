@@ -1447,6 +1447,31 @@ TEST_CASE("MIMIC: female presets carry a breast projection in the published rang
     CHECK(projection(mimic::generate(mimic::find_preset("average_male")->design.resolve()), 1.0f) < 0.025f);
 }
 
+TEST_CASE("MIMIC: lean bodies show surface landmarks that fade on heavy ones (ADR-0645)") {
+    // The jugular notch: how far the midline above the sternum sits behind the skin 2.5-3.5 cm to
+    // either side at the same height (the sternocleidomastoid heads). Before ADR-0645 this was
+    // 1.5-3 mm on every preset; heavy bodies keep their soft, filled-in neck.
+    const auto notch = [](const Body& b) {
+        const Vec3 n = b.joints[std::size_t(joint(b, "Neck"))].world_position;
+        const auto front = [&](float x0, float x1) {
+            float z = -1;
+            for (const Vec3& q : b.positions)
+                if (q.x > x0 && q.x < x1 && q.y > n.y - 0.01f && q.y < n.y) z = std::max(z, q.z);
+            return z;
+        };
+        return 0.5f * (front(0.025f, 0.035f) + front(-0.035f, -0.025f)) - front(-0.006f, 0.006f);
+    };
+    for (const char* id : {"mean", "slim_female", "athletic_male"}) {
+        const Body b = mimic::generate(mimic::find_preset(id)->design.resolve());
+        INFO(id);
+        CHECK(validate(b).empty());
+        CHECK(notch(b) > 0.006f);
+        CHECK(notch(b) < 0.02f);
+    }
+    CHECK(notch(mimic::generate(mimic::find_preset("heavy_female")->design.resolve())) < 0.001f);
+    CHECK(notch(mimic::generate(mimic::find_preset("heavy_male")->design.resolve())) < 0.001f);
+}
+
 TEST_CASE("MIMIC: length sliders are positive-is-longer in centimetres") {
     const Body base = mimic::generate();
     const auto reach = [](const Body& b, std::string_view from, std::string_view tip_joint) {

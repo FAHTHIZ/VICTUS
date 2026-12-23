@@ -20,6 +20,7 @@
 #include "lashes_internal.hpp"
 #include "mouth_internal.hpp"
 #include "mimic_internal.hpp"
+#include "body_detail_internal.hpp"
 #include "nails_internal.hpp"
 #include "toes_internal.hpp"
 
@@ -1783,6 +1784,27 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
     }
 }
 
+// Body landmarks (ADR-0645, mimic_body_detail.cpp): clavicles, neck tendons, spine, scapulae,
+// elbows, knees and ankles, each region faded by this body's soft-tissue thickness against the
+// mean body's.
+void apply_landmarks(const Asset& A, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J) {
+    static const detail::BodyDetailRef ref = [&A] {
+        std::array<Vec3, kLayoutJoints> J0{};
+        for (int j = 0; j < kLayoutJoints; ++j) {
+            const Regressor& g = A.reg[std::size_t(j)];
+            Vec3 p{0, 0, 0};
+            for (std::size_t n = 0; n < g.idx.size(); ++n)
+                p = p + A.pos[g.idx[n]] * g.w[n];
+            J0[std::size_t(j)] = p;
+        }
+        return detail::BodyDetailRef{true, detail::detail_thickness(A.pos, J0)};
+    }();
+    const auto vis = detail::detail_visibility(ref, P, J);
+    std::vector<Vec3> n;
+    position_normals(A, P, n);
+    detail::apply_body_detail(P, {n, A.joints, A.weights, J}, vis);
+}
+
 // Face shapes (ADR-0629): MHR's head components are global, so like the local girths these are
 // Gamut sculpts layered on the identity. Each control is a displacement field d_k(p) * v_k,
 // where the field is a C1 bump (1 - r^2)^2 over an ellipsoid centred on a landmark found on this
@@ -2316,6 +2338,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
     apply_bust(A, {side_girth(params.girth, params.girth_side, std::size_t(Girth::Bust), 0),
                    side_girth(params.girth, params.girth_side, std::size_t(Girth::Bust), 1)},
                P, J);
+    apply_landmarks(A, P, J);
     apply_face(A, params.face, P, J);
     apply_eye_region(A, params.face, P, J);
     float ymin = kInf, ymax = -kInf;

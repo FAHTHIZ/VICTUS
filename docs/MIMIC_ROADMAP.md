@@ -572,3 +572,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   4.1-4.4 cm in front of the sternum. Masculine bodies are byte-identical. A per-preset inspection table
   and new defects D13 (female belly), D14 (female pose contacts) are recorded, and a stale-build
   baseline is corrected.
+- 2026-12-23: body landmarks (ADR-0645, foundation D2, partly fixed): 24 joint-anchored surface
+  features (collar, back, elbow, knee, ankle) on the one body, faded by soft-tissue depth so heavy
+  slider settings stay smooth. Jugular notch 13 mm on the mean body (was 1.5 mm); heavy presets
+  unchanged. Limb strength is per side (the girth_side test caught a coupling). About 1.5 ms per body.

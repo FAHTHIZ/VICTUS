@@ -7540,6 +7540,57 @@ as for the groin (D9). The shape does not change with posture or gravity, so lyi
 the arms keeps the standing form. The cleavage gap is fixed by the footprint, and there is no
 firmness or ptosis control.
 
+### ADR-0645: MIMIC body landmarks: bony and muscular surface detail on the one body
+
+Status: Accepted (2026-12-23). Partly fixes defect D2 of docs/MIMIC_FOUNDATION.md.
+
+Context. MIMIC is one body whose shape the Creator sliders change; the presets are saved slider
+positions on it. The MHR identity space is a scan-population average, so on every slider setting the
+skin read as smooth and featureless: no jugular notch, clavicles, scapulae, spinal furrow, patella,
+olecranon or malleoli (D2). Measured at the neck joint, the midline stood only 1.5-3 mm behind the
+sternocleidomastoid heads on every preset. Surface-anatomy references list these as the visible bony
+and soft-tissue landmarks of a lean adult ([Kenhub body surface anatomy](https://www.kenhub.com/en/study/body-surface-anatomy-of-female),
+[Butler, Surface anatomy](http://assets.cambridge.org/052148/1104/sample/0521481104WSC00.pdf),
+[StatPearls, bone markings](https://www.ncbi.nlm.nih.gov/books/NBK513259/)): the clavicle is visible
+throughout its length, the jugular notch is obvious between the sternoclavicular joints, the
+infraclavicular fossa sits below the clavicle, the patella and ligamentum patellae are subcutaneous
+with hollows on either side, and the malleoli are conspicuous, the medial one higher and more anterior.
+The skin's median edge is 10-17 mm on the neck, chest, back, knee and ankle, so landmarks wider than
+about 1 cm can live in the geometry. Narrower ones (tendons, the clavicle's crest, linea alba)
+belong in the skin normal map.
+
+Decision. A new landmark field (`engine/anatomy/src/mimic_body_detail.cpp`, called from `generate`
+after the bust and before the face shapes) displaces the skin along its normal by 24 features: the
+jugular notch, sternocleidomastoid, supraclavicular fossa, clavicle and infraclavicular fossa; the
+spinal furrow, vertebra prominens, erector spinae, sacral dimples, the medial border, inferior angle
+and spine of the scapula and the rhomboid hollow; the olecranon; the patella, patellar tendon,
+infrapatellar and suprapatellar hollows and vastus medialis; and the medial and lateral malleoli and
+the hollows beside the Achilles tendon. Each is a capsule (or blob) anchored to a joint, with offsets
+measured on the mean body that scale with the body's own torso, arm and leg lengths. It has an
+amplitude of 2-6 mm, a width (sigma) of 8-17 mm and a Gaussian or flat-topped profile, projected
+along a view direction (front, back, medial, lateral or neck side). It is gated by how squarely the
+skin faces that direction and by the vertex's skin weight on the feature's joints, so a knee feature
+cannot reach the other leg and a clavicle cannot reach the jaw. How strongly the landmarks show
+follows soft-tissue thickness measured against the mean body, so the same body softens as its sliders
+add fat. The torso fades with the larger of the chest and lumbar depth ratios, the limbs with their
+own depth or half the torso's, from full at the mean's depth to none at 1.25 times it. Limb
+thickness is probed per side, so a one-sided girth slider changes only that side.
+
+Alternatives. Raising the resolution everywhere (refine_pass) to carry tendon-scale detail in
+geometry would cost generation time and every downstream buffer. A sculpted detail morph would need
+an artist-made mesh; MIMIC must not copy MetaHuman or Humanoit meshes.
+
+Consequences. The jugular notch is 13 mm deep on the mean body, 8.5 mm on slim_female and 15.6 mm on
+athletic_male (it was 1.5-3 mm); the heavy presets are unchanged (-5.0 and -0.1 mm). Clavicles, knees,
+elbows and ankles read in the review renders ([landmarks.jpg](images/mimic/foundation/landmarks.jpg)).
+The back detail is visible but soft at this mesh density. Rest self-intersections stay 0, slivers
+are unchanged (73 mean, 90 average_female, 95 heavy_female) and posed contacts barely move. The pass
+costs about 1.5 ms per body (rows of 1 cm so each feature scans only the skin it can reach):
+mean 32-33 ms, average_female 36 ms, heavy_female 51-52 ms on the 2-core sandbox, up from 31, 35 and
+48-49 ms. The interactive budget test (50 ms) passes at 48 ms. Not done: fine detail in the normal map,
+the costal margin, linea alba, iliac crest and ASIS, the tibial crest, knuckles, hand and foot
+tendons, the Adam's apple, and a per-slider detail-strength control.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
