@@ -445,6 +445,49 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     meshes.push(std::move(mesh));
     doc.set("meshes", std::move(meshes));
     Value mats = Value::array();
+    // MIMIC material profiles (ADR-0619) as the glTF extensions Gamut's importer reads: diffuse
+    // transmission (light through skin, teeth and mouth tissue, imported as subsurface) and
+    // clearcoat (the wet film on the cornea, tear line, caruncle, teeth and tongue). Factors only.
+    bool used_coat = false, used_transmission = false;
+    const auto profile = [&](std::string_view part_name, Value& mat) {
+        if (body.model != Model::Mimic) return;
+        struct Profile {
+            std::string_view part;
+            float coat, coat_rough, transmit, tr, tg, tb;
+        };
+        static constexpr Profile kProfiles[] = {
+            {"skin", 0, 0, 0.32f, 1.0f, 0.36f, 0.24f},          // as the starter characters (ADR-0587)
+            {"eye_sclera", 0.6f, 0.05f, 0.20f, 1.0f, 0.62f, 0.56f},
+            {"eye_cornea", 1.0f, 0.02f, 0, 0, 0, 0},
+            {"eye_tearline", 1.0f, 0.02f, 0, 0, 0, 0},
+            {"eye_caruncle", 0.5f, 0.08f, 0.30f, 1.0f, 0.42f, 0.38f},
+            {"mouth_bag", 0.4f, 0.20f, 0.25f, 1.0f, 0.30f, 0.26f},
+            {"teeth_upper", 0.3f, 0.10f, 0.15f, 1.0f, 0.90f, 0.72f},
+            {"teeth_lower", 0.3f, 0.10f, 0.15f, 1.0f, 0.90f, 0.72f},
+            {"gum_upper", 0.5f, 0.12f, 0.30f, 1.0f, 0.35f, 0.30f},
+            {"gum_lower", 0.5f, 0.12f, 0.30f, 1.0f, 0.35f, 0.30f},
+            {"tongue", 0.5f, 0.15f, 0.30f, 1.0f, 0.38f, 0.34f},
+        };
+        for (const Profile& q : kProfiles) {
+            if (q.part != part_name) continue;
+            Value ext = Value::object();
+            if (q.coat > 0) {
+                Value cc = Value::object();
+                cc.set("clearcoatFactor", double(q.coat));
+                cc.set("clearcoatRoughnessFactor", double(q.coat_rough));
+                ext.set("KHR_materials_clearcoat", std::move(cc));
+                used_coat = true;
+            }
+            if (q.transmit > 0) {
+                Value dt = Value::object();
+                dt.set("diffuseTransmissionFactor", double(q.transmit));
+                dt.set("diffuseTransmissionColorFactor", vec({q.tr, q.tg, q.tb}));
+                ext.set("KHR_materials_diffuse_transmission", std::move(dt));
+                used_transmission = true;
+            }
+            mat.set("extensions", std::move(ext));
+        }
+    };
     for (std::size_t k = 0; k < parts.size(); ++k) {
         const BodyPart& part = parts[k];
         const bool skin = k == 0;
@@ -491,9 +534,16 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         if (part.double_sided) mat.set("doubleSided", true);
         mat.set("pbrMetallicRoughness", std::move(pbr));
         if (c[3] < 1.0f) mat.set("alphaMode", "BLEND");
+        profile(skin ? std::string_view("skin") : std::string_view(part.name), mat);
         mats.push(std::move(mat));
     }
     doc.set("materials", std::move(mats));
+    if (used_coat || used_transmission) { // optional extensions: viewers without them fall back to the base PBR
+        Value used = Value::array();
+        if (used_coat) used.push("KHR_materials_clearcoat");
+        if (used_transmission) used.push("KHR_materials_diffuse_transmission");
+        doc.set("extensionsUsed", std::move(used));
+    }
     if (!body.textures.empty()) {
         Value images = Value::array(), textures = Value::array(), samplers = Value::array();
         Value sampler = Value::object();

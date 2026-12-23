@@ -239,8 +239,10 @@ Design notes from the M3 survey (2026-12-22):
 ### M5. Materials
 - [x] Skin material profile with procedurally generated base colour (tone, melanin/haemoglobin
       variation, lips, cheeks), normal (pores) and roughness maps in the MHR UV layout.
-- [ ] Eye (cornea/iris/sclera), teeth, gum, tongue and lash material profiles exported in glTF
-      (with KHR extensions where the importer supports them).
+- [~] Eye (cornea/iris/sclera), teeth, gum, tongue and lash material profiles exported in glTF
+      (with KHR extensions where the importer supports them). Done for skin, eyes, teeth, gums,
+      tongue and cavity (ADR-0619: clearcoat + diffuse transmission, checked by cgltf); open: lash
+      and brow anisotropy, and the importer setting the skin profile (shared-assets request).
 
 ### M6. Pose correctives
 - [ ] MHR's sparse pose-corrective network evaluated on CPU; elbow/knee/shoulder volume loss
@@ -378,3 +380,5 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   cases green; 52 expressions about 270 ms.
 - 2026-12-23: M3 eye occlusion (ADR-0618): three stacked translucent bands per eye from the lid
   margin onto the eye, rebuilt per expression. 19 parts, 68,096 triangles; 44 anatomy cases, 1,244,459 assertions green.
+- 2026-12-23: M5 material profiles in the GLB (ADR-0619): clearcoat and diffuse transmission per
+  part for MIMIC (11 materials), optional extensions; cgltf parse + validate reads them back.

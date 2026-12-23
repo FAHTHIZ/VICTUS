@@ -489,6 +489,30 @@ TEST_CASE("MIMIC: the GLB carries the model, its expressions and the starter cli
     CHECK(index_sum == b.indices.size());
     CHECK(mats[5].find("name")->as_string() == "MIMIC Human_EyeCornea");
     CHECK(mats[5].find("alphaMode")->as_string() == "BLEND");
+    // Material profiles (ADR-0619): wet clearcoat on the cornea, diffuse transmission through skin
+    // and teeth, declared as used (not required) extensions.
+    const auto ext = [&](std::size_t k, const char* name) -> const json::Value* {
+        const json::Value* e = mats[k].find("extensions");
+        return e ? e->find(name) : nullptr;
+    };
+    REQUIRE(ext(5, "KHR_materials_clearcoat"));
+    CHECK(ext(5, "KHR_materials_clearcoat")->find("clearcoatFactor")->as_number() == doctest::Approx(1.0));
+    CHECK(ext(5, "KHR_materials_clearcoat")->find("clearcoatRoughnessFactor")->as_number() < 0.05);
+    REQUIRE(ext(0, "KHR_materials_diffuse_transmission"));
+    const auto& skin_tint = ext(0, "KHR_materials_diffuse_transmission")->find("diffuseTransmissionColorFactor")->as_array();
+    CHECK(skin_tint[0].as_number() > skin_tint[1].as_number()); // red light travels furthest in skin
+    CHECK(skin_tint[1].as_number() > skin_tint[2].as_number());
+    std::size_t profiled = 0;
+    for (std::size_t k = 0; k < mats.size(); ++k) {
+        CHECK(!mats[k].find("extensionsRequired"));
+        profiled += mats[k].find("extensions") != nullptr;
+        if (b.parts[k].name.starts_with("teeth_")) CHECK(ext(k, "KHR_materials_diffuse_transmission"));
+        if (b.parts[k].name == "tongue") CHECK(ext(k, "KHR_materials_clearcoat"));
+        if (b.parts[k].name.starts_with("eye_occlusion") || b.parts[k].name == "eye_brows") CHECK(!mats[k].find("extensions"));
+    }
+    CHECK(profiled == 11);
+    REQUIRE(doc.find("extensionsUsed"));
+    CHECK(doc.find("extensionsUsed")->as_array().size() == 2);
     CHECK(doc.find("skins")->as_array()[0].find("joints")->as_array().size() == 60);
     REQUIRE(doc.find("animations"));
     CHECK(doc.find("animations")->as_array().size() > 10);

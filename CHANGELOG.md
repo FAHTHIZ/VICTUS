@@ -11,6 +11,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Gamut Anatomy expression shapes are about three times faster to make (11 ms to 3.4 ms for all 43, ADR-0606): each shape re-accumulates normals only on the triangles around the face instead of the whole body. The saved GLB is byte-identical.
 
 ### Added
+- MIMIC GLB material profiles (ADR-0619): skin, eyes, teeth, gums and tongue export subsurface light (`KHR_materials_diffuse_transmission`) and wet coats (`KHR_materials_clearcoat`), so imported MIMIC characters keep translucent skin and glossy, wet eyes and mouths. The extensions are optional; other viewers fall back to the base material.
 - MIMIC eye occlusion (ADR-0618): soft translucent shading where the lids meet the eye, strongest under the upper lid, so the eyes sit in their sockets instead of looking pasted on. It follows blinks and gaze shapes.
 - MIMIC bodies now make the full ARKit 52 face set (ADR-0617): the eight eye-look shapes turn the eyeballs inside following lids, and `tongueOut` extends the tongue past the teeth, so captured gaze and tongue from Live Link Face or ARKit play on MIMIC characters. The mannequin lists the nine new names with no data.
 - MIMIC eyebrows as hair (ADR-0616): 650 strands per brow with a natural growth pattern, planted on the skin and moving with every brow expression, coloured from the look's hair colour; the painted brow is now only a faint under-tone.

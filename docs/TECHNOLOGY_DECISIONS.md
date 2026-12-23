@@ -6797,6 +6797,20 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Consequences:** The fade is three steps rather than continuous, and the shade does not respond to lighting (it is a fixed darkening, as MetaHuman's is). Engines that sort translucent primitives by object, not by triangle, may draw it in either order with the tear line; both are faint enough that the order is not visible.
 
+### ADR-0619: MIMIC material profiles as glTF extensions
+
+**Status:** Accepted (2026-12-23). MIMIC roadmap M5 ([docs/MIMIC_ROADMAP.md](MIMIC_ROADMAP.md)).
+
+**Context:** MIMIC GLBs carried only base PBR (colour, roughness, maps), so after import the skin had no subsurface light and the cornea, tear film, teeth and tongue had no wet layer. MetaHuman's skin, eye and mouth shaders all rely on subsurface and a coat. Gamut's importer already reads `KHR_materials_clearcoat` (ADR-0203) and `KHR_materials_diffuse_transmission` (as subsurface, ADR-0233), both as factors.
+
+**Decision:**
+- `write_glb` adds per-part profiles for MIMIC bodies only (mannequin files are unchanged): skin, diffuse transmission 0.32 tinted (1, 0.36, 0.24) like the starter characters; sclera, coat 0.6 / rough 0.05 plus transmission 0.2; cornea and tear line, coat 1 / rough 0.02; caruncle, gums, tongue and mouth cavity, coat 0.4 to 0.5 plus a red transmission of 0.25 to 0.3; teeth, coat 0.3 plus a warm transmission of 0.15. Iris, pupil, socket, lashes, brows and occlusion bands are left as plain PBR.
+- Both extensions go in `extensionsUsed`, never `extensionsRequired`, so viewers without them fall back to the base PBR. Factors only, no extension textures (the importer ignores those).
+
+**Evidence (local, GCC 15 Release, 2-core sandbox):** the MIMIC GLB case checks the cornea coat (1, rough below 0.05), the skin transmission tint ordering (red > green > blue), teeth transmission, tongue coat, no extensions on occlusion and brows, 11 profiled materials and 2 used extensions; the mannequin GLB case checks there are none. A cgltf 1.15 parse plus `cgltf_validate` of a MIMIC GLB reads every profile back (`has_clearcoat` / `has_diffuse_transmission` with the written factors).
+
+**Consequences:** The importer's skin profile (`subsurface_skin`, ADR-0587) is not set from a GLB, so imported MIMIC skin gets plain diffuse-transmission subsurface rather than the curvature-aware skin model; enabling it needs an importer-side signal (for example a material `extras` flag), which is a shared-assets change to request from the owning session. No refraction or IOR for the cornea (the importer reads neither `KHR_materials_ior` nor `KHR_materials_volume`), and no hair anisotropy for lashes and brows yet.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

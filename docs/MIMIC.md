@@ -199,6 +199,13 @@ FACS mix behind one ARKit shape.
 `mimic::bake_materials(body, look, options)` (ADR-0613) paints the skin and eyes for a body and
 binds the maps to its parts; `write_glb` then embeds them as PNGs.
 
+Whether or not maps are baked, `write_glb` gives MIMIC materials glTF extension profiles (ADR-0619):
+`KHR_materials_diffuse_transmission` (subsurface light) on the skin, sclera, caruncle, mouth
+cavity, gums, tongue and teeth, and `KHR_materials_clearcoat` (a wet film) on the sclera, cornea,
+tear line, caruncle and mouth parts. They are listed as used, not required, so other viewers show
+the base material. The eye occlusion (ADR-0618) is three dark translucent parts,
+`eye_occlusion`, `eye_occlusion_mid` and `eye_occlusion_outer`, after the caruncle.
+
 ```cpp
 mimic::SkinLook look;      // tone 0 light .. 1 deep, warmth 0 rose .. 1 gold, flush, freckles,
 look.tone = 0.6f;          // brows, pores, hair_color, iris_color, seed

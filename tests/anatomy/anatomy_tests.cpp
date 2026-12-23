@@ -428,6 +428,7 @@ TEST_CASE("Anatomy: expression shapes are ARKit-named, mirrored and local to the
     REQUIRE(doc);
     const json::Value& mesh = (*doc)["meshes"][0];
     CHECK(mesh["extras"]["targetNames"].size() == 43);
+    CHECK(!doc->find("extensionsUsed")); // MIMIC material profiles (ADR-0619) are MIMIC-only
     CHECK(mesh["extras"]["targetNames"][16].as_string() == "jawOpen");
     const json::Value& t0j = (*doc)["accessors"][std::size_t(mesh["primitives"][0]["targets"][0]["POSITION"].as_int())];
     CHECK(t0j.find("sparse"));
