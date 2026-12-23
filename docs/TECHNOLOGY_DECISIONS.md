@@ -8058,6 +8058,23 @@ Consequences. The toenail fold reads as a smooth groove ([nail_fold.jpg](images/
 before and after, hallux at 2048²). At lower map sizes the groove widens with the texel, so it looks
 softer, not dotted. The geometry groove (sculpt_nails, 1 mm) is unchanged.
 
+### ADR-0660: Laryngeal prominence
+
+Context. KNOWN_LIMITATIONS listed "no ... Adam's apple" among the missing landmarks, and the male neck
+was a smooth column in profile. The thyroid cartilage's laryngeal prominence is a secondary sex
+characteristic: it projects clearly in most adult men and barely in women.
+
+Decision. A masculine-only landmark entry (ADR-0654's `masculine` flag) on the `Neck` joint, on the
+front midline 2.0-3.4 cm above it, +5.5 to +7.5 mm, sigma 9 mm. MHR's mean front neck is short (the
+underside of the chin starts about 4.5 cm above the joint), so an anatomical 5-6 cm above the jugular
+notch put it under the jaw, where the facing mask removed it. It fades with neck fat like the other
+neck landmarks.
+
+Consequences. The male presets show a prominence below the chin in profile and three-quarter view
+([larynx.jpg](images/mimic/foundation/larynx.jpg): ADR-0659 and ADR-0660 athletic male in profile,
+average male three-quarter); female presets are unchanged. It is a static bump: it does not move when
+swallowing or with head pitch beyond skinning, and there is no separate thyroid and cricoid form.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

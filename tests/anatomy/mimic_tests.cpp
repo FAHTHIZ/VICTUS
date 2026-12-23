@@ -3851,3 +3851,24 @@ TEST_CASE("MIMIC: lean abdomens show the tendinous intersections (ADR-0658)") {
     CHECK(groove("athletic_male") < -0.0015f);
     CHECK(groove("heavy_male") > 0.5f * groove("athletic_male"));
 }
+
+TEST_CASE("MIMIC: masculine necks carry a laryngeal prominence (ADR-0660)") {
+    // How far the landmarks raise the front midline 1.5-4 cm above the neck joint.
+    const auto lift = [](const char* id) {
+        mimic::Params p = mimic::find_preset(id)->design.resolve();
+        const Body on = mimic::generate(p);
+        p.detail.landmarks = -1;
+        const Body off = mimic::generate(p);
+        const Vec3 n = on.joints[std::size_t(joint(on, "Neck"))].world_position;
+        float hi = 0;
+        for (std::size_t v = 0; v < on.positions.size(); ++v) {
+            const Vec3& q = on.positions[v];
+            if (q.z > n.z && std::fabs(q.x - n.x) < 0.004f && q.y > n.y + 0.015f && q.y < n.y + 0.04f)
+                hi = std::max(hi, q.z - off.positions[v].z);
+        }
+        return hi;
+    };
+    CHECK(lift("athletic_male") > 0.003f);
+    CHECK(lift("average_male") > 0.002f);
+    CHECK(lift("average_female") < 0.001f);
+}

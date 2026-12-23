@@ -622,3 +622,5 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   grooves that show on lean bodies and fade with fat.
 - 2026-12-23: nail fold aliasing (ADR-0659): the painted fold groove is at least 1.5 texels wide, so
   toenails no longer show a dotted ring.
+- 2026-12-23: laryngeal prominence (ADR-0660, foundation D2 partly): a masculine Adam's apple below
+  the chin.

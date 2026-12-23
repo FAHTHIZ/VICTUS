@@ -58,6 +58,22 @@ struct Feature {
 // LowerLeg.L 0.495 m, Foot.L 0.075 m), then checked by eye on the mean, male and female presets.
 constexpr Feature kFeatures[] = {
     // Neck and collar (front).
+    // Laryngeal prominence (ADR-0660): the thyroid cartilage's angle, 2-3.5 cm above the jugular notch
+    // on MHR's short front neck (the chin's underside starts at about 4.5 cm), pronounced in men only.
+    {"laryngeal prominence",
+     DetailRegion::Neck,
+     View::Front,
+     Group::Torso,
+     Set::Trunk,
+     "Neck",
+     {0, 0.020f, 0},
+     {0, 0.034f, 0},
+     5.5f,
+     7.5f,
+     9,
+     1,
+     true,
+     true},
     {"jugular notch",
      DetailRegion::Neck,
      View::Front,
