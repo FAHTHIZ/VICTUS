@@ -6,6 +6,7 @@
 // here is scanned or third-party image data; the tone palette follows Humanoit's hand-picked
 // rose-to-gold bands (src/skin/tone.js, MIT).
 #include "gamut/anatomy/mimic.hpp"
+#include "lashes_internal.hpp"
 
 #include <algorithm>
 #include <array>
@@ -118,12 +119,14 @@ struct Landmarks {
     Vec3 nose_tip, cheek[2], ear[2], mouth_mid;
     float mouth_half{0.025f};
     std::vector<Vec3> rim; // the lip line (mouth bag rim)
+    BrowShape brows;       // the groom, so the painted under-tone matches the strands (ADR-0630)
 };
 
 bool find_landmarks(const Body& b, Landmarks& L) {
     const BodyPart* sclera = find_part(b, "eye_sclera");
     const BodyPart* bag = find_part(b, "mouth_bag");
     if (!sclera || !bag || b.parts.empty()) return false;
+    L.brows = b.brows;
     Vec3 sum[2]{};
     int n[2]{};
     for (std::uint32_t i = 0; i < sclera->index_count; ++i) {
@@ -317,8 +320,8 @@ private:
             // Brow: an arc from medial (-17 mm) to the tail (+24 mm), thick medially.
             if (xl > -20 && xl < 28) {
                 const float t = clamp01((xl + 17) / 41);
-                const float yc = 15.0f + 4.0f * std::sin(3.14159f * std::pow(t, 0.8f)) - 2.0f * t;
-                const float half = lerp(4.5f, 1.6f, t);
+                const float yc = detail::brow_spine(t, L_.brows);
+                const float half = detail::brow_half_thickness(t, L_.brows);
                 const float along = smooth(-20, -15, xl) * smooth(27, 22, xl);
                 const float across = smooth(half + 1.2f, half - 0.6f, std::abs(yl - yc));
                 f.brow = std::max(f.brow, along * across * front);

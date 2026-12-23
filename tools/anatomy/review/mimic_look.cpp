@@ -70,7 +70,7 @@ int main(int argc, char** argv) {
     mimic::SkinLook look;
     mimic::BakeOptions opt;
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0;
-    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces;
+    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows;
     float hair_len = 1.0f;
     std::array<float, 3> hair_rgb{-1, -1, -1};
     bool corr = true;
@@ -108,6 +108,8 @@ int main(int argc, char** argv) {
         else if (k == "tx") target_dx = f;
         else if (k == "face")
             faces = v; // name:value,... (mimic::face_shapes(), ADR-0629)
+        else if (k == "brows")
+            brows = v; // name:value,... (mimic::brow_controls(), ADR-0630)
         else if (k == "preset")
             preset_id = v; // mimic::presets() id (ignored when seed is set)
         else return std::fprintf(stderr, "unknown option %s\n", k.c_str()), 2;
@@ -125,6 +127,15 @@ int main(int argc, char** argv) {
         const int fi = mimic::face_shape_index(kv.substr(0, c));
         if (fi < 0) return std::fprintf(stderr, "unknown face shape %s\n", kv.c_str()), 2;
         d.raw.face[std::size_t(fi)] = c == std::string::npos ? 1.0f : std::strtof(kv.c_str() + c + 1, nullptr);
+        at = comma + 1;
+    }
+    for (std::size_t at = 0; at < brows.size();) {
+        const std::size_t comma = std::min(brows.find(',', at), brows.size());
+        const std::string kv = brows.substr(at, comma - at);
+        const auto c = kv.find(':');
+        const int bi = mimic::brow_control_index(kv.substr(0, c));
+        if (bi < 0 || c == std::string::npos) return std::fprintf(stderr, "bad brow control %s\n", kv.c_str()), 2;
+        d.raw.brows.*mimic::brow_controls()[std::size_t(bi)].field = std::strtof(kv.c_str() + c + 1, nullptr);
         at = comma + 1;
     }
     Body body = mimic::generate(d.resolve());

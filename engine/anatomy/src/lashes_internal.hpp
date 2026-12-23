@@ -33,8 +33,13 @@ void mimic_add_eye_adnexa(Body& body, const LashRig& rig);
 // Regrows the tear line from moved rims (call after mimic_lash_expressions; rows stay sorted).
 void mimic_adnexa_expressions(const Body& body, const LashRig& rig, std::vector<Expression>& out);
 
-// ADR-0616: appends "eye_brows" (hair strands planted on the skin, double-sided) last.
+// ADR-0616: appends "eye_brows" (hair strands planted on the skin, double-sided) last, in
+// body.brows's shape (ADR-0630; set it before calling).
 void mimic_add_brows(Body& body);
+// The brow arc shared with the skin painter, in eye-local mm at t in [0, 1] (medial head to tail):
+// the spine's height above the eye centre and the half-thickness across it.
+[[nodiscard]] float brow_spine(float t, const BrowShape& shape);
+[[nodiscard]] float brow_half_thickness(float t, const BrowShape& shape);
 // Moves the brow hairs with their root skin triangles (call last; rows stay sorted).
 void mimic_brow_expressions(const Body& body, std::vector<Expression>& out);
 

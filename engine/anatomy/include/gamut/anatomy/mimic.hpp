@@ -75,6 +75,16 @@ struct FaceShapeInfo {
 // Index into Params::face, or -1.
 [[nodiscard]] int face_shape_index(std::string_view name) noexcept;
 
+// The eyebrow groom controls (ADR-0630), in BrowShape order: density, thickness, arch, length.
+struct BrowControlInfo {
+    std::string_view name;  // "density", ...
+    std::string_view label; // "Density", ...
+    float min{0}, max{1}, neutral{0};
+    float BrowShape::* field{nullptr};
+};
+[[nodiscard]] std::span<const BrowControlInfo> brow_controls() noexcept;
+[[nodiscard]] int brow_control_index(std::string_view name) noexcept;
+
 struct Params {
     // Raw identity coefficients (roughly unit variance; -3 .. 3 covers the population).
     std::array<float, kIdentityCount> identity{};
@@ -90,6 +100,8 @@ struct Params {
     std::array<float, kGirthCount> girth_side{};
     // Face shapes (FaceShape order), each clamped to -1 .. 1.
     std::array<float, kFaceShapeCount> face{};
+    // Strand eyebrow groom (ADR-0630); also shapes the painted brow under-tone.
+    BrowShape brows;
     // Standing height in centimetres after identity; 0 keeps the identity's natural height.
     float height_cm{0};
 
@@ -275,8 +287,8 @@ struct Preset {
 [[nodiscard]] Design random(std::uint64_t seed, float spread = 1.0f);
 
 // .gbody text, sharing the mannequin's "id value" lines: a "model mimic" line, then
-// "height", "identity.<name>", "proportion.<name>", "girth.<name>", "girth_side.<name>", "face.<name>" and
-// "slider.<name>", with
+// "height", "identity.<name>", "proportion.<name>", "girth.<name>", "girth_side.<name>", "face.<name>",
+// "brow.<name>" (non-default values only) and "slider.<name>", with
 // '#' comments; zero values are omitted and floats round-trip exactly.
 [[nodiscard]] std::string write_text(const Design& d);
 struct TextResult {

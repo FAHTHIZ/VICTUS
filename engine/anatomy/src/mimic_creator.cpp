@@ -102,6 +102,21 @@ std::span<const std::string_view> girth_names() noexcept { return kGirthNames; }
 
 std::span<const FaceShapeInfo> face_shapes() noexcept { return kFaceShapes; }
 
+namespace {
+constexpr BrowControlInfo kBrowControls[] = {
+    {"density", "Density", 0.2f, 1.6f, 1.0f, &BrowShape::density},
+    {"thickness", "Thickness", 0.5f, 1.4f, 1.0f, &BrowShape::thickness},
+    {"arch", "Arch", -1.0f, 1.0f, 0.0f, &BrowShape::arch},
+    {"length", "Hair length", 0.6f, 1.5f, 1.0f, &BrowShape::length},
+};
+} // namespace
+std::span<const BrowControlInfo> brow_controls() noexcept { return kBrowControls; }
+int brow_control_index(std::string_view name) noexcept {
+    for (std::size_t i = 0; i < std::size(kBrowControls); ++i)
+        if (kBrowControls[i].name == name) return int(i);
+    return -1;
+}
+
 int face_shape_index(std::string_view name) noexcept {
     for (std::size_t i = 0; i < kFaceShapeCount; ++i)
         if (kFaceShapes[i].name == name) return int(i);
@@ -172,6 +187,8 @@ std::string write_text(const Design& d) {
         if (p.girth_side[i] != 0.0f) out += std::format("girth_side.{} {}\n", kGirthNames[i], number(p.girth_side[i]));
     for (std::size_t i = 0; i < kFaceShapeCount; ++i)
         if (p.face[i] != 0.0f) out += std::format("face.{} {}\n", kFaceShapes[i].name, number(p.face[i]));
+    for (const BrowControlInfo& bc : kBrowControls)
+        if (p.brows.*bc.field != bc.neutral) out += std::format("brow.{} {}\n", bc.name, number(p.brows.*bc.field));
     const auto sl = sliders();
     for (std::size_t i = 0; i < kSliderCount; ++i)
         if (d.sliders.value[i] != 0.0f) out += std::format("slider.{} {}\n", sl[i].name, number(d.sliders.value[i]));
@@ -240,6 +257,9 @@ TextResult parse_text(std::string_view text) {
             set(r.design.raw.girth_side[std::size_t(i)], -0.2f, 0.2f);
         } else if (group == "face" && (i = face_shape_index(name)) >= 0) {
             set(r.design.raw.face[std::size_t(i)], -1.0f, 1.0f);
+        } else if (group == "brow" && (i = brow_control_index(name)) >= 0) {
+            const BrowControlInfo& bc = kBrowControls[std::size_t(i)];
+            set(r.design.raw.brows.*bc.field, bc.min, bc.max);
         } else if (group == "slider" && (i = slider_index(name)) >= 0) {
             const SliderInfo& si = sliders()[std::size_t(i)];
             set(r.design.sliders.value[std::size_t(i)], si.min, si.max);
