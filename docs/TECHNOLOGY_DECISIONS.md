@@ -8088,6 +8088,34 @@ Test: "the back of the hand carries a knuckle row". Image: docs/images/mimic/fou
 (left before, right after, raking light). Limits: no extensor tendons or dorsal veins yet, and
 the knuckles do not flatten or sharpen with finger flexion.
 
+### ADR-0662: MIMIC fine landmark relief in the skin normal map, and the flank
+
+Status: accepted. Foundation D2 listed the serratus, the oblique digitations and the hand tendons
+as missing. They cannot be geometry: the flank's skin vertices sit 2-3 cm apart and the back of
+the hand's about 1 cm apart, while the slips and tendons are 2-7 mm across. A first try with
+6 mm geometry bumps on the flank moved fewer than one vertex per slip.
+
+Decision:
+- `generate()` records the landmark fades it used in `Body::landmark_fade`: the per-side region
+  visibility after the Landmarks slider, and the masculine weight.
+- `bake_skin` evaluates a second table, `kFineFeatures` in mimic_body_detail.cpp, per texel. It
+  uses the same capsules, view projection, facing gate, skin-weight gate (interpolated from the
+  triangle's corners) and fades as the geometric landmarks. It adds only the height's slope to
+  the normal map.
+- The table holds four masculine serratus anterior slips on ribs 5-8 (1.2-1.4 mm, sigma 7 mm),
+  running down and forward from the latissimus edge to under the pectoral. It also holds three
+  external oblique slips that interdigitate below them, and four extensor digitorum tendons
+  fanning from the wrist to the knuckles (1.0-1.4 mm, sigma 2 mm, not fat-faded).
+- Two geometric flank features: a masculine external oblique flank pad above the iliac crest
+  (+3/+3.5 mm, sigma 20 mm) and the iliac furrow along the crest (-2.8/-2.0 mm, sigma 12 mm).
+
+Test: "the normal map carries serratus slips and hand tendons". It bakes with the pores off and
+the Landmarks slider at 0 and at -1, and checks that the slips change at least 300 texels while
+the tendons stay. Image: docs/images/mimic/foundation/fine_relief.jpg (athletic male flank under
+raking light, back of the hand). Limits: only seen once textures are baked (the Creator's
+256-pixel preview hardly shows them); the slips are a fixed pattern that does not follow arm
+raising; the tendons do not move with finger flexion; no dorsal hand veins yet.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

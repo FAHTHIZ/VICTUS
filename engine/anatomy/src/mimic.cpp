@@ -2040,7 +2040,7 @@ void apply_belly(const Asset& A, float k, std::vector<Vec3>& P, const std::array
 // elbows, knees and ankles, each region faded by this body's soft-tissue thickness against the
 // mean body's.
 std::array<float, 2> apply_landmarks(const Asset& A, float strength, float masculine, std::vector<Vec3>& P,
-                                     const std::array<Vec3, kLayoutJoints>& J) {
+                                     const std::array<Vec3, kLayoutJoints>& J, Body::LandmarkFade* fade = nullptr) {
     static const detail::BodyDetailRef ref = [&A] {
         std::array<Vec3, kLayoutJoints> J0{};
         for (int j = 0; j < kLayoutJoints; ++j)
@@ -2054,6 +2054,14 @@ std::array<float, 2> apply_landmarks(const Asset& A, float strength, float mascu
     for (auto& side : vis)
         for (float& v : side)
             v *= gain;
+    if (fade) {
+        static_assert(detail::kDetailRegions == 7);
+        fade->ok = true;
+        fade->masculine = masculine;
+        for (std::size_t k = 0; k < 2; ++k)
+            for (std::size_t r = 0; r < detail::kDetailRegions; ++r)
+                fade->visibility[k][r] = vis[k][r];
+    }
     if (gain > 0.0f) {
         std::vector<Vec3> n;
         position_normals(A, P, n);
@@ -2716,7 +2724,9 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
                P, J, params.detail.clamped().ptosis);
     apply_belly(A, params.belly, P, J);
     const mimic::SkinDetail sd = params.detail.clamped();
-    const std::array<float, 2> softness = apply_landmarks(A, sd.landmarks, std::clamp(0.5f + 0.5f * sd.form, 0.0f, 1.0f), P, J);
+    Body::LandmarkFade landmark_fade;
+    const std::array<float, 2> softness =
+        apply_landmarks(A, sd.landmarks, std::clamp(0.5f + 0.5f * sd.form, 0.0f, 1.0f), P, J, &landmark_fade);
     const Body::NippleMarks nipples = apply_micro(A, sd, softness, P, J);
     if (!asym.any) {
         apply_face(A, params.face, P, J);
@@ -2879,6 +2889,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
     }
 
     body.nipples = nipples;
+    body.landmark_fade = landmark_fade;
     body.nipples.across *= s, body.nipples.up *= s, body.nipples.nipple *= s;
     body.height_m = target;
     body.params.height_cm = target * 100.0f;

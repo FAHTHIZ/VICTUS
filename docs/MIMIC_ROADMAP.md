@@ -629,3 +629,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   the chin.
 - 2026-12-23: knuckles (ADR-0661, foundation D2 partly): metacarpal and PIP heads on the back of
   the hand. Extensor tendons and dorsal veins are still missing.
+- 2026-12-23: fine landmark relief in the skin normal map (ADR-0662, D2 partly): serratus and oblique
+  slips and the hand's extensor tendons, which the 1-3 cm vertex spacing cannot carry; flank pad
+  and iliac furrow in the geometry.

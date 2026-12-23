@@ -374,6 +374,39 @@ constexpr Feature kFeatures[] = {
      18,
      1,
      false},
+    // Flank (ADR-0662): the external oblique's flank pad above the iliac crest, and the iliac
+    // furrow under it. Seen from the side; fat fades them. The serratus digitations wait for the
+    // normal bake: the flank's vertices sit 2-3 cm apart, too sparse for 6 mm bumps.
+    {"external oblique flank pad",
+     DetailRegion::Lumbar,
+     View::Lateral,
+     Group::Torso,
+     Set::Trunk,
+     "Hips",
+     {0, 0.135f, -0.015f},
+     {0, 0.105f, 0.035f},
+     3.0f,
+     3.5f,
+     20,
+     2,
+     false,
+     true,
+     false},
+    {"iliac furrow",
+     DetailRegion::Lumbar,
+     View::Lateral,
+     Group::Torso,
+     Set::Trunk,
+     "Hips",
+     {0, 0.088f, -0.030f},
+     {0, 0.058f, 0.070f},
+     -2.8f,
+     -2.0f,
+     12,
+     1,
+     false,
+     false,
+     false},
     // Buttocks (ADR-0654): the gluteal fold, deepest medially, and the intergluteal cleft.
     {"gluteal fold",
      DetailRegion::Lumbar,
@@ -979,6 +1012,243 @@ void apply_body_detail(std::vector<Vec3>& pos, const BodyDetailInput& in, const 
     }
     for (std::size_t p = 0; p < pos.size(); ++p)
         if (disp[p] != 0.0f) pos[p] = pos[p] + in.normals[p] * disp[p];
+}
+
+
+// ---- Fine relief in the normal map (ADR-0662) --------------------------------------------------
+// Landmarks narrower than the skin's vertex spacing (2-3 cm on the flank, 1 cm on the hand) cannot
+// be geometry. These are evaluated per texel by the skin bake and only bend the normal: the
+// serratus anterior and external oblique slips on the ribs, and the extensor tendons on the back of
+// the hand. Same capsules, gates and fades as kFeatures.
+
+namespace {
+
+constexpr Feature kFineFeatures[] = {
+    // Serratus anterior: four slips on ribs 5-8, down and forward from the latissimus edge to
+    // under the pectoral, about 2.5-3 cm apart; then three external oblique slips that
+    // interdigitate with the lowest of them, further forward.
+    {"serratus slip 1",
+     DetailRegion::Chest,
+     View::Lateral,
+     Group::Torso,
+     Set::Trunk,
+     "Hips",
+     {0, 0.345f, -0.008f},
+     {0, 0.325f, 0.045f},
+     1.28f,
+     0.80f,
+     7,
+     1,
+     false,
+     true},
+    {"serratus slip 2",
+     DetailRegion::Chest,
+     View::Lateral,
+     Group::Torso,
+     Set::Trunk,
+     "Hips",
+     {0, 0.318f, -0.010f},
+     {0, 0.296f, 0.048f},
+     1.44f,
+     0.88f,
+     7,
+     1,
+     false,
+     true},
+    {"serratus slip 3",
+     DetailRegion::Chest,
+     View::Lateral,
+     Group::Torso,
+     Set::Trunk,
+     "Hips",
+     {0, 0.290f, -0.012f},
+     {0, 0.266f, 0.050f},
+     1.44f,
+     0.88f,
+     7,
+     1,
+     false,
+     true},
+    {"serratus slip 4",
+     DetailRegion::Chest,
+     View::Lateral,
+     Group::Torso,
+     Set::Trunk,
+     "Hips",
+     {0, 0.262f, -0.012f},
+     {0, 0.240f, 0.046f},
+     1.20f,
+     0.72f,
+     7,
+     1,
+     false,
+     true},
+    {"oblique slip 1",
+     DetailRegion::Lumbar,
+     View::Lateral,
+     Group::Torso,
+     Set::Trunk,
+     "Hips",
+     {0, 0.250f, 0.040f},
+     {0, 0.226f, 0.078f},
+     0.96f,
+     0.48f,
+     6,
+     1,
+     false,
+     true},
+    {"oblique slip 2",
+     DetailRegion::Lumbar,
+     View::Lateral,
+     Group::Torso,
+     Set::Trunk,
+     "Hips",
+     {0, 0.222f, 0.036f},
+     {0, 0.196f, 0.080f},
+     0.96f,
+     0.48f,
+     6,
+     1,
+     false,
+     true},
+    {"oblique slip 3",
+     DetailRegion::Lumbar,
+     View::Lateral,
+     Group::Torso,
+     Set::Trunk,
+     "Hips",
+     {0, 0.196f, 0.030f},
+     {0, 0.170f, 0.078f},
+     0.80f,
+     0.40f,
+     6,
+     1,
+     false,
+     true},
+    // Extensor digitorum tendons fanning from the wrist to each knuckle.
+    {"index extensor",
+     DetailRegion::Elbow,
+     View::Lateral,
+     Group::Arm,
+     Set::Hand,
+     "Hand.L",
+     {0, -0.010f, 0.004f},
+     {0, -0.062f, 0.020f},
+     1.2f,
+     1.4f,
+     2.2f,
+     1,
+     false,
+     false,
+     true},
+    {"middle extensor",
+     DetailRegion::Elbow,
+     View::Lateral,
+     Group::Arm,
+     Set::Hand,
+     "Hand.L",
+     {0, -0.010f, -0.002f},
+     {0, -0.057f, 0.000f},
+     1.2f,
+     1.4f,
+     2.2f,
+     1,
+     false,
+     false,
+     true},
+    {"ring extensor",
+     DetailRegion::Elbow,
+     View::Lateral,
+     Group::Arm,
+     Set::Hand,
+     "Hand.L",
+     {0, -0.010f, -0.008f},
+     {0, -0.054f, -0.018f},
+     1.1f,
+     1.3f,
+     2.2f,
+     1,
+     false,
+     false,
+     true},
+    {"pinky extensor",
+     DetailRegion::Elbow,
+     View::Lateral,
+     Group::Arm,
+     Set::Hand,
+     "Hand.L",
+     {0, -0.010f, -0.013f},
+     {0, -0.050f, -0.034f},
+     1.0f,
+     1.2f,
+     2.0f,
+     1,
+     false,
+     false,
+     true},
+};
+
+} // namespace
+
+FineRelief fine_relief(std::span<const Vec3> J, const DetailVisibility& vis, float masculine) {
+    FineRelief r;
+    if (J.size() < std::size_t(kLayoutJoints)) return r;
+    const Scales s = scales(J);
+    r.mid_x = J[std::size_t(joint("Hips"))].x;
+    for (const Feature& f : kFineFeatures) {
+        if (f.masculine && masculine <= 0.0f) continue;
+        for (int sidei = 0; sidei < 2; ++sidei) {
+            const bool right = sidei == 1;
+            const float v = f.soft ? 1.0f : vis[std::size_t(sidei)][std::size_t(f.region)];
+            const float amp_scale = v * (f.masculine ? masculine : 1.0f);
+            if (amp_scale < 0.02f) continue;
+            const int j = joint(mirrored(f.joint, right));
+            if (j < 0) continue;
+            const float side = right ? -1.0f : 1.0f;
+            FineRelief::Seg g;
+            g.view = f.view == View::Lateral ? Vec3{side, 0, 0} : f.view == View::Medial ? Vec3{-side, 0, 0}
+                     : f.view == View::Back ? Vec3{0, 0, -1} : Vec3{0, 0, 1};
+            const Vec3 base = J[std::size_t(j)];
+            const Vec3 pa = base + scaled(f.a, f.group, s, side), pb = base + scaled(f.b, f.group, s, side);
+            g.a = pa - g.view * math::dot(pa, g.view);
+            g.ab = (pb - g.view * math::dot(pb, g.view)) - g.a;
+            const float scale = f.group == Group::Torso ? s.torso_y : (f.group == Group::Arm ? s.arm : s.leg);
+            g.sigma = f.sigma * 0.001f * scale;
+            g.amp_a = f.amp_a * 0.001f * scale * amp_scale;
+            g.amp_b = f.amp_b * 0.001f * scale * amp_scale;
+            g.side = side;
+            g.mask = set_mask(f.set, right);
+            const float reach = 3.0f * g.sigma;
+            g.y0 = std::min(pa.y, pb.y) - reach, g.y1 = std::max(pa.y, pb.y) + reach;
+            r.segs.push_back(g);
+        }
+    }
+    return r;
+}
+
+float fine_gate(const FineRelief::Seg& g, const std::array<std::uint8_t, 4>& joints, const std::array<float, 4>& weights) {
+    float w = 0;
+    for (std::size_t k = 0; k < 4; ++k)
+        if (g.mask >> joints[k] & 1u) w += weights[k];
+    return smooth((w - 0.3f) / 0.5f);
+}
+
+float fine_height(const FineRelief& r, std::span<const std::uint32_t> segs, std::span<const float> gates, Vec3 p, Vec3 n) {
+    float h = 0;
+    for (std::size_t i = 0; i < segs.size(); ++i) {
+        const FineRelief::Seg& g = r.segs[segs[i]];
+        if (p.y < g.y0 || p.y > g.y1 || (p.x - r.mid_x) * g.side < 0.0f) continue;
+        const float facing = smooth((math::dot(n, g.view) - 0.15f) / 0.4f);
+        if (facing <= 0.0f) continue;
+        const Vec3 q = p - g.view * math::dot(p, g.view);
+        const float len2 = math::dot(g.ab, g.ab);
+        const float t = len2 > 1e-10f ? std::clamp(math::dot(q - g.a, g.ab) / len2, 0.0f, 1.0f) : 0.0f;
+        const Vec3 d = q - (g.a + g.ab * t);
+        const float x = math::dot(d, d) / (g.sigma * g.sigma);
+        if (x >= 9.0f) continue;
+        h += (g.amp_a + (g.amp_b - g.amp_a) * t) * std::exp(-x) * facing * gates[i];
+    }
+    return h;
 }
 
 // ---- Micro-detail: navel and nipple-areola complex (ADR-0646) --------------------------------

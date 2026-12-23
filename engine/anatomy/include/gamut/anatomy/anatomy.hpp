@@ -234,6 +234,14 @@ struct Body {
         std::array<std::uint32_t, 2> vertex{~0u, ~0u};
         float across{0}, up{0}, nipple{0}, feminine{0};
     } nipples;
+    // MIMIC landmark fades for the skin bake's fine relief (ADR-0662): per side (0 = the body's
+    // left) the visibility of each landmark region (neck, chest, back, lumbar, elbow, knee, ankle)
+    // after the Landmarks slider, and the masculine weight; `ok` is false on other models.
+    struct LandmarkFade {
+        bool ok{false};
+        std::array<std::array<float, 7>, 2> visibility{};
+        float masculine{0};
+    } landmark_fade;
     std::uint32_t beard_seed{0};
     float height_m{0};
     float model_scale{1.0f}; // uniform scale applied to the base model's units (MIMIC height fit)

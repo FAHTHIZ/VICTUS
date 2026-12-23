@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- MIMIC: serratus and oblique slips and hand tendons in the baked skin normal map; flank pad and iliac furrow (ADR-0662).
 - MIMIC: knuckle row on the back of the hand (MCP and PIP heads, ADR-0661).
 - MIMIC Adam's apple on masculine necks (ADR-0660).
 - MIMIC abdominal segments (ADR-0658): the rectus abdominis's three tendinous intersections on lean bodies.

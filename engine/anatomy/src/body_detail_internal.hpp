@@ -50,6 +50,25 @@ using DetailVisibility = std::array<std::array<float, kDetailRegions>, 2>;
 // Moves `pos` along the input normals by the landmark field, scaled per region by `vis`.
 void apply_body_detail(std::vector<math::Vec3>& pos, const BodyDetailInput& in, const DetailVisibility& vis);
 
+// Fine relief (ADR-0662): landmarks narrower than the skin's vertex spacing, for the normal map.
+// Each segment is resolved for one body and side; the skin bake gates it per texel by the skin
+// weights (fine_gate at the triangle's corners, interpolated) and takes the slope of fine_height.
+struct FineRelief {
+    struct Seg {
+        Vec3 view, a, ab;
+        float sigma{0}, amp_a{0}, amp_b{0}, side{1}, y0{0}, y1{0};
+        std::uint64_t mask{0};
+    };
+    std::vector<Seg> segs;
+    float mid_x{0};
+};
+[[nodiscard]] FineRelief fine_relief(std::span<const math::Vec3> J, const DetailVisibility& vis, float masculine);
+[[nodiscard]] float fine_gate(const FineRelief::Seg& g, const std::array<std::uint8_t, 4>& joints,
+                              const std::array<float, 4>& weights);
+// Height in metres at `p` (normal `n`) from the segments listed, each with its interpolated gate.
+[[nodiscard]] float fine_height(const FineRelief& r, std::span<const std::uint32_t> segs, std::span<const float> gates,
+                                math::Vec3 p, math::Vec3 n);
+
 // Micro-detail sites (ADR-0646): the navel and the two nipple-areola complexes. Each is a template
 // position (the anchor) refined to about 2 mm around it at load, the positions it may move and the
 // triangles (welded indices) whose normal sets its frame.

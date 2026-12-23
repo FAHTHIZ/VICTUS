@@ -8,6 +8,7 @@
 #include "gamut/anatomy/mimic.hpp"
 #include "hair_internal.hpp"
 #include "lashes_internal.hpp"
+#include "body_detail_internal.hpp"
 #include "mimic_internal.hpp"
 
 #include <algorithm>
@@ -832,6 +833,19 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
     // first in a MIMIC body, in the asset's order).
     const detail::MimicNails nails = detail::mimic_nails();
     const AreolaPaint areola(b, look.seed);
+    // Fine landmark relief (ADR-0662) from the fades generate() recorded.
+    detail::FineRelief fine;
+    if (b.landmark_fade.ok && b.joints.size() >= 60 && b.skin_joints.size() >= b.positions.size() &&
+        b.skin_weights.size() >= b.positions.size()) {
+        std::vector<Vec3> J(b.joints.size());
+        for (std::size_t j = 0; j < J.size(); ++j)
+            J[j] = b.joints[j].world_position;
+        detail::DetailVisibility vis{};
+        for (std::size_t k = 0; k < 2; ++k)
+            for (std::size_t r = 0; r < detail::kDetailRegions; ++r)
+                vis[k][r] = b.landmark_fade.visibility[k][r];
+        fine = detail::fine_relief(J, vis, b.landmark_fade.masculine);
+    }
     const float S = float(size);
     const std::uint32_t ntri = skin.index_count / 3;
     const auto work = [&](std::uint32_t t0, std::uint32_t t1) {
@@ -870,6 +884,22 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
                     }
                 }
             }
+            // Fine relief segments that reach this triangle, with their skin-weight gate per corner.
+            std::array<std::uint32_t, 16> fseg{};
+            std::array<std::array<float, 3>, 16> fgate{};
+            std::size_t nfine = 0;
+            if (!fine.segs.empty()) {
+                const float ty0 = std::min({P[0].y, P[1].y, P[2].y}), ty1 = std::max({P[0].y, P[1].y, P[2].y});
+                for (std::uint32_t g = 0; g < fine.segs.size() && nfine < fseg.size(); ++g) {
+                    const detail::FineRelief::Seg& sg = fine.segs[g];
+                    if (ty1 < sg.y0 || ty0 > sg.y1) continue;
+                    const std::uint32_t I[3] = {i0, i1, i2};
+                    float any = 0;
+                    for (int c = 0; c < 3; ++c)
+                        any += fgate[nfine][std::size_t(c)] = detail::fine_gate(sg, b.skin_joints[I[c]], b.skin_weights[I[c]]);
+                    if (any > 0) fseg[nfine++] = g;
+                }
+            }
             const int x0 = std::max(0, int(std::floor(std::min({ax, bx, cx})))), x1 = std::min(int(size) - 1, int(std::ceil(std::max({ax, bx, cx}))));
             const int y0 = std::max(0, int(std::floor(std::min({ay, by, cy})))), y1 = std::min(int(size) - 1, int(std::ceil(std::max({ay, by, cy}))));
             for (int y = y0; y <= y1; ++y)
@@ -900,6 +930,18 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
                     const float h = std::max(footprint, 0.05f * L.mm);
                     float hx = shade.relief(p + T * h, footprint).height - shade.relief(p - T * h, footprint).height;
                     float hy = shade.relief(p + B * h, footprint).height - shade.relief(p - B * h, footprint).height;
+                    if (nfine > 0) {
+                        std::array<float, 16> gate{};
+                        for (std::size_t g = 0; g < nfine; ++g)
+                            gate[g] = fgate[g][0] * w0 + fgate[g][1] * w1 + fgate[g][2] * w2;
+                        const std::span<const std::uint32_t> segs(fseg.data(), nfine);
+                        const std::span<const float> gates(gate.data(), nfine);
+                        const auto H = [&](Vec3 q) { return detail::fine_height(fine, segs, gates, q, n); };
+                        // Metres of rise per metre, in the relief's units (the normal takes -0.10 * h).
+                        const float to_units = 1.0f / 0.10f;
+                        hx += to_units * (H(p + T * h) - H(p - T * h)) / (2.0f * h);
+                        hy += to_units * (H(p + B * h) - H(p - B * h)) / (2.0f * h);
+                    }
                     if (areola.any) {
                         const float pig = areola.pigment(p);
                         if (pig > 0) {

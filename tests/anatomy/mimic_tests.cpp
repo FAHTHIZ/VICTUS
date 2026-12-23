@@ -3928,3 +3928,31 @@ TEST_CASE("MIMIC: the back of the hand carries a knuckle row (ADR-0661)") {
     const Vec3 a = at("Middle1.L"), b = at("Ring1.L");
     CHECK(lift_near((a + b) * 0.5f) < lift_near(a));
 }
+
+TEST_CASE("MIMIC: the normal map carries serratus slips and hand tendons (ADR-0662)") {
+    // With the micro relief off, the skin normal map bends only at the nails, areolae and the
+    // fine landmark relief. The serratus fades with the Landmarks slider; the tendons do not.
+    const auto normal_map = [](float landmarks) {
+        mimic::Params p = mimic::find_preset("athletic_male")->design.resolve();
+        p.detail.landmarks = landmarks;
+        Body b = mimic::generate(p);
+        mimic::SkinLook look;
+        look.pores = 0;
+        mimic::BakeOptions opt;
+        opt.skin_size = 512;
+        REQUIRE(mimic::bake_materials(b, look, opt));
+        REQUIRE(b.landmark_fade.ok);
+        for (const Texture& t : b.textures)
+            if (t.name == "SkinNormal") return t.rgba;
+        return std::vector<std::uint8_t>{};
+    };
+    const std::vector<std::uint8_t> on = normal_map(0), off = normal_map(-1);
+    REQUIRE(on.size() == off.size());
+    std::size_t differ = 0, tilted_off = 0;
+    for (std::size_t i = 0; i + 3 < on.size(); i += 4) {
+        differ += std::abs(int(on[i]) - int(off[i])) + std::abs(int(on[i + 1]) - int(off[i + 1])) > 3;
+        tilted_off += std::abs(int(off[i]) - 128) + std::abs(int(off[i + 1]) - 128) > 10;
+    }
+    CHECK(differ > 300);     // the serratus and oblique slips
+    CHECK(tilted_off > 300); // tendons, nails and areolae remain
+}
