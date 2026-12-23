@@ -3661,3 +3661,29 @@ TEST_CASE("MIMIC: the lower belly control flattens the front profile (ADR-0650)"
     const auto parsed = mimic::parse_text(mimic::write_text(raw));
     CHECK(parsed.design.raw.belly == -0.6f);
 }
+
+TEST_CASE("MIMIC: lid edges are spread so the eye corners carry few slivers (ADR-0651)") {
+    const auto slivers = [](const Body& b, const math::Vec3& eye) {
+        const BodyPart& s = b.parts[0];
+        int n = 0;
+        for (std::uint32_t t = s.first_index; t + 2 < s.first_index + s.index_count; t += 3) {
+            const math::Vec3 V[3] = {b.positions[b.indices[t]], b.positions[b.indices[t + 1]], b.positions[b.indices[t + 2]]};
+            if (math::length((V[0] + V[1] + V[2]) * (1.0f / 3.0f) - eye) > 0.03f) continue;
+            float mn = 180;
+            for (int k = 0; k < 3; ++k) {
+                const math::Vec3 e1 = V[(k + 1) % 3] - V[k], e2 = V[(k + 2) % 3] - V[k];
+                mn = std::min(mn, std::acos(std::clamp(math::dot(e1, e2) / (math::length(e1) * math::length(e2) + 1e-20f), -1.0f, 1.0f)) * 57.2958f);
+            }
+            n += mn < 5.0f;
+        }
+        return n;
+    };
+    for (const char* id : {"average_male", "average_female", "heavy_female"}) {
+        const Body b = mimic::generate(mimic::find_preset(id)->design.resolve());
+        int n = 0;
+        for (const auto& j : b.joints)
+            if (j.name == "Eye.L" || j.name == "Eye.R") n += slivers(b, j.world_position);
+        MESSAGE(std::string(id) << ": " << n << " slivers within 3 cm of the eyes");
+        CHECK(n <= 22); // 45-67 before the spread
+    }
+}

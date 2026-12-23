@@ -598,3 +598,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: lower belly control (ADR-0650, foundation D13 fixed): `Params::belly` and a Lower belly
   slider; slim/athletic/average female presets -0.7/-0.8/-0.5 bring the belly back to the rib line
   (lead +1.6/+1.3/+2.3 -> +0.1/-0.2/+1.1 cm), hips unchanged.
+- 2026-12-23: lid edge spreading (ADR-0651, foundation D10 partly): lid edges under 0.8 mm are pushed
+  apart over the eye surface after the conformance; skin slivers 69-97 -> 44-56 per preset; the mouth
+  corners (lip seal) remain.

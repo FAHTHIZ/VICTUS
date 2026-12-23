@@ -1145,6 +1145,56 @@ bool has_eyes(const Body& body) {
 
 bool conform(const EyeShape& e, Vec3& p, float gap);
 
+// Lid edge spreading (ADR-0651, foundation D10): the lid fit and the conformance press the margin
+// and the rows behind it onto the same patch of the eye surface, leaving lid edges of 0.1-0.2 mm
+// and needle triangles along the lid. Each lid edge shorter than kSpreadEdge pushes its two ends
+// apart along itself, in the plane tangent to the eye, by a share of the shortfall; the ends are
+// then conformed again, so they only spread over the surface they already rest on. The push is a
+// continuous function of the geometry (no thresholds on angles or accept tests), so the eye-region
+// shapes still carry the lids as one piece.
+constexpr float kSpreadEdge = 0.0008f; // m at unit scale
+void spread_lid(const Asset& A, const std::vector<std::uint32_t>& skin, const std::vector<float>& wgt, const EyeShape& e,
+                std::vector<Vec3>& P, float scale) {
+    std::vector<std::uint32_t> rep(A.np, ~0u);
+    for (std::uint32_t v = 0; v < A.nr; ++v)
+        if (rep[A.map[v]] == ~0u) rep[A.map[v]] = v;
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> edges;
+    for (std::size_t t = 0; t + 2 < skin.size(); t += 3)
+        for (int k = 0; k < 3; ++k) {
+            std::uint32_t a = A.map[skin[t + std::size_t(k)]], b = A.map[skin[t + std::size_t((k + 1) % 3)]];
+            if (wgt[a] == 0.0f || wgt[b] == 0.0f || a == b) continue;
+            if (a > b) std::swap(a, b);
+            edges.emplace_back(a, b);
+        }
+    std::sort(edges.begin(), edges.end());
+    edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
+    const float l0 = kSpreadEdge * scale;
+    std::vector<Vec3> push(A.np);
+    for (int it = 0; it < 8; ++it) {
+        std::fill(push.begin(), push.end(), Vec3{0, 0, 0});
+        for (const auto& [a, b] : edges) {
+            const Vec3 d = P[rep[b]] - P[rep[a]];
+            const float l = len(d);
+            if (l >= l0 || l < 1e-9f) continue;
+            const float x = 1.0f - l / l0, s = 0.25f * (l0 - l) * x * (2.0f - x); // eases to 0 at l0
+            const Vec3 dir = d * (1.0f / l);
+            push[a] = push[a] - dir * s;
+            push[b] = push[b] + dir * s;
+        }
+        for (std::uint32_t q = 0; q < A.np; ++q) {
+            if (rep[q] == ~0u || wgt[q] == 0.0f) continue;
+            const Vec3 p = P[rep[q]], u = unit(p - e.c);
+            const Vec3 t = push[q] - u * math::dot(push[q], u);
+            if (math::dot(t, t) == 0.0f) continue;
+            Vec3 np = p + t;
+            conform(e, np, kLidGap);
+            P[rep[q]] = np;
+        }
+    }
+    for (std::uint32_t v = 0; v < A.nr; ++v)
+        if (wgt[A.map[v]] > 0.0f) P[v] = P[rep[A.map[v]]];
+}
+
 // The lash rig (ADR-0614): each eye's rim and its eyeball on this body.
 detail::LashRig lash_rig(const Body& body) {
     const EyeRig& R = eye_rig();
@@ -1254,6 +1304,7 @@ void add_eyes(Body& body, float eye_scale) {
             if (d > t) body.positions[v] = c + u * (d - k * std::min(kLidFit * body.model_scale * eye_scale, d - t));
         }
         for (std::uint32_t v = 0; v < A.nr; ++v) conform(e, body.positions[v], kLidGap);
+        spread_lid(A, skin, wgt, e, body.positions, body.model_scale * eye_scale);
         // Lid normals from the skin without the cover (ADR-0641): the base normals still count the
         // cover's bridge triangles, which turned the lid margin's normals toward the cornea.
         {

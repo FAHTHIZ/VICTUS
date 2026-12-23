@@ -7820,6 +7820,37 @@ Consequences. Navel girth / depth / front lead over the lower ribs: slim female 
 afterwards and follows. Limits: front profile only (no love-handle or flank control), no change with
 posture or breathing, and the measurement solve does not target navel girth.
 
+### ADR-0651: Lid edge spreading at generation
+
+Status: Accepted (2026-12-23). Partly fixes defect D10 of docs/MIMIC_FOUNDATION.md.
+
+Context. The skin carried 67-97 sliver triangles (minimum angle under 5°) per preset, all at the eye
+and mouth corners. At the eyes, the lid fit (ADR-0617) draws the margin and four rings behind it
+toward the eyeball and `conform` then pushes every lid vertex out to the eye surface at all gaze
+directions: rows that lay one behind the other end up on the same patch of surface, 0.1-0.2 mm apart,
+and the strip between them becomes needles. They are not in the asset's rest mesh.
+
+Decision. After the conformance, `spread_lid` runs 8 simultaneous rounds over the welded lid edges:
+each edge shorter than 0.8 mm (at unit scale) pushes its ends apart along itself by a quarter of the
+shortfall, eased to nothing at 0.8 mm; the push is projected into the plane tangent to the eye and
+each moved vertex is conformed again, so it only slides over the surface it already rests on. The rim
+moves too (the socket, lashes and tear line are built from it afterwards). Topology, UVs, weights and
+expression deltas are unchanged.
+
+Alternatives. (1) Edge flips and needle collapses at generation: changes the index buffer per body
+and broke the blink and lid tests in an earlier attempt. (2) Laplacian relaxation of lid vertices
+with a "keep the move only if the worst angle opens" rule: reached 4-6 slivers at the eyes, but the
+accept rule is discontinuous, so the eye-tilt control (which turns the lids but not the eyeball)
+moved lid vertices up to 0.55 mm off the rigid motion the eye-region test allows (0.15 mm); the same
+relaxation without the rule made new slivers. The edge push is continuous in the geometry, so the eye
+shapes still carry the lids as one piece (worst deviation 0.034 mm, as before).
+
+Consequences. Slivers on the skin: average male 69 -> 44, average female 92 -> 46, slim female 94 ->
+46, heavy female 97 -> 56 (mean body 75 -> 44); within 3 cm of the eyes 8-18 remain. Lid clearance
+over expressions and 30° gaze stays above 0.27 mm and the blink still closes. Generation costs about
+1 ms more. Limits: the 28 mouth-corner slivers from the lip seal (ADR-0641) are untouched; the
+remaining eye slivers are caps at the canthi, which need a flip.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
