@@ -74,8 +74,9 @@ Renders: `docs/images/mimic/foundation/review_male_turn.jpg` (average male, same
 ## Order of work
 
 1. ADR-0652: areola pigment and the bust ridge (done).
-2. The inframammary fold and chest faceting: local refinement of the bust and fold (as for the toes,
-   ADR-0642), then a render subdivision option for the whole skin.
+2. The inframammary fold and chest faceting. Local refinement was tried and rejected (ADR-0653): it
+   exposed 1-3 mm undulations in the bust's vertices. Fair the bust result first, then refine or
+   subdivide.
 3. D2 torso landmarks: costal margin, linea alba, epigastric hollow, ASIS and iliac crest, pectoral
    edge, all faded by body fat.
 4. Buttocks: gluteal fold and cleft depth.

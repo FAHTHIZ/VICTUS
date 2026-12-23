@@ -135,6 +135,7 @@ int main(int argc, char** argv) {
         else if (k == "tone") look.tone = f;
         else if (k == "warmth") look.warmth = f;
         else if (k == "freckles") look.freckles = f;
+        else if (k == "pores") look.pores = f; // micro relief strength (0 shows the bare geometry)
         else if (k == "stubble")
             look.stubble = f;
         else if (k == "flush") look.flush = f;

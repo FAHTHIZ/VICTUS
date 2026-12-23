@@ -605,3 +605,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   bodies with MetaHuman, Genesis and Character Creator region by region (the gap is subdivision and
   sculpted detail, not the cage's vertex count); the areolae are pigmented with tubercles, and the
   ridge below each nipple (the bust gate) is gone.
+- 2026-12-23: chest refinement investigated and rejected (ADR-0653): two local levels cut fold edges
+  from 28 to 8 mm, but every variant rendered wrinkles on the lower pole that ADR-0652 hides at 1.5 cm;
+  no code change, the next step is fairing the bust on MHR's vertices.

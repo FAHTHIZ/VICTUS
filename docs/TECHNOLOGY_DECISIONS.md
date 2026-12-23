@@ -7889,6 +7889,43 @@ average female and male. Breast projection and the fold tests are unchanged. Sti
 itself is faceted at the 1.5 cm chest edges; there is no areola pigment control (it follows the skin
 tone); and there are no seasonal or parity changes in size or tone.
 
+### ADR-0653: Local chest refinement (investigated, rejected)
+
+Context. The reference review (docs/MIMIC_REFERENCE_COMPARISON.md) named chest faceting as the most
+visible "low poly" symptom. MHR's chest edges are about 1.5 cm, so the fold and lower pole of the
+female presets are drawn on edges up to 28 mm (194 triangles per side between nipple and fold on the
+average female). The planned fix was local refinement of the bust and fold, as for the toes
+(ADR-0642).
+
+What was tried. (1) Two red-green levels over MHR's chest triangles after the nipple pass: 9 cm
+medial to 13 cm lateral of the nipple, 14 cm below to 8 cm above it, skipping triangles with upper-arm
+weight. The skin went from 27,989 to 30,115 vertices; fold triangles per side went from 194 to about
+2,000-2,260, and the mean longest fold edge from 28.1 to 7.5-9.3 mm; no rest self-intersections.
+(2) New midpoints were placed by the normal part of the Loop edge rule, by plain chord midpoints, or
+again after every deformation from their final parents. (3) The bust's facing mask was relaxed over
+the chest, and its displacement field relaxed over its own support, on the refined and on the
+original mesh.
+
+Result. Every refined variant rendered worse than ADR-0652: wrinkles and creases across the lower
+pole and fold on the average, slim and heavy presets ([chest_refinement.jpg](images/mimic/foundation/chest_refinement.jpg),
+top row ADR-0652, bottom row two refinement levels; one level is milder but visible). Turning off
+the occlusion bake, the normal map, the landmarks, the rest-contact pass, the gate, or the midpoint
+rule left the wrinkles. Placing the midpoints from the final surface, which can only interpolate the
+ADR-0652 shape, made them worse. The refined surface sits 1-5 mm inside the ADR-0652 surface in an
+uneven pattern across the lower pole. The likely reading is that the ADR-0652 vertices themselves
+carry 1-3 mm undulations (MHR scan bumps scaled by the bust), and on 1.5 cm triangles the
+interpolated vertex normals hide them. Any finer surface shows them. Relaxing the bust field on the
+original mesh rendered the same as ADR-0652 but raised the sharpest edge below the nipple from 27-28
+to 31-36 degrees, failing ADR-0652's test.
+
+Decision. No code change. ADR-0652's chest stays. The review renderer gains a `pores=` key for
+isolating relief.
+
+Consequences. Chest faceting stays open (D12), as before. The next attempt should first fair the
+bust result on MHR's own vertices (measured against the clean surface with a point-to-surface
+comparison, not edge angles alone). Only then should refinement or render subdivision be tried, and
+judged on renders at 35 and 90 degrees.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
