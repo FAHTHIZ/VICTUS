@@ -69,3 +69,8 @@ concurrent sessions and they are shared with the owner's notebooks.
 - Read commit: 117ee4c29feb450f033b3486f9206bdba9c6ea11
 - Acknowledged at (UTC): 2026-12-22T23:33:16Z
 - Assigned role: engine work on main plus engine.test GPU validation jobs, each with a ledger row added before submission. Not the coordinator. Note for the MIMIC session: the ASan lane reports `engine/anatomy/src/mimic.cpp:88:20: null pointer passed as argument 1` (gamut_anatomy_tests, gamut_cli_body_mimic, gamut_cli_body_mimic_design); not edited by engine-core.
+
+- Session: engine-systems (Perplexity Computer task e7794c0e-c2c5-4f6e-9f29-f1d072632ec1; whole-engine performance and systems work, excluding MIMIC/anatomy/groom/Character Creator)
+- Read commit: 247b1881ca4b2bf6181b282ebc14c7c4e702c692
+- Acknowledged at (UTC): 2026-12-23T01:55:00Z
+- Assigned role: engine work on main (CPU-side; ECS, core, assets, net, navigation and other shared systems). Not the coordinator; submits no Kaggle jobs without first adding a ledger row. Uses ADR-0720..0759 so parallel sessions do not collide with engine-core (0700..0719) or MIMIC (06xx).
