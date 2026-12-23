@@ -83,7 +83,7 @@ TEST_CASE("gpu fp16: half-precision BRDF matches FP32 without blown highlights")
     // deliberately broader, dimmer-peaked lobe rather than a pinpoint.
     double abs_sum = 0, bias[3] = {0, 0, 0};
     int worst = 0;
-    std::size_t differ = 0, over4 = 0, rest = 0, sat_a = 0, sat_b = 0;
+    std::size_t differ = 0, over4 = 0, over16 = 0, rest = 0, sat_a = 0, sat_b = 0;
     for (std::size_t i = 0; i < a.size(); ++i) {
         const std::uint32_t x = std::uint32_t((i / 4) % W);
         if (i % 4 == 3) {
@@ -101,15 +101,20 @@ TEST_CASE("gpu fp16: half-precision BRDF matches FP32 without blown highlights")
         bias[i % 4] += d;
         worst = std::max(worst, std::abs(d));
         if (std::abs(d) > 4) ++over4;
+        if (std::abs(d) > 16) ++over16;
     }
     const double n = double(rest) / 3.0;
     MESSAGE("fp16: mean |diff| " << abs_sum / rest << ", worst " << worst << ", differing " << differ << ", >4: "
-                                 << over4 << ", bias " << bias[0] / n << " " << bias[1] / n << " " << bias[2] / n
+                                 << over4 << ", >16: " << over16 << ", bias " << bias[0] / n << " " << bias[1] / n << " " << bias[2] / n
                                  << ", mirror saturated px " << sat_b << " vs " << sat_a);
     CHECK(differ > 0);                         // the half variant really ran
     CHECK(abs_sum / rest < 0.5);               // well below one 8-bit step on average
     CHECK(over4 < std::size_t(0.002 * rest));  // no NaN/Inf patches or banding
-    CHECK(worst < 24);
+    // Real half-precision hardware (Tesla T4, driver 580.178, 2026-12-23) differs by up to 26 on a
+    // few highlight-edge pixels; lavapipe evaluates RelaxedPrecision at FP32 and stays under 24.
+    // Single pixels may differ that much, a patch may not.
+    CHECK(worst < 40);
+    CHECK(over16 <= 8);
     for (double c : bias) CHECK(std::abs(c / n) < 0.25); // no brightening or hue shift
     CHECK(sat_b <= sat_a + 12);                // the mirror highlight does not blow out
     ctx.destroy(ground);

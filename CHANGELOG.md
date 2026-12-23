@@ -33,6 +33,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - `gamut body --expression <preset | shape=weight,...>` saves a facial expression as the body's default blend-shape weights (ADR-0606), `--no-face` leaves the 43 shapes out, and `--list` prints the expression presets and shape names. `anatomy::write_glb` takes the default weights.
 
 ### Fixed
+- Baked probe lighting: Low weighs probes by facing like the other tiers, so light no longer leaks through thin walls on Low, and the probes' sun occlusion is interpolated by position again, so surfaces under a roof are shaded as before ADR-0592 (ADR-0711).
+- Studio: in the Animate layout the controller graph was squeezed to a 60 px strip where nodes could not be clicked. In wide panels it now fills the left from under the tabs, with the toolbar and layer picker beside it (ADR-0712).
 - Virtualised geometry no longer keeps folded duplicate triangles (a triangle and its mirror image) that the simplifier can produce on flat regions (ADR-0710). The plane crack test now checks for holes, which also makes it pass on the Debug and sanitizer CI builds.
 - The convex decomposition job-system test waits on a wall-clock deadline instead of a fixed step count, so slow Debug and sanitizer runs no longer time out (ADR-0705).
 - Anatomy tape measurements of the thigh, calf, ankle, upper arm and wrist now use only the triangles on that limb, so a slice no longer catches the torso. The MIMIC upper arm read 141.9 cm instead of 37.7 cm; the mannequin measurement tests still pass.

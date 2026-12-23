@@ -261,6 +261,41 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
         (ctrl_layer_ >= 0 && !whole.layers[static_cast<std::size_t>(ctrl_layer_)].machine))
         ctrl_layer_ = -1;
 
+    const std::int32_t layer = ctrl_layer_;
+    // What the preview or the running game plays now, for the graph (base layer only).
+    ctrl_live_state_.clear();
+    ctrl_live_previous_.clear();
+    if (layer < 0)
+        if (animation::AnimationSystem* sys = animation_inspected()) {
+            const animation::ControllerStatus st = sys->controller_status(active_scene(), e);
+            if (st.valid && st.controller == path) {
+                ctrl_live_state_ = st.state;
+                ctrl_live_previous_ = st.previous_state;
+                ctrl_live_time_ = st.normalized_time;
+            }
+        }
+    // Wide panels: the graph fills the left from just under the tabs and the toolbar, layer picker
+    // and details scroll on the right (ADR-0492, ADR-0712: with the toolbar above it the graph of a
+    // bottom-docked panel shrank to a 60 px strip with its nodes outside the clickable canvas).
+    // Narrow or short panels stack a fixed-height graph under the layer picker.
+    const Controller& c = layer < 0 ? whole : *whole.layers[static_cast<std::size_t>(layer)].machine;
+    const ImVec2 pane = ImGui::GetContentRegionAvail();
+    const bool side = pane.x >= 640.0f && pane.y >= 160.0f;
+    struct EndChildOnExit {
+        bool on;
+        ~EndChildOnExit() {
+            if (on) ImGui::EndChild();
+        }
+    } details_child{side};
+    if (side) {
+        ImGui::BeginChild("##ctrlgraphpane", ImVec2(std::floor(pane.x * 0.56f), 0), ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        draw_controller_graph(c, layer, true);
+        ImGui::EndChild();
+        ImGui::SameLine();
+        ImGui::BeginChild("##ctrldetails", ImVec2(0, 0));
+    }
+
     // toolbar
     ImGui::BeginDisabled(!doc.dirty);
     if (ImGui::Button("Save")) {
@@ -294,7 +329,6 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
     // Edits of the whole controller (parameters, layers) and of the machine being shown (the base
     // states or a layer's).
     auto apply_base = [&](auto&& fn) { (void)edit_controller(std::forward<decltype(fn)>(fn)); };
-    const std::int32_t layer = ctrl_layer_;
     auto apply = [&](auto&& fn) {
         (void)edit_controller([&](Controller& x) { return animation::edit_machine(x, layer, fn); });
     };
@@ -340,40 +374,9 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
             ctrl_state_ = 0;
         }
     }
-    // What the preview or the running game plays now, for the graph (base layer only).
-    ctrl_live_state_.clear();
-    ctrl_live_previous_.clear();
-    if (layer < 0)
-        if (animation::AnimationSystem* sys = animation_inspected()) {
-            const animation::ControllerStatus st = sys->controller_status(active_scene(), e);
-            if (st.valid && st.controller == path) {
-                ctrl_live_state_ = st.state;
-                ctrl_live_previous_ = st.previous_state;
-                ctrl_live_time_ = st.normalized_time;
-            }
-        }
-    // Wide panels: the graph fills the left, the details scroll on the right (ADR-0492); narrow
-    // ones stack a fixed-height graph above the details.
-    const Controller& c = layer < 0 ? whole : *whole.layers[static_cast<std::size_t>(layer)].machine;
-    const ImVec2 pane = ImGui::GetContentRegionAvail();
-    const bool side = pane.x >= 640.0f;
-    struct EndChildOnExit {
-        bool on;
-        ~EndChildOnExit() {
-            if (on) ImGui::EndChild();
-        }
-    } details_child{side};
-    if (side) {
-        ImGui::BeginChild("##ctrlgraphpane", ImVec2(std::floor(pane.x * 0.56f), 0), ImGuiChildFlags_None,
-                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-        draw_controller_graph(c, layer, true);
-        ImGui::EndChild();
-        ImGui::SameLine();
-        ImGui::BeginChild("##ctrldetails", ImVec2(0, 0));
-    } else if (ImGui::CollapsingHeader("Graph##edit", ImGuiTreeNodeFlags_DefaultOpen)) {
-        draw_controller_graph(c, layer, false);
-    } else {
-        ctrl_graph_screen_.clear();
+    if (!side) {
+        if (ImGui::CollapsingHeader("Graph##edit", ImGuiTreeNodeFlags_DefaultOpen)) draw_controller_graph(c, layer, false);
+        else ctrl_graph_screen_.clear();
     }
     if (!ctrl_doc_) return;
     if (layer >= 0) draw_controller_layer(e, whole, layer);

@@ -226,13 +226,15 @@ void Editor::draw_animation_panel() {
         return;
     }
     const Name* nm = s.world().get<Name>(e);
+    ImGui::AlignTextToFramePadding();
     ImGui::Text("%s", nm ? nm->value.c_str() : "(entity)");
     // Clip scrubbing (ADR-0607): one clip on this character, paused at any time, outside the
     // controller. It is an Animation preview, so the pose and the Animator are restored after.
+    // On the name's line, so the controller graph below keeps its height (ADR-0712).
     if (!play_scene_ && !clip_scrubbing()) {
-        if (ImGui::Button("Scrub a Clip") && !begin_clip_scrub(e)) notify("This character's model has no animation clips", true);
         ImGui::SameLine();
-        ImGui::TextDisabled("pose one clip at any frame; restored afterwards");
+        if (ImGui::Button("Scrub a Clip") && !begin_clip_scrub(e)) notify("This character's model has no animation clips", true);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Pose one clip at any frame; the pose is restored afterwards");
     }
     if (clip_scrubbing() && !play_scene_) {
         auto* live = s.world().get<animation::AnimatorComponent>(e);
@@ -308,6 +310,7 @@ void Editor::draw_animation_panel() {
     }
     anim_edit_tab_drawn_ = false;
     const std::string path = a->controller;
+    ImGui::SameLine();
     ImGui::TextDisabled("%s", path.c_str());
     if (ImGui::BeginTabBar("##animtabs", ImGuiTabBarFlags_DrawSelectedOverline)) {
         const int request = std::exchange(anim_tab_request_, 0);

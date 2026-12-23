@@ -211,10 +211,13 @@ TEST_CASE("editor: 3D project workflow end to end") {
         const Entity e = h.ed->pick({x, Harness::VH * 0.45f}, {float(Harness::VW), float(Harness::VH)});
         if (!e.is_null()) picked.insert(s.world().get<Name>(e)->value);
     }
+    std::string picked_names;
+    for (const std::string& n : picked) picked_names += n + "; ";
+    INFO("picked: " << picked_names);
     CHECK(picked.count("Spinning Cube") == 1);
-    // The player's skinned Mannequin M (its body primitives are the MannequinM_Body[0..3] parts).
-    CHECK((picked.count("MannequinM_Body[0]") + picked.count("MannequinM_Body[1]") + picked.count("MannequinM_Body[2]") +
-           picked.count("MannequinM_Body[3]")) >= 1);
+    // The player's skinned Mannequin M: its body is `MannequinM_Body`, or `MannequinM_Body[n]` when the
+    // GLB splits it into several primitives.
+    CHECK(std::any_of(picked.begin(), picked.end(), [](const std::string& n) { return n.rfind("MannequinM_Body", 0) == 0; }));
 
     // Create, undo, redo.
     const Entity cube = h.ed->create_entity(editor::Primitive::Cube);

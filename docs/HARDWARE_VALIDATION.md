@@ -39,6 +39,14 @@ The script runs a single Release build, the test suites and the benchmarks. Stop
 
 Do not edit the platform matrix from memory. Attach the `.tar.gz` (or link the Actions artifact) to the change that updates [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md) or [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), and compare benchmark runs only between captures from the same machine with `tools/perf/compare_bench.py`.
 
+## Results so far
+
+| Date (UTC) | Device | Commit | What ran | Result |
+|---|---|---|---|---|
+| 2026-12-23 | Kaggle, 2x NVIDIA Tesla T4 (datacenter Turing, 15 GB), driver 580.178.04, Vulkan 1.4.312, headless (`GAMUT_HEADLESS_GPU=1`, no presentation) | 264e920b | `gamut compute submit engine.test` job `14a5aa80`: Release build of `gamut_gpu_tests` and `gamut_editor_tests` on the NVIDIA Vulkan driver (the worker refuses software fallback) | `gamut_gpu_tests` 301/304 cases in 92 s (lavapipe on the 2-core sandbox: well over an hour). Failures: the two probe cases fixed by ADR-0711 (they fail on lavapipe too) and `gpu fp16` worst pixel 26 against a limit of 24; real FP16 differs on a few highlight-edge pixels (mean 0.008, 13 pixels over 4), so the test now bounds outliers instead of one pixel. `gamut_editor_tests` 64/65; the failure was the stale picking name also seen on lavapipe. Build 24 min on 4 vCPUs. First run of the whole GPU suite on a physical GPU |
+
+This is a datacenter GPU without a display: swapchain, present modes and vsync remain untested on physical hardware, and the result says nothing about AMD, Intel, Apple or mobile GPUs.
+
 ## Not covered yet
 
 - Windows and macOS: the script is Linux only. On Windows, the CI steps in `.github/workflows/ci.yml` can be followed by hand.
