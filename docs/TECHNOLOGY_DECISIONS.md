@@ -6991,6 +6991,42 @@ tissue from making it worse); it is one-sided, CPU-only, and samples are 12 mm a
 thin parts (fingers) are not colliders. Cost rises about five times when contacts are possible;
 `set_quality(Low)` keeps handle-only contacts.
 
+### ADR-0628: MIMIC review renders through the engine renderer, and the look pass they drove
+
+Status: Accepted (2026-12-23). Extends ADR-0613, ADR-0614, ADR-0622 and M10.
+
+Context. MIMIC was judged by eye only through `tools/anatomy/review/mimic_look`, a CPU rasteriser
+with its own GGX lighting. It is not what a game shows: the engine's subsurface skin, clearcoat,
+anisotropy, shadows, TAA and import path never took part, and hair, lash and skin problems that
+only appear in the shipping renderer went unseen.
+
+Decision.
+- `gamut_mimic_gpu_tests` (tests/render/gpu_mimic_render_tests.cpp, label gpu) generates a
+  dressed, textured MIMIC character, writes it with `write_glb`, imports it through the asset
+  database and draws it with the scene renderer under a portrait key and fill light with TAA
+  (12 frames to converge), at a face close-up and a full-body view. It saves `mimic_face.png` and
+  `mimic_body.png` under test_output and reports each frame's hash, time and skinned draws.
+  `GAMUT_MIMIC_RENDER_SIZE` and `GAMUT_MIMIC_TEXTURE_SIZE` raise the resolution. It is its own
+  small target so a review build and the Kaggle `engine.test` run compile only what it needs; it
+  runs locally on SwiftShader (`VK_ICD_FILENAMES=.../vk_swiftshader_icd.json`).
+- What the first engine renders showed, and the changes made:
+  - Upper lashes fanned straight up the lid (lift 0.22 + curl 0.8 rad on top of an already
+    upward radial): now lift 0.02, curl 0.55, so they leave forward and curl at the tip; lower
+    lashes are 1.8 to 3.4 mm and finer (0.07 mm).
+  - Skin was a single flat tone: the bake adds regional undertones (yellower forehead, a stronger
+    haemoglobin middle third with capillary spots, a darker orbit), a lighter vermilion border,
+    and a beard shadow (`SkinLook::stubble`, `look.stubble`, `--look stubble=`, Creator slider):
+    a blue-grey cast and shaved follicle dots on jaw, chin, upper lip and sideburns. Skin roughness
+    rises from 0.58 to 0.62 (T-zone 0.44 to 0.50), so the forehead no longer reads as waxy.
+  - Sclera albedo drops from 0.80 to 0.66 (linear), as measured sclera is not paper white.
+  - Scalp hair cards export `KHR_materials_anisotropy` (strength 0.8, rotated a quarter turn onto
+    the strands) and roughness 0.6 instead of 0.42, which read as wet plastic.
+
+Consequences. Every look change can now be checked in the shipping renderer before it lands.
+Remaining gaps the renders show: dark hair takes on the sky's blue (no hair-specific multiple
+scattering), hair cards still look like cards at close range, 512² test maps are soft, and the
+importer drops the blended eye layers to alpha-tested (cornea, tear line, occlusion).
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

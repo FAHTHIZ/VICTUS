@@ -635,7 +635,7 @@ bool add_hair(Body& body, const HairOptions& options) {
     part.name = "hair_scalp";
     part.first_index = std::uint32_t(body.indices.size());
     part.base_color = {options.color[0], options.color[1], options.color[2], 1.0f};
-    part.roughness = 0.42f;
+    part.roughness = 0.6f; // with the anisotropic highlight (glb.cpp); glossier reads as wet plastic
     part.double_sided = true;
     part.alpha_cutoff = 0.35f;
     const float neck_y = body.joints[std::size_t(neck)].world_position.y, chest_y = body.joints[std::size_t(chest)].world_position.y;

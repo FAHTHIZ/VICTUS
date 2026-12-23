@@ -111,17 +111,19 @@ const std::array<std::vector<Lash>, 2>& layout() {
                     float len;
                     if (arc == 0) {
                         len = 0.0050f + 0.0038f * std::sin(3.14159f * std::pow(a, 0.75f));
-                        l.lift = 0.22f + clump_lift + 0.08f * (frand(s) - 0.5f);
-                        l.curl = 0.80f + 0.2f * (frand(s) - 0.5f);
+                        // Forward out of the lid, curling up only toward the tip (the radial at the
+                        // upper margin already tilts up ~30 degrees).
+                        l.lift = 0.02f + clump_lift + 0.08f * (frand(s) - 0.5f);
+                        l.curl = 0.55f + 0.2f * (frand(s) - 0.5f);
                     } else {
-                        len = 0.0022f + 0.0022f * std::sin(3.14159f * a);
-                        l.lift = 0.25f + clump_lift + 0.1f * (frand(s) - 0.5f);
-                        l.curl = 0.35f + 0.15f * (frand(s) - 0.5f);
+                        len = 0.0018f + 0.0016f * std::sin(3.14159f * a);
+                        l.lift = 0.10f + clump_lift + 0.1f * (frand(s) - 0.5f);
+                        l.curl = 0.25f + 0.15f * (frand(s) - 0.5f);
                     }
                     l.length = len * len_scale * (0.88f + 0.24f * frand(s));
                     l.lean = (a - 0.45f) * 0.55f + clump_lean;
                     l.row = row;
-                    l.width = arc == 0 ? 0.00015f : 0.00010f;
+                    l.width = arc == 0 ? 0.00012f : 0.00007f;
                     v.push_back(l);
                 }
             };

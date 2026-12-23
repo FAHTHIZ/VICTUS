@@ -250,6 +250,18 @@ gamut_add_test(gamut_gpu_tests
 target_compile_definitions(gamut_gpu_tests PRIVATE GAMUT_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"
     GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
+# MIMIC through the engine renderer (M10): small so review runs and the Kaggle T4 build it fast.
+if(TARGET GAMUT::Anatomy)
+gamut_add_test(gamut_mimic_gpu_tests
+    SOURCES
+        render/gpu_fixture.cpp
+        render/gpu_mimic_render_tests.cpp
+    DEPS GAMUT::Runtime GAMUT::Platform GAMUT::Anatomy GAMUT::Project
+    LABELS gpu)
+target_compile_definitions(gamut_mimic_gpu_tests PRIVATE GAMUT_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"
+    GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+endif()
+
 if(TARGET GAMUT::EditorCore)
 gamut_add_test(gamut_editor_tests
     SOURCES

@@ -221,13 +221,30 @@ public:
         Vec3 c = base_;
         // Melanin mottling (large soft blotches) and a little chroma variation.
         const float blot = n_.fbm(pm * (1 / 35.0f) + Vec3{3, 1, 7}, 3);
-        c = c * (1.0f + 0.10f * blot);
+        c = c * (1.0f + 0.14f * blot);
+        // Regional undertones (as on photographed faces): a yellower forehead, a redder middle
+        // third, a darker, cooler orbit.
+        c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{1.02f, 1.0f, 0.93f}, f.forehead));
+        c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.90f, 0.86f, 0.90f}, 0.6f * f.socket));
         const float hue = n_(pm * (1 / 60.0f) + Vec3{77, 5, 1});
         c = mul(c, Vec3{1.0f + 0.03f * hue, 1.0f, 1.0f - 0.03f * hue});
         // Haemoglobin: cheeks, nose, ears, chin; deeper tones show it less.
         const float blood = clamp01(look_.flush * (0.9f * f.cheek + 0.7f * f.nose + 0.8f * f.ear + 0.3f * f.chin)) *
                             (1.0f - 0.6f * clamp01(look_.tone));
-        c = mul(c, Vec3{1.0f, 1.0f - 0.22f * blood, 1.0f - 0.18f * blood});
+        c = mul(c, Vec3{1.0f, 1.0f - 0.30f * blood, 1.0f - 0.24f * blood});
+        // Broken capillaries and small red spots around the nose and on the cheeks.
+        const float spot = smooth(0.55f, 0.75f, m_(pm * (1 / 2.2f) + Vec3{13, 17, 19})) *
+                           clamp01(f.nose + 0.6f * f.cheek + 0.3f * f.chin);
+        c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.98f, 0.80f, 0.82f}, 0.5f * spot * (1.0f - 0.6f * clamp01(look_.tone))));
+        // Beard shadow: shaved follicles read as a blue-grey cast plus dark dots ~0.8 mm apart.
+        float follicle = 0;
+        if (look_.stubble > 0 && f.beard > 0) {
+            const float sb = clamp01(look_.stubble) * f.beard;
+            follicle = smooth(0.45f, 0.70f, m_(pm * (1 / 0.45f) + Vec3{29, 3, 11})) *
+                       smooth(2.0f, 4.0f, 0.8f / (footprint / L_.mm));
+            c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.80f, 0.84f, 0.88f}, 0.7f * sb));
+            c = lerp(c, math::min(hair_, c * 0.5f), clamp01(0.6f * sb * follicle + 0.12f * sb));
+        }
         // Under-eye: thin, slightly darker and cooler skin.
         c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.86f, 0.80f, 0.86f}, f.under_eye));
         // Upper eyelid: a touch darker and pinker.
@@ -244,6 +261,8 @@ public:
             const float furrow = 0.06f * n_(pm.x * 1.6f, pm.y * 0.25f, pm.z * 1.6f);
             c = lerp(c, lip * (1.0f + furrow), f.lip);
         }
+        // The vermilion border: a thin, slightly lighter ridge (the "white roll").
+        c = c * (1.0f + 0.06f * f.lip_edge);
         // Brow under-tone beneath the hair strands: stroke noise stretched along the brow.
         float brow = 0;
         if (f.brow > 0 && look_.brows > 0) {
@@ -256,11 +275,12 @@ public:
         const float cavity = 1.0f - 0.02f * pore;
         c = c * cavity;
 
-        float rough = 0.58f + 0.06f * undul;
-        rough = lerp(rough, 0.44f, f.tzone);    // forehead and nose: oilier
+        float rough = 0.62f + 0.06f * undul;
+        rough = lerp(rough, 0.50f, f.tzone);    // forehead and nose: oilier
         rough = lerp(rough, 0.38f, f.lip);      // moist lips
         rough = lerp(rough, 0.52f, f.under_eye);
         rough = lerp(rough, 0.70f, brow);
+        rough = lerp(rough, 0.66f, 0.8f * follicle);
         rough += 0.06f * pore;
         return {c, rf.height, std::clamp(rough, 0.2f, 0.95f), 1.0f - 0.25f * pore};
     }
@@ -268,6 +288,10 @@ public:
 private:
     struct Face {
         float face{0}, lip{0}, cheek{0}, nose{0}, ear{0}, chin{0}, under_eye{0}, lid{0}, brow{0}, tzone{0};
+        float beard{0};    // jaw, chin, upper lip and sideburns (where a beard grows)
+        float forehead{0}; // above the brows
+        float socket{0};   // the orbit around the eye, wider than the lid and tear trough
+        float lip_edge{0}; // the vermilion border
     };
     static float gauss(Vec3 d, float r) noexcept { return std::exp(-math::dot(d, d) / (r * r)); }
 
@@ -323,6 +347,31 @@ private:
             const float bow = upper ? 1.3f * std::exp(-std::pow((std::abs(t) - 0.18f) / 0.1f, 2.0f)) - 0.6f * std::exp(-t * t / 0.004f) : 0.0f;
             const float h = (upper ? 7.0f : 9.0f) * shape + 1.2f + bow;
             f.lip = smooth(h + 0.8f, h - 0.6f, d);
+            f.lip_edge = std::exp(-std::pow((d - h) / 0.7f, 2.0f));
+        }
+        // Beard: below a line from under the nose (midline) through the lower cheek to the front of
+        // the ear (sideburn), above the jaw's underside, not on the lips or nostrils.
+        {
+            const float ax = std::abs(p.x - L_.cx) / mm;
+            // The cheek line rises gently from the moustache to the lower cheek; only near the ear
+            // (the sideburn) does the beard reach eye level.
+            const float cheek_line =
+                ax < 22 ? lerp(L_.nose_tip.y - 9 * mm, L_.nose_tip.y - 14 * mm, ax / 22)
+                        : lerp(L_.nose_tip.y - 14 * mm, L_.nose_tip.y - 2 * mm, clamp01((ax - 22) / 30));
+            const float ear_z = 0.5f * (L_.ear[0].z + L_.ear[1].z);
+            const float near_ear = smooth(ear_z + 32 * mm, ear_z + 18 * mm, p.z);
+            const float top = lerp(cheek_line, ec.y - 4 * mm, near_ear);
+            f.beard = smooth(top + 4 * mm, top - 8 * mm, p.y) *
+                      smooth(L_.mouth_mid.y - 85 * mm, L_.mouth_mid.y - 55 * mm, p.y) *
+                      smooth(ear_z + 2 * mm, ear_z + 10 * mm, p.z) * (1.0f - f.lip) *
+                      (1.0f - gauss(mul(p - L_.nose_tip, Vec3{0.8f, 1.2f, 1.0f}), 9 * mm));
+            f.forehead =
+                front * smooth(ec.y + 22 * mm, ec.y + 35 * mm, p.y) * smooth(ec.y + 95 * mm, ec.y + 75 * mm, p.y);
+            for (int k = 0; k < 2; ++k) {
+                const Vec3 e = L_.eye[k];
+                f.socket = std::max(f.socket,
+                                    gauss(mul(p - (e + Vec3{0, 2 * mm, 0}), Vec3{0.8f, 1.0f, 1.0f}), 19 * mm) * front);
+            }
         }
         return f;
     }
@@ -490,7 +539,7 @@ std::vector<std::uint8_t> bake_eye(const SkinLook& look, std::uint32_t size, flo
     std::vector<std::uint8_t> px(std::size_t(size) * size * 4, 255);
     const Noise n(look.seed ^ 0xE7Eull);
     const Vec3 iris{look.iris_color[0], look.iris_color[1], look.iris_color[2]};
-    const Vec3 sclera{0.80f, 0.76f, 0.71f}, vessel{0.55f, 0.12f, 0.10f};
+    const Vec3 sclera{0.66f, 0.60f, 0.55f}, vessel{0.55f, 0.12f, 0.10f};
     for (std::uint32_t y = 0; y < size; ++y)
         for (std::uint32_t x = 0; x < size; ++x) {
             const float u = (float(x) + 0.5f) / float(size) - 0.5f, v = (float(y) + 0.5f) / float(size) - 0.5f;
