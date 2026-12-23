@@ -7060,7 +7060,7 @@ Consequences. Each feature can now change on its own, smoothly and symmetrically
 triangles at either extreme (`mimic_tests.cpp`, "face shapes sculpt their feature"). Limits: the
 controls are symmetric (no per-side face asymmetry yet), there are no eye-region controls (eye size,
 spacing, canthal tilt, lid fold), which would have to move the eye joints and refit the eyeballs, and
-ears have no shape controls. `random()` does not vary the face shapes yet.
+ears have no shape controls. (`random()` varies them since ADR-0630.)
 
 ### ADR-0630: MIMIC eyebrow groom controls
 
@@ -7086,6 +7086,16 @@ Decision.
 - Fix found while wiring the CLI: ADR-0629 had added `gamut body --face` for face shapes, but
   `--face` already reads a face capture (ADR-0623). The face shapes option is now `--face-shape`, and
   `--face` again works on mannequin bodies.
+
+- `mimic::random()` (Generate) now also draws the face shapes (normal, 0.3 times the spread,
+  clamped to ±0.8) and a brow groom (density sd 0.2, thickness 0.12, arch 0.35, length 0.1), after
+  the identity and proportions so those keep their stream. Random characters no longer share the
+  mean face's nose, chin and brows.
+- Fix found by that variety: a retruded chin (seed 1, `chin_projection` -0.79) left less soft
+  tissue than the mouth cavity's lower vestibule is deep, so the cavity showed through the
+  labiomental fold. The cavity is now held 2.5 mm behind the face's front surface (per 1 mm bin,
+  the shallowest of 7 by 7 bins, so its coarse triangles clear the concave fold), and a test casts
+  rays from the cavity below the lip line to check skin covers it.
 
 Consequences. A sparse, flat, short brow and a dense, high-arched, long brow are both one design
 away, and the skin's painted brow follows. Limits: one groom for both sides, no separate head, peak

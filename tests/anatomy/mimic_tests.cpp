@@ -1444,6 +1444,10 @@ TEST_CASE("MIMIC: presets and seeded Generate give valid, distinct bodies") {
         const mimic::Design d = mimic::random(seed);
         INFO("seed " << seed);
         for (const float c : d.raw.identity) CHECK(std::fabs(c) <= 2.5f);
+        for (const float c : d.raw.face)
+            CHECK(std::fabs(c) <= 0.8f);
+        CHECK(d.raw.brows == d.raw.brows.clamped());
+        CHECK(!(d.raw.brows == BrowShape{}));
         spread += std::fabs(d.raw.identity[0]);
         const auto ri = mimic::proportion_index("r_hands"), li = mimic::proportion_index("l_hands");
         CHECK(d.raw.proportions[std::size_t(ri)] == d.raw.proportions[std::size_t(li)]);
@@ -1859,13 +1863,15 @@ TEST_CASE("MIMIC: eyebrow hairs are planted on the brow skin, lie along it and m
         REQUIRE(brows);
         REQUIRE(sclera);
         CHECK(brows->double_sided);
-        CHECK(brows->index_count == 2u * 650u * 6u * 3u);
+        const std::uint32_t per = std::uint32_t(std::max(1L, std::lround(650.0f * b.brows.density)));
+        CHECK(per == (seed ? per : 650u));
+        CHECK(brows->index_count == 2u * per * 6u * 3u);
         CHECK(validate(b).empty());
         std::uint32_t v0 = ~0u, v1 = 0;
         for (std::uint32_t i = 0; i < brows->index_count; ++i)
             v0 = std::min(v0, b.indices[brows->first_index + i]), v1 = std::max(v1, b.indices[brows->first_index + i]);
         CHECK(v1 + 1 == b.positions.size());
-        CHECK(v1 + 1 - v0 == 2u * 650u * 8u);
+        CHECK(v1 + 1 - v0 == 2u * per * 8u);
         Vec3 eye[2]{};
         int n[2]{};
         for (std::uint32_t i = 0; i < sclera->index_count; ++i) {
@@ -1893,7 +1899,7 @@ TEST_CASE("MIMIC: eyebrow hairs are planted on the brow skin, lie along it and m
             // Hairs lie along the skin: the tip is no more than 3 mm further forward than the root.
             flat += tip.z - r.z > 0.003f;
         }
-        CHECK(hairs == 1300);
+        CHECK(hairs == int(2 * per));
         CHECK(off == 0);
         CHECK(far == 0);
         CHECK(flat == 0);
@@ -1907,8 +1913,80 @@ TEST_CASE("MIMIC: eyebrow hairs are planted on the brow skin, lie along it and m
         float rise = 0;
         for (std::size_t i = 0; i < up->indices.size(); ++i)
             if (up->indices[i] >= v0) ++rows, rise += up->position_deltas[i].y;
-        CHECK(rows > 500);
+        CHECK(rows > int(per) * 3 / 4);
         CHECK(rise > 0); // raising the inner brows lifts the hairs
+    }
+}
+
+TEST_CASE("MIMIC: the mouth cavity stays behind the chin when face shapes thin the soft tissue") {
+    // Seed 1's random face has a retruded chin; chin_projection -1 and lower_lip -1 are the extremes.
+    std::vector<mimic::Params> cases{mimic::random(1).resolve(), mimic::random(9).resolve()};
+    for (const float lip : {0.0f, -1.0f}) {
+        mimic::Params p;
+        p.face[std::size_t(mimic::FaceShape::ChinProjection)] = -1.0f;
+        p.face[std::size_t(mimic::FaceShape::LowerLip)] = lip;
+        cases.push_back(p);
+    }
+    for (std::size_t c = 0; c < cases.size(); ++c) {
+        CAPTURE(c);
+        const Body b = mimic::generate(cases[c]);
+        const BodyPart* bag = nullptr;
+        for (const BodyPart& q : b.parts)
+            if (q.name == "mouth_bag") bag = &q;
+        REQUIRE(bag);
+        // The lowest lip-rim vertex: the bag's rim ring is its skin-shared vertices.
+        float rim_lo = 1e9f, zmax = -1e9f;
+        for (std::uint32_t i = 0; i < bag->index_count; ++i)
+            zmax = std::max(zmax, b.positions[b.indices[bag->first_index + i]].z);
+        const BodyPart& skin = b.parts[0];
+        std::vector<char> on_skin(b.positions.size(), 0);
+        for (std::uint32_t i = 0; i < skin.index_count; ++i)
+            on_skin[b.indices[skin.first_index + i]] = 1;
+        for (std::uint32_t i = 0; i < bag->index_count; ++i)
+            if (const std::uint32_t v = b.indices[bag->first_index + i]; on_skin[v])
+                rim_lo = std::min(rim_lo, b.positions[v].y);
+        // Skin triangles of the lower face, for +z rays.
+        std::vector<std::array<Vec3, 3>> tris;
+        for (std::uint32_t i = 0; i + 2 < skin.index_count; i += 3) {
+            const std::array<Vec3, 3> t{b.positions[b.indices[skin.first_index + i]],
+                                        b.positions[b.indices[skin.first_index + i + 1]],
+                                        b.positions[b.indices[skin.first_index + i + 2]]};
+            if (std::max({t[0].y, t[1].y, t[2].y}) > rim_lo - 0.12f &&
+                std::min({t[0].y, t[1].y, t[2].y}) < rim_lo + 0.005f &&
+                std::max({t[0].z, t[1].z, t[2].z}) > zmax - 0.06f)
+                tris.push_back(t);
+        }
+        const auto covered = [&](Vec3 o) {
+            for (const auto& t : tris) {
+                const Vec3 e1 = t[1] - t[0], e2 = t[2] - t[0], d{0, 0, 1};
+                const Vec3 pv = math::cross(d, e2);
+                const float det = math::dot(e1, pv);
+                if (std::fabs(det) < 1e-12f) continue;
+                const Vec3 tv = o - t[0];
+                const float u = math::dot(tv, pv) / det;
+                if (u < 0 || u > 1) continue;
+                const Vec3 qv = math::cross(tv, e1);
+                const float v = math::dot(d, qv) / det;
+                if (v < 0 || u + v > 1) continue;
+                if (math::dot(e2, qv) / det > 0) return true;
+            }
+            return false;
+        };
+        // Every bag triangle centroid and edge midpoint more than 3 mm below the lip line is under skin.
+        int tested = 0, exposed = 0;
+        for (std::uint32_t i = 0; i < bag->index_count; i += 3) {
+            const Vec3 a0 = b.positions[b.indices[bag->first_index + i]],
+                       a1 = b.positions[b.indices[bag->first_index + i + 1]],
+                       a2 = b.positions[b.indices[bag->first_index + i + 2]];
+            for (const Vec3 q :
+                 {(a0 + a1 + a2) * (1.0f / 3.0f), (a0 + a1) * 0.5f, (a1 + a2) * 0.5f, (a0 + a2) * 0.5f}) {
+                if (q.y > rim_lo - 0.003f || std::fabs(q.x) > 0.02f) continue;
+                ++tested;
+                exposed += !covered(q);
+            }
+        }
+        CHECK(tested > 20);
+        CHECK(exposed == 0);
     }
 }
 

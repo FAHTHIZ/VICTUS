@@ -13,6 +13,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Gamut Anatomy expression shapes are about three times faster to make (11 ms to 3.4 ms for all 43, ADR-0606): each shape re-accumulates normals only on the triangles around the face instead of the whole body. The saved GLB is byte-identical.
 
 ### Added
+- MIMIC Generate (`mimic::random`, the Creator's Generate button, `gamut body --seed`) varies the face shapes and the brow groom too, so random characters no longer share one nose, chin and brow (ADR-0630).
 - MIMIC eyebrow groom (ADR-0630): density, thickness, arch and hair length for the strand eyebrows, with the painted brow under them following the same shape. In the Character Creator's Brows card, `.gbody` files (`brow.<name>`) and `gamut body --brows density=0.6,arch=0.5`.
 - MIMIC face shapes (ADR-0629): 15 regional face controls (nose width, length, projection and bridge; cheekbones and cheek fullness; jaw width; chin projection, height and width; upper and lower lip fullness, mouth width; brow ridge and forehead slope) that change one feature at a time, smoothly and on both sides, without moving the eyes or the skeleton. They are in the Character Creator's Face card, `.gbody` files (`face.<name>`) and `gamut body --face-shape nose_width=0.5,...`.
 - `gamut_mimic_gpu_tests` (ADR-0628) renders a textured MIMIC character through the real engine pipeline (import, skinned draws, skin, eye and hair materials, shadows, TAA) and saves a face close-up and a full-body image with hashes and timings, for review and GPU validation.
@@ -56,6 +57,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - `gamut body --expression <preset | shape=weight,...>` saves a facial expression as the body's default blend-shape weights (ADR-0606), `--no-face` leaves the 43 shapes out, and `--list` prints the expression presets and shape names. `anatomy::write_glb` takes the default weights.
 
 ### Fixed
+- MIMIC: the mouth cavity no longer shows through the chin on faces with a retruded chin or thin lower lip (ADR-0630).
 - `gamut body --face` reads a face capture again (ADR-0623): the MIMIC face shapes option added in ADR-0629 had taken the same name and is now `--face-shape`.
 - Baked probe lighting: Low weighs probes by facing like the other tiers, so light no longer leaks through thin walls on Low, and the probes' sun occlusion is interpolated by position again, so surfaces under a roof are shaded as before ADR-0592 (ADR-0711).
 - Studio: in the Animate layout the controller graph was squeezed to a 60 px strip where nodes could not be clicked. In wide panels it now fills the left from under the tabs, with the toolbar and layer picker beside it (ADR-0712).
