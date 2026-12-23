@@ -7167,6 +7167,26 @@ varied, in range and round-trips" checks reproducibility, that two seeds differ,
 seeds, and exact `.gbody` round trips. Limits: palettes are fixed (no regional or age models), no
 grey or dyed hair, makeup or scars, and brow groom and hair colour are not tied to age.
 
+### ADR-0633: MIMIC hair cards wound to face their normals
+
+Status: Accepted (2026-12-23). Fixes ADR-0622 (scalp hair cards).
+
+Context. In the engine renderer (the `gamut_mimic_gpu_tests` frame) scalp hair of any colour came out
+navy black, and setting the hair's albedo to a bright orange changed nothing. The cards' vertex
+normals point outward (from the hair shell's distance field), but their triangles were wound so the
+face normal pointed into the head. `pbr.frag` negates the normal on back faces of double-sided
+materials, so every card seen from outside was shaded with an inward normal: no sun, sky light from
+below only. The CPU review renderer flips normals toward the viewer and hid the bug.
+
+Decision. `add_hair` winds each card segment `{a, b, c2, b, d, c2}`, which makes the face normal the
+outward vertex normal. A test checks that every double-sided part (lashes, tear line, caruncle, eye
+occlusion, brows, scalp hair) has at least 97 % of its triangles wound to agree with their vertex
+normals; before the fix hair agreed on 4 of 15,180.
+
+Consequences. GPU hair now takes its colour and the sun. The engine frame's hash changes (SwiftShader
+768², 1024² maps: face `189dc3ccb5400ce4`); the Kaggle T4 hashes in HARDWARE_VALIDATION.md are from
+before this fix.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

@@ -139,3 +139,25 @@ TEST_CASE("random_look is reproducible, varied, in range and round-trips (ADR-06
     CHECK(stubbled > 30);
     CHECK(stubbled < 110);
 }
+
+TEST_CASE("MIMIC look: double-sided parts are wound to face their normals (hair cards lit from outside)") {
+    // Double-sided shaders flip the normal on back faces, so a part wound against its vertex
+    // normals is lit from the wrong side (scalp hair cards rendered black, ADR-0633).
+    mimic::Look l;
+    l.hair_style = mimic::HairStyle::Long;
+    const Body b = mimic::generate(mimic::Design{}, l, false);
+    REQUIRE(part(b, "hair_scalp"));
+    for (const BodyPart& p : b.parts) {
+        if (!p.double_sided) continue;
+        int agree = 0, total = 0;
+        for (std::uint32_t t = 0; t + 2 < p.index_count; t += 3) {
+            const std::uint32_t i0 = b.indices[p.first_index + t], i1 = b.indices[p.first_index + t + 1],
+                                i2 = b.indices[p.first_index + t + 2];
+            const auto g = gamut::math::cross(b.positions[i1] - b.positions[i0], b.positions[i2] - b.positions[i0]);
+            agree += gamut::math::dot(g, b.normals[i0] + b.normals[i1] + b.normals[i2]) > 0;
+            ++total;
+        }
+        INFO(p.name);
+        CHECK(agree >= total * 97 / 100);
+    }
+}
