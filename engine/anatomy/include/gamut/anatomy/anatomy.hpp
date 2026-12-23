@@ -187,6 +187,18 @@ struct Pose {
 // millisecond for the template). `positions`/`normals` are resized to the vertex count.
 void skin(const Body& body, const Pose& pose, std::vector<math::Vec3>& positions, std::vector<math::Vec3>& normals);
 
+// A sampled animation on a Body's joints and face (MIMIC Capture, ADR-0623; gamut/anatomy/capture.hpp
+// makes them from BVH and ARKit face tracks). write_glb exports each as LINEAR keys.
+struct MotionClip {
+    std::string name;
+    std::vector<float> times;                 // seconds, ascending, starting at 0
+    std::vector<math::Quat> rotations;        // times.size() * joint count, local (empty = no joints)
+    std::vector<math::Vec3> root_translation; // times.size() (empty = the root stays)
+    std::vector<float> face_weights;          // times.size() * expression_names().size() (empty = none)
+
+    [[nodiscard]] std::size_t frames() const noexcept { return times.size(); }
+};
+
 // glTF 2.0 binary with one skinned primitive, the joint hierarchy (node names match the
 // starter layout), inverse bind matrices and a single PBR material. `clips_from` may hold a
 // starter character GLB whose animations are copied across (they target joints by name).
@@ -194,11 +206,13 @@ void skin(const Body& body, const Pose& pose, std::vector<math::Vec3>& positions
 // writes that pose into the joint nodes, so viewers without animation show it (the bind pose
 // stays the rest pose). `face_shapes` adds the expression morph targets; `face_weights` (one
 // per expression_names() entry, see expression_weights) is the mesh's default mix, 0 if absent.
+// `motion` adds sampled clips (captured performances); face channels need `face_shapes`.
 [[nodiscard]] std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name,
                                                   std::span<const std::uint8_t> clips_from = {},
                                                   math::Vec3 base_color = {0.62f, 0.60f, 0.58f},
                                                   bool pose_clips = true, std::string_view display_pose = {},
-                                                  bool face_shapes = true, std::span<const float> face_weights = {});
+                                                  bool face_shapes = true, std::span<const float> face_weights = {},
+                                                  std::span<const MotionClip> motion = {});
 
 // Face expressions (ADR-0606): ARKit-named blend shapes made for this body's face. Each is a
 // sparse set of vertex offsets at full weight. The template has no eyeballs, lids, mouth opening

@@ -1,0 +1,418 @@
+// SPDX-License-Identifier: Apache-2.0
+// MIMIC Capture (ADR-0623): BVH and ARKit face tracks retargeted onto generated bodies.
+#include "gamut/anatomy/anatomy.hpp"
+#include "gamut/anatomy/capture.hpp"
+#include "gamut/anatomy/mimic.hpp"
+#include "gamut/core/json.hpp"
+
+#include <doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <format>
+#include <string>
+#include <vector>
+
+using namespace gamut;
+using namespace gamut::anatomy;
+using math::Quat;
+using math::Vec3;
+
+namespace {
+
+// RGB MoCap's 22-joint body layout (mocap/export.py: Mixamo names, SMPL-X order), in a T-pose
+// facing +Z with the character's left on +X, positions in metres.
+struct SrcJoint {
+    const char* name;
+    int parent;
+    Vec3 pos;
+};
+const SrcJoint kSrc[] = {
+    {"Hips", -1, {0, 0.95f, 0}},          {"LeftUpLeg", 0, {0.09f, 0.87f, 0}},   {"RightUpLeg", 0, {-0.09f, 0.87f, 0}},
+    {"Spine", 0, {0, 1.05f, 0}},          {"LeftLeg", 1, {0.10f, 0.48f, 0}},     {"RightLeg", 2, {-0.10f, 0.48f, 0}},
+    {"Spine1", 3, {0, 1.18f, 0}},         {"LeftFoot", 4, {0.10f, 0.08f, -0.02f}}, {"RightFoot", 5, {-0.10f, 0.08f, -0.02f}},
+    {"Spine2", 6, {0, 1.30f, 0}},         {"LeftToeBase", 7, {0.10f, 0.02f, 0.12f}}, {"RightToeBase", 8, {-0.10f, 0.02f, 0.12f}},
+    {"Neck", 9, {0, 1.52f, 0}},           {"LeftShoulder", 9, {0.07f, 1.45f, 0}}, {"RightShoulder", 9, {-0.07f, 1.45f, 0}},
+    {"Head", 12, {0, 1.62f, 0.02f}},      {"LeftArm", 13, {0.17f, 1.45f, 0}},    {"RightArm", 14, {-0.17f, 1.45f, 0}},
+    {"LeftForeArm", 16, {0.44f, 1.45f, 0}}, {"RightForeArm", 17, {-0.44f, 1.45f, 0}}, {"LeftHand", 18, {0.70f, 1.45f, 0}},
+    {"RightHand", 19, {-0.70f, 1.45f, 0}},
+};
+constexpr int kSrcCount = int(sizeof kSrc / sizeof kSrc[0]);
+
+// One frame: root position (m) and per-joint Z, X, Y degrees (the channel order RGB MoCap writes).
+struct Frame {
+    Vec3 root{0, 0.95f, 0};
+    std::vector<Vec3> zxy = std::vector<Vec3>(kSrcCount);
+};
+
+// A BVH written the way RGB MoCap's export does: centimetres, depth-first, ZXY channels.
+std::string make_bvh(const std::vector<Frame>& frames, std::string_view prefix = {}, double fps = 30) {
+    std::string out = "HIERARCHY\n";
+    std::vector<int> order;
+    const auto visit = [&](auto&& self, int j, int depth) -> void {
+        const std::string pad(std::size_t(depth) * 2, ' ');
+        order.push_back(j);
+        out += pad + (kSrc[j].parent < 0 ? "ROOT " : "JOINT ") + std::string(prefix) + kSrc[j].name + "\n" + pad + "{\n";
+        const Vec3 o = kSrc[j].parent < 0 ? Vec3{} : (kSrc[j].pos - kSrc[kSrc[j].parent].pos) * 100.0f;
+        out += std::format("{}  OFFSET {:.6f} {:.6f} {:.6f}\n", pad, o.x, o.y, o.z);
+        out += pad + (kSrc[j].parent < 0 ? "  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation\n"
+                                         : "  CHANNELS 3 Zrotation Xrotation Yrotation\n");
+        bool child = false;
+        for (int c = 0; c < kSrcCount; ++c)
+            if (kSrc[c].parent == j) {
+                self(self, c, depth + 1);
+                child = true;
+            }
+        if (!child) out += pad + "  End Site\n" + pad + "  {\n" + pad + "    OFFSET 0 0 0\n" + pad + "  }\n";
+        out += pad + "}\n";
+    };
+    visit(visit, 0, 0);
+    out += std::format("MOTION\nFrames: {}\nFrame Time: {:.10f}\n", frames.size(), 1.0 / fps);
+    for (const Frame& f : frames) {
+        out += std::format("{:.6f} {:.6f} {:.6f}", f.root.x * 100, f.root.y * 100, f.root.z * 100);
+        for (const int j : order) out += std::format(" {:.6f} {:.6f} {:.6f}", f.zxy[std::size_t(j)].x, f.zxy[std::size_t(j)].y, f.zxy[std::size_t(j)].z);
+        out += "\n";
+    }
+    return out;
+}
+
+int joint(const Body& b, std::string_view name) {
+    for (std::size_t i = 0; i < b.joints.size(); ++i)
+        if (b.joints[i].name == name) return int(i);
+    return -1;
+}
+float angle_deg(Vec3 a, Vec3 b) {
+    const float c = math::dot(math::normalize(a), math::normalize(b));
+    return std::acos(std::clamp(c, -1.0f, 1.0f)) * 57.29578f;
+}
+Vec3 bone(const Pose& p, const Body& b, std::string_view from, std::string_view to) {
+    return p.world_position[std::size_t(joint(b, to))] - p.world_position[std::size_t(joint(b, from))];
+}
+std::vector<Quat> world_rotations(const Body& b, const Pose& p) {
+    std::vector<Quat> w(b.joints.size());
+    for (std::size_t j = 0; j < b.joints.size(); ++j)
+        w[j] = b.joints[j].parent < 0 ? p.rotation[j] : w[std::size_t(b.joints[j].parent)] * p.rotation[j];
+    return w;
+}
+// Largest component difference of two rotations (sign-aligned); exact comparisons.
+float quat_diff(Quat a, Quat b) {
+    const float s = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1.0f : 1.0f;
+    return std::max({std::fabs(a.x - s * b.x), std::fabs(a.y - s * b.y), std::fabs(a.z - s * b.z), std::fabs(a.w - s * b.w)});
+}
+float quat_angle_deg(Quat a, Quat b) {
+    const float d = std::fabs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w);
+    return 2.0f * std::acos(std::clamp(d, 0.0f, 1.0f)) * 57.29578f;
+}
+
+std::vector<Frame> test_frames() {
+    std::vector<Frame> f(4);
+    // 1: both arms down at the sides (Z turns the T-pose arms onto -Y).
+    f[1].zxy[16] = {-90, 0, 0};
+    f[1].zxy[17] = {90, 0, 0};
+    // 2: a step: the root 1 m forward and the left thigh 45 degrees forward.
+    f[2].root = {0, 0.95f, 1.0f};
+    f[2].zxy[1] = {0, -45, 0};
+    // 3: the torso turned 30 degrees left about +Y at the lower spine.
+    f[3].zxy[3] = {0, 0, 30};
+    return f;
+}
+
+json::Value glb_json(const std::vector<std::uint8_t>& glb) {
+    std::uint32_t jl = 0;
+    std::memcpy(&jl, glb.data() + 12, 4);
+    return json::parse(std::string_view(reinterpret_cast<const char*>(glb.data() + 20), jl)).value();
+}
+
+} // namespace
+
+TEST_CASE("Capture: BVH files parse, and malformed ones report why") {
+    const std::string text = make_bvh(test_frames());
+    const capture::BvhResult r = capture::parse_bvh(text);
+    REQUIRE(r.bvh);
+    CHECK(r.error.empty());
+    CHECK(r.bvh->joints.size() == std::size_t(kSrcCount));
+    CHECK(r.bvh->channel_count == 6 + 3 * (kSrcCount - 1));
+    CHECK(r.bvh->frames == 4);
+    CHECK(r.bvh->frame_time == doctest::Approx(1.0 / 30.0));
+    CHECK(r.bvh->joints[0].name == "Hips");
+    CHECK(r.bvh->joints[1].parent == 0);
+    // Frame 1 rotates LeftArm by -90 degrees about Z.
+    std::vector<Quat> rot;
+    std::vector<Vec3> tr;
+    capture::evaluate_bvh(*r.bvh, 1, rot, tr);
+    int left_arm = -1;
+    for (std::size_t j = 0; j < r.bvh->joints.size(); ++j)
+        if (r.bvh->joints[j].name == "LeftArm") left_arm = int(j);
+    REQUIRE(left_arm >= 0);
+    const Vec3 down = rot[std::size_t(left_arm)].rotate({1, 0, 0});
+    CHECK(down.y == doctest::Approx(-1.0f).epsilon(1e-4));
+    CHECK(tr[0].y == doctest::Approx(95.0f).epsilon(1e-4));
+
+    CHECK_FALSE(capture::parse_bvh("hello").bvh);
+    CHECK_FALSE(capture::parse_bvh("HIERARCHY\nROOT Hips\n{\nOFFSET 0 0\n").bvh);
+    const auto bad_channel = capture::parse_bvh("HIERARCHY\nROOT Hips\n{\nOFFSET 0 0 0\nCHANNELS 1 Wrotation\n}\nMOTION\nFrames: 1\nFrame Time: 0.1\n0\n");
+    CHECK_FALSE(bad_channel.bvh);
+    CHECK(bad_channel.error.find("Wrotation") != std::string::npos);
+    const auto short_motion = capture::parse_bvh(make_bvh(test_frames()).substr(0, text.size() - 40));
+    CHECK_FALSE(short_motion.bvh);
+    CHECK(short_motion.error.find("frame") != std::string::npos);
+}
+
+TEST_CASE("Capture: a T-pose BVH drives a MIMIC body's limbs, spine and root") {
+    const Body b = mimic::generate();
+    const capture::BvhResult r = capture::parse_bvh(make_bvh(test_frames()));
+    REQUIRE(r.bvh);
+    capture::RetargetReport rep;
+    const capture::Clip clip = capture::retarget(b, *r.bvh, {}, &rep);
+    REQUIRE(clip.frames() == 4);
+    CHECK(rep.unit_scale == doctest::Approx(0.01f));
+    // 21 of 22: the body has Spine and Chest, the source three spine joints; the middle one
+    // reaches the chest through its world rotation.
+    CHECK(rep.mapped.size() == std::size_t(kSrcCount - 1));
+    REQUIRE(rep.unused.size() == 1);
+    CHECK(rep.unused[0] == "Spine1");
+    CHECK(rep.warning.empty());
+    MESSAGE("root scale " << rep.root_scale);
+    CHECK(rep.root_scale > 0.7f);
+    CHECK(rep.root_scale < 1.4f);
+
+    // Frame 0: the source's T-pose arms are copied, not the body's A-pose.
+    const Pose p0 = capture::pose_at(b, clip, 0);
+    CHECK(angle_deg(bone(p0, b, "UpperArm.L", "LowerArm.L"), {1, 0, 0}) < 1.5f);
+    CHECK(angle_deg(bone(p0, b, "UpperArm.R", "LowerArm.R"), {-1, 0, 0}) < 1.5f);
+    CHECK(angle_deg(bone(p0, b, "LowerArm.L", "Hand.L"), {1, 0, 0}) < 1.5f);
+    const Vec3 src_thigh = kSrc[4].pos - kSrc[1].pos;
+    CHECK(angle_deg(bone(p0, b, "UpperLeg.L", "LowerLeg.L"), src_thigh) < 1.5f);
+    // Spine copies the source's rotation away from rest, so at rest the body keeps its posture.
+    const std::vector<Quat> w0 = world_rotations(b, p0);
+    CHECK(quat_angle_deg(w0[std::size_t(joint(b, "Chest"))], b.joints[std::size_t(joint(b, "Chest"))].world_rotation) < 0.1f);
+    CHECK(quat_angle_deg(w0[std::size_t(joint(b, "Head"))], b.joints[std::size_t(joint(b, "Head"))].world_rotation) < 0.1f);
+
+    // Frame 1: arms down.
+    const Pose p1 = capture::pose_at(b, clip, 1);
+    CHECK(angle_deg(bone(p1, b, "UpperArm.L", "LowerArm.L"), {0, -1, 0}) < 1.5f);
+    CHECK(angle_deg(bone(p1, b, "UpperArm.R", "LowerArm.R"), {0, -1, 0}) < 1.5f);
+
+    // Frame 2: the thigh swings forward 45 degrees and the root travels 1 m times the leg ratio.
+    const Pose p2 = capture::pose_at(b, clip, 2);
+    const Vec3 fwd = Quat::axis_angle({1, 0, 0}, -45.0f * 3.14159265f / 180.0f).rotate(src_thigh);
+    CHECK(angle_deg(bone(p2, b, "UpperLeg.L", "LowerLeg.L"), fwd) < 1.5f);
+    const int hips = joint(b, "Hips");
+    CHECK(p2.world_position[std::size_t(hips)].z - p0.world_position[std::size_t(hips)].z == doctest::Approx(rep.root_scale).epsilon(1e-3));
+
+    // Frame 3: the chest turns 30 degrees about +Y with the source's spine.
+    const Pose p3 = capture::pose_at(b, clip, 3);
+    const std::vector<Quat> w3 = world_rotations(b, p3);
+    const std::size_t chest = std::size_t(joint(b, "Chest"));
+    const Quat delta = math::normalize(w3[chest] * b.joints[chest].world_rotation.conjugate());
+    CHECK(quat_angle_deg(delta, Quat::axis_angle({0, 1, 0}, 30.0f * 3.14159265f / 180.0f)) < 0.5f);
+
+    // Grounded: the lowest foot joint over the clip is at the body's rest foot height.
+    float rest_low = 1e9f, clip_low = 1e9f;
+    for (const char* n : {"Foot.L", "Foot.R", "Toe.L", "Toe.R"}) rest_low = std::min(rest_low, b.joints[std::size_t(joint(b, n))].world_position.y);
+    for (std::size_t f = 0; f < clip.frames(); ++f) {
+        const Pose p = capture::pose_at(b, clip, f);
+        for (const char* n : {"Foot.L", "Foot.R", "Toe.L", "Toe.R"}) clip_low = std::min(clip_low, p.world_position[std::size_t(joint(b, n))].y);
+    }
+    CHECK(clip_low == doctest::Approx(rest_low).epsilon(1e-4));
+
+    // Every frame skins to finite positions within the body's reach.
+    std::vector<Vec3> pos, nrm;
+    for (std::size_t f = 0; f < clip.frames(); ++f) {
+        skin(b, capture::pose_at(b, clip, f), pos, nrm);
+        bool finite = true;
+        float top = -1e9f, low = 1e9f;
+        for (const Vec3& v : pos) {
+            finite = finite && std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+            top = std::max(top, v.y);
+            low = std::min(low, v.y);
+        }
+        CHECK(finite);
+        CHECK(top - low < b.height_m * 1.1f);
+        CHECK(low > -0.05f);
+    }
+
+    // In place keeps the root over its rest spot.
+    capture::RetargetOptions in_place;
+    in_place.in_place = true;
+    const capture::Clip still = capture::retarget(b, *r.bvh, in_place);
+    CHECK(capture::pose_at(b, still, 2).world_position[std::size_t(hips)].z == doctest::Approx(b.joints[std::size_t(hips)].world_position.z));
+    // Resampling to 60 fps doubles the keys (less one) and interpolates the arm halfway.
+    capture::RetargetOptions sixty;
+    sixty.fps = 60;
+    const capture::Clip fine = capture::retarget(b, *r.bvh, sixty);
+    CHECK(fine.frames() == 7);
+    CHECK(angle_deg(bone(capture::pose_at(b, fine, 1), b, "UpperArm.L", "LowerArm.L"), {1, -1, 0}) < 2.0f);
+}
+
+TEST_CASE("Capture: Mixamo, SMPL and Unreal joint names map onto the starter layout") {
+    const Body b = mimic::generate();
+    const capture::BvhResult mixamo = capture::parse_bvh(make_bvh(test_frames(), "mixamorig:"));
+    REQUIRE(mixamo.bvh);
+    capture::RetargetReport rep;
+    const capture::Clip a = capture::retarget(b, *mixamo.bvh, {}, &rep);
+    CHECK(rep.mapped.size() == std::size_t(kSrcCount - 1));
+    const capture::Clip ref = capture::retarget(b, *capture::parse_bvh(make_bvh(test_frames())).bvh);
+    REQUIRE(a.rotations.size() == ref.rotations.size());
+    float worst = 0;
+    for (std::size_t i = 0; i < a.rotations.size(); ++i) worst = std::max(worst, quat_diff(a.rotations[i], ref.rotations[i]));
+    CHECK(worst < 1e-5f);
+
+    // SMPL-style names: spine1..3, left_collar, left_shoulder (the upper arm), left_foot (the toe).
+    std::string smpl = make_bvh(test_frames());
+    const std::pair<const char*, const char*> renames[] = {
+        {"LeftUpLeg", "left_hip"}, {"RightUpLeg", "right_hip"}, {"Spine2", "spine3"}, {"Spine1", "spine2"}, {"Spine", "spine1"},
+        {"LeftLeg", "left_knee"}, {"RightLeg", "right_knee"}, {"LeftFoot", "left_ankle"}, {"RightFoot", "right_ankle"},
+        {"LeftToeBase", "left_foot"}, {"RightToeBase", "right_foot"}, {"Neck", "neck"}, {"LeftShoulder", "left_collar"},
+        {"RightShoulder", "right_collar"}, {"Head", "head"}, {"LeftArm", "left_shoulder"}, {"RightArm", "right_shoulder"},
+        {"LeftForeArm", "left_elbow"}, {"RightForeArm", "right_elbow"}, {"LeftHand", "left_wrist"}, {"RightHand", "right_wrist"},
+        {"Hips", "pelvis"}};
+    // Joint names sit at line ends; rename whole names only.
+    for (const auto& [from, to] : renames) {
+        const std::string f = std::string(from), t = std::string(to);
+        for (const std::string kind : {"JOINT ", "ROOT "}) {
+            std::string needle = kind + f, repl = kind + t;
+            if (!needle.ends_with(' ')) needle += "\n", repl += "\n";
+            std::size_t at = 0;
+            while ((at = smpl.find(needle, at)) != std::string::npos) {
+                smpl.replace(at, needle.size(), repl);
+                at += repl.size();
+            }
+        }
+    }
+    const capture::BvhResult s = capture::parse_bvh(smpl);
+    REQUIRE(s.bvh);
+    const capture::Clip c = capture::retarget(b, *s.bvh, {}, &rep);
+    CHECK(rep.mapped.size() == std::size_t(kSrcCount - 1));
+    REQUIRE(rep.unused.size() == 1);
+    CHECK(rep.unused[0] == "spine2");
+    REQUIRE(c.rotations.size() == ref.rotations.size());
+    worst = 0;
+    for (std::size_t i = 0; i < c.rotations.size(); ++i) worst = std::max(worst, quat_diff(c.rotations[i], ref.rotations[i]));
+    CHECK(worst < 1e-5f);
+}
+
+TEST_CASE("Capture: Live Link Face CSV and RGB MoCap face TXT become ARKit weights") {
+    const auto names = expression_names();
+    const auto index = [&](std::string_view n) {
+        return std::size_t(std::find(names.begin(), names.end(), n) - names.begin());
+    };
+    // Live Link Face: capitalised names, HH:MM:SS:FF.sub timecodes (60 fps here), head rotations.
+    const std::string csv =
+        "Timecode,BlendShapeCount,EyeBlinkLeft,JawOpen,MouthSmileLeft,HeadYaw\n"
+        "10:00:00:58.000,61,0.1,0.0,0.2,0\n"
+        "10:00:00:59.000,61,0.3,0.5,0.2,0\n"
+        "10:00:01:00.000,61,0.5,1.0,0.2,0\n";
+    const capture::FaceResult lf = capture::parse_face(csv);
+    REQUIRE(lf.track);
+    CHECK(lf.track->format == "live_link_csv");
+    CHECK(lf.track->matched == 3);
+    REQUIRE(lf.track->times.size() == 3);
+    CHECK(lf.track->times[1] == doctest::Approx(1.0 / 60.0).epsilon(1e-3));
+    CHECK(lf.track->times[2] == doctest::Approx(2.0 / 60.0).epsilon(1e-3));
+    const std::size_t E = names.size();
+    CHECK(lf.track->weights[2 * E + index("jawOpen")] == doctest::Approx(1.0f));
+    CHECK(lf.track->weights[1 * E + index("eyeBlinkLeft")] == doctest::Approx(0.3f));
+    CHECK(lf.track->present[index("mouthSmileLeft")]);
+    CHECK_FALSE(lf.track->present[index("browInnerUp")]);
+
+    // RGB MoCap TXT: comments, tabs, seconds, and empty cells for frames without a face.
+    const std::string txt =
+        "# rgbmocap_face_v1\n# channels=ARKit52; tongueOut=unsupported_zero\n"
+        "export_frame\texport_seconds\tsource_frame\tsource_seconds\tstate\tlast_detected_source_frame\tjawOpen\tbrowInnerUp\n"
+        "0\t0.000000000\t\t\tmissing\t\t\t\n"
+        "1\t0.033333333\t1\t0.03\ttracked\t1\t0.4000000\t0.1000000\n"
+        "2\t0.066666667\t2\t0.06\tmissing\t\t\t\n"
+        "3\t0.100000000\t3\t0.10\ttracked\t3\t0.8000000\t0.3000000\n";
+    const capture::FaceResult rf = capture::parse_face(txt);
+    REQUIRE(rf.track);
+    CHECK(rf.track->format == "rgbmocap_face_v1");
+    REQUIRE(rf.track->times.size() == 4);
+    CHECK(rf.track->weights[0 * E + index("jawOpen")] == doctest::Approx(0.4f)); // before the first face: the first value
+    CHECK(rf.track->weights[2 * E + index("jawOpen")] == doctest::Approx(0.4f)); // a missed face holds
+    CHECK(rf.track->weights[3 * E + index("browInnerUp")] == doctest::Approx(0.3f));
+
+    CHECK_FALSE(capture::parse_face("a,b\n1,2\n").track);
+    CHECK_FALSE(capture::parse_face("").track);
+
+    // Face-only clip: the track's own timeline; with a body clip: resampled onto its keys.
+    capture::Clip face_only;
+    capture::add_face(face_only, *rf.track);
+    CHECK(face_only.frames() == 4);
+    CHECK(capture::face_at(face_only, 3)[index("jawOpen")] == doctest::Approx(0.8f));
+    capture::Clip timed;
+    timed.times = {0.0f, 0.05f, 0.2f};
+    capture::add_face(timed, *rf.track);
+    CHECK(capture::face_at(timed, 1)[index("jawOpen")] == doctest::Approx(0.4f)); // between two held rows
+    CHECK(capture::face_at(timed, 2)[index("jawOpen")] == doctest::Approx(0.8f)); // past the end holds
+    timed.times = {0.083333333f};
+    capture::add_face(timed, *rf.track);
+    CHECK(capture::face_at(timed, 0)[index("jawOpen")] == doctest::Approx(0.6f).epsilon(1e-3));
+}
+
+TEST_CASE("Capture: a captured performance exports as a glTF animation with face weights") {
+    Body b = mimic::generate();
+    const capture::BvhResult r = capture::parse_bvh(make_bvh(test_frames()));
+    REQUIRE(r.bvh);
+    capture::Clip clip = capture::retarget(b, *r.bvh);
+    clip.name = "Capture_Test";
+    const capture::FaceResult face = capture::parse_face(
+        "time,jawOpen,eyeBlinkLeft\n0,0,0\n0.1,1,0.5\n");
+    REQUIRE(face.track);
+    capture::add_face(clip, *face.track);
+    REQUIRE(clip.face_weights.size() == clip.frames() * expression_names().size());
+    const std::vector<capture::Clip> clips{clip};
+    const auto glb = write_glb(b, "Captured", {}, {0.8f, 0.66f, 0.56f}, true, {}, true, {}, clips);
+    // GAMUT_CAPTURE_GLB=path keeps the file for the Khronos glTF Validator.
+    if (const char* keep = std::getenv("GAMUT_CAPTURE_GLB"))
+        if (std::FILE* f = std::fopen(keep, "wb")) {
+            std::fwrite(glb.data(), 1, glb.size(), f);
+            std::fclose(f);
+        }
+    const json::Value doc = glb_json(glb);
+    const json::Value* anim = nullptr;
+    for (const json::Value& a : doc.find("animations")->as_array())
+        if (a.find("name")->as_string() == "Capture_Test") anim = &a;
+    REQUIRE(anim);
+    std::size_t rotations = 0, translations = 0, weights = 0;
+    const std::size_t targets = doc.find("meshes")->as_array()[0].find("extras")->find("targetNames")->as_array().size();
+    for (const json::Value& ch : anim->find("channels")->as_array()) {
+        const std::string path = ch.find("target")->find("path")->as_string();
+        const json::Value& smp = anim->find("samplers")->as_array()[std::size_t(ch.find("sampler")->as_number())];
+        const json::Value& in = doc.find("accessors")->as_array()[std::size_t(smp.find("input")->as_number())];
+        const json::Value& out = doc.find("accessors")->as_array()[std::size_t(smp.find("output")->as_number())];
+        CHECK(in.find("count")->as_number() == double(clip.frames()));
+        if (path == "rotation") {
+            ++rotations;
+            CHECK(out.find("count")->as_number() == double(clip.frames()));
+        } else if (path == "translation") {
+            ++translations;
+        } else if (path == "weights") {
+            ++weights;
+            CHECK(out.find("count")->as_number() == double(clip.frames() * targets));
+        }
+    }
+    CHECK(rotations == b.joints.size());
+    CHECK(translations == 1);
+    CHECK(weights == 1 + b.lods.size());
+    // Without face shapes the face channel is dropped, the joints stay.
+    const auto plain = write_glb(b, "Captured", {}, {0.8f, 0.66f, 0.56f}, false, {}, false, {}, clips);
+    const json::Value pdoc = glb_json(plain);
+    REQUIRE(pdoc.find("animations"));
+    CHECK(pdoc.find("animations")->as_array().size() == 1);
+    for (const json::Value& ch : pdoc.find("animations")->as_array()[0].find("channels")->as_array())
+        CHECK(ch.find("target")->find("path")->as_string() != "weights");
+}
+
+TEST_CASE("Capture: the mannequin shares the layout and takes the same clip") {
+    const Body m = generate(BodyParams{});
+    const capture::BvhResult r = capture::parse_bvh(make_bvh(test_frames()));
+    REQUIRE(r.bvh);
+    const capture::Clip clip = capture::retarget(m, *r.bvh);
+    REQUIRE(clip.frames() == 4);
+    const Pose p1 = capture::pose_at(m, clip, 1);
+    CHECK(angle_deg(bone(p1, m, "UpperArm.L", "LowerArm.L"), {0, -1, 0}) < 1.5f);
+}

@@ -88,6 +88,7 @@ public:
     template <class T> void read(T* out, std::size_t n) {
         const std::size_t bytes = sizeof(T) * n;
         if (bytes > s_.size() - at_) throw std::runtime_error("mimic asset is truncated");
+        if (bytes == 0) return; // empty vectors have no storage: memcpy(nullptr, ..., 0) is UB (ASan lane)
         std::memcpy(out, s_.data() + at_, bytes);
         at_ += bytes;
     }

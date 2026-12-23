@@ -105,5 +105,6 @@ Evaluated alternatives that are not dependencies today. Adopted components (Jolt
 | Tracy | Profiling | BSD-3-Clause |
 | Blender | External authoring | GPL-3.0-or-later; keep external |
 | OpenUSD | Scene interchange | Apache-2.0; inspect dependencies |
+| RGB MoCap (toyxyz, https://github.com/toyxyz/toyxyz_RGBMocap, commit `02d07f104cec54d2896d242fb2f6acb262263ecd`) | Reference only: its BVH and face-track export formats are what MIMIC Capture (ADR-0623) reads; no code, models or data are used, and it is not a dependency (users run it in Blender themselves) | MIT (checked from upstream `LICENSE`, Copyright (c) 2026 RGB MoCap contributors); its pose and face models carry their own licences |
 
 This is not a legal determination. Upstream license files and bundled notices are authoritative. Original Gamut code uses Apache-2.0; third-party files retain their own licenses.

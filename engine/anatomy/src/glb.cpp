@@ -136,7 +136,8 @@ std::string pose_clip_name(std::string_view id) {
 
 std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std::span<const std::uint8_t> clips_from,
                                     math::Vec3 base_color, bool pose_clips, std::string_view display_pose,
-                                    bool face_shapes, std::span<const float> face_weights) {
+                                    bool face_shapes, std::span<const float> face_weights,
+                                    std::span<const MotionClip> motion) {
     Writer w;
     std::optional<Pose> shown;
     if (!display_pose.empty()) shown = pose(body.joints, display_pose);
@@ -387,12 +388,14 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         w.accessors.push(std::move(a));
         return int(w.accessors.size() - 1);
     };
+    std::vector<int> target_of_expression(expression_names().size(), -1); // MotionClip face channels
     if (face_shapes) {
         const std::vector<Expression> shapes = expressions(body);
         Value targets = Value::array();
         for (std::size_t k = 0; k < shapes.size(); ++k) {
             const Expression& e = shapes[k];
             if (e.indices.empty()) continue;
+            if (k < target_of_expression.size()) target_of_expression[k] = int(targets.size());
             Value t = Value::object();
             t.set("POSITION", sparse(e.indices, e.position_deltas, true));
             if (e.normal_deltas.size() == e.indices.size()) t.set("NORMAL", sparse(e.indices, e.normal_deltas, false));
@@ -498,6 +501,87 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
             out.set("channels", std::move(channels));
             animations.push(std::move(out));
         }
+    }
+
+    // Sampled clips (MIMIC Capture, ADR-0623): one LINEAR channel per joint rotation, the root's
+    // translation and, with face channels, the morph weights on the body and every LOD node.
+    for (std::size_t m = 0; m < motion.size(); ++m) {
+        const MotionClip& clip = motion[m];
+        const std::size_t F = clip.times.size();
+        const std::size_t J = body.joints.size();
+        const std::size_t E = expression_names().size();
+        if (F == 0) continue;
+        const bool joints = clip.rotations.size() == F * J;
+        const bool moves_root = clip.root_translation.size() == F;
+        const bool face = clip.face_weights.size() == F * E && target_count > 0;
+        if (!joints && !moves_root && !face) continue;
+        const int tv = w.view(clip.times.data(), F * 4);
+        const int ti = w.accessor(tv, 5126, F, "SCALAR");
+        w.accessors.as_array().back().set("min", vec({double(clip.times.front())}));
+        w.accessors.as_array().back().set("max", vec({double(clip.times.back())}));
+        Value samplers = Value::array(), channels = Value::array();
+        const auto sampler = [&](const void* data, std::size_t bytes, std::size_t count, const char* type) {
+            const int ov = w.view(data, bytes);
+            const int oa = w.accessor(ov, 5126, count, type);
+            Value smp = Value::object();
+            smp.set("input", ti);
+            smp.set("output", oa);
+            smp.set("interpolation", "LINEAR");
+            samplers.push(std::move(smp));
+            return std::uint64_t(samplers.size() - 1);
+        };
+        const auto channel = [&](std::uint64_t si, std::size_t node, const char* path) {
+            Value ch = Value::object(), tg = Value::object();
+            ch.set("sampler", si);
+            tg.set("node", std::uint64_t(node));
+            tg.set("path", path);
+            ch.set("target", std::move(tg));
+            channels.push(std::move(ch));
+        };
+        std::vector<float> buf;
+        for (std::size_t j = 0; joints && j < J; ++j) {
+            buf.resize(F * 4);
+            math::Quat prev{};
+            for (std::size_t f = 0; f < F; ++f) {
+                math::Quat q = clip.rotations[f * J + j];
+                // Keep consecutive keys in one hemisphere so LINEAR interpolation takes the short way.
+                if (f > 0 && q.x * prev.x + q.y * prev.y + q.z * prev.z + q.w * prev.w < 0) q = {-q.x, -q.y, -q.z, -q.w};
+                prev = q;
+                buf[f * 4 + 0] = q.x;
+                buf[f * 4 + 1] = q.y;
+                buf[f * 4 + 2] = q.z;
+                buf[f * 4 + 3] = q.w;
+            }
+            channel(sampler(buf.data(), buf.size() * 4, F, "VEC4"), 2 + j, "rotation");
+        }
+        if (moves_root) {
+            for (std::size_t j = 0; j < J; ++j) {
+                if (body.joints[j].parent >= 0) continue;
+                buf.resize(F * 3);
+                for (std::size_t f = 0; f < F; ++f) {
+                    buf[f * 3 + 0] = clip.root_translation[f].x;
+                    buf[f * 3 + 1] = clip.root_translation[f].y;
+                    buf[f * 3 + 2] = clip.root_translation[f].z;
+                }
+                channel(sampler(buf.data(), buf.size() * 4, F, "VEC3"), 2 + j, "translation");
+            }
+        }
+        if (face) {
+            const std::size_t T = std::size_t(target_count);
+            buf.assign(F * T, 0.0f);
+            for (std::size_t f = 0; f < F; ++f) {
+                for (std::size_t t = 0; t < T; ++t) buf[f * T + t] = default_weight[t];
+                for (std::size_t e = 0; e < E; ++e)
+                    if (target_of_expression[e] >= 0) buf[f * T + std::size_t(target_of_expression[e])] = clip.face_weights[f * E + e];
+            }
+            const std::uint64_t si = sampler(buf.data(), buf.size() * 4, F * T, "SCALAR");
+            for (std::size_t l = 0; l <= body.lods.size(); ++l) channel(si, l == 0 ? 1 : lod_node0 + l - 1, "weights");
+        }
+        Value out = Value::object();
+        out.set("name", clip.name.empty() ? "Capture_" + std::to_string(m + 1) : clip.name);
+        out.set("samplers", std::move(samplers));
+        out.set("channels", std::move(channels));
+        animations.push(std::move(out));
     }
 
     // glTF: every primitive of a mesh has the same morph targets, so each part repeats them.

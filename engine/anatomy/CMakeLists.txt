@@ -44,7 +44,7 @@ add_custom_command(OUTPUT ${_gamut_corr_embedded}
 set_source_files_properties(${_gamut_corr_embedded} PROPERTIES OBJECT_DEPENDS ${_gamut_corr_asset})
 
 gamut_add_module(anatomy
-    SOURCES src/anatomy.cpp src/face.cpp src/glb.cpp src/measure.cpp src/pose.cpp src/mimic.cpp src/mimic_mouth.cpp src/mimic_solve.cpp src/mimic_creator.cpp src/mimic_skin.cpp src/mimic_lashes.cpp src/mimic_adnexa.cpp src/mimic_brows.cpp src/mimic_lod.cpp src/mimic_correctives.cpp src/mimic_hair.cpp
+    SOURCES src/anatomy.cpp src/face.cpp src/glb.cpp src/measure.cpp src/pose.cpp src/mimic.cpp src/mimic_mouth.cpp src/mimic_solve.cpp src/mimic_creator.cpp src/mimic_skin.cpp src/mimic_lashes.cpp src/mimic_adnexa.cpp src/mimic_brows.cpp src/mimic_lod.cpp src/mimic_correctives.cpp src/mimic_hair.cpp src/capture.cpp
             ${_gamut_anatomy_embedded} ${_gamut_mimic_embedded} ${_gamut_corr_embedded}
     DEPS GAMUT::Core)
 target_include_directories(gamut_anatomy PRIVATE ${PROJECT_SOURCE_DIR}/third_party/stb)
