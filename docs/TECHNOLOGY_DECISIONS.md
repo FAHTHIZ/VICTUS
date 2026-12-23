@@ -8332,6 +8332,22 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Evidence:** `gamut_render_tests -tc="*impostor*"` (octahedral round trip, bake coverage, colours and dilation) and `gamut_gpu_tests -tc="*ADR-0956*"` (a forest drawn with cards beyond the distance keeps the same colour share as the mesh frame within tolerance, impostor instances are reported, a layer with impostor distance 0 bakes and draws no cards, and the bake is cached).
 
+### ADR-0957: Foliage instance groups per tile of terrain chunks
+
+**Status:** Accepted (2026-12-23). Extends ADR-0164 (retained instance groups) and ADR-0956.
+
+**Context:** Each Foliage layer drew from one retained instance group holding every copy on the terrain. A Plant or Clear dab changes a few chunks, but the group's revision hashed all chunk revisions, so every dab re-sorted, re-clustered and re-uploaded the whole layer (tens of thousands of matrices for dense grass) on the main thread. The ADR-0956 mesh-to-impostor hand-off also had a gap: the mesh group and the card group measured each cluster's distance from different bounds (the cards' bounds are larger), so clusters could fall out of both groups in the fade band.
+
+**Decision:**
+- The runtime splits a layer into at most 8 x 8 tiles of terrain chunks, each its own cached group keyed by tile, with a revision over only that tile's chunk revisions and copy counts. A dab rebuilds the tiles it touched.
+- `SceneRenderer::create_instance_group` orders copies by instance origin rather than drawn-bounds centre, so groups over the same copies with different meshes split into the same clusters; each cluster keeps the box of its origins.
+- `InstanceGroupDraw::distance_from_origins` measures min/max distances from that box. Foliage sets it on both sides of the impostor hand-off, so the two groups agree on every cluster.
+- `SceneRenderer::cached_instance_group_builds()` counts rebuilds for tests and profiling.
+
+**Consequences:** More groups per layer (up to 64, twice that with impostors) means a few more batches where visible clusters from neighbouring tiles cannot merge; the dense-foliage test still stays within its batch bound. With impostors on, the draw distance is measured from origins, so the far edge moves in by up to the object's radius.
+
+**Evidence:** `gamut_gpu_tests -tc="gpu: foliage draws*"` (touching one chunk rebuilds exactly one group, all instances still drawn) and `-tc="*ADR-0956*"` (every instance drawn in the split frame).
+
 ### ADR-0900: Debug lines split into short pieces; editor grid fade and major lines
 
 **Status:** Accepted (2026-12-23). Extends ADR-0563 (grid and snap settings).

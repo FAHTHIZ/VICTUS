@@ -1222,6 +1222,10 @@ public:
         float fade_distance{0.0f};
         float min_distance{0.0f};
         float min_fade_distance{0.0f};
+        // Measure the limits from the box around the cluster's instance origins instead of its
+        // drawn bounds. Two groups over the same copies (a mesh and its impostor cards, ADR-0956)
+        // then agree on every cluster's distance, so a min/max hand-off leaves no gap.
+        bool distance_from_origins{false};
     };
     std::uint32_t submit_instance_group(std::uint32_t id, const InstanceGroupDraw& draw);
     std::uint32_t submit_instance_group(std::uint32_t id); // no distance limits
@@ -1234,6 +1238,9 @@ public:
                                         const std::function<void(std::vector<math::Mat4>&)>& build,
                                         std::uint32_t cluster_size = 64);
     std::uint32_t cached_instance_groups() const noexcept { return static_cast<std::uint32_t>(group_cache_.size()); }
+    // Groups (re)built by cached_instance_group since the renderer was created; a cache hit
+    // does not count.
+    std::uint64_t cached_instance_group_builds() const noexcept { return group_builds_; }
     std::uint32_t instance_group_clusters(std::uint32_t id) const noexcept;
     // Skinned draw (GPU skinning). `joints` are skin matrices in the mesh's model space
     // (inverse(model) * joint_world * inverse_bind); `world_bounds` must contain the posed mesh.
@@ -1410,6 +1417,7 @@ private:
     };
     struct InstanceCluster {
         math::Aabb bounds;
+        math::Aabb origins;        // box around the instance translations
         math::Mat4 representative; // largest-scale copy (LOD and shadow LOD scale)
         std::uint32_t first, count;
     };
@@ -1578,6 +1586,7 @@ private:
     rhi::BufferHandle instance_buffer_;
     std::vector<InstanceGroup> groups_; // slot i has id (generation << 16) | (i + 1)
     std::unordered_map<std::uint64_t, std::uint32_t> group_cache_; // cache key -> group id
+    std::uint64_t group_builds_{0};
     std::uint64_t group_frame_{0};                                   // begin() calls
     std::vector<math::Mat4> group_build_;                            // scratch for cached builds
     std::uint32_t instance_capacity_{0}; // in instances

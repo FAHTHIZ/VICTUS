@@ -2521,6 +2521,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
     // (ADR-0150), per cluster rather than per instance.
     // Small clusters keep the draw-distance edge close to the per-instance one (ADR-0164).
     constexpr std::uint32_t kFoliageCluster = 32;
+    constexpr std::uint32_t kFoliageTiles = 8; // retained groups per layer side
     const float foliage_scale = renderer.settings().foliage_distance_scale;
     const float foliage_shadow = renderer.settings().foliage_shadow_fraction;
     struct FoliageView {
@@ -2550,10 +2551,12 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
             const auto* b = static_cast<const std::uint8_t*>(data);
             for (std::size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ull;
         };
+        // Per-tile revisions (below) add the chunk revisions, so a brush dab rebuilds only the
+        // tiles it touched.
         hash(&fr->settings, sizeof(fr->settings));
-        hash(&fr->instances, sizeof(fr->instances));
         hash(&fv.model, sizeof(fv.model));
-        if (!fr->chunk_built.empty()) hash(fr->chunk_built.data(), fr->chunk_built.size() * sizeof(std::uint64_t));
+        const std::size_t nchunks = fr->chunks.size();
+        hash(&nchunks, sizeof(nchunks));
         fv.revision = h;
         return true;
     };
@@ -2630,39 +2633,76 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
                 std::memcpy(&bits, &f, sizeof(bits));
                 revision = (revision ^ bits) * 1099511628211ull;
             }
-            const auto build_instances = [&](std::vector<math::Mat4>& out) {
-                out.reserve(fr.instances);
-                for (const auto& list : fr.chunks)
-                    for (const math::Mat4& local : list) out.push_back(fv.model * local);
-            };
-            const std::uint32_t group = renderer.cached_instance_group(key, revision, mesh, m, build_instances, kFoliageCluster);
+            // One retained group per tile of terrain chunks (at most kFoliageTiles x kFoliageTiles
+            // per layer): painting re-uploads and re-sorts only the tiles whose chunks changed,
+            // instead of every instance of the layer.
+            const auto cps = static_cast<std::uint32_t>(std::lround(std::sqrt(static_cast<double>(fr.chunks.size()))));
+            const bool square = static_cast<std::size_t>(cps) * cps == fr.chunks.size() && cps > 0;
+            const std::uint32_t tile = square ? (cps + kFoliageTiles - 1) / kFoliageTiles : 1;
+            const std::uint32_t tiles = square ? (cps + tile - 1) / tile : 1;
             // Octahedral impostors (ADR-0956): beyond impostor_distance the same instances draw
             // as baked cards; the mesh dissolves over the last tenth while the cards fill in the
             // complementary pixels.
             render::SceneRenderer::InstanceGroupDraw near_limits = fv.limits;
-            std::uint32_t drawn = 0;
+            render::SceneRenderer::InstanceGroupDraw far_limits = fv.limits;
+            const GpuAssetCache::Impostor* imp = nullptr;
             const float impostor_d = fv.comp && std::isfinite(fv.comp->impostor_distance)
                                          ? std::max(fv.comp->impostor_distance, 0.0f) * foliage_scale
                                          : 0.0f;
             if (impostor_d > 0.0f && impostor_d < fv.limits.max_distance) {
-                if (const GpuAssetCache::Impostor* imp = assets.impostor(mr, [&]() -> const scene::ProceduralMesh* {
-                        const auto* pmc = row_of(oc.procedural, row);
-                        return pmc && pmc->mesh ? pmc->mesh.get() : nullptr;
-                    }())) {
+                imp = assets.impostor(mr, [&]() -> const scene::ProceduralMesh* {
+                    const auto* pmc = row_of(oc.procedural, row);
+                    return pmc && pmc->mesh ? pmc->mesh.get() : nullptr;
+                }());
+                if (imp) {
                     const float band = impostor_d * 0.1f;
                     near_limits.max_distance = impostor_d;
                     near_limits.fade_distance = band;
-                    render::SceneRenderer::InstanceGroupDraw far_limits = fv.limits;
                     far_limits.min_distance = impostor_d - band;
                     far_limits.min_fade_distance = band;
-                    const std::uint32_t far_group = renderer.cached_instance_group(
-                        key ^ 0x1D905706A3B1C4E5ull, revision, imp->quad, imp->material, build_instances, kFoliageCluster);
-                    const std::uint32_t far = renderer.submit_instance_group(far_group, far_limits);
-                    drawn += far;
-                    if (!fv.counted) stats.foliage_impostors += far;
+                    near_limits.distance_from_origins = far_limits.distance_from_origins = true;
                 }
             }
-            drawn += renderer.submit_instance_group(group, near_limits); // static: no motion id
+            std::uint32_t drawn = 0;
+            for (std::uint32_t tz = 0; tz < tiles; ++tz) {
+                for (std::uint32_t tx = 0; tx < tiles; ++tx) {
+                    std::uint64_t tile_rev = revision;
+                    std::uint32_t count = 0;
+                    const auto for_chunks = [&](auto&& fn) {
+                        if (!square) {
+                            for (std::size_t c = 0; c < fr.chunks.size(); ++c) fn(c);
+                            return;
+                        }
+                        for (std::uint32_t cz = tz * tile; cz < std::min(cps, (tz + 1) * tile); ++cz)
+                            for (std::uint32_t cx = tx * tile; cx < std::min(cps, (tx + 1) * tile); ++cx)
+                                fn(static_cast<std::size_t>(cz) * cps + cx);
+                    };
+                    for_chunks([&](std::size_t c) {
+                        const std::uint64_t built = c < fr.chunk_built.size() ? fr.chunk_built[c] : 0;
+                        tile_rev = (tile_rev ^ built) * 1099511628211ull;
+                        tile_rev = (tile_rev ^ fr.chunks[c].size()) * 1099511628211ull;
+                        count += static_cast<std::uint32_t>(fr.chunks[c].size());
+                    });
+                    if (count == 0) continue;
+                    const auto build_instances = [&](std::vector<math::Mat4>& out) {
+                        out.reserve(count);
+                        for_chunks([&](std::size_t c) {
+                            for (const math::Mat4& local : fr.chunks[c]) out.push_back(fv.model * local);
+                        });
+                    };
+                    const std::uint64_t tile_key = key ^ ((static_cast<std::uint64_t>(tz) * tiles + tx + 1) * 0xC2B2AE3D27D4EB4Full);
+                    if (imp) {
+                        const std::uint32_t far_group = renderer.cached_instance_group(
+                            tile_key ^ 0x1D905706A3B1C4E5ull, tile_rev, imp->quad, imp->material, build_instances, kFoliageCluster);
+                        const std::uint32_t far = renderer.submit_instance_group(far_group, far_limits);
+                        drawn += far;
+                        if (!fv.counted) stats.foliage_impostors += far;
+                    }
+                    const std::uint32_t group =
+                        renderer.cached_instance_group(tile_key, tile_rev, mesh, m, build_instances, kFoliageCluster);
+                    drawn += renderer.submit_instance_group(group, near_limits); // static: no motion id
+                }
+            }
             if (!fv.counted) {
                 stats.foliage_instances += drawn;
                 fv.counted = true;

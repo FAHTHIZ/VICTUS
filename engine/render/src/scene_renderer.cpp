@@ -2758,14 +2758,21 @@ Result<std::uint32_t> SceneRenderer::create_instance_group(const InstanceGroupDe
         all.min = min(all.min, boxes[i].min);
         all.max = max(all.max, boxes[i].max);
     }
-    const Vec3 extent = all.max - all.min;
+    Vec3 olo = desc.models[0].transform_point({}), ohi = olo;
+    for (const Mat4& m : desc.models) {
+        olo = min(olo, m.transform_point({}));
+        ohi = max(ohi, m.transform_point({}));
+    }
+    const Vec3 oext = ohi - olo;
     std::vector<std::pair<std::uint32_t, std::uint32_t>> order(n); // (morton code, index)
     for (std::uint32_t i = 0; i < n; ++i) {
-        const Vec3 c = boxes[i].center();
+        // Ordered by instance origin, not drawn bounds: groups over the same copies with
+        // different meshes (a mesh and its impostor) split into the same clusters.
+        const Vec3 c = desc.models[i].transform_point({});
         const auto q = [](float v, float lo, float e) {
             return e > 0.0f ? static_cast<std::uint32_t>(std::clamp((v - lo) / e, 0.0f, 1.0f) * 1023.0f) : 0u;
         };
-        order[i] = {morton3(q(c.x, all.min.x, extent.x), q(c.y, all.min.y, extent.y), q(c.z, all.min.z, extent.z)), i};
+        order[i] = {morton3(q(c.x, olo.x, oext.x), q(c.y, olo.y, oext.y), q(c.z, olo.z, oext.z)), i};
     }
     std::sort(order.begin(), order.end()); // ties broken by index: deterministic
     InstanceGroup g;
@@ -2778,8 +2785,11 @@ Result<std::uint32_t> SceneRenderer::create_instance_group(const InstanceGroupDe
     for (std::uint32_t k = 0; k < n; ++k) {
         const std::uint32_t i = order[k].second;
         data[k] = make_instance(desc.models[i], 0, desc.lightmap_offsets.empty() ? Vec2{} : desc.lightmap_offsets[i]);
-        if (k % cluster_size == 0) g.clusters.push_back({boxes[i], desc.models[i], k, 0});
+        const Vec3 origin = desc.models[i].transform_point({});
+        if (k % cluster_size == 0) g.clusters.push_back({boxes[i], {origin, origin}, desc.models[i], k, 0});
         InstanceCluster& cl = g.clusters.back();
+        cl.origins.min = min(cl.origins.min, origin);
+        cl.origins.max = max(cl.origins.max, origin);
         cl.bounds.min = min(cl.bounds.min, boxes[i].min);
         cl.bounds.max = max(cl.bounds.max, boxes[i].max);
         if (max_axis_scale(desc.models[i]) > max_axis_scale(cl.representative)) cl.representative = desc.models[i];
@@ -2845,10 +2855,11 @@ std::uint32_t SceneRenderer::submit_instance_group(std::uint32_t id, const Insta
         bool shadows = g->material.cast_shadows;
         float keep = 1.0f;
         float complement = 0.0f; // > 0: keep the pixels a far fade keeping this share drops
+        const Aabb& dist_box = opts.distance_from_origins ? cl.origins : cl.bounds;
         if (near_limited) {
-            const Vec3 nearest{std::clamp(eye.x, cl.bounds.min.x, cl.bounds.max.x),
-                               std::clamp(eye.y, cl.bounds.min.y, cl.bounds.max.y),
-                               std::clamp(eye.z, cl.bounds.min.z, cl.bounds.max.z)};
+            const Vec3 nearest{std::clamp(eye.x, dist_box.min.x, dist_box.max.x),
+                               std::clamp(eye.y, dist_box.min.y, dist_box.max.y),
+                               std::clamp(eye.z, dist_box.min.z, dist_box.max.z)};
             const Vec3 v = nearest - eye;
             const float d2 = dot(v, v);
             if (d2 < min2) continue;
@@ -2858,9 +2869,9 @@ std::uint32_t SceneRenderer::submit_instance_group(std::uint32_t id, const Insta
             if (complement >= 1.0f) continue;
         }
         if (limited) {
-            const Vec3 nearest{std::clamp(eye.x, cl.bounds.min.x, cl.bounds.max.x),
-                               std::clamp(eye.y, cl.bounds.min.y, cl.bounds.max.y),
-                               std::clamp(eye.z, cl.bounds.min.z, cl.bounds.max.z)};
+            const Vec3 nearest{std::clamp(eye.x, dist_box.min.x, dist_box.max.x),
+                               std::clamp(eye.y, dist_box.min.y, dist_box.max.y),
+                               std::clamp(eye.z, dist_box.min.z, dist_box.max.z)};
             const Vec3 v = nearest - eye;
             const float d2 = dot(v, v);
             if (!(max_d >= 0.0f) || d2 > max2) continue;
@@ -2923,6 +2934,7 @@ std::uint32_t SceneRenderer::cached_instance_group(std::uint64_t key, std::uint6
     if (!id) return 0;
     InstanceGroup* g = find_group(groups_, id.value());
     g->cached = true;
+    ++group_builds_;
     g->cache_key = key;
     g->revision = revision;
     g->last_used = group_frame_;

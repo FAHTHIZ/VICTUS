@@ -257,6 +257,20 @@ TEST_CASE("gpu: foliage draws its mesh renderer on the painted layer within the 
         MESSAGE("dense foliage steady state: extract " << extract / 10 << " ms, render " << record / 10
                                                        << " ms per frame, instances uploaded "
                                                        << (*sr)->stats().instances_uploaded);
+        // A brush dab touches one chunk: only that tile's retained group is rebuilt, not the
+        // whole layer (one group per tile of chunks).
+        const std::uint64_t warm = (*sr)->cached_instance_group_builds();
+        CHECK((*sr)->cached_instance_groups() > 1u);
+        hf->touch(40, 2, 44, 6);
+        system.update(s);
+        for (int frame = 0; frame < 2; ++frame) {
+            const auto st = runtime::extract_scene(s, cache, **sr, {});
+            CHECK(st.foliage_instances == rt->instances);
+            auto cmd = dev.begin_commands();
+            REQUIRE((*sr)->render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+            cmd.submit_and_wait();
+        }
+        CHECK((*sr)->cached_instance_group_builds() == warm + 1u);
         dev.destroy(target);
     }
     cache.clear();
