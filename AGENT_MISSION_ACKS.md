@@ -79,3 +79,8 @@ concurrent sessions and they are shared with the owner's notebooks.
 - Read commit: 247b1881
 - Acknowledged at (UTC): 2026-12-23T01:57:01Z
 - Assigned role: workload (MIMIC), continuing the mimic-pipeline rules: adds a ledger row before any MIMIC GPU job, never submits duplicates, uses the owner's vault entry through `pplx credentials run`, stores no credential material in the repository. Fixed the `mimic.cpp:88` ASan report from engine-core-2.
+
+- Session: studio-integration (Perplexity Computer task 821a08f7-244e-4d12-8296-fe464f40dc99; owner-assigned engine-to-tools integration: Studio developer tools, project test framework, CLI workflows, scripting glue; excludes MIMIC/anatomy/groom/Character Creator and the engine-core/engine-systems subsystems)
+- Read commit: e7c95473b6ac07c3c8c03fe5481c633b357c26c0
+- Acknowledged at (UTC): 2026-12-23T03:40:00Z
+- Assigned role: engine/Studio work on main (CPU side). Not the coordinator; submits no Kaggle jobs without first adding a ledger row. Uses ADR-0850..0899 so it does not collide with MIMIC (06xx), engine-core (0700..0799) or engine-systems (0800..0849). First work item: project tests (`gamut test`, Luau test cases, Studio Test Runner; STUDIO_GAP_AUDIT D4/C7).
