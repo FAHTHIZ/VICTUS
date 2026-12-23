@@ -18,6 +18,7 @@
 #include "measure_internal.hpp"
 #include "lashes_internal.hpp"
 #include "mouth_internal.hpp"
+#include "mimic_internal.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -1618,4 +1619,10 @@ Body generate(const Params& params) {
 }
 
 } // namespace mimic
+
+detail::MimicTopology detail::mimic_topology() {
+    const Asset& a = asset();
+    return {a.np, a.map, a.tri};
+}
+
 } // namespace gamut::anatomy

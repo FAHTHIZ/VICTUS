@@ -23,6 +23,10 @@ Modifications made by the Gamut project (2026-12-22):
   3. A new linear joint regressor fitted so the 60 Gamut joints follow identity changes.
   4. Units converted from centimetres to metres; vertices split at UV seams.
   5. The 45 identity shapes and 72 facial expression shapes stored as sparse 16-bit deltas.
-  6. MHR's pose-corrective blendshapes and corrective network are not included.
+  6. MHR's pose-corrective network (sparse first layer) and its 3,000 corrective blendshapes,
+     re-expressed for Gamut's 60-joint skeleton (per-joint driver matrices), rotated into the
+     reposed rest frame, converted to metres, pruned below 0.05 mm of sampled effect and quantised
+     to 8 bits (engine/anatomy/data/mimic_correctives.bin, tools/anatomy/bake_mimic_correctives.py,
+     added 2026-12-23).
   7. Gamut's own data (sockets, ARKit expression recipes built from the FACS shapes) is added at
      run time by engine/anatomy/src/mimic.cpp and is original Gamut work.

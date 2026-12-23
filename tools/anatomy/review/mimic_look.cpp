@@ -5,6 +5,7 @@
 //
 //   mimic_look OUT.ppm [seed=N] [tone=F] [warmth=F] [freckles=F] [size=2048] [yaw=DEG]
 //                      [dist=M] [pitch=DEG] [tx=M] [ty=M] [w=PX] [h=PX] [ss=3] [expr=name:w,...] [maps=DIR] [hide=part,...] [lod=N]
+//                      [pose=ID] [corr=1]
 //
 // `maps=DIR` also writes the baked textures there as PPM. Not part of the build; compile with
 //   g++ -std=c++23 -O2 -pthread -Iengine/anatomy/include -Iengine/core/include -I<build>/engine/core/include \
@@ -17,6 +18,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -65,7 +67,8 @@ int main(int argc, char** argv) {
     mimic::SkinLook look;
     mimic::BakeOptions opt;
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0;
-    std::string exprs, maps, hide;
+    std::string exprs, maps, hide, pose_id;
+    bool corr = true;
     std::uint64_t seed = 0;
     int W = 640, H = 800, ss = 3, lod = 0;
     for (int i = 2; i < argc; ++i) {
@@ -89,6 +92,8 @@ int main(int argc, char** argv) {
         else if (k == "h") H = int(f);
         else if (k == "ss") ss = std::max(1, int(f));
         else if (k == "lod") lod = std::max(0, int(f)); // draw baked LOD N (ADR-0620); 0 = full detail
+        else if (k == "pose") pose_id = v; // anatomy::poses() id, skinned on the CPU
+        else if (k == "corr") corr = f != 0.0f; // apply MIMIC pose correctives (ADR-0621) when posed
         else if (k == "ty") target_dy = f;
         else if (k == "tx") target_dx = f;
         else return std::fprintf(stderr, "unknown option %s\n", k.c_str()), 2;
@@ -126,6 +131,15 @@ int main(int argc, char** argv) {
         body.indices = l.indices;
         std::fprintf(stderr, "LOD%d: %zu triangles, max error %.2f mm, face %.2f mm, coverage %.3f\n", lod,
                      l.indices.size() / 3, l.max_error * 1e3, l.face_error * 1e3, l.screen_coverage);
+    }
+    if (!pose_id.empty()) {
+        const std::optional<Pose> P = pose(body.joints, pose_id);
+        if (!P) return std::fprintf(stderr, "unknown pose %s\n", pose_id.c_str()), 2;
+        std::vector<Vec3> pos, nrm;
+        if (corr) mimic::skin_corrected(body, *P, pos, nrm);
+        else skin(body, *P, pos, nrm);
+        body.positions = std::move(pos);
+        body.normals = std::move(nrm);
     }
     if (!maps.empty())
         for (const Texture& t : body.textures) write_ppm(maps + "/" + t.name + ".ppm", int(t.width), int(t.height), t.rgba, 4);

@@ -14,9 +14,9 @@
 // validate(), expressions() and write_glb() all accept it. expressions() returns the same
 // ARKit-named list as for the mannequin template, built from MHR's FACS shapes.
 //
-// Not yet included (tracked in docs/MIMIC_ROADMAP.md): separate eyeballs, teeth, gums, tongue
-// and lashes (M3), pose correctives (M6) and LODs (M7). No MHR code runs in Gamut; MHR data is
-// read only by the offline bake.
+// Eyes, mouth interior, lashes and brows (M3), LODs (M7) and pose correctives (M6) are included;
+// remaining work is tracked in docs/MIMIC_ROADMAP.md. No MHR code runs in Gamut; MHR data is
+// read only by the offline bakes.
 #pragma once
 #include "gamut/anatomy/anatomy.hpp"
 
@@ -99,6 +99,19 @@ struct LodOptions {
     std::vector<float> skin_ratio{0.5f, 0.25f, 0.12f, 0.05f}; // LOD 1, 2, 3, 4
 };
 void build_lods(Body& body, const LodOptions& options = {});
+
+// ---- Pose correctives (ADR-0621) -------------------------------------------------------
+// MHR's pose-corrective network carried to the starter skeleton: per joint, the local rotation
+// relative to rest as a 6D feature, a sparse layer to 3,000 ReLU units and 3,000 corrective
+// blendshapes (knees, elbows, hips, shoulders, spine, neck, wrists and fingers keep their volume
+// in deep bends). Offsets are relative to the rest pose (zero at rest), in the body's rest frame,
+// one per body vertex (non-skin parts stay zero); add them to body.positions before skinning.
+// Returns false (offsets zeroed) for bodies that are not MIMIC.
+bool pose_correctives(const Body& body, const Pose& pose, std::vector<math::Vec3>& offsets);
+// anatomy::skin() with pose correctives applied first; normals follow the corrected surface.
+// Falls back to anatomy::skin() for other bodies.
+void skin_corrected(const Body& body, const Pose& pose, std::vector<math::Vec3>& positions,
+                    std::vector<math::Vec3>& normals);
 
 // ---- MetaHuman-style measurement solve -------------------------------------------------
 // Pin any subset of tape measurements (anatomy::measure(), centimetres) and solve for the most
