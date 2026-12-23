@@ -20,6 +20,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- MIMIC hair mass (ADR-0640): bobs and long hair are fuller (an outer layer, wider clump ends) and a Frame the face groom control (`hair.frame`) brings side hair forward round the cheeks; the bob does this by default.
 - MIMIC photo face fit (ADR-0670): `mimic::fit_photo` fits head identity, face shapes, expression and head pose to the 478 MediaPipe face landmarks of a picture, through a baked landmark table on the MIMIC skin. `tools/anatomy/fit/` detects landmarks, writes the fitted `.gbody` and scores likeness per face region.
 - MIMIC face character slider (ADR-0639): `face_character` (feminine to masculine) changes the face independently of the body. Female presets use it, so their faces no longer look like the male presets'.
 - MIMIC parametric groom and facial hair (ADR-0638): twelve hair styles (adds buzz, slick back, curly, afro, wavy, ponytail and pixie) and 20 groom controls for length per region, parting, sweep and bangs, volume, curl, frizz, hairline, recession, grey, roots and tips (`hair.<control>` in `.gbody`). `mimic::add_beard` grows a moustache, goatee, chin strap, short, full or long beard that moves with the jaw and mouth (`beard.style`, `beard.<control>`), and random looks sometimes include one.

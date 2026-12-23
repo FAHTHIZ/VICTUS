@@ -16,7 +16,7 @@ meshes), posed and lit in a Gamut scene, that reads as the same character at the
 ## Where MIMIC stands (2026-12-23)
 
 Closest attempt with existing controls (`mimic_look preset=slim_female slider=face_character:-1 hair=bob
-groom=sweep:-1,fringe:0.7,layers:0.8,frizz:0.4 hair_rgb=0.02,0.02,0.025 tone=0.25 face=lower_lip:1,upper_lip:0.8`):
+groom=sweep:-1,fringe:0.7,layers:0.8,frizz:0.4,volume:0.5,frame:0.6 hair_rgb=0.02,0.02,0.025 tone=0.25 face=lower_lip:1,upper_lip:0.8`):
 
 ![Attempt 2026-12-23](images/mimic/baseline_attempt_2026-12-23.jpg)
 
@@ -43,7 +43,8 @@ Each row: what the baseline shows, what MIMIC has, what is missing, and who owns
 
 ### Hair (MIMIC groom, ADR-0622, 0637, 0638)
 - [ ] Layered jaw-length bob with wispy bangs, flyaways and strand separation. Have: Bob style,
-      sweep -1 for bangs, fringe cut, layers, frizz. Missing: wispy tapered bang tips, clumping,
+      sweep -1 for bangs, fringe cut, layers, frizz, an outer layer and face framing (ADR-0640).
+      Missing: a full temple in front of the ear, wispy tapered bang tips, clumping,
       flyaway strands, strand rendering (cards only), alpha fringing fix.
 - [ ] Jet black hair with a soft blue-grey sheen. Have: RGB atlas, Kajiya-style review shading.
       Missing: dual-lobe specular tuned for black hair, engine hair shading match.

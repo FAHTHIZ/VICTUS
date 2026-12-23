@@ -7340,6 +7340,27 @@ presets give a different face than before. Limits: the face shapes it drives are
 and the lid fold (double eyelid crease), lashes and makeup that also carry the baseline's look are
 separate gaps.
 
+### ADR-0640: MIMIC hair mass: outer layer, clump width and face framing
+
+Status: Accepted (2026-12-23). Baseline gap "layered bob" (docs/MIMIC_BASELINE.md).
+
+Context. The baseline attempt's bob read as a helmet: side and back hair were see-through below
+the ears and the side hair fell behind the cheeks instead of framing the face. In the grower, every
+style had three layers 1.2 to 6 mm off the scalp, cards tapered linearly to 55 % width, and card
+normals were bent 65 % toward the head shell over the whole strand.
+
+Decision. In `mimic_hair.cpp`: (1) styles whose longest region exceeds 150 mm get a fourth layer at
+9 mm (plus volume); (2) cards keep their width until near the tip (\(1 - 0.45t^3\)), leaving the
+thinning to the atlas's staggered strand tips; (3) the shell-normal blend falls from 0.65 to about
+0.36 toward the ends of strands longer than 60 to 160 mm, so hanging hair breaks into clumps; (4) a
+new groom control `frame` (Combing, -1 .. 1, "Frame the face") steers hair beside the face and below
+the brows forward and slightly inward (or back behind the ears); the bob defaults to 0.6.
+
+Consequences. Test "frame brings the side hair forward round the face": 14,620 hair vertices beside
+the cheeks framed against 695 tucked. Bob and long hair grow about 25 % more triangles (bob 44.9k)
+and about 1 s per build. Hair output changes for every long style. Limits: the temple in front of
+the ear stays sparse (few scalp roots there), and the clumps are still cards.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

@@ -3078,3 +3078,24 @@ TEST_CASE("MIMIC: the face character slider makes a finer or broader face and le
     REQUIRE(pr);
     CHECK(pr->design.sliders.value[std::size_t(si)] < 0.0f);
 }
+
+TEST_CASE("MIMIC groom (ADR-0640): frame brings the side hair forward round the face") {
+    const Body base = mimic::generate();
+    const HeadFrame F = head_frame(base);
+    // Hair vertices beside the cheeks: off the midline, below the brows, in front of the ears.
+    const auto beside = [&](const Body& b) {
+        const BodyPart& p = *groom_part(b, "hair_scalp");
+        std::size_t n = 0;
+        for (std::uint32_t i = 0; i < p.index_count; ++i) {
+            const Vec3 q = (b.positions[b.indices[p.first_index + i]] - F.eyes) / F.mm;
+            if (std::abs(q.x) > 40.0f && q.y < -15.0f && q.z > -40.0f) ++n;
+        }
+        return n;
+    };
+    HairShape fwd, back;
+    fwd.frame = 1, back.frame = -1;
+    const std::size_t nf = beside(with_hair(base, mimic::HairStyle::Bob, fwd)), nb = beside(with_hair(base, mimic::HairStyle::Bob, back));
+    MESSAGE("hair beside the cheeks: framed " << nf << ", tucked " << nb);
+    CHECK(nf > nb + nb / 4 + 200);
+    CHECK(mimic::hair_control_index("frame") >= 0);
+}

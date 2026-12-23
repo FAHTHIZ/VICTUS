@@ -138,6 +138,7 @@ struct HairShape {
     float sweep{0.0f};   // -1 forward (fringe) .. 1 back (slicked)
     float volume{0.0f};  // -1 flat .. 1 full: root lift and how far the mass stands off the head
     float gravity{0.0f}; // -1 stiff .. 1 heavy
+    float frame{0.0f};   // -1 tucked behind the ears .. 1 falling forward round the face (ADR-0640)
     // Texture.
     float curl{0.0f};      // 0 straight .. 1 tight: wave / curl amplitude
     float curl_size{1.0f}; // 0.3 .. 3: curl wavelength and radius

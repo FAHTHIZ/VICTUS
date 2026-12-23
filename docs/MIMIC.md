@@ -295,8 +295,8 @@ shade as one mass, and short cards end in the atlas's staggered tips. Review ren
 Since ADR-0638 the groom is parametric. `HairOptions::style` takes twelve styles (`Crop`,
 `SidePart`, `Bob`, `Long`, `Buzz`, `SlickBack`, `Curly`, `Afro`, `Wavy`, `Ponytail`, `Pixie` or
 `None`) and `HairOptions::shape` (a `HairShape`, also `Look::hair`) adjusts any of them with 20
-controls listed by `mimic::hair_controls()`: length per region (`top`, `fringe`, `sides`, `back`,
-`fade`), combing (`layers`, `part`, `sweep`, `volume`, `gravity`), texture (`curl`, `curl_size`,
+controls (21 since ADR-0640) listed by `mimic::hair_controls()`: length per region (`top`, `fringe`, `sides`, `back`,
+`fade`), combing (`part`, `sweep`, `volume`, `gravity`, and `frame` to bring side hair forward round the face, ADR-0640), texture (`curl`, `curl_size`,
 `frizz`, `width`), hairline (`hairline`, `recession`, `crown`) and colour (`grey`, `roots`, `tips`).
 A negative `sweep` combs forward into bangs cut above the eyes. In `.gbody` files they are
 `hair.<control> value`.
