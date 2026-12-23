@@ -8024,6 +8024,26 @@ self-intersections at either end on the five checked presets
 (the nipple below the fold, which would need the lower pole to fold over the skin below), firmness under
 gravity or posture (soft tissue, ADR-0625, does not read this control), and asymmetric ptosis.
 
+### ADR-0658: Tendinous intersections of the rectus abdominis
+
+Context. After ADR-0654 the athletic male had a linea alba and a costal margin but a rectus abdominis
+with no segments: the reference review's "no rectus sheath, tendinous intersections ... even on the
+athletic preset". The rectus has three constant tendinous intersections, at about the navel, halfway
+to the xiphoid and just below it ([Classic Human Anatomy in
+Motion](https://doctorlib.org/anatomy/classic-human-anatomy-motion/9.html), facts only).
+
+Decision. Three landmark entries on `Hips`, 1-6.6 cm off the midline at 13.8-14, 19.6-20 and 25.6-26.2 cm
+above the hip joint on the mean body: -3.5 mm at the medial end to -2.2 mm at the lateral end, sigma
+7 mm. They use the torso's fat fade like every other abdominal landmark.
+
+Consequences. The athletic male shows the segmented rectus under the default light; the average male
+shows faint lines, heavy bodies none ([abdomen.jpg](images/mimic/foundation/abdomen.jpg): ADR-0657,
+then ADR-0658 athletic and average male). The middle groove measures about 1.8 mm on athletic_male
+once facing and fade apply; the test checks that it is deeper than 1.5 mm and that heavy_male keeps
+less than half of it. The segments do not bulge on their own (the grooves do all the work), there are
+no external oblique digitations or serratus, and the lowest line sits slightly above the navel on
+short torsos.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

@@ -618,3 +618,5 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   longer hides, plus the trochanteric hollow on lean bodies.
 - 2026-12-23: breast ptosis (ADR-0657, foundation D12 partly): a Breast ptosis slider and
   `detail.ptosis` that lift or drop the mound and reshape its upper pole; the fold stays put.
+- 2026-12-23: tendinous intersections (ADR-0658, foundation D2 partly): three rectus abdominis
+  grooves that show on lean bodies and fade with fat.

@@ -3830,3 +3830,24 @@ TEST_CASE("MIMIC: the ptosis control drops or lifts the breast and keeps the fol
     for (std::size_t v = 0; v < a.positions.size(); ++v) moved = std::max(moved, dist(a.positions[v], b.positions[v]));
     CHECK(moved < 1e-5f);
 }
+
+TEST_CASE("MIMIC: lean abdomens show the tendinous intersections (ADR-0658)") {
+    // The middle intersection: how far the landmarks push the rectus back 3-5 cm off the midline,
+    // 19-21 cm above the hips, against the same body with the landmark slider at -1.
+    const auto groove = [](const char* id) {
+        mimic::Params p = mimic::find_preset(id)->design.resolve();
+        const Body on = mimic::generate(p);
+        p.detail.landmarks = -1;
+        const Body off = mimic::generate(p);
+        const Vec3 h = on.joints[std::size_t(joint(on, "Hips"))].world_position;
+        float lo = 0;
+        for (std::size_t v = 0; v < on.positions.size(); ++v) {
+            const Vec3& q = on.positions[v];
+            if (q.z > h.z && q.x > 0.03f && q.x < 0.05f && q.y > h.y + 0.19f && q.y < h.y + 0.21f)
+                lo = std::min(lo, q.z - off.positions[v].z);
+        }
+        return lo;
+    };
+    CHECK(groove("athletic_male") < -0.0015f);
+    CHECK(groove("heavy_male") > 0.5f * groove("athletic_male"));
+}

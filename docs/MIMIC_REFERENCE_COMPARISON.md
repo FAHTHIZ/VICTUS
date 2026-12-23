@@ -66,7 +66,7 @@ Renders: `docs/images/mimic/foundation/review_male_turn.jpg` (average male, same
 | Region | Still worse than the references | Cause | Status |
 |--------|--------------------------------|-------|--------|
 | Chest | No pectoral mass or lower pectoral edge; the nipples are dots on a flat plane | Scan mean; no male chest sculpt | Partly fixed (ADR-0654): lower pectoral border and sternal furrow; still far from a sculpted pectoral |
-| Abdomen | Soft and featureless; no rectus sheath, tendinous intersections or linea alba, even on the athletic preset | Same | Open: D2, driven by body fat |
+| Abdomen | Soft and featureless; no rectus sheath, tendinous intersections or linea alba, even on the athletic preset | Same | Partly fixed (ADR-0654, ADR-0658): linea alba, linea semilunaris and three tendinous intersections, faded by fat ([abdomen.jpg](images/mimic/foundation/abdomen.jpg)); no oblique or serratus detail |
 | Shoulders and arms | Tubular arms; the deltoid, biceps and triceps do not separate | Same | Open: D2 |
 | Back | As for the female | Same | Open |
 | Areola | Now pigmented, smaller and oval (ADR-0652) | | Fixed |
