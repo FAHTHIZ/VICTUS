@@ -294,19 +294,4 @@ void sculpt_toes(const ToeField& F, std::vector<Vec3>& pos, std::span<const std:
         pos[V[n]] = pos[V[n]] + disp[n];
 }
 
-float toe_nail_mask(const ToeField& F, Vec3 p, Vec3 n, int* toe) {
-    if (!F.near(p) || n.y < 0.15f) return 0;
-    const float u = F.u_of(p), s = F.s_of(p);
-    float xhat = 0;
-    const int k = F.toe_at(u, xhat);
-    if (toe) *toe = k;
-    const float half = 0.5f * (F.edge[std::size_t(k + 1)] - F.edge[std::size_t(k)]);
-    const float nail_len = (k == 0 ? 0.013f : 0.0075f) * F.scale;
-    const float tip = F.tip_at(0.5f * (F.edge[std::size_t(k)] + F.edge[std::size_t(k + 1)]));
-    const float sc = tip - 0.002f * F.scale - 0.5f * nail_len;
-    const float a = (s - sc) / (0.5f * nail_len), b = xhat * half / (0.6f * half);
-    const float r2 = a * a + b * b;
-    return std::clamp((1.0f - r2) * 4.0f, 0.0f, 1.0f) * smoothstep(0.15f, 0.45f, n.y);
-}
-
 } // namespace gamut::anatomy::detail

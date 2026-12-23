@@ -20,6 +20,7 @@
 #include "lashes_internal.hpp"
 #include "mouth_internal.hpp"
 #include "mimic_internal.hpp"
+#include "nails_internal.hpp"
 #include "toes_internal.hpp"
 
 #include <algorithm>
@@ -29,6 +30,7 @@
 #include <limits>
 #include <queue>
 #include <unordered_map>
+#include <thread>
 #include <unordered_set>
 #include <stdexcept>
 #include <string>
@@ -89,6 +91,9 @@ struct Asset {
     std::uint32_t base_np{0};
     std::vector<std::array<std::uint32_t, 2>> parents;
     std::array<detail::ToeField, 2> toes; // left, right
+    // Nails (ADR-0643): fingers L thumb..pinky, R, then toes L hallux..fifth, R; per-position coords.
+    std::array<detail::NailFrame, detail::kNails> nails;
+    std::vector<detail::NailCoord> nail_pos;
 };
 
 class Reader {
@@ -326,7 +331,59 @@ void refine_shape(const Asset& a, Shape& sh, std::vector<std::array<std::int32_t
     for (const std::uint32_t i : touched) dense[i] = {0, 0, 0}, has[i] = 0;
 }
 
-void refine_forefoot(Asset& a) {
+int layout_index(std::string_view name);
+
+// Hand-scale residuals (per position) for the refined positions: parents' average.
+void refine_hand_residuals(Asset& a) {
+    for (std::size_t side = 0; side < 2; ++side) {
+        std::vector<Vec3> dense(a.np, Vec3{0, 0, 0});
+        std::vector<char> has(a.np, 0);
+        for (std::size_t n = 0; n < a.hand_e_idx[side].size(); ++n) dense[a.hand_e_idx[side][n]] = a.hand_e[side][n], has[a.hand_e_idx[side][n]] = 1;
+        for (std::size_t k = 0; k < a.parents.size(); ++k) {
+            const auto [p, q] = a.parents[k];
+            if (!has[p] && !has[q]) continue;
+            const std::uint32_t i = a.base_np + std::uint32_t(k);
+            dense[i] = (dense[p] + dense[q]) * 0.5f, has[i] = 1;
+            a.hand_e_idx[side].push_back(i);
+            a.hand_e[side].push_back(dense[i]);
+        }
+    }
+}
+
+// Each position's dominant joint.
+std::vector<int> owners(const Asset& a) {
+    std::vector<int> o(a.np, 0);
+    for (std::uint32_t p = 0; p < a.np; ++p) {
+        int best = 0;
+        for (int k = 1; k < 4; ++k)
+            if (a.weights[p][std::size_t(k)] > a.weights[p][std::size_t(best)]) best = k;
+        o[p] = a.joints[p][std::size_t(best)];
+    }
+    return o;
+}
+
+// The ten finger nail frames on the current rest surface (ADR-0643).
+void finger_frames(Asset& a, const std::array<Vec3, kLayoutJoints>& J) {
+    const std::vector<int> own = owners(a);
+    static constexpr const char* kFinger[5] = {"Thumb", "Index", "Middle", "Ring", "Pinky"};
+    for (int side = 0; side < 2; ++side) {
+        detail::NailJoints nj;
+        nj.side = side == 0 ? 1.0f : -1.0f;
+        const std::string suffix = side == 0 ? ".L" : ".R";
+        for (int f = 0; f < 5; ++f)
+            for (int k = 0; k < 3; ++k) {
+                const int j = layout_index(std::string(kFinger[f]) + std::to_string(k + 1) + suffix);
+                if (j < 0) return;
+                nj.finger[std::size_t(f)][std::size_t(k)] = J[std::size_t(j)];
+                if (k == 2) nj.distal[std::size_t(f)] = j;
+            }
+        detail::finger_nail_frames(a.pos, own, nj, std::span<detail::NailFrame>(a.nails).subspan(std::size_t(side) * 5, 5));
+    }
+}
+
+// Toes (ADR-0642) and nails (ADR-0643): refines the forefoot and the fingertips, sculpts the
+// toes, then the nail plates, and records each position's nail coordinates.
+void refine_extremities(Asset& a) {
     a.base_np = a.np;
     std::array<Vec3, kLayoutJoints> J{};
     for (int j = 0; j < kLayoutJoints; ++j) {
@@ -338,15 +395,13 @@ void refine_forefoot(Asset& a) {
     const char* toe[2] = {"Toe.L", "Toe.R"};
     const char* foot[2] = {"Foot.L", "Foot.R"};
     for (int side = 0; side < 2; ++side) {
-        int ti = -1, fi = -1;
-        for (int j = 0; j < kLayoutJoints; ++j) {
-            if (std::string_view(kLayout[j].name) == toe[side]) ti = j;
-            if (std::string_view(kLayout[j].name) == foot[side]) fi = j;
-        }
+        const int ti = layout_index(toe[side]), fi = layout_index(foot[side]);
         if (ti < 0 || fi < 0) return;
         a.toes[std::size_t(side)] = detail::toe_field(a.pos, J[std::size_t(ti)], J[std::size_t(fi)], side == 0 ? 1.0f : -1.0f);
         if (!a.toes[std::size_t(side)].ok) return;
     }
+    finger_frames(a, J);
+    const std::span<const detail::NailFrame> fingers(a.nails.data(), 10);
     for (int level = 1; level <= 2; ++level) {
         std::vector<char> mark(a.nt, 0);
         for (std::uint32_t t = 0; t < a.nt; ++t) {
@@ -355,6 +410,7 @@ void refine_forefoot(Asset& a) {
             c = c * (1.0f / 3.0f);
             for (const auto& F : a.toes)
                 if (detail::toe_refine_level(F, c) >= level) mark[t] = 1;
+            if (level == 1 && !mark[t] && detail::nail_refine(fingers, c)) mark[t] = 1;
         }
         refine_pass(a, mark);
     }
@@ -362,9 +418,22 @@ void refine_forefoot(Asset& a) {
     std::vector<char> has(a.np, 0);
     for (Shape& sh : a.shapes) refine_shape(a, sh, dense, has);
     for (Proportion& pr : a.props) refine_shape(a, pr.shape, dense, has);
+    refine_hand_residuals(a);
     std::vector<std::uint32_t> welded(a.tri.size());
     for (std::size_t i = 0; i < a.tri.size(); ++i) welded[i] = a.map[a.tri[i]];
     for (const auto& F : a.toes) detail::sculpt_toes(F, a.pos, welded);
+    // Nails: the fingers re-measured on the refined surface, the toes on the sculpted one.
+    finger_frames(a, J);
+    for (std::size_t side = 0; side < 2; ++side) {
+        const detail::ToeField& F = a.toes[side];
+        for (int k = 0; k < detail::kToes; ++k) {
+            const float u0 = F.edge[std::size_t(k)], u1 = F.edge[std::size_t(k + 1)];
+            a.nails[10 + side * 5 + std::size_t(k)] =
+                detail::toe_nail_frame(a.pos, F.mtp + F.l * (0.5f * (u0 + u1)), F.f, F.l, 0.5f * (u1 - u0), k == 0);
+        }
+    }
+    detail::sculpt_nails(a.nails, a.pos, welded);
+    a.nail_pos = detail::nail_coords(a.nails, a.pos, welded);
 }
 
 Asset load() {
@@ -479,7 +548,7 @@ Asset load() {
     r.read(magic, 4);
     if (std::memcmp(magic, "GMIE", 4) != 0 || r.left() != 0) throw std::runtime_error("mimic asset: bad trailer");
 
-    refine_forefoot(a);
+    refine_extremities(a);
 
     a.first_render.assign(a.np, ~0u);
     std::vector<std::pair<std::uint32_t, std::uint32_t>> pr, pt;
@@ -1992,27 +2061,60 @@ std::vector<std::array<std::uint32_t, 2>> intersecting_pairs(const Asset& A, con
             for (int z = b.c0[2]; z <= b.c1[2]; ++z)
                 for (int x = b.c0[0]; x <= b.c1[0]; ++x) entry[fill[id(x, y, z)]++] = i;
     }
-    std::vector<std::array<std::uint32_t, 2>> out;
-    for (int y = 0; y < ny; ++y)
-        for (int z = 0; z < nz; ++z)
-            for (int x = 0; x < nx; ++x) {
-                const std::size_t c = id(x, y, z);
-                for (std::uint32_t i = start[c]; i < start[c + 1]; ++i) {
-                    const Box& a = box[entry[i]];
-                    const bool fa = !focus || (*focus)[entry[i]];
-                    for (std::uint32_t j = i + 1; j < start[c + 1]; ++j) {
-                        if (!fa && !(*focus)[entry[j]]) continue;
-                        const Box& b = box[entry[j]];
-                        if (a.hi.x < b.lo.x || b.hi.x < a.lo.x || a.hi.y < b.lo.y || b.hi.y < a.lo.y || a.hi.z < b.lo.z || b.hi.z < a.lo.z) continue;
-                        // Each overlapping pair is tested once: in the cell holding its overlap's low corner.
-                        if (std::max(a.c0[0], b.c0[0]) != x || std::max(a.c0[1], b.c0[1]) != y || std::max(a.c0[2], b.c0[2]) != z) continue;
-                        bool share = false;
-                        for (const std::uint32_t u : a.v) share |= u == b.v[0] || u == b.v[1] || u == b.v[2];
-                        if (share) continue;
-                        if (tri_tri({P[a.v[0]], P[a.v[1]], P[a.v[2]]}, {P[b.v[0]], P[b.v[1]], P[b.v[2]]})) out.push_back({ts[entry[i]], ts[entry[j]]});
+    // Sort each cell by the boxes' low x, so the sweep below stops at the first box past a.hi.x.
+    for (std::size_t c = 0; c + 1 < start.size(); ++c)
+        if (start[c + 1] - start[c] > 1)
+            std::sort(entry.begin() + start[c], entry.begin() + start[c + 1], [&](std::uint32_t p, std::uint32_t q) { return box[p].lo.x < box[q].lo.x; });
+    // Narrow phase over y slabs of cells, one thread per slab range; results concatenate in slab
+    // order, so the pair list is identical to a serial sweep.
+    const auto sweep = [&](int ya, int yb, std::vector<std::array<std::uint32_t, 2>>& out) {
+        for (int y = ya; y < yb; ++y)
+            for (int z = 0; z < nz; ++z)
+                for (int x = 0; x < nx; ++x) {
+                    const std::size_t c = id(x, y, z);
+                    for (std::uint32_t i = start[c]; i < start[c + 1]; ++i) {
+                        const Box& a = box[entry[i]];
+                        const bool fa = !focus || (*focus)[entry[i]];
+                        for (std::uint32_t j = i + 1; j < start[c + 1]; ++j) {
+                            const Box& b = box[entry[j]];
+                            if (b.lo.x > a.hi.x) break; // sorted by lo.x: no later box overlaps a
+                            if (!fa && !(*focus)[entry[j]]) continue;
+                            if (b.hi.x < a.lo.x || a.hi.y < b.lo.y || b.hi.y < a.lo.y || a.hi.z < b.lo.z || b.hi.z < a.lo.z) continue;
+                            // Each overlapping pair is tested once: in the cell holding its overlap's low corner.
+                            if (std::max(a.c0[0], b.c0[0]) != x || std::max(a.c0[1], b.c0[1]) != y || std::max(a.c0[2], b.c0[2]) != z) continue;
+                            bool share = false;
+                            for (const std::uint32_t u : a.v) share |= u == b.v[0] || u == b.v[1] || u == b.v[2];
+                            if (share) continue;
+                            if (tri_tri({P[a.v[0]], P[a.v[1]], P[a.v[2]]}, {P[b.v[0]], P[b.v[1]], P[b.v[2]]})) out.push_back({ts[entry[i]], ts[entry[j]]});
+                        }
                     }
                 }
-            }
+    };
+    std::vector<std::array<std::uint32_t, 2>> out;
+    const unsigned hw = std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
+    if (hw <= 1 || box.size() < 8192 || ny < 2) {
+        sweep(0, ny, out);
+        return out;
+    }
+    // Balance the slabs by entry count.
+    std::vector<std::size_t> row(std::size_t(ny) + 1, 0);
+    for (int y = 0; y < ny; ++y) row[std::size_t(y) + 1] = start[id(0, y, 0) + std::size_t(nz) * std::size_t(nx)] - start[id(0, y, 0)];
+    for (int y = 0; y < ny; ++y) row[std::size_t(y) + 1] += row[std::size_t(y)];
+    const unsigned parts = std::min<unsigned>(hw, unsigned(ny));
+    std::vector<int> cut(parts + 1, ny);
+    cut[0] = 0;
+    for (unsigned k = 1; k < parts; ++k) {
+        const std::size_t goal = row.back() * k / parts;
+        int y = cut[k - 1];
+        while (y < ny && row[std::size_t(y)] < goal) ++y;
+        cut[k] = y;
+    }
+    std::vector<std::vector<std::array<std::uint32_t, 2>>> part(parts);
+    std::vector<std::thread> pool;
+    for (unsigned k = 1; k < parts; ++k) pool.emplace_back([&, k] { sweep(cut[k], cut[k + 1], part[k]); });
+    sweep(cut[0], cut[1], part[0]);
+    for (auto& th : pool) th.join();
+    for (const auto& v : part) out.insert(out.end(), v.begin(), v.end());
     return out;
 }
 
@@ -2348,6 +2450,11 @@ Body generate(const Params& params) {
 detail::MimicTopology detail::mimic_topology() {
     const Asset& a = asset();
     return {a.np, a.map, a.tri, a.base_np, a.parents};
+}
+
+detail::MimicNails detail::mimic_nails() {
+    const Asset& a = asset();
+    return {a.nails, a.nail_pos, a.map};
 }
 
 } // namespace gamut::anatomy

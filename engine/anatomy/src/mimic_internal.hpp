@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Read-only views of the embedded MIMIC base model for other MIMIC sources (mimic.cpp owns it).
 #pragma once
+#include "nails_internal.hpp"
+
 #include <array>
 #include <cstdint>
 #include <span>
@@ -17,5 +19,14 @@ struct MimicTopology {
     std::span<const std::array<std::uint32_t, 2>> parents;
 };
 [[nodiscard]] MimicTopology mimic_topology();
+
+// Nails (ADR-0643): the twenty nail frames and each position's plate coordinates (render
+// vertex v of a body's skin reads position[map[v]]).
+struct MimicNails {
+    std::span<const NailFrame> frames;
+    std::span<const NailCoord> position;
+    std::span<const std::uint32_t> map;
+};
+[[nodiscard]] MimicNails mimic_nails();
 
 } // namespace gamut::anatomy::detail

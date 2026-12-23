@@ -564,3 +564,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   Compiles in the graphics build; not yet reviewed on screen (the Creator opens on the Mannequin tab).
 - 2026-12-23: toes (ADR-0642, foundation D1): forefoot refined at load to about 2 mm edges (25,021
   skin vertices), five pinched toes with clefts, plantar web and rounded tips; `generate()` 44 ms.
+- 2026-12-23: nails (ADR-0643, foundation D3): fingertips refined once more (27,411 skin vertices),
+  nail plates raised with a fold groove on all 20 digits, nail bed, lunula, free edge and gloss in the
+  skin bake; sorted-sweep contact grid keeps `generate()` at about 43 ms.

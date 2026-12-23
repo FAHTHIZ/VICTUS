@@ -24,6 +24,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- MIMIC nails (ADR-0643): every finger and toe has a nail. The fingertips are refined at load, the nail plate is raised slightly with a fold groove around it, and the skin bake paints the nail bed, lunula, free edge and a glossy finish. The skin has 27,411 vertices; `mimic::generate` stays at about 43 ms because the rest-contact grid now sorts and sweeps each cell.
 - MIMIC toes (ADR-0642): the feet have five sculpted toes instead of a mitten. The forefoot is refined at load (about 2 mm edges; shapes, weights and UVs follow) and shaped with clefts, a plantar web, rounded tips and lesser-toe joints. The skin has 25,021 vertices instead of 19,455; `mimic::generate` stays inside its 50 ms budget because the rest-contact re-check now tests only triangles that moved.
 - `gamut run --keys Space@10,D@30-200` presses keys at given frames of a fixed-frame run, so screenshots and videos can show gameplay instead of the title screen (ADR-0952).
 - The No-Code 3D Adventure template has basalt spires around the lava lake, trees on its islands and spinning gold disc coins (ADR-0951).

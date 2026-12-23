@@ -136,9 +136,9 @@ TEST_CASE("MIMIC: the embedded model loads with the baked topology") {
 #if defined(NDEBUG) && !GAMUT_TEST_SANITIZED
     CHECK(load_ms < 50.0);
 #endif
-    CHECK(i.vertices == 25021); // 19,455 baked + the forefoot refinement for the toes (ADR-0642)
-    CHECK(i.positions == 23859);
-    CHECK(i.triangles == 47714);
+    CHECK(i.vertices == 27411); // 19,455 baked + forefoot (ADR-0642) and fingertip (ADR-0643) refinement
+    CHECK(i.positions == 26231);
+    CHECK(i.triangles == 52458);
     CHECK(i.rest_height_m == doctest::Approx(1.7342).epsilon(0.001));
     CHECK(mimic::identity_names().size() == mimic::kIdentityCount);
     CHECK(mimic::facs_names().size() == mimic::kFacsCount);
@@ -209,6 +209,51 @@ TEST_CASE("MIMIC: the feet have five sculpted toes (ADR-0642)") {
             for (float a = 0.020f; a <= 0.047f; a += 0.003f) most = std::max(most, toe_clefts(b, side, a));
             CHECK(most >= 3);
         }
+    }
+}
+
+TEST_CASE("MIMIC: fingertips carry glossy nail plates on the back, not the pad (ADR-0643)") {
+    // D3 of docs/MIMIC_FOUNDATION.md: the skin bake paints a nail plate (low roughness) on the
+    // dorsal side of every distal finger segment; the pad under it stays skin.
+    Body b = mimic::generate(mimic::Design{}.resolve());
+    mimic::BakeOptions o;
+    o.skin_size = 1024;
+    o.eye_size = 128;
+    REQUIRE(mimic::bake_materials(b, {}, o));
+    const BodyPart& skin = b.parts[0];
+    const Texture& orm = b.textures[std::size_t(skin.orm_texture)];
+    const auto rough = [&](std::array<float, 2> uv) {
+        const std::uint32_t x = std::min(orm.width - 1, std::uint32_t(uv[0] * float(orm.width)));
+        const std::uint32_t y = std::min(orm.height - 1, std::uint32_t(uv[1] * float(orm.height)));
+        return float(orm.rgba[(std::size_t(y) * orm.width + x) * 4 + 1]) / 255.0f;
+    };
+    std::vector<std::uint8_t> is_skin(b.positions.size(), 0);
+    for (std::uint32_t i = 0; i < skin.index_count; ++i) is_skin[b.indices[skin.first_index + i]] = 1;
+    for (const char* side : {".L", ".R"})
+        for (const char* f : {"Thumb", "Index", "Middle", "Ring", "Pinky"}) {
+            CAPTURE(f);
+            CAPTURE(side);
+            const Vec3 j2 = b.joints[std::size_t(joint(b, std::string(f) + "2" + side))].world_position;
+            const Vec3 j3 = b.joints[std::size_t(joint(b, std::string(f) + "3" + side))].world_position;
+            const Vec3 along = math::normalize(j3 - j2);
+            int glossy = 0, matte = 0;
+            for (std::size_t v = 0; v < b.positions.size(); ++v) {
+                const Vec3 d = b.positions[v] - j3;
+                if (!is_skin[v] || math::dot(d, along) < 0.004f || math::length(d) > 0.03f) continue;
+                const float r = rough(b.uvs[v]);
+                glossy += r < 0.4f;
+                matte += r > 0.5f;
+            }
+            CHECK(glossy >= 4); // the plate
+            CHECK(matte >= 4);  // the pad and the sides
+        }
+    // No plate on the palm or the back of the hand.
+    for (const char* h : {"Hand.L", "Hand.R"}) {
+        const Vec3 c = b.joints[std::size_t(joint(b, h))].world_position;
+        int glossy = 0;
+        for (std::size_t v = 0; v < b.positions.size(); ++v)
+            if (is_skin[v] && math::length(b.positions[v] - c) < 0.04f) glossy += rough(b.uvs[v]) < 0.4f;
+        CHECK(glossy == 0);
     }
 }
 

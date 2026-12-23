@@ -8,6 +8,7 @@
 #include "gamut/anatomy/mimic.hpp"
 #include "hair_internal.hpp"
 #include "lashes_internal.hpp"
+#include "mimic_internal.hpp"
 
 #include <algorithm>
 #include <array>
@@ -726,6 +727,9 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
     detail::FacePoints fp;
     const bool beard = b.beard_style != 0 && find_part(b, "hair_beard") && detail::mimic_face_points(b, fp);
     const std::vector<float> cavity = vertex_occlusion(b, L.mm);
+    // Nails (ADR-0643): per-vertex plate coordinates from the asset (skin render vertices come
+    // first in a MIMIC body, in the asset's order).
+    const detail::MimicNails nails = detail::mimic_nails();
     const float S = float(size);
     const std::uint32_t ntri = skin.index_count / 3;
     const auto work = [&](std::uint32_t t0, std::uint32_t t1) {
@@ -745,6 +749,25 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
             if (std::abs(det) < 1e-12f) continue;
             const Vec3 dPdu = (e1 * dv2 - e2 * dv1) / det, dPdv = (e2 * du1 - e1 * du2) / det;
             const float footprint = std::sqrt(math::length(math::cross(e1, e2)) / (std::abs(det) * S * S));
+            // Nail plate coordinates and their surface gradients over this triangle.
+            int nail = -1;
+            float nt[3]{}, nx[3]{};
+            Vec3 gt{0, 0, 0}, gx{0, 0, 0};
+            if (i0 < nails.map.size() && i1 < nails.map.size() && i2 < nails.map.size()) {
+                const detail::NailCoord c0 = nails.position[nails.map[i0]], c1 = nails.position[nails.map[i1]],
+                                        c2 = nails.position[nails.map[i2]];
+                if (c0.id != 0 && c0.id == c1.id && c0.id == c2.id) {
+                    nail = c0.id - 1;
+                    nt[0] = c0.t, nt[1] = c1.t, nt[2] = c2.t, nx[0] = c0.x, nx[1] = c1.x, nx[2] = c2.x;
+                    const Vec3 fn = math::cross(e1, e2);
+                    const float nn = math::dot(fn, fn);
+                    if (nn > 0) {
+                        const Vec3 b1 = math::cross(e2, fn) / nn, b2 = math::cross(fn, e1) / nn;
+                        gt = b1 * (nt[1] - nt[0]) + b2 * (nt[2] - nt[0]);
+                        gx = b1 * (nx[1] - nx[0]) + b2 * (nx[2] - nx[0]);
+                    }
+                }
+            }
             const int x0 = std::max(0, int(std::floor(std::min({ax, bx, cx})))), x1 = std::min(int(size) - 1, int(std::ceil(std::max({ax, bx, cx}))));
             const int y0 = std::max(0, int(std::floor(std::min({ay, by, cy})))), y1 = std::min(int(size) - 1, int(std::ceil(std::max({ay, by, cy}))));
             for (int y = y0; y <= y1; ++y)
@@ -773,8 +796,30 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
                     }
                     // Height slope by central differences along T and B over ~one texel.
                     const float h = std::max(footprint, 0.05f * L.mm);
-                    const float hx = shade.relief(p + T * h, footprint).height - shade.relief(p - T * h, footprint).height;
-                    const float hy = shade.relief(p + B * h, footprint).height - shade.relief(p - B * h, footprint).height;
+                    float hx = shade.relief(p + T * h, footprint).height - shade.relief(p - T * h, footprint).height;
+                    float hy = shade.relief(p + B * h, footprint).height - shade.relief(p - B * h, footprint).height;
+                    if (nail >= 0) {
+                        // Nail: a pink bed under a glossy plate, a pale lunula at the fold, a white
+                        // free edge, and the fold as a crisp groove in the normal map.
+                        const detail::NailFrame& F = nails.frames[std::size_t(nail)];
+                        const float aspect = (F.s1 - F.s0) / F.half_w, gw = 0.35f * L.mm / F.half_w;
+                        const float tt = nt[0] * w0 + nt[1] * w1 + nt[2] * w2, xx = nx[0] * w0 + nx[1] * w1 + nx[2] * w2;
+                        const detail::NailLook nl = detail::nail_look(tt, xx, aspect, F.thumb_or_hallux);
+                        const Vec3 bed = math::min(mul(s.albedo, Vec3{1.10f, 0.86f, 0.86f}) * 1.08f + Vec3{0.05f, 0.03f, 0.03f}, Vec3{1, 1, 1});
+                        s.albedo = lerp(s.albedo, bed, 0.85f * nl.plate);
+                        s.albedo = lerp(s.albedo, s.albedo * 0.5f + Vec3{0.42f, 0.40f, 0.38f}, 0.55f * nl.lunula);
+                        s.albedo = lerp(s.albedo, Vec3{0.80f, 0.78f, 0.72f}, 0.75f * nl.free_edge);
+                        s.roughness = lerp(s.roughness, 0.26f, nl.plate);
+                        const float rel = detail::nail_relief(tt, xx, aspect, F.thumb_or_hallux, gw);
+                        s.occlusion *= 1.0f - 0.35f * std::max(0.0f, -rel);
+                        const auto nrel = [&](Vec3 dp) {
+                            return detail::nail_relief(tt + math::dot(gt, dp), xx + math::dot(gx, dp), aspect, F.thumb_or_hallux, gw);
+                        };
+                        constexpr float kNailRelief = 3.0f; // relief units (the skin's pores are about 0.5)
+                        hx *= 1.0f - 0.85f * nl.plate, hy *= 1.0f - 0.85f * nl.plate; // the plate has no pores
+                        hx += kNailRelief * (nrel(T * h) - nrel(T * -h));
+                        hy += kNailRelief * (nrel(B * h) - nrel(B * -h));
+                    }
                     const float k = 0.10f; // relief strength (height units per texel)
                     const Vec3 tn = math::normalize(Vec3{-k * hx, -k * hy, 1.0f});
                     const std::size_t i = std::size_t(y) * size + std::size_t(x);

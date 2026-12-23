@@ -7443,8 +7443,50 @@ and seed 7 show three to four clefts per foot (the fifth toe is shorter than the
 ball of the foot stays whole (new regression test). Rest self-intersection, corrective parity, LOD,
 export and validation tests pass unchanged. Limits: the clefts are pinched, not cut through (the
 section between toes keeps 60 to 70% of the toe height at the pinch), the cleft floors show a mild
-zigzag, there are no toenails yet (D3; `detail::toe_nail_mask` marks the nail beds for it), and the
+zigzag, there were no toenails yet (D3, since fixed by ADR-0643), and the
 toe layout does not change with identity beyond what the shapes carry.
+
+### ADR-0643: MIMIC nails: fingertip refinement, plate sculpt and painted nail material
+
+Status: Accepted (2026-12-23). Fixes defect D3 of docs/MIMIC_FOUNDATION.md.
+
+Context. MIMIC had no fingernails or toenails: the "fingers" close-up showed bare rounded tips. A
+separate nail mesh would need its own closed surface, UVs and skinning; the plate only has to read
+at character-creator distances, so it can live on the skin surface: a slight relief, a fold groove
+and its own colour and roughness in the skin bake.
+
+Decision. (1) At asset load, `refine_extremities` (`engine/anatomy/src/mimic.cpp`, replacing
+`refine_forefoot`) measures one `detail::NailFrame` per finger (`nails_internal.hpp`,
+`mimic_nails.cpp`) from the regressed rest joints and the positions owned by each distal joint:
+axis from joint 3 toward the tip, the nail side as the back of the hand (the thumb's turned 60° about
+its axis), plate from 0.62 (thumb) or 0.68 of the distal reach to 2 mm short of the
+tip, half width 0.68 or 0.72 of the digit's measured half width. Fingertip triangles inside a plate
+zone plus a 3 to 4 mm margin get one extra red-green refinement pass together with the toes'
+first pass (shapes, weights, hand weights and UVs follow as in ADR-0642). After the toe sculpt each
+toe gets a frame on its band (hallux plate 14 mm, lesser toes 8 mm; width 0.80 and 0.74 of the band).
+(2) `sculpt_nails` raises each plate 0.15 mm along its frame and cuts the proximal and lateral fold
+groove 0.25 mm deep and about 1 mm wide (none at the free edge), smoothed with two Jacobi passes; the
+sculpt is a rest offset of the mean, so identity shapes carry it. (3) `nail_coords` stores per
+position a plate coordinate (t from the fold to the free edge, x across, nail id), which the skin
+bake (`mimic_skin.cpp`) interpolates per texel with per-triangle 3D gradients to paint a pink nail
+bed, a pale lunula (larger and stronger on the thumb and big toe) and a whiter free edge, roughness 0.26 on the plate,
+occlusion in the groove, no pores on the plate, and the groove in the normal map.
+(4) `intersecting_pairs` sorts each grid cell by box low x and sweeps it (stopping at the first box
+past the current one), and splits the narrow phase over two threads by y slab with deterministic
+concatenation; this pays for the denser fingertips.
+
+Alternatives. A separate nail-plate mesh would read better in macro close-ups but adds a part that
+must follow the finger correctives and expressions and clear the skin; it can come with the
+high-resolution sculpt (D9). Painting nails without geometry left no fold at grazing light.
+
+Consequences. The skin has 27,411 render vertices (26,231 positions, 52,458 triangles) instead of
+25,021; asset load is about 30 ms and `generate()` about 43 ms on the 2-core sandbox, inside the
+50 ms budget. A new test bakes the skin at 1024² and checks that every distal finger segment has
+glossy plate texels (roughness below 0.4) and matte pad texels, and that the palm and back of the
+hand have none ([nails.jpg](images/mimic/foundation/nails.jpg)). Limits: toenails are blocky in the
+bake because the foot's texel density is low (D5); there is no nail thickness at the free edge and
+no separate nail mesh; the plate shape does not change with identity beyond what the shapes carry,
+and nails cannot be painted (no nail colour control).
 
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 

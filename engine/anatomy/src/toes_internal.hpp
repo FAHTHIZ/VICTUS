@@ -47,8 +47,4 @@ struct ToeField {
 // smooth the sculpt over the surface.
 void sculpt_toes(const ToeField& F, std::vector<math::Vec3>& pos, std::span<const std::uint32_t> tri);
 
-// Nail-bed mask (0..1) at a rest point for the skin painter: an oval on the dorsal tip of each
-// toe. `toe` receives the toe index.
-[[nodiscard]] float toe_nail_mask(const ToeField& F, math::Vec3 p, math::Vec3 n, int* toe = nullptr);
-
 } // namespace gamut::anatomy::detail
