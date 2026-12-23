@@ -2176,6 +2176,11 @@ void Editor::draw_overlays_3d(render::SceneRenderer& r) {
             r.line(o, o + dir * std::max(0.5f, std::min(hw, hh)), yellow);
         }
     }
+    if (show_bounds_) {
+        bounds_scratch_.clear();
+        (void)bounds_lines(bounds_scratch_);
+        for (const auto& [a, b] : bounds_scratch_) r.line(a, b, {0.35f, 0.85f, 1.0f, 0.9f});
+    }
     draw_terrain_overlay(r);
     // ADR-0901: with the overlay off, the selected entities' colliders are still drawn.
     collect_collider_lines(s);
@@ -2285,6 +2290,32 @@ void Editor::draw_overlays_2d(render::SpriteBatch& b) {
     draw_tile_overlay(b, px);
     collect_collider_lines(s);
     for (const auto& l : collider_scratch_) b.draw_line({l.a.x, l.a.y}, {l.b.x, l.b.y}, 1.5f * px, l.color, 999);
+}
+
+std::size_t Editor::bounds_lines(std::vector<std::pair<math::Vec3, math::Vec3>>& out) {
+    Scene& s = active_scene();
+    std::size_t boxes = 0;
+    s.world().each<WorldTransform>([&](Entity e, const WorldTransform& wt) {
+        if (is_editor_hidden(e)) return;
+        if (const auto* mr = s.world().get<MeshRendererComponent>(e); mr && !mr->visible) return;
+        bool drawn = false;
+        const math::Aabb local = entity_bounds(e, &drawn);
+        if (!drawn) return;
+        // World-axis box around the transformed corners, as Unreal draws bounds.
+        math::Vec3 lo{FLT_MAX, FLT_MAX, FLT_MAX}, hi{-FLT_MAX, -FLT_MAX, -FLT_MAX};
+        for (int i = 0; i < 8; ++i) {
+            const math::Vec3 p = wt.matrix.transform_point(
+                {(i & 1) ? local.max.x : local.min.x, (i & 2) ? local.max.y : local.min.y, (i & 4) ? local.max.z : local.min.z});
+            lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+            hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+        }
+        math::Vec3 c[8];
+        for (int i = 0; i < 8; ++i) c[i] = {(i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y, (i & 4) ? hi.z : lo.z};
+        static constexpr int kEdges[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+        for (const auto& edge : kEdges) out.emplace_back(c[edge[0]], c[edge[1]]);
+        ++boxes;
+    });
+    return boxes;
 }
 
 void Editor::collect_collider_lines(Scene& s) {

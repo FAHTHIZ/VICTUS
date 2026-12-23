@@ -21,7 +21,7 @@ Short answer: **the engine is not finished.** The everyday editing loop is cover
 | Game view (G) | Game view toggle | Have |
 | Quad viewport layout (2x2) | One viewport | Missing |
 | Pilot actor / lock viewport to a camera actor | Not available | Missing |
-| Show flags (collision, icons, bounds, navigation) | Grid and gizmo toggles only | Partial |
+| Show flags (collision, icons, bounds, navigation) | Viewport Show menu: grid, gizmo, colliders, navigation mesh, bounds, bones, IK, skin weights. No viewport icons for lights, cameras and other non-mesh objects yet | Partial |
 | Editor Preferences / Project Settings windows | Edit > Preferences, Project Settings | Have |
 
 ## Placing and editing objects
@@ -33,7 +33,7 @@ Short answer: **the engine is not finished.** The everyday editing loop is cover
 | Alt+drag to duplicate | Alt+drag on a gizmo handle duplicates and moves the copy (ADR-0954) | Have |
 | Ctrl+D duplicate, Delete, copy/paste | Same | Have |
 | Snap to floor (End) | Edit > Drop to Floor (End), onto meshes and terrain, one undo step | Have |
-| Vertex snapping (V) | Not available | Missing |
+| Vertex snapping (V) | Hold V while dragging the Move gizmo: the pivot snaps to the nearest vertex of another object (primitives and imported models) | Done |
 | Undo history window | History panel | Have |
 | Prefab-like reuse (Blueprint classes, Packed Level Actors) | Prefabs with a prefab stage | Have |
 | Level instances / sub-levels | Nested prefabs only; no scene-in-scene instances | Missing |
@@ -93,10 +93,9 @@ Short answer: **the engine is not finished.** The everyday editing loop is cover
 ## Order of work
 
 1. Quad viewport layout and pilot/lock-to-actor.
-2. Vertex snapping.
-3. Show flags menu (collision, bounds, icons, navigation).
-4. Data tables with a table editor.
-5. Static mesh and texture asset editors.
-6. Level instances.
-7. Standalone curve assets and a curve editor.
-8. Orthographic 3D game cameras.
+2. Viewport icons for lights, cameras, sounds and other objects without a mesh (clickable, with a Show flag).
+3. Data tables with a table editor.
+4. Static mesh and texture asset editors.
+5. Level instances.
+6. Standalone curve assets and a curve editor.
+7. Orthographic 3D game cameras.

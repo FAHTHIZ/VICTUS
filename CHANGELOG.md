@@ -7,6 +7,10 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Changed
+- Faster builds: Gamut targets precompile the common standard headers, and Studio also precompiles `editor.hpp` (a typical Studio file compiles 2.4x faster). `ccache`/`sccache` and `mold`/`lld` are used automatically when installed, and the new `studio` preset builds only the Studio, player and CLI. Measurements and tips: docs/BUILDING.md.
+- Navigation: a sphere, capsule or cylinder collider turning in place no longer rebuilds the navmesh. The 3D template's sentry rebuilt it 8 times in 120 frames (5 ms each); simulation p95 there drops from 5.9 ms to 0.74 ms.
+- Studio Frame Debugger: picking a multisampled colour target (the forward pass at High and Ultra) captures its resolved image instead of showing nothing.
+- `gamut_editor --view` takes either a projection name (`top`, `front`, ...) or, with `--host --clients`, the number of the player to view; it was defined twice.
 - Studio polish: the Inspector counts every component of an object (it showed "1 components" for a Transform, Mesh Renderer and Goal), Sprite texture rows show the file name with the full path on hover so Clear is no longer cut off, the Hierarchy search hint is short with the `t:` filter in its tooltip, and Export says inline when Web browsers is unavailable.
 - New projects use Auto rendering quality, which picks the tier from the computer's GPU and memory; the Studio now honours Auto and shows it as "Auto (Low)" and so on instead of silently using High (ADR-0953).
 - Security: glTF import refuses Draco-compressed primitives whose bitstream carries Draco metadata (ADR-0950). glTF never uses it, and Draco's metadata decoder has five open OSS-Fuzz memory-safety reports.
@@ -26,6 +30,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- Studio vertex snapping, as in Unreal: hold V while dragging the Move gizmo and the pivot snaps to the nearest mesh vertex of another object within 18 pixels of the pointer, marked in the viewport. Works for primitives and imported models; release V to go back to the constrained move.
+- Studio Show > Bounds (and View > Bounds): draws the world-space box of every visible object, like Unreal's Bounds show flag.
 - MIMIC toes from MakeHuman (ADR-0647): the one body's forefoot is reshaped from the CC0 MakeHuman base mesh, so the toes read as five separate, rounded digits; the skeleton is unchanged and `generate()` time is unchanged. Bake tool `tools/anatomy/bake_mimic_mh_feet.py`.
 - MIMIC navel and nipples (ADR-0646): the one body has a navel (a hooded funnel 8-11 mm deep on the presets) and nipple-areola complexes sized from clinical measurements, feminine or masculine with the frame slider, on skin patches refined at load (27,989 skin vertices). New Areola, Nipple, Navel and Landmarks sliders (`Params::detail`, `detail.NAME` in body files). The bust is centred on the nipple. Fixes: per-side torso probes for the landmarks, a rest-contact triangle test without false contacts on nearly parallel triangles, faster focused contact rounds (heavy_female 46 ms, was 51-53 ms).
 - MIMIC body landmarks (ADR-0645): 24 bony and muscular surface features on the one body (jugular notch, sternocleidomastoid, clavicles, supra- and infraclavicular fossae, spinal furrow, C7, erector spinae, sacral dimples, scapula borders and spine, olecranon, patella and tendon with the hollows beside them, vastus medialis, malleoli and Achilles hollows). They fade as the sliders add soft tissue. The jugular notch goes from 1.5-3 mm to 8.5-15.6 mm on lean settings. About 1.5 ms per body.

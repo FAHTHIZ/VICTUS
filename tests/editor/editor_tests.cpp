@@ -1829,6 +1829,77 @@ TEST_CASE("editor: spline points drag, insert, delete and cancel in the viewport
     CHECK(points().size() == 3);
 }
 
+TEST_CASE("editor: vertex snapping puts the dragged pivot on another object's vertex") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "VertexSnap", "VertexSnap", "empty").ok());
+    editor::Editor& ed = *h.ed;
+    const math::Vec2 vs{float(Harness::VW), float(Harness::VH)};
+    Scene& s = ed.edit_scene();
+    const Entity mover = ed.create_entity(editor::Primitive::Cube);
+    const Entity target = ed.create_entity(editor::Primitive::Cube);
+    const Uuid mover_id = s.uuid(mover);
+    s.world().get<Transform>(mover)->position = {0, 0.5f, 0};
+    s.world().get<Transform>(target)->position = {3, 0.5f, 0};
+    s.update_transforms();
+    ed.camera().target = {1.5f, 0.5f, 0};
+    ed.camera().distance = 10.0f;
+    ed.select(s.find(mover_id));
+    h.frames(2);
+
+    // The target's top front-right corner, seen from the pointer a few pixels off it.
+    const math::Vec3 corner{3.5f, 1.0f, 0.5f};
+    const math::Vec2 near_corner = gizmo_px(ed, corner) + math::Vec2{5, -4};
+    const auto found = ed.vertex_snap_target(near_corner, vs);
+    REQUIRE(found.has_value());
+    CHECK(math::length(*found - corner) < 1e-4f);
+    // Nothing within the radius in empty space, and the moving cube's own corners never count.
+    CHECK_FALSE(ed.vertex_snap_target(gizmo_px(ed, {1.5f, 3.0f, 0}), vs).has_value());
+    CHECK_FALSE(ed.vertex_snap_target(gizmo_px(ed, {0.5f, 1.0f, 0.5f}), vs).has_value());
+
+    // Grab the X arrow, hold V and drag onto the corner: the pivot lands on it in all axes.
+    const std::size_t depth = ed.undo_stack().size();
+    const math::Vec3 grab{gizmo_length(ed, {0, 0.5f, 0}) * 0.7f, 0.5f, 0};
+    REQUIRE(ed.gizmo_press(gizmo_px(ed, grab), vs));
+    ed.set_vertex_snap(true);
+    ed.gizmo_drag(near_corner, vs);
+    const Transform* t = s.world().get<Transform>(s.find(mover_id));
+    CHECK(t->position.x == doctest::Approx(3.5f));
+    CHECK(t->position.y == doctest::Approx(1.0f));
+    CHECK(t->position.z == doctest::Approx(0.5f));
+    REQUIRE(ed.vertex_snap_point().has_value());
+    // Releasing V mid-drag goes back to the constrained X move.
+    ed.set_vertex_snap(false);
+    ed.gizmo_drag(gizmo_px(ed, grab + math::Vec3{1, 0, 0}), vs);
+    CHECK(t->position.y == doctest::Approx(0.5f));
+    CHECK(t->position.z == doctest::Approx(0.0f).scale(1));
+    CHECK_FALSE(ed.vertex_snap_point().has_value());
+    ed.set_vertex_snap(true);
+    ed.gizmo_drag(near_corner, vs);
+    ed.gizmo_release();
+    ed.set_vertex_snap(false);
+    CHECK(s.world().get<Transform>(s.find(mover_id))->position.y == doctest::Approx(1.0f));
+    REQUIRE(ed.undo_stack().size() == depth + 1);
+    ed.undo();
+    CHECK(s.world().get<Transform>(s.find(mover_id))->position == math::Vec3{0, 0.5f, 0});
+
+    // Show > Bounds: a world-axis box per visible object (the camera and sun have none).
+    std::vector<std::pair<math::Vec3, math::Vec3>> lines;
+    CHECK(ed.bounds_lines(lines) == 2);
+    CHECK(lines.size() == 24);
+    s.world().get<Transform>(target)->rotation = math::Quat::euler(0, math::radians(45.0f), 0);
+    s.update_transforms();
+    lines.clear();
+    (void)ed.bounds_lines(lines);
+    float max_x = -1e9f;
+    for (const auto& [a, b] : lines) max_x = std::max({max_x, a.x, b.x});
+    CHECK(max_x == doctest::Approx(3.0f + std::sqrt(0.5f)).epsilon(1e-3)); // turned cube: wider box
+    ed.set_show_bounds(true);
+    h.frames(1);
+    CHECK(ed.show_bounds());
+}
+
 TEST_CASE("editor: transform gizmo moves, rotates and scales the selection with undo, snapping and cancel") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;

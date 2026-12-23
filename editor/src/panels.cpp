@@ -933,6 +933,7 @@ void Editor::draw_menu_bar() {
         ImGui::Separator();
         ImGui::MenuItem("Physics Colliders", nullptr, &show_colliders_);
         ImGui::MenuItem("Navigation Mesh", nullptr, &show_navmesh_);
+        ImGui::MenuItem("Bounds", nullptr, &show_bounds_);
         ImGui::MenuItem("IK and Foot Placement", nullptr, &show_ik_);
         if (bool live = ik_posing_enabled_; ImGui::MenuItem("IK Posing in Edit Mode", nullptr, &live)) set_ik_posing_enabled(live);
         ImGui::MenuItem("Bones", nullptr, &show_bones_);

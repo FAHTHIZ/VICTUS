@@ -746,6 +746,11 @@ public:
     void close_controller();
     // View > Navigation Mesh: draws the navmesh (built from static colliders) in the viewport.
     void set_show_navmesh(bool show) noexcept { show_navmesh_ = show; }
+    // Show > Bounds (Unreal's Bounds show flag): the world-space box of every visible mesh, sprite
+    // and tilemap. bounds_lines() is what the viewport draws (12 edges per object).
+    void set_show_bounds(bool show) noexcept { show_bounds_ = show; }
+    [[nodiscard]] bool show_bounds() const noexcept { return show_bounds_; }
+    [[nodiscard]] std::size_t bounds_lines(std::vector<std::pair<math::Vec3, math::Vec3>>& out);
     // View > IK and Foot Placement: IK chains and targets, and (in play) foot probe rays, ground
     // points with normals and boxes around locked feet. The segments drawn this frame.
     void set_show_ik(bool show) noexcept { show_ik_ = show; }
@@ -2280,6 +2285,18 @@ public:
     void gizmo_release();
     void gizmo_cancel();
     [[nodiscard]] bool gizmo_dragging() const noexcept { return gizmo_active_.has_value(); }
+    // Vertex snapping (Unreal's V): while a Move drag runs with it held, the pivot jumps to the
+    // mesh vertex of another object nearest the pointer, within kVertexSnapPixels. The viewport
+    // holds it while V is down; tests and tools set it directly.
+    static constexpr float kVertexSnapPixels = 18.0f;
+    void set_vertex_snap(bool held) noexcept { vertex_snap_held_ = held; }
+    [[nodiscard]] bool vertex_snap_held() const noexcept { return vertex_snap_held_; }
+    // Mesh vertex (world space) of an unselected object nearest `pixel`, if one is within
+    // `radius` pixels; nearer the camera wins a tie.
+    [[nodiscard]] std::optional<math::Vec3> vertex_snap_target(math::Vec2 pixel, math::Vec2 viewport_size,
+                                                               float radius = kVertexSnapPixels);
+    // Where the last drag snapped (drawn as a marker), or nullopt.
+    [[nodiscard]] std::optional<math::Vec3> vertex_snap_point() const noexcept { return vertex_snap_point_; }
     // Spline control points of the selected entity in the viewport (spline_edit.cpp, ADR-0598).
     // hover() returns the point under the pointer or -1. press() with Move starts dragging that
     // point on a horizontal plane (vertical = a camera-facing upright plane), Insert adds a point
@@ -2565,6 +2582,8 @@ private:
     float script_poll_{0};
     bool show_colliders_{false}; // ADR-0901: selected colliders are always drawn
     bool show_navmesh_{false};
+    bool show_bounds_{false};
+    std::vector<std::pair<math::Vec3, math::Vec3>> bounds_scratch_;
     bool show_ik_{false};
     bool show_bones_{false};   // selected characters' bones (ADR-0208)
     bool show_weights_{false}; // weights of the Skeleton card's selected bone
@@ -3355,6 +3374,12 @@ private:
     std::vector<EntityState> gizmo_before_;
     gizmo::Handle gizmo_hot_{gizmo::Handle::None};
     bool gizmo_consumed_click_{false}; // the current left click started a gizmo drag
+    bool vertex_snap_held_{false};
+    std::optional<math::Vec3> vertex_snap_point_;
+    // Unique local-space vertex positions per mesh ("prim:cube", "<uuid>#<mesh>"), loaded on the
+    // first vertex snap against it; empty for meshes that could not be read.
+    std::unordered_map<std::string, std::vector<math::Vec3>> snap_vertices_;
+    const std::vector<math::Vec3>& snap_vertices(scene::Entity e);
     gizmo::DrawList gizmo_draw_;
     void apply_gizmo_delta(const gizmo::Delta& d);
     void gizmo_viewport(math::Vec2 origin, math::Vec2 size, bool hovered, bool painting);

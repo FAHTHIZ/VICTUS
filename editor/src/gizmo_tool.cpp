@@ -141,7 +141,15 @@ void Editor::apply_gizmo_delta(const gizmo::Delta& d) {
 void Editor::gizmo_drag(math::Vec2 pixel, math::Vec2 size, bool invert_snap) {
     if (!gizmo_active_) return;
     const bool snap = gizmo_.snap != invert_snap;
-    const gizmo::Delta d = gizmo_active_->update(gizmo_view(size), pixel, snap ? &gizmo_.steps : nullptr);
+    gizmo::Delta d = gizmo_active_->update(gizmo_view(size), pixel, snap ? &gizmo_.steps : nullptr);
+    vertex_snap_point_.reset();
+    if (vertex_snap_held_ && gizmo_active_->mode() == gizmo::Mode::Translate) {
+        // The pivot goes onto the vertex in all three axes, whichever handle was grabbed (as in Unreal).
+        if (const auto v = vertex_snap_target(pixel, size)) {
+            d.translation = *v - gizmo_active_->frame().pivot;
+            vertex_snap_point_ = v;
+        }
+    }
     apply_gizmo_delta(d);
 }
 
@@ -164,6 +172,7 @@ void Editor::gizmo_release() {
     gizmo_before_.clear();
     gizmo_targets_.clear();
     gizmo_active_.reset();
+    vertex_snap_point_.reset();
 }
 
 void Editor::gizmo_cancel() {
@@ -175,6 +184,7 @@ void Editor::gizmo_cancel() {
     gizmo_before_.clear();
     gizmo_targets_.clear();
     gizmo_active_.reset();
+    vertex_snap_point_.reset();
 }
 
 // ---- UI -----------------------------------------------------------------------------------------
@@ -205,6 +215,7 @@ void Editor::gizmo_viewport(math::Vec2 origin, math::Vec2 size, bool hovered, bo
         if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
             gizmo_cancel();
         } else if (gizmo_consumed_click_) {
+            vertex_snap_held_ = ImGui::IsKeyDown(ImGuiKey_V);
             if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) gizmo_drag(mouse, size, io.KeyCtrl);
             else gizmo_release();
         }
@@ -235,6 +246,15 @@ void Editor::gizmo_viewport(math::Vec2 origin, math::Vec2 size, bool hovered, bo
         dl->AddConvexPolyFilled(pts.data(), static_cast<int>(pts.size()), poly.color);
     }
     for (const auto& l : gizmo_draw_.lines) dl->AddLine(at(l.a), at(l.b), l.color, l.thickness);
+    if (vertex_snap_point_) {
+        // The vertex the pivot snapped to: a ringed dot, as Unreal marks its vertex snap.
+        if (const auto p = gizmo_view(size).project(*vertex_snap_point_)) {
+            dl->AddCircleFilled(at(*p), 4.0f, IM_COL32(255, 200, 60, 255));
+            dl->AddCircle(at(*p), 8.0f, IM_COL32(255, 200, 60, 200), 0, 1.5f);
+        }
+    } else if (gizmo_active_ && vertex_snap_held_ && gizmo_active_->mode() == gizmo::Mode::Translate) {
+        dl->AddCircle(io.MousePos, kVertexSnapPixels, IM_COL32(255, 200, 60, 110), 0, 1.0f); // search radius
+    }
     if (gizmo_active_) {
         const std::string text = gizmo::describe(gizmo_active_->mode(), gizmo_active_->delta());
         const ImVec2 p(io.MousePos.x + 16, io.MousePos.y + 12);
@@ -453,7 +473,7 @@ void Editor::draw_gizmo_toolbar(math::Vec2 origin, math::Vec2 size) {
     ImGui::SameLine();
     if (ImGui::Button("Show", ImVec2(show_menu_width(), 0))) ImGui::OpenPopup("##showflags");
     kit::mark_anchor("viewport.show");
-    kit::tooltip("Show or hide editor overlays: grid, gizmo, colliders, navigation mesh, bones, IK and skin weights");
+    kit::tooltip("Show or hide editor overlays: grid, gizmo, colliders, navigation mesh, bounds, bones, IK and skin weights");
     if (ImGui::BeginPopup("##showflags")) {
         GridSettings g = grid_;
         if (ImGui::MenuItem("Grid", nullptr, &g.visible)) set_grid(g);
@@ -463,6 +483,8 @@ void Editor::draw_gizmo_toolbar(math::Vec2 origin, math::Vec2 size) {
         kit::tooltip("Every collider; selected ones are always drawn");
         ImGui::MenuItem("Navigation Mesh", nullptr, &show_navmesh_);
         if (strip_three_d_) {
+            ImGui::MenuItem("Bounds", nullptr, &show_bounds_);
+            kit::tooltip("The world-space box of every visible object");
             ImGui::MenuItem("Bones", nullptr, &show_bones_);
             ImGui::MenuItem("IK and Foot Placement", nullptr, &show_ik_);
             ImGui::MenuItem("Skin Weights", nullptr, &show_weights_);

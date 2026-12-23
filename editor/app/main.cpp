@@ -10,6 +10,7 @@
 //   --host            enter play mode as a listen server (--port, default 27960)
 //   --clients N       with --host: also simulate N (0-3) players inside the editor
 //   --view N          with --clients: show player N (0 = host, 1..N = in-editor clients)
+//   --view NAME       3D viewport projection: perspective, top, front, left, ...
 //   --select NAME     select an entity by name after opening
 //   --data-dir DIR    use DIR instead of the user data directory (recent list, layout)
 //   --safe-mode       open projects in safe mode (ADR-0101)
@@ -79,7 +80,7 @@ int main(int argc, char** argv) {
         .option("layout", "workspace layout: default, level-design, animation, scripting, debugging")
         .option("page", "launcher page to show when no project opens: new, recent, samples, learn")
         .option("select", "select the entity with this name after opening")
-        .option("view", "3D viewport projection: perspective, top, bottom, front, back, left or right")
+        .option("view", "3D viewport projection (perspective, top, bottom, front, back, left, right), or with --clients the viewed player (0 = host)")
         .option("search", "type this into the Hierarchy search after opening")
         .option("quality", "rendering quality for this run: low, medium, high or ultra (not saved to the project)")
         .option("ui-scale", "interface size for this run, e.g. 1.3 (default: the saved size, else 115 %)")
@@ -95,7 +96,6 @@ int main(int argc, char** argv) {
         .option("port", "UDP port for --host", "27960")
         .flag("host", "enter play mode as a listen server after opening")
         .option("clients", "with --host: players simulated inside the editor (0-3)", "0")
-        .option("view", "with --clients: viewed player (0 = host)", "0")
         .option("demo", "play this timeline of Studio actions (lesson, step, play, key, ...; ADR-0396)")
         .option("demo-assets", "folder the demo's import paths are relative to (default: the demo file's folder)")
         .option("record", "write every frame as raw RGBA8 to this file or fifo (fixed 60 fps clock)")
@@ -245,7 +245,9 @@ int main(int argc, char** argv) {
             for (int i = 0, n = static_cast<int>(args.get_number("lesson-steps", 0)); i < n && i < 5; ++i) ed.run_lesson_step();
     }
     if (args.has("asset-search")) ed.set_asset_filter(args.get("asset-search"));
-    if (args.has("view")) {
+    // --view takes a projection name; a number is the viewed player of a --host --clients session.
+    const bool view_is_player = args.has("view") && !args.get("view").empty() && std::isdigit(static_cast<unsigned char>(args.get("view")[0]));
+    if (args.has("view") && !view_is_player) {
         const std::string want = args.get("view");
         bool known = false;
         for (int i = 0; i < static_cast<int>(editor::ViewportView::Count); ++i) {
@@ -347,7 +349,7 @@ int main(int argc, char** argv) {
         if (auto st = ed.set_net_settings(ns); !st.ok()) return fail("network settings", st.error());
         ed.play_host();
         if (!ed.play_server()) return fail("host", make_error(ErrorCode::InvalidArgument, "could not host (see log)"));
-        ed.set_view_peer(static_cast<std::size_t>(std::clamp(args.get_number("view", 0), 0.0, 64.0)));
+        if (view_is_player) ed.set_view_peer(static_cast<std::size_t>(std::clamp(args.get_number("view", 0), 0.0, 64.0)));
     } else if (args.has("play") && ed.has_project()) {
         ed.play();
     }

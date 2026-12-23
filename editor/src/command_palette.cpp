@@ -219,6 +219,7 @@ std::vector<EditorCommand> Editor::commands() {
     // View
     toggle("Physics Colliders", &show_colliders_);
     toggle("Navigation Mesh", &show_navmesh_);
+    toggle("Bounds", &show_bounds_);
     toggle("IK and Foot Placement", &show_ik_);
     toggle("Bones", &show_bones_);
     toggle("Skin Weights", &show_weights_);
