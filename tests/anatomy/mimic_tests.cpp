@@ -1938,6 +1938,8 @@ TEST_CASE("MIMIC: eye-region shapes move each eye with its lids and socket, symm
             return Vec3{0, m, 0};
         case mimic::FaceShape::EyeDepth:
             return Vec3{0, 0, -m};
+        case mimic::FaceShape::EyeSize:
+            return (q - e) * (0.08f * k);
         default: {
             const float a = sx * k / 6.0f, x = q.x - e.x, y = q.y - e.y;
             return Vec3{x * std::cos(a) - y * std::sin(a) - x, x * std::sin(a) + y * std::cos(a) - y, 0};
@@ -1945,7 +1947,7 @@ TEST_CASE("MIMIC: eye-region shapes move each eye with its lids and socket, symm
         }
     };
     for (const mimic::FaceShape f : {mimic::FaceShape::EyeSpacing, mimic::FaceShape::EyeHeight,
-                                     mimic::FaceShape::EyeDepth, mimic::FaceShape::EyeTilt})
+                                     mimic::FaceShape::EyeDepth, mimic::FaceShape::EyeTilt, mimic::FaceShape::EyeSize})
         for (const float k : {-1.0f, 1.0f}) {
             mimic::Params p;
             p.face[std::size_t(f)] = k;
@@ -1971,14 +1973,32 @@ TEST_CASE("MIMIC: eye-region shapes move each eye with its lids and socket, symm
                 const int s = q.x >= cx ? 0 : 1;
                 const float r = dist(q, s == 0 ? el : er);
                 const Vec3 d = b.positions[v] - q;
-                if (r < 0.015f * scale) worst = std::max(worst, dist(d, expect(f, k, s, q)));
+                // Eye size grows with the distance, so the 17 mm falloff shows sooner: check 12 mm.
+                const float inner = f == mimic::FaceShape::EyeSize ? 0.012f : 0.015f;
+                if (r < inner * scale) worst = std::max(worst, dist(d, expect(f, k, s, q)));
                 // The nasal midline and anything 35 mm from both eyes stay put.
                 if (std::min(dist(q, el), dist(q, er)) > 0.035f * scale && std::abs(q.y - el.y) < 0.15f)
                     far = std::max(far, std::sqrt(math::dot(d, d)));
             }
             CHECK(worst < 1.5e-4f);
             CHECK(far < 1e-5f);
-            if (f != mimic::FaceShape::EyeTilt)
+            if (f == mimic::FaceShape::EyeSize)
+                for (const BodyPart& part : b.parts) {
+                    // The eyeball grows with the region: its radius is 8 % larger at +1.
+                    if (part.name != "eye_sclera") continue;
+                    const auto radius = [&](const Body& body, int j) {
+                        const Vec3 c = body.joints[std::size_t(j)].world_position;
+                        float r = 0;
+                        for (std::uint32_t i = 0; i < part.index_count; ++i) {
+                            const Vec3 q = body.positions[body.indices[part.first_index + i]];
+                            if ((q.x >= cx) == (j == eye_l)) r = std::max(r, dist(q, c));
+                        }
+                        return r;
+                    };
+                    for (const int j : {eye_l, eye_r})
+                        CHECK(radius(b, j) / radius(base, j) == doctest::Approx(1.0f + 0.08f * k).epsilon(0.02));
+                }
+            if (f != mimic::FaceShape::EyeTilt && f != mimic::FaceShape::EyeSize)
                 for (const BodyPart& part : b.parts) {
                     if (part.name != "eye_sclera") continue;
                     float off = 0;

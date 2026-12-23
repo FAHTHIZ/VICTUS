@@ -237,8 +237,8 @@ Design notes from the M3 survey (2026-12-22):
 - [x] Regional face shape controls (deferred here from M2): 15 symmetric, landmark-anchored
       sculpts for nose, cheeks, jaw, chin, lips and brow, in the Creator, `.gbody` and CLI
       (ADR-0629; "face shapes sculpt their feature" in `mimic_tests.cpp`). Eye spacing, height,
-      depth and tilt since ADR-0631 ("eye-region shapes"). Eye size, lid fold, ear and per-side
-      face controls remain open.
+      depth and tilt since ADR-0631 ("eye-region shapes"), eye size since ADR-0636. Lid fold, ear
+      and per-side face controls remain open.
 - [x] Eyebrow groom (ADR-0630): density, thickness, arch and hair length for the strand brows and
       the painted brow under them, in the Creator, `.gbody` and CLI ("brow groom" case).
 - [x] Sparse expression evaluation of all 52 ARKit channels < 1 ms per frame on CPU (ADR-0624,
@@ -507,6 +507,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   review tool gets a filmic tone map and smooth hair tangents.
 - 2026-12-23: lip border and furrows (ADR-0634): lip mask from rim segments, vertical furrows in relief.
 - 2026-12-23: baked skin occlusion (ADR-0635): 32-ray short-range AO per skin vertex in the ORM map.
+- 2026-12-23: eye size control (ADR-0636): the eye region and eyeball scale together by up to 8 %.
 - 2026-12-23: M10: Kaggle job `af8f0e7d` ran `gamut_mimic_gpu_tests` @ 2165227e on a Tesla T4:
   passed, face 6.3 ms / body 4.6 ms per frame (docs/HARDWARE_VALIDATION.md). Interface request 7
   asks the worker to return the PNGs.

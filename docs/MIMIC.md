@@ -98,7 +98,7 @@ together:
 | Jaw | `jaw_width` (5 mm per side), `chin_projection` (5 mm), `chin_height` (5 mm, down), `chin_width` (2.6 mm) |
 | Mouth | `upper_lip`, `lower_lip` (2.4 mm pout), `mouth_width` (2.6 mm per corner) |
 | Brow | `brow_ridge` (2.9 mm), `forehead` (4 mm) |
-| Eyes | `eye_spacing` (3 mm per eye), `eye_height` (3 mm), `eye_depth` (3 mm back), `eye_tilt` (canthal tilt, 1/6 rad, 3 mm peak) |
+| Eyes | `eye_spacing` (3 mm per eye), `eye_height` (3 mm), `eye_depth` (3 mm back), `eye_tilt` (canthal tilt, 1/6 rad, 3 mm peak), `eye_size` (8 % larger eyeball and eye region) |
 
 Each control is a smooth \((1-r^2)^2\) bump centred on a landmark found on this face (nose tip,
 mouth rim, chin, cheekbones, jaw angles, brow) and scaled by its eye spacing; frontal features use an
@@ -108,7 +108,8 @@ afterwards and follow. In `.gbody` it is `face.<name>`; on the command line
 `gamut body --model mimic --face-shape nose_width=0.5,chin_projection=-0.3`. The four eye shapes
 (ADR-0631) are different: they move the eye joints, and each eye's lids and socket move with the
 eyeball as one piece (a rigid 17 mm core blending out by 30 mm), so the lids keep clearing the eye.
-The controls are symmetric and do not cover eye size, the lid fold or the ears.
+`eye_size` (ADR-0636) scales the same region about the eye joint and grows the eyeball with it, so
+the lids still rest on it. The controls are symmetric and do not cover the lid fold or the ears.
 
 ### Brows
 

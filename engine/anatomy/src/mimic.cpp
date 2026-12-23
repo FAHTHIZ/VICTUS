@@ -410,6 +410,7 @@ constexpr float kLidGap = 0.0003f;   // lid clearance over the eye surface after
 constexpr float kLidFit = 0.0030f;   // largest inward move of the lid margin onto the eyeball (m, at unit scale)
 constexpr float kAhead = 0.0012f;    // eyeball centre in front of the Eye joint (the rotation pivot), at unit scale
 constexpr float kGaze = 0.5236f;     // lids clear the eye anywhere within this gaze cone (30 degrees)
+constexpr float kEyeSizeStep = 0.08f; // FaceShape::EyeSize at +1 scales the eye region and eyeball by 8 % (ADR-0636)
 
 int eye_joint(int side) {
     static const int j[2] = {layout_index("Eye.L"), layout_index("Eye.R")};
@@ -779,7 +780,7 @@ bool conform(const EyeShape& e, Vec3& p, float gap) {
     return moved;
 }
 
-void add_eyes(Body& body) {
+void add_eyes(Body& body, float eye_scale) {
     const Asset& A = asset();
     const EyeRig& R = eye_rig();
     if (!R.ok) return;
@@ -821,15 +822,15 @@ void add_eyes(Body& body) {
                 front = std::move(nxt);
             }
         }
-        // Sclera radius: 12 mm scaled with the body, kept 1.2 mm inside the nearest skin that is
-        // not lid (the lids are fitted and conformed below).
+        // Sclera radius: 12 mm scaled with the body and the eye size (eye_scale), kept 1.2 mm inside the nearest skin
+        // that is not lid (the lids are fitted and conformed below).
         const Vec3 pivot = body.joints[std::size_t(eye_joint(side))].world_position;
-        const float ahead = kAhead * body.model_scale;
+        const float ahead = kAhead * body.model_scale * eye_scale; // the eye region is scaled about the pivot
         const Vec3 c = pivot + Vec3{0, 0, 1} * ahead;
         float dmin = kInf;
         for (std::uint32_t v = 0; v < A.nr; ++v)
             if (wgt[A.map[v]] == 0.0f) dmin = std::min(dmin, len(body.positions[v] - c));
-        const float r = std::max(0.5f * dmin, std::min(0.012f * body.model_scale, dmin - 0.0012f));
+        const float r = std::max(0.5f * dmin, std::min(0.012f * body.model_scale * eye_scale, dmin - 0.0012f));
         const EyeShape e = eye_shape(pivot, ahead, r);
         // Lid fit: the margin (with falloff) is drawn toward the eyeball so the lids rest on it as
         // real lids do, by at most kLidFit; then every vertex clears the eye at any gaze.
@@ -838,7 +839,7 @@ void add_eyes(Body& body) {
             if (k == 0.0f) continue;
             const Vec3 u = unit(body.positions[v] - c);
             const float d = len(body.positions[v] - c), t = eye_extent(e, u, e.f) + kLidGap;
-            if (d > t) body.positions[v] = c + u * (d - k * std::min(kLidFit * body.model_scale, d - t));
+            if (d > t) body.positions[v] = c + u * (d - k * std::min(kLidFit * body.model_scale * eye_scale, d - t));
         }
         for (std::uint32_t v = 0; v < A.nr; ++v) conform(e, body.positions[v], kLidGap);
         // Socket.
@@ -1583,8 +1584,8 @@ void apply_eye_region(const Asset& A, const std::array<float, kFaceShapeCount>& 
         return std::isfinite(v) ? std::clamp(v, -1.0f, 1.0f) : 0.0f;
     };
     const float spacing = at(FaceShape::EyeSpacing), height = at(FaceShape::EyeHeight), depth = at(FaceShape::EyeDepth),
-                tilt = at(FaceShape::EyeTilt);
-    if (spacing == 0.0f && height == 0.0f && depth == 0.0f && tilt == 0.0f) return;
+                tilt = at(FaceShape::EyeTilt), size = at(FaceShape::EyeSize);
+    if (spacing == 0.0f && height == 0.0f && depth == 0.0f && tilt == 0.0f && size == 0.0f) return;
     const int jl = layout_index("Eye.L"), jr = layout_index("Eye.R"), jh = layout_index("Head"),
               jj = layout_index("Jaw");
     const Vec3 eye[2] = {J[std::size_t(jl)], J[std::size_t(jr)]};
@@ -1598,6 +1599,7 @@ void apply_eye_region(const Asset& A, const std::array<float, kFaceShapeCount>& 
     const auto move = [&](std::size_t s, Vec3 q) {
         const float sx = s == 0 ? 1.0f : -1.0f;
         Vec3 d{sx * 3.0f * mm * spacing, 3.0f * mm * height, -3.0f * mm * depth};
+        d = d + (q - eye[s]) * (kEyeSizeStep * size); // eye size: scale about the joint
         if (tilt != 0.0f) {
             // Rotate about the eye's z axis; the lateral side (sx * x > 0) goes up for +tilt.
             const float a = sx * tilt / 6.0f, c = std::cos(a), sn = std::sin(a);
@@ -1833,7 +1835,10 @@ namespace mimic {
 Body generate(const Params& params) {
     const auto t0 = std::chrono::steady_clock::now();
     Body body = detail::mimic_generate_skin(params);
-    add_eyes(body);
+    {
+        const float es = params.face[std::size_t(FaceShape::EyeSize)];
+        add_eyes(body, 1.0f + kEyeSizeStep * (std::isfinite(es) ? std::clamp(es, -1.0f, 1.0f) : 0.0f));
+    }
     if (has_eyes(body)) detail::mimic_add_mouth(body, mouth_rig());
     if (has_eyes(body) && eye_rig().ok) {
         const detail::LashRig L = lash_rig(body);
