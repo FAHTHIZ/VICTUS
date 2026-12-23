@@ -7197,7 +7197,7 @@ Decompositions go through a process-wide cache keyed by the mesh content and set
 - Cube maps, texture arrays, animated (video) KTX2, images over 16384 px and KTX2 files whose payload is a raw GPU format rather than Basis are rejected with a message.
 - glTF textures prefer `EXT_texture_webp`, then `KHR_texture_basisu`, then the core `source`. `KHR_texture_basisu` counts as a supported required extension. `.ktx2` is a texture extension for the asset database, references scanning and `gamut sprites pack`.
 
-**Consequences:** KTX2 textures import through the same cook as PNG (mips, BC/ASTC compression, streaming). Transcoding to RGBA and re-encoding loses the GPU-format advantage Basis is designed for: a direct Basis-to-BC7/ASTC transcode at load time would skip the re-encode but is not implemented. The transcoder adds one large translation unit. Its parser is covered by truncation and byte-flip tests and by the parser-fuzz suite (ADR-0804).
+**Consequences:** KTX2 textures import through the same cook as PNG (mips, BC/ASTC compression, streaming). Transcoding to RGBA and re-encoding loses the GPU-format advantage Basis is designed for. ADR-0805 adds direct Basis-to-BC/ASTC transcodes in the cook. The transcoder adds one large translation unit. Its parser is covered by truncation and byte-flip tests and by the parser-fuzz suite (ADR-0804).
 
 **Evidence (local, Release, GCC 15, -Werror, 2-core sandbox):** `gamut_asset_tests` 146/146 cases. The five new cases are in `tests/assets/ktx2_tests.cpp`, with fixtures made by the upstream `basisu` v2_50 tool in `tests/data/ktx2/` plus upstream's `test_files`.
 - Against their source images, the PSNR is: UASTC+Zstd with 7 mips 43.1 dB RGB and 52.4 dB alpha; ETC1S 35.1/45.1 dB; upstream kodim23 (ETC1S) 35.3 dB; kodim01 (XUASTC) 34.8 dB RGB.
@@ -7221,4 +7221,46 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 **Consequences:** All three decoders now get the same mutation coverage as stb_image, cgltf and ufbx. The harness mutates bytes at random and is not coverage-guided, so deep Draco and Basis states are reached less often than a libFuzzer corpus would reach them.
 
 **Evidence (local, Release, GCC 15, 2-core sandbox):** At 100,000 mutations per target there was no failure. Accepted inputs were 56,474 for WebP, 9,843 for KTX2, 6,295 for KTX2 HDR and 2,492 for Draco. At 3,000 mutations per target under valgrind memcheck there were no errors. The sanitizer CI lane has not yet run on these targets.
+
+### ADR-0805: Direct Basis Universal transcodes for cooked KTX2 textures
+
+**Status:** Accepted (2026-12-23). Extends ADR-0803 and the texture cook (ADR-0047, ADR-0435).
+
+**Context:** ADR-0803 decoded a KTX2 file's level 0 to RGBA8, built a new mip chain and re-encoded every BC/ASTC variant with bc7enc_rdo or astcenc. That throws away what Basis Universal is for. UASTC is a subset of ASTC 4x4, and the transcoder maps ETC1S and UASTC to BC1, BC3 and BC7 quickly and close to their own decode. Re-encoding adds a second generation of loss, ignores the mips the authoring tool stored, and costs the most expensive step of the cook.
+
+**Decision:**
+- New render API:
+  - `render::ktx2_info` reports size, stored levels, Basis block size, alpha and transfer function.
+  - `render::transcode_ktx2_levels` transcodes stored levels to RGBA8, BC1, BC3, BC7, ASTC 4x4 or ASTC 6x6. Each level must be `max(1, side >> i)`, the chain `build_mip_chain` makes.
+- New `assets::cook_ktx2_texture`, used by `import_texture` and glTF `KHR_texture_basisu` textures:
+  - It keeps cook_texture's level selection (start at the first level within `max_size`; one level without mipmaps).
+  - It takes those levels from the file, and box-filters only the levels the file does not store from its smallest stored one.
+  - Each requested variant is transcoded from the Basis blocks: BC1/BC3/BC7/ASTC 4x4 from 4x4 Basis data, ASTC 6x6 from 6x6 data. Levels it cannot transcode are encoded as before.
+  - BC1 is promoted to BC3 for non-opaque textures, as `compress_mips` does.
+- `flip_y` and alpha-coverage mips (`alpha_coverage_cutoff`) still take the generic decode path, because they rewrite texels. HDR KTX2 still cooks as HDR.
+- `kTextureImporterVersion` 6 and `kModelImporterVersion` 15 re-cook cached KTX2 sources.
+
+**Consequences:**
+- KTX2 textures keep their authored mips.
+- Their ASTC 4x4 variant is bit-identical to the UASTC data.
+- Their BC7 variant is closer to the source image than a re-encode would be.
+- Cooking is faster.
+- Files with non-matching block sizes (XUASTC 5x4 and larger, ASTC 6x6 requested from 4x4 data) get the previous re-encode for those variants.
+
+**Evidence (local, Release, GCC 15, -Werror, 2-core sandbox):** `gamut_asset_tests` 149/149 cases; the three new cases are in `tests/assets/ktx2_tests.cpp`. The KTX2 cases are clean under valgrind memcheck.
+- UASTC+Zstd, 64x48 with 7 stored levels:
+  - All 7 RGBA levels equal the file's own.
+  - The ASTC 4x4 variant decodes (astcenc, linear profile) exactly to the UASTC decode.
+  - The BC7 transcode is 53.8 dB from that decode, against 43.3 dB for a bc7enc re-encode.
+- Against the original PNGs, the BC7 variant compares as follows:
+
+  | File | BC7 transcode | Re-encode | Decode |
+  | --- | --- | --- | --- |
+  | Upstream kodim23 (ETC1S) | 35.78 dB | 35.27 dB | 35.31 dB |
+  | Upstream kodim01 (XUASTC 4x4) | 34.81 dB | 34.72 dB | 34.81 dB |
+
+  The test asserts the transcode is never more than 0.05 dB worse than the re-encode.
+- Cooking kodim23 (768x512, one stored level, BC7 + ASTC 4x4) took 117 ms direct against 172 ms generic at Fast effort. At Thorough effort it took 347 ms against 603 ms. These are single runs.
+- A single stored level is filled to the 7-level chain. `max_size` 32 starts at the stored 32x24 level. BC1 on an alpha file becomes BC3. ASTC 6x6 from 4x4 data is encoded by astcenc.
+- glTF `KHR_texture_basisu` with `astc4x4` keeps the 7 stored levels, and its level-1 blocks equal the transcoder's output.
 

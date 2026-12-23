@@ -131,8 +131,8 @@ struct ImportResult {
     std::vector<std::string> warnings;
 };
 
-inline constexpr std::uint32_t kTextureImporterVersion = 5; // v5: IES profiles; v2: HDR (.hdr) sources keep linear float data; v3: BC/ASTC variants; v4: alpha_coverage_cutoff
-inline constexpr std::uint32_t kModelImporterVersion = 14; // v14: clip loop flag (ADR-0588); v13: clip list (rename, split, skip; ADR-0574); v12: glTF meshopt compression and KHR_texture_transform (ADR-0465); v11: corrective shapes; v10: skeleton migrations; v9: glTF keyframe reduction; v8: node lights and cameras; v2: skins and animations; v3: COLOR_0 vertex colours; v4: BC/ASTC textures; v5: mesh optimisation + LODs; v6: coverage-preserving base colour mips for MASK materials; v7: card LODs for leaf canopies
+inline constexpr std::uint32_t kTextureImporterVersion = 6; // v6: KTX2 mips and direct Basis transcodes (ADR-0805); v5: IES profiles; v2: HDR (.hdr) sources keep linear float data; v3: BC/ASTC variants; v4: alpha_coverage_cutoff
+inline constexpr std::uint32_t kModelImporterVersion = 15; // v15: KHR_texture_basisu direct Basis transcodes (ADR-0805); v14: clip loop flag (ADR-0588); v13: clip list (rename, split, skip; ADR-0574); v12: glTF meshopt compression and KHR_texture_transform (ADR-0465); v11: corrective shapes; v10: skeleton migrations; v9: glTF keyframe reduction; v8: node lights and cameras; v2: skins and animations; v3: COLOR_0 vertex colours; v4: BC/ASTC textures; v5: mesh optimisation + LODs; v6: coverage-preserving base colour mips for MASK materials; v7: card LODs for leaf canopies
 
 [[nodiscard]] Result<CookedTexture> import_texture(const fs::Path& path, const TextureImportSettings& settings);
 // HDR (.hdr) sources: half-float pixels (limited to max_size x max_size/2), SH9 irradiance and a
@@ -140,6 +140,14 @@ inline constexpr std::uint32_t kModelImporterVersion = 14; // v14: clip loop fla
 [[nodiscard]] CookedTexture cook_hdr_texture(const render::ImageF& image, std::string name, std::uint32_t max_size);
 [[nodiscard]] CookedTexture cook_texture(const render::Image& image, std::string name, bool srgb, bool mipmaps,
                                          std::uint32_t max_size, float alpha_coverage_cutoff = 0.0f);
+// Basis Universal LDR KTX2 sources (ADR-0805): cooks like cook_texture + compress_cooked_texture,
+// but takes the mip levels the file stores (box-filtering only the ones it lacks) and transcodes
+// BC1/BC3/BC7/ASTC variants straight from the Basis blocks instead of re-encoding decoded RGBA.
+// nullopt when `bytes` is not such a file or alpha_coverage_cutoff needs the generic path.
+[[nodiscard]] std::optional<Result<CookedTexture>> cook_ktx2_texture(std::span<const std::uint8_t> bytes, std::string name,
+                                                                     bool srgb, bool mipmaps, std::uint32_t max_size,
+                                                                     float alpha_coverage_cutoff, std::string_view compression,
+                                                                     CompressionEffort effort = CompressionEffort::Fast);
 // Adds block-compressed variants of `texture.mips` for every codec in `setting`. HDR textures
 // keep only their RGBA8 preview uncompressed (their float data is what lighting uses).
 [[nodiscard]] Result<void> compress_cooked_texture(CookedTexture& texture, std::string_view setting,
