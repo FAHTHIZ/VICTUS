@@ -58,6 +58,7 @@ public:
     explicit Reader(std::span<const std::uint8_t> s) : s_(s) {}
     template <class T> void read(T* out, std::size_t n) {
         const std::size_t bytes = sizeof(T) * n;
+        if (bytes == 0) return; // empty arrays: out may be null, and memcpy(null, ..., 0) is UB
         if (bytes > s_.size() - at_) throw std::runtime_error("mimic correctives: truncated");
         std::memcpy(out, s_.data() + at_, bytes);
         at_ += bytes;

@@ -45,6 +45,7 @@ HOST_PROXIES = {
     # MIMIC review helper built by hand (tools/anatomy/review/README.md), same includes as the anatomy module.
     "tools/anatomy/review/mimic_dump.cpp": ["engine/anatomy/src/mimic.cpp"],
     "tools/anatomy/review/mimic_look.cpp": ["engine/anatomy/src/mimic.cpp"],
+    "tools/anatomy/review/mimic_rest_export.cpp": ["engine/anatomy/src/mimic.cpp"],
 }
 # Extra include folders for proxied files whose platform SDK headers are missing on hosts.
 PROXY_STUB_INCLUDES = {

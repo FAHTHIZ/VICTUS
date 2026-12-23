@@ -1079,7 +1079,7 @@ const detail::MouthRim& mouth_rig() {
                     if (!in[it->second]) in[it->second] = 1, sel.push_back(it->second);
             }
         const auto fail = [&] {
-            std::fill(R.cover.begin(), R.cover.end(), 0);
+            std::fill(R.cover.begin(), R.cover.end(), char{0});
             return R;
         };
         if (sel.size() < 12 || sel.size() >= 400) return fail();

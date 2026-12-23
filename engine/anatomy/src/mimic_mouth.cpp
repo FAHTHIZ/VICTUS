@@ -523,13 +523,6 @@ bool tri_tri(const std::array<Vec3, 3>& a, const std::array<Vec3, 3>& b) {
     return a1 > b0 && b1 > a0;
 }
 
-bool boxes_overlap(const std::array<Vec3, 3>& a, const std::array<Vec3, 3>& b) {
-    const auto lo = [](const std::array<Vec3, 3>& t) { return math::min(t[0], math::min(t[1], t[2])); };
-    const auto hi = [](const std::array<Vec3, 3>& t) { return math::max(t[0], math::max(t[1], t[2])); };
-    const Vec3 la = lo(a), ha = hi(a), lb = lo(b), hb = hi(b);
-    return la.x <= hb.x && lb.x <= ha.x && la.y <= hb.y && lb.y <= ha.y && la.z <= hb.z && lb.z <= ha.z;
-}
-
 // The scan's closed lips cross along the seam: the upper lip's vermilion dips up to ~0.3 mm through
 // the lower lip's in front of the opening (108 intersecting triangle pairs at rest, found by
 // tools/anatomy/review/mimic_inspect). Lips at rest press flat against each other, so each lip
