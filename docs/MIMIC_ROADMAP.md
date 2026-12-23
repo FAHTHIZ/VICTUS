@@ -300,6 +300,15 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 2. `docs/TECHNOLOGY_REGISTRY.md`: the VAST row cites ADR-0610, but VAST is ADR-0700 (ADR-0610 is
    MIMIC Human). Request to the engine-core session (task `66ef8102`) to correct its row; this
    session did not edit it.
+3. `engine/assets/src/importers.cpp` (shared assets): imported MIMIC skin should get the skin
+   subsurface profile (`ModelMaterial::subsurface_skin`, ADR-0587), which today only
+   `human_model.cpp` sets. Proposed contract: when a glTF material has
+   `extras.gamut_skin_profile: true` (and optionally `extras.gamut_skin_radius`), set
+   `subsurface_skin = true` / `subsurface_radius`. MIMIC's `write_glb` will write the flag once the
+   importer reads it (ADR-0619). Unknown extras are ignored today, so writing it first is harmless,
+   but this session has not done so until the owner agrees.
+4. `engine/assets` importer: read `KHR_materials_ior` and `KHR_materials_volume` (or a thin
+   refraction approximation) so the MIMIC cornea can refract the iris as MetaHuman's eye shader does.
 
 ### Progress log
 
