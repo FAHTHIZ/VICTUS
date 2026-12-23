@@ -292,7 +292,9 @@ void tongue(Mesh& m) {
     for (int j = 0; j < kRings; ++j) {
         const float u = 0.02f + 0.98f * float(j) / float(kRings - 1);
         const float z = tip - L * u;
-        const float hw = 6.0f + 9.0f * smooth(0, 0.4f, u);
+        // Rounded tip in plan view (a 14 mm radius blending into the 30 mm wide body).
+        const float d = L * u, r = std::min(d / 14.0f, 1.0f);
+        const float hw = 15.0f * std::sqrt(std::max(r * (2.0f - r), 0.0f)) * (0.92f + 0.08f * smooth(0.3f, 0.6f, u));
         const float hh = 2.5f + 5.5f * smooth(0, 0.5f, u);
         const float top = -2.0f + 3.0f * u, yc = top - hh;
         for (int i = 0; i < kAround; ++i) {
@@ -710,11 +712,19 @@ void mimic_tongue_out(const Body& body, std::vector<Expression>& out) {
     for (Expression& x : out) {
         if (x.name != "tongueOut") continue;
         for (std::uint32_t v = lo; v <= hi; ++v) {
-            // Head-local mm: tip at z = -12, root at z = -56; u = 1 at the tip.
+            // Head-local mm: tip at z = -12, root at z = -56; u = 1 at the tip. The front slides
+            // forward (stretching the middle), thins and narrows a little, rises over the lower
+            // incisors (front face at z ~ -5) and then drapes down over the lower lip.
             const Vec3 l = (body.positions[v] - F.origin) * (1.0f / F.s);
             const float u = std::clamp((l.z + 58.0f) / 46.0f, 0.0f, 1.0f);
             const float reach = 22.0f * std::pow(u, 1.6f);
-            Vec3 m{l.x * (1.0f - 0.22f * u * u), l.y + 4.0f * u * u - 1.5f * u * u * u * u, l.z + reach};
+            const float z = l.z + reach;
+            const float centre = -2.0f + 3.0f * u - (2.5f + 5.5f * smooth(0, 0.5f, u)); // rest mid-line height
+            const float thin = 1.0f - 0.25f * u * u;
+            const float lift = 10.0f * smooth(-30.0f, -12.0f, z);
+            const float over = std::max(z - 0.0f, 0.0f);
+            const float drape = 0.05f * over * over;
+            Vec3 m{l.x * (1.0f - 0.08f * u * u), centre + (l.y - centre) * thin + lift - drape, z};
             const Vec3 d = F.world(m) - body.positions[v];
             if (std::fabs(d.x) + std::fabs(d.y) + std::fabs(d.z) < 1e-9f) continue;
             const auto it = std::lower_bound(x.indices.begin(), x.indices.end(), v);
