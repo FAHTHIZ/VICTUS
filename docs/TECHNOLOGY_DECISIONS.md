@@ -7934,6 +7934,34 @@ bust result on MHR's own vertices (measured against the clean surface with a poi
 comparison, not edge angles alone). Only then should refinement or render subdivision be tried, and
 judged on renders at 35 and 90 degrees.
 
+### ADR-0654: Torso landmarks and the masculine chest
+
+Context. The reference review (docs/MIMIC_REFERENCE_COMPARISON.md) found the torso a smooth tube: no
+costal margin, epigastric hollow, linea alba, ASIS or inguinal groove, a male chest with no pectoral
+edge, and buttocks with no fold or cleft depth. ADR-0645's landmark table already places features on
+joints and fades them by soft-tissue depth, so these belong there. Surface anatomy follows [Classic
+Human Anatomy in Motion](https://doctorlib.org/anatomy/classic-human-anatomy-motion/9.html) (facts
+only; nothing copied).
+
+Decision. Eleven entries join the landmark table, anchored on `Hips` and placed on the mean body:
+epigastric hollow (-3.8 mm), linea alba (-3.0 to -1.8 mm, 7 mm wide, sternum to below the navel),
+costal margin (+3.0 to +2.2 mm along the rib arch), linea semilunaris (-2.0 to -1.4 mm), ASIS
+(+3.2 mm), inguinal groove (-3.5 to -2.0 mm), gluteal fold (-3.0 to -0.5 mm) and intergluteal cleft
+(-3.0 to -2.0 mm, back only). Three are masculine only, scaled by `0.5 + 0.5 * form` and skipped on the
+feminine form so they never act on the breast: pectoral mass (+3.5 to +3.0 mm, wide), lower pectoral
+border (-5.0 to -3.2 mm) and sternal furrow (-3.0 to -2.2 mm). `BodyDetailInput` gains `masculine`.
+All of them pass through the existing fat fade and the Landmarks slider.
+
+Consequences. The athletic male shows a linea alba, a sternal furrow and a lower pectoral edge; the
+average male less; heavy bodies keep a smooth front, as fat hides them
+([torso_landmarks.jpg](images/mimic/foundation/torso_landmarks.jpg): ADR-0652 and ADR-0654,
+athletic then average male). The test "the torso has a linea alba, costal margin and ASIS that fade with
+fat" checks the groove and the ASIS on three presets and the fade on heavy_female. These are still
+a few millimetres on 1.5 cm edges: there are no tendinous intersections (a six-pack), no serratus and
+no normal-map detail, and the male chest is still far from a sculpted pectoral. Rejected: a separate
+male chest mound like `apply_bust`, which would need its own gate and stack with the bust on mixed
+forms.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

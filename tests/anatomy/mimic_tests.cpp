@@ -3765,3 +3765,32 @@ TEST_CASE("MIMIC look: the areolae are pigmented (ADR-0652)") {
         }
     }
 }
+
+TEST_CASE("MIMIC: the torso has a linea alba, costal margin and ASIS that fade with fat (ADR-0654)") {
+    // How far the landmarks move the front skin inside a window (x, y relative to the hips) along z,
+    // against the same body with the landmark slider at -1. A negative value is a groove.
+    const auto shift = [](const char* id, float x0, float x1, float y0, float y1) {
+        mimic::Params p = mimic::find_preset(id)->design.resolve();
+        const Body on = mimic::generate(p);
+        p.detail.landmarks = -1;
+        const Body off = mimic::generate(p);
+        const Vec3 h = on.joints[std::size_t(joint(on, "Hips"))].world_position;
+        float lo = 0, hi = 0;
+        for (std::size_t v = 0; v < on.positions.size(); ++v) {
+            const Vec3& q = on.positions[v];
+            if (q.z <= h.z || q.x < x0 || q.x > x1 || q.y < h.y + y0 || q.y > h.y + y1) continue;
+            const float d = q.z - off.positions[v].z;
+            lo = std::min(lo, d), hi = std::max(hi, d);
+        }
+        return std::array<float, 2>{lo, hi};
+    };
+    for (const char* id : {"athletic_male", "slim_female", "average_male"}) {
+        INFO(id);
+        CHECK(validate(mimic::generate(mimic::find_preset(id)->design.resolve())).empty());
+        CHECK(shift(id, -0.004f, 0.004f, 0.16f, 0.26f)[0] < -0.0012f); // linea alba
+        CHECK(shift(id, 0.095f, 0.135f, 0.02f, 0.07f)[1] > 0.0012f);   // ASIS
+    }
+    // Fat hides the groove: the heavy body keeps less than half the athletic depth.
+    CHECK(shift("heavy_female", -0.004f, 0.004f, 0.16f, 0.26f)[0] >
+          0.5f * shift("athletic_male", -0.004f, 0.004f, 0.16f, 0.26f)[0]);
+}

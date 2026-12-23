@@ -29,6 +29,7 @@ struct BodyDetailInput {
     std::span<const std::array<std::uint8_t, 4>> joints;
     std::span<const std::array<float, 4>> weights;
     std::span<const math::Vec3> J; // the 60 layout joints of this body, layout order
+    float masculine{0}; // 0 feminine .. 1 masculine (SkinDetail::form): scales the masculine-only features
 };
 
 // Thickness of every region on a body (the same measure as BodyDetailRef::thickness). The torso

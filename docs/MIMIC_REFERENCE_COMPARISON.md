@@ -53,10 +53,10 @@ side, back; 2026-12-23, before ADR-0652).
 | Nipple-areola | The areola had no pigment, so the nipple read as a skin tag on a bare mound; a ridge ran from each nipple down to the fold | No pigment in the bake; the bust's distance gate trimmed the mound off one line of edges | **Fixed (ADR-0652)**: pigmented areola with a soft irregular border, 3-9 tubercles, nipple wrinkles; ridge gone (52-58° to 27-28°) ([areola.jpg](images/mimic/foundation/areola.jpg)) |
 | Inframammary fold | A hard, blotchy ledge with visible facets instead of a soft crease that rolls under | 1.5 cm cage edges; the convex lower-pole profile ends with an infinite slope | Open: local refinement of the fold, or render subdivision (D8, D12) |
 | Breast form | Reads as a dome attached to the chest; little upper-pole fullness into the axilla, no lateral tail, no ptosis or firmness control | One parametric mound per side | Open: D12 (firmness, ptosis, lateral fullness) |
-| Rib cage and abdomen | No costal margin, no epigastric hollow, no linea alba furrow; the torso is a smooth tube | Scan-mean averaging (D2) | Open: D2 landmarks |
-| Waist and hips | Weak waist taper from the front; no ASIS dimples or iliac crest | Same | Open: D2 |
+| Rib cage and abdomen | No costal margin, no epigastric hollow, no linea alba furrow; the torso is a smooth tube | Scan-mean averaging (D2) | Partly fixed (ADR-0654): costal margin, epigastric hollow and linea alba at 2-4 mm, faded by fat; still subtle |
+| Waist and hips | Weak waist taper from the front; no ASIS dimples or iliac crest | Same | Partly fixed (ADR-0654): ASIS and inguinal groove; the waist taper is unchanged |
 | Back | Flat sheet: the spinal furrow, scapulae and Venus dimples barely read under the default light | ADR-0645 features are 2-5 mm, too weak for a female soft-tissue layer | Open: D2 strength review |
-| Buttocks | No intergluteal cleft depth, no gluteal fold; the buttocks merge into the thighs | MHR's surface; D9 scope | Open: gluteal fold and cleft as sculpted detail (non-explicit) |
+| Buttocks | No intergluteal cleft depth, no gluteal fold; the buttocks merge into the thighs | MHR's surface; D9 scope | Partly fixed (ADR-0654): 3 mm fold and cleft grooves; the buttock form is unchanged |
 | Skin shading | An orange fringe on every silhouette from the back | Subsurface wrap in the review renderer | Open: check against the engine's skin shader |
 
 ## Male body: region by region
@@ -65,7 +65,7 @@ Renders: `docs/images/mimic/foundation/review_male_turn.jpg` (average male, same
 
 | Region | Still worse than the references | Cause | Status |
 |--------|--------------------------------|-------|--------|
-| Chest | No pectoral mass or lower pectoral edge; the nipples are dots on a flat plane | Scan mean; no male chest sculpt | Open: pectoral form (D2) |
+| Chest | No pectoral mass or lower pectoral edge; the nipples are dots on a flat plane | Scan mean; no male chest sculpt | Partly fixed (ADR-0654): lower pectoral border and sternal furrow; still far from a sculpted pectoral |
 | Abdomen | Soft and featureless; no rectus sheath, tendinous intersections or linea alba, even on the athletic preset | Same | Open: D2, driven by body fat |
 | Shoulders and arms | Tubular arms; the deltoid, biceps and triceps do not separate | Same | Open: D2 |
 | Back | As for the female | Same | Open |
@@ -77,7 +77,7 @@ Renders: `docs/images/mimic/foundation/review_male_turn.jpg` (average male, same
 2. The inframammary fold and chest faceting. Local refinement was tried and rejected (ADR-0653): it
    exposed 1-3 mm undulations in the bust's vertices. Fair the bust result first, then refine or
    subdivide.
-3. D2 torso landmarks: costal margin, linea alba, epigastric hollow, ASIS and iliac crest, pectoral
+3. D2 torso landmarks (done in part, ADR-0654): costal margin, linea alba, epigastric hollow, ASIS and iliac crest, pectoral
    edge, all faded by body fat.
 4. Buttocks: gluteal fold and cleft depth.
 5. D12: firmness, ptosis and lateral fullness controls.

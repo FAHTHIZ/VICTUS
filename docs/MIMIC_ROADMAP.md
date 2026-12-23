@@ -608,3 +608,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: chest refinement investigated and rejected (ADR-0653): two local levels cut fold edges
   from 28 to 8 mm, but every variant rendered wrinkles on the lower pole that ADR-0652 hides at 1.5 cm;
   no code change, the next step is fairing the bust on MHR's vertices.
+- 2026-12-23: torso landmarks (ADR-0654, foundation D2 partly): linea alba, epigastric hollow, costal
+  margin, linea semilunaris, ASIS, inguinal groove, gluteal fold and cleft, plus a masculine-only
+  pectoral mass, lower pectoral border and sternal furrow, all faded by body fat.
