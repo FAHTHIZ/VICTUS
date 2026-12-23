@@ -122,6 +122,7 @@ gamut_add_test(gamut_asset_tests
 include(FetchContent)
 FetchContent_GetProperties(libwebp) # libwebp_SOURCE_DIR: its examples/test.webp conformance file
 FetchContent_GetProperties(basisu) # basisu_SOURCE_DIR: its test_files KTX2 samples
+FetchContent_GetProperties(draco) # draco_SOURCE_DIR: its testdata Draco glTF files (fuzz seeds)
 target_compile_definitions(gamut_asset_tests PRIVATE GAMUT_FBX_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fbx"
     GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
     GAMUT_MAKEHUMAN_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman"
@@ -136,7 +137,9 @@ gamut_add_test(gamut_robustness_tests
          GAMUT::Tilemap GAMUT::Animation GAMUT::Gameplay GAMUT::Graph GAMUT::Render GAMUT::Audio
     LABELS robustness)
 target_compile_definitions(gamut_robustness_tests PRIVATE GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
-    GAMUT_MINIAUDIO_DATA_DIR="${GAMUT_MINIAUDIO_DIR}/data")
+    GAMUT_MINIAUDIO_DATA_DIR="${GAMUT_MINIAUDIO_DIR}/data"
+    GAMUT_LIBWEBP_EXAMPLES_DIR="${libwebp_SOURCE_DIR}/examples"
+    GAMUT_DRACO_TESTDATA_DIR="${draco_SOURCE_DIR}/testdata")
 
 gamut_add_test(gamut_render_tests
     SOURCES
