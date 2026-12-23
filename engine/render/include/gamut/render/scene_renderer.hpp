@@ -703,13 +703,21 @@ enum class QualityTier : std::uint8_t { Low, Medium, High, Ultra };
 // Normals (world space, xyz * 0.5 + 0.5), Roughness and Metallic (grey 0..1) bypass exposure,
 // tone mapping, grading, bloom and fog; LightingOnly lights every surface as 50% grey
 // non-metal (normal maps kept) with the usual exposure and tone mapping.
-enum class DebugView : std::uint8_t { None, Overdraw, BaseColor, Normals, Roughness, Metallic, LightingOnly };
+// ADR-0806: Wireframe draws every visible mesh's triangle edges (hidden edges included, as in
+// Unreal's wireframe view) over a dark background; Lod fills each mesh with the colour of the
+// level of detail it draws this frame (0 white, 1 red, 2 green, 3 blue, 4 yellow, 5 magenta,
+// 6+ cyan), faceted for shape, with its edges on top. Both show meshes only (no particles, sky,
+// water or decals) and skip the lit passes.
+enum class DebugView : std::uint8_t { None, Overdraw, BaseColor, Normals, Roughness, Metallic, LightingOnly, Wireframe, Lod };
+// The fill colour of the Lod view for a level (linear RGB).
+[[nodiscard]] math::Vec3 lod_view_color(std::uint32_t lod) noexcept;
 [[nodiscard]] std::string_view debug_view_name(DebugView v) noexcept;
 // True for the views that show raw surface data (BaseColor, Normals, Roughness, Metallic).
 [[nodiscard]] constexpr bool is_material_debug_view(DebugView v) noexcept {
     return v == DebugView::BaseColor || v == DebugView::Normals || v == DebugView::Roughness || v == DebugView::Metallic;
 }
-[[nodiscard]] std::string_view quality_tier_name(QualityTier t) noexcept;
+[[nodiscard]] std::string_view quality_tier_name(QualityTier t) noexcept; // settings id: "low" .. "ultra"
+[[nodiscard]] std::string_view quality_tier_label(QualityTier t) noexcept; // for UI: "Low" .. "Ultra"
 [[nodiscard]] std::optional<QualityTier> parse_quality_tier(std::string_view name) noexcept;
 
 struct RenderSettings {
@@ -1437,6 +1445,7 @@ private:
     Result<rhi::PipelineHandle> reactive_pipeline(int kind, bool additive);
     // DebugView::Overdraw counting pipeline for particle billboards (kind 0) or ribbons (kind 1).
     Result<rhi::PipelineHandle> overdraw_particle_pipeline(int kind);
+    Result<rhi::PipelineHandle> flat_pipeline(bool skinned, bool wire, rhi::Format format);
     // Mesh vertex stage + reactive_mesh.frag into the R8 mask (ADR-0187); cached in post_.
     Result<rhi::PipelineHandle> reactive_mesh_pipeline(std::uint32_t variant, bool double_sided);
     [[nodiscard]] Result<rhi::PipelineHandle> post_pipeline(const char* fragment, rhi::Format format,
@@ -1495,6 +1504,10 @@ private:
     rhi::PipelineHandle lightmap_cull_, lightmap_double_;
     // DebugView::Overdraw: [skinned][double_sided] counters and the persistent RGBA8 count target.
     rhi::PipelineHandle overdraw_[2][2]{};
+    // Wireframe / Lod views (ADR-0806): the pre-pass layouts, and pipelines made on first use per
+    // target format: [format][skinned][0 fill, 1 wire].
+    rhi::PipelineDesc flat_desc_[2]{};
+    std::unordered_map<std::uint32_t, std::array<std::array<rhi::PipelineHandle, 2>, 2>> flat_pipelines_;
     rhi::TextureHandle overdraw_tex_{};
     std::string capture_pass_, capture_resource_;
     rhi::TextureHandle capture_tex_{};

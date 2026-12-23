@@ -90,3 +90,69 @@ TEST_CASE("gpu debug views: base colour, normals, roughness, metallic and lighti
     CHECK_FALSE(is_material_debug_view(DebugView::LightingOnly));
     ctx.destroy(cube);
 }
+
+TEST_CASE("gpu debug views: wireframe draws only edges, LOD colouring fills by level (ADR-0806)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    auto cube = ctx.create_mesh(make_cube(), "wire_cube").value();
+    Material m;
+    m.base_color = {0.9f, 0.1f, 0.1f, 1};
+    // Seen from a corner, so three faces show and each is faceted differently.
+    const Camera3D cam = Camera3D::look_at({2.2f, 1.8f, 2.6f}, {0, 0, 0});
+    const auto frame = [&](DebugView v) {
+        RenderSettings s = RenderSettings::preset(QualityTier::High);
+        s.debug_view = v;
+        r.set_settings(s);
+        auto target = test::make_target(W, H);
+        for (int i = 0; i < 2; ++i) {
+            r.begin(cam, DirectionalLight{}, Environment{});
+            r.submit(cube, m, math::Mat4::trs({0, 0, 0}, {}, {1.5f, 1.5f, 1.5f}));
+            auto cmd = dev.begin_commands();
+            REQUIRE(r.render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+            cmd.submit_and_wait();
+        }
+        std::vector<std::uint8_t> px = dev.read_texture(target).value();
+        test::save_output((std::string("debug_view_") + std::string(debug_view_name(v))).c_str(), W, H, px);
+        dev.destroy(target);
+        return px;
+    };
+
+    const std::vector<std::uint8_t> wire = frame(DebugView::Wireframe);
+    // The corner is background; some pixels are bright blue edges; most of the cube's area is not
+    // filled (only lines are drawn), and no material colour shows.
+    const std::uint32_t bg = test::pixel(wire, W, 1, 1);
+    CHECK(channel(bg, 2) < 30);
+    int edge = 0, red = 0;
+    for (std::uint32_t y = 0; y < H; ++y)
+        for (std::uint32_t x = 0; x < W; ++x) {
+            const std::uint32_t p = test::pixel(wire, W, x, y);
+            if (channel(p, 2) > 90 && channel(p, 2) > channel(p, 0)) ++edge;
+            if (channel(p, 0) > 150 && channel(p, 1) < 60) ++red;
+        }
+    CHECK(edge > 60);
+    CHECK(edge < static_cast<int>(W * H) / 4);
+    CHECK(red == 0);
+
+    const std::vector<std::uint8_t> lod = frame(DebugView::Lod);
+    // A one-level mesh draws LOD 0: grey-white fill (no red albedo), faces shaded differently.
+    std::uint32_t lo = 255, hi = 0;
+    for (const auto& [x, y] : {std::pair{38u, 34u}, std::pair{58u, 36u}, std::pair{48u, 21u}}) {
+        const std::uint32_t p = test::pixel(lod, W, x, y);
+        CHECK(std::abs(channel(p, 0) - channel(p, 1)) <= 6);
+        CHECK(std::abs(channel(p, 1) - channel(p, 2)) <= 6);
+        lo = std::min<std::uint32_t>(lo, channel(p, 1));
+        hi = std::max<std::uint32_t>(hi, channel(p, 1));
+    }
+    CHECK(hi > 60);
+    CHECK(hi > lo + 8); // faceting tells the faces apart
+    const std::uint32_t lod_bg = test::pixel(lod, W, 1, 1);
+    CHECK(channel(lod_bg, 1) > 40); // mid-grey backdrop, not black
+    CHECK(debug_view_name(DebugView::Wireframe) == "wireframe");
+    CHECK(lod_view_color(1).x > lod_view_color(1).y); // level 1 is red
+    CHECK(lod_view_color(99).y == lod_view_color(6).y);
+    ctx.destroy(cube);
+}
