@@ -96,7 +96,17 @@ void register_components() {
                    {.min = 0, .max = static_cast<float>(kFoliageChannels),
                     .tooltip = "0: share the terrain's density with every layer; 1-8: this species' own painted density"})
             .field(&FoliageComponent::seed, "seed")
-            .field(&FoliageComponent::max_instances, "max_instances", {.min = 1, .max = static_cast<float>(kMaxFoliageInstances)});
+            .field(&FoliageComponent::max_instances, "max_instances", {.min = 1, .max = static_cast<float>(kMaxFoliageInstances)})
+            .field(&FoliageComponent::min_distance, "min_distance",
+                   {.min = 0, .max = 1, .speed = 0.01f,
+                    .tooltip = "Minimum gap between plants as a fraction of the grid spacing (blue noise); higher values thin the layer"})
+            .field(&FoliageComponent::clumping, "clumping",
+                   {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Gathers plants into natural patches with gaps between"})
+            .field(&FoliageComponent::clump_size, "clump_size", {.min = 0.1f, .max = 1e4f, .speed = 0.1f, .tooltip = "Metres across one patch"})
+            .field(&FoliageComponent::slope_falloff, "slope_falloff",
+                   {.min = 0, .max = 90, .speed = 0.5f, .tooltip = "Degrees below Max Slope over which plants thin out (0: hard edge)"})
+            .field(&FoliageComponent::height_falloff, "height_falloff",
+                   {.min = 0, .max = 1, .speed = 0.005f, .tooltip = "Normalized height inside the range over which plants thin out (0: hard edge)"});
         const scene::ComponentSchema* ffields = &f.commit();
         scene::SerializerRegistry::instance().add<FoliageComponent>(
             "Foliage", [ffields](const FoliageComponent& c) { return ffields->save(&c); },

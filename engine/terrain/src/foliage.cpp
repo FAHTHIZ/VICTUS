@@ -6,6 +6,7 @@
 #include "gamut/core/profiler.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -50,10 +51,38 @@ std::uint64_t settings_hash(const FoliageComponent& f) noexcept {
     add(&f.max_slope, sizeof f.max_slope), add(&f.min_height, sizeof f.min_height), add(&f.max_height, sizeof f.max_height);
     add(&f.use_density, sizeof f.use_density), add(&f.density_channel, sizeof f.density_channel);
     add(&f.offset, sizeof f.offset), add(&f.seed, sizeof f.seed), add(&f.max_instances, sizeof f.max_instances);
+    add(&f.min_distance, sizeof f.min_distance), add(&f.clumping, sizeof f.clumping), add(&f.clump_size, sizeof f.clump_size);
+    add(&f.slope_falloff, sizeof f.slope_falloff), add(&f.height_falloff, sizeof f.height_falloff);
     return h;
 }
 
 float finite_or(float v, float fallback) noexcept { return std::isfinite(v) ? v : fallback; }
+
+float saturate(float v) noexcept { return std::clamp(v, 0.0f, 1.0f); }
+
+// Blue-noise priority of a grid cell, independent of the stream that places and filters it, so
+// adding min_distance never moves a surviving instance (ADR-0967).
+std::uint64_t cell_priority(std::uint32_t seed, std::int64_t i, std::int64_t j) noexcept {
+    return mix(mix(static_cast<std::uint64_t>(seed) ^ 0xB1E5EEDull) ^ mix(static_cast<std::uint64_t>(i) * 0x9E3779B1ull) ^
+               mix(static_cast<std::uint64_t>(j) + 0x632BE59BD9B4E019ull));
+}
+
+// Smooth value noise in [0, 1] from lattice hashes, two octaves (ADR-0967 clumping).
+float lattice(std::uint32_t seed, std::int64_t i, std::int64_t j) noexcept {
+    return static_cast<float>(cell_priority(seed ^ 0xC1u, i, j) >> 40) / static_cast<float>(1u << 24);
+}
+float value_noise(std::uint32_t seed, float x, float z) noexcept {
+    const float fx = std::floor(x), fz = std::floor(z);
+    const auto i = static_cast<std::int64_t>(fx), j = static_cast<std::int64_t>(fz);
+    float tx = x - fx, tz = z - fz;
+    tx = tx * tx * (3.0f - 2.0f * tx), tz = tz * tz * (3.0f - 2.0f * tz);
+    const float a = lattice(seed, i, j), b = lattice(seed, i + 1, j), c = lattice(seed, i, j + 1), d = lattice(seed, i + 1, j + 1);
+    return (a + (b - a) * tx) + ((c + (d - c) * tx) - (a + (b - a) * tx)) * tz;
+}
+float clump_noise(std::uint32_t seed, float x, float z, float size) noexcept {
+    const float k = 1.0f / size;
+    return value_noise(seed, x * k, z * k) * 0.7f + value_noise(seed + 101u, x * k * 2.3f + 17.1f, z * k * 2.3f - 5.3f) * 0.3f;
+}
 
 } // namespace
 
@@ -105,6 +134,36 @@ std::vector<math::Mat4> scatter_chunk(const Heightfield& hf, math::Vec3 size, co
     const float align = std::clamp(finite_or(f.align_to_normal, 0.0f), 0.0f, 1.0f);
     const float offset = finite_or(f.offset, 0.0f);
     const std::int32_t layer = std::clamp(f.layer, -1, static_cast<std::int32_t>(kLayerCount) - 1);
+    const float min_dist = saturate(finite_or(f.min_distance, 0.0f)) * spacing;
+    const float clumping = saturate(finite_or(f.clumping, 0.0f));
+    const float clump_size = std::max(finite_or(f.clump_size, 8.0f), 0.01f);
+    const float max_slope_deg = std::clamp(finite_or(f.max_slope, 90.0f), 0.0f, 90.0f);
+    const float slope_falloff = std::clamp(finite_or(f.slope_falloff, 0.0f), 0.0f, 90.0f);
+    const float height_falloff = std::clamp(finite_or(f.height_falloff, 0.0f), 0.0f, 1.0f);
+    const float hx = size.x * 0.5f, hz = size.z * 0.5f;
+    // Candidate of cell (i, j) as the placement stream draws it (the first two numbers).
+    auto candidate = [&](std::int64_t i, std::int64_t j) {
+        CellRandom c = cell_random(f.seed, i, j);
+        const float px = ox + (static_cast<float>(i) + c.next()) * spacing;
+        const float pz = oz + (static_cast<float>(j) + c.next()) * spacing;
+        return std::array<float, 2>{px, pz};
+    };
+    // True when a neighbouring candidate inside the terrain is closer than min_dist and has the
+    // higher priority. With min_dist <= spacing only the eight neighbouring cells can be closer.
+    auto shadowed = [&](std::int64_t i, std::int64_t j, float x, float z) {
+        const std::uint64_t mine = cell_priority(f.seed, i, j);
+        for (std::int64_t dj = -1; dj <= 1; ++dj)
+            for (std::int64_t di = -1; di <= 1; ++di) {
+                if ((di == 0 && dj == 0) || i + di < 0 || j + dj < 0) continue;
+                const auto q = candidate(i + di, j + dj);
+                if (q[0] > hx || q[1] > hz) continue;
+                const float ddx = q[0] - x, ddz = q[1] - z;
+                if (ddx * ddx + ddz * ddz >= min_dist * min_dist) continue;
+                const std::uint64_t theirs = cell_priority(f.seed, i + di, j + dj);
+                if (theirs > mine || (theirs == mine && (dj < 0 || (dj == 0 && di < 0)))) return true;
+            }
+        return false;
+    };
     for (std::int64_t j = std::max<std::int64_t>(j0, 0); j <= j1; ++j) {
         for (std::int64_t i = std::max<std::int64_t>(i0, 0); i <= i1; ++i) {
             CellRandom r = cell_random(f.seed, i, j);
@@ -115,10 +174,15 @@ std::vector<math::Mat4> scatter_chunk(const Heightfield& hf, math::Vec3 size, co
             const float u = x / size.x + 0.5f, v = z / size.z + 0.5f;
             // Splat weight and painted density (ADR-0409) thin the same candidates, so painting
             // density back in restores exactly the plants that were there.
-            const float density = f.use_density ? hf.foliage_density(u, v, f.density_channel) : 1.0f;
+            float density = f.use_density ? hf.foliage_density(u, v, f.density_channel) : 1.0f;
+            // Patches (ADR-0967): the noise thins the same candidates, it never moves them.
+            if (clumping > 0.0f)
+                density *= 1.0f - clumping + clumping * saturate((clump_noise(f.seed, x, z, clump_size) - 0.5f) * 3.0f + 0.5f);
+            float threshold = density;
             if (layer >= 0) {
                 const float w = hf.weights(u, v)[layer];
-                if (w < min_weight || keep >= w * density) continue;
+                threshold = w * density;
+                if (w < min_weight || keep >= threshold) continue;
             } else if (keep >= density) {
                 continue;
             }
@@ -129,6 +193,15 @@ std::vector<math::Mat4> scatter_chunk(const Heightfield& hf, math::Vec3 size, co
             if (hn < f.min_height || hn > f.max_height) continue;
             const math::Vec3 n = local_normal(hf, size, x, z);
             if (n.y < cos_slope - 1e-6f) continue;
+            // Soft edges (ADR-0967): density fades toward the slope and height limits.
+            float edge = 1.0f;
+            if (slope_falloff > 0.0f) {
+                const float slope = math::degrees(std::acos(std::clamp(n.y, -1.0f, 1.0f)));
+                edge *= saturate((max_slope_deg - slope) / slope_falloff);
+            }
+            if (height_falloff > 0.0f) edge *= saturate(std::min(hn - f.min_height, f.max_height - hn) / height_falloff);
+            if (edge < 1.0f && keep >= threshold * edge) continue;
+            if (min_dist > 0.0f && shadowed(i, j, x, z)) continue;
             // Up axis between world up and the normal, then a random turn about it.
             const math::Vec3 up = math::normalize(math::Vec3{n.x * align, 1.0f - align + n.y * align, n.z * align});
             math::Quat q;

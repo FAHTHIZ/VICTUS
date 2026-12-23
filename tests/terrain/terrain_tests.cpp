@@ -514,6 +514,120 @@ TEST_CASE("terrain: foliage scatter is deterministic and follows layers, slope a
     CHECK(scatter_chunk(hf, size, FoliageComponent{}, 1.0f, 5, 0).empty());
 }
 
+TEST_CASE("terrain: natural foliage placement: blue-noise spacing, clumping and soft edges (ADR-0967)") {
+    const math::Vec3 size{64, 16, 64};
+    auto flat = make_flat(65, 0.5f);
+    REQUIRE(flat.ok());
+    Heightfield hf = std::move(*flat);
+    hf.touch_all();
+    FoliageComponent f;
+    f.layer = -1;
+    f.density = 1.0f;
+    const float spacing = foliage_spacing(size, f);
+    auto all = [&](const Heightfield& h, const FoliageComponent& fc) {
+        std::vector<math::Vec3> pts;
+        for (std::uint32_t cz = 0; cz < 2; ++cz)
+            for (std::uint32_t cx = 0; cx < 2; ++cx)
+                for (const auto& m : scatter_chunk(h, size, fc, spacing, cx, cz)) pts.push_back(m.transform_point({}));
+        return pts;
+    };
+    auto closest = [](const std::vector<math::Vec3>& pts) {
+        float best = 1e9f;
+        for (std::size_t a = 0; a < pts.size(); ++a)
+            for (std::size_t b = a + 1; b < pts.size(); ++b) {
+                const float dx = pts[a].x - pts[b].x, dz = pts[a].z - pts[b].z;
+                best = std::min(best, dx * dx + dz * dz);
+            }
+        return std::sqrt(best);
+    };
+    const auto grid = all(hf, f);
+    REQUIRE(grid.size() == 64u * 64u);
+    // The plain jittered grid lets neighbours almost touch: the reason for the option.
+    CHECK(closest(grid) < 0.2f);
+
+    // Blue noise: the spacing holds over the whole terrain, across chunk edges, and only
+    // removes candidates (survivors keep their exact transforms).
+    FoliageComponent blue = f;
+    blue.min_distance = 0.6f;
+    const auto spaced = all(hf, blue);
+    CHECK(closest(spaced) >= 0.6f * spacing - 1e-4f);
+    CHECK(spaced.size() > grid.size() / 2);
+    CHECK(spaced.size() < grid.size());
+    for (const math::Vec3& p : spaced)
+        CHECK(std::any_of(grid.begin(), grid.end(), [&](const math::Vec3& q) { return q == p; }));
+    const auto again = all(hf, blue);
+    REQUIRE(again.size() == spaced.size());
+    for (std::size_t i = 0; i < again.size(); ++i) CHECK(again[i] == spaced[i]);
+    // Painting density away and back restores exactly the same plants (ADR-0409 property).
+    Heightfield painted = hf;
+    painted.ensure_foliage_mask();
+    for (auto& d : painted.foliage) d = 0;
+    CHECK(all(painted, blue).empty());
+    for (auto& d : painted.foliage) d = 255;
+    CHECK(all(painted, blue).size() == spaced.size());
+
+    // Clumping: counts per 8 m block vary far more than the even layer's, fewer plants overall.
+    auto block_variance = [&](const std::vector<math::Vec3>& pts) {
+        std::array<float, 64> blocks{};
+        for (const math::Vec3& p : pts) {
+            const int bx = std::clamp(static_cast<int>((p.x + 32.0f) / 8.0f), 0, 7);
+            const int bz = std::clamp(static_cast<int>((p.z + 32.0f) / 8.0f), 0, 7);
+            blocks[static_cast<std::size_t>(bz * 8 + bx)] += 1.0f;
+        }
+        float mean = 0, var = 0;
+        for (float b : blocks) mean += b / 64.0f;
+        for (float b : blocks) var += (b - mean) * (b - mean) / 64.0f;
+        return var / std::max(mean * mean, 1e-6f); // squared coefficient of variation
+    };
+    FoliageComponent clumped = f;
+    clumped.clumping = 1.0f;
+    clumped.clump_size = 12.0f;
+    const auto patches = all(hf, clumped);
+    CHECK(patches.size() < grid.size());
+    CHECK(patches.size() > grid.size() / 5);
+    CHECK(block_variance(patches) > 10.0f * block_variance(grid) + 0.05f);
+    for (const math::Vec3& p : patches)
+        CHECK(std::any_of(grid.begin(), grid.end(), [&](const math::Vec3& q) { return q == p; }));
+    FoliageComponent other_seed = clumped;
+    other_seed.seed = 7;
+    CHECK(all(hf, other_seed).size() != patches.size());
+
+    // Soft height edge: a ramp from normalized height 0 to 1 across x thins near the limits.
+    Heightfield ramp = hf;
+    for (std::uint32_t z = 0; z < 65; ++z)
+        for (std::uint32_t x = 0; x < 65; ++x) ramp.heights[ramp.index(x, z)] = static_cast<float>(x) / 64.0f;
+    FoliageComponent soft = f;
+    soft.max_slope = 90.0f;
+    soft.height_falloff = 0.25f;
+    std::size_t low = 0, mid = 0;
+    for (const math::Vec3& p : all(ramp, soft)) {
+        const float hn = p.y / size.y;
+        if (hn < 0.1f) ++low;
+        if (hn >= 0.45f && hn < 0.55f) ++mid;
+    }
+    CHECK(mid > 350u);         // the middle band is untouched (one tenth of 4096)
+    CHECK(low * 3 < mid);      // the lowest band keeps well under half
+    // Soft slope edge: a 14 degree ramp with max_slope 20 and a 12 degree falloff keeps about half.
+    FoliageComponent soft_slope = f;
+    soft_slope.max_slope = 20.0f;
+    soft_slope.slope_falloff = 12.0f;
+    const std::size_t sloped = all(ramp, soft_slope).size();
+    CHECK(sloped > grid.size() / 4);
+    CHECK(sloped < grid.size() * 3 / 4);
+    MESSAGE("grid closest " << closest(grid) << " m; blue noise " << spaced.size() << " of " << grid.size() << ", closest "
+                            << closest(spaced) << " m; clumped " << patches.size() << " cv2 " << block_variance(patches) << " vs "
+                            << block_variance(grid) << "; height edge low " << low << " mid " << mid << "; slope edge " << sloped);
+
+    // Damaged values fall back to the defaults instead of placing garbage.
+    FoliageComponent bad = f;
+    bad.min_distance = NAN;
+    bad.clumping = NAN;
+    bad.clump_size = NAN;
+    bad.slope_falloff = NAN;
+    bad.height_falloff = NAN;
+    CHECK(all(hf, bad).size() == grid.size());
+}
+
 TEST_CASE("terrain: the system scatters foliage for child entities and rebuilds only edited chunks") {
     register_components();
     auto data = std::make_shared<Heightfield>(hills(129, 3));

@@ -8676,6 +8676,20 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0967: Natural foliage placement: blue-noise spacing, clumping and soft edges
+
+**Status:** Accepted
+
+**Context:** Foliage scatter (ADR-0063) puts one jittered candidate in each grid cell, then thins candidates by splat weight and painted density and cuts them at hard slope and height limits. Two neighbouring candidates can land almost on top of each other (5 cm apart on a 1 m grid in the test terrain), large areas look evenly sprinkled rather than grown, and every layer ends on a ruled line where the slope or height limit is reached. Unreal's procedural foliage, Unity's terrain details and Blender scatter add-ons all offer minimum spacing, noise-driven distribution and soft falloffs. Blender's scatter add-ons are GPL and cannot be copied into an Apache-2.0 engine, and the methods are small, so they are written here.
+
+**Decision:** `FoliageComponent` gets five fields, all off by default:
+- `min_distance` (0..1 of the grid spacing): blue noise by priority dart throwing. Each cell has a priority hashed from the seed and the cell index, separate from the stream that places and filters it. A candidate is dropped when a candidate of one of the eight neighbouring cells, inside the terrain, is closer than the distance and has the higher priority. The test uses the neighbours' raw positions, not whether they survive filtering, so every chunk decides the same way along shared edges, and painting density away and back restores the same plants (the ADR-0409 property). Survivors keep their exact transforms.
+- `clumping` (0..1) and `clump_size` (metres): two octaves of hashed value noise scale the keep probability, so patches form with gaps between. The same candidates are thinned; none move.
+- `slope_falloff` (degrees) and `height_falloff` (normalized height): the keep probability ramps to zero over that band inside `max_slope` and the height range.
+The new fields are in the settings hash, so a change rebuilds the layer's chunks. Damaged values (NaN) fall back to the defaults.
+
+**Consequences:** Defaults give byte-identical placements, so older scenes and files are unchanged. Min distance thins the layer (0.6 keeps 77% of a 1 per m² layer), and users raise density to compensate. Cost, measured on the 2-core sandbox (Release, GCC 15): scattering 262,144 candidates on a 256 m terrain takes 45 ms plain, 69 ms with min distance, 46 ms with clumping and 58 ms with everything on; only edited chunks rebuild. Not covered: spacing between different species (a tree layer does not keep grass away), a patch noise shared between layers, per-instance colour or scale variation driven by the patches, and spacing that scales with instance size. Test: "terrain: natural foliage placement: blue-noise spacing, clumping and soft edges (ADR-0967)".
+
 ### ADR-0900: Debug lines split into short pieces; editor grid fade and major lines
 
 **Status:** Accepted (2026-12-23). Extends ADR-0563 (grid and snap settings).

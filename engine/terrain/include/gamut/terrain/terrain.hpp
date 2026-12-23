@@ -339,6 +339,20 @@ struct FoliageComponent {
     std::uint32_t density_channel{0};
     std::uint32_t seed{1};
     std::uint32_t max_instances{100000}; // the grid is coarsened to stay below this
+    // Natural placement (ADR-0967). Every default keeps the plain jittered grid, so older scenes
+    // scatter exactly the same instances.
+    // Minimum distance between instances as a fraction of the grid spacing, 0..1 (blue noise):
+    // of two candidates closer than this the one with the lower per-cell priority is dropped.
+    // Decided from the neighbouring cells' seeds alone, so chunks agree across their edges and
+    // painting density back restores the same plants. Larger values thin the layer.
+    float min_distance{0.0f};
+    // 0..1: how strongly a low-frequency noise gathers instances into patches with gaps between.
+    float clumping{0.0f};
+    float clump_size{8.0f};         // metres across one patch
+    // Soft edges instead of hard cuts: degrees below max_slope, and normalized height inside
+    // min_height/max_height, over which density fades to zero. 0 = hard edge.
+    float slope_falloff{0.0f};
+    float height_falloff{0.0f};
 };
 // Written by TerrainSystem on Foliage entities (not saved).
 struct FoliageRuntime {
