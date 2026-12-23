@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Changed
+- ECS structural changes are faster (ADR-0800): plain-data components move with `memcpy` instead of per-row function calls, archetype edges are flat lists, and component info lookups no longer lock. Creating 100,000 entities with two components and destroying them takes 7.6 ms instead of 9.1 ms.
 - MIMIC tongue (ADR-0617): the tongue now has a broad, rounded tip, and `tongueOut` slides it forward over the lower incisors (it used to cut into them) and drapes it over the lower lip, thinning slightly as it stretches.
 - MIMIC body measuring is about a third faster with identical results, and `mimic::solve` is fast enough to drag: typical solves take 8 to 20 ms instead of about 0.6 s. Limb and neck tapes beyond the identity space are now met through local girths, and solves no longer stall when identity components reach their limits.
 - Gamut Anatomy expression shapes are about three times faster to make (11 ms to 3.4 ms for all 43, ADR-0606): each shape re-accumulates normals only on the triangles around the face instead of the whole body. The saved GLB is byte-identical.
