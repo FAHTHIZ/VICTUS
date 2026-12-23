@@ -333,20 +333,65 @@ bool mimic_controls(CreatorState& s) {
         kit::tooltip("Bake small maps for the preview (about 0.2 s after each change)");
         kit::end_props();
     }
-    if (kit::component_card("Hair", kit::Icon::Material, tk::kSuccess, nullptr, {}, false)) {
-        kit::begin_props();
-        static constexpr const char* kStyles[] = {"None", "Crop", "Side part", "Bob", "Long"};
-        int st = int(l.hair_style);
-        if (ImGui::Combo(kit::prop("Style"), &st, kStyles, 5)) l.hair_style = mimic::HairStyle(st), committed = true;
-        if (l.hair_style != mimic::HairStyle::None) {
-            committed |= float_row("Length", l.hair_length, 0.3f, 2.0f, 1.0f);
-            committed |= float_row("Density", l.hair_density, 0.25f, 2.0f, 1.0f);
-            int seed = int(l.hair_seed);
-            if (ImGui::InputInt(kit::prop("Seed"), &seed)) l.hair_seed = std::uint32_t(std::max(seed, 0));
-            committed |= ImGui::IsItemDeactivatedAfterEdit();
+    // Scalp groom (ADR-0638, ADR-0640): style, then the HairShape controls grouped as
+    // mimic::hair_controls() names them. The badge counts controls moved off neutral.
+    {
+        const auto hc = mimic::hair_controls();
+        int edited = 0;
+        for (const auto& c : hc)
+            edited += l.hair.*c.field != c.neutral;
+        const std::string badge = edited ? std::format("{} edited", edited) : std::string{};
+        if ((s.filter.empty() || kit::contains_icase("hair groom hairstyle fringe bangs", s.filter)) &&
+            kit::component_card("Hair", kit::Icon::Material, tk::kSuccess, nullptr, badge, !s.filter.empty())) {
+            kit::begin_props();
+            const auto labels = mimic::hair_style_labels();
+            int st = int(l.hair_style);
+            if (ImGui::BeginCombo(kit::prop("Style"), std::string(labels[std::size_t(st)]).c_str())) {
+                for (std::size_t i = 0; i < labels.size(); ++i)
+                    if (ImGui::Selectable(std::string(labels[i]).c_str(), int(i) == st))
+                        l.hair_style = mimic::HairStyle(i), committed = true;
+                ImGui::EndCombo();
+            }
+            if (l.hair_style != mimic::HairStyle::None) {
+                committed |= float_row("Overall length", l.hair_length, 0.3f, 2.0f, 1.0f);
+                committed |= float_row("Density", l.hair_density, 0.25f, 2.0f, 1.0f);
+                int seed = int(l.hair_seed);
+                if (ImGui::InputInt(kit::prop("Seed"), &seed)) l.hair_seed = std::uint32_t(std::max(seed, 0));
+                committed |= ImGui::IsItemDeactivatedAfterEdit();
+                std::string_view group;
+                for (const auto& c : hc) {
+                    if (c.group != group) {
+                        group = c.group;
+                        kit::section_label(std::string(group).c_str());
+                    }
+                    const std::string label(c.label);
+                    committed |= float_row(label.c_str(), l.hair.*c.field, c.min, c.max, c.neutral);
+                }
+                if (edited && ImGui::Button("Reset groom")) l.hair = {}, committed = true;
+            }
+            kit::end_props();
+            ImGui::TextDisabled("Hair cards grow on this body's scalp; they follow on release.");
         }
+    }
+    // Facial hair (ADR-0638): style and the BeardShape controls.
+    if ((s.filter.empty() || kit::contains_icase("beard moustache mustache facial hair goatee", s.filter)) &&
+        kit::component_card("Facial hair", kit::Icon::Material, tk::kSuccess, nullptr, {}, !s.filter.empty())) {
+        kit::begin_props();
+        const auto labels = mimic::beard_style_labels();
+        int st = int(l.beard_style);
+        if (ImGui::BeginCombo(kit::prop("Style"), std::string(labels[std::size_t(st)]).c_str())) {
+            for (std::size_t i = 0; i < labels.size(); ++i)
+                if (ImGui::Selectable(std::string(labels[i]).c_str(), int(i) == st))
+                    l.beard_style = mimic::BeardStyle(i), committed = true;
+            ImGui::EndCombo();
+        }
+        if (l.beard_style != mimic::BeardStyle::None)
+            for (const auto& c : mimic::beard_controls()) {
+                const std::string label(c.label);
+                committed |= float_row(label.c_str(), l.beard.*c.field, c.min, c.max, c.neutral);
+            }
         kit::end_props();
-        ImGui::TextDisabled("Hair cards grow on this body's scalp; they follow on release.");
+        ImGui::TextDisabled("Facial hair moves with the jaw and mouth shapes.");
     }
     if (kit::component_card("Export", kit::Icon::Save, tk::kAccent, nullptr, {}, false)) {
         kit::begin_props();
@@ -784,6 +829,7 @@ void Editor::draw_character_creator() {
             if (holding && (shape_changed || look_changed)) {
                 mimic::Look quick = s.look;
                 quick.hair_style = mimic::HairStyle::None;
+                quick.beard_style = mimic::BeardStyle::None;
                 built = mimic::generate(s.design, quick, false);
                 s.mimic_dressed = false;
             } else if (!holding) {
