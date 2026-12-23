@@ -551,6 +551,67 @@ function(gamut_fetch_meshoptimizer)
     gamut_third_party_tsan(gamut_meshoptimizer)
 endfunction()
 
+# Draco 1.5.9 (Apache-2.0). https://github.com/google/draco
+# Decoder only, for KHR_draco_mesh_compression in glTF import (engine/assets importers.cpp,
+# ADR-0801). Draco's own CMake builds encoders, tools and IO; the decoder sources are compiled
+# directly with a fixed feature header (mesh + point cloud decoding, both edgebreaker variants,
+# backwards compatibility for older bitstreams).
+function(gamut_fetch_draco)
+    if(TARGET gamut_draco)
+        return()
+    endif()
+    FetchContent_Declare(draco
+        URL https://github.com/google/draco/archive/refs/tags/1.5.9.tar.gz
+        URL_HASH SHA256=5b84e0e212ccc7b03ace681760a65a66fe2481a5f54df65154cfc8f0cbb87148
+        DOWNLOAD_EXTRACT_TIMESTAMP ON
+        SOURCE_SUBDIR gamut_no_cmake)
+    FetchContent_MakeAvailable(draco)
+    set(_d ${draco_SOURCE_DIR}/src/draco)
+    file(GLOB _draco_sources
+        ${_d}/attributes/*.cc
+        ${_d}/compression/attributes/*decoder*.cc
+        ${_d}/compression/bit_coders/*decoder.cc
+        ${_d}/compression/decode.cc
+        ${_d}/compression/draco_compression_options.cc
+        ${_d}/compression/entropy/shannon_entropy.cc
+        ${_d}/compression/entropy/symbol_decoding.cc
+        ${_d}/compression/mesh/mesh_decoder.cc
+        ${_d}/compression/mesh/mesh_edgebreaker_decoder.cc
+        ${_d}/compression/mesh/mesh_edgebreaker_decoder_impl.cc
+        ${_d}/compression/mesh/mesh_sequential_decoder.cc
+        ${_d}/compression/point_cloud/algorithms/*decoder.cc
+        ${_d}/compression/point_cloud/point_cloud_decoder.cc
+        ${_d}/compression/point_cloud/point_cloud_kd_tree_decoder.cc
+        ${_d}/compression/point_cloud/point_cloud_sequential_decoder.cc
+        ${_d}/core/*.cc
+        ${_d}/mesh/*.cc
+        ${_d}/metadata/*.cc
+        ${_d}/point_cloud/*.cc)
+    list(FILTER _draco_sources EXCLUDE REGEX "(_test|test_utils|_encoder|_encode)\\.cc$")
+    set(_feat ${CMAKE_CURRENT_BINARY_DIR}/gamut_draco/draco/draco_features.h)
+    file(WRITE ${_feat}.new "#ifndef DRACO_FEATURES_H_\n#define DRACO_FEATURES_H_\n"
+        "#define DRACO_MESH_COMPRESSION_SUPPORTED\n#define DRACO_NORMAL_ENCODING_SUPPORTED\n"
+        "#define DRACO_STANDARD_EDGEBREAKER_SUPPORTED\n#define DRACO_PREDICTIVE_EDGEBREAKER_SUPPORTED\n"
+        "#define DRACO_POINT_CLOUD_COMPRESSION_SUPPORTED\n#define DRACO_BACKWARDS_COMPATIBILITY_SUPPORTED\n#endif\n")
+    file(COPY_FILE ${_feat}.new ${_feat} ONLY_IF_DIFFERENT)
+    add_library(gamut_draco STATIC ${_draco_sources})
+    target_include_directories(gamut_draco SYSTEM PUBLIC ${draco_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR}/gamut_draco)
+    target_compile_features(gamut_draco PUBLIC cxx_std_17)
+    set_target_properties(gamut_draco PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_compile_options(gamut_draco PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>)
+    gamut_third_party_tsan(gamut_draco)
+    if(GAMUT_BUILD_TESTS)
+        # Test-only encoder: the asset tests build their Draco fixtures with Draco itself, so no
+        # third-party sample files are needed. Never linked into the engine, Studio or games.
+        file(GLOB_RECURSE _draco_enc_sources ${_d}/compression/*encod*.cc)
+        list(APPEND _draco_enc_sources ${_d}/metadata/metadata_encoder.cc)
+        list(FILTER _draco_enc_sources EXCLUDE REGEX "(_test\\.cc|/pmc/)")
+        add_library(gamut_draco_encoder STATIC EXCLUDE_FROM_ALL ${_draco_enc_sources})
+        target_link_libraries(gamut_draco_encoder PUBLIC gamut_draco)
+        target_compile_options(gamut_draco_encoder PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>)
+    endif()
+endfunction()
+
 # xatlas f700c779 (MIT). https://github.com/jpcy/xatlas
 # Lightmap UV unwrapping and chart packing for baked lighting (engine/render lightmap.cpp,
 # ADR-0122). Built single-threaded (XA_MULTITHREADED=0) so atlases are deterministic.

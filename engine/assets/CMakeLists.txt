@@ -35,7 +35,7 @@ gamut_add_module(assets
         src/photo_segment.cpp
         src/human_model.cpp
     DEPS GAMUT::Render GAMUT::Animation GAMUT::Physics GAMUT::Tilemap GAMUT::Terrain GAMUT::Human
-    PRIVATE_DEPS gamut_cgltf gamut_ufbx gamut_bc7enc gamut_astcenc gamut_meshoptimizer)
+    PRIVATE_DEPS gamut_cgltf gamut_ufbx gamut_bc7enc gamut_astcenc gamut_meshoptimizer gamut_draco)
 # Development builds find the vendored MakeHuman CC0 data for .mhm imports in the source tree;
 # release archives ship it as data/makehuman (ADR-0431).
 target_compile_definitions(gamut_assets PRIVATE GAMUT_MAKEHUMAN_SOURCE_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman")
