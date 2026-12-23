@@ -1,0 +1,383 @@
+// SPDX-License-Identifier: Apache-2.0
+// Project tests (ADR-0850): Luau test cases run through the built-in harness in a real script
+// host and simulation, recorded-session replays, discovery, JUnit XML and the JSON line format.
+#include "doctest.h"
+#include "gamut/core/json.hpp"
+#include "gamut/gameplay/capture.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/project/tests.hpp"
+#include "gamut/scene/scene.hpp"
+#include "gamut/script/script.hpp"
+#include "gamut/script/test_harness.hpp"
+
+#include <filesystem>
+#include <fstream>
+
+using namespace gamut;
+using namespace gamut::project;
+namespace sfs = std::filesystem;
+
+namespace {
+
+struct TempProject {
+    sfs::path root;
+    TempProject() {
+        root = sfs::temp_directory_path() / ("gamut_test_runner_" + Uuid::generate().to_string().substr(0, 8));
+        sfs::create_directories(root / "assets" / "scripts");
+        sfs::create_directories(root / "scenes");
+        sfs::create_directories(root / "tests");
+    }
+    ~TempProject() {
+        std::error_code ec;
+        sfs::remove_all(root, ec);
+    }
+    void write(const std::string& rel, const std::string& text) const {
+        const auto p = root / rel;
+        sfs::create_directories(p.parent_path());
+        std::ofstream(p, std::ios::binary) << text;
+    }
+};
+
+// A small game: a scene file loaded into a script host and a simulation with script systems.
+class MiniSession final : public TestSession {
+public:
+    scene::Scene scene_;
+    std::unique_ptr<script::ScriptHost> host_;
+    gameplay::Simulation sim_;
+    gameplay::ManualInput input_;
+    scene::Scene& scene() override { return scene_; }
+    script::ScriptHost& host() override { return *host_; }
+    gameplay::Simulation& simulation() override { return sim_; }
+    gameplay::ManualInput& input() override { return input_; }
+};
+
+TestSessionFactory mini_factory(const sfs::path& root, int* sessions = nullptr) {
+    return [root, sessions](const TestSessionRequest& req) -> Result<std::unique_ptr<TestSession>> {
+        auto s = std::make_unique<MiniSession>();
+        const std::string rel = req.scene.empty() ? "scenes/main.vscene" : req.scene;
+        if (auto st = s->scene_.load_file(root / rel); !st) return st.error();
+        script::HostOptions o;
+        o.assets_root = root / "assets";
+        o.project_root = root;
+        o.random_seed = req.seed ? req.seed : 1;
+        o.virtual_modules = req.virtual_modules;
+        auto h = script::ScriptHost::create(std::move(o));
+        if (!h) return std::move(h).error();
+        s->host_ = std::move(*h);
+        s->host_->set_current_scene(rel);
+        script::add_script_systems(s->sim_, *s->host_);
+        s->sim_.input = &s->input_;
+        if (sessions) ++*sessions;
+        return std::unique_ptr<TestSession>(std::move(s));
+    };
+}
+
+// The game under test: a Player that rises while Space is held and a counter script.
+void write_game(const TempProject& p) {
+    script::register_components();
+    p.write("assets/scripts/player.luau", R"lua(
+local P = {}
+P.speed = 2
+function P:update(dt)
+    if input.down("Space") then
+        local q = self.entity.position
+        self.entity.position = vector.create(q.x, q.y + self.speed * dt, q.z)
+    end
+end
+return P
+)lua");
+    scene::Scene s;
+    const auto player = s.create("Player");
+    s.world().add<script::ScriptComponent>(player).script = "scripts/player.luau";
+    s.create("Ground");
+    REQUIRE(s.save_file(p.root / "scenes/main.vscene").ok());
+    scene::Scene level;
+    level.create("Exit");
+    REQUIRE(level.save_file(p.root / "scenes/level.vscene").ok());
+}
+
+const TestCaseResult* find(const TestRunSummary& s, std::string_view name) {
+    for (const auto& r : s.results)
+        if (r.name == name) return &r;
+    return nullptr;
+}
+
+} // namespace
+
+TEST_CASE("tests: discovery finds Luau test files and captures under tests/ in path order") {
+    TempProject p;
+    p.write("tests/b.test.luau", "return {}");
+    p.write("tests/a/one.test.luau", "return {}");
+    p.write("tests/run.vcapture", "{}");
+    p.write("tests/helper.luau", "return {}");     // not a test file
+    p.write("tests/.hidden/x.test.luau", "return {}"); // hidden folders are skipped
+    p.write("assets/scripts/c.test.luau", "return {}"); // outside tests/
+    const auto files = discover_tests(p.root);
+    REQUIRE(files.size() == 3);
+    CHECK(files[0].path == "tests/a/one.test.luau");
+    CHECK(files[1].path == "tests/b.test.luau");
+    CHECK(files[2].path == "tests/run.vcapture");
+    CHECK(files[0].kind == TestFileKind::Script);
+    CHECK(files[2].kind == TestFileKind::Capture);
+    CHECK(discover_tests(p.root / "nowhere").empty());
+}
+
+TEST_CASE("tests: error locations are split from Luau messages") {
+    auto l = parse_error_location("tests/player.test.luau:12: expected 3, got 4");
+    REQUIRE(l);
+    CHECK(l->file == "tests/player.test.luau");
+    CHECK(l->line == 12);
+    CHECK(l->message == "expected 3, got 4");
+    l = parse_error_location("scripts/enemy.luau:update: scripts/enemy.luau:7: attempt to index nil");
+    REQUIRE(l);
+    CHECK(l->file == "scripts/enemy.luau");
+    CHECK(l->line == 7);
+    CHECK_FALSE(parse_error_location("timed out after 600 frames"));
+    CHECK_FALSE(parse_error_location("frame 12: Player: position"));
+}
+
+TEST_CASE("tests: Luau cases pass, fail at their line, skip, wait and press controls") {
+    TempProject p;
+    write_game(p);
+    p.write("tests/player.test.luau", R"lua(local T = {}
+
+function T:test_player_exists(t)
+    t:expect(scene.find("Player") ~= nil, "the scene has a Player")
+    t:equal({ 1, 2, x = "a" }, { 1, 2, x = "a" })
+    t:near(0.1 + 0.2, 0.3)
+    t:near(vector.create(1, 2, 3), vector.create(1, 2, 3.00001), 1e-3)
+end
+
+function T:test_space_lifts_the_player(t)
+    local player = scene.find("Player")
+    local y = player.position.y
+    t:hold("Space")
+    t:wait(30)
+    t:release("Space")
+    t:log("rose to", player.position.y)
+    t:near(player.position.y - y, 1.0, 0.05, "two units a second for half a second")
+    local after = player.position.y
+    t:wait(10)
+    t:equal(player.position.y, after, "released")
+    t:press("Space", 3)
+    t:wait_until(function() return player.position.y > after end, 5, "a press moves it")
+end
+
+function T:test_counts_wrong(t)
+    t:wait(2)
+    t:equal(2 + 2, 5, "arithmetic")
+end
+
+function T:test_not_ready(t)
+    t:skip("needs the boss level")
+end
+
+function T:test_runtime_error(t)
+    local missing = nil
+    return missing.field
+end
+
+function T:test_never_finishes(t)
+    t:wait_until(function() return false end, 1000)
+end
+
+return T
+)lua");
+    p.write("tests/setup.test.luau", R"lua(
+local T = {}
+T.timeout = 20
+function T:setup(t)
+    self.made = scene.spawn("Made by setup")
+end
+function T:test_setup_ran(t)
+    t:expect(scene.find("Made by setup") ~= nil)
+    t:expect(self.made ~= nil)
+end
+function T:test_each_case_gets_a_fresh_scene(t)
+    t:equal(#scene.query("Script") >= 1, true)
+    t:expect(scene.find("Leftover") == nil, "the previous case's entity is gone")
+    scene.spawn("Leftover")
+end
+function T:test_waits_seconds(t)
+    t:wait_seconds(0.1)
+    t:expect(t.time >= 0.1 - 1e-6, "time advanced")
+    t:expect(t.frame >= 6)
+end
+function T:test_scene_transition_continues(t)
+    t:expect(scene.load("scenes/level.vscene"))
+    t:wait(2)
+    t:expect(scene.find("Exit") ~= nil, "the level loaded")
+    t:expect(scene.current() == "scenes/level.vscene")
+end
+function T:test_slow(t)
+    t:wait(100)
+end
+return T
+)lua");
+    p.write("tests/broken.test.luau", "local T = {\nreturn T\n");
+    p.write("tests/empty.test.luau", "return { helper = function() end }");
+
+    int sessions = 0;
+    std::vector<std::string> started;
+    TestObserver obs;
+    obs.on_case_start = [&](const TestFile& f, const std::string& n) { started.push_back(f.path + "::" + n); };
+    auto run = run_tests(p.root, {}, mini_factory(p.root, &sessions), obs);
+    REQUIRE(run);
+    const auto& s = *run;
+
+    const auto* exists = find(s, "test_player_exists");
+    REQUIRE(exists);
+    CHECK_MESSAGE(exists->status == TestStatus::Passed, exists->message);
+
+    const auto* lift = find(s, "test_space_lifts_the_player");
+    REQUIRE(lift);
+    CHECK_MESSAGE(lift->status == TestStatus::Passed, lift->message);
+    REQUIRE(lift->logs.size() == 1);
+    CHECK(lift->logs[0].starts_with("rose to "));
+
+    const auto* wrong = find(s, "test_counts_wrong");
+    REQUIRE(wrong);
+    CHECK(wrong->status == TestStatus::Failed);
+    CHECK(wrong->message == "arithmetic: expected 5, got 4");
+    CHECK(wrong->location == "tests/player.test.luau");
+    CHECK(wrong->line == 27);
+    CHECK(wrong->frames >= 3);
+
+    const auto* skip = find(s, "test_not_ready");
+    REQUIRE(skip);
+    CHECK(skip->status == TestStatus::Skipped);
+    CHECK(skip->message == "needs the boss level");
+
+    const auto* rt = find(s, "test_runtime_error");
+    REQUIRE(rt);
+    CHECK(rt->status == TestStatus::Failed);
+    CHECK(rt->line == 36);
+
+    const auto* never = find(s, "test_never_finishes");
+    REQUIRE(never);
+    CHECK(never->status == TestStatus::Failed);
+    CHECK(never->message.find("timed out after 600 frames") != std::string::npos);
+
+    for (const char* n : {"test_setup_ran", "test_each_case_gets_a_fresh_scene", "test_waits_seconds", "test_scene_transition_continues"}) {
+        const auto* r = find(s, n);
+        REQUIRE_MESSAGE(r, n);
+        CHECK_MESSAGE(r->status == TestStatus::Passed, n, ": ", r->message);
+    }
+    const auto* slow = find(s, "test_slow");
+    REQUIRE(slow);
+    CHECK(slow->status == TestStatus::Failed); // T.timeout = 20
+    CHECK(slow->message.find("timed out after 20 frames") != std::string::npos);
+
+    // Files in path order, cases in source order; broken and empty files are errors.
+    REQUIRE(started.size() >= 6);
+    CHECK(started[0] == "tests/player.test.luau::test_player_exists");
+    CHECK(started[1] == "tests/player.test.luau::test_space_lifts_the_player");
+    const auto* broken = find(s, "(load)");
+    REQUIRE(broken);
+    CHECK(broken->file == "tests/broken.test.luau");
+    CHECK(broken->status == TestStatus::Error);
+    CHECK(broken->line == 2); // Luau reports the unexpected `return`
+    CHECK(s.errors == 2); // broken + empty
+    CHECK(s.passed == 6);
+    CHECK(s.failed == 4);
+    CHECK(s.skipped == 1);
+    CHECK_FALSE(s.ok());
+    CHECK(sessions == 4 + 6 + 5); // one listing session per file + one per case
+
+    SUBCASE("filter, file selection and stop on first failure") {
+        TestRunOptions o;
+        o.filter = "setup.test.luau::test_setup";
+        auto f = run_tests(p.root, o, mini_factory(p.root));
+        REQUIRE(f);
+        REQUIRE(f->results.size() == 1);
+        CHECK(f->ok());
+        o.filter = "test_setup"; // a bare case filter hides unrelated load errors too
+        f = run_tests(p.root, o, mini_factory(p.root));
+        REQUIRE(f);
+        CHECK(f->results.size() == 1);
+        o = {};
+        o.files = {"tests/player.test.luau", "tests/missing.test.luau"};
+        o.stop_on_failure = true;
+        f = run_tests(p.root, o, mini_factory(p.root));
+        REQUIRE(f);
+        CHECK(f->results.front().status == TestStatus::Error); // the missing file
+        CHECK(f->results.size() == 1);
+    }
+
+    SUBCASE("JUnit XML and the JSON line format") {
+        const std::string xml = junit_xml(s, "My <Game>");
+        CHECK(xml.find("<testsuites name=\"My &lt;Game&gt;\"") != std::string::npos);
+        CHECK(xml.find("<testsuite name=\"tests/player.test.luau\" tests=\"6\" failures=\"3\" errors=\"0\" skipped=\"1\"") != std::string::npos);
+        CHECK(xml.find("<failure message=\"arithmetic: expected 5, got 4\"/>") != std::string::npos);
+        CHECK(xml.find("<skipped message=\"needs the boss level\"/>") != std::string::npos);
+        CHECK(xml.find("file=\"tests/player.test.luau\" line=\"27\"") != std::string::npos);
+        CHECK(xml.find("<system-out>rose to ") != std::string::npos);
+        for (const auto& r : s.results) {
+            auto line = json::stringify(to_json(r), false);
+            CHECK(line.find('\n') == std::string::npos);
+            auto back = test_result_from_json(*json::parse(line));
+            REQUIRE(back);
+            CHECK(back->file == r.file);
+            CHECK(back->name == r.name);
+            CHECK(back->status == r.status);
+            CHECK(back->message == r.message);
+            CHECK(back->line == r.line);
+            CHECK(back->logs == r.logs);
+        }
+        CHECK_FALSE(test_result_from_json(json::Value(3)));
+    }
+}
+
+TEST_CASE("tests: recorded sessions replay as cases and fail where the game changed") {
+    TempProject p;
+    write_game(p);
+    // Record 90 frames holding Space for the first 30.
+    {
+        auto f = mini_factory(p.root)(TestSessionRequest{.seed = 7});
+        REQUIRE(f);
+        TestSession& s = **f;
+        gameplay::Capture cap;
+        cap.scene = "scenes/main.vscene";
+        cap.seed = 7;
+        cap.digest_interval = 30;
+        gameplay::ReplayInput recorded;
+        s.simulation().input = &recorded;
+        for (int i = 0; i < 90; ++i) {
+            s.input().set_key("Space", i < 30);
+            const auto st = gameplay::sample_input(s.input());
+            cap.add_frame(st, 1.0f / 60.0f);
+            recorded.set(st);
+            s.simulation().tick(s.scene(), 1.0f / 60.0f);
+            s.input().end_frame();
+            recorded.end_frame();
+            cap.after_tick(s.scene());
+        }
+        cap.finish(s.scene());
+        REQUIRE(cap.save(p.root / "tests/jump.vcapture").ok());
+    }
+    auto run = run_tests(p.root, {}, mini_factory(p.root));
+    REQUIRE(run);
+    REQUIRE(run->results.size() == 1);
+    CHECK_MESSAGE(run->results[0].status == TestStatus::Passed, run->results[0].message);
+    CHECK(run->results[0].name == "jump.vcapture");
+    CHECK(run->results[0].frames == 90);
+
+    // The player now rises faster: the replay diverges.
+    p.write("assets/scripts/player.luau", R"lua(
+local P = {}
+P.speed = 3
+function P:update(dt)
+    if input.down("Space") then
+        local q = self.entity.position
+        self.entity.position = vector.create(q.x, q.y + self.speed * dt, q.z)
+    end
+end
+return P
+)lua");
+    run = run_tests(p.root, {}, mini_factory(p.root));
+    REQUIRE(run);
+    REQUIRE(run->results.size() == 1);
+    CHECK(run->results[0].status == TestStatus::Failed);
+    CHECK(run->results[0].message.find("replay diverged at") != std::string::npos);
+    CHECK(run->results[0].message.find("Player") != std::string::npos);
+}

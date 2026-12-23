@@ -984,6 +984,7 @@ std::size_t ScriptHost::reload_changed() {
     Impl& h = *impl_;
     std::size_t reloaded = 0;
     for (auto& [path, m] : h.modules) {
+        if (h.options.virtual_modules.contains(path)) continue; // served from memory (ADR-0850)
         auto file = fs::resolve_under(h.options.assets_root, path);
         if (!file) continue;
         std::error_code ec;
