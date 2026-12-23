@@ -383,6 +383,27 @@ TEST_CASE("gpu: foliage beyond its impostor distance draws baked octahedral card
         async_cache.set_async_loading(nullptr);
         async_cache.clear();
     }
+
+    // Background bakes alone (ADR-0963, what Studio uses): synchronous asset loads, the bake on
+    // a job; meshes draw until it lands.
+    {
+        jobs::JobSystem js(2);
+        runtime::GpuAssetCache bg_cache(*gpu().ctx, nullptr);
+        bg_cache.set_background_bakes(&js);
+        CHECK_FALSE(bg_cache.async_loading());
+        CHECK(bg_cache.bake_jobs() == &js);
+        const Frame first = draw(s, bg_cache);
+        CHECK(first.stats.foliage_instances == rt->instances);
+        if (bg_cache.impostor_bakes_pending() == 1u) CHECK(first.stats.foliage_impostors == 0u);
+        bg_cache.finish_loads(); // waits; the atlas uploads on the next draw
+        const Frame later = draw(s, bg_cache);
+        CHECK(bg_cache.impostor_bakes_pending() == 0u);
+        CHECK(bg_cache.impostor_bakes() == 1u);
+        CHECK(later.stats.foliage_impostors == rt->instances);
+        bg_cache.set_background_bakes(nullptr);
+        CHECK(bg_cache.bake_jobs() == nullptr);
+        bg_cache.clear();
+    }
 }
 
 TEST_CASE("gpu: procedural trees scatter as a foliage species with impostors (ADR-0962)") {

@@ -20,7 +20,7 @@ What exists today, with its decision record:
 | Procedural broadleaf and conifer trees with wind | Done, blob crowns without leaf cards (ADR-0243) |
 | Branched procedural trees with individual leaves | Done (ADR-0959); fixed branching parameters, flat-colour leaves |
 | Procedural trees as a foliage species (Add Tree Foliage) | Done (ADR-0962); one merged mesh and material per species |
-| Octahedral impostors for far trees | Done (ADR-0956); bake on first use, no parallax |
+| Octahedral impostors for far trees | Done (ADR-0956); baked on Background jobs in the Player and Studio (ADR-0958, ADR-0963), no parallax |
 | Local wind zones, gusts, character interaction (grass bending) | Missing |
 | Biome presets, seasonal variants | Missing |
 | Collision for scattered trees | Missing |

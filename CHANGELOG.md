@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Studio impostor bakes run in the background (ADR-0963): `GpuAssetCache::set_background_bakes` moves impostor bakes onto worker jobs without turning on asynchronous asset loading, so adding or tuning a foliage layer with impostors no longer stalls the editor for a frame.
 - Procedural trees as foliage species (ADR-0962): `TreeComponent.single_mesh` builds the tree as one merged mesh on its own entity, so a Foliage layer can scatter it with impostors. Terrain Tools gets Add Tree Foliage (branched trees, sparse spacing, impostors past 60 m) and the species palette names the tree kind.
 - Studio controller graph selection (ADR-0961): drag a box on the empty canvas or Ctrl-click to pick several states and move them together, click a transition line to pick it, Delete removes the pick, and Snap to Grid (context menu; Ctrl flips it while dragging) drops nodes on a 20-unit grid.
 - Studio surface snapping (ADR-0960): hold Ctrl+Shift while dragging the Move gizmo and the selection rests against the mesh face or terrain under the pointer, on a table top or flat against a wall.

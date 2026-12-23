@@ -295,6 +295,11 @@ public:
                                            const render::ImpostorBakeSettings& bake = {});
     [[nodiscard]] std::uint32_t impostor_bakes() const noexcept { return impostor_bakes_; }
     [[nodiscard]] std::uint32_t impostor_bakes_pending() const noexcept;
+    // Runs impostor bakes on `jobs` (Background priority) without turning on asynchronous asset
+    // loading (ADR-0963): Studio keeps synchronous model and texture loads but no longer stalls a
+    // frame on a bake. Ignored while set_async_loading has a job system (that one is used). Bakes
+    // in flight on the previous system are waited for. nullptr = bake synchronously.
+    void set_background_bakes(jobs::JobSystem* jobs);
     // Built-in primitive mesh: "cube", "sphere", "plane", "cylinder". nullptr when unknown.
     [[nodiscard]] const render::GpuMesh* primitive(std::string_view name);
     // GPU copy of a procedural mesh (scene::ProceduralMeshComponent), uploaded on first use and
@@ -399,6 +404,8 @@ public:
     [[nodiscard]] std::size_t world_text_count() const noexcept { return world_texts_.size(); }
     // The job system given to set_async_loading (also runs groom simulation); may be null.
     [[nodiscard]] jobs::JobSystem* job_system() const noexcept { return jobs_; }
+    // Where impostor bakes run: the async loading job system, else set_background_bakes'.
+    [[nodiscard]] jobs::JobSystem* bake_jobs() const noexcept { return jobs_ ? jobs_ : bake_jobs_; }
 
 private:
     std::shared_ptr<GroomCache> grooms_; // shared_ptr: GroomCache is private to the runtime
@@ -552,6 +559,8 @@ private:
     void replace_texture(const Uuid& uuid, const assets::CookedTexture& cooked, std::uint32_t level);
     std::unique_ptr<assets::AsyncLoader> loader_;
     AsyncLoadingSettings async_settings_;
+    jobs::JobSystem* bake_jobs_{nullptr}; // set_background_bakes (ADR-0963)
+    void wait_impostor_bakes();
     AsyncLoadingStats async_stats_;
     [[nodiscard]] Result<rhi::TextureHandle> upload_texture(const Uuid& uuid, const assets::CookedTexture& cooked);
 };

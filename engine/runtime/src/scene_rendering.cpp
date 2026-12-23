@@ -844,9 +844,7 @@ Result<rhi::TextureHandle> GpuAssetCache::texture(const Uuid& uuid) {
 void GpuAssetCache::set_async_loading(jobs::JobSystem* jobs, const AsyncLoadingSettings& settings) {
     // Shader compiles in flight belong to the old job system: finish and install them.
     wait_shader_compiles();
-    if (jobs_) // impostor bakes too (ADR-0958); their uploads happen on the next impostor() call
-        for (auto& [key, imp] : impostors_)
-            if (imp.pending) jobs_->wait(imp.pending->counter);
+    wait_impostor_bakes(); // ADR-0958; their uploads happen on the next impostor() call
     if (!pending_shaders_.empty() && install_compiled_shaders()) materials_.clear();
     if (loader_) {
         loader_->wait_idle();
@@ -937,11 +935,20 @@ std::uint32_t GpuAssetCache::pump() {
     return async_stats_.uploaded_last_pump;
 }
 
+void GpuAssetCache::wait_impostor_bakes() {
+    if (jobs::JobSystem* js = bake_jobs())
+        for (auto& [key, imp] : impostors_)
+            if (imp.pending) js->wait(imp.pending->counter);
+}
+
+void GpuAssetCache::set_background_bakes(jobs::JobSystem* jobs) {
+    wait_impostor_bakes();
+    bake_jobs_ = jobs;
+}
+
 void GpuAssetCache::finish_loads() {
     wait_shader_compiles();
-    if (jobs_)
-        for (auto& [key, imp] : impostors_)
-            if (imp.pending) jobs_->wait(imp.pending->counter); // uploaded on the next impostor() call (ADR-0958)
+    wait_impostor_bakes(); // uploaded on the next impostor() call (ADR-0958)
     if (!pending_shaders_.empty() && install_compiled_shaders()) materials_.clear();
     if (!loader_) return;
     for (;;) {
@@ -1359,14 +1366,14 @@ const GpuAssetCache::Impostor* GpuAssetCache::impostor(const scene::MeshRenderer
                        look.base_color.a * mr.base_color.a};
     out.cast_shadows = mr.cast_shadows;
     out.roughness = mr.roughness;
-    if (jobs_) {
+    if (jobs::JobSystem* js = bake_jobs()) {
         auto job = std::make_shared<ImpostorBakeJob>();
         job->mesh = std::move(mesh);
         job->texture = std::move(texture);
         job->look = look;
         job->settings = bake;
         out.pending = job;
-        jobs_->submit(
+        js->submit(
             [job] {
                 if (!job->texture.empty()) job->look.base_color_texture = &job->texture;
                 job->result = render::bake_impostor(job->mesh, job->look, job->settings);

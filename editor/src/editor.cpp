@@ -212,6 +212,8 @@ Status Editor::open_project(const fs::Path& path) {
         }
     }
     cache_ = std::make_unique<runtime::GpuAssetCache>(gpu_, db_.get());
+    // Impostor bakes run on workers (ADR-0963); the meshes draw until a bake lands.
+    cache_->set_background_bakes(&workers());
     if (safe_mode_) {
         // no thumbnails: they render every model, material and prefab
     } else if (auto thumbs = ThumbnailCache::create(gpu_); thumbs) {

@@ -8449,6 +8449,16 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Consequences:** Generated forests can be painted like any other species, and far trees become cards. On lavapipe, one test frame drew 130 branched trees (67 as impostors), and the frame with the impostor bake took 340 ms. A merged tree has one material, so bark and leaf materials cannot differ on scattered trees. Every instance of a species is the same tree (one seed per layer); variety comes from several layers. Tests: "trees: single_mesh builds one merged mesh on the tree entity for foliage species (ADR-0962)", "gpu: procedural trees scatter as a foliage species with impostors (ADR-0962)", "studio: Add Tree Foliage scatters a procedural tree species with impostors (ADR-0962)".
 
+### ADR-0963: Background impostor bakes without asynchronous asset loading
+
+**Status:** Accepted
+
+**Context:** ADR-0958 moved impostor bakes onto Background jobs only when `GpuAssetCache::set_async_loading` is on. The Player turns it on; Studio does not, because its tools and tests depend on models and textures being resident the frame they are asked for. So in Studio, adding a foliage layer with impostors, or changing its mesh, stalled the editor for the whole CPU bake. That took 100 to 340 ms per species on lavapipe in the ADR-0956 and ADR-0962 tests.
+
+**Decision:** `GpuAssetCache::set_background_bakes(jobs::JobSystem*)` gives the cache a job system for impostor bakes only. `bake_jobs()` returns the async loading system when one is set, otherwise this one. Bakes are submitted, waited for (by `finish_loads`, `set_async_loading` and `set_background_bakes`) and picked up through it. Model, texture and shader loads stay synchronous. Studio passes its shared worker pool (`Editor::workers()`) when it creates the cache. As in ADR-0958, the meshes draw until a bake lands, and the atlas uploads on the next `impostor()` call.
+
+**Consequences:** Studio stays responsive while impostors bake. An offline render that does not call `finish_loads` (for example the first frames of a Sequencer movie) may show meshes where cards would be. Test: the background-bakes block of "gpu: foliage beyond its impostor distance draws baked octahedral cards (ADR-0956)".
+
 ### ADR-0900: Debug lines split into short pieces; editor grid fade and major lines
 
 **Status:** Accepted (2026-12-23). Extends ADR-0563 (grid and snap settings).
