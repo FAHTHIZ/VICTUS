@@ -5,59 +5,40 @@
 </p>
 
 <p align="center">
-  One engine, from no-code creation to professional game development.
+  An open-source engine for 2D, 3D and 2.5D games, with its own editor, Gamut Studio.
 </p>
 
 <p align="center">
   <a href="https://github.com/FAHTHIZ/gamut/actions/workflows/ci.yml"><img src="https://github.com/FAHTHIZ/gamut/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-C2410C" alt="License: Apache-2.0"></a>
-  <a href="docs/PLATFORM_SUPPORT.md"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-3A3D45" alt="Platforms: Linux, Windows, macOS, Android"></a>
+  <a href="docs/PLATFORM_SUPPORT.md"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android%20%7C%20Web-3A3D45" alt="Platforms: Linux, Windows, macOS, Android, Web (experimental)"></a>
 </p>
 
 <p align="center">
-  <a href="https://fahthiz.github.io/gamut/">Learn</a> ·
   <a href="docs/GETTING_STARTED.md">Getting started</a> ·
   <a href="docs/USER_GUIDE.md">User guide</a> ·
+  <a href="#coming-from-unreal-or-unity">Coming from Unreal or Unity</a> ·
   <a href="docs/KNOWN_LIMITATIONS.md">Known limitations</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-## About
-
-Gamut is an open-source game engine for 2D, 3D and hybrid 2.5D games, written in C++20, with its own editor, Gamut Studio. The engine you use for your first game should still be the engine you use when you know what you are doing: start by assembling a level from ready-made Behaviours without writing code, move on to visual scripts and Luau when you want your own logic, and drop down to C++ and native plugins when you need the engine itself. All four work on the same runtime and the same project, so nothing you made earlier is thrown away.
-
-2D is a first-class workflow in Gamut, not a flattened 3D mode, and the two mix: a Sprite can stand in a lit 3D world and cast a real shadow, which is how the Hybrid 2.5D template is built.
-
-Gamut is pre-release software. No version has been tagged and no externally shipped game is recorded yet. What works today, and how well, is written down per subsystem in [Known limitations](docs/KNOWN_LIMITATIONS.md).
-
 <p align="center">
-  <img src="docs/images/studio.jpg" alt="Gamut Studio editing the No-Code Platformer: hierarchy, viewport, inspector with Platformer Movement, and the Getting Started guide" width="100%">
+  <img src="docs/images/studio.jpg" alt="Gamut Studio editing the No-Code 3D Adventure: Hierarchy, viewport with the Lit view-mode menu and move gizmo on the player, Inspector with axis-coloured Transform fields, and the Assets panel as a thumbnail grid" width="100%">
 </p>
+
+Gamut is a game engine written in C++20. You can build a level from ready-made Behaviours without code, add logic with visual scripts or Luau, and drop down to C++ and native plugins when you need the engine itself. All four run on the same runtime and the same project, so nothing is thrown away when you move up a level.
+
+> **Pre-release.** No version has been tagged and no externally shipped game exists yet. Everything has been tested on software rendering (Mesa lavapipe/llvmpipe), CI's virtual Apple GPU and a headless NVIDIA T4. Gamut has not been tested on consumer GPUs or phones, and the Studio has only been used on Linux. [Known limitations](docs/KNOWN_LIMITATIONS.md) lists what works and how well, per subsystem.
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/images/nocode_platformer.png" alt="The No-Code Platformer template running: player, slime, heart, coins, spikes and a HUD"><br><sub>No-Code Platformer, built only from Behaviours</sub></td>
-    <td width="33%"><img src="docs/images/template_hybrid.jpg" alt="The Hybrid 2.5D template: a 2D sprite player, coins and a slime on lit 3D islands with trees, casting shadows"><br><sub>Hybrid 2.5D: sprites lit and shadowed in 3D</sub></td>
-    <td width="33%"><img src="docs/images/nocode_3d.jpg" alt="The No-Code 3D Adventure: Mannequin M on grassy islands over glowing lava, with coins, a guard and a HUD"><br><sub>No-Code 3D Adventure</sub></td>
+    <td width="33%"><img src="docs/images/nocode_platformer.png" alt="The No-Code Platformer running: player, slimes, coins, spikes and the score, lives and timer HUD"><br><sub>No-Code Platformer, built only from Behaviours</sub></td>
+    <td width="33%"><img src="docs/images/template_hybrid.jpg" alt="The Hybrid 2.5D template running: a pixel-art player on lit 3D islands casting real shadows"><br><sub>Hybrid 2.5D: sprites lit and shadowed in 3D</sub></td>
+    <td width="33%"><img src="docs/images/nocode_3d.jpg" alt="The No-Code 3D Adventure running: the starter mannequin on grassy islands over lava with coins and a HUD"><br><sub>No-Code 3D Adventure</sub></td>
   </tr>
 </table>
 
-## Learn with videos
-
-The [Gamut website](https://fahthiz.github.io/gamut/learn/videos.html) has narrated video courses recorded in the real Studio. Each one opens an **empty** project (no template content) and builds a complete, winnable game step by step. The [2D platformer course](https://fahthiz.github.io/gamut/learn/video-2d.html) is up; hybrid 2.5D and 3D courses, built the same way, are being recorded. Every click in the videos is replayed by the Studio itself from a timeline in [`tools/website/demos/`](tools/website/demos/), so a course can be re-recorded with one command when the Studio changes. The written lessons beside them cover installing, a Studio tour and exporting a game.
-
-## Four ways to build, one runtime
-
-1. **Behaviours.** Twenty-two ready-made components: Platformer, Top-Down and First-Person Movement, Camera Follow, Health, Hazard, Collectible, Spawner, Patrol, Chase, Moving Platform, Jump Pad, Projectile, Shooter, Lifetime, Checkpoint, Goal, Trigger, Game Rules (score, lives, timer and HUD), Flashlight, Light Flicker and Conversation, plus an Inventory. Add one to an object and it starts acting that way. The Inspector's **Make it a...** menu sets up eighteen roles in one click: Player, Enemy, Coin, Hazard, Checkpoint, Goal, Moving Platform, Key, Door, Sign, Jump Pad, Switch, Talker, First-Person Player, Flashlight, Flickering Light, Battery and Scare.
-2. **Visual scripting.** Node graphs that compile to Luau: functions, custom events, Delay and loops, comment frames, node breakpoints and live pin values in the editor.
-3. **Luau.** Sandboxed scripts with memory and time budgets, hot reload, a versioned engine API ([Script API](docs/SCRIPT_API.md)) and a source debugger over the Debug Adapter Protocol (`gamut debug-adapter`, with a [VS Code extension](tools/vscode-gamut/README.md)).
-4. **C++ and native plugins.** The engine's own C++ API, and plugins loaded through a versioned C ABI ([Plugins](docs/PLUGINS.md)).
-
-Every Behaviour sends events (`collected`, `died`, `triggered`, `game_won` and others), so scripts and graphs can react to a no-code level without replacing it.
-
-## Getting started
-
-### Build from source
+## Quick start
 
 ```bash
 git clone https://github.com/FAHTHIZ/gamut.git && cd gamut
@@ -66,118 +47,143 @@ python3 tools/setup/check_env.py     # verify the toolchain
 cmake --preset release && cmake --build --preset release
 
 B=build/release/bin
-$B/gamut new MyGame --template empty2d  # start from zero, or: nocode, nocode3d, hybrid, 3d, 2d ...
-$B/gamut_editor MyGame                  # open it in Gamut Studio
-$B/gamut run MyGame                     # or play it directly
+$B/gamut new MyGame --template nocode3d   # or: empty, empty2d, nocode, hybrid, 3d, 2d, firstperson ...
+$B/gamut_editor MyGame                    # open it in Gamut Studio
+$B/gamut run MyGame                       # or play it directly
 $B/gamut export MyGame --out MyGame-export && ./MyGame-export/MyGame
 ```
 
-CMake fetches every dependency from pinned, hash-verified archives; no account or sign-in is needed. For development use the `dev` preset (`cmake --preset dev && cmake --build --preset dev && ctest --preset dev`); the other presets (`release-lto`, `asan`, `tsan`), Windows notes and troubleshooting are in [Getting started](docs/GETTING_STARTED.md).
+CMake fetches every dependency from pinned, hash-verified archives. There are no prebuilt downloads yet, so the first build takes about 20 to 40 minutes on a desktop and about 1.5 hours on a 2-core machine. For development use `cmake --preset dev && cmake --build --preset dev && ctest --preset dev`. The `release-lto`, `asan` and `tsan` presets, Windows notes and troubleshooting are in [Getting started](docs/GETTING_STARTED.md).
 
-### Your first game
+**First five minutes in Studio:** choose **New Project**, pick **No-Code Platformer** and press **Play** (Ctrl+P or Alt+P). Stop, select the Player and change **Platformer Movement** in the Inspector. Select any object and use **Add Component** or **Make it a...** to turn it into an Enemy, Coin, Hazard or Jump Pad. **File > Export Game** writes a standalone build.
 
-1. Open `gamut_editor`, choose **New Project**, pick **No-Code Platformer** and press **Create Project**.
-2. Press **Play**. The level is already a game: run with A/D, jump with Space, stomp slimes, collect coins and reach the flag. Click the viewport first so the game gets the keyboard.
-3. Stop, select the Player and change **Platformer Movement** in the Inspector. Raise Jump Speed, or set Max Jumps to 3.
-4. Select any object and use **Add Component > Behaviours**, or **Make it a...**, to turn it into an Enemy, Coin, Hazard or Jump Pad.
-5. Use **File > Export Game** to write a standalone build you can send to a friend.
+## Coming from Unreal or Unity
 
-Prefer a blank page? Pick **Empty 2D** or **Empty 3D** and follow the video courses on the website. The Getting Started panel inside Studio walks through the same first steps.
+Gamut Studio uses the same mouse and keyboard conventions as the big engines, so most habits carry over.
 
-## Templates and samples
-
-`gamut templates` lists them; every template is also a card on the Studio start screen.
-
-| Template | Command | What you get |
+| Unreal Engine | Unity | Gamut Studio |
 |---|---|---|
-| Empty 2D | `--template empty2d` | An orthographic camera and a light. Nothing else: the start of the 2D video course |
-| Empty 3D | `--template empty` | A camera and a sun. The start of the 3D and hybrid video courses |
-| No-Code Platformer | `--template nocode` | A complete side-scrolling level made only from Behaviours: double jump, coins, slimes, spikes, checkpoint, goal and a HUD |
-| No-Code 3D Adventure | `--template nocode3d` | A third-person obstacle course over lava with an animated character, a patrolling robot and a turret |
-| Hybrid 2.5D | `--template hybrid` | Pixel-art sprites on lit 3D islands with procedural trees and real sun shadows |
-| First-Person Explorer | `--template firstperson` | A sunny first-person course: WASD and mouse look, steps, ledges, coins and a goal |
-| Horror Hallway | `--template horror` | A dark first-person hallway with failing lamps, volumetric fog, film grain and a flashlight battery |
-| Body Cam Night Shift | `--template bodycam` | A rainy night through a distorted body camera with a REC overlay; find three pieces of evidence |
-| 2D Game | `--template 2d` | A Box2D platformer whose gameplay is written in Luau |
-| 3D Scene | `--template 3d` | A third-person starter mannequin, a navmesh companion, physics crates, a gate, particles, prefabs and save games |
-| Simulation | `--template simulation` | 576 entities driven by native systems |
-| Multiplayer Arena | `--template multiplayer` | A networked coin arena: host with `gamut serve`, join with `gamut run --connect` |
+| Level | Scene | Scene (`.vscene`) |
+| Actor + Components | GameObject + Components | Entity + Components (archetype ECS underneath) |
+| Outliner | Hierarchy | **Hierarchy**, with eye and lock toggles per row |
+| Details | Inspector | **Inspector**, with X/Y/Z colour-coded vectors, a settings filter and Add Component |
+| Content Browser | Project window | **Assets**, a thumbnail grid or list with folders, filters and drag-and-drop import |
+| Blueprint Class | Prefab | Prefab, with overrides, nesting and variants |
+| Blueprints (Event Graph) | Visual Scripting | Visual scripts (node graphs that compile to Luau) |
+| C++ gameplay code | C# scripts | Luau scripts (sandboxed, hot reload, debugger) or C++ native plugins |
+| Material Editor | Shader Graph | Material Editor (material graphs) or GLSL surface shaders |
+| Behavior Tree | (packages) | Behaviour Tree editor with perception |
+| Sequencer | Timeline | Sequencer |
+| Output Log / Message Log | Console | Console / Problems |
+| Viewport view modes (Lit, Wireframe, ...) | Draw modes | Viewport **view-mode menu**: Lit, Base Colour, Normals, Roughness, Metallic, Lighting Only, Overdraw, Wireframe, LOD Colouring |
+| Play In Editor (Alt+P) | Play (Ctrl+P) | Play: **Ctrl+P** or **Alt+P**; F6 steps one paused frame |
+| W / E / R, F, End | W / E / R, F | W / E / R move/rotate/scale, T world/local, F frame selection, End drop to floor |
+| Ctrl+D, H | Ctrl+D | Ctrl+D duplicate, H hide, Alt+H show all hidden |
 
-Each command is `gamut new MyGame --template ...`. The sample games in [`samples/`](samples/) are finished games made with engine features alone, and CTest plays each of them to the end headlessly (`ctest -L samples`):
+Every shortcut can be rebound under **Edit > Preferences > Shortcuts**, and **Ctrl+Shift+P** opens a command search over every menu item. Studio has three experience levels: **Guided** (fewer settings, with tips), **Creator** (the default) and **Expert** (every setting, IDs and denser panels). People moving from another engine usually want Expert.
 
-- [Ruin Runner](samples/platformer/README.md): a three-level 2D platformer.
-- [Robot Arena](samples/arena/README.md): five waves of androids that chase you over the navmesh.
-- [Dungeon Crawler](samples/dungeon_crawler/README.md): generated tilemap floors, gems and slimes.
-- [Reference scenes](samples/reference_scenes/README.md): deterministic scenes for perceptual rendering checks.
+## Four ways to build, one runtime
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/sample_arena.jpg" alt="Robot Arena: Mannequin M fights crimson Mannequin F androids in a third-person arena with pillars and a wave HUD"><br><sub><a href="samples/arena/README.md">Robot Arena</a></sub></td>
-    <td width="50%"><img src="docs/images/sample_dungeon.png" alt="Dungeon Crawler: a pixel-art hero and slime in a stone maze"><br><sub><a href="samples/dungeon_crawler/README.md">Dungeon Crawler</a></sub></td>
-  </tr>
-</table>
+1. **Behaviours.** Twenty-two ready-made components such as Platformer, Top-Down and First-Person Movement, Camera Follow, Health, Hazard, Collectible, Spawner, Patrol, Chase, Moving Platform, Projectile, Checkpoint, Goal, Trigger, Game Rules (score, lives, timer, HUD), Conversation and Inventory. **Make it a...** in the Inspector sets up eighteen common roles in one click (Player, Enemy, Coin, Door, Key, Switch, Jump Pad and others).
+2. **Visual scripting.** Node graphs that compile to Luau, with functions, custom events, Delay, loops, comment frames, breakpoints and live pin values.
+3. **Luau.** Sandboxed scripts with memory and time budgets, hot reload, a versioned API ([Script API](docs/SCRIPT_API.md)) and a source debugger over the Debug Adapter Protocol, with a [VS Code extension](tools/vscode-gamut/README.md).
+4. **C++ and native plugins.** The engine's C++ API, plus plugins loaded through a versioned C ABI ([Plugins](docs/PLUGINS.md)).
+
+Every Behaviour sends events (`collected`, `died`, `triggered`, `game_won` and others), so scripts and graphs can react to a no-code level without replacing it.
 
 ## What is in the engine
 
-The engine is 34 modules under [`engine/`](engine/), each with its own public headers, plus the Studio in [`editor/`](editor/), the `gamut` command-line tool in [`tools/cli/`](tools/cli/) and the standalone player in [`apps/`](apps/). Maturity varies a lot: the table in [Known limitations](docs/KNOWN_LIMITATIONS.md) rates each subsystem as Usable, Beta, Experimental, Incomplete or Missing and names the tests behind the rating. No subsystem is rated production-ready.
+There are 36 modules under [`engine/`](engine/), plus the Studio in [`editor/`](editor/), the `gamut` command-line tool in [`tools/cli/`](tools/cli/) and the standalone player in [`apps/`](apps/). Maturity varies. [Known limitations](docs/KNOWN_LIMITATIONS.md) and the [completion matrix](ENGINE_COMPLETION_MATRIX.md) rate every subsystem and name the tests behind each rating.
 
-- **Rendering** (`render`, `rhi`, `shadercompiler`). One render graph over SDL_GPU (Vulkan and Metal; Direct3D 12 is opt-in and limited to built-in shaders) with an OpenGL ES 3 fallback. Clustered forward PBR with clear coat, sheen, anisotropy and subsurface layers, cascaded and local shadows, contact shadows, baked lightmaps and SH light probes, reflection probes, IBL, a physical sky, SSAO, screen-space reflections, volumetric fog and clouds, weather, water, decals, mirrors, TAA and temporal upscaling, white balance, LODs and occlusion culling. Materials are `.vmat` assets, material graphs or GLSL surface shaders compiled at run time with a disk cache. Low to Ultra quality tiers let one scene target desktops and phones. There is no dynamic global illumination.
-- **2D** (`render`, `tilemap`, `navigation`). Sprite batching, sprite sheets and sprite animation, tilemaps with autotiling, pixel-art sampling, 2D lights with normal maps and shadow casters, 2D grid navigation, and Sprites that can billboard and cast shadows in 3D scenes.
-- **Gameplay** (`ecs`, `scene`, `gameplay`, `gameui`, `ui`, `text`). Archetype ECS with ordered systems and simulation LOD, scenes with stable IDs, prefabs with overrides, nested prefabs and variants, input actions with gamepad and touch, save games with checkpoints, attributes and tags, localisation with shaped bidirectional text, and an in-game UI toolkit (canvases, layout, buttons, sliders, toggles, text fields, scroll views).
-- **Physics** (`physics`). Jolt for 3D and Box2D for 2D: rigid bodies, triggers, queries, joints, character controllers, convex and mesh colliders, terrain heightfields, ragdolls, cloth, destruction and vehicles.
-- **AI and navigation** (`ai`, `navigation`, `traffic`). Recast/Detour navmeshes, agents with avoidance and off-mesh links, behaviour trees with perception and a visual editor, and a lane-graph traffic system (experimental).
-- **Animation and characters** (`animation`, `human`, `groom`, `sequencer`). GPU skinning, `.vanim` state machines with blend spaces, layers, IK and foot placement, retargeting, morph targets, spring bones, motion matching, procedural eyes and facial expression, lip sync, a body-shape creator, the MIMIC parametric human generator, strand hair grooms and a timeline sequencer for cutscenes. Two starter mannequins are ready-made characters ([Characters](docs/CHARACTERS.md)).
-- **Worlds** (`terrain`, `procgen`, `world`). Heightmap terrain with sculpt and paint tools and foliage scatter, procedural trees and a seeded procedural city, and world streaming in cells (all experimental).
-- **Audio** (`audio`). miniaudio with 3D spatialisation, streaming, buses, voice budgets, reverb zones and acoustic materials.
-- **Dialogue** (`script`). `.vdlg` screenplays with choices, conditions, variables and events, played by the Conversation Behaviour ([Dialogue](docs/DIALOGUE.md)).
-- **Multiplayer** (`net`). Server-authoritative sessions over ENet, encrypted by default, with prediction, interpolation, delta snapshots, lag compensation, listen servers and a dedicated `gamut serve`. Tested on loopback only so far.
-- **Assets** (`assets`, `library`). Stable UUIDs with `.meta` files, a cooked cache, textures with BC/ASTC compression, glTF, FBX and OBJ, audio, meshoptimizer LODs, a [photo-to-mesh](docs/PHOTO_MESH.md) tool, and an Asset Store with the first-party [Gamut Library](library/README.md) (CC0 characters, props, vegetation and animations) plus open CC0/CC BY providers, with per-asset licence tracking.
-- **Studio** (`editor`). Start screen with template previews and guided lessons, docked layouts, gizmos, undo, multi-select, Make it a... roles, asset browser with drag-and-drop import, material graphs, visual script and behaviour tree editors, terrain tools, tile painter, UI editor, sequencer, Problems panel, command palette, profiler, play-in-editor (with networked clients) and autosave with recovery.
-- **Shipping** (`player`, `platform`, `runtime`, `plugin`). `gamut export` builds compressed, optionally signed `.vpak` packs and a standalone player; Android APK packaging; `gamut check` validation; capture and replay for regression tests; crash reports and `gamut diagnose` bundles; native plugins.
+- **Rendering.** One render graph over SDL_GPU: Vulkan and Metal, Direct3D 12 opt-in for built-in shaders, and an OpenGL ES 3 fallback. Features:
+  - clustered forward PBR with clear coat, sheen, anisotropy and subsurface layers
+  - cascaded, local and contact shadows
+  - lightmaps, SH light probes, reflection probes and IBL
+  - screen-space GI (High and Ultra)
+  - a physical sky, SSAO, SSR, volumetric fog and clouds, weather, water, decals and mirrors
+  - TAA and temporal upscaling
+  - LODs, occlusion culling and cluster-based virtualised geometry (experimental)
+  
+  Quality tiers from Low to Ultra let one scene target desktops and phones.
+- **2D.** Sprite batching and animation, packed atlases, tilemaps with autotiling, pixel-art sampling, 2D lights with normal maps and shadows, and 2D grid navigation. Sprites can also stand lit and shadowed in 3D scenes.
+- **Gameplay.** Archetype ECS with parallel systems, scenes with stable IDs, prefabs with overrides and variants, input actions with gamepad and touch, save games, attributes and tags, localisation with shaped bidirectional text, and an in-game UI toolkit.
+- **Physics.** Jolt for 3D and Box2D for 2D: rigid bodies, triggers, queries, joints, character controllers, ragdolls, cloth, destruction and vehicles.
+- **AI and navigation.** Recast/Detour navmeshes with avoidance and off-mesh links, behaviour trees with perception, and lane-graph traffic (experimental).
+- **Animation and characters.** GPU skinning, state machines with blend spaces, layers, IK and foot placement, retargeting, morph targets, spring bones, motion matching, lip sync, strand hair, the MIMIC parametric human generator and two ready-made starter mannequins ([Characters](docs/CHARACTERS.md)).
+- **Worlds.** Heightmap terrain with sculpt, paint and foliage scatter, procedural trees and cities, and world streaming in cells (experimental).
+- **Audio.** miniaudio with 3D spatialisation, streaming, buses, voice budgets, reverb zones and acoustic occlusion.
+- **Multiplayer.** Server-authoritative sessions over ENet, encrypted by default, with prediction, interpolation, delta snapshots, lag compensation, listen servers and a dedicated `gamut serve`. Tested on loopback only so far.
+- **Assets.** Stable UUIDs with `.meta` files, a cooked cache, BC/ASTC texture compression, and import of glTF (including Draco and meshopt), FBX and OBJ. Also an Asset Store with the first-party [Gamut Library](library/README.md) and open CC0/CC BY providers, with licences tracked per asset.
+- **Shipping.** `gamut export` builds compressed, optionally signed `.vpak` packs with a standalone player for desktop, plus Android APK packaging and an experimental Web (WebAssembly + WebGL 2) target ([Web](docs/WEB.md)). Also capture/replay regression tests, crash reports and `gamut diagnose` bundles.
 
-Third-party libraries are pinned, hash-verified and kept behind Gamut-owned interfaces. The full list and licences are in [Third-party licenses](docs/THIRD_PARTY_AND_LICENSES.md); the design is described in [Architecture](docs/ARCHITECTURE.md).
+Third-party libraries are pinned, hash-verified and kept behind Gamut-owned interfaces ([Third-party licenses](docs/THIRD_PARTY_AND_LICENSES.md), [Architecture](docs/ARCHITECTURE.md)).
+
+## Templates and samples
+
+| Template | `gamut new --template` | What you get |
+|---|---|---|
+| Empty 3D / Empty 2D | `empty` / `empty2d` | A camera and a sun (3D), or an orthographic camera (2D), and nothing else |
+| No-Code Platformer | `nocode` | A side-scrolling level made only from Behaviours: double jump, coins, slimes, spikes, checkpoint, goal and HUD |
+| No-Code 3D Adventure | `nocode3d` | A third-person obstacle course over lava with a patrolling robot, a turret, coins and a gate |
+| Hybrid 2.5D | `hybrid` | Pixel-art sprites on lit 3D islands with procedural trees and real sun shadows |
+| First-Person Explorer | `firstperson` | WASD and mouse look, steps, ledges, coins and a goal |
+| Horror Hallway | `horror` | Failing lamps, volumetric fog, film grain and a flashlight battery |
+| Body Cam Night Shift | `bodycam` | A rainy night through a distorted body camera; find three pieces of evidence |
+| 2D Game / 3D Scene | `2d` / `3d` | Luau-scripted starters on Box2D and Jolt, with a navmesh companion, prefabs and save games in 3D |
+| Simulation | `simulation` | 576 entities driven by native systems |
+| Multiplayer Arena | `multiplayer` | A networked coin arena: host with `gamut serve`, join with `gamut run --connect` |
+
+The games in [`samples/`](samples/) are made with engine features alone, and CTest plays each one to the end headlessly (`ctest -L samples`): [Ruin Runner](samples/platformer/README.md) (three-level 2D platformer), [Robot Arena](samples/arena/README.md) (waves of navmesh androids) and [Dungeon Crawler](samples/dungeon_crawler/README.md) (generated tilemap floors).
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/sample_arena.jpg" alt="Robot Arena running: the player mannequin facing androids in a third-person arena with a wave HUD"><br><sub><a href="samples/arena/README.md">Robot Arena</a></sub></td>
+    <td width="50%"><img src="docs/images/sample_dungeon.png" alt="Dungeon Crawler running: a pixel-art hero in a generated stone maze"><br><sub><a href="samples/dungeon_crawler/README.md">Dungeon Crawler</a></sub></td>
+  </tr>
+</table>
 
 ## The `gamut` command-line tool
 
 | Command | What it does |
 |---|---|
-| `new`, `templates`, `info` | Create a project from a template, list templates, show a project's settings and assets |
-| `import`, `check`, `migrate` | Import changed assets, validate scenes and scripts, upgrade files from older versions |
-| `run`, `simulate` | Play a scene (with screenshots, video capture, profiling, multiplayer), or run gameplay headless |
+| `new`, `templates`, `info` | Create a project, list templates, show a project's settings and assets |
+| `import`, `check`, `migrate` | Import changed assets, validate scenes and scripts, upgrade older files |
+| `run`, `simulate`, `test` | Play a scene (screenshots, video, profiling, multiplayer), run gameplay headless, run project tests |
 | `serve` | Host a dedicated multiplayer server |
-| `export`, `pack` | Package a runnable game folder; sign, verify and list `.vpak` packs |
+| `export`, `pack` | Package a runnable game (desktop, Android, Web); sign, verify and list `.vpak` packs |
 | `bake-lighting`, `world` | Bake lightmaps and probes; split a scene into streamed world cells |
-| `library` | Search and install Asset Store content into a project |
-| `human`, `photo`, `skeleton`, `character-check` | Generate MIMIC humans, make a mesh from a photo, inspect and migrate skeletons |
-| `sprites` | Pack a folder of images into a sprite atlas, import Aseprite or TexturePacker sheets |
-| `compute` | Run GPU jobs (texture upscaling) locally or on a remote provider ([Remote compute](docs/REMOTE_COMPUTE.md)) |
-| `strings`, `script-api`, `plugins` | Localisation keys, the frozen Luau API, native plugins |
+| `library` | Search and install Asset Store content |
+| `human`, `body`, `photo`, `skeleton`, `character-check` | Characters: MIMIC humans, bodies, photo-to-mesh, skeleton tools |
+| `sprites` | Pack sprite atlases, import Aseprite or TexturePacker sheets |
+| `merge`, `lock`, `ci` | Three-way merge of scenes, Git LFS locks, CI workflow generation |
+| `compute` | GPU jobs locally or on a remote provider ([Remote compute](docs/REMOTE_COMPUTE.md)) |
+| `strings`, `strings-sheet`, `script-api`, `plugins` | Localisation, the frozen Luau API, native plugins |
 | `compare`, `diagnose`, `debug-adapter` | Perceptual image diffs, diagnostics bundles, the script debugger |
-| `version` | Print the engine and script API versions |
 
 Run `gamut <command> --help` for options.
 
-## Status
+## Status, honestly
 
-Gamut builds on Linux, Windows and macOS, and the Android player is packaged in CI. Studio is usable on Linux; nobody has used it on Windows or macOS yet. Every rendering result so far comes from Mesa's software renderers or CI's virtualised Apple GPU, so performance on physical GPUs and phones is not yet measured, and the Android build has not been installed on a device. Multi-user collaboration in Studio, iOS, XR and consoles are not started; Web export is experimental ([Web](docs/WEB.md)).
+| Area | State |
+|---|---|
+| Builds | Linux, Windows and macOS in CI; Android APK packaged in CI; Web export experimental |
+| Studio | Used daily on Linux; built but never used interactively on Windows or macOS |
+| GPUs | Software rasterisers, CI's virtual Apple GPU and a headless NVIDIA T4. No consumer NVIDIA, AMD, Intel, Apple or mobile GPU run yet |
+| Phones | APK built; never installed on a device |
+| Releases | None tagged; `release.yml` builds archives when the first `v*` tag is pushed |
+| Not started | Consoles, iOS, XR, multi-user editing |
 
-- [Known limitations](docs/KNOWN_LIMITATIONS.md): the maturity of each subsystem and its concrete limits.
-- [Platform support](docs/PLATFORM_SUPPORT.md): what has actually been built and run on each platform.
-- [Roadmap](ROADMAP.md) and [Changelog](CHANGELOG.md): what is next and what changed.
+Compared with Unreal or Unity, Gamut has broad features but little real-world use. What it lacks most is mileage: shipped games, physical-hardware validation, a community and prebuilt downloads. [Engine critique](docs/ENGINE_CRITIQUE.md) ranks these gaps, and the [roadmap](ROADMAP.md) orders the work.
 
 ## Documentation
 
-All documents are also browsable on the [website's documentation pages](https://fahthiz.github.io/gamut/docs/).
+- **Learning:** [Getting started](docs/GETTING_STARTED.md), [User guide](docs/USER_GUIDE.md), [Luau script reference](docs/SCRIPT_REFERENCE.md), and the [website](https://fahthiz.github.io/gamut/).
+- **Making games:** [Script API](docs/SCRIPT_API.md), [Plugins](docs/PLUGINS.md), [AI](docs/AI.md), [Animation](docs/ANIMATION.md), [Sequencer](docs/SEQUENCER.md), [Dialogue](docs/DIALOGUE.md), [Characters](docs/CHARACTERS.md), [Digital humans](docs/DIGITAL_HUMANS.md), [Groom](docs/GROOM.md), [Vegetation](docs/VEGETATION.md), [Photo to mesh](docs/PHOTO_MESH.md), [Android](docs/ANDROID.md), [Web](docs/WEB.md), [Diagnostics](docs/DIAGNOSTICS.md).
+- **Engine internals:** [Architecture](docs/ARCHITECTURE.md), [Performance](docs/PERFORMANCE_STRATEGY.md), [Visibility and residency](docs/VISIBILITY_AND_RESIDENCY.md), [Hardware validation](docs/HARDWARE_VALIDATION.md), [Release process](docs/RELEASE_PROCESS.md), [Component matrix](docs/ENGINE_COMPONENT_MATRIX.md), and the [decision records](docs/TECHNOLOGY_DECISIONS.md) cited as ADR numbers in the code.
 
-- Learning: the [video courses and lessons](https://fahthiz.github.io/gamut/) (source in [`website/`](website/)), [Getting started](docs/GETTING_STARTED.md) and the [User guide](docs/USER_GUIDE.md).
-- Making games: [Luau script reference](docs/SCRIPT_REFERENCE.md), [Script API versioning](docs/SCRIPT_API.md), [Plugins](docs/PLUGINS.md), [Gameplay AI](docs/AI.md), [Animation](docs/ANIMATION.md), [Sequencer](docs/SEQUENCER.md), [Dialogue](docs/DIALOGUE.md), [Characters](docs/CHARACTERS.md), [Digital humans](docs/DIGITAL_HUMANS.md), [Groom](docs/GROOM.md), [Vegetation](docs/VEGETATION.md), [Photo to mesh](docs/PHOTO_MESH.md), [Android](docs/ANDROID.md) and [Diagnostics](docs/DIAGNOSTICS.md).
-- Engine internals: [Architecture](docs/ARCHITECTURE.md), [Performance](docs/PERFORMANCE_STRATEGY.md), [Visibility and residency](docs/VISIBILITY_AND_RESIDENCY.md), [Hardware validation](docs/HARDWARE_VALIDATION.md), [Release process](docs/RELEASE_PROCESS.md), [Engine ownership and component research](docs/ENGINE_OWNERSHIP_AND_RESEARCH.md) with its [component matrix](docs/ENGINE_COMPONENT_MATRIX.md), and the [decision records](docs/TECHNOLOGY_DECISIONS.md) cited as ADR numbers in the code.
+## Contributing
 
-## Community and contributing
-
-Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for the build, test and commit conventions, and [SUPPORT.md](SUPPORT.md) for where to ask questions. Please report security issues privately as described in [SECURITY.md](SECURITY.md). Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
-
-The name, the identity mark and the colours are described in [Brand](docs/BRAND.md). The mark is the sole identity of Gamut; its master is the owner's logo sheet, [`docs/branding/GAMUT-LOGO-SHEET.png`](docs/branding/GAMUT-LOGO-SHEET.png).
+Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for the build, test and commit conventions, and [SUPPORT.md](SUPPORT.md) for where to ask questions. Please report security issues privately as described in [SECURITY.md](SECURITY.md). Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md). The name, mark and colours are described in [Brand](docs/BRAND.md).
 
 ## License
 
