@@ -114,6 +114,13 @@ tools/hardware/run_validation.sh
 <td><code>gamut compute submit engine.test</code> job <code>14a5aa80</code>: Release build of <code>gamut_gpu_tests</code> and <code>gamut_editor_tests</code> on the NVIDIA Vulkan driver (the worker refuses software fallback)</td>
 <td><code>gamut_gpu_tests</code> 301/304 cases in 92 s (lavapipe on the 2-core sandbox: well over an hour). Failures: the two probe cases fixed by ADR-0711 (they fail on lavapipe too) and <code>gpu fp16</code> worst pixel 26 against a limit of 24; real FP16 differs on a few highlight-edge pixels (mean 0.008, 13 pixels over 4), so the test now bounds outliers instead of one pixel. <code>gamut_editor_tests</code> 64/65; the failure was the stale picking name also seen on lavapipe. Build 24 min on 4 vCPUs. First run of the whole GPU suite on a physical GPU</td>
 </tr>
+<tr>
+<td>2026-12-23</td>
+<td>Same Kaggle Tesla T4, driver 580.178.04, headless</td>
+<td>8325ce7d</td>
+<td>job <code>d449fc81</code>: the same two suites after the ADR-0711 probe fix, the ADR-0712 controller layout, the editor picking fix and the fp16 outlier bound</td>
+<td><code>gamut_gpu_tests</code> passed in 96 s and <code>gamut_editor_tests</code> passed in 274 s (ctest: 2/2, 0 failures). First fully green physical-GPU run of both suites</td>
+</tr>
 </tbody>
 </table></div>
 <p>This is a datacenter GPU without a display: swapchain, present modes and vsync remain untested on physical hardware, and the result says nothing about AMD, Intel, Apple or mobile GPUs.</p>
