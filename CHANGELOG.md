@@ -20,6 +20,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- MIMIC photo face fit (ADR-0670): `mimic::fit_photo` fits head identity, face shapes, expression and head pose to the 478 MediaPipe face landmarks of a picture, through a baked landmark table on the MIMIC skin. `tools/anatomy/fit/` detects landmarks, writes the fitted `.gbody` and scores likeness per face region.
 - MIMIC face character slider (ADR-0639): `face_character` (feminine to masculine) changes the face independently of the body. Female presets use it, so their faces no longer look like the male presets'.
 - MIMIC parametric groom and facial hair (ADR-0638): twelve hair styles (adds buzz, slick back, curly, afro, wavy, ponytail and pixie) and 20 groom controls for length per region, parting, sweep and bangs, volume, curl, frizz, hairline, recession, grey, roots and tips (`hair.<control>` in `.gbody`). `mimic::add_beard` grows a moustache, goatee, chin strap, short, full or long beard that moves with the jaw and mouth (`beard.style`, `beard.<control>`), and random looks sometimes include one.
 - MIMIC `eye_size` face shape (ADR-0636): scales each eye region and its eyeball by up to 8 %, with the lids conformed to the new eyeball; in the Creator, `.gbody` and `--face-shape`.

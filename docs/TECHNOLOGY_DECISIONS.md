@@ -7780,3 +7780,21 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 - The setting is not saved between sessions, as before.
 
 **Evidence:** see the CHANGELOG entry; covered by the existing editor suite running with the new default.
+### ADR-0670: MIMIC photo face fit
+
+**Status:** Accepted (2026-12-23). Extends ADR-0610 (MIMIC Human), ADR-0629 (face shapes) and ADR-0636 (eye size). Session mimic-relics.
+
+**Context:** Matching a character to a reference picture (the Nova relic) by hand-tuning 45 identity components and 20 face shapes gave faces that were visibly off and could not say by how much. MetaHuman's Mesh to MetaHuman, FaceBuilder and the 3DMM literature (BFM, FLAME/DECA) all fit a parametric head to 2D facial landmarks first, then refine appearance.
+
+**Decision:**
+- `gamut/anatomy/mimic_fit.hpp`: a table of the 478 MediaPipe Face Mesh landmarks as barycentric points on MIMIC skin triangles (`photo_landmarks()`), and `fit_photo()`, a Levenberg-Marquardt fit of head identity components 20..39, the 20 face shapes, optional ARKit expression channels and a scaled-orthographic head pose to 2D landmarks. Ridge priors keep components near zero; limits clamp them. Face-oval landmarks slide to the head's silhouette along rays from the face centre, as a detector's jaw line does.
+- The anchor table is baked offline (`tools/anatomy/fit/bake_landmarks.py`): MediaPipe runs on review renders of five presets from 15 views; each landmark is cast back onto the mesh (`landmark_rays`) and the median hit is kept. Rays that hit the eyeball snap to the nearest lid skin. MediaPipe is a bake-time tool only (Apache-2.0); no model or data from it ships, only the generated vertex table.
+- `tools/anatomy/fit/`: `detect_landmarks.py` (photo to landmarks and ARKit blendshape scores), `photo_fit` (landmarks to `.gbody` with the expression and head pose) and `likeness.py` (similarity-aligned landmark RMS per region, as % of eye spacing). `mimic_look` gains `gbody=` and `roll=`.
+
+**Consequences:**
+- A reference photo becomes a MIMIC face in about 8 s on two cores, with a number for how close it is. The Nova reference fits to 2.9 % of eye spacing (eyes 1.9, brows 3.4, nose 2.2, lips 2.0, face oval 4.3).
+- Landmarks fix shape, not appearance: makeup, hair, eye colour and lighting still need the look and the relic renderer.
+- The fit is ill-conditioned for depth under a single view (eye spacing and eye height trade off between runs); priors, not data, decide those directions. One photo cannot recover the profile.
+- MediaPipe's expression scores are noisy on stylised faces (mouthPucker 0.79 on a neutral mouth), so the tool takes `channels=` and `drop=`.
+
+**Evidence (local, Release, GCC, 2-core sandbox):** new `tests/anatomy/mimic_photo_fit_tests.cpp` (3 cases): anchors lie on skin and keep MediaPipe's layout; a face with five known identity and shape values, turned 14°, is recovered from its own projected landmarks to under 0.6 % of eye spacing, pose within 6° and 3D landmarks within 2.8 mm mean; too few landmarks leave the start untouched. Anchor spread over the bake views: median 1.03 mm, p90 2.9 mm (face oval up to 36 mm, hence the sliding contour).

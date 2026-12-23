@@ -377,6 +377,11 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
    GPU renders can be inspected and compared with `image.compare`, not only hashed.
 
 ### Progress log
+- 2026-12-23: session **mimic-relics** (ADR-0670..0689) builds the Nova relic from a reference
+  picture: photo face fit (ADR-0670) in `mimic_fit.hpp` / `mimic_photo_fit.cpp`, then makeup,
+  a bob-with-bangs hair style, accessories (`mimic_accessories.cpp`) and the relic itself
+  (`mimic_relics.cpp`). It touches `mimic.hpp` look fields additively and does not land the parked
+  `wip/mimic-wardrobe` branch.
 
 - 2026-12-22: audit, research and this roadmap.
 - 2026-12-22: CI repair in anatomy (unused `M` in `anatomy.cpp`, explicit widening casts, the

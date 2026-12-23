@@ -537,3 +537,16 @@ hair.length 1
 
 API: `mimic::Look`, `write_look`, `parse_look`, `generate(design, look, textures)`,
 `preview_colors(body)` and `preview_indices(body, masked)` in `gamut/anatomy/mimic.hpp`.
+
+## Fitting a face to a photo (ADR-0670)
+
+`mimic::fit_photo` (`gamut/anatomy/mimic_fit.hpp`) fits the head identity components, the 20 face shapes, optional expression channels and the head pose to the 478 MediaPipe Face Mesh landmarks of a picture.
+
+```sh
+python3 tools/anatomy/fit/detect_landmarks.py photo.png photo.landmarks --model face_landmarker.task
+photo_fit photo.landmarks preset=average_female drop=mouthPucker > face.gbody     # also prints the head pose
+mimic_look gbody=face.gbody yaw=11 pitch=14 roll=-13 out=fit.png   # the pose photo_fit prints
+python3 tools/anatomy/fit/likeness.py photo.landmarks fit.landmarks  # % of eye spacing per region
+```
+
+The landmark table (`src/mimic_landmarks.inc`) is regenerated with `tools/anatomy/fit/bake_landmarks.py` when the head topology changes. Landmarks only constrain shape; skin, eyes, makeup and hair come from the look.

@@ -71,8 +71,9 @@ int main(int argc, char** argv) {
     const std::string out = argv[1];
     mimic::SkinLook look;
     mimic::BakeOptions opt;
+    float roll = 0;
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, exposure = 1;
-    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders;
+    std::string exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody;
     float hair_len = 1.0f;
     std::array<float, 3> hair_rgb{-1, -1, -1};
     bool corr = true;
@@ -103,6 +104,7 @@ int main(int argc, char** argv) {
         else if (k == "size") opt.skin_size = std::uint32_t(f);
         else if (k == "yaw") yaw = f;
         else if (k == "pitch") pitch = f;
+        else if (k == "roll") roll = f; // camera roll about the view axis, degrees (ADR-0670 photo matching)
         else if (k == "dist") dist = f;
         else if (k == "exposure")
             exposure = f;
@@ -133,6 +135,8 @@ int main(int argc, char** argv) {
             sliders = v; // name:value,... (mimic::sliders())
         else if (k == "preset")
             preset_id = v; // mimic::presets() id (ignored when seed is set)
+        else if (k == "gbody")
+            gbody = v; // a MIMIC .gbody design (ADR-0670 photo fits write one); look lines are ignored
         else return std::fprintf(stderr, "unknown option %s\n", k.c_str()), 2;
     }
     mimic::Design d = seed ? mimic::random(seed) : mimic::Design{};
@@ -140,6 +144,15 @@ int main(int argc, char** argv) {
         const mimic::Preset* pr = mimic::find_preset(preset_id);
         if (!pr) return std::fprintf(stderr, "unknown preset %s\n", preset_id.c_str()), 2;
         d = pr->design;
+    }
+    if (!gbody.empty()) {
+        FILE* gf = std::fopen(gbody.c_str(), "rb");
+        if (!gf) return std::fprintf(stderr, "cannot open %s\n", gbody.c_str()), 2;
+        std::string text;
+        char buf[4096];
+        for (std::size_t got; (got = std::fread(buf, 1, sizeof buf, gf)) > 0;) text.append(buf, got);
+        std::fclose(gf);
+        d = mimic::parse_text(text).design;
     }
     for (std::size_t at = 0; at < ids.size();) {
         const std::size_t comma = std::min(ids.find(',', at), ids.size());
@@ -281,7 +294,9 @@ int main(int argc, char** argv) {
     const float ya = yaw * 3.14159265f / 180.0f, pa = pitch * 3.14159265f / 180.0f;
     const Vec3 fwd = math::normalize(Vec3{-std::sin(ya) * std::cos(pa), -std::sin(pa), -std::cos(ya) * std::cos(pa)});
     const Vec3 eye = target - fwd * dist;
-    const Vec3 right = math::normalize(math::cross(fwd, Vec3{0, 1, 0})), up = math::cross(right, fwd);
+    const Vec3 right0 = math::normalize(math::cross(fwd, Vec3{0, 1, 0})), up0 = math::cross(right0, fwd);
+    const float ra = roll * 3.14159265f / 180.0f;
+    const Vec3 right = right0 * std::cos(ra) + up0 * std::sin(ra), up = up0 * std::cos(ra) - right0 * std::sin(ra);
     const float focal = 1.0f / std::tan(0.5f * 24.0f * 3.14159265f / 180.0f); // 24 degree vertical fov
     std::vector<float> depth(std::size_t(W * H), 1e9f);
     std::vector<Vec3> col(std::size_t(W * H), Vec3{0.08f, 0.085f, 0.09f});
