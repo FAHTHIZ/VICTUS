@@ -189,14 +189,14 @@ void skin(const Body& body, const Pose& pose, std::vector<math::Vec3>& positions
 
 // Face expressions (ADR-0606): ARKit-named blend shapes made for this body's face. Each is a
 // sparse set of vertex offsets at full weight. The template has no eyeballs, lids, mouth opening
-// or tongue, so the eye-look shapes and tongueOut are not made, a blink fills the eye socket and
+// or tongue, so its eye-look shapes and tongueOut are empty, a blink fills the eye socket and
 // jawOpen stretches the closed mouth with the jaw instead of parting the lips.
 struct Expression {
     std::string_view name;            // "jawOpen", "mouthSmileLeft" (Left = the character's left, +X)
     std::vector<std::uint32_t> indices; // ascending vertex indices
     std::vector<math::Vec3> position_deltas, normal_deltas;
 };
-// Names of the shapes expressions() makes, in its order (43 of ARKit's 52). The list is the same
+// Names of the shapes expressions() makes, in its order (all 52 of ARKit's, ADR-0617). The list is the same
 // for every Model; MIMIC bodies build each name from their FACS shapes (mimic::arkit_recipe).
 [[nodiscard]] std::span<const std::string_view> expression_names() noexcept;
 [[nodiscard]] std::vector<Expression> expressions(const Body& body);

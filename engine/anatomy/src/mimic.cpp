@@ -996,6 +996,56 @@ void eye_expressions(const Body& body, std::vector<Expression>& out) {
     }
 }
 
+// ARKit eye-look shapes turn the eyeball (all four eye parts) about the eye joint: up 22, down 25,
+// in and out 28 degrees, inside the 30-degree cone the lids are kept clear of (ADR-0617). Rows are
+// re-sorted afterwards.
+void sort_rows(Expression& x) {
+    if (std::is_sorted(x.indices.begin(), x.indices.end())) return;
+    std::vector<std::size_t> order(x.indices.size());
+    for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return x.indices[a] < x.indices[b]; });
+    Expression y;
+    y.name = x.name;
+    for (const std::size_t i : order) {
+        y.indices.push_back(x.indices[i]);
+        y.position_deltas.push_back(x.position_deltas[i]);
+        if (!x.normal_deltas.empty()) y.normal_deltas.push_back(x.normal_deltas[i]);
+    }
+    x = std::move(y);
+}
+
+Vec3 rotate_axis(Vec3 v, Vec3 k, float a) { // Rodrigues, k unit
+    return v * std::cos(a) + math::cross(k, v) * std::sin(a) + k * (math::dot(k, v) * (1 - std::cos(a)));
+}
+
+void eye_look_rows(const Body& body, std::vector<Expression>& out) {
+    if (!has_eyes(body)) return;
+    const EyeRig& R = eye_rig();
+    if (!R.ok) return;
+    constexpr float deg = 3.14159265f / 180.0f;
+    for (Expression& x : out) {
+        if (!x.name.starts_with("eyeLook")) continue;
+        const int side = x.name.ends_with("Left") ? 0 : 1;
+        const float out_x = side == 0 ? 1.0f : -1.0f; // away from the nose
+        Vec3 axis;
+        float angle;
+        if (x.name.find("Up") != std::string_view::npos) axis = {-1, 0, 0}, angle = 22 * deg;
+        else if (x.name.find("Down") != std::string_view::npos) axis = {1, 0, 0}, angle = 25 * deg;
+        else if (x.name.find("Out") != std::string_view::npos) axis = {0, out_x, 0}, angle = 28 * deg;
+        else axis = {0, -out_x, 0}, angle = 28 * deg;
+        std::uint32_t s0 = 0;
+        const EyeShape e = body_eye(body, side, R, &s0);
+        const std::uint32_t ball = s0 + socket_vertex_count(R.rim[std::size_t(side)].size());
+        for (std::uint32_t v = ball; v < ball + kBallVertices; ++v) {
+            const Vec3 p = e.pivot + rotate_axis(body.positions[v] - e.pivot, axis, angle);
+            x.indices.push_back(v);
+            x.position_deltas.push_back(p - body.positions[v]);
+            if (!x.normal_deltas.empty()) x.normal_deltas.push_back(rotate_axis(body.normals[v], axis, angle) - body.normals[v]);
+        }
+        sort_rows(x);
+    }
+}
+
 constexpr std::array<std::string_view, mimic::kFacsCount> kFacs = {
     "browLowerer_L", "browLowerer_R", "cheekPuff_L", "cheekPuff_R", "cheekRaiser_L", "cheekRaiser_R", "cheekSuck_L",
     "cheekSuck_R", "chinRaiser_B", "chinRaiser_T", "dimpler_L", "dimpler_R", "eyesClosed_L", "eyesClosed_R",
@@ -1070,6 +1120,16 @@ constexpr Recipe kRecipes[] = {
     {"mouthUpperUpRight", {{{"upperLipRaiser_R", 1}}}, 1},
     {"noseSneerLeft", {{{"noseWrinkler_L", 1}}}, 1},
     {"noseSneerRight", {{{"noseWrinkler_R", 1}}}, 1},
+    // ADR-0617: lid follow from MHR's gaze FACS; the eyeballs turn in eye_look_rows().
+    {"eyeLookDownLeft", {{{"eyesLookDown_L", 0.3f}}}, 1},
+    {"eyeLookInLeft", {{{"eyesLookRight_L", 1}}}, 1},
+    {"eyeLookOutLeft", {{{"eyesLookLeft_L", 1}}}, 1},
+    {"eyeLookUpLeft", {{{"eyesLookUp_L", 0.6f}}}, 1},
+    {"eyeLookDownRight", {{{"eyesLookDown_R", 0.3f}}}, 1},
+    {"eyeLookInRight", {{{"eyesLookLeft_R", 1}}}, 1},
+    {"eyeLookOutRight", {{{"eyesLookRight_R", 1}}}, 1},
+    {"eyeLookUpRight", {{{"eyesLookUp_R", 0.6f}}}, 1},
+    {"tongueOut", {{{"tongueOut", 1}}}, 1},
 };
 
 int facs_index(std::string_view n) {
@@ -1097,7 +1157,11 @@ std::vector<Expression> mimic_expressions(const Body& body) {
         out.push_back(make_expression(body, n, terms, dp, touched, wp));
     }
     eye_expressions(body, out);
-    if (detail::mimic_has_mouth(body)) detail::mimic_mouth_expressions(body, mouth_rig(), out);
+    eye_look_rows(body, out);
+    if (detail::mimic_has_mouth(body)) {
+        detail::mimic_mouth_expressions(body, mouth_rig(), out);
+        detail::mimic_tongue_out(body, out);
+    }
     if (has_eyes(body) && eye_rig().ok) {
         const detail::LashRig L = lash_rig(body);
         detail::mimic_lash_expressions(body, L, out);

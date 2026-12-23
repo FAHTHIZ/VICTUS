@@ -70,7 +70,7 @@ float feature_height(const BodyParams& p, float u, float v) {
 
 // ---- expressions ----------------------------------------------------------------------------
 
-constexpr std::array<std::string_view, 43> kNames = {
+constexpr std::array<std::string_view, 52> kNames = {
     "browDownLeft",      "browDownRight",      "browInnerUp",      "browOuterUpLeft",   "browOuterUpRight",
     "cheekPuff",         "cheekSquintLeft",    "cheekSquintRight", "eyeBlinkLeft",      "eyeBlinkRight",
     "eyeSquintLeft",     "eyeSquintRight",     "eyeWideLeft",      "eyeWideRight",      "jawForward",
@@ -80,6 +80,10 @@ constexpr std::array<std::string_view, 43> kNames = {
     "mouthRight",        "mouthRollLower",     "mouthRollUpper",   "mouthShrugLower",   "mouthShrugUpper",
     "mouthSmileLeft",    "mouthSmileRight",    "mouthStretchLeft", "mouthStretchRight", "mouthUpperUpLeft",
     "mouthUpperUpRight", "noseSneerLeft",      "noseSneerRight",
+    // ADR-0617: appended so the first 43 keep their indices. The mannequin has no eyeballs or
+    // tongue, so its versions of these are empty.
+    "eyeLookDownLeft",   "eyeLookInLeft",      "eyeLookOutLeft",   "eyeLookUpLeft",     "eyeLookDownRight",
+    "eyeLookInRight",    "eyeLookOutRight",    "eyeLookUpRight",   "tongueOut",
 };
 
 struct Point {

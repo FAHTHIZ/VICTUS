@@ -360,7 +360,7 @@ TEST_CASE("Anatomy: expression shapes are ARKit-named, mirrored and local to the
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     MESSAGE("anatomy: " << shapes.size() << " expression shapes in " << ms << " ms");
     REQUIRE(shapes.size() == expression_names().size());
-    REQUIRE(shapes.size() == 43);
+    REQUIRE(shapes.size() == 52);
     const float top = ymax(b);
     auto find = [&](std::string_view n) -> const Expression* {
         for (const Expression& e : shapes)
@@ -369,6 +369,10 @@ TEST_CASE("Anatomy: expression shapes are ARKit-named, mirrored and local to the
     };
     for (const Expression& e : shapes) {
         CAPTURE(e.name);
+        if (&e - shapes.data() >= 43) { // eye-look and tongueOut: the mannequin has no eyes or tongue
+            CHECK(e.indices.empty());
+            continue;
+        }
         REQUIRE(!e.indices.empty());
         CHECK(e.indices.size() == e.position_deltas.size());
         CHECK(e.indices.size() == e.normal_deltas.size());

@@ -13,6 +13,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <string>
 
 using namespace gamut;
@@ -1347,7 +1348,7 @@ TEST_CASE("MIMIC: generation and expressions fit the interactive budget") {
     const auto t1 = clock::now();
     const auto e = expressions(b);
     const double expr_ms = std::chrono::duration<double, std::milli>(clock::now() - t1).count();
-    MESSAGE("MIMIC generate " << gen_ms << " ms, 43 ARKit expressions " << expr_ms << " ms");
+    MESSAGE("MIMIC generate " << gen_ms << " ms, 52 ARKit expressions " << expr_ms << " ms");
     CHECK(!e.empty());
 #if defined(NDEBUG) && !GAMUT_TEST_SANITIZED
     CHECK(gen_ms < 50.0);
@@ -1723,4 +1724,87 @@ TEST_CASE("MIMIC: eyebrow hairs are planted on the brow skin, lie along it and m
         CHECK(rows > 500);
         CHECK(rise > 0); // raising the inner brows lifts the hairs
     }
+}
+
+TEST_CASE("MIMIC: the eye-look shapes turn the eyeballs inside the lids and tongueOut extends the tongue") {
+    const Body b = mimic::generate(mimic::Design{}.resolve());
+    const std::vector<Expression> ex = expressions(b);
+    REQUIRE(ex.size() == 52);
+    const auto find = [&](std::string_view n) -> const Expression& {
+        for (const Expression& e : ex)
+            if (e.name == n) return e;
+        FAIL("missing " << n);
+        return ex[0];
+    };
+    const auto centroid = [&](const char* part, int side, const Expression* x) {
+        const BodyPart* p = nullptr;
+        for (const BodyPart& q : b.parts)
+            if (q.name == part) p = &q;
+        REQUIRE(p);
+        Vec3 c{0, 0, 0};
+        int n = 0;
+        for (std::uint32_t i = 0; i < p->index_count; ++i) {
+            const std::uint32_t v = b.indices[p->first_index + i];
+            if ((b.positions[v].x >= 0) != (side == 0)) continue;
+            Vec3 q = b.positions[v];
+            if (x) {
+                const auto it = std::lower_bound(x->indices.begin(), x->indices.end(), v);
+                if (it != x->indices.end() && *it == v) q = q + x->position_deltas[std::size_t(it - x->indices.begin())];
+            }
+            c = c + q, ++n;
+        }
+        return c * (1.0f / float(std::max(n, 1)));
+    };
+    std::set<std::uint32_t> sclera;
+    for (const BodyPart& q : b.parts)
+        if (q.name == "eye_sclera")
+            for (std::uint32_t i = 0; i < q.index_count; ++i) sclera.insert(b.indices[q.first_index + i]);
+    struct Case {
+        std::string_view name;
+        int side;
+        float dx, dy; // expected sign of the pupil's motion (character's left = +x)
+    };
+    for (const Case& k : {Case{"eyeLookUpLeft", 0, 0, 1}, Case{"eyeLookDownLeft", 0, 0, -1}, Case{"eyeLookInLeft", 0, -1, 0},
+                          Case{"eyeLookOutLeft", 0, 1, 0}, Case{"eyeLookUpRight", 1, 0, 1}, Case{"eyeLookDownRight", 1, 0, -1},
+                          Case{"eyeLookInRight", 1, 1, 0}, Case{"eyeLookOutRight", 1, -1, 0}}) {
+        CAPTURE(k.name);
+        const Expression& x = find(k.name);
+        CHECK(std::is_sorted(x.indices.begin(), x.indices.end()));
+        const Vec3 d = centroid("eye_pupil", k.side, &x) - centroid("eye_pupil", k.side, nullptr);
+        if (k.dx != 0) CHECK(d.x * k.dx > 0.004f);
+        if (k.dy != 0) CHECK(d.y * k.dy > 0.0035f);
+        // The other eye does not move.
+        const Vec3 o = centroid("eye_pupil", 1 - k.side, &x) - centroid("eye_pupil", 1 - k.side, nullptr);
+        CHECK(math::length(o) < 1e-6f);
+        // The eyeball turns rigidly: distances between moved sclera vertices are preserved.
+        std::vector<std::pair<Vec3, Vec3>> ball; // rest, moved
+        for (std::size_t i = 0; i < x.indices.size(); ++i)
+            if (sclera.count(x.indices[i])) ball.push_back({b.positions[x.indices[i]], b.positions[x.indices[i]] + x.position_deltas[i]});
+        REQUIRE(ball.size() > 100);
+        for (std::size_t i = 0; i + 13 < ball.size(); i += 5) {
+            const float before = math::length(ball[i].first - ball[i + 13].first), after = math::length(ball[i].second - ball[i + 13].second);
+            CHECK(std::abs(after - before) < 2e-5f);
+        }
+    }
+    // tongueOut: the tongue tip reaches past the lower incisors (forward), the root stays put.
+    const Expression& t = find("tongueOut");
+    const Vec3 rest = centroid("tongue", 0, nullptr), moved = centroid("tongue", 0, &t);
+    CHECK(moved.z - rest.z > 0.004f);
+    const BodyPart* tongue = nullptr;
+    const BodyPart* teeth = nullptr;
+    for (const BodyPart& q : b.parts) {
+        if (q.name == "tongue") tongue = &q;
+        if (q.name == "teeth_lower") teeth = &q;
+    }
+    REQUIRE(tongue);
+    REQUIRE(teeth);
+    float tip = -1e9f, incisor = -1e9f;
+    for (std::uint32_t i = 0; i < teeth->index_count; ++i) incisor = std::max(incisor, b.positions[b.indices[teeth->first_index + i]].z);
+    for (std::uint32_t i = 0; i < tongue->index_count; ++i) {
+        const std::uint32_t v = b.indices[tongue->first_index + i];
+        const auto it = std::lower_bound(t.indices.begin(), t.indices.end(), v);
+        const Vec3 p = b.positions[v] + (it != t.indices.end() && *it == v ? t.position_deltas[std::size_t(it - t.indices.begin())] : Vec3{0, 0, 0});
+        tip = std::max(tip, p.z);
+    }
+    CHECK(tip > incisor + 0.005f);
 }
