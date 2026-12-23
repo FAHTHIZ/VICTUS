@@ -25,6 +25,10 @@
 #include <utility>
 #include <vector>
 
+namespace gamut::jobs {
+class JobSystem;
+}
+
 namespace gamut::anatomy {
 
 // Every slider is -1 .. 1 (0 = average) except height (centimetres) and sex (0 .. 1).
@@ -231,6 +235,38 @@ struct Expression {
 // expression_names()[i]; missing entries are 0). Normals are renormalised.
 void apply_expressions(const Body& body, std::span<const Expression> shapes, std::span<const float> weights,
                        std::vector<math::Vec3>& positions, std::vector<math::Vec3>& normals);
+
+// Per-frame expression evaluation (MIMIC M4): keeps the expressed positions and normals between
+// frames and only rewrites the vertices the shapes touch, so driving all 52 ARKit channels costs
+// a fraction of a full copy. `body` and `shapes` must outlive the evaluator and stay unchanged.
+// Deltas are stored as 16-bit integers with a per-shape scale (as MetaHuman's RigLogic compresses
+// blend shapes), so positions match apply_expressions to about a micrometre per shape; vertices no
+// shape touches keep the body's rest values exactly.
+class ExpressionEvaluator {
+public:
+    ExpressionEvaluator(const Body& body, std::span<const Expression> shapes);
+    // weights[i] for shapes[i]; missing entries are 0. With a job system the vertices are split
+    // across its workers (same results).
+    void evaluate(std::span<const float> weights, jobs::JobSystem* job_system = nullptr);
+    [[nodiscard]] const std::vector<math::Vec3>& positions() const noexcept { return positions_; }
+    [[nodiscard]] const std::vector<math::Vec3>& normals() const noexcept { return normals_; }
+    // Ascending vertices any shape moves: everything else always equals the body's rest values,
+    // so a renderer can upload just these.
+    [[nodiscard]] std::span<const std::uint32_t> touched() const noexcept { return touched_; }
+
+private:
+    // Vertex-major quantised deltas: for touched vertex t, entries [start_[t], start_[t + 1]) in
+    // shape order, so each vertex is summed in registers and written once. One entry is one
+    // 12 bytes: position delta in int16s 0-2, normal delta in 3-5 (the array has 4 spare int16s
+    // at the end, so 8-byte vector loads never run past it).
+    std::vector<std::int16_t> deltas_;
+    std::vector<std::uint16_t> entry_shape_;
+    const Body* body_;
+    std::size_t shape_count_{0};
+    std::vector<float> scale_p_, scale_n_; // per shape: delta = int16 * scale
+    std::vector<std::uint32_t> touched_, start_;
+    std::vector<math::Vec3> positions_, normals_;
+};
 
 // Named mixes of the shapes for previews and tests ("smile", "surprise" ...).
 struct ExpressionPreset {
