@@ -539,8 +539,8 @@ bool add_hair(Body& body, const HairOptions& options) {
             const float w = 1 - u - v;
             const float m = mask[ia] * w + mask[ib] * u + mask[ic] * v;
             if (frand(rs) > m) continue;
-            const Vec3 root = body.positions[ia] * w + body.positions[ib] * u + body.positions[ic] * v;
-            const Vec3 nrm = unit_or(body.normals[ia] * w + body.normals[ib] * u + body.normals[ic] * v, Vec3{0, 1, 0});
+            Vec3 root = body.positions[ia] * w + body.positions[ib] * u + body.positions[ic] * v;
+            Vec3 nrm = unit_or(body.normals[ia] * w + body.normals[ib] * u + body.normals[ic] * v, Vec3{0, 1, 0});
             bool close = false;
             for (int dx = -1; dx <= 1 && !close; ++dx)
                 for (int dy = -1; dy <= 1 && !close; ++dy)
@@ -555,14 +555,33 @@ bool add_hair(Body& body, const HairOptions& options) {
             ++made;
 
             // Grow.
-            const Vec3 q = (root - F.eyes) / mm;
+            Vec3 q = (root - F.eyes) / mm;
+            Vec3 c = comb(options.style, st, q, nrm);
+            c = unit_or(c - nrm * math::dot(c, nrm), Vec3{0, -1, 0});
+            float lift = st.lift * (0.7f + 0.6f * frand(rs));
+            if (options.style == HairStyle::SidePart || options.style == HairStyle::Bob ||
+                options.style == HairStyle::Long) {
+                // A parting is a line, not a strip: roots within a spacing of it move back against
+                // the comb to start 0.8 mm from the line and leave the scalp flatter there, as real
+                // parted hair does (ADR-0637). It fades out toward the crown with the split.
+                const float dp = q.x - st.part_x, reach = 1.3f * st.spacing;
+                const float on = (1.0f - smooth(-30.0f, -80.0f, q.z)) * smooth(0.25f, 0.55f, nrm.y);
+                if (on > 0 && std::abs(dp) < reach && c.x * dp > 0) {
+                    const float back = std::min((std::abs(dp) - 0.8f) / std::max(std::abs(c.x), 0.35f), 12.0f) * on;
+                    if (back > 0) {
+                        Vec3 at = root - c * (back * mm);
+                        at = at - sdf.grad(at) * sdf.sample(at);
+                        root = at;
+                        nrm = sdf.grad(at);
+                        q = (root - F.eyes) / mm;
+                    }
+                    lift *= 1.0f - 0.5f * on * (1.0f - std::abs(dp) / reach);
+                }
+            }
             const float len = length * (layer == 0 ? 0.88f : 1.0f) * (1.0f - 0.18f * frand(rs)) * (0.55f + 0.45f * m) * mm;
             const float shell = offsets[layer] * mm;
             const int S = st.segments * 2;
             const float ds = len / float(S);
-            Vec3 c = comb(options.style, st, q, nrm);
-            c = unit_or(c - nrm * math::dot(c, nrm), Vec3{0, -1, 0});
-            const float lift = st.lift * (0.7f + 0.6f * frand(rs));
             Vec3 dir = unit_or(c * std::cos(lift) + nrm * std::sin(lift), c);
             std::vector<Vec3> pts{root - nrm * (0.8f * mm)};
             Vec3 p = root;
@@ -651,6 +670,9 @@ bool add_hair(Body& body, const HairOptions& options) {
             const Vec3 tng = unit_or(c.p[std::size_t(std::min(i + 1, seg))] - c.p[std::size_t(std::max(i - 1, 0))], Vec3{0, -1, 0});
             Vec3 n = unit_or(math::cross(B, tng), Vec3{0, 1, 0});
             if (math::dot(n, sdf.grad(P)) < 0) n = n * -1.0f;
+            // Normals bent toward the head's shell normal: the cards shade as one mass of hair
+            // instead of as separate shingles (ADR-0637).
+            n = unit_or(n * 0.35f + sdf.grad(P) * 0.65f, n);
             // Head near the scalp; long hair resting below the neck blends to Neck and Chest.
             std::array<std::uint8_t, 4> j{std::uint8_t(head), std::uint8_t(neck), std::uint8_t(chest), 0};
             const float below = smooth(neck_y + 0.25f * (head_y - neck_y), neck_y - 0.02f, P.y);
@@ -663,7 +685,10 @@ bool add_hair(Body& body, const HairOptions& options) {
             for (int k = 0; k < 2; ++k) {
                 body.positions.push_back(P + B * (k == 0 ? -w : w));
                 body.normals.push_back(n);
-                body.uvs.push_back({k == 0 ? u0 : u1, t * c.vmax});
+                // Short cards use the root end of the atlas, but their last 40 % runs out to the
+                // atlas tip so the strands end staggered there instead of cut square (ADR-0637).
+                const float v = t < 0.6f ? t * c.vmax : 0.6f * c.vmax + (1.0f - 0.6f * c.vmax) * (t - 0.6f) / 0.4f;
+                body.uvs.push_back({k == 0 ? u0 : u1, v});
                 body.skin_joints.push_back(j);
                 body.skin_weights.push_back(wt);
             }
