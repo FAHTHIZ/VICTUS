@@ -8,12 +8,14 @@
 
 #include "cgltf.h"
 #include "meshoptimizer.h"
+#include "draco/compression/decode.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 #include <format>
 #include <map>
 #include <tuple>
@@ -548,10 +550,150 @@ const char* result_name(cgltf_result r) {
 
 struct DataGuard {
     cgltf_data* data{nullptr};
+    // Buffer views made for decoded KHR_draco_mesh_compression attributes (decode_draco). They
+    // are not in data->buffer_views, so their bytes are freed here rather than by cgltf_free.
+    // Each view has its own buffer holding the same bytes: cgltf_validate reads index bounds
+    // through buffer_view->buffer->data rather than buffer_view->data.
+    std::deque<cgltf_buffer_view> draco_views;
+    std::deque<cgltf_buffer> draco_buffers;
     ~DataGuard() {
+        for (cgltf_buffer_view& v : draco_views) std::free(v.data);
         if (data) cgltf_free(data);
     }
 };
+
+// KHR_draco_mesh_compression (ADR-0801): decode each compressed primitive with Google's Draco
+// decoder and give its index and attribute accessors a decoded buffer view in the accessor's own
+// component type, so the rest of the importer reads them like uncompressed data. The file is
+// untrusted: every count, id and size is checked, and a corrupt stream fails the import with a
+// message. Accessors shared by several Draco primitives are decoded once (from the first).
+Result<void> decode_draco(DataGuard& guard) {
+    cgltf_data& data = *guard.data;
+    std::set<const cgltf_accessor*> decoded;
+    const auto store = [&](cgltf_accessor& a, void* bytes, std::uint64_t size) {
+        cgltf_buffer& b = guard.draco_buffers.emplace_back();
+        b.size = static_cast<cgltf_size>(size);
+        b.data = bytes;
+        b.data_free_method = cgltf_data_free_method_none;
+        cgltf_buffer_view& v = guard.draco_views.emplace_back();
+        v.buffer = &b;
+        v.offset = 0;
+        v.size = static_cast<cgltf_size>(size);
+        v.data = bytes;
+        a.buffer_view = &v;
+        a.offset = 0;
+        a.stride = cgltf_calc_size(a.type, a.component_type);
+        a.is_sparse = 0;
+        decoded.insert(&a);
+    };
+    for (cgltf_size mi = 0; mi < data.meshes_count; ++mi) {
+        for (cgltf_size pi = 0; pi < data.meshes[mi].primitives_count; ++pi) {
+            cgltf_primitive& prim = data.meshes[mi].primitives[pi];
+            if (!prim.has_draco_mesh_compression) continue;
+            const auto fail = [&](std::string_view why) {
+                return make_error(ErrorCode::ParseError, std::format("mesh {} primitive {}: Draco {}", mi, pi, why));
+            };
+            const cgltf_draco_mesh_compression& dmc = prim.draco_mesh_compression;
+            if (!dmc.buffer_view) return fail("bufferView is missing");
+            cgltf_buffer_view& bv = *dmc.buffer_view;
+            if (!bv.data && (!bv.buffer || !bv.buffer->data || !range_fits(bv.offset, bv.size, bv.buffer->size)))
+                return fail("bufferView is out of range or not loaded");
+            const std::uint8_t* src = view_bytes(bv);
+            if (!src || bv.size == 0) return fail("bufferView has no data");
+            draco::DecoderBuffer buffer;
+            buffer.Init(reinterpret_cast<const char*>(src), bv.size);
+            draco::Decoder decoder;
+            auto status_or = decoder.DecodeMeshFromBuffer(&buffer);
+            if (!status_or.ok()) return fail(std::format("data is corrupt ({})", status_or.status().error_msg_string()));
+            const std::unique_ptr<draco::Mesh> mesh = std::move(status_or).value();
+            if (!mesh) return fail("decoder returned no mesh");
+            const std::uint64_t points = mesh->num_points();
+            const std::uint64_t corners = static_cast<std::uint64_t>(mesh->num_faces()) * 3;
+            if (points == 0 || points > kMaxAccessorCount || corners > kMaxAccessorCount)
+                return fail("vertex or face count is invalid");
+
+            if (!prim.indices) return fail("primitive has no indices accessor");
+            cgltf_accessor& ia = *prim.indices;
+            if (!decoded.contains(&ia)) {
+                if (ia.type != cgltf_type_scalar || ia.count != corners)
+                    return fail(std::format("indices accessor count {} does not match {} decoded corners", ia.count, corners));
+                const std::uint64_t isize = cgltf_component_size(ia.component_type);
+                const std::uint64_t max_index = isize == 1 ? 0xffu : isize == 2 ? 0xffffu : 0xffffffffu;
+                if (ia.component_type != cgltf_component_type_r_8u && ia.component_type != cgltf_component_type_r_16u &&
+                    ia.component_type != cgltf_component_type_r_32u)
+                    return fail("indices accessor has an invalid component type");
+                if (points - 1 > max_index) return fail("decoded vertices do not fit the indices component type");
+                auto* out = static_cast<std::uint8_t*>(std::malloc(static_cast<std::size_t>(corners * isize)));
+                if (!out) return make_error(ErrorCode::OutOfMemory, "Draco indices: out of memory");
+                for (draco::FaceIndex f(0); f < mesh->num_faces(); ++f) {
+                    const draco::Mesh::Face& face = mesh->face(f);
+                    for (int c = 0; c < 3; ++c) {
+                        const std::uint32_t idx = face[c].value();
+                        std::uint8_t* dst = out + (static_cast<std::uint64_t>(f.value()) * 3 + static_cast<std::uint64_t>(c)) * isize;
+                        if (idx >= points) {
+                            std::free(out);
+                            return fail("face references a vertex outside the mesh");
+                        }
+                        if (isize == 1) *dst = static_cast<std::uint8_t>(idx);
+                        else if (isize == 2) {
+                            const auto v = static_cast<std::uint16_t>(idx);
+                            std::memcpy(dst, &v, 2);
+                        } else std::memcpy(dst, &idx, 4);
+                    }
+                }
+                store(ia, out, corners * isize);
+            }
+
+            for (cgltf_size k = 0; k < dmc.attributes_count; ++k) {
+                const cgltf_attribute& da = dmc.attributes[k];
+                // cgltf resolves each Draco attribute id as if it were an accessor index.
+                if (!da.data || !da.name) return fail("attribute id is invalid");
+                const auto unique_id = static_cast<std::uint32_t>(da.data - data.accessors);
+                cgltf_accessor* acc = nullptr;
+                for (cgltf_size a = 0; a < prim.attributes_count; ++a)
+                    if (prim.attributes[a].name && std::strcmp(prim.attributes[a].name, da.name) == 0) acc = prim.attributes[a].data;
+                if (!acc) continue; // a Draco attribute the primitive does not use
+                if (decoded.contains(acc)) continue;
+                const draco::PointAttribute* pa = mesh->GetAttributeByUniqueId(unique_id);
+                if (!pa) return fail(std::format("attribute {} (id {}) is not in the stream", da.name, unique_id));
+                const int comps = static_cast<int>(cgltf_num_components(acc->type));
+                if (acc->count != points) return fail(std::format("{} accessor count {} does not match {} decoded vertices", da.name, acc->count, points));
+                if (comps < 1 || comps > 4 || pa->num_components() < 1)
+                    return fail(std::format("{} has an unsupported component count", da.name));
+                const std::uint64_t element = cgltf_calc_size(acc->type, acc->component_type);
+                std::uint64_t bytes = 0;
+                if (!mul_ok(element, points, bytes) || bytes > kMaxDecodedViewBytes) return fail(std::format("{} is too large", da.name));
+                auto* out = static_cast<std::uint8_t*>(std::malloc(static_cast<std::size_t>(bytes)));
+                if (!out) return make_error(ErrorCode::OutOfMemory, "Draco attribute: out of memory");
+                bool ok = true;
+                const auto n = static_cast<std::int8_t>(comps);
+                for (std::uint32_t p = 0; p < points && ok; ++p) {
+                    const draco::AttributeValueIndex avi = pa->mapped_index(draco::PointIndex(p));
+                    if (avi.value() >= pa->size()) {
+                        ok = false;
+                        break;
+                    }
+                    void* dst = out + p * element;
+                    switch (acc->component_type) {
+                    case cgltf_component_type_r_32f: ok = pa->ConvertValue<float>(avi, n, static_cast<float*>(dst)); break;
+                    case cgltf_component_type_r_8u: ok = pa->ConvertValue<std::uint8_t>(avi, n, static_cast<std::uint8_t*>(dst)); break;
+                    case cgltf_component_type_r_8: ok = pa->ConvertValue<std::int8_t>(avi, n, static_cast<std::int8_t*>(dst)); break;
+                    case cgltf_component_type_r_16u: ok = pa->ConvertValue<std::uint16_t>(avi, n, static_cast<std::uint16_t*>(dst)); break;
+                    case cgltf_component_type_r_16: ok = pa->ConvertValue<std::int16_t>(avi, n, static_cast<std::int16_t*>(dst)); break;
+                    case cgltf_component_type_r_32u: ok = pa->ConvertValue<std::uint32_t>(avi, n, static_cast<std::uint32_t*>(dst)); break;
+                    default: ok = false;
+                    }
+                }
+                if (!ok) {
+                    std::free(out);
+                    return fail(std::format("{} values could not be converted to the accessor type", da.name));
+                }
+                store(*acc, out, bytes);
+            }
+        }
+    }
+    return {};
+}
 
 class GltfImporter {
 public:
@@ -945,10 +1087,6 @@ private:
         if (prim.type != cgltf_primitive_type_triangles && prim.type != cgltf_primitive_type_triangle_strip &&
             prim.type != cgltf_primitive_type_triangle_fan) {
             warn(out.name + ": non-triangle primitive skipped");
-            return out;
-        }
-        if (prim.has_draco_mesh_compression) {
-            warn(out.name + ": KHR_draco_mesh_compression is not supported; primitive skipped");
             return out;
         }
         const cgltf_accessor *pos = nullptr, *nrm = nullptr, *uv = nullptr, *tan = nullptr, *col = nullptr;
@@ -1346,6 +1484,8 @@ Result<CookedModel> import_gltf_bytes(std::span<const std::uint8_t> bytes, const
                                                              result_name(r), ctx.error));
     if (auto decoded = decode_meshopt(*guard.data); !decoded)
         return make_error(ErrorCode::ParseError, std::format("{}: {}", path.filename().string(), decoded.error().message));
+    if (auto decoded = decode_draco(guard); !decoded)
+        return make_error(ErrorCode::ParseError, std::format("{}: {}", path.filename().string(), decoded.error().message));
     if (auto checked = validate_accessors(*guard.data); !checked)
         return make_error(ErrorCode::ParseError, std::format("{}: validation failed: {}", path.filename().string(),
                                                              checked.error().message));
@@ -1356,10 +1496,12 @@ Result<CookedModel> import_gltf_bytes(std::span<const std::uint8_t> bytes, const
         const std::string_view ext = guard.data->extensions_required[i];
         // KHR_mesh_quantization: every attribute and sparse morph delta is decoded through
         // cgltf_accessor_read_float / unpack_floats, which dequantise normalised integers.
-        // EXT/KHR_meshopt_compression: decoded by decode_meshopt(). KHR_texture_transform: baked
-        // into TEXCOORD_0 per primitive by import_primitive().
+        // EXT/KHR_meshopt_compression: decoded by decode_meshopt(). KHR_draco_mesh_compression:
+        // decoded by decode_draco(). KHR_texture_transform: baked into TEXCOORD_0 per primitive
+        // by import_primitive().
         if (ext != "KHR_materials_emissive_strength" && ext != "KHR_materials_unlit" && ext != "KHR_mesh_quantization" &&
-            ext != "EXT_meshopt_compression" && ext != "KHR_meshopt_compression" && ext != "KHR_texture_transform")
+            ext != "EXT_meshopt_compression" && ext != "KHR_meshopt_compression" && ext != "KHR_texture_transform" &&
+            ext != "KHR_draco_mesh_compression")
             res.warnings.push_back(std::format("required extension {} is not supported", ext));
     }
     GltfImporter importer(path, settings, options, ctx, res);

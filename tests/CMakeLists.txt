@@ -115,7 +115,7 @@ gamut_add_test(gamut_asset_tests
         assets/human_model_tests.cpp
         assets/gltf_extension_tests.cpp
         assets/sprite_atlas_tests.cpp
-    DEPS GAMUT::Assets GAMUT::Project gamut_meshoptimizer
+    DEPS GAMUT::Assets GAMUT::Project gamut_meshoptimizer gamut_draco_encoder
     LABELS assets)
 target_compile_definitions(gamut_asset_tests PRIVATE GAMUT_FBX_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fbx"
     GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
