@@ -32,6 +32,7 @@
 #include "gamut/assets/skeleton.hpp"
 #include "gamut/assets/sprite_atlas.hpp"
 #include "gamut/plugin/plugin.hpp"
+#include <set>
 #include "gamut/gameui/gameui.hpp"
 #include "gamut/gameui/localization.hpp"
 #include "gamut/gameui/localization_exchange.hpp"
@@ -547,6 +548,22 @@ public:
     // Runs a Studio command ("<plugin>.<name>") on the open scene as one undo step (nothing is
     // recorded when it changes nothing). Refused during Play.
     Status run_plugin_command(std::string_view id);
+    // ---- Studio extensions from plugins (gamut.editor.2, ADR-0966) ----
+    // The gamut.ui.1 table Studio serves to editor plugins (nullptr for other names).
+    [[nodiscard]] static const void* plugin_ui_interface(std::string_view name) noexcept;
+    // Panels registered by loaded editor plugins; open ones draw as windows (Plugins menu).
+    [[nodiscard]] std::vector<plugin::PanelInfo> plugin_panels() const;
+    void set_plugin_panel_open(std::string_view id, bool open);
+    [[nodiscard]] bool plugin_panel_open(std::string_view id) const;
+    // Plugin panel windows drawn so far (tests).
+    [[nodiscard]] std::size_t plugin_panel_draws() const noexcept { return plugin_panel_draws_; }
+    // Replaces a plugin component's data on `e` as one undo step.
+    Status set_plugin_component(scene::Entity e, std::string_view component, json::Value data);
+    // Removes a plugin (or unknown) component from `e` as one undo step.
+    bool remove_plugin_component(scene::Entity e, std::string_view component);
+    // Fills the gizmo lines plugins draw for the selected entities; returns the line count.
+    std::size_t collect_plugin_gizmo_lines(scene::Scene& s);
+    [[nodiscard]] const std::vector<physics::DebugLine>& plugin_gizmo_lines() const noexcept { return plugin_gizmo_scratch_; }
     // Writes "enabled" into the plugin's manifest and reloads.
     Status set_plugin_enabled(std::string_view name, bool enabled);
     // Creates plugins/<name> from the C template (plugin::scaffold) and rescans.
@@ -2451,6 +2468,13 @@ private:
     std::size_t lesson_scrolled_{static_cast<std::size_t>(-1)}; // step last scrolled into view
     bool lesson_won_{false};
     bool add_component_raw(scene::Entity e, std::string_view id); // no undo (inside an inspector edit)
+    bool add_plugin_component_raw(scene::Entity e, std::string_view component); // ADR-0966
+    bool draw_plugin_components(scene::Entity e);                               // inspector sections
+    void draw_plugin_panels();
+    void run_requested_plugin_commands();
+    std::set<std::string, std::less<>> open_plugin_panels_;
+    std::size_t plugin_panel_draws_{0};
+    std::vector<physics::DebugLine> plugin_gizmo_scratch_;
     std::unordered_set<Uuid, UuidHash> hierarchy_keep_, hierarchy_reveal_;
     Uuid hierarchy_revealed_for_{};
     bool hierarchy_scroll_{false};

@@ -2187,6 +2187,8 @@ void Editor::draw_overlays_3d(render::SceneRenderer& r) {
     // ADR-0901: with the overlay off, the selected entities' colliders are still drawn.
     collect_collider_lines(s);
     for (const auto& l : collider_scratch_) r.line(l.a, l.b, l.color);
+    collect_plugin_gizmo_lines(s); // gamut.editor.2 gizmos for the selection (ADR-0966)
+    for (const auto& l : plugin_gizmo_scratch_) r.line(l.a, l.b, l.color);
     if (show_navmesh_) {
         navigation::NavigationSystem* nav = play_state_ == PlayState::Editing ? nullptr : play_navigation_.get();
         if (!nav) {

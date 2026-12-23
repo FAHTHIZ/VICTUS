@@ -33,7 +33,7 @@ extern "C" {
 #endif
 
 #define GAMUT_PLUGIN_API_MAJOR 1
-#define GAMUT_PLUGIN_API_MINOR 2
+#define GAMUT_PLUGIN_API_MINOR 3
 
 #if defined(_WIN32)
 #define GAMUT_PLUGIN_EXPORT __declspec(dllexport)
@@ -47,6 +47,8 @@ extern "C" {
 /* Opaque handles owned by the host. */
 typedef struct GamutHost GamutHost;   /* one per loaded plugin; identifies the caller */
 typedef struct GamutScene GamutScene; /* the running scene, valid during a system callback */
+typedef struct GamutUi GamutUi;       /* Studio widgets, valid during a panel or inspector callback (API 1.3) */
+typedef struct GamutDraw GamutDraw;   /* viewport lines, valid during a gizmo callback (API 1.3) */
 
 /* Entity handles are generation-checked 64-bit values; 0 is never a live entity. */
 typedef uint64_t GamutEntity;
@@ -191,6 +193,89 @@ typedef struct GamutEditorV1 {
     /* Shows a Studio status message (is_error: 1 also writes it to the Console as an error). */
     void (*notify)(GamutHost* host, const char* message, int is_error);
 } GamutEditorV1;
+
+/* ---- "gamut.components.1" (API 1.3) ---------------------------------------------------- */
+/* Plugin components (ADR-0966): named JSON objects on entities, saved in scene files like any
+ * component ({"components": {"<name>": {...}}}). Use a name of your own, e.g. "orbit.Orbit";
+ * names of engine components are refused. Served in players and in Studio. The setters fail
+ * (GAMUT_PLUGIN_ERROR) inside a parallel system and on a read-only scene (Studio panels,
+ * inspectors and gizmos: change data there with GamutUiV1 fields or a command). */
+#define GAMUT_COMPONENTS_INTERFACE_1 "gamut.components.1"
+#define GAMUT_NO_COMPONENT ((size_t)-1)
+typedef int (*GamutEntityFn)(void* user, GamutEntity entity); /* return non-zero to stop */
+typedef struct GamutComponentsV1 {
+    uint32_t struct_size;
+    int (*has)(GamutScene* scene, GamutEntity entity, const char* component);
+    /* Copies the component's JSON object (NUL-terminated, truncated to cap) and returns its full
+     * length, or GAMUT_NO_COMPONENT when the entity has none. */
+    size_t (*get_json)(GamutScene* scene, GamutEntity entity, const char* component, char* buffer, size_t cap);
+    /* Adds or replaces the component; `json` must be a JSON object. */
+    int (*set_json)(GamutScene* scene, GamutEntity entity, const char* component, const char* json);
+    int (*remove)(GamutScene* scene, GamutEntity entity, const char* component);
+    /* Calls fn for every live entity that has the component, in entity order. */
+    void (*each)(GamutScene* scene, const char* component, GamutEntityFn fn, void* user);
+} GamutComponentsV1;
+
+/* ---- "gamut.editor.2" (API 1.3) -------------------------------------------------------- */
+/* Studio extensions (ADR-0966): panels, inspectors for plugin components, Add Component
+ * entries and viewport gizmos, beside v1's commands. Editor target only (NULL in players).
+ * Every add_* is only valid during init. Callbacks run on the Studio's UI thread every frame
+ * they are visible, so keep them cheap; their GamutScene is read-only. */
+#define GAMUT_EDITOR_INTERFACE_2 "gamut.editor.2"
+typedef void (*GamutPanelFn)(void* user, GamutUi* ui, GamutScene* scene);
+typedef void (*GamutInspectorFn)(void* user, GamutUi* ui, GamutScene* scene, GamutEntity entity);
+typedef void (*GamutGizmoFn)(void* user, GamutDraw* draw, GamutScene* scene, GamutEntity entity);
+typedef struct GamutEditorV2 {
+    uint32_t struct_size;
+    int (*add_command)(GamutHost* host, const char* name, const char* label, GamutCommandFn fn, void* user);
+    void (*notify)(GamutHost* host, const char* message, int is_error);
+    /* A dockable window listed under Window > Plugin Panels, titled `title`. */
+    int (*add_panel)(GamutHost* host, const char* name, const char* title, GamutPanelFn fn, void* user);
+    /* Draws the Inspector section of `component` (a plugin component) for the selected entity.
+     * Without one, the Inspector edits the component's numbers, booleans and strings itself. */
+    int (*add_inspector)(GamutHost* host, const char* component, GamutInspectorFn fn, void* user);
+    /* Lists `component` in Add Component as `label` under "Plugins"; adding it stores
+     * `defaults_json` (a JSON object, NULL = {}). */
+    int (*add_component_type)(GamutHost* host, const char* component, const char* label, const char* defaults_json);
+    /* Draws lines in the viewport for each selected entity that has `component`. */
+    int (*add_gizmo)(GamutHost* host, const char* component, GamutGizmoFn fn, void* user);
+    /* Runs one of this plugin's commands after the current frame (with its undo step): how a
+     * panel button changes the scene. `name` as given to add_command. */
+    int (*request_command)(GamutHost* host, const char* name);
+    /* Gizmo drawing, world space, colours 0..1. */
+    void (*draw_line)(GamutDraw* draw, const float a[3], const float b[3], const float rgba[4]);
+    void (*draw_circle)(GamutDraw* draw, const float center[3], const float normal[3], float radius, const float rgba[4]);
+} GamutEditorV2;
+
+/* ---- "gamut.ui.1" (API 1.3) ------------------------------------------------------------ */
+/* Widgets for panels and inspectors (editor target only). Widgets return 1 when the user
+ * changed the value this frame (button: was pressed). Labels are unique within a callback.
+ * The field_* widgets read and write a key of the component an inspector is drawing (missing
+ * keys show `fallback`); their edits get undo. Outside an inspector they draw nothing and
+ * return 0. */
+#define GAMUT_UI_INTERFACE_1 "gamut.ui.1"
+typedef struct GamutUiV1 {
+    uint32_t struct_size;
+    void (*text)(GamutUi* ui, const char* text);
+    void (*text_muted)(GamutUi* ui, const char* text);
+    void (*heading)(GamutUi* ui, const char* text);
+    void (*separator)(GamutUi* ui);
+    void (*same_line)(GamutUi* ui);
+    int (*button)(GamutUi* ui, const char* label);
+    int (*checkbox)(GamutUi* ui, const char* label, int* value);
+    int (*slider_float)(GamutUi* ui, const char* label, float* value, float min, float max);
+    int (*drag_float3)(GamutUi* ui, const char* label, float value[3], float speed);
+    int (*input_text)(GamutUi* ui, const char* label, char* buffer, size_t cap);
+    int (*color_edit)(GamutUi* ui, const char* label, float rgba[4]);
+    /* `items`: labels separated by '\0', ending with an empty one ("a\0b\0\0"). */
+    int (*combo)(GamutUi* ui, const char* label, int* index, const char* items);
+    int (*field_float)(GamutUi* ui, const char* key, const char* label, float min, float max, float fallback);
+    int (*field_int)(GamutUi* ui, const char* key, const char* label, int min, int max, int fallback);
+    int (*field_bool)(GamutUi* ui, const char* key, const char* label, int fallback);
+    int (*field_text)(GamutUi* ui, const char* key, const char* label, const char* fallback);
+    int (*field_vec3)(GamutUi* ui, const char* key, const char* label, const float fallback[3]);
+    int (*field_color)(GamutUi* ui, const char* key, const char* label, const float fallback[4]);
+} GamutUiV1;
 
 #ifdef __cplusplus
 } /* extern "C" */

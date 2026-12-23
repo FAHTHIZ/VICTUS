@@ -3037,7 +3037,7 @@ TEST_CASE("studio plugins: editor plugins add undoable commands; Play loads play
     REQUIRE(h.ed->plugin_manifests().size() == 1);
     REQUIRE(h.ed->editor_plugins() != nullptr);
     CHECK(h.ed->editor_plugins()->loaded_count() == 1);
-    REQUIRE(h.ed->editor_plugins()->commands().size() == 4);
+    REQUIRE(h.ed->editor_plugins()->commands().size() == 5);
     h.ed->set_panel_open(editor::Panel::Plugins, true);
     h.frames(3);
 
@@ -3055,6 +3055,61 @@ TEST_CASE("studio plugins: editor plugins add undoable commands; Play loads play
     REQUIRE_FALSE(broken.ok());
     CHECK(broken.error().message == "broken failed: nothing selected");
     h.frames(2);
+
+    // Studio extensions (gamut.editor.2, ADR-0966): a panel window drawn with gamut.ui.1, a
+    // plugin component type in Add Component with an inspector and a gizmo, all undoable.
+    const auto pcube = [&] { return h.ed->active_scene().find_by_name("PluginCube"); };
+    const auto panels = h.ed->plugin_panels();
+    REQUIRE(panels.size() == 1);
+    CHECK(panels[0].title == "Spinner Stats");
+    h.ed->set_plugin_panel_open("tools.stats", true);
+    h.frames(2);
+    CHECK(h.ed->plugin_panel_draws() >= 2);
+    const auto report = json::parse(*h.ed->editor_plugins()->call("tools.editor2_report", "null"));
+    REQUIRE(report);
+    CHECK((*report)["ui"].as_bool()); // Studio serves gamut.ui.1
+    CHECK((*report)["panel"].as_number() >= 2);
+    CHECK((*report)["refused"].as_number() == (*report)["panel"].as_number()); // panels cannot edit
+
+    const auto choices = h.ed->component_choices(pcube());
+    const auto spinner = std::find_if(choices.begin(), choices.end(), [](const auto& c) { return c.id == "test.Spinner"; });
+    REQUIRE(spinner != choices.end());
+    CHECK(spinner->category == "Plugins");
+    CHECK(spinner->name == "Spinner");
+    CHECK_FALSE(spinner->present);
+    REQUIRE(h.ed->add_component(pcube(), "test.Spinner"));
+    CHECK_FALSE(h.ed->add_component(pcube(), "test.Spinner")); // once per entity
+    const auto spinner_data = [&]() -> const json::Value* {
+        const auto* u = h.ed->active_scene().world().get<scene::UnknownComponents>(pcube());
+        if (!u) return nullptr;
+        for (const auto& [k, v] : u->components)
+            if (k == "test.Spinner") return &v;
+        return nullptr;
+    };
+    REQUIRE(spinner_data());
+    CHECK((*spinner_data())["speed"].as_number() == doctest::Approx(1.5));
+    h.ed->undo();
+    CHECK(spinner_data() == nullptr);
+    h.ed->redo();
+    REQUIRE(spinner_data());
+    json::Value edited = *spinner_data();
+    edited.set("speed", 7.0);
+    REQUIRE(h.ed->set_plugin_component(pcube(), "test.Spinner", edited).ok());
+    CHECK((*spinner_data())["speed"].as_number() == doctest::Approx(7.0));
+    CHECK_FALSE(h.ed->set_plugin_component(pcube(), "test.Missing", edited).ok());
+
+    // Selected, its inspector draws through the plugin and its gizmo reaches the viewport.
+    h.ed->select(pcube());
+    h.frames(3);
+    const auto after = json::parse(*h.ed->editor_plugins()->call("tools.editor2_report", "null"));
+    CHECK((*after)["inspector"].as_number() >= 1);
+    CHECK(h.ed->plugin_gizmo_lines().size() == 33);
+    REQUIRE(h.ed->remove_plugin_component(pcube(), "test.Spinner"));
+    CHECK(spinner_data() == nullptr);
+    h.ed->undo();
+    CHECK(spinner_data() != nullptr);
+    h.ed->set_plugin_panel_open("tools.stats", false);
+    h.frames(1);
 
     // Play swaps the editor copy for a fresh player copy (no editor interface, no commands).
     h.ed->play();
@@ -3104,7 +3159,7 @@ TEST_CASE("studio plugins: editor plugins add undoable commands; Play loads play
     REQUIRE(h.ed->editor_plugins() != nullptr);
     CHECK(h.ed->editor_plugins() != before);
     CHECK(h.ed->editor_plugins()->loaded_count() == 1);
-    CHECK(h.ed->editor_plugins()->commands().size() == 4);
+    CHECK(h.ed->editor_plugins()->commands().size() == 5);
     CHECK_FALSE(h.ed->check_plugin_changes(103.0)); // reported once
     // Turned off, or unloaded on purpose, a change is left alone.
     h.ed->set_auto_reload_plugins(false);

@@ -13,6 +13,7 @@
 #include <imgui_stdlib.h>
 
 #include <algorithm>
+#include <format>
 #include <string_view>
 
 namespace gamut::editor {
@@ -143,6 +144,16 @@ std::vector<ComponentChoice> Editor::component_choices(Entity e) const {
     for (const auto* schema : scene::schemas())
         out.push_back({schema->name, kit::humanize(schema->name), schema->category, std::string(blurb(schema->name)),
                        w.get_raw(e, schema->id) != nullptr});
+    // Plugin component types (gamut.editor.2, ADR-0966), kept as plugin-owned scene data.
+    if (editor_plugins_) {
+        const auto* u = w.get<UnknownComponents>(e);
+        for (const auto& t : editor_plugins_->component_types()) {
+            bool present = false;
+            if (u)
+                for (const auto& kv : u->components) present |= kv.first == t.component;
+            out.push_back({t.component, t.label, "Plugins", std::format("From the {} plugin", t.plugin), present});
+        }
+    }
     // Categories in a fixed, beginner-first order; anything new goes last, alphabetically.
     static constexpr std::string_view order[] = {"Rendering", "Behaviours", "Scripting",  "Motion",    "Physics 3D", "Physics 2D",
                                                  "Animation", "Audio",      "Effects",   "AI",         "Navigation",
@@ -186,7 +197,8 @@ bool Editor::add_component_raw(Entity e, std::string_view id) {
         w.add<gameplay::InventoryComponent>(e);
     } else {
         const auto* schema = scene::find_schema(id);
-        if (!schema || w.get_raw(e, schema->id) != nullptr) return false;
+        if (!schema) return add_plugin_component_raw(e, id);
+        if (w.get_raw(e, schema->id) != nullptr) return false;
         (void)w.add_raw(e, schema->id);
     }
     return true;

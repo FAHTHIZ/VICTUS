@@ -198,7 +198,7 @@ TEST_CASE("plugin: a native plugin loads, runs systems, serves functions and shu
         REQUIRE(alpha);
         CHECK(alpha->state == pl::State::Loaded);
         CHECK(alpha->systems == std::vector<std::string>{"plugin.alpha.mover"});
-        CHECK(alpha->functions.size() == 7);
+        CHECK(alpha->functions.size() == 8);
         CHECK(pm.has_function("beta.greet"));
         CHECK(logs.lines("init") == std::vector<std::string>{"plugin.alpha", "plugin.beta"});
 
@@ -270,7 +270,7 @@ TEST_CASE("plugin: failures are isolated per plugin with readable reasons") {
     CHECK_FALSE(pm.has_function("crashy.greet"));
     CHECK(state("needs_crashy") == pl::State::Skipped);
     CHECK(state("newer") == pl::State::Failed);
-    CHECK(error("newer").find("built against plugin API 1.3") != std::string::npos);
+    CHECK(error("newer").find("built against plugin API 1.4") != std::string::npos);
     CHECK(state("noentry") == pl::State::Failed);
     CHECK(error("noentry") == "library does not export 'gamut_plugin_entry'");
     CHECK(state("future_api") == pl::State::Rejected);
@@ -312,12 +312,12 @@ TEST_CASE("plugin: editor hosts serve gamut.editor.1 commands; players do not") 
     editor.load_directory(dir.root);
     REQUIRE(editor.loaded_count() == 1);
     const auto cmds = editor.commands();
-    REQUIRE(cmds.size() == 4); // the duplicate and the invalid name were refused
+    REQUIRE(cmds.size() == 5); // the duplicate and the invalid name were refused
     CHECK(cmds[0].id == "tools.spawn");
     CHECK(cmds[0].label == "Spawn Plugin Cube");
     CHECK(cmds[0].plugin == "tools");
     CHECK(cmds[3].label == "broken"); // empty label falls back to the name
-    CHECK(editor.status("tools")->commands.size() == 4);
+    CHECK(editor.status("tools")->commands.size() == 5);
 
     scene::Scene s;
     REQUIRE(editor.run_command("tools.spawn", s).ok());
@@ -348,6 +348,84 @@ TEST_CASE("plugin: editor hosts serve gamut.editor.1 commands; players do not") 
     editor.shutdown();
     CHECK(editor.commands().empty());
     CHECK_FALSE(editor.run_command("tools.spawn", s).ok());
+}
+
+TEST_CASE("plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data") {
+    PluginDir dir("editor2");
+    dir.add("tools", GAMUT_TEST_PLUGIN_OK);
+    pl::PluginManager editor({.target = "editor"});
+    editor.load_directory(dir.root);
+    REQUIRE(editor.loaded_count() == 1);
+
+    const auto panels = editor.panels();
+    REQUIRE(panels.size() == 1); // the duplicate was refused
+    CHECK(panels[0].id == "tools.stats");
+    CHECK(panels[0].title == "Spinner Stats");
+    const auto types = editor.component_types();
+    REQUIRE(types.size() == 1); // a non-object default was refused
+    CHECK(types[0].component == "test.Spinner");
+    CHECK(types[0].label == "Spinner");
+    CHECK((*json::parse(types[0].defaults_json))["speed"].as_number() == doctest::Approx(1.5));
+    CHECK(editor.has_inspector("test.Spinner"));
+    CHECK_FALSE(editor.has_inspector("Transform")); // engine components cannot be claimed
+
+    scene::Scene s;
+    REQUIRE(editor.run_command("tools.spawn", s).ok());
+    const auto cube = s.find_by_name("PluginCube");
+    REQUIRE(editor.run_command("tools.tag", s).ok()); // checks set/get/has/remove inside the plugin
+    const auto* u = s.world().get<scene::UnknownComponents>(cube);
+    REQUIRE(u != nullptr);
+    REQUIRE(u->components.size() == 1);
+    CHECK(u->components[0].first == "test.Spinner");
+    CHECK(u->components[0].second["speed"].as_number() == doctest::Approx(4.0));
+    // The data saves with the scene like any unknown component.
+    CHECK(json::stringify(s.save(), false).find("test.Spinner") != std::string::npos);
+
+    // Panels get a read-only scene and can queue commands for after the frame.
+    const auto before = s.world().alive_count();
+    CHECK(editor.draw_panel("tools.stats", nullptr, s));
+    CHECK_FALSE(editor.draw_panel("tools.missing", nullptr, s));
+    CHECK(s.world().alive_count() == before);
+    CHECK(editor.take_requested_commands() == std::vector<std::string>{"tools.noop"});
+    CHECK(editor.take_requested_commands().empty());
+
+    CHECK(editor.draw_inspector("test.Spinner", nullptr, s, cube));
+    CHECK_FALSE(editor.draw_inspector("test.Other", nullptr, s, cube));
+
+    int lines = 0;
+    float top_y = 0.0f;
+    const pl::LineSink sink = [&](const float a[3], const float b[3], const float rgba[4]) {
+        if (lines == 0) top_y = b[1];
+        CHECK(rgba != nullptr);
+        (void)a;
+        ++lines;
+    };
+    CHECK(editor.draw_gizmos(s, cube, sink) == 1);
+    CHECK(lines == 33); // one line plus a 32-segment circle
+    CHECK(top_y == doctest::Approx(3.0f));
+    CHECK(editor.draw_gizmos(s, s.find_by_name("PluginCubeChild"), sink) == 0);
+
+    const auto report = json::parse(*editor.call("tools.editor2_report", "null"));
+    REQUIRE(report);
+    CHECK((*report)["panel"].as_number() == 1);
+    CHECK((*report)["refused"].as_number() == 1);
+    CHECK((*report)["inspector"].as_number() == 1);
+    CHECK((*report)["ui"].as_bool() == false); // this host serves no gamut.ui.1
+
+    // A player host gets gamut.components.1 but none of the editor registrations.
+    PluginDir pdir("editor2_player");
+    pdir.add("tools", GAMUT_TEST_PLUGIN_OK);
+    pl::PluginManager player({.target = "player"});
+    player.load_directory(pdir.root);
+    REQUIRE(player.loaded_count() == 1);
+    CHECK(player.panels().empty());
+    CHECK(player.component_types().empty());
+
+    editor.shutdown();
+    CHECK(editor.panels().empty());
+    CHECK(editor.component_types().empty());
+    CHECK_FALSE(editor.has_inspector("test.Spinner"));
+    CHECK(editor.draw_gizmos(s, cube, sink) == 0);
 }
 
 TEST_CASE("plugin: scaffold writes a buildable template and set_enabled edits only that field") {

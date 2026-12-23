@@ -82,6 +82,7 @@ void Editor::reload_plugins() {
     options.notify = [this](std::string_view name, std::string_view message, bool error) {
         notify(std::format("{}: {}", name, message), error);
     };
+    options.extra_interface = [](std::string_view name) { return Editor::plugin_ui_interface(name); };
     editor_plugins_ = std::make_unique<plugin::PluginManager>(std::move(options));
     editor_plugins_->load(plugin_manifests_);
     for (const auto& st : editor_plugins_->statuses())
@@ -153,6 +154,15 @@ void Editor::draw_plugin_menu_items() {
             if (auto st = run_plugin_command(c.id); !st.ok()) notify(st.error().message, true);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s (plugin %s)%s", c.id.c_str(), c.plugin.c_str(), editing ? "" : "\nStop Play to run it");
+    }
+    if (const auto panels = plugin_panels(); !panels.empty()) {
+        ImGui::Separator();
+        ImGui::TextDisabled("Panels");
+        for (const auto& p : panels) {
+            const bool open = plugin_panel_open(p.id);
+            if (ImGui::MenuItem(std::format("{}##panel_{}", p.title, p.id).c_str(), nullptr, open)) set_plugin_panel_open(p.id, !open);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s (plugin %s)", p.id.c_str(), p.plugin.c_str());
+        }
     }
     ImGui::Separator();
     if (ImGui::MenuItem("Manage Plugins...", nullptr, show_plugins_)) show_panel(Panel::Plugins);

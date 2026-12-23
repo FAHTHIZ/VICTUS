@@ -72,6 +72,7 @@ add_library(gamut_editor_core STATIC
     src/import_files.cpp
     src/import_queue_panel.cpp
     src/plugins_panel.cpp
+    src/plugin_ui.cpp
     src/ui_editor.cpp
     src/add_component.cpp
     src/roles.cpp

@@ -17,6 +17,12 @@ static const GamutSystemsV1* g_systems;
 static const GamutSceneV1* g_scene;
 static const GamutFunctionsV1* g_functions;
 static const GamutEditorV1* g_editor; /* NULL unless loaded by an editor host */
+static const GamutEditorV2* g_editor2;
+static const GamutComponentsV1* g_components;
+static const GamutUiV1* g_ui; /* only when the host serves gamut.ui.1 (Studio) */
+static int g_panel_draws;
+static int g_panel_create_refused;
+static int g_inspector_draws;
 static int g_ticks;
 
 static void mover(void* user, GamutScene* scene, float dt) {
@@ -191,6 +197,75 @@ static int cmd_broken(void* user, GamutScene* scene) {
     g_host->set_error(g_host->host, "nothing selected");
     return GAMUT_PLUGIN_ERROR;
 }
+/* Studio extensions (gamut.editor.2, gamut.components.1; ADR-0966). */
+static int cmd_tag(void* user, GamutScene* scene) {
+    char buf[128];
+    GamutEntity e;
+    (void)user;
+    e = g_scene->find_by_name(scene, "PluginCube");
+    if (e == GAMUT_NULL_ENTITY) return GAMUT_PLUGIN_ERROR;
+    if (g_components->set_json(scene, e, "Transform", "{}") == GAMUT_PLUGIN_OK) return GAMUT_PLUGIN_ERROR;
+    if (g_components->set_json(scene, e, "test.Spinner", "not json") == GAMUT_PLUGIN_OK) return GAMUT_PLUGIN_ERROR;
+    if (g_components->set_json(scene, e, "test.Spinner", "{\"speed\":4}") != GAMUT_PLUGIN_OK) return GAMUT_PLUGIN_ERROR;
+    if (!g_components->has(scene, e, "test.Spinner")) return GAMUT_PLUGIN_ERROR;
+    if (g_components->get_json(scene, e, "test.Spinner", buf, sizeof buf) == GAMUT_NO_COMPONENT) return GAMUT_PLUGIN_ERROR;
+    if (strstr(buf, "speed") == NULL) return GAMUT_PLUGIN_ERROR;
+    if (g_components->get_json(scene, e, "test.Missing", buf, sizeof buf) != GAMUT_NO_COMPONENT) return GAMUT_PLUGIN_ERROR;
+    g_components->set_json(scene, e, "test.Temp", "{}");
+    if (g_components->remove(scene, e, "test.Temp") != GAMUT_PLUGIN_OK) return GAMUT_PLUGIN_ERROR;
+    return GAMUT_PLUGIN_OK;
+}
+static int count_entity(void* user, GamutEntity e) {
+    (void)e;
+    ++*(int*)user;
+    return 0;
+}
+static void panel_stats(void* user, GamutUi* ui, GamutScene* scene) {
+    int spinners = 0;
+    char line[64];
+    (void)user;
+    ++g_panel_draws;
+    if (g_scene->create(scene, "Nope", GAMUT_NULL_ENTITY) == GAMUT_NULL_ENTITY) ++g_panel_create_refused;
+    g_components->each(scene, "test.Spinner", count_entity, &spinners);
+    snprintf(line, sizeof line, "spinners: %d", spinners);
+    if (g_ui && ui) {
+        g_ui->heading(ui, "Spinner Stats");
+        g_ui->text(ui, line);
+        if (g_ui->button(ui, "Tag Cube")) g_editor2->request_command(g_host->host, "tag");
+    } else {
+        g_editor2->request_command(g_host->host, "noop");
+    }
+}
+static void inspect_spinner(void* user, GamutUi* ui, GamutScene* scene, GamutEntity e) {
+    (void)user;
+    (void)scene;
+    (void)e;
+    ++g_inspector_draws;
+    if (g_ui && ui) {
+        g_ui->field_float(ui, "speed", "Speed", 0.0f, 10.0f, 1.0f);
+        g_ui->field_bool(ui, "enabled", "Enabled", 1);
+    }
+}
+static void gizmo_spinner(void* user, GamutDraw* draw, GamutScene* scene, GamutEntity e) {
+    float p[3] = {0, 0, 0}, up[3] = {0, 1, 0}, top[3], red[4] = {1, 0, 0, 1};
+    (void)user;
+    g_scene->get_position(scene, e, p);
+    top[0] = p[0];
+    top[1] = p[1] + 1.0f;
+    top[2] = p[2];
+    g_editor2->draw_line(draw, p, top, red);
+    g_editor2->draw_circle(draw, p, up, 0.5f, NULL);
+}
+static int editor2_report(void* user, const char* args, GamutCallResult* result) {
+    char buf[96];
+    (void)user;
+    (void)args;
+    snprintf(buf, sizeof buf, "{\"panel\":%d,\"refused\":%d,\"inspector\":%d,\"ui\":%s}", g_panel_draws,
+             g_panel_create_refused, g_inspector_draws, g_ui ? "true" : "false");
+    g_functions->set_result(result, buf);
+    return GAMUT_PLUGIN_OK;
+}
+
 static int has_editor(void* user, const char* args, GamutCallResult* result) {
     (void)user;
     (void)args;
@@ -223,6 +298,20 @@ static int plugin_init(void* user) {
         g_editor->add_command(g_host->host, "noop", "Do Nothing", cmd_noop, NULL);
         g_editor->add_command(g_host->host, "broken", "", cmd_broken, NULL);
     }
+    if (g_editor2) {
+        g_editor2->add_command(g_host->host, "tag", "Tag Plugin Cube", cmd_tag, NULL);
+        if (g_editor2->add_panel(g_host->host, "stats", "Spinner Stats", panel_stats, NULL) != GAMUT_PLUGIN_OK) return 1;
+        if (g_editor2->add_panel(g_host->host, "stats", "again", panel_stats, NULL) == GAMUT_PLUGIN_OK) return 1;
+        if (g_editor2->add_inspector(g_host->host, "test.Spinner", inspect_spinner, NULL) != GAMUT_PLUGIN_OK) return 1;
+        if (g_editor2->add_inspector(g_host->host, "Transform", inspect_spinner, NULL) == GAMUT_PLUGIN_OK) return 1;
+        if (g_editor2->add_gizmo(g_host->host, "test.Spinner", gizmo_spinner, NULL) != GAMUT_PLUGIN_OK) return 1;
+        if (g_editor2->add_component_type(g_host->host, "test.Spinner", "Spinner",
+                                          "{\"speed\":1.5,\"enabled\":true,\"label\":\"spin\"}") != GAMUT_PLUGIN_OK)
+            return 1;
+        if (g_editor2->add_component_type(g_host->host, "test.Bad", "Bad", "[1]") == GAMUT_PLUGIN_OK) return 1;
+        if (g_editor2->request_command(g_host->host, "noop") == GAMUT_PLUGIN_OK) return 1; /* not during init */
+    }
+    g_functions->register_function(g_host->host, "editor2_report", editor2_report, NULL);
 #if TEST_PLUGIN_MODE == MODE_FAIL_INIT
     g_host->set_error(g_host->host, "boom");
     return GAMUT_PLUGIN_ERROR;
@@ -248,6 +337,10 @@ GAMUT_PLUGIN_EXPORT int gamut_plugin_entry(const GamutHostApi* host, GamutPlugin
     if (!g_log || !g_systems || !g_scene || !g_functions) return GAMUT_PLUGIN_ERROR;
     if (host->get_interface(host->host, "gamut.does_not_exist.1") != NULL) return GAMUT_PLUGIN_ERROR;
     g_editor = (const GamutEditorV1*)host->get_interface(host->host, GAMUT_EDITOR_INTERFACE_1);
+    g_editor2 = (const GamutEditorV2*)host->get_interface(host->host, GAMUT_EDITOR_INTERFACE_2);
+    g_components = (const GamutComponentsV1*)host->get_interface(host->host, GAMUT_COMPONENTS_INTERFACE_1);
+    g_ui = (const GamutUiV1*)host->get_interface(host->host, GAMUT_UI_INTERFACE_1);
+    if (!g_components) return GAMUT_PLUGIN_ERROR;
     out->struct_size = sizeof *out;
     out->api_major = GAMUT_PLUGIN_API_MAJOR;
 #if TEST_PLUGIN_MODE == MODE_NEWER_API

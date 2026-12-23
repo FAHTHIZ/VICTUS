@@ -101,8 +101,26 @@ struct PluginStatus {
     std::vector<std::string> commands;  // registered Studio command ids (editor target)
 };
 
+// gamut.editor.2 registrations (ADR-0966).
+struct PanelInfo {
+    std::string id;     // "<plugin>.<name>"
+    std::string title;  // window title
+    std::string plugin;
+};
+struct ComponentTypeInfo {
+    std::string component;     // the component's name in scene files
+    std::string label;         // shown in Add Component
+    std::string plugin;
+    std::string defaults_json; // a JSON object
+};
+// Receives gizmo lines: world-space endpoints and an RGBA colour (0..1).
+using LineSink = std::function<void(const float a[3], const float b[3], const float rgba[4])>;
+
 struct HostOptions {
     std::string target{"player"}; // matched against Manifest::targets
+    // Further interfaces the host serves by name (Studio: "gamut.ui.1"). Editor hosts only;
+    // return nullptr for names it does not know.
+    std::function<const void*(std::string_view name)> extra_interface;
     // Receives gamut.editor.1 notify() calls (plugin name, message, is_error). Editor hosts only.
     std::function<void(std::string_view plugin, std::string_view message, bool error)> notify;
     // When set, each library is copied to a uniquely named file in this directory and loaded
@@ -176,6 +194,19 @@ public:
     [[nodiscard]] std::vector<Command> commands() const;
     // Runs a command on `scene`. Errors name the command and carry the plugin's reason.
     Status run_command(std::string_view id, scene::Scene& scene);
+
+    // ---- Studio extensions (gamut.editor.2, ADR-0966); only loaded plugins count ----
+    [[nodiscard]] std::vector<PanelInfo> panels() const;
+    // Calls the panel's draw callback with a read-only scene; false when the id is unknown.
+    bool draw_panel(std::string_view id, GamutUi* ui, scene::Scene& scene);
+    [[nodiscard]] std::vector<ComponentTypeInfo> component_types() const;
+    [[nodiscard]] bool has_inspector(std::string_view component) const;
+    // Calls every inspector registered for `component`; false when there is none.
+    bool draw_inspector(std::string_view component, GamutUi* ui, scene::Scene& scene, scene::Entity e);
+    // Calls the gizmos of each plugin component `e` has; returns how many ran.
+    std::size_t draw_gizmos(scene::Scene& scene, scene::Entity e, const LineSink& sink);
+    // Commands plugins asked to run (request_command), oldest first; clears the list.
+    [[nodiscard]] std::vector<std::string> take_requested_commands();
 
     // Shuts loaded plugins down in reverse init order and unloads their libraries. Idempotent;
     // also run by the destructor.

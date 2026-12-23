@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
+#include <cmath>
 #include <charconv>
 #include <cstring>
 #include <filesystem>
@@ -25,6 +27,10 @@ using namespace gamut;
 // Host-side definitions of the opaque C handles.
 struct GamutScene {
     scene::Scene* scene;
+    bool read_only{false}; // Studio panels, inspectors and gizmos (ADR-0966)
+};
+struct GamutDraw {
+    const gamut::plugin::LineSink* sink{nullptr};
 };
 struct GamutCallResult {
     std::string json{"null"};
@@ -410,6 +416,28 @@ struct PluginManager::Impl {
         void* user{nullptr};
         std::size_t owner{0};
     };
+    struct PanelEntry {
+        PanelInfo info;
+        GamutPanelFn fn{nullptr};
+        void* user{nullptr};
+        std::size_t owner{0};
+    };
+    struct InspectorEntry {
+        std::string component;
+        GamutInspectorFn fn{nullptr};
+        void* user{nullptr};
+        std::size_t owner{0};
+    };
+    struct GizmoEntry {
+        std::string component;
+        GamutGizmoFn fn{nullptr};
+        void* user{nullptr};
+        std::size_t owner{0};
+    };
+    struct TypeEntry {
+        ComponentTypeInfo info;
+        std::size_t owner{0};
+    };
     struct Live {
         std::unique_ptr<GamutHost> host;
         std::unique_ptr<Library> library;
@@ -423,6 +451,11 @@ struct PluginManager::Impl {
     std::vector<std::shared_ptr<SystemEntry>> systems;
     std::map<std::string, FunctionEntry, std::less<>> functions;
     std::vector<CommandEntry> commands; // registration order
+    std::vector<PanelEntry> panels;
+    std::vector<InspectorEntry> inspectors;
+    std::vector<GizmoEntry> gizmos;
+    std::vector<TypeEntry> component_types;
+    std::vector<std::string> requested_commands;
     gameplay::Simulation* attached{nullptr};
     std::size_t attached_count{0};
     bool loaded{false};
@@ -434,6 +467,8 @@ struct PluginManager::Impl {
     static const GamutSceneV1 kScene;
     static const GamutFunctionsV1 kFunctions;
     static const GamutEditorV1 kEditor;
+    static const GamutEditorV2 kEditor2;
+    static const GamutComponentsV1 kComponents;
 
     static const void* get_interface(GamutHost* host, const char* name) {
         if (!host || !name) return nullptr;
@@ -443,7 +478,12 @@ struct PluginManager::Impl {
         if (n == GAMUT_SYSTEMS_INTERFACE_2) return &kSystems2;
         if (n == GAMUT_SCENE_INTERFACE_1) return &kScene;
         if (n == GAMUT_FUNCTIONS_INTERFACE_1) return &kFunctions;
-        if (n == GAMUT_EDITOR_INTERFACE_1 && host->impl && host->impl->options.target == "editor") return &kEditor;
+        if (n == GAMUT_COMPONENTS_INTERFACE_1) return &kComponents;
+        const bool editor = host->impl && host->impl->options.target == "editor";
+        if (n == GAMUT_EDITOR_INTERFACE_1 && editor) return &kEditor;
+        if (n == GAMUT_EDITOR_INTERFACE_2 && editor) return &kEditor2;
+        if (editor && host->impl->options.extra_interface)
+            if (const void* extra = host->impl->options.extra_interface(n)) return extra;
         return nullptr;
     }
     static void set_host_error(GamutHost* host, const char* message) {
@@ -527,6 +567,86 @@ struct PluginManager::Impl {
         impl.commands.push_back({{std::move(id), std::move(text), host->name}, fn, user, host->status});
         return GAMUT_PLUGIN_OK;
     }
+    // ---- gamut.editor.2 (ADR-0966) ----
+    static bool valid_component_name(const char* c) {
+        if (!c || !*c) return false;
+        const std::string_view v(c);
+        if (v.size() > 96) return false;
+        for (const char ch : v)
+            if (!(std::isalnum(static_cast<unsigned char>(ch)) || ch == '_' || ch == '.' || ch == '-')) return false;
+        return v != "UnknownComponents" && !scene::SerializerRegistry::instance().by_name(v);
+    }
+    static int add_panel(GamutHost* host, const char* name, const char* title, GamutPanelFn fn, void* user) {
+        if (!host || !host->initializing || !name || !fn || !valid_member_name(name)) return GAMUT_PLUGIN_ERROR;
+        Impl& impl = *host->impl;
+        std::string id = std::format("{}.{}", host->name, name);
+        for (const auto& p : impl.panels)
+            if (p.info.id == id) return GAMUT_PLUGIN_ERROR;
+        std::string text = title && *title ? std::string(title) : std::string(name);
+        if (text.size() > 128) text.resize(128);
+        impl.panels.push_back({{std::move(id), std::move(text), host->name}, fn, user, host->status});
+        return GAMUT_PLUGIN_OK;
+    }
+    static int add_inspector(GamutHost* host, const char* component, GamutInspectorFn fn, void* user) {
+        if (!host || !host->initializing || !fn || !valid_component_name(component)) return GAMUT_PLUGIN_ERROR;
+        host->impl->inspectors.push_back({component, fn, user, host->status});
+        return GAMUT_PLUGIN_OK;
+    }
+    static int add_gizmo(GamutHost* host, const char* component, GamutGizmoFn fn, void* user) {
+        if (!host || !host->initializing || !fn || !valid_component_name(component)) return GAMUT_PLUGIN_ERROR;
+        host->impl->gizmos.push_back({component, fn, user, host->status});
+        return GAMUT_PLUGIN_OK;
+    }
+    static int add_component_type(GamutHost* host, const char* component, const char* label, const char* defaults) {
+        if (!host || !host->initializing || !valid_component_name(component)) return GAMUT_PLUGIN_ERROR;
+        Impl& impl = *host->impl;
+        for (const auto& t : impl.component_types)
+            if (t.info.component == component) return GAMUT_PLUGIN_ERROR;
+        std::string d = defaults && *defaults ? std::string(defaults) : std::string("{}");
+        auto parsed = json::parse(d, {.max_depth = 32});
+        if (!parsed || !parsed->is_object()) return GAMUT_PLUGIN_ERROR;
+        std::string text = label && *label ? std::string(label) : std::string(component);
+        if (text.size() > 128) text.resize(128);
+        impl.component_types.push_back({{component, std::move(text), host->name, std::move(d)}, host->status});
+        return GAMUT_PLUGIN_OK;
+    }
+    static int request_command(GamutHost* host, const char* name) {
+        if (!host || !name || host->initializing) return GAMUT_PLUGIN_ERROR;
+        Impl& impl = *host->impl;
+        std::string id = std::format("{}.{}", host->name, name);
+        const bool known = std::any_of(impl.commands.begin(), impl.commands.end(), [&](const CommandEntry& c) { return c.info.id == id; });
+        if (!known) return GAMUT_PLUGIN_ERROR;
+        if (std::find(impl.requested_commands.begin(), impl.requested_commands.end(), id) == impl.requested_commands.end())
+            impl.requested_commands.push_back(std::move(id));
+        return GAMUT_PLUGIN_OK;
+    }
+    static void draw_line(GamutDraw* d, const float a[3], const float b[3], const float rgba[4]) {
+        if (!d || !d->sink || !*d->sink || !a || !b) return;
+        static constexpr float kWhite[4]{1, 1, 1, 1};
+        (*d->sink)(a, b, rgba ? rgba : kWhite);
+    }
+    static void draw_circle(GamutDraw* d, const float c[3], const float n[3], float radius, const float rgba[4]) {
+        if (!d || !c || !(radius > 0.0f) || !std::isfinite(radius)) return;
+        math::Vec3 axis = n ? math::Vec3{n[0], n[1], n[2]} : math::Vec3{0, 1, 0};
+        if (math::length(axis) < 1e-6f) axis = {0, 1, 0};
+        axis = math::normalize(axis);
+        const math::Vec3 ref = std::abs(axis.y) < 0.9f ? math::Vec3{0, 1, 0} : math::Vec3{1, 0, 0};
+        const math::Vec3 u = math::normalize(math::cross(axis, ref));
+        const math::Vec3 v = math::cross(axis, u);
+        constexpr int kSegments = 32;
+        math::Vec3 prev = math::Vec3{c[0], c[1], c[2]} + u * radius;
+        for (int i = 1; i <= kSegments; ++i) {
+            const float t = 6.28318530718f * static_cast<float>(i) / kSegments;
+            const math::Vec3 p = math::Vec3{c[0], c[1], c[2]} + (u * std::cos(t) + v * std::sin(t)) * radius;
+            const float a[3]{prev.x, prev.y, prev.z}, b[3]{p.x, p.y, p.z};
+            draw_line(d, a, b, rgba);
+            prev = p;
+        }
+    }
+    bool owner_loaded(std::size_t owner) const {
+        return owner < statuses.size() && statuses[owner].state == State::Loaded;
+    }
+
     static void editor_notify(GamutHost* host, const char* message, int is_error) {
         if (!host || !message) return;
         Impl& impl = *host->impl;
@@ -589,6 +709,10 @@ struct PluginManager::Impl {
         std::erase_if(systems, [owner](const auto& s) { return s->owner == owner; });
         std::erase_if(functions, [owner](const auto& f) { return f.second.owner == owner; });
         std::erase_if(commands, [owner](const auto& c) { return c.owner == owner; });
+        std::erase_if(panels, [owner](const auto& c) { return c.owner == owner; });
+        std::erase_if(inspectors, [owner](const auto& c) { return c.owner == owner; });
+        std::erase_if(gizmos, [owner](const auto& c) { return c.owner == owner; });
+        std::erase_if(component_types, [owner](const auto& c) { return c.owner == owner; });
         statuses[owner].systems.clear();
         statuses[owner].functions.clear();
         statuses[owner].commands.clear();
@@ -762,6 +886,10 @@ const GamutFunctionsV1 PluginManager::Impl::kFunctions{sizeof(GamutFunctionsV1),
                                                         &Impl::set_result, &Impl::set_call_error,
                                                         &Impl::call_from_plugin};
 const GamutEditorV1 PluginManager::Impl::kEditor{sizeof(GamutEditorV1), &Impl::add_command, &Impl::editor_notify};
+const GamutEditorV2 PluginManager::Impl::kEditor2{sizeof(GamutEditorV2), &Impl::add_command,      &Impl::editor_notify,
+                                                  &Impl::add_panel,      &Impl::add_inspector,    &Impl::add_component_type,
+                                                  &Impl::add_gizmo,      &Impl::request_command,  &Impl::draw_line,
+                                                  &Impl::draw_circle};
 
 namespace {
 GamutEntity scene_find(GamutScene* s, const char* name) {
@@ -775,13 +903,13 @@ bool refuse_structural(const char* what) {
     return true;
 }
 GamutEntity scene_create(GamutScene* s, const char* name, GamutEntity parent) {
-    if (!s || !s->scene || refuse_structural("create")) return GAMUT_NULL_ENTITY;
+    if (!s || !s->scene || s->read_only || refuse_structural("create")) return GAMUT_NULL_ENTITY;
     scene::Entity p = parent == GAMUT_NULL_ENTITY ? scene::kNullEntity : from_handle(parent);
     if (!p.is_null() && !s->scene->world().alive(p)) return GAMUT_NULL_ENTITY;
     return to_handle(s->scene->create(name ? name : "Entity", p));
 }
 void scene_destroy(GamutScene* s, GamutEntity e) {
-    if (!s || !s->scene || e == GAMUT_NULL_ENTITY || refuse_structural("destroy")) return;
+    if (!s || !s->scene || s->read_only || e == GAMUT_NULL_ENTITY || refuse_structural("destroy")) return;
     const scene::Entity ent = from_handle(e);
     if (s->scene->world().alive(ent)) s->scene->destroy(ent);
 }
@@ -814,7 +942,7 @@ int get_position(GamutScene* s, GamutEntity e, float out[3]) {
 }
 int set_position(GamutScene* s, GamutEntity e, const float v[3]) {
     auto* t = live_transform(s, e);
-    if (!t || !v) return GAMUT_PLUGIN_ERROR;
+    if (!t || s->read_only || !v) return GAMUT_PLUGIN_ERROR;
     t->position = {v[0], v[1], v[2]};
     return GAMUT_PLUGIN_OK;
 }
@@ -829,7 +957,7 @@ int get_rotation(GamutScene* s, GamutEntity e, float out[4]) {
 }
 int set_rotation(GamutScene* s, GamutEntity e, const float q[4]) {
     auto* t = live_transform(s, e);
-    if (!t || !q) return GAMUT_PLUGIN_ERROR;
+    if (!t || s->read_only || !q) return GAMUT_PLUGIN_ERROR;
     t->rotation = math::Quat{q[0], q[1], q[2], q[3]};
     return GAMUT_PLUGIN_OK;
 }
@@ -839,7 +967,7 @@ int get_scale(GamutScene* s, GamutEntity e, float out[3]) {
 }
 int set_scale(GamutScene* s, GamutEntity e, const float v[3]) {
     auto* t = live_transform(s, e);
-    if (!t || !v) return GAMUT_PLUGIN_ERROR;
+    if (!t || s->read_only || !v) return GAMUT_PLUGIN_ERROR;
     t->scale = {v[0], v[1], v[2]};
     return GAMUT_PLUGIN_OK;
 }
@@ -847,7 +975,74 @@ GamutEntity scene_parent(GamutScene* s, GamutEntity e) {
     if (!scene_alive(s, e)) return GAMUT_NULL_ENTITY;
     return to_handle(s->scene->parent(from_handle(e)));
 }
+// ---- gamut.components.1 (ADR-0966) ----
+const json::Value* find_unknown(const scene::UnknownComponents* u, std::string_view name) {
+    if (!u) return nullptr;
+    for (const auto& [k, v] : u->components)
+        if (k == name) return &v;
+    return nullptr;
+}
+int comp_has(GamutScene* s, GamutEntity e, const char* c) {
+    if (!scene_alive(s, e) || !c) return 0;
+    return find_unknown(s->scene->world().get<scene::UnknownComponents>(from_handle(e)), c) ? 1 : 0;
+}
+std::size_t comp_get(GamutScene* s, GamutEntity e, const char* c, char* buffer, std::size_t cap) {
+    if (buffer && cap > 0) buffer[0] = '\0';
+    if (!scene_alive(s, e) || !c) return GAMUT_NO_COMPONENT;
+    const json::Value* v = find_unknown(s->scene->world().get<scene::UnknownComponents>(from_handle(e)), c);
+    if (!v) return GAMUT_NO_COMPONENT;
+    const std::string text = json::stringify(*v, false);
+    if (buffer && cap > 0) {
+        const std::size_t n = std::min(cap - 1, text.size());
+        std::memcpy(buffer, text.data(), n);
+        buffer[n] = '\0';
+    }
+    return text.size();
+}
+bool comp_writable(GamutScene* s, GamutEntity e, const char* c) {
+    if (!scene_alive(s, e) || !c || !*c || s->read_only || refuse_structural("components")) return false;
+    return std::string_view(c) != "UnknownComponents" && !scene::SerializerRegistry::instance().by_name(c);
+}
+int comp_set(GamutScene* s, GamutEntity e, const char* c, const char* text) {
+    if (!comp_writable(s, e, c) || !text) return GAMUT_PLUGIN_ERROR;
+    auto v = json::parse(text, {.max_depth = 64});
+    if (!v || !v->is_object()) return GAMUT_PLUGIN_ERROR;
+    ecs::World& w = s->scene->world();
+    const scene::Entity ent = from_handle(e);
+    auto* u = w.get<scene::UnknownComponents>(ent);
+    if (!u) u = &w.add<scene::UnknownComponents>(ent);
+    for (auto& [k, val] : u->components)
+        if (k == c) {
+            val = std::move(*v);
+            return GAMUT_PLUGIN_OK;
+        }
+    u->components.emplace_back(c, std::move(*v));
+    return GAMUT_PLUGIN_OK;
+}
+int comp_remove(GamutScene* s, GamutEntity e, const char* c) {
+    if (!comp_writable(s, e, c)) return GAMUT_PLUGIN_ERROR;
+    ecs::World& w = s->scene->world();
+    const scene::Entity ent = from_handle(e);
+    auto* u = w.get<scene::UnknownComponents>(ent);
+    if (!u) return GAMUT_PLUGIN_ERROR;
+    const auto n = std::erase_if(u->components, [&](const auto& kv) { return kv.first == c; });
+    if (u->components.empty()) w.remove<scene::UnknownComponents>(ent);
+    return n > 0 ? GAMUT_PLUGIN_OK : GAMUT_PLUGIN_ERROR;
+}
+void comp_each(GamutScene* s, const char* c, GamutEntityFn fn, void* user) {
+    if (!s || !s->scene || !c || !fn) return;
+    std::vector<scene::Entity> hits; // collected first: fn may change components
+    s->scene->world().each<scene::UnknownComponents>([&](scene::Entity e, scene::UnknownComponents& u) {
+        if (find_unknown(&u, c)) hits.push_back(e);
+    });
+    for (const scene::Entity e : hits)
+        if (s->scene->world().alive(e) && fn(user, to_handle(e)) != 0) break;
+}
+
 } // namespace
+
+const GamutComponentsV1 PluginManager::Impl::kComponents{sizeof(GamutComponentsV1), &comp_has, &comp_get, &comp_set,
+                                                          &comp_remove, &comp_each};
 
 const GamutSceneV1 PluginManager::Impl::kScene{sizeof(GamutSceneV1), &scene_find,   &scene_create, &scene_destroy,
                                                 &scene_alive,          &scene_count,  &scene_name,   &get_position,
@@ -866,6 +1061,56 @@ void PluginManager::load_directory(const fs::Path& plugins_dir) {
     impl_->load_all(std::move(manifests));
 }
 void PluginManager::load(std::vector<Manifest> manifests) { impl_->load_all(std::move(manifests)); }
+
+std::vector<PanelInfo> PluginManager::panels() const {
+    std::vector<PanelInfo> out;
+    for (const auto& p : impl_->panels)
+        if (impl_->owner_loaded(p.owner)) out.push_back(p.info);
+    return out;
+}
+bool PluginManager::draw_panel(std::string_view id, GamutUi* ui, scene::Scene& scene) {
+    for (const auto& p : impl_->panels)
+        if (p.info.id == id && impl_->owner_loaded(p.owner)) {
+            GamutScene vs{&scene, true};
+            p.fn(p.user, ui, &vs);
+            return true;
+        }
+    return false;
+}
+std::vector<ComponentTypeInfo> PluginManager::component_types() const {
+    std::vector<ComponentTypeInfo> out;
+    for (const auto& t : impl_->component_types)
+        if (impl_->owner_loaded(t.owner)) out.push_back(t.info);
+    return out;
+}
+bool PluginManager::has_inspector(std::string_view component) const {
+    return std::any_of(impl_->inspectors.begin(), impl_->inspectors.end(),
+                       [&](const auto& i) { return i.component == component && impl_->owner_loaded(i.owner); });
+}
+bool PluginManager::draw_inspector(std::string_view component, GamutUi* ui, scene::Scene& scene, scene::Entity e) {
+    bool drew = false;
+    for (const auto& i : impl_->inspectors)
+        if (i.component == component && impl_->owner_loaded(i.owner)) {
+            GamutScene vs{&scene, true};
+            i.fn(i.user, ui, &vs, to_handle(e));
+            drew = true;
+        }
+    return drew;
+}
+std::size_t PluginManager::draw_gizmos(scene::Scene& scene, scene::Entity e, const LineSink& sink) {
+    const auto* u = scene.world().get<scene::UnknownComponents>(e);
+    if (!u || impl_->gizmos.empty()) return 0;
+    std::size_t n = 0;
+    GamutDraw draw{&sink};
+    for (const auto& g : impl_->gizmos) {
+        if (!impl_->owner_loaded(g.owner) || !find_unknown(u, g.component)) continue;
+        GamutScene vs{&scene, true};
+        g.fn(g.user, &draw, &vs, to_handle(e));
+        ++n;
+    }
+    return n;
+}
+std::vector<std::string> PluginManager::take_requested_commands() { return std::exchange(impl_->requested_commands, {}); }
 void PluginManager::attach(gameplay::Simulation& sim) { impl_->attach(sim); }
 Result<std::string> PluginManager::call(std::string_view full_name, std::string_view args_json) {
     return impl_->invoke(full_name, args_json);

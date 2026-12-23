@@ -743,6 +743,7 @@ void Editor::draw_workspace(float) {
     draw_test_runner();
     draw_frame_debugger();
     draw_plugins_panel();
+    draw_plugin_panels();
     draw_behavior_tree_editor();
     draw_ui_editor();
     draw_place_panel();
@@ -2435,11 +2436,9 @@ bool Editor::inspect_components(Entity e) {
         w.remove_raw(e, remove_schema->id);
         changed = true;
     }
-    if (const auto* u = w.get<UnknownComponents>(e); u && !u->components.empty()) {
-        if (experience_ != Experience::Guided && ImGui::CollapsingHeader("Unknown Components")) {
-            for (const auto& [name, value] : u->components) ImGui::BulletText("%s (preserved)", name.c_str());
-        }
-    }
+    // Plugin components (ADR-0966): a plugin inspector when one is registered, otherwise
+    // generic fields; data no loaded plugin owns is still kept and shown.
+    changed |= draw_plugin_components(e);
     if (remove_camera) {
         w.remove<CameraComponent>(e);
         changed = true;

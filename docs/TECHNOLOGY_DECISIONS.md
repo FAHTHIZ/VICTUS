@@ -8633,6 +8633,21 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Consequences:** One preset file serves Studio, local CLI exports and CI. Studio still exports desktop builds for the host OS only, and the Android APK is still built with Gradle outside Studio. Tests: "export presets save, load and drive an export (ADR-0965)" and "studio export: presets per target are saved, applied and shared with the CLI (ADR-0965)".
 
+### ADR-0966: Studio extensions from plugins: panels, inspectors, gizmos and component types
+
+**Status:** Accepted
+
+**Context:** Editor plugins could add menu commands and notifications only (`gamut.editor.1`). Data a plugin kept on entities showed as a bullet list under "Unknown Components", which could not be edited or removed. Unity has custom editors and property drawers, Unreal has Editor Utility Widgets and detail customisations, and Godot has `EditorPlugin` with docks, inspector plugins and gizmo plugins (audit E14, P1).
+
+**Decision:** Plugin API 1.3 adds three interfaces, keeping the C ABI and the JSON data model:
+- `gamut.components.1` (every host): `has`, `get_json`, `set_json`, `remove` and `each` for plugin-owned components. These are JSON objects stored in `scene::UnknownComponents`, so they save, load, prefab-diff and undo like any unknown component, with no new engine type. Names used by engine serializers (and `UnknownComponents` itself) are refused. Writes are refused inside parallel systems and on read-only scenes.
+- `gamut.editor.2` (editor hosts): the v1 functions plus `add_panel`, `add_inspector`, `add_gizmo`, `add_component_type` (a label and a JSON object of defaults), `request_command`, `draw_line` and `draw_circle`. Registration works only during `init`, and registrations are dropped with their plugin.
+- `gamut.ui.1` (served by Studio through `HostOptions::extra_interface`): a fixed set of immediate-mode widgets (text, heading, button, checkbox, sliders, text input, colour, combo). It also has `field_*` helpers that read and write keys of the inspected component.
+
+Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the transform setters do nothing. Panels and inspectors change data only through `field_*` (inspectors) or `request_command`, which queues a registered command. Studio runs queued commands as one undo step each at the start of the next frame, and only while editing. This keeps every scene change on the existing undo path and out of the middle of an ImGui frame. Studio draws open panels as dockable windows (Plugins menu > Panels). The Inspector draws each plugin component under its own header: the plugin inspector when one is registered, otherwise generic number, bool and string fields, with Remove on the header's context menu and a Remove button. Add Component lists registered types under "Plugins". Gizmos draw for selected entities with the component through the viewport's debug lines, capped at 65,536 lines a frame. ImGui types never cross the ABI.
+
+**Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
+
 ### ADR-0900: Debug lines split into short pieces; editor grid fade and major lines
 
 **Status:** Accepted (2026-12-23). Extends ADR-0563 (grid and snap settings).
