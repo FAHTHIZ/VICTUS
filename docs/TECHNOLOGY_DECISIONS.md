@@ -8372,6 +8372,18 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Evidence:** `gamut_procgen_tests -tc="*ADR-0959*"` (deterministic, finite, outward-facing bark, leaf count, size and triangle budget) and `gamut_gpu_tests -tc="*ADR-0959*"` (the branched tree renders a green canopy with bark visible through it, saved as `trees_kinds.png`).
 
+### ADR-0960: Surface snapping for the Move gizmo
+
+**Status:** Accepted (2026-12-23). Audit E5.
+
+**Context:** Studio had grid snap, vertex snap (V) and Drop to Floor (ADR-0419, against bounds and only downward), but no way to drag a prop over a scene and have it sit on the table, shelf or wall under the pointer. Unity does this with Ctrl+Shift while dragging the move handle.
+
+**Decision:** While a Move drag runs with Ctrl+Shift held (`Editor::set_surface_snap` for tests and tools), `surface_snap_target` casts the pointer ray against the triangles of every visible, pickable, unselected mesh (primitives, imported models and procedural meshes, geometry cached per mesh like vertex snap) after a bounds test, two-sided, plus `terrain::raycast`; the nearest hit wins and its normal faces the camera. The selection's pivot goes to the hit point, pushed out along the normal so the selection's world box touches the surface (for a floor, its bottom sits on it; for a wall, its back). The move is measured from the drag's start each frame and is one undo step like any gizmo drag. The vertex-snap marker shows the hit. Ctrl alone still inverts grid snapping.
+
+**Consequences:** Resting is against the world box of the selection, not its triangles, so a rotated or irregular object can float slightly or sink into slopes; there is no rotate-to-normal option yet; dense meshes are tested triangle by triangle on the main thread (no BVH), fine for props but slow when pointing at a million-triangle scan.
+
+**Evidence:** `gamut_editor_tests -tc="*surface snapping*"` (top and front faces with their normals, sky and the mover itself never hit, resting heights, repeatable drag, one undo step).
+
 ### ADR-0900: Debug lines split into short pieces; editor grid fade and major lines
 
 **Status:** Accepted (2026-12-23). Extends ADR-0563 (grid and snap settings).

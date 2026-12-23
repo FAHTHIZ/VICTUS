@@ -1829,6 +1829,58 @@ TEST_CASE("editor: spline points drag, insert, delete and cancel in the viewport
     CHECK(points().size() == 3);
 }
 
+TEST_CASE("editor: surface snapping rests the dragged selection on the surface under the pointer (ADR-0960)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "SurfaceSnap", "SurfaceSnap", "empty").ok());
+    editor::Editor& ed = *h.ed;
+    const math::Vec2 vs{float(Harness::VW), float(Harness::VH)};
+    Scene& s = ed.edit_scene();
+    const Entity mover = ed.create_entity(editor::Primitive::Cube);
+    const Entity target = ed.create_entity(editor::Primitive::Cube);
+    const Uuid mover_id = s.uuid(mover);
+    s.world().get<Transform>(mover)->position = {0, 0.5f, 0};
+    s.world().get<Transform>(target)->position = {3, 0.5f, 0};
+    s.world().get<Transform>(target)->scale = {2, 1, 2};
+    s.update_transforms();
+    ed.camera().target = {1.5f, 0.5f, 0};
+    ed.camera().distance = 10.0f;
+    ed.select(s.find(mover_id));
+    h.frames(2);
+
+    // The ray finds the target's top face (normal up) and its front face (normal toward the camera).
+    const auto top = ed.surface_snap_target(gizmo_px(ed, {3.2f, 1.0f, 0.1f}), vs);
+    REQUIRE(top.has_value());
+    CHECK(top->point.y == doctest::Approx(1.0f).epsilon(1e-3));
+    CHECK(top->normal.y > 0.99f);
+    CHECK(top->entity == target);
+    CHECK_FALSE(ed.surface_snap_target(gizmo_px(ed, {1.5f, 4.0f, 0}), vs).has_value()); // sky
+    CHECK_FALSE(ed.surface_snap_target(gizmo_px(ed, {0, 0.5f, 0.5f}), vs).has_value()); // only the mover there
+
+    const std::size_t depth = ed.undo_stack().size();
+    const math::Vec3 grab{gizmo_length(ed, {0, 0.5f, 0}) * 0.7f, 0.5f, 0};
+    REQUIRE(ed.gizmo_press(gizmo_px(ed, grab), vs));
+    ed.set_surface_snap(true);
+    ed.gizmo_drag(gizmo_px(ed, {3.2f, 1.0f, 0.1f}), vs);
+    const Transform* t = s.world().get<Transform>(s.find(mover_id));
+    // Resting on the top: the 1 m cube's bottom on y = 1, its pivot under the pointer.
+    CHECK(t->position.y == doctest::Approx(1.5f).epsilon(1e-3));
+    CHECK(t->position.x == doctest::Approx(3.2f).epsilon(1e-2));
+    // The same drag a second time gives the same place (measured from the start, not the last move).
+    ed.gizmo_drag(gizmo_px(ed, {3.2f, 1.0f, 0.1f}), vs);
+    CHECK(t->position.y == doctest::Approx(1.5f).epsilon(1e-3));
+    // Against the front face: pushed out along +Z by half its depth.
+    ed.gizmo_drag(gizmo_px(ed, {3.0f, 0.5f, 1.0f}), vs);
+    CHECK(t->position.z == doctest::Approx(1.5f).epsilon(1e-3));
+    CHECK(t->position.y == doctest::Approx(0.5f).epsilon(1e-2));
+    ed.gizmo_release();
+    ed.set_surface_snap(false);
+    REQUIRE(ed.undo_stack().size() == depth + 1);
+    ed.undo();
+    CHECK(s.world().get<Transform>(s.find(mover_id))->position == math::Vec3{0, 0.5f, 0});
+}
+
 TEST_CASE("editor: vertex snapping puts the dragged pivot on another object's vertex") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;

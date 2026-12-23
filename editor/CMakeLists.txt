@@ -28,6 +28,7 @@ add_library(gamut_editor_core STATIC
     src/gizmo.cpp
     src/gizmo_tool.cpp
     src/vertex_snap.cpp
+    src/surface_snap.cpp
     src/spline_edit.cpp
     src/thumbnails.cpp
     src/widgets.cpp

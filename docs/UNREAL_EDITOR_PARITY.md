@@ -34,6 +34,7 @@ Short answer: **the engine is not finished.** The everyday editing loop is cover
 | Ctrl+D duplicate, Delete, copy/paste | Same | Have |
 | Snap to floor (End) | Edit > Drop to Floor (End), onto meshes and terrain, one undo step | Have |
 | Vertex snapping (V) | Hold V while dragging the Move gizmo: the pivot snaps to the nearest vertex of another object (primitives and imported models) | Done |
+| Surface snapping | Hold Ctrl+Shift while dragging the Move gizmo: the selection rests against the mesh triangle or terrain under the pointer (ADR-0960); no align-to-normal rotation | Done |
 | Undo history window | History panel | Have |
 | Prefab-like reuse (Blueprint classes, Packed Level Actors) | Prefabs with a prefab stage | Have |
 | Level instances / sub-levels | Nested prefabs only; no scene-in-scene instances | Missing |

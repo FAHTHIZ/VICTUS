@@ -149,6 +149,15 @@ void Editor::gizmo_drag(math::Vec2 pixel, math::Vec2 size, bool invert_snap) {
             d.translation = *v - gizmo_active_->frame().pivot;
             vertex_snap_point_ = v;
         }
+    } else if (surface_snap_held_ && gizmo_active_->mode() == gizmo::Mode::Translate) {
+        // Surface snapping (ADR-0960): measured from where the drag began, so the result does not
+        // depend on the previous frame's move.
+        if (const auto hit = surface_snap_target(pixel, size)) {
+            apply_gizmo_delta(gizmo::Delta{});
+            const math::Vec3 pivot = gizmo_active_->frame().pivot;
+            d.translation = surface_snap_pivot(*hit, pivot) - pivot;
+            vertex_snap_point_ = hit->point;
+        }
     }
     apply_gizmo_delta(d);
 }
@@ -216,7 +225,8 @@ void Editor::gizmo_viewport(math::Vec2 origin, math::Vec2 size, bool hovered, bo
             gizmo_cancel();
         } else if (gizmo_consumed_click_) {
             vertex_snap_held_ = ImGui::IsKeyDown(ImGuiKey_V);
-            if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) gizmo_drag(mouse, size, io.KeyCtrl);
+            surface_snap_held_ = io.KeyCtrl && io.KeyShift;
+            if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) gizmo_drag(mouse, size, io.KeyCtrl && !io.KeyShift);
             else gizmo_release();
         }
     } else {

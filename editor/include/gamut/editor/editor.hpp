@@ -2304,6 +2304,18 @@ public:
     // `radius` pixels; nearer the camera wins a tie.
     [[nodiscard]] std::optional<math::Vec3> vertex_snap_target(math::Vec2 pixel, math::Vec2 viewport_size,
                                                                float radius = kVertexSnapPixels);
+    // Surface snapping (ADR-0960, Unity's Ctrl+Shift drag): while a Move drag runs with it held,
+    // the selection follows the triangle or terrain under the pointer and rests against it
+    // (its world box touches the surface along the hit normal). The viewport holds it while
+    // Ctrl+Shift is down; tests and tools set it directly.
+    void set_surface_snap(bool held) noexcept { surface_snap_held_ = held; }
+    [[nodiscard]] bool surface_snap_held() const noexcept { return surface_snap_held_; }
+    struct SurfaceSnapHit {
+        math::Vec3 point, normal; // world space; the normal faces the camera
+        scene::Entity entity;
+    };
+    // Nearest triangle of an unselected visible mesh, or terrain, under `pixel`.
+    [[nodiscard]] std::optional<SurfaceSnapHit> surface_snap_target(math::Vec2 pixel, math::Vec2 viewport_size);
     // Where the last drag snapped (drawn as a marker), or nullopt.
     [[nodiscard]] std::optional<math::Vec3> vertex_snap_point() const noexcept { return vertex_snap_point_; }
     // Spline control points of the selected entity in the viewport (spline_edit.cpp, ADR-0598).
@@ -3390,6 +3402,14 @@ private:
     // first vertex snap against it; empty for meshes that could not be read.
     std::unordered_map<std::string, std::vector<math::Vec3>> snap_vertices_;
     const std::vector<math::Vec3>& snap_vertices(scene::Entity e);
+    bool surface_snap_held_{false};
+    struct SnapTriangles {
+        std::vector<math::Vec3> positions;
+        std::vector<std::uint32_t> indices;
+    };
+    std::unordered_map<std::string, SnapTriangles> snap_triangles_;
+    const SnapTriangles& snap_triangles(scene::Entity e);
+    math::Vec3 surface_snap_pivot(const SurfaceSnapHit& hit, math::Vec3 pivot);
     gizmo::DrawList gizmo_draw_;
     void apply_gizmo_delta(const gizmo::Delta& d);
     void gizmo_viewport(math::Vec2 origin, math::Vec2 size, bool hovered, bool painting);

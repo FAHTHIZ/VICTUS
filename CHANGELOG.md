@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Studio surface snapping (ADR-0960): hold Ctrl+Shift while dragging the Move gizmo and the selection rests against the mesh face or terrain under the pointer, on a table top or flat against a wall.
 - Branched procedural trees (ADR-0959): the Tree component's new "branched" kind grows trunk, limbs, branches and twigs with individual leaves, so canopies show limbs, gaps and dappled shadows.
 - Foliage impostors bake on Background jobs when asynchronous loading is on (ADR-0958), so loading a level with impostor foliage no longer stalls the first frame in the Player.
 - Foliage painting re-uploads only the touched area (ADR-0957): each layer draws from up to 8x8 retained groups, one per tile of terrain chunks, instead of one group rebuilt on every brush dab; the mesh-to-impostor hand-off no longer drops clusters in its fade band.
