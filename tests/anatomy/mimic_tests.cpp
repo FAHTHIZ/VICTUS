@@ -1873,6 +1873,38 @@ TEST_CASE("MIMIC: the eye-look shapes turn the eyeballs inside the lids and tong
         tip = std::max(tip, p.z);
     }
     CHECK(tip > incisor + 0.005f);
+    // The rest tongue has a broad, rounded tip: 4 mm behind it, it is at least 18 mm wide.
+    float tip_z = -1e9f;
+    for (std::uint32_t i = 0; i < tongue->index_count; ++i) tip_z = std::max(tip_z, b.positions[b.indices[tongue->first_index + i]].z);
+    float half = 0;
+    for (std::uint32_t i = 0; i < tongue->index_count; ++i) {
+        const Vec3 p = b.positions[b.indices[tongue->first_index + i]];
+        if (std::abs(p.z - (tip_z - 0.004f)) < 0.0012f) half = std::max(half, std::abs(p.x));
+    }
+    CHECK(half > 0.009f);
+    // With the jaw half open, the protruded tongue passes over the lower incisors, not through them:
+    // above the incisor crowns (their last 6 mm in depth, |x| < 8 mm) it stays above the incisal edge.
+    const Expression& jaw = find("jawOpen");
+    const auto moved_by = [&](const Expression& x, std::uint32_t v) {
+        const auto it = std::lower_bound(x.indices.begin(), x.indices.end(), v);
+        return it != x.indices.end() && *it == v ? x.position_deltas[std::size_t(it - x.indices.begin())] : Vec3{0, 0, 0};
+    };
+    float front = -1e9f, edge = -1e9f;
+    for (std::uint32_t i = 0; i < teeth->index_count; ++i) {
+        const std::uint32_t v = b.indices[teeth->first_index + i];
+        const Vec3 p = b.positions[v] + moved_by(jaw, v) * 0.55f;
+        if (std::abs(p.x) < 0.008f) front = std::max(front, p.z), edge = std::max(edge, p.y);
+    }
+    std::size_t over = 0;
+    for (std::uint32_t i = 0; i < tongue->index_count; ++i) {
+        const std::uint32_t v = b.indices[tongue->first_index + i];
+        const Vec3 p = b.positions[v] + moved_by(jaw, v) * 0.55f + moved_by(t, v);
+        if (std::abs(p.x) < 0.008f && p.z > front - 0.006f && p.z < front) {
+            ++over;
+            CHECK(p.y > edge);
+        }
+    }
+    CHECK(over > 10);
 }
 
 TEST_CASE("MIMIC: baked LODs simplify every part within their error and export as MSFT_lod") {

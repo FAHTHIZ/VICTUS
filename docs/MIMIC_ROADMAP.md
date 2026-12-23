@@ -402,3 +402,5 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: M7 LODs (ADR-0620, `mimic_lod.cpp`): four baked levels with part rules, local
   Hausdorff-gated quadric simplification, `MSFT_lod` export, `gamut body --lods`, `mimic_look lod=N`.
   Khronos validator 0 errors.
+- 2026-12-23: tongue reshaped (rounded 30 mm tip) and `tongueOut` re-pathed over the incisors and
+  lower lip; new checks for tip width and incisor clearance at `jawOpen` 0.55.
