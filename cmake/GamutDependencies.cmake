@@ -612,6 +612,43 @@ function(gamut_fetch_draco)
     endif()
 endfunction()
 
+# libwebp 1.6.0 (BSD-3-Clause). https://github.com/webmproject/libwebp
+# Decoder only (the libwebpdecoder sources: src/dec, the decoding DSP and utils), for WebP
+# textures: render::decode_image and glTF EXT_texture_webp (ADR-0802). libwebp's own CMake builds
+# the encoder, tools and examples; the sources are compiled directly. SIMD is the baseline the
+# compiler targets (SSE2 on x86-64, NEON on arm64); no threads.
+function(gamut_fetch_libwebp)
+    if(TARGET gamut_webp)
+        return()
+    endif()
+    FetchContent_Declare(libwebp
+        URL https://github.com/webmproject/libwebp/archive/refs/tags/v1.6.0.tar.gz
+        URL_HASH SHA256=93a852c2b3efafee3723efd4636de855b46f9fe1efddd607e1f42f60fc8f2136
+        DOWNLOAD_EXTRACT_TIMESTAMP ON
+        SOURCE_SUBDIR gamut_no_cmake)
+    FetchContent_MakeAvailable(libwebp)
+    set(_w ${libwebp_SOURCE_DIR}/src)
+    file(GLOB _webp_sources ${_w}/dec/*.c ${_w}/dsp/*.c ${_w}/utils/*.c)
+    list(FILTER _webp_sources EXCLUDE REGEX "/dsp/(enc|cost|ssim|lossless_enc)[^/]*\\.c$")
+    list(FILTER _webp_sources EXCLUDE REGEX "/utils/(bit_writer_utils|huffman_encode_utils|quant_levels_utils)\\.c$")
+    add_library(gamut_webp STATIC ${_webp_sources})
+    target_include_directories(gamut_webp SYSTEM PUBLIC ${_w} PRIVATE ${libwebp_SOURCE_DIR})
+    set_target_properties(gamut_webp PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 11)
+    target_compile_options(gamut_webp PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/w,-w>)
+    gamut_third_party_tsan(gamut_webp)
+    if(GAMUT_BUILD_TESTS)
+        # Test-only encoder: the tests make their WebP fixtures with libwebp itself. Never linked
+        # into the engine, Studio or games.
+        file(GLOB _webp_enc_sources ${_w}/enc/*.c ${_w}/dsp/enc*.c ${_w}/dsp/cost*.c ${_w}/dsp/ssim*.c
+            ${_w}/dsp/lossless_enc*.c ${_w}/utils/bit_writer_utils.c ${_w}/utils/huffman_encode_utils.c
+            ${_w}/utils/quant_levels_utils.c ${libwebp_SOURCE_DIR}/sharpyuv/*.c)
+        add_library(gamut_webp_encoder STATIC EXCLUDE_FROM_ALL ${_webp_enc_sources})
+        target_include_directories(gamut_webp_encoder PRIVATE ${libwebp_SOURCE_DIR})
+        target_link_libraries(gamut_webp_encoder PUBLIC gamut_webp)
+        target_compile_options(gamut_webp_encoder PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/w,-w>)
+    endif()
+endfunction()
+
 # xatlas f700c779 (MIT). https://github.com/jpcy/xatlas
 # Lightmap UV unwrapping and chart packing for baked lighting (engine/render lightmap.cpp,
 # ADR-0122). Built single-threaded (XA_MULTITHREADED=0) so atlases are deterministic.

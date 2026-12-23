@@ -19,7 +19,11 @@ struct Image {
     [[nodiscard]] std::uint32_t pixel(std::uint32_t x, std::uint32_t y) const noexcept; // packed 0xAABBGGRR
 };
 
+// PNG, JPEG, TGA, BMP, GIF (first frame), PSD, PIC, PNM through stb_image, and WebP (lossy,
+// lossless, with alpha; not animated) through libwebp (ADR-0802). Always RGBA8.
 [[nodiscard]] Result<Image> decode_image(std::span<const std::uint8_t> encoded);
+// True when `encoded` starts with a WebP (RIFF/WEBP) header.
+[[nodiscard]] bool is_webp_image(std::span<const std::uint8_t> encoded) noexcept;
 [[nodiscard]] Result<Image> load_image(const fs::Path& path);
 [[nodiscard]] Result<std::vector<std::uint8_t>> encode_png(const Image& image);
 [[nodiscard]] Status save_png(const fs::Path& path, const Image& image);

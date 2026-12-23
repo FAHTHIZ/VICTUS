@@ -7,8 +7,10 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <limits>
 
 #include "stb_image.h"
+#include "webp/decode.h"
 #include "stb_image_write.h"
 
 namespace gamut::render {
@@ -20,7 +22,44 @@ std::uint32_t Image::pixel(std::uint32_t x, std::uint32_t y) const noexcept {
     return v;
 }
 
+namespace {
+
+// RIFF container with the WEBP form type (lossy VP8, lossless VP8L or extended VP8X).
+bool is_webp(std::span<const std::uint8_t> b) noexcept {
+    return b.size() >= 12 && std::memcmp(b.data(), "RIFF", 4) == 0 && std::memcmp(b.data() + 8, "WEBP", 4) == 0;
+}
+
+// Largest decoded image accepted (pixels): 16384 x 16384, the largest texture Gamut cooks.
+constexpr std::uint64_t kMaxDecodedPixels = 16384ull * 16384ull;
+
+// WebP (ADR-0802) through libwebp's decoder. Animated WebP is rejected with a message.
+Result<Image> decode_webp(std::span<const std::uint8_t> encoded) {
+    WebPBitstreamFeatures features;
+    if (WebPGetFeatures(encoded.data(), encoded.size(), &features) != VP8_STATUS_OK || features.width <= 0 ||
+        features.height <= 0)
+        return make_error(ErrorCode::ParseError, "image decode failed: corrupt or truncated WebP header");
+    if (features.has_animation)
+        return make_error(ErrorCode::ParseError, "image decode failed: animated WebP is not supported");
+    const auto w = static_cast<std::uint32_t>(features.width), h = static_cast<std::uint32_t>(features.height);
+    if (std::uint64_t{w} * h > kMaxDecodedPixels)
+        return make_error(ErrorCode::ParseError, std::format("image decode failed: WebP is too large ({}x{})", w, h));
+    Image img;
+    img.width = w;
+    img.height = h;
+    img.pixels.resize(std::size_t{w} * h * 4);
+    if (!WebPDecodeRGBAInto(encoded.data(), encoded.size(), img.pixels.data(), img.pixels.size(), static_cast<int>(w * 4)))
+        return make_error(ErrorCode::ParseError, "image decode failed: corrupt or truncated WebP data");
+    return img;
+}
+
+} // namespace
+
+bool is_webp_image(std::span<const std::uint8_t> encoded) noexcept { return is_webp(encoded); }
+
 Result<Image> decode_image(std::span<const std::uint8_t> encoded) {
+    if (is_webp(encoded)) return decode_webp(encoded);
+    if (encoded.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+        return make_error(ErrorCode::ParseError, "image decode failed: file is larger than 2 GiB");
     int w = 0, h = 0, comp = 0;
     stbi_uc* data = stbi_load_from_memory(encoded.data(), static_cast<int>(encoded.size()), &w, &h, &comp, 4);
     if (!data) return make_error(ErrorCode::ParseError, std::format("image decode failed: {}", stbi_failure_reason()));

@@ -66,4 +66,4 @@ target_include_directories(gamut_flip SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third
 if(NOT MSVC)
     target_compile_options(gamut_flip PRIVATE -O2 -w)
 endif()
-target_link_libraries(gamut_render PUBLIC gamut_stb PRIVATE gamut_meshoptimizer gamut_xatlas gamut_flip)
+target_link_libraries(gamut_render PUBLIC gamut_stb PRIVATE gamut_meshoptimizer gamut_xatlas gamut_flip gamut_webp)
