@@ -1,0 +1,373 @@
+// MIMIC soft tissue (ADR-0625): spring-handle secondary motion on skinned bodies.
+#include "gamut/anatomy/anatomy.hpp"
+#include "gamut/anatomy/capture.hpp"
+#include "gamut/anatomy/mimic.hpp"
+#include "gamut/anatomy/tissue.hpp"
+#include <doctest.h>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <functional>
+#include <string>
+#include <vector>
+
+#if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__) || !defined(NDEBUG)
+#define GAMUT_TISSUE_SLOW 1
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer) || __has_feature(memory_sanitizer)
+#define GAMUT_TISSUE_SLOW 1
+#endif
+#endif
+#ifndef GAMUT_TISSUE_SLOW
+#define GAMUT_TISSUE_SLOW 0
+#endif
+
+using namespace gamut;
+using namespace gamut::anatomy;
+using math::Quat;
+using math::Vec3;
+
+namespace {
+
+float len(Vec3 v) { return std::sqrt(math::dot(v, v)); }
+
+int joint(const Body& b, std::string_view n) {
+    for (std::size_t j = 0; j < b.joints.size(); ++j)
+        if (b.joints[j].name == n) return int(j);
+    return -1;
+}
+
+// A pose from per-joint local rotations (rest where not given) and a root offset.
+Pose make_pose(const Body& b, Vec3 root_offset, const std::vector<std::pair<int, Quat>>& turns = {}) {
+    capture::Clip c;
+    const std::size_t J = b.joints.size();
+    c.times = {0.0f};
+    c.rotations.resize(J);
+    for (std::size_t j = 0; j < J; ++j)
+        c.rotations[j] = b.joints[j].rotation;
+    for (const auto& [j, q] : turns)
+        c.rotations[std::size_t(j)] = math::normalize(b.joints[std::size_t(j)].rotation * q);
+    std::size_t root = 0;
+    while (root < J && b.joints[root].parent >= 0)
+        ++root;
+    c.root_translation = {b.joints[root].translation + root_offset};
+    return capture::pose_at(b, c, 0);
+}
+
+struct Run {
+    std::vector<float> peak; // per frame: largest vertex offset
+    std::vector<std::vector<Vec3>> frames;
+    float max_inward_excess{0};
+    bool finite{true};
+};
+
+// Simulates `seconds` at `fps`; motion(t) gives the pose. Records every frame's offsets if `keep`.
+Run simulate(const Body& b, tissue::Simulator& sim, float fps, float seconds, const std::function<Pose(float)>& motion,
+             bool keep = false) {
+    Run r;
+    std::vector<Vec3> pos, nrm;
+    const int frames = int(std::lround(seconds * fps));
+    for (int f = 0; f <= frames; ++f) {
+        const float t = float(f) / fps;
+        skin(b, motion(t), pos, nrm);
+        sim.step(f == 0 ? 0.0f : 1.0f / fps, pos, nrm);
+        float peak = 0;
+        for (std::size_t v = 0; v < pos.size(); ++v) {
+            const Vec3 o = sim.offsets()[v];
+            if (!std::isfinite(o.x) || !std::isfinite(o.y) || !std::isfinite(o.z)) r.finite = false;
+            peak = std::max(peak, len(o));
+        }
+        r.peak.push_back(peak);
+        if (keep) r.frames.push_back(sim.offsets());
+    }
+    return r;
+}
+
+// Walk forward at 1.2 m/s with a 2 Hz (step-rate) bounce for `run` seconds, then stop dead.
+std::function<Pose(float)> walk_then_stop(const Body& b, float run) {
+    return [&b, run](float t) {
+        const float tt = std::min(t, run);
+        const float bounce = 0.03f * std::sin(2 * 3.14159265f * 2.0f * tt);
+        return make_pose(b, {0, bounce, 1.2f * tt});
+    };
+}
+
+} // namespace
+
+TEST_CASE("Tissue: profiles are text, round-trip and reject bad input") {
+    const tissue::Profile d = tissue::default_profile();
+    CHECK(d.name == "conservative");
+    CHECK(d.quality == tissue::Quality::Medium);
+    REQUIRE(d.regions.size() >= 8);
+    // Non-sexualised by default: no region gets more than the torso's modest response.
+    for (const tissue::Region& r : d.regions) {
+        CHECK(r.max_offset <= 0.012f);
+        CHECK(r.frequency_hz >= 3.0f);
+        CHECK(r.damping >= 0.3f);
+    }
+    const auto back = tissue::parse_profile(tissue::to_text(d));
+    REQUIRE(back.profile);
+    CHECK(tissue::to_text(*back.profile) == tissue::to_text(d));
+    REQUIRE(back.profile->regions.size() == d.regions.size());
+    CHECK(back.profile->regions[3].joints == d.regions[3].joints);
+    CHECK(back.profile->regions[3].frequency_hz == d.regions[3].frequency_hz);
+
+    CHECK_FALSE(tissue::parse_profile("").profile);
+    CHECK_FALSE(tissue::parse_profile("tissue_profile 2\n").profile);
+    const auto typo = tissue::parse_profile("tissue_profile 1\nregion a\n joints Spine\n stifness 3\nend\n");
+    CHECK_FALSE(typo.profile);
+    CHECK(typo.error.find("line 4") != std::string::npos);
+    CHECK(typo.error.find("stifness") != std::string::npos);
+    CHECK_FALSE(tissue::parse_profile("tissue_profile 1\nregion a\n joints Spine\n frequency 40\nend\n").profile);
+    CHECK_FALSE(tissue::parse_profile("tissue_profile 1\nregion a\n joints Spine\n").profile); // no end
+    CHECK_FALSE(tissue::parse_profile("tissue_profile 1\nregion a\nend\n").profile);           // no joints
+}
+
+TEST_CASE("Tissue: a still body stays exactly at rest, and motion jiggles, stays bounded and settles") {
+    const Body b = mimic::generate();
+    const tissue::Profile prof = tissue::default_profile();
+    tissue::Simulator sim(b, prof);
+    CHECK(sim.stats().handles > 20);
+    CHECK(sim.stats().handles <= prof.max_handles);
+    CHECK(sim.stats().vertices > 2000);
+    CHECK(sim.stats().vertices < b.positions.size());
+    MESSAGE("handles " << sim.stats().handles << ", moving vertices " << sim.stats().vertices << ", "
+                       << sim.stats().memory_bytes / 1024 << " KiB");
+
+    // Rest: two seconds standing still, not a single offset.
+    const Run still = simulate(b, sim, 60, 2.0f, [&](float) { return make_pose(b, {}); });
+    CHECK(*std::max_element(still.peak.begin(), still.peak.end()) == 0.0f);
+
+    // Walk for a second, stop dead, watch two more seconds.
+    sim.reset();
+    const Run r = simulate(b, sim, 60, 3.0f, walk_then_stop(b, 1.0f));
+    CHECK(r.finite);
+    const float moving = *std::max_element(r.peak.begin(), r.peak.begin() + 61);
+    const float after_stop = *std::max_element(r.peak.begin() + 61, r.peak.begin() + 91);
+    const float settled = r.peak.back();
+    MESSAGE("peak while walking " << moving * 1000 << " mm, after stopping " << after_stop * 1000 << " mm, at 3 s "
+                                  << settled * 1000 << " mm");
+    CHECK(moving > 0.001f);     // visible jiggle
+    CHECK(after_stop > 0.001f); // the stop throws the tissue forward
+    CHECK(moving <= 0.0121f);   // never more than the largest region allows
+    CHECK(after_stop <= 0.0121f);
+    CHECK(settled < 0.05f * after_stop); // and it settles
+
+    // Determinism: the same input gives the same output, bit for bit.
+    tissue::Simulator again(b, prof);
+    const Run r2 = simulate(b, again, 60, 3.0f, walk_then_stop(b, 1.0f));
+    CHECK(r2.peak == r.peak);
+}
+
+TEST_CASE("Tissue: damping, frame rate, compression, teleports and seams") {
+    const Body b = mimic::generate();
+    tissue::Profile soft = tissue::default_profile(), damped = soft;
+    for (auto& r : soft.regions)
+        r.damping = 0.15f;
+    for (auto& r : damped.regions)
+        r.damping = 1.0f;
+    tissue::Simulator s_soft(b, soft), s_damped(b, damped);
+    const Run a = simulate(b, s_soft, 60, 2.0f, walk_then_stop(b, 1.0f));
+    const Run c = simulate(b, s_damped, 60, 2.0f, walk_then_stop(b, 1.0f));
+    // Half a second after stopping, the lightly damped tissue is still moving, the critically
+    // damped one has settled.
+    CHECK(a.peak[90] > 2.0f * c.peak[90]);
+
+    // Frame-rate independence: 30, 60 and 144 fps agree at shared times.
+    const tissue::Profile prof = tissue::default_profile();
+    const auto at = [&](float fps, float t) {
+        tissue::Simulator s(b, prof);
+        const Run r = simulate(b, s, fps, t, walk_then_stop(b, 0.6f));
+        return r.peak.back();
+    };
+    for (const float t : {0.5f, 0.8f, 1.0f}) {
+        const float p30 = at(30, t), p60 = at(60, t), p144 = at(144, t);
+        MESSAGE("t=" << t << ": " << p30 * 1000 << " / " << p60 * 1000 << " / " << p144 * 1000 << " mm");
+        const float ref = std::max({p30, p60, p144, 1e-4f});
+        CHECK(std::fabs(p30 - p60) < 0.3f * ref);
+        CHECK(std::fabs(p144 - p60) < 0.3f * ref);
+    }
+
+    // Compression: no vertex sinks along its normal by more than its region allows.
+    {
+        tissue::Simulator s(b, prof);
+        std::vector<Vec3> pos, nrm;
+        float worst = 0;
+        const auto motion = walk_then_stop(b, 1.0f);
+        const std::vector<float> mob = s.mobility();
+        for (int f = 0; f <= 120; ++f) {
+            skin(b, motion(float(f) / 60), pos, nrm);
+            s.step(f == 0 ? 0.0f : 1.0f / 60, pos, nrm);
+            for (std::size_t v = 0; v < pos.size(); ++v)
+                if (mob[v] > 0) worst = std::max(worst, -math::dot(s.offsets()[v], nrm[v]));
+        }
+        float largest_limit = 0;
+        for (const auto& r : prof.regions)
+            largest_limit = std::max(largest_limit, r.compression * r.max_offset);
+        CHECK(worst <= largest_limit + 1e-6f);
+    }
+
+    // Teleport: a 5 m jump resets instead of flinging the tissue.
+    {
+        tissue::Simulator s(b, prof);
+        const Run r = simulate(b, s, 60, 1.0f, [&](float t) { return make_pose(b, {0, 0, t < 0.5f ? 0.0f : 5.0f}); });
+        CHECK(r.peak[30] == 0.0f);
+        CHECK(*std::max_element(r.peak.begin(), r.peak.end()) == 0.0f);
+    }
+
+    // Seams: nothing outside the regions moves, and neighbours move together.
+    {
+        tissue::Simulator s(b, prof);
+        const Run r = simulate(b, s, 60, 1.2f, walk_then_stop(b, 1.0f), true);
+        const std::vector<float> mob = s.mobility();
+        std::size_t outside = 0;
+        float worst_edge = 0, worst = 0; // worst_edge: strain
+        for (const auto& fr : r.frames)
+            for (std::size_t t = 0; t + 2 < b.indices.size(); t += 3)
+                for (int e = 0; e < 3; ++e) {
+                    const std::uint32_t i = b.indices[t + std::size_t(e)], j = b.indices[t + std::size_t((e + 1) % 3)];
+                    const float edge = len(b.positions[i] - b.positions[j]);
+                    if (edge > 1e-5f) worst_edge = std::max(worst_edge, len(fr[i] - fr[j]) / edge);
+                    worst = std::max(worst, len(fr[i]));
+                    if (mob[i] == 0 && len(fr[i]) > 0) ++outside;
+                }
+        CHECK(outside == 0);
+        // Strain: the offset difference across an edge over its length (0.2 is about an 11 degree shear).
+        MESSAGE("largest offset " << worst * 1000 << " mm, largest strain " << worst_edge);
+        CHECK(worst > 0.001f);
+        CHECK(worst_edge < 0.2f);
+    }
+}
+
+TEST_CASE("Tissue: identities, asymmetric bodies and motion, transitions, the mannequin") {
+    const tissue::Profile prof = tissue::default_profile();
+    // Identity extremes stay finite and bounded.
+    for (const std::uint64_t seed : {3u, 11u, 29u}) {
+        const Body b = mimic::generate(mimic::random(seed, 2.0f).resolve());
+        tissue::Simulator s(b, prof);
+        CHECK(s.stats().handles > 10);
+        const Run r = simulate(b, s, 60, 1.5f, walk_then_stop(b, 0.8f));
+        CHECK(r.finite);
+        CHECK(*std::max_element(r.peak.begin(), r.peak.end()) <= 0.0121f);
+    }
+    // An asymmetric body (thicker left thigh) and one-sided motion: the swinging leg's tissue moves,
+    // the planted leg's barely does.
+    mimic::Params p;
+    p.girth[std::size_t(mimic::Girth::Thigh)] = 0.15f;
+    p.girth_side[std::size_t(mimic::Girth::Thigh)] = 0.15f;
+    const Body b = mimic::generate(p);
+    tissue::Simulator s(b, prof);
+    const int leg = joint(b, "UpperLeg.L");
+    REQUIRE(leg >= 0);
+    const Run r = simulate(
+        b, s, 60, 1.0f,
+        [&](float t) {
+            const float swing = 0.6f * std::sin(2 * 3.14159265f * 1.5f * t);
+            return make_pose(b, {}, {{leg, Quat::axis_angle({1, 0, 0}, swing)}});
+        },
+        true);
+    CHECK(r.finite);
+    float left = 0, right = 0;
+    const std::vector<float> mob = s.mobility();
+    for (const auto& fr : r.frames)
+        for (std::size_t v = 0; v < fr.size(); ++v) {
+            // Thighs, away from the groin (whose skin follows both legs).
+            if (mob[v] == 0 || b.positions[v].y > 0.85f || b.positions[v].y < 0.45f ||
+                std::fabs(b.positions[v].x) < 0.05f)
+                continue;
+            (b.positions[v].x > 0 ? left : right) = std::max(b.positions[v].x > 0 ? left : right, len(fr[v]));
+        }
+    MESSAGE("thigh tissue: swinging " << left * 1000 << " mm, planted " << right * 1000 << " mm");
+    CHECK(left > 0.001f);
+    CHECK(right < 0.5f * left);
+
+    // An abrupt transition (rest to a raised arm in one frame) stays bounded and settles.
+    {
+        const Body m = mimic::generate();
+        tissue::Simulator t(m, prof);
+        const int arm = joint(m, "UpperArm.L");
+        const Run tr = simulate(m, t, 60, 2.0f, [&](float tt) {
+            return make_pose(m, {}, {{arm, Quat::axis_angle({0, 0, 1}, tt < 0.2f ? 0.0f : 1.2f)}});
+        });
+        CHECK(tr.finite);
+        const float peak = *std::max_element(tr.peak.begin(), tr.peak.end());
+        CHECK(peak > 0.0005f);
+        CHECK(peak <= 0.0121f);
+        CHECK(tr.peak.back() < 0.1f * peak);
+    }
+    // The mannequin shares the layout and takes the same profile.
+    const Body mq = generate(BodyParams{});
+    tissue::Simulator ms(mq, prof);
+    CHECK(ms.stats().handles > 5);
+    const Run mr = simulate(mq, ms, 60, 1.2f, walk_then_stop(mq, 1.0f));
+    CHECK(mr.finite);
+    CHECK(*std::max_element(mr.peak.begin(), mr.peak.end()) > 0.0005f);
+}
+
+TEST_CASE("Tissue: quality tiers, significance and budgets") {
+    const Body b = mimic::generate();
+    tissue::Profile prof = tissue::default_profile();
+    tissue::Simulator s(b, prof);
+    const std::uint32_t medium = s.stats().handles;
+    s.set_quality(tissue::Quality::Low);
+    const std::uint32_t low = s.stats().handles;
+    s.set_quality(tissue::Quality::High);
+    const std::uint32_t high = s.stats().handles;
+    CHECK(low < medium);
+    CHECK(high > medium);
+    CHECK(high <= prof.max_handles);
+    s.set_quality(tissue::Quality::Off);
+    CHECK(s.stats().handles == 0);
+    CHECK(s.stats().vertices == 0);
+    {
+        const Run r = simulate(b, s, 60, 0.5f, walk_then_stop(b, 1.0f));
+        CHECK(*std::max_element(r.peak.begin(), r.peak.end()) == 0.0f);
+    }
+
+    // A hard handle cap holds whatever the profile asks for.
+    tissue::Profile capped = prof;
+    capped.max_handles = 12;
+    for (auto& r : capped.regions)
+        r.handles = 40;
+    tissue::Simulator c(b, capped);
+    CHECK(c.stats().handles <= 12);
+
+    // Significance 0 fades out and stops simulating; 1 brings it back from rest.
+    tissue::Simulator g(b, prof);
+    std::vector<Vec3> pos, nrm;
+    const auto motion = walk_then_stop(b, 10.0f);
+    float faded = 1, back = 0;
+    for (int f = 0; f <= 150; ++f) {
+        if (f == 60) g.set_significance(0);
+        if (f == 110) g.set_significance(1);
+        skin(b, motion(float(f) / 60), pos, nrm);
+        g.step(f == 0 ? 0.0f : 1.0f / 60, pos, nrm);
+        float peak = 0;
+        for (const Vec3& o : g.offsets())
+            peak = std::max(peak, len(o));
+        if (f == 100) faded = peak;
+        if (f == 150) back = peak;
+    }
+    CHECK(faded == 0.0f);
+    CHECK(back > 0.0005f);
+
+    // Time: the default profile's step (without skinning) inside its budget.
+    std::vector<Vec3> p0, n0;
+    tissue::Simulator t(b, prof);
+    std::vector<std::vector<Vec3>> poses_p, poses_n;
+    for (int f = 0; f < 30; ++f) {
+        skin(b, motion(float(f) / 60), p0, n0);
+        poses_p.push_back(p0);
+        poses_n.push_back(n0);
+    }
+    double total = 0;
+    for (int f = 0; f < 300; ++f) {
+        std::vector<Vec3> frame = poses_p[std::size_t(f % 30)];
+        t.step(1.0f / 60, frame, poses_n[std::size_t(f % 30)]);
+        if (f >= 30) total += t.stats().last_ms;
+    }
+    const double ms = total / 270;
+    MESSAGE("tissue step: " << ms << " ms per frame (" << t.stats().handles << " handles, " << t.stats().vertices
+                            << " vertices)");
+    CHECK(ms < (GAMUT_TISSUE_SLOW ? 10.0 : double(prof.budget_ms)));
+}

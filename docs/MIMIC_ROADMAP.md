@@ -257,13 +257,18 @@ Design notes from the M3 survey (2026-12-22):
 - [ ] Per-limb cross-section check at 120° elbow/knee flexion (whole-body volume is measured now).
 
 ### M6. Soft-tissue and secondary-motion dynamics (priority: start immediately after the current in-flight MIMIC change)
-- [ ] Research and document an original, anatomy-aware MIMIC soft-tissue system before choosing the solver. Compare position-based dynamics / XPBD, mass-spring approaches, pose-space correctives, and hybrid methods using primary papers, implementation references, stability, authoring cost, collision behavior, determinism, and measured CPU/GPU cost. Do not copy proprietary engine code or assets.
-- [ ] Define a reusable, non-sexualized-by-default tissue profile model that can represent muscle, adipose tissue, skin, facial soft tissue, and creature tissue. Profiles must be data-driven and independent of hardcoded body-part names; provide per-region stiffness, damping, mass/inertia, attachment, permitted displacement, and quality tier.
+- [x] Research and document an original, anatomy-aware MIMIC soft-tissue system before choosing the solver. Compare position-based dynamics / XPBD, mass-spring approaches, pose-space correctives, and hybrid methods using primary papers, implementation references, stability, authoring cost, collision behavior, determinism, and measured CPU/GPU cost. Do not copy proprietary engine code or assets.
+- [x] Define a reusable, non-sexualized-by-default tissue profile model that can represent muscle, adipose tissue, skin, facial soft tissue, and creature tissue. Profiles must be data-driven and independent of hardcoded body-part names; provide per-region stiffness, damping, mass/inertia, attachment, permitted displacement, and quality tier.
+      (ADR-0625: `tissue_profile 1` text, regions by joint names and tissue depth; conservative default.)
 - [ ] Implement a first CPU-friendly secondary-motion vertical slice for MIMIC: animation-driven inertial response, gravity, damping, bounded deformation, stable reset/teleport handling, and deterministic fixed-step evaluation. It must work with generated identities and the existing skeleton/skin deformation path.
+      (ADR-0625 `tissue::Simulator`: inertia, damping, bounds, teleport reset, fixed step, 0.05 ms.
+      Open: gravity / pose-dependent sag; a hook in the editor, CLI and clip bake.)
 - [ ] Add collision constraints against the character's own body and relevant attached geometry, with safeguards against penetration, inversion, runaway oscillation, and visible seams. Define how cloth/hair/attachments can later share collision data without coupling MIMIC to one solver.
 - [ ] Support authorable region masks and per-character/per-region enablement; provide conservative defaults and explicit opt-in profiles. Do not assume every body region should simulate.
 - [ ] Add quality tiers (off / low / medium / high), distance and significance-based throttling, stable LOD behavior, and hard per-character time/memory budgets. Measure on low-end CPU targets before enabling by default.
+      (ADR-0625: tiers, significance fade, handle cap, time stats; open: distance policy, low-end numbers.)
 - [ ] Add tests for rest-pose stability, impulse response, damping, timestep variation, determinism, collision/penetration, identity extremes, asymmetric bodies, animation transitions, teleports, save/load of profiles, and budget enforcement.
+      (ADR-0625: all but collision, in `tests/anatomy/tissue_tests.cpp`.)
 - [ ] Add visual regression scenes and captures showing the same character at rest, during locomotion, abrupt direction changes, jumps/landings, and facial motion under multiple profiles. Report measured frame cost and limitations; do not claim realism from a single static render.
 - [ ] Record the architecture in a new ADR and update MIMIC docs, roadmap, known limitations, and the technology registry. Keep this subsystem modular so a future full soft-body solver can replace or augment the first implementation without changing character content formats.
 
@@ -437,6 +442,10 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   morph weights on every LOD), `gamut body --mocap/--face`. Formats studied from RGB MoCap
   (toyxyz, MIT; no code used). Six new cases; validator 0 errors. Also: `Reader::read` skips
   zero-length copies (the ASan report from engine-core-2 on `mimic.cpp:88`).
+- 2026-12-23: M6 soft tissue part 1 (ADR-0625, `tissue.cpp`): text tissue profiles and a spring-handle
+  simulator after skinning (37 handles, 5,736 vertices, 0.049 ms); still body exactly at rest, stop
+  from a walk peaks 11.4 mm and settles, 30/60/144 fps agree, deterministic, slope-limited seams
+  (strain 0.16); five new cases. Open: gravity, collision, integration, review renders.
 - 2026-12-23: M4 sparse evaluation (ADR-0624): `ExpressionEvaluator` with vertex-major int16 deltas,
   SSE2/NEON inner loop and optional job-system split; 52 channels in 0.87 ms (0.51 ms on two
   workers) vs 1.13 ms, within 1.7 µm of `apply_expressions`; new timing and parity case.
