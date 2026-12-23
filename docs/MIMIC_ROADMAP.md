@@ -601,3 +601,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: lid edge spreading (ADR-0651, foundation D10 partly): lid edges under 0.8 mm are pushed
   apart over the eye surface after the conformance; skin slivers 69-97 -> 44-56 per preset; the mouth
   corners (lip seal) remain.
+- 2026-12-23: reference review and areola (ADR-0652): docs/MIMIC_REFERENCE_COMPARISON.md compares the
+  bodies with MetaHuman, Genesis and Character Creator region by region (the gap is subdivision and
+  sculpted detail, not the cage's vertex count); the areolae are pigmented with tubercles, and the
+  ridge below each nipple (the bust gate) is gone.

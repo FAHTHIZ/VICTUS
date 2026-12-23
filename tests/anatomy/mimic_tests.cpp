@@ -16,6 +16,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <tuple>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -3685,5 +3686,82 @@ TEST_CASE("MIMIC: lid edges are spread so the eye corners carry few slivers (ADR
             if (j.name == "Eye.L" || j.name == "Eye.R") n += slivers(b, j.world_position);
         MESSAGE(std::string(id) << ": " << n << " slivers within 3 cm of the eyes");
         CHECK(n <= 22); // 45-67 before the spread
+    }
+}
+
+TEST_CASE("MIMIC: the breast has no ridge below the nipple (ADR-0652)") {
+    // The bust's surface-distance gate trimmed the mound everywhere except along one line of edges
+    // through the nipple, so a 45-58 degree ridge ran from the nipple to the fold. Edges 1-6 cm
+    // below the nipple and within 1.5 cm of its vertical now bend by less than 30 degrees.
+    for (const char* id : {"average_female", "slim_female", "athletic_female"}) {
+        const Body b = mimic::generate(mimic::find_preset(id)->design.resolve());
+        REQUIRE(b.nipples.vertex[0] < b.positions.size());
+        const math::Vec3 c = b.positions[b.nipples.vertex[0]];
+        const BodyPart& s = b.parts[0];
+        std::map<std::tuple<long, long, long>, int> id_of;
+        std::vector<math::Vec3> P;
+        const auto weld = [&](std::uint32_t v) {
+            const math::Vec3 q = b.positions[v];
+            const auto k = std::make_tuple(std::lround(q.x * 1e6), std::lround(q.y * 1e6), std::lround(q.z * 1e6));
+            const auto [it, added] = id_of.emplace(k, int(P.size()));
+            if (added) P.push_back(q);
+            return it->second;
+        };
+        std::map<std::pair<int, int>, std::vector<math::Vec3>> edges;
+        for (std::uint32_t t = s.first_index; t + 2 < s.first_index + s.index_count; t += 3) {
+            const int a[3] = {weld(b.indices[t]), weld(b.indices[t + 1]), weld(b.indices[t + 2])};
+            const math::Vec3 n = math::normalize(math::cross(P[std::size_t(a[1])] - P[std::size_t(a[0])], P[std::size_t(a[2])] - P[std::size_t(a[0])]));
+            for (int e = 0; e < 3; ++e)
+                edges[{std::min(a[e], a[(e + 1) % 3]), std::max(a[e], a[(e + 1) % 3])}].push_back(n);
+        }
+        float worst = 0;
+        for (const auto& [k, ns] : edges) {
+            if (ns.size() != 2) continue;
+            const math::Vec3 m = (P[std::size_t(k.first)] + P[std::size_t(k.second)]) * 0.5f - c;
+            if (std::fabs(m.x) > 0.015f || m.y > -0.01f || m.y < -0.06f || m.z < -0.06f) continue;
+            worst = std::max(worst, std::acos(std::clamp(math::dot(ns[0], ns[1]), -1.0f, 1.0f)) * 57.2958f);
+        }
+        MESSAGE(std::string(id) << ": sharpest edge below the nipple " << worst << " degrees");
+        CHECK(worst < 35.0f); // 52-58 before
+    }
+}
+
+TEST_CASE("MIMIC look: the areolae are pigmented (ADR-0652)") {
+    for (const char* id : {"average_female", "average_male"}) {
+        Body b = mimic::generate(mimic::find_preset(id)->design.resolve());
+        REQUIRE(b.nipples.across > 0.008f);
+        REQUIRE(b.nipples.up > 0.006f);
+        mimic::BakeOptions o;
+        o.skin_size = 1024;
+        REQUIRE(mimic::bake_materials(b, {}, o));
+        const BodyPart& sk = b.parts[0];
+        REQUIRE(sk.base_color_texture >= 0);
+        const Texture& t = b.textures[std::size_t(sk.base_color_texture)];
+        const auto lum = [&](std::uint32_t v) {
+            const int x = std::min(int(t.width) - 1, int(b.uvs[v][0] * float(t.width)));
+            const int y = std::min(int(t.height) - 1, int(b.uvs[v][1] * float(t.height)));
+            const std::uint8_t* px = &t.rgba[(std::size_t(y) * t.width + std::size_t(x)) * 4];
+            return 0.3f * px[0] + 0.59f * px[1] + 0.11f * px[2];
+        };
+        for (int side = 0; side < 2; ++side) {
+            const std::uint32_t nv = b.nipples.vertex[std::size_t(side)];
+            REQUIRE(nv < b.positions.size());
+            const math::Vec3 c = b.positions[nv];
+            // Inside the areola (half its radius from the nipple's centre, outside the nipple) and
+            // the breast skin 1.6-2.4 radii out.
+            double in = 0, out = 0;
+            int ni = 0, no = 0;
+            for (std::uint32_t v = 0; v < b.positions.size() && v < b.uvs.size(); ++v) {
+                const math::Vec3 d = b.positions[v] - c;
+                if (d.z < -0.03f) continue;
+                const float r = std::hypot(d.x, d.y) / b.nipples.across;
+                if (r > 0.45f && r < 0.7f) in += lum(v), ++ni;
+                if (r > 1.6f && r < 2.4f) out += lum(v), ++no;
+            }
+            REQUIRE(ni > 3);
+            REQUIRE(no > 3);
+            MESSAGE(std::string(id) << " side " << side << ": areola " << in / ni << ", breast " << out / no);
+            CHECK(in / ni < 0.9 * (out / no));
+        }
     }
 }

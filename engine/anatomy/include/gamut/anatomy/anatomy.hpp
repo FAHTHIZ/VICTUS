@@ -226,6 +226,13 @@ struct Body {
     // the expressed skin from these.
     BeardShape beard;
     std::uint8_t beard_style{0};
+    // MIMIC nipple-areola complexes for the skin bake (ADR-0652): per side (0 = +x, the body's left)
+    // the render vertex at the nipple's centre (~0u = none), the areola's semi-axes across and up
+    // and the nipple radius in metres, and the form (0 masculine .. 1 feminine).
+    struct NippleMarks {
+        std::array<std::uint32_t, 2> vertex{~0u, ~0u};
+        float across{0}, up{0}, nipple{0}, feminine{0};
+    } nipples;
     std::uint32_t beard_seed{0};
     float height_m{0};
     float model_scale{1.0f}; // uniform scale applied to the base model's units (MIMIC height fit)

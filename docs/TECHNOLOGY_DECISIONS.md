@@ -7851,6 +7851,44 @@ over expressions and 30° gaze stays above 0.27 mm and the blink still closes. G
 1 ms more. Limits: the 28 mouth-corner slivers from the lip seal (ADR-0641) are untouched; the
 remaining eye slivers are caps at the canthi, which need a flip.
 
+### ADR-0652: Areola pigment and a smooth bust gate
+
+Status: Accepted (2026-12-23). Part of foundation D2 and D12; see docs/MIMIC_REFERENCE_COMPARISON.md.
+
+Context. A harsh review against the reference systems (MetaHuman, Daz Genesis, Character Creator)
+found two defects on the female chest that every close-up showed. (1) The nipple-areola complex
+(ADR-0646) was geometry only: the skin bake painted it the breast's colour, so the 4 cm areola, which
+anatomy references describe as clearly more pigmented than the breast and carrying areolar
+tubercles, did not read, and the nipple looked like a tag on a bare mound. (2) A ridge ran straight
+down from each nipple to the fold: edges 1-6 cm below the nipple bent by 45-58 degrees. Its cause was
+the bust's surface-distance gate (ADR-0644). Dijkstra distances over mesh edges are exact along the
+lines of edges through the centre and up to about a fifth too long elsewhere, and the gate took
+those few percent off the mound everywhere except along one line of edges, which then stood up as
+a crest.
+
+Decision. (1) generate records per side the render vertex at each nipple's centre and the areola
+semi-axes and nipple radius the sculpt used (`Body::nipples`). The skin bake paints, in each site's
+tangent frame, an ellipse with a soft border (radius 0.80-1.12) made slightly irregular by three
+low harmonics. The colour is the skin's albedo times (0.74, 0.56, 0.52), a quarter darker again on
+the nipple. Its strength falls with the base tone (0.35-0.85), so dark skin is not driven to black.
+The relief adds 3-9 seeded tubercles (1-2 mm) in the outer areola, which follows the published 5.0 ±
+5.2 visible per areola, and fine radial wrinkles on the nipple. The far side of the body is excluded
+by a depth window along the nipple normal. (2) The gate now allows 25% plus 0.04 of path excess
+before it cuts, fading to none over the outer footprint and round the side of the chest (where it
+still stops the mound at the mid-axillary line). The detour through a real fold is several times longer, so the belly under a full
+bust still stays put. The bust's side-dependent radii and its max(0, x) terms are also blended over
+2 cm (C1), so they cannot make a crease of their own.
+
+Alternatives. A geodesic (heat-method) distance would remove the bias at the source, but it costs a
+linear solve per side at generation, while the allowance keeps the existing gate. An areola painted
+from a texture stamp was rejected: no licensed source, and it would not follow the sculpted size.
+
+Consequences. The sharpest edge below the nipple went from 52-58 to 27-28 degrees on the average,
+slim and athletic females. In the bake, the areola's luminance is about 0.85 of the breast's on the
+average female and male. Breast projection and the fold tests are unchanged. Still open: the fold
+itself is faceted at the 1.5 cm chest edges; there is no areola pigment control (it follows the skin
+tone); and there are no seasonal or parity changes in size or tone.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

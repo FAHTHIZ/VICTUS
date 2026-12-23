@@ -704,6 +704,107 @@ std::vector<float> vertex_occlusion(const Body& b, float mm) {
     return ao;
 }
 
+// Nipple-areola pigment and relief (ADR-0652) around the sites ADR-0646 sculpts. Coordinates are
+// in each site's tangent frame (normal at the nipple's centre, up = world up projected): the
+// areola is an ellipse of Body::nipples' semi-axes with a slightly irregular, soft border; the
+// relief carries 3-9 Montgomery tubercles (sebaceous glands, 1-2 mm) in the outer areola and fine
+// radial wrinkles on the nipple.
+class AreolaPaint {
+  public:
+    bool any{false};
+    AreolaPaint(const Body& b, std::uint64_t seed) {
+        const Body::NippleMarks& m = b.nipples;
+        if (m.across <= 0 || m.up <= 0) return;
+        across_ = m.across, up_ = m.up, nipple_ = std::max(m.nipple, 1e-4f);
+        for (int k = 0; k < 2; ++k) {
+            const std::uint32_t v = m.vertex[std::size_t(k)];
+            if (v >= b.positions.size() || v >= b.normals.size()) continue;
+            Site& st = site_[k];
+            st.c = b.positions[v];
+            st.n = math::normalize(b.normals[v]);
+            Vec3 up = Vec3{0, 1, 0} - st.n * st.n.y;
+            if (math::dot(up, up) < 1e-6f) continue;
+            st.up = math::normalize(up);
+            st.side = math::cross(st.up, st.n);
+            std::uint64_t h = seed * 0x9E3779B97F4A7C15ull + std::uint64_t(k + 1) * 0xBF58476D1CE4E5B9ull;
+            const auto rnd = [&h] {
+                h ^= h >> 31, h *= 0x94D049BB133111EBull, h ^= h >> 29;
+                return float((h >> 40) & 0xFFFFFF) / float(0xFFFFFF);
+            };
+            st.phase[0] = 6.2832f * rnd(), st.phase[1] = 6.2832f * rnd();
+            st.bumps = 3 + int(rnd() * 6.99f);
+            for (int i = 0; i < st.bumps; ++i) {
+                const float ang = 6.2832f * (float(i) + 0.6f * rnd()) / float(st.bumps), rr = 0.55f + 0.32f * rnd();
+                st.bump[i][0] = rr * std::cos(ang), st.bump[i][1] = rr * std::sin(ang);
+                st.bump[i][2] = 0.6f + 0.5f * rnd(); // radius, mm
+            }
+            st.ok = true;
+            any = true;
+        }
+        mm_ = across_ / 20.0f; // millimetres at this areola's scale (20 mm feminine semi-axis)
+        mm_ = std::max(mm_, 1e-5f);
+    }
+    // 0 .. 1 areola cover at a surface point.
+    float pigment(Vec3 p) const {
+        float best = 0;
+        for (const Site& st : site_) {
+            float a, u, dn;
+            if (!local(st, p, a, u, dn)) continue;
+            const float th = std::atan2(u, a);
+            const float rr = std::sqrt(a * a + u * u) * (1.0f + 0.014f * std::sin(3.0f * th + st.phase[0]) + 0.010f * std::sin(7.0f * th + st.phase[1]) + 0.006f * std::sin(13.0f * th + st.phase[0] + st.phase[1]));
+            best = std::max(best, 1.0f - smooth(0.80f, 1.12f, rr));
+        }
+        return best;
+    }
+    // 0 .. 1 nipple cover.
+    float nip(Vec3 p) const {
+        float best = 0;
+        for (const Site& st : site_) {
+            const Vec3 d = p - st.c;
+            if (!st.ok || std::fabs(math::dot(d, st.n)) > across_ + 0.01f) continue;
+            const float r = std::hypot(math::dot(d, st.side), math::dot(d, st.up)) / nipple_;
+            best = std::max(best, 1.0f - smooth(0.85f, 1.15f, r));
+        }
+        return best;
+    }
+    // Relief height (about 1 unit per tubercle).
+    float height(Vec3 p) const {
+        float hsum = 0;
+        for (const Site& st : site_) {
+            float a, u, dn;
+            if (!local(st, p, a, u, dn)) continue;
+            for (int i = 0; i < st.bumps; ++i) {
+                const float da = (a - st.bump[i][0]) * across_ / mm_, du = (u - st.bump[i][1]) * up_ / mm_;
+                const float q = (da * da + du * du) / (st.bump[i][2] * st.bump[i][2]);
+                if (q < 9.0f) hsum += std::exp(-q);
+            }
+            const Vec3 d = p - st.c;
+            const float r = std::hypot(math::dot(d, st.side), math::dot(d, st.up)) / nipple_;
+            if (r < 1.2f) hsum += 0.35f * std::sin(14.0f * std::atan2(u, a)) * (1.0f - smooth(0.6f, 1.2f, r)) * smooth(0.1f, 0.4f, r);
+        }
+        return hsum;
+    }
+
+  private:
+    struct Site {
+        bool ok{false};
+        Vec3 c{}, n{}, side{}, up{};
+        float phase[2]{};
+        int bumps{0};
+        float bump[16][3]{};
+    } site_[2];
+    float across_{0}, up_{0}, nipple_{0}, mm_{1e-3f};
+    bool local(const Site& st, Vec3 p, float& a, float& u, float& dn) const {
+        if (!st.ok) return false;
+        const Vec3 d = p - st.c;
+        dn = math::dot(d, st.n);
+        // Only the front of the breast: the far side of the body projects onto the same disc.
+        if (dn < -0.6f * across_ - 0.012f || dn > 0.002f) return false;
+        a = math::dot(d, st.side) / across_, u = math::dot(d, st.up) / up_;
+        return a * a + u * u < 1.6f;
+    }
+};
+
 Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uint32_t size) {
     Maps m{size, {}, {}, {}, {}};
     const std::size_t texels = std::size_t(size) * size;
@@ -730,6 +831,7 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
     // Nails (ADR-0643): per-vertex plate coordinates from the asset (skin render vertices come
     // first in a MIMIC body, in the asset's order).
     const detail::MimicNails nails = detail::mimic_nails();
+    const AreolaPaint areola(b, look.seed);
     const float S = float(size);
     const std::uint32_t ntri = skin.index_count / 3;
     const auto work = [&](std::uint32_t t0, std::uint32_t t1) {
@@ -798,6 +900,21 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
                     const float h = std::max(footprint, 0.05f * L.mm);
                     float hx = shade.relief(p + T * h, footprint).height - shade.relief(p - T * h, footprint).height;
                     float hy = shade.relief(p + B * h, footprint).height - shade.relief(p - B * h, footprint).height;
+                    if (areola.any) {
+                        const float pig = areola.pigment(p);
+                        if (pig > 0) {
+                            // ADR-0652: the areola is darker and redder than the breast skin (more
+                            // melanin, thinner epidermis over a denser capillary bed), the nipple
+                            // a little darker again; the contrast falls as the base tone darkens.
+                            const float lum = 0.3f * s.albedo.x + 0.59f * s.albedo.y + 0.11f * s.albedo.z;
+                            const Vec3 tint = mul(s.albedo, Vec3{0.74f, 0.56f, 0.52f}) * (1.0f - 0.25f * areola.nip(p));
+                            s.albedo = lerp(s.albedo, tint, pig * std::clamp(0.35f + 1.1f * lum, 0.35f, 0.85f));
+                            s.roughness = lerp(s.roughness, s.roughness * 0.92f, pig);
+                            constexpr float kAreolaRelief = 2.0f;
+                            hx += kAreolaRelief * (areola.height(p + T * h) - areola.height(p - T * h));
+                            hy += kAreolaRelief * (areola.height(p + B * h) - areola.height(p - B * h));
+                        }
+                    }
                     if (nail >= 0) {
                         // Nail: a pink bed under a glossy plate, a pale lunula at the fold, a white
                         // free edge, and the fold as a crisp groove in the normal map.

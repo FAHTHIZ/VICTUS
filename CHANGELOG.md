@@ -35,6 +35,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- MIMIC areolae are pigmented in the skin bake, with tubercles and nipple wrinkles, and the ridge from each nipple to the fold is gone (ADR-0652); docs/MIMIC_REFERENCE_COMPARISON.md reviews the bodies against reference systems.
 - MIMIC lid edges are spread over the eye surface at generation (ADR-0651), cutting the sliver triangles at the eye corners: 69-97 slivers per preset down to 44-56.
 - MIMIC Lower belly slider (ADR-0650): `Params::belly` flattens or rounds the front of the abdomen between the pubis and the ribs, saved as `belly` in `.gbody`. The slim, athletic and average female presets now have a flatter lower belly (slim female navel depth 20.9 to 19.3 cm); hips and chest are unchanged.
 - MIMIC pose presets fit each body (ADR-0649): `anatomy::pose(body, id)` opens hanging arms just enough to clear the hips, so wide-hipped and full bodies no longer push their hands into their sides (average female relaxed 687 to 142 intersecting pairs, heavy female 1,132 to 143). Exported pose clips and the Character Creator use it.

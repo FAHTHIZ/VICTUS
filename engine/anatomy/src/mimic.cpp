@@ -1878,18 +1878,35 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
                 }
             }
         }
+        // ADR-0652: the radius changes from one side of the centre to the other through a 2 cm
+        // blend, and max(0, x) is a soft ramp. A hard switch on the lines through the centre gave
+        // the surface a different slope on each side: a 45-58 degree ridge ran straight down from
+        // the nipple to the fold (and a weaker one across it).
+        const auto ndiv = [](float v, float r_neg, float r_pos) {
+            constexpr float kBlend = 0.02f;
+            return v / (0.5f * (r_pos + r_neg) + 0.5f * (r_pos - r_neg) * v / std::sqrt(v * v + kBlend * kBlend));
+        };
+        const auto ramp = [](float x) { return 0.5f * (x + std::sqrt(x * x + 0.15f * 0.15f)) - 0.075f; };
         for (std::uint32_t p = 0; p < A.np; ++p) {
             const Vec3 q = P[p];
             const float out = (q.x - c.x) * sx; // positive towards the armpit
-            const float dx = out / (out > 0.0f ? r_lat : r_med);
+            const float dx = ndiv(out, r_med, r_lat);
             // The gate compares against the straight distance from the bust point; the growing
             // profile is centred a little lower (cy), so the lower pole holds more of the volume.
-            const float dyg = (q.y - c.y) / (q.y > c.y ? r_up : r_down);
-            const float dy = (q.y - cy) / (q.y > cy ? r_up : r_down);
+            const float dyg = ndiv(q.y - c.y, r_down, r_up);
+            const float dy = ndiv(q.y - cy, r_down, r_up);
             const float dz = (q.z - c.z) / rz;
             const float r2 = dx * dx + dy * dy;
             if (r2 >= 1.0f) continue;
-            const float gate = 1.0f - smooth((dist[p] - std::sqrt(dx * dx + dyg * dyg + dz * dz)) / 0.3f);
+            // Edge paths overestimate the distance by up to about a fifth off the mesh lines
+            // through the centre and not at all along them; without an allowance for that the
+            // gate took ~10% off the mound everywhere except one vertical line of edges, which
+            // stood out as a ridge (ADR-0652). A fold's detour is far longer.
+            const float straight = std::sqrt(dx * dx + dyg * dyg + dz * dz);
+            // The allowance fades out over the outer footprint and round the side of the chest
+            // (depth counts), so the mound still ends where it did.
+            const float allow = (0.25f * straight + 0.04f) * (1.0f - smooth((r2 + dz * dz - 0.4f) / 0.4f));
+            const float gate = 1.0f - smooth((dist[p] - straight - allow) / 0.3f);
             if (gate <= 0.0f) continue;
             float w = 0;
             for (std::size_t s = 0; s < 4; ++s) {
@@ -1909,7 +1926,7 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
                 const float r = std::sqrt(r2);
                 const float up = std::pow(1.0f - r, 1.6f) * (1.0f + 1.6f * r);
                 const float low = std::pow(1.0f - r2, 0.6f);
-                const float dir_y = r > 1e-4f ? dy / r : 0.0f, dir_out = r > 1e-4f ? std::max(0.0f, dx) / r : 0.0f;
+                const float dir_y = r > 1e-4f ? dy / r : 0.0f, dir_out = r > 1e-4f ? std::max(0.0f, ramp(dx)) / r : 0.0f;
                 const float t = 0.5f + (smooth((dir_y + 0.35f + 0.45f * dir_out) / 0.7f) - 0.5f) * smooth(r / 0.5f);
                 f = (low + (up - low) * t) * mask * gate;
             } else {
@@ -1919,8 +1936,8 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
             const float d = (k > 0.0f ? 0.13f : 0.06f) * k * f;
             // The lower pole also falls a little (up to a fifth of its projection), which rounds
             // its curve towards the fold; the fold itself (f = 0) does not move.
-            const float fall = k > 0.0f && q.y < cy ? 0.2f * d * smooth(-dy / 0.3f) : 0.0f;
-            P[p] = q + Vec3{sx * 0.15f * std::max(0.0f, d) * std::max(0.0f, dx), -fall, d};
+            const float fall = k > 0.0f ? 0.2f * d * smooth(-dy / 0.3f) : 0.0f;
+            P[p] = q + Vec3{sx * 0.15f * std::max(0.0f, d) * std::max(0.0f, ramp(dx)), -fall, d};
         }
     }
 }
@@ -2033,7 +2050,7 @@ std::array<float, 2> apply_landmarks(const Asset& A, float strength, std::vector
 }
 
 // Navel and nipple-areola complexes (ADR-0646) on the sites refined at load.
-void apply_micro(const Asset& A, const mimic::SkinDetail& sd, std::array<float, 2> softness, std::vector<Vec3>& P,
+Body::NippleMarks apply_micro(const Asset& A, const mimic::SkinDetail& sd, std::array<float, 2> softness, std::vector<Vec3>& P,
                  const std::array<Vec3, kLayoutJoints>& J) {
     const float torso = (J[std::size_t(layout_index("Neck"))].y - J[std::size_t(layout_index("Hips"))].y) / 0.518f;
     detail::MicroShape sh;
@@ -2045,6 +2062,25 @@ void apply_micro(const Asset& A, const mimic::SkinDetail& sd, std::array<float, 
     sh.scale = std::clamp(torso, 0.5f, 1.5f);
     for (const detail::MicroSite& site : A.micro)
         detail::sculpt_micro(P, site, sh);
+    // What the skin bake paints (ADR-0652): the same areola and nipple sizes as the sculpt, in
+    // model units (generate scales them with the body), at the render vertex of each anchor.
+    Body::NippleMarks m;
+    const float f = sh.feminine, k = 0.001f * sh.scale;
+    const auto mix = [f](float male, float female) { return male + (female - male) * f; };
+    m.across = mix(13.5f, 20.0f) * sh.areola * k;
+    m.up = mix(9.6f, 20.0f) * sh.areola * k;
+    m.nipple = mix(3.5f, 6.5f) * k;
+    m.feminine = f;
+    for (std::size_t s = 0; s < 2 && s + 1 < A.micro.size(); ++s) {
+        const detail::MicroSite& site = A.micro[s + 1];
+        if (!site.ok || site.kind != detail::MicroKind::Nipple) continue;
+        for (std::uint32_t v = 0; v < A.nr; ++v)
+            if (A.map[v] == site.anchor) {
+                m.vertex[P[site.anchor].x > 0.0f ? 0 : 1] = v;
+                break;
+            }
+    }
+    return m;
 }
 
 // Face shapes (ADR-0629): MHR's head components are global, so like the local girths these are
@@ -2668,7 +2704,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
     apply_belly(A, params.belly, P, J);
     const mimic::SkinDetail sd = params.detail.clamped();
     const std::array<float, 2> softness = apply_landmarks(A, sd.landmarks, P, J);
-    apply_micro(A, sd, softness, P, J);
+    const Body::NippleMarks nipples = apply_micro(A, sd, softness, P, J);
     if (!asym.any) {
         apply_face(A, params.face, P, J);
         apply_eye_region(A, params.face, P, J);
@@ -2829,6 +2865,8 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
         body.sockets.push_back(std::move(so));
     }
 
+    body.nipples = nipples;
+    body.nipples.across *= s, body.nipples.up *= s, body.nipples.nipple *= s;
     body.height_m = target;
     body.params.height_cm = target * 100.0f;
     body.stats.vertices = A.nr;
