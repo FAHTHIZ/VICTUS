@@ -2290,8 +2290,8 @@ int cmd_export(const std::vector<std::string>& a) {
     p.positional("project", "project folder", true)
         .option("out", "output folder (created; must be empty or a previous export)", "")
         .option("name", "executable name (default: project name)", "")
-        .option("player", "player executable to ship (default: gamut_player next to gamut)", "")
-        .option("target", "texture profile: auto (desktop, or all with --pack-only), all (cooked cache as is), desktop (no ASTC), android (ASTC, 1024 px cap)", "auto")
+        .option("player", "player executable to ship (default: gamut_player next to gamut); with --target web, the folder holding gamut_web.html/.js/.wasm (default: web/ next to gamut)", "")
+        .option("target", "auto (desktop, or all with --pack-only), all (cooked cache as is), desktop (no ASTC), android (ASTC, 1024 px cap), web (a folder for a web server: index.html + WebAssembly player, ADR-0902)", "auto")
         .flag("pack-only", "write game/game.vpak and the manifest without copying the player")
         .option("bundle", "packaging: auto (a macOS .app on macOS, else a folder), app (macOS .app bundle), appimage (Linux, needs appimagetool) or none", "auto")
         .option("sign-key", "Ed25519 key file (`gamut pack keygen`) to sign game.vpak with; the player then requires it", "")
@@ -2328,7 +2328,10 @@ int cmd_export(const std::vector<std::string>& a) {
     if (!r->signer.empty()) std::printf("signed by %s\n", r->signer.c_str());
     if (r->plugins) std::printf("exported %zu native plugin(s) to game/plugins\n", r->plugins);
     if (!r->bundle.empty()) std::printf("package: %s\n", r->bundle.string().c_str());
-    if (!r->executable.empty()) std::printf("run: %s\n", r->executable.string().c_str());
+    if (o.target == "web" && !r->executable.empty())
+        std::printf("web page: %s\nserve the folder over http (for example `python3 -m http.server -d %s`) and open it in a browser\n",
+                    r->executable.string().c_str(), o.output.string().c_str());
+    else if (!r->executable.empty()) std::printf("run: %s\n", r->executable.string().c_str());
     return 0;
 }
 

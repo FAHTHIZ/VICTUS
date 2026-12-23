@@ -49,6 +49,11 @@ void Editor::open_export_dialog() {
     if (!checking_project()) check_project();
 }
 
+bool Editor::web_player_available() {
+    std::error_code ec;
+    return sfs::is_regular_file(fs::executable_dir() / "web" / "gamut_web.wasm", ec);
+}
+
 Status Editor::start_export(const fs::Path& output, std::string executable_name) {
     if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
     if (export_future_.valid()) return make_error(ErrorCode::InvalidArgument, "an export is already running");
@@ -72,7 +77,11 @@ Status Editor::start_export(const fs::Path& output, std::string executable_name)
     o.project = project_->root();
     o.output = output;
     o.executable_name = std::move(executable_name);
-    o.player_executable = options_.player_executable;
+    if (export_web_) {
+        o.target = "web"; // the web player ships in bin/web beside Studio
+    } else {
+        o.player_executable = options_.player_executable;
+    }
     export_started_at_ = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     export_future_ = std::async(std::launch::async, [o] { return player::export_game(o); });
     return {};
@@ -128,9 +137,28 @@ void Editor::draw_export_dialog() {
     constexpr const char* kHostOs = "Linux computers";
     constexpr const char* kStart = "players run the program inside";
 #endif
-    ImGui::TextColored(tk::kTextMuted, "Builds a folder with your game in it. It runs on %s without Gamut installed: share "
-                                       "the whole folder (zip it first), then %s. For other systems, export on that system.",
-                       kHostOs, kStart);
+    const bool web_ok = web_player_available();
+    if (!web_ok) export_web_ = false;
+    ImGui::BeginDisabled(running);
+    if (ImGui::RadioButton(kHostOs, !export_web_)) export_web_ = false;
+    ImGui::SameLine(0, tk::kSpace5);
+    ImGui::BeginDisabled(!web_ok);
+    if (ImGui::RadioButton("Web browsers", export_web_)) export_web_ = true;
+    ImGui::EndDisabled();
+    if (!web_ok && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("This copy of Gamut has no web player (the web folder beside Studio). See docs/WEB.md.");
+    ImGui::EndDisabled();
+    if (export_web_) {
+        ImGui::TextColored(tk::kTextMuted, "Builds a folder for any web host: zip it and upload it to itch.io as an HTML "
+                                           "game, or put it on your own site. Players need a browser with WebGL 2 "
+                                           "(current Chrome, Edge, Firefox or Safari); nothing to install. Browsers do "
+                                           "not open it straight from disk, so test it with a local web server.");
+    } else {
+        ImGui::TextColored(tk::kTextMuted, "Builds a folder with your game in it. It runs on %s without Gamut installed: share "
+                                           "the whole folder (zip it first), then %s. For other computers, export on that "
+                                           "system; for browsers, choose Web browsers.",
+                           kHostOs, kStart);
+    }
     ImGui::PopTextWrapPos();
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
 
@@ -201,7 +229,10 @@ void Editor::draw_export_dialog() {
         const fs::Path folder = r.executable.empty() ? r.pack.parent_path().parent_path() : r.executable.parent_path();
         line(kit::Icon::Check, tk::kSuccess,
              std::format("Done: {} files, {} in {}", r.files, human_size(r.pack_bytes), folder.string()));
-        if (!r.executable.empty()) ImGui::TextColored(tk::kTextMuted, "Start %s to play.", r.executable.filename().string().c_str());
+        if (r.executable.filename() == "index.html")
+            ImGui::TextColored(tk::kTextMuted, "Upload the folder to a web host, or test it: python3 -m http.server in the folder, then open http://localhost:8000.");
+        else if (!r.executable.empty())
+            ImGui::TextColored(tk::kTextMuted, "Start %s to play.", r.executable.filename().string().c_str());
         for (const auto& w : r.warnings) line(kit::Icon::Warning, tk::kWarning, w);
         if (ImGui::SmallButton("Copy folder path") && platform_) platform_->set_clipboard(folder.string());
     }

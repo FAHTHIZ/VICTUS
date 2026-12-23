@@ -399,9 +399,14 @@ struct Device::Impl {
 namespace {
 
 bool wants_gles(const DeviceDesc& desc) {
+#if defined(__EMSCRIPTEN__)
+    (void)desc;
+    return true; // ADR-0902: browsers have WebGL 2 (OpenGL ES 3.0) only
+#else
     if (desc.preferred_driver == "gles") return true;
     const char* env = SDL_getenv("GAMUT_GPU_DRIVER");
     return desc.preferred_driver.empty() && env && std::string_view(env) == "gles";
+#endif
 }
 
 } // namespace

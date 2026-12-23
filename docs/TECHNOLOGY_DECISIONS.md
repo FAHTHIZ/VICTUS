@@ -7801,6 +7801,27 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 - The setting is not saved between sessions, as before.
 
 **Evidence:** see the CHANGELOG entry; covered by the existing editor suite running with the new default.
+
+### ADR-0902: Web export (WebAssembly player on WebGL 2)
+
+**Status:** Accepted (2026-12-23). Builds on ADR-0144 (OpenGL ES 3.0 back end). Session engine-studio-ux.
+
+**Context:** Gamut exported only a desktop folder for the machine it ran on. Construct, GameMaker, Godot and Unity all let a beginner share a game as a link, and itch.io game jams are mostly played in the browser (docs/ENGINE_CRITIQUE.md, gap 2). The GLES back end already targets OpenGL ES 3.0, which is what WebGL 2 is, and SDL3, Luau, Jolt, Box2D, miniaudio and the other dependencies build with Emscripten.
+
+**Decision:**
+- New `apps/web` target `gamut_web` (built only under Emscripten). It runs the normal `player::run` on `/game/game.vpak`. The HTML shell fetches the pack with a progress bar and writes it to MEMFS before `main`.
+- No pthreads, so no `SharedArrayBuffer` or cross-origin isolation headers, and the export works on any static host and on itch.io. `JobSystem` runs jobs inline when there are no threads; pack writing and navigation building use one thread. The frame loop yields with `emscripten_sleep(0)` (ASYNCIFY) instead of being rewritten around `emscripten_set_main_loop`.
+- The RHI always picks the GLES back end on Emscripten. `platform::create_window` adopts SDL's window on the page canvas instead of opening a second one. The back end queries `GL_MAX_COLOR_ATTACHMENTS` instead of assuming 8: WebGL contexts may report 6 or fewer, and detaching attachment 6 and 7 was an error that left every later render pass incomplete.
+- `gamut export --target web` (and Studio's Export > Web browsers) uses the new `web` texture profile (2048 px cap, no ASTC, BC7 for large model textures), forces no bundle, copies the player as `index.html`, `gamut_web.js` and `gamut_web.wasm`, and writes the pack to `game/game.vpak`. The page title is the project name.
+- Embedded binaries (`cmake/EmbedBinary.cmake`) use clang's `#embed` on WebAssembly, whose assembler has no `.incbin`.
+
+**Consequences:**
+- A game can be shared as a link. The engine download is about 28 MB (about 10 MB gzip-compressed) before the game pack.
+- Loading blocks the page's main thread, and there is no networking (ENet is UDP), no persistent saves and no native plugins on the web.
+- One code path, the desktop GLES back end, now also serves browsers. Its WebGL-specific limits (attachment count, extensions) must be queried, not assumed.
+
+**Evidence (local, 2-core sandbox, Emscripten 7.0.5):** `gamut_web` builds and links. The 2D template exported with `--target web` and run in headless Chromium (SwiftShader WebGL 2) renders the same title screen as the native Vulkan and GLES players (sky, clouds, sprites, HUD and text). The No-Code 3D template renders with lava, shadows and the mannequin after about 70 s of loading. There were no GL errors after the attachment fix (checked by wrapping WebGL calls with `getError`). Not tested on a real GPU, Firefox, Safari, mobile browsers or itch.io.
+
 ### ADR-0670: MIMIC photo face fit
 
 **Status:** Accepted (2026-12-23). Extends ADR-0610 (MIMIC Human), ADR-0629 (face shapes) and ADR-0636 (eye size). Session mimic-relics.

@@ -49,8 +49,31 @@ jobs:
           python3 tools/deps/gamut_deps.py check
           python3 tools/deps/gamut_deps.py osv
 
-  build:
+  web:
+    # The WebAssembly player (ADR-0902, docs/WEB.md), shipped as bin/web in every desktop package.
     needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
+          "$HOME/emsdk/emsdk" install latest && "$HOME/emsdk/emsdk" activate latest
+      - name: Build the web player
+        run: |
+          source "$HOME/emsdk/emsdk_env.sh"
+          emcmake cmake -S . -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_BUILD_TOOLS=OFF \
+            -DGAMUT_BUILD_TESTS=OFF -DGAMUT_BUILD_SAMPLES=OFF -DGAMUT_BUILD_BENCHMARKS=OFF
+          cmake --build build-web --target gamut_web --parallel "$(nproc)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-player
+          path: build-web/bin/web/gamut_web.*
+          if-no-files-found: error
+
+  build:
+    needs: [check, web]
     strategy:
       fail-fast: true
       matrix:
@@ -89,11 +112,16 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then export GAMUT_REQUIRE_GPU=1 SDL_VIDEO_DRIVER=offscreen; fi
           ctest --test-dir build -C RelWithDebInfo --output-on-failure --parallel 2
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-player
+          path: web-player
       - name: Package with separate symbols
         shell: bash
         run: |
           python tools/release/release.py package --build build --config RelWithDebInfo \
-            --version "${{ needs.check.outputs.version }}" --platform ${{ matrix.platform }} --out dist
+            --version "${{ needs.check.outputs.version }}" --platform ${{ matrix.platform }} --out dist \
+            --web-player web-player
           mv dist/SHA256SUMS.txt dist/SHA256SUMS-${{ matrix.platform }}.txt
       - name: Packaged CLI runs
         shell: bash

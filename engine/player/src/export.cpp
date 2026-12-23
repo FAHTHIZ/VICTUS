@@ -51,6 +51,17 @@ fs::Path default_player() {
 #endif
 }
 
+std::string html_escape(std::string_view text) {
+    std::string out;
+    for (const char c : text) {
+        if (c == '<') out += "&lt;";
+        else if (c == '>') out += "&gt;";
+        else if (c == '&') out += "&amp;";
+        else out += c;
+    }
+    return out;
+}
+
 } // namespace
 
 bool holds_previous_export(const fs::Path& folder) {
@@ -108,7 +119,16 @@ Result<ExportReport> export_game(const ExportOptions& o) {
             return make_error(ErrorCode::AlreadyExists, "export folder is not empty and holds no previous export: " + out.string());
     }
 
-    const std::string bundle_mode = resolve_export_bundle(o.bundle, o.include_player);
+    const bool web = o.target == "web"; // ADR-0902: a folder to put on a web server
+    const std::string bundle_mode = web && (o.bundle.empty() || o.bundle == "auto") ? std::string("none")
+                                                                                    : resolve_export_bundle(o.bundle, o.include_player);
+    if (web && bundle_mode != "none") return make_error(ErrorCode::InvalidArgument, "a web export cannot be an app bundle or AppImage");
+    const fs::Path web_player = o.player_executable.empty() ? fs::executable_dir() / "web" : o.player_executable;
+    if (web && o.include_player) // checked before anything is written, so a failed export leaves no folder behind
+        for (const char* f : {"gamut_web.html", "gamut_web.js", "gamut_web.wasm"})
+            if (!sfs::is_regular_file(web_player / f, ec))
+                return make_error(ErrorCode::NotFound,
+                                  std::format("web player not found: {} (build apps/web with Emscripten, see docs/WEB.md)", (web_player / f).string()));
     if (bundle_mode.empty())
         return make_error(ErrorCode::InvalidArgument, "bundle must be auto, app, appimage or none, not '" + o.bundle + "'");
     if (bundle_mode != "none" && !o.include_player)
@@ -492,7 +512,24 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     for (const auto& e : (*written)->entries())
         if (auto bytes = (*written)->read(e.path); !bytes) return std::move(bytes).error();
 
-    if (o.include_player) {
+    if (o.include_player && web) {
+        // The web player (apps/web): gamut_web.html becomes index.html beside its script and module.
+        const fs::Path& src = web_player;
+        sfs::create_directories(out, ec);
+        for (const auto& [from, to] : {std::pair{"gamut_web.html", "index.html"}, std::pair{"gamut_web.js", "gamut_web.js"},
+                                       std::pair{"gamut_web.wasm", "gamut_web.wasm"}}) {
+            sfs::copy_file(src / from, out / to, sfs::copy_options::overwrite_existing, ec);
+            if (ec) return make_error(ErrorCode::IoError, std::format("cannot copy {}: {}", from, ec.message()));
+        }
+        report.executable = out / "index.html";
+        if (auto html = fs::read_text(report.executable)) {
+            std::string page = std::move(html).value();
+            const std::string title = proj->settings().name.empty() ? std::string("Gamut game") : proj->settings().name;
+            if (const auto at = page.find("<title>Gamut game</title>"); at != std::string::npos)
+                page.replace(at, 25, "<title>" + html_escape(title) + "</title>");
+            GAMUT_TRY_STATUS(fs::write_text_atomic(report.executable, page));
+        }
+    } else if (o.include_player) {
         const fs::Path src = o.player_executable.empty() ? default_player() : o.player_executable;
         if (!sfs::is_regular_file(src, ec)) return make_error(ErrorCode::NotFound, "player executable not found: " + src.string());
 #if defined(_WIN32)

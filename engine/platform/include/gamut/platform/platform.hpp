@@ -168,8 +168,9 @@ public:
 
 private:
     friend class Platform;
-    explicit Window(void* handle) : handle_(handle) {}
+    explicit Window(void* handle, bool owned = true) : handle_(handle), owned_(owned) {}
     void* handle_;
+    bool owned_{true}; // false: adopted from the GLES device on the web (ADR-0902)
 };
 
 struct PlatformDesc {

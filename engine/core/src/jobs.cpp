@@ -6,11 +6,22 @@
 namespace gamut::jobs {
 
 namespace {
+// ADR-0902: web builds without pthreads (no SharedArrayBuffer, so no cross-origin isolation is
+// needed to host them) have no worker threads; every job runs on the submitting thread.
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+constexpr bool kInlineJobs = true;
+#else
+constexpr bool kInlineJobs = false;
+#endif
 thread_local const JobSystem* t_owner = nullptr;
 thread_local std::uint32_t t_index = 0;
 } // namespace
 
 JobSystem::JobSystem(std::uint32_t worker_count) {
+    if constexpr (kInlineJobs) {
+        local_.push_back(std::make_unique<Queue>());
+        return;
+    }
     if (worker_count == 0) {
         const unsigned hw = std::thread::hardware_concurrency();
         worker_count = hw > 1 ? hw - 1 : 1;
@@ -37,6 +48,11 @@ std::uint32_t JobSystem::current_thread_index() const noexcept { return t_owner 
 
 void JobSystem::submit(JobFn fn, Counter* counter, Priority priority) {
     if (counter) counter->value_.fetch_add(1, std::memory_order_acq_rel);
+    if constexpr (kInlineJobs) {
+        Job job{std::move(fn), counter};
+        execute(job);
+        return;
+    }
     Queue* q = nullptr;
     if (priority == Priority::High) q = &high_;
     else if (priority == Priority::Background) q = &background_;

@@ -7,6 +7,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Changed
+- Studio's default layout gives the viewport more room: the side panels and the bottom dock are narrower (0.18, 0.23 and 0.25 of the window instead of 0.20, 0.26 and 0.28).
+- The OpenGL ES back end reads `GL_MAX_COLOR_ATTACHMENTS` instead of assuming 8 colour attachments.
 - Game Rules banner (title screen, win, lose and pause messages) sits in the upper third of the screen instead of the centre, where it covered the player in every template with a follow camera.
 - Studio shows colliders only for the selected objects (ADR-0901). Turn on View > Physics Colliders to see every collider, as before. New projects no longer open covered in green wireframes.
 - Studio is much faster on software rendering (ADR-0900): debug lines longer than 4 m are drawn as short pieces. The No-Code 3D template's 400 m lava collider used to cost about 8 s per frame on llvmpipe because its edges crossed the camera plane. The editor grid now has major lines every ten cells, red and blue lines through the world origin, and fades out towards its edge instead of drawing a lattice to the horizon.
@@ -21,6 +23,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ### Added
 
 - MIMIC relics (ADR-0674): Nova is the first relic in the Gamut Library (category Relics). She is a finished MIMIC character in one GLB: built from an embedded `.gbody` recipe, with a skinned leather outfit, accessories, a display pose and face shapes (`tools/library/build_relics.py`). Garments are shells clipped from the skin along smooth hems. `anatomy::pose_from_turns` builds a pose from per-joint world rotations.
+- Web export (ADR-0902, experimental): `gamut export --target web` and Studio's File > Export > Web browsers build a folder with `index.html` that plays the game in a browser with WebGL 2. Upload it to itch.io as an HTML game or to any static host. No threads, so no special server headers are needed. The player is built with Emscripten (`apps/web`, see docs/WEB.md). It has only been checked in headless Chromium on software WebGL. There is no networking, saves are not kept after a reload, and loading blocks the page.
 - Character Creator (MIMIC): the Hair card lists all twelve styles and the 21 groom controls in Length, Combing, Texture, Hairline and Colour groups with a Reset groom button, and a new Facial hair card picks a beard style and its controls (ADR-0638, ADR-0640).
 - MIMIC hair mass (ADR-0640): bobs and long hair are fuller (an outer layer, wider clump ends) and a Frame the face groom control (`hair.frame`) brings side hair forward round the cheeks; the bob does this by default.
 - MIMIC accessories (ADR-0673): metal-frame glasses, drop earrings, a leather choker with a buckle ring and a chain necklace with a V pendant, fitted to each body (`mimic::add_glasses` etc., `.gbody` `accessory.` lines); `BodyPart::metallic` exports as glTF `metallicFactor`.

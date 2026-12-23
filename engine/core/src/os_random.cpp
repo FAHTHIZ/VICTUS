@@ -14,6 +14,8 @@
 #    include <bcrypt.h>
 #elif defined(__APPLE__)
 #    include <stdlib.h>
+#elif defined(__EMSCRIPTEN__)
+#    include <unistd.h> // getentropy: crypto.getRandomValues in the browser
 #else
 #    include <sys/random.h>
 #endif
@@ -26,6 +28,11 @@ Status os_random_bytes(std::span<std::uint8_t> out) {
         return make_error(ErrorCode::IoError, "BCryptGenRandom failed");
 #elif defined(__APPLE__)
     arc4random_buf(out.data(), out.size());
+#elif defined(__EMSCRIPTEN__)
+    for (std::size_t done = 0; done < out.size(); done += 256) {
+        const std::size_t n = out.size() - done < 256 ? out.size() - done : 256; // getentropy's limit
+        if (getentropy(out.data() + done, n) != 0) return make_error(ErrorCode::IoError, "getentropy failed");
+    }
 #else
     std::size_t done = 0;
     while (done < out.size()) {

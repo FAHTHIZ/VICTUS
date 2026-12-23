@@ -27,7 +27,17 @@ Result<TextureExportProfile> texture_export_profile(std::string_view target) {
         p.compress_codecs = {TextureCodec::ASTC4x4};
         return p;
     }
-    return make_error(ErrorCode::InvalidArgument, std::format("unknown export target '{}' (all, desktop, android)", target));
+    if (p.target == "web") {
+        // ADR-0902: browsers on desktops sample BC7 through EXT_texture_compression_bptc; the
+        // GLES back end decodes it on the CPU where the extension is missing (most phones).
+        // Every byte is a download, so levels above 2048 px are dropped.
+        p.max_size = 2048;
+        p.drop_mobile_codecs = true;
+        p.rgba8_max_size = 64;
+        p.compress_codecs = {TextureCodec::BC7};
+        return p;
+    }
+    return make_error(ErrorCode::InvalidArgument, std::format("unknown export target '{}' (all, desktop, android, web)", target));
 }
 
 Status apply_texture_profile(CookedTexture& t, const TextureExportProfile& p, TextureProfileStats* stats, bool compressible) {

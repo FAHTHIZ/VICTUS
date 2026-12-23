@@ -1948,6 +1948,11 @@ public:
     // timelines, ADR-0414). Close waits for a running export to finish.
     void request_export_run() { export_run_request_ = true; }
     void request_export_close() { export_close_request_ = true; }
+    // Export for web browsers (a folder for any web host) instead of this computer (ADR-0902).
+    void set_export_web(bool web) noexcept { export_web_ = web; }
+    [[nodiscard]] bool export_web() const noexcept { return export_web_; }
+    // Whether the web player (bin/web/gamut_web.*) ships beside Studio.
+    [[nodiscard]] static bool web_player_available();
     // <project>/build/<GameName>: where Export Game writes unless the user picks a folder.
     [[nodiscard]] fs::Path default_export_dir() const;
     // Starts exporting on a worker thread; fails at once on an obviously wrong folder or while
@@ -2943,6 +2948,7 @@ private:
     bool export_run_request_{false}, export_close_request_{false};
     double export_started_at_{0};
     bool show_export_{false};
+    bool export_web_{false}; // ADR-0902: export for web browsers instead of this computer
     std::future<Result<player::BundleResult>> bundle_future_;
     std::optional<player::BundleResult> bundle_result_;
     std::string bundle_error_, bundle_output_;

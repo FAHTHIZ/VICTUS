@@ -898,7 +898,11 @@ std::shared_ptr<NavigationSystem::Cooked> NavigationSystem::cook_tiles(BuildJob 
             (void)build_tile(geo, buckets[i], job.surface, L, t.x, t.z, &t.data, &t.size, errors[i]);
         }
     };
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+    const unsigned n = 1; // ADR-0902: no threads in the web player
+#else
     const unsigned n = std::clamp<unsigned>(job.threads, 1u, static_cast<unsigned>(std::max<std::size_t>(job.build.size(), 1)));
+#endif
     std::vector<std::thread> pool;
     for (unsigned i = 1; i < n; ++i) pool.emplace_back(worker);
     worker();

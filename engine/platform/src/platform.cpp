@@ -155,7 +155,7 @@ void InputState::begin_frame() noexcept {
 }
 
 Window::~Window() {
-    if (handle_) SDL_DestroyWindow(static_cast<SDL_Window*>(handle_));
+    if (handle_ && owned_) SDL_DestroyWindow(static_cast<SDL_Window*>(handle_));
 }
 std::uint32_t Window::id() const noexcept { return SDL_GetWindowID(static_cast<SDL_Window*>(handle_)); }
 math::Vec2 Window::size() const noexcept {
@@ -364,6 +364,18 @@ void Platform::set_clipboard(const std::string& text) { SDL_SetClipboardText(tex
 
 Result<std::unique_ptr<Window>> Platform::create_window(const WindowDesc& desc) {
     if (!desc_.video) return make_error(ErrorCode::Unsupported, "cannot create a window on a headless platform");
+#if defined(__EMSCRIPTEN__)
+    // ADR-0902: the page has one canvas, already owned by the GLES device's context window.
+    int count = 0;
+    if (SDL_Window** windows = SDL_GetWindows(&count)) {
+        SDL_Window* existing = count > 0 ? windows[0] : nullptr;
+        SDL_free(windows);
+        if (existing) {
+            SDL_SetWindowTitle(existing, desc.title.c_str());
+            return std::unique_ptr<Window>(new Window(existing, false));
+        }
+    }
+#endif
     SDL_WindowFlags flags = 0;
     if (desc.resizable) flags |= SDL_WINDOW_RESIZABLE;
     if (desc.maximized) flags |= SDL_WINDOW_MAXIMIZED;

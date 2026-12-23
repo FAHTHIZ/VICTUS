@@ -19,7 +19,7 @@ option(GAMUT_WARNINGS_AS_ERRORS "Treat project warnings as errors" OFF)
 option(GAMUT_WITH_GRAPHICS "Build platform, RHI, renderer and graphical tools (requires SDL3)" ON)
 # The editor, standalone player and `gamut` CLI are host tools; mobile builds ship only the engine libraries
 # that a game links into its own shared library (docs/ANDROID.md).
-if(ANDROID OR IOS)
+if(ANDROID OR IOS OR EMSCRIPTEN)
     set(_gamut_tools_default OFF)
 else()
     set(_gamut_tools_default ON)
@@ -122,6 +122,9 @@ if(GAMUT_WITH_GRAPHICS)
     endif()
     if(ANDROID)
         add_subdirectory(apps/android)
+    endif()
+    if(EMSCRIPTEN)
+        add_subdirectory(apps/web)
     endif()
 endif()
 

@@ -41,6 +41,9 @@
 #include "gamut/script/script.hpp"
 #include "gamut/core/cvar.hpp"
 
+#if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -720,6 +723,11 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     // Mouse capture for mouse-look games (ADR-0343): Escape releases the cursor, a click takes it back.
     bool window_focused = true, mouse_released = false, mouse_captured = false;
     for (;;) {
+#if defined(__EMSCRIPTEN__)
+        // ADR-0902: hand control back to the browser once per frame so it can present the
+        // canvas and deliver input (the web player is built with ASYNCIFY).
+        emscripten_sleep(0);
+#endif
         for (const auto& ev : (*plat)->poll_events()) {
             if (ev.type == platform::EventType::WindowFocusLost) window_focused = false;
             if (ev.type == platform::EventType::WindowFocusGained) window_focused = true;
@@ -753,7 +761,9 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         if (escape && mouse_captured) {
             mouse_released = true;
         } else if (escape && !escape_bound && !o.fullscreen && o.max_frames == 0 && gameui::editing(scene).is_null()) {
+#if !defined(__EMSCRIPTEN__) // a web page is closed by its tab, not by Escape
             break;
+#endif
         }
         if (mouse_released && (*plat)->input().mouse_pressed(platform::MouseButton::Left)) mouse_released = false;
         if (frame_cap) {

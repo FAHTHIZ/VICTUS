@@ -289,6 +289,44 @@ TEST_CASE("export: the default target ships desktop textures with the desktop pl
     CHECK(player::ExportOptions{}.target == "auto");
 }
 
+TEST_CASE("export: the web target writes index.html, the web player and game/game.vpak (ADR-0902)") {
+    TempDir tmp("gamut_export_web");
+    const fs::Path src = make_project(tmp.path);
+    // A stand-in web player: the exporter only copies the three files.
+    const fs::Path web = tmp.path / "webplayer";
+    std::filesystem::create_directories(web);
+    REQUIRE(fs::write_text_atomic(web / "gamut_web.html", "<html><head><title>Gamut game</title></head></html>").ok());
+    REQUIRE(fs::write_text_atomic(web / "gamut_web.js", "// js").ok());
+    REQUIRE(fs::write_text_atomic(web / "gamut_web.wasm", "wasm").ok());
+
+    player::ExportOptions o;
+    o.project = src;
+    o.output = tmp.path / "out";
+    o.target = "web";
+    o.player_executable = tmp.path / "missing";
+    CHECK(player::export_game(o).error().code == ErrorCode::NotFound); // no web player there
+    o.bundle = "appimage";
+    o.player_executable = web;
+    CHECK(player::export_game(o).error().code == ErrorCode::InvalidArgument);
+    o.bundle = "auto";
+    auto r = player::export_game(o);
+    REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
+    CHECK(r->target == "web");
+    CHECK(r->executable == o.output / "index.html");
+    CHECK(r->pack == o.output / "game" / "game.vpak");
+    CHECK(std::filesystem::is_regular_file(o.output / "gamut_web.js"));
+    CHECK(std::filesystem::is_regular_file(o.output / "gamut_web.wasm"));
+    const std::string page = fs::read_text(o.output / "index.html").value();
+    CHECK(page.find("<title>Gamut game</title>") == std::string::npos); // replaced by the project name
+    CHECK(page.find("<title>") != std::string::npos);
+    auto manifest = json::parse(fs::read_text(o.output / "export.json").value());
+    REQUIRE(manifest.ok());
+    CHECK((*manifest)["target"].as_string() == "web");
+    CHECK(pack::Pack::open(r->pack).ok());
+    // Exporting again into the same folder is allowed (a previous export).
+    CHECK(player::export_game(o).ok());
+}
+
 TEST_CASE("export: the android target ships ASTC-only textures that still load and decode") {
     TempDir tmp("gamut_export_android");
     const fs::Path src = make_project(tmp.path);

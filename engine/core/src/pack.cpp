@@ -255,7 +255,11 @@ Status PackWriter::write(const fs::Path& path, const WriteOptions& options, Writ
     // stays byte-identical.
     std::vector<Stored> stored(names.size());
     if (options.compress) {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+        const unsigned hw = 1; // ADR-0902: no threads in the web player
+#else
         const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
+#endif
         const unsigned workers = static_cast<unsigned>(std::min<std::size_t>(hw, std::max<std::size_t>(names.size(), 1)));
         std::atomic<std::size_t> next{0};
         auto work = [&] {

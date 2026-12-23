@@ -39,6 +39,7 @@ using GLsizeiptr = std::intptr_t;
 
 constexpr GLenum GL_NO_ERROR = 0, GL_FALSE_ = 0, GL_TRUE_ = 1;
 constexpr GLenum GL_RENDERER = 0x1F01, GL_VERSION = 0x1F02, GL_EXTENSIONS = 0x1F03;
+constexpr GLenum GL_MAX_COLOR_ATTACHMENTS = 0x8CDF;
 constexpr GLenum GL_NUM_EXTENSIONS = 0x821D, GL_MAX_TEXTURE_SIZE = 0x0D33, GL_MAX_SAMPLES = 0x8D57;
 constexpr GLenum GL_MAX_TEXTURE_IMAGE_UNITS = 0x8872, GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS = 0x8B4C;
 constexpr GLenum GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS = 0x8B4D, GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT = 0x8A34;
@@ -447,6 +448,7 @@ struct GlesBackend::State {
     GLint ubo_align{256};
     std::uint32_t fragment_units{kMinUnitsPerStage}, vertex_unit_base{kMinUnitsPerStage}, vertex_units{kMinUnitsPerStage};
     GLuint vao{0}, fbo{0}, read_fbo{0}, ring{0}, storage_sampler{0};
+    GLenum max_colors{4}; // GL_MAX_COLOR_ATTACHMENTS clamped to 8 (WebGL contexts may report fewer)
     GLsizeiptr ring_offset{0};
     // Last pushed uniform data per stage (0 vertex, 1 fragment) and slot: re-uploaded when the
     // ring is orphaned so bindings never point at discarded storage.
@@ -497,7 +499,13 @@ Result<std::unique_ptr<GlesBackend>> GlesBackend::create(Device& device, const D
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     if (desc.debug) SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
     auto b = std::unique_ptr<GlesBackend>(new GlesBackend(device));
+#if defined(__EMSCRIPTEN__)
+    // ADR-0902: a WebGL context belongs to one canvas, so the context window is the page's
+    // canvas itself, filling the document; Platform::create_window adopts it as the game window.
+    SDL_Window* w = SDL_CreateWindow("gamut", 1280, 720, SDL_WINDOW_OPENGL | SDL_WINDOW_FILL_DOCUMENT | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+#else
     SDL_Window* w = SDL_CreateWindow("gamut-gles", 1, 1, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+#endif
     if (!w) return make_error(ErrorCode::DeviceError, std::format("GLES context window: {}", SDL_GetError()));
     b->window_ = w;
     SDL_GLContext ctx = SDL_GL_CreateContext(w);
@@ -533,6 +541,11 @@ Result<std::unique_ptr<GlesBackend>> GlesBackend::create(Device& device, const D
         GAMUT_LOG_WARN("rhi", "GLES: {} combined texture units; vertex-stage samplers above slot {} are unavailable", units,
                         static_cast<int>(s.vertex_units) - 1);
     gl.GetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &s.ubo_align);
+    {
+        GLint mc = 4;
+        gl.GetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &mc);
+        s.max_colors = static_cast<GLenum>(std::clamp(mc, 4, 8));
+    }
     s.ubo_align = std::max<GLint>(s.ubo_align, 16);
     gl.GenVertexArrays(1, &s.vao);
     gl.BindVertexArray(s.vao);
@@ -1165,7 +1178,7 @@ bool GlesBackend::begin_render_pass(const RenderPassDesc& desc) {
     gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, s.fbo);
     std::array<GLenum, 8> draw_buffers{};
     const std::size_t count = std::min<std::size_t>(desc.colors.size(), 8);
-    for (std::size_t i = 0; i < 8; ++i) {
+    for (std::size_t i = 0; i < s.max_colors; ++i) {
         const GLenum att = GL_COLOR_ATTACHMENT0 + static_cast<GLenum>(i);
         if (i >= count) {
             gl.FramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, att, GL_RENDERBUFFER, 0);
@@ -1285,7 +1298,7 @@ void GlesBackend::blit(TextureHandle src, TextureHandle dst, Filter filter) {
     gl.BindFramebuffer(GL_READ_FRAMEBUFFER, s.read_fbo);
     attach_read(gl, *a, 0, 0);
     gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, s.fbo);
-    for (GLenum i = 1; i < 8; ++i) gl.FramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_RENDERBUFFER, 0);
+    for (GLenum i = 1; i < s.max_colors; ++i) gl.FramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_RENDERBUFFER, 0);
     gl.FramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0);
     if (b->target == GL_TEXTURE_2D) gl.FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, b->tex, 0);
     else if (b->target == GL_TEXTURE_CUBE_MAP)

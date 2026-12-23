@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 EXECUTABLES = ["gamut", "gamut_editor", "gamut_player"]
 DOCS = ["README.md", "LICENSE", "CHANGELOG.md", "SECURITY.md"]
-GUIDES = ["GETTING_STARTED.md", "USER_GUIDE.md", "DIAGNOSTICS.md", "KNOWN_LIMITATIONS.md", "PLATFORM_SUPPORT.md"]
+GUIDES = ["GETTING_STARTED.md", "USER_GUIDE.md", "DIAGNOSTICS.md", "KNOWN_LIMITATIONS.md", "PLATFORM_SUPPORT.md", "WEB.md"]
 SAMPLES = ["arena", "dungeon_crawler", "platformer"]
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?$")
 
@@ -164,7 +164,7 @@ def sha256(path: Path) -> str:
 
 
 def package(build: Path, config: str, version: str, platform: str, out: Path, executables: list[str],
-            require_all: bool, root: Path = ROOT) -> list[Path]:
+            require_all: bool, root: Path = ROOT, web_player: Path | None = None) -> list[Path]:
     kind = "windows" if platform.startswith("windows") else "macos" if platform.startswith("macos") else "linux"
     name = f"gamut-{version}-{platform}"
     stage = out / name
@@ -192,6 +192,17 @@ def package(build: Path, config: str, version: str, platform: str, out: Path, ex
         exe_dir = find_binary(build, config, executables[0], True)
         for dll in (exe_dir.parent.glob("*.dll") if exe_dir else []):
             shutil.copy2(dll, stage / "bin" / dll.name)
+
+    # The WebAssembly player (ADR-0902) beside the executables: `gamut export --target web` and
+    # Studio's Export > Web browsers look for bin/web/gamut_web.{html,js,wasm}.
+    if web_player is not None:
+        files = ["gamut_web.html", "gamut_web.js", "gamut_web.wasm"]
+        missing = [f for f in files if not (web_player / f).is_file()]
+        if missing:
+            raise ReleaseError(f"web player incomplete in {web_player}: missing {', '.join(missing)}")
+        (stage / "bin" / "web").mkdir()
+        for f in files:
+            shutil.copy2(web_player / f, stage / "bin" / "web" / f)
 
     for doc in DOCS:
         if (root / doc).is_file():
@@ -251,6 +262,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--exe", action="append", help="executable to ship (default: gamut, gamut_editor, gamut_player)")
     p.add_argument("--allow-missing", action="store_true", help="skip executables that were not built")
+    p.add_argument("--web-player", type=Path, help="folder with gamut_web.{html,js,wasm} to ship as bin/web (ADR-0902)")
     args = ap.parse_args(argv)
     try:
         if args.cmd == "check":
@@ -260,7 +272,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             args.out.mkdir(parents=True, exist_ok=True)
             for a in package(args.build, args.config, args.version, args.platform, args.out,
-                             args.exe or EXECUTABLES, not args.allow_missing):
+                             args.exe or EXECUTABLES, not args.allow_missing, web_player=args.web_player):
                 print(f"wrote {a} ({a.stat().st_size} bytes)")
     except ReleaseError as e:
         print(f"release: {e}", file=sys.stderr)

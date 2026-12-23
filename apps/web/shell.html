@@ -1,0 +1,60 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Page of a Gamut web export (ADR-0902). {{{ SCRIPT }}} is replaced by Emscripten with the player script. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gamut game</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111214; color: #e8e8ea; font: 15px system-ui, sans-serif; overflow: hidden; }
+  #canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+  #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #111214; }
+  #overlay.hidden { display: none; }
+  #bar { width: min(360px, 70vw); height: 6px; border-radius: 3px; background: #2a2c31; overflow: hidden; }
+  #fill { width: 0; height: 100%; background: #f97316; transition: width 0.15s; }
+  #status { opacity: 0.8; text-align: center; max-width: 80vw; }
+  #error { color: #fca5a5; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="overlay"><div id="status">Loading game...</div><div id="bar"><div id="fill"></div></div><div id="error"></div></div>
+<script>
+  const overlay = document.getElementById("overlay"), statusEl = document.getElementById("status");
+  const fill = document.getElementById("fill"), errorEl = document.getElementById("error");
+  function gamutFailed(msg) { overlay.classList.remove("hidden"); statusEl.textContent = "The game stopped with an error"; errorEl.textContent = msg; }
+  function gamutEnded() { overlay.classList.remove("hidden"); statusEl.textContent = "The game has ended. Reload the page to play again."; fill.parentElement.style.display = "none"; }
+  async function fetchPack(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("could not download " + url + " (" + res.status + ")");
+    const total = Number(res.headers.get("content-length")) || 0;
+    const reader = res.body.getReader(); const chunks = []; let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      chunks.push(value); got += value.length;
+      if (total) fill.style.width = (100 * got / total).toFixed(1) + "%";
+      statusEl.textContent = "Loading game... " + (got / 1048576).toFixed(1) + " MB";
+    }
+    const out = new Uint8Array(got); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; }
+    return out;
+  }
+  var Module = {
+    canvas: document.getElementById("canvas"),
+    preRun: [function () {
+      Module.addRunDependency("game.vpak");
+      fetchPack("game/game.vpak").then(function (bytes) {
+        FS.mkdir("/game"); FS.writeFile("/game/game.vpak", bytes);
+        Module.removeRunDependency("game.vpak");
+      }).catch(function (e) { gamutFailed(String(e)); });
+    }],
+    onRuntimeInitialized: function () { overlay.classList.add("hidden"); Module.canvas.focus(); },
+    print: function (t) { console.log(t); },
+    printErr: function (t) { console.warn(t); },
+  };
+  window.addEventListener("error", function (e) { gamutFailed(String(e.message || e)); });
+  document.addEventListener("pointerdown", function () { Module.canvas.focus(); });
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>
