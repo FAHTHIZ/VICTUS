@@ -328,6 +328,10 @@ struct FoliageComponent {
     // Metres before draw_distance over which clusters dissolve (screen-door dither, smoothed by
     // TAA) instead of popping out (ADR-0407). 0 = hard cut.
     float fade_distance{20.0f};
+    // Octahedral impostors (ADR-0956): beyond this many metres each instance draws as one
+    // camera-facing quad showing views of the mesh baked on first use, cross-fading with the mesh
+    // over the last tenth of the distance. 0 = off (the mesh draws up to draw_distance).
+    float impostor_distance{0.0f};
     // Follow the terrain's painted foliage density (Plant and Clear brushes, ADR-0409).
     bool use_density{true};
     // Which density mask to follow (ADR-0955): 0 = the shared mask all layers paint together,

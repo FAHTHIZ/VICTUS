@@ -213,6 +213,19 @@ void GpuAssetCache::clear() {
     terrain_shader_.reset();
     if (eye_shader_ && *eye_shader_) ctx_->device().destroy(**eye_shader_);
     eye_shader_.reset();
+    for (auto& [key, imp] : impostors_) {
+        if (imp.quad.valid()) ctx_->destroy(imp.quad);
+        if (imp.albedo) ctx_->device().destroy(imp.albedo);
+        if (imp.normal) ctx_->device().destroy(imp.normal);
+    }
+    impostors_.clear();
+    if (impostor_shader_ && *impostor_shader_) {
+        ctx_->device().destroy((*impostor_shader_)->fragment);
+        if ((*impostor_shader_)->vertex)
+            for (auto sh : (*impostor_shader_)->vertex->shaders)
+                if (sh) ctx_->device().destroy(sh);
+    }
+    impostor_shader_.reset();
 }
 
 void GpuAssetCache::rebind(render::GpuContext& ctx) {
@@ -1233,6 +1246,128 @@ Result<rhi::ShaderHandle> GpuAssetCache::eye_shader() {
         if (!*eye_shader_) GAMUT_LOG_ERROR("assets", "built-in eye shader: {}", eye_shader_->error().message);
     }
     return *eye_shader_;
+}
+
+const GpuAssetCache::Impostor* GpuAssetCache::impostor(const scene::MeshRendererComponent& mr, const scene::ProceduralMesh* pm,
+                                                       const render::ImpostorBakeSettings& bake) {
+    std::uint64_t key = 1469598103934665603ull;
+    const auto mix_in = [&key](const void* data, std::size_t n) {
+        const auto* b = static_cast<const std::uint8_t*>(data);
+        for (std::size_t i = 0; i < n; ++i) key = (key ^ b[i]) * 1099511628211ull;
+    };
+    const bool procedural = pm && !pm->indices.empty();
+    if (procedural) mix_in(&pm->id, sizeof(pm->id));
+    else {
+        mix_in(&mr.mesh_asset, sizeof(mr.mesh_asset));
+        mix_in(&mr.mesh_index, sizeof(mr.mesh_index));
+        if (mr.mesh_asset.is_nil()) mix_in(mr.primitive.data(), mr.primitive.size());
+    }
+    mix_in(&mr.material_asset, sizeof(mr.material_asset));
+    mix_in(&mr.base_color, sizeof(mr.base_color));
+    mix_in(&bake, sizeof(bake));
+    if (const auto it = impostors_.find(key); it != impostors_.end()) return it->second.failed ? nullptr : &it->second;
+    Impostor& out = impostors_[key];
+    out.failed = true;
+    const auto fail = [&](std::string_view why) -> const Impostor* {
+        GAMUT_LOG_WARN("render", "foliage impostor not baked: {}", why);
+        return nullptr;
+    };
+    if (!impostor_shader_) {
+        auto program = compile_surface_program(render::impostor_surface_code(), "impostor", ctx_->device().capabilities().backend);
+        if (!program) impostor_shader_ = Result<SurfaceShaderObjects>(std::move(program).error());
+        else impostor_shader_ = create_surface_program(ctx_->device(), *program, "impostor");
+        if (!*impostor_shader_) GAMUT_LOG_ERROR("render", "built-in impostor shader: {}", impostor_shader_->error().message);
+    }
+    if (!*impostor_shader_ || !(*impostor_shader_)->vertex) return fail("the impostor shader is unavailable");
+
+    // CPU geometry and the look the bake shades it with.
+    render::MeshData mesh;
+    render::ImpostorLook look;
+    render::Image texture;
+    if (procedural) {
+        mesh.vertices.resize(pm->positions.size());
+        for (std::size_t i = 0; i < pm->positions.size(); ++i) {
+            mesh.vertices[i].position = pm->positions[i];
+            if (i < pm->normals.size()) mesh.vertices[i].normal = pm->normals[i];
+            if (i < pm->uvs.size()) mesh.vertices[i].uv = pm->uvs[i];
+            if (i < pm->colors.size()) mesh.vertices[i].color = pm->colors[i];
+        }
+        mesh.indices = pm->indices;
+    } else if (!mr.mesh_asset.is_nil() && db_) {
+        auto model = db_->load_model_geometry(mr.mesh_asset);
+        if (!model) return fail(model.error().message);
+        if (mr.mesh_index >= model->meshes.size()) return fail("mesh index out of range");
+        mesh = std::move(model->meshes[mr.mesh_index].data);
+        if (model->meshes[mr.mesh_index].material < model->materials.size()) {
+            const assets::ModelMaterial& mm = model->materials[model->meshes[mr.mesh_index].material];
+            look.base_color = mm.base_color;
+            look.alpha_cutoff = mm.alpha_cutoff;
+            if (mm.base_color_texture >= 0 && mr.material_asset.is_nil())
+                if (auto t = db_->load_model_texture(mr.mesh_asset, static_cast<std::uint32_t>(mm.base_color_texture)); t && !t->mips.empty()) {
+                    std::size_t level = 0;
+                    while (level + 1 < t->mips.size() && t->mips[level].width > 512) ++level;
+                    if (auto img = assets::rgba8_level(*t, level)) texture = std::move(*img);
+                }
+        }
+    } else if (!mr.primitive.empty()) {
+        mesh = primitive_mesh_data(mr.primitive);
+        if (mesh.indices.empty()) return fail("unknown primitive");
+    } else {
+        return fail("the renderer has no mesh");
+    }
+    if (!mr.material_asset.is_nil() && db_) {
+        if (auto mat = db_->load_material(mr.material_asset)) {
+            look.base_color = mat->base_color;
+            look.alpha_cutoff = mat->alpha_cutoff;
+            look.uv_scale = mat->uv_scale;
+            look.uv_offset = mat->uv_offset;
+            if (!mat->base_color_texture.is_nil())
+                if (auto t = db_->load_texture(mat->base_color_texture); t && !t->mips.empty()) {
+                    std::size_t level = 0;
+                    while (level + 1 < t->mips.size() && t->mips[level].width > 512) ++level;
+                    if (auto img = assets::rgba8_level(*t, level)) texture = std::move(*img);
+                }
+        }
+    }
+    look.base_color = {look.base_color.r * mr.base_color.r, look.base_color.g * mr.base_color.g, look.base_color.b * mr.base_color.b,
+                       look.base_color.a * mr.base_color.a};
+    if (!texture.empty()) look.base_color_texture = &texture;
+    auto atlas = render::bake_impostor(mesh, look, bake);
+    if (!atlas) return fail(atlas.error().message);
+    ++impostor_bakes_;
+    auto albedo = ctx_->create_texture(atlas->albedo, {.srgb = true, .mipmaps = true, .name = "impostor albedo"});
+    auto normal = ctx_->create_texture(atlas->normal, {.srgb = false, .mipmaps = true, .name = "impostor normal"});
+    auto quad = ctx_->create_mesh(render::impostor_quad(atlas->center, atlas->radius), "impostor quad");
+    if (!albedo || !normal || !quad) {
+        if (albedo) ctx_->device().destroy(*albedo);
+        if (normal) ctx_->device().destroy(*normal);
+        if (quad) ctx_->destroy(*quad);
+        return fail("GPU upload failed");
+    }
+    out.albedo = *albedo;
+    out.normal = *normal;
+    out.quad = *quad;
+    render::Material& m = out.material;
+    m.surface_shader = (*impostor_shader_)->fragment;
+    m.vertex_stage = &*(*impostor_shader_)->vertex;
+    m.shader_params[0] = {atlas->center.x, atlas->center.y, atlas->center.z, atlas->radius};
+    m.shader_params[1] = {static_cast<float>(atlas->frames), 0, 0, 0};
+    m.shader_textures[0] = out.albedo;
+    m.shader_textures[1] = out.normal;
+    m.shader_texture_count = 2;
+    m.base_color_texture = out.albedo; // shadow casters alpha-test the nearest frame through it
+    m.alpha_cutoff = 0.5f;
+    m.double_sided = true;
+    m.cast_shadows = mr.cast_shadows;
+    m.roughness = std::clamp(mr.roughness, 0.6f, 1.0f);
+    m.metallic = 0.0f;
+    // The quad turns to face the viewer: bounds grow by the sphere radius (instances may scale it).
+    m.max_vertex_offset = std::min(atlas->radius * 2.0f, 100.0f);
+    atlas->albedo = {};
+    atlas->normal = {};
+    out.atlas_info = std::move(*atlas);
+    out.failed = false;
+    return &out;
 }
 
 const render::SurfaceVertexStage* GpuAssetCache::surface_vertex_stage(const Uuid& uuid) {
@@ -2393,6 +2528,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
         math::Mat4 model{math::Mat4::identity()};
         std::uint64_t revision{0};
         render::SceneRenderer::InstanceGroupDraw limits;
+        const terrain::FoliageComponent* comp{nullptr};
         bool counted{false};
     };
     FoliageView fv;
@@ -2402,6 +2538,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
         const auto* twt = fr->terrain.is_null() ? nullptr : w.get<WorldTransform>(fr->terrain);
         if (!twt || fr->instances == 0) return true;
         fv.runtime = fr;
+        fv.comp = fc;
         fv.model = terrain::rigid_matrix(twt->matrix);
         const float range = (std::isfinite(fc->draw_distance) ? std::max(fc->draw_distance, 0.0f) : 0.0f) * foliage_scale;
         fv.limits.max_distance = range;
@@ -2493,12 +2630,39 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
                 std::memcpy(&bits, &f, sizeof(bits));
                 revision = (revision ^ bits) * 1099511628211ull;
             }
-            const std::uint32_t group = renderer.cached_instance_group(key, revision, mesh, m, [&](std::vector<math::Mat4>& out) {
+            const auto build_instances = [&](std::vector<math::Mat4>& out) {
                 out.reserve(fr.instances);
                 for (const auto& list : fr.chunks)
                     for (const math::Mat4& local : list) out.push_back(fv.model * local);
-            }, kFoliageCluster);
-            const std::uint32_t drawn = renderer.submit_instance_group(group, fv.limits); // static: no motion id
+            };
+            const std::uint32_t group = renderer.cached_instance_group(key, revision, mesh, m, build_instances, kFoliageCluster);
+            // Octahedral impostors (ADR-0956): beyond impostor_distance the same instances draw
+            // as baked cards; the mesh dissolves over the last tenth while the cards fill in the
+            // complementary pixels.
+            render::SceneRenderer::InstanceGroupDraw near_limits = fv.limits;
+            std::uint32_t drawn = 0;
+            const float impostor_d = fv.comp && std::isfinite(fv.comp->impostor_distance)
+                                         ? std::max(fv.comp->impostor_distance, 0.0f) * foliage_scale
+                                         : 0.0f;
+            if (impostor_d > 0.0f && impostor_d < fv.limits.max_distance) {
+                if (const GpuAssetCache::Impostor* imp = assets.impostor(mr, [&]() -> const scene::ProceduralMesh* {
+                        const auto* pmc = row_of(oc.procedural, row);
+                        return pmc && pmc->mesh ? pmc->mesh.get() : nullptr;
+                    }())) {
+                    const float band = impostor_d * 0.1f;
+                    near_limits.max_distance = impostor_d;
+                    near_limits.fade_distance = band;
+                    render::SceneRenderer::InstanceGroupDraw far_limits = fv.limits;
+                    far_limits.min_distance = impostor_d - band;
+                    far_limits.min_fade_distance = band;
+                    const std::uint32_t far_group = renderer.cached_instance_group(
+                        key ^ 0x1D905706A3B1C4E5ull, revision, imp->quad, imp->material, build_instances, kFoliageCluster);
+                    const std::uint32_t far = renderer.submit_instance_group(far_group, far_limits);
+                    drawn += far;
+                    if (!fv.counted) stats.foliage_impostors += far;
+                }
+            }
+            drawn += renderer.submit_instance_group(group, near_limits); // static: no motion id
             if (!fv.counted) {
                 stats.foliage_instances += drawn;
                 fv.counted = true;

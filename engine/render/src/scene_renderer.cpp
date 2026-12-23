@@ -2831,6 +2831,11 @@ std::uint32_t SceneRenderer::submit_instance_group(std::uint32_t id, const Insta
                            ? std::clamp(opts.fade_distance, 0.0f, std::max(max_d, 0.0f))
                            : 0.0f;
     const float fade_start = max_d - band, fade_start2 = fade_start * fade_start;
+    // Near limit (ADR-0956): skipped inside min_d, the complement of a far fade over [min_d, min_end].
+    const float min_d = std::isfinite(opts.min_distance) ? std::max(opts.min_distance, 0.0f) : 0.0f;
+    const float min_band = std::isfinite(opts.min_fade_distance) ? std::max(opts.min_fade_distance, 0.0f) : 0.0f;
+    const float min_end = min_d + min_band, min2 = min_d * min_d, min_end2 = min_end * min_end;
+    const bool near_limited = min_end > 0.0f;
     const Vec3 eye = camera_.position;
     std::uint32_t submitted = 0;
     draws_.reserve(draws_.size() + g->clusters.size());
@@ -2839,6 +2844,19 @@ std::uint32_t SceneRenderer::submit_instance_group(std::uint32_t id, const Insta
     for (const InstanceCluster& cl : g->clusters) {
         bool shadows = g->material.cast_shadows;
         float keep = 1.0f;
+        float complement = 0.0f; // > 0: keep the pixels a far fade keeping this share drops
+        if (near_limited) {
+            const Vec3 nearest{std::clamp(eye.x, cl.bounds.min.x, cl.bounds.max.x),
+                               std::clamp(eye.y, cl.bounds.min.y, cl.bounds.max.y),
+                               std::clamp(eye.z, cl.bounds.min.z, cl.bounds.max.z)};
+            const Vec3 v = nearest - eye;
+            const float d2 = dot(v, v);
+            if (d2 < min2) continue;
+            // The same 16 steps as the far fade it complements.
+            if (min_band > 0.0f && d2 < min_end2)
+                complement = std::ceil(std::clamp((min_end - std::sqrt(d2)) / min_band, 0.0f, 1.0f) * 16.0f) / 16.0f;
+            if (complement >= 1.0f) continue;
+        }
         if (limited) {
             const Vec3 nearest{std::clamp(eye.x, cl.bounds.min.x, cl.bounds.max.x),
                                std::clamp(eye.y, cl.bounds.min.y, cl.bounds.max.y),
@@ -2866,7 +2884,7 @@ std::uint32_t SceneRenderer::submit_instance_group(std::uint32_t id, const Insta
         d.cluster_first = cl.first;
         d.cluster_count = cl.count;
         d.world_bounds = cl.bounds;
-        d.distance_keep = keep;
+        d.distance_keep = keep < 1.0f || !(complement > 0.0f) ? keep : -complement;
         draws_.push_back(d);
         submitted += cl.count;
         ++stats_.group_clusters;
@@ -3603,7 +3621,14 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 }
                 // Distance fade of instance-group clusters (ADR-0407) rides on the same dither;
                 // the smaller share wins, and like the peripheral fade it draws no complement.
-                if (r.peripheral != 1 && d.distance_keep < 1.0f) {
+                if (r.peripheral != 1 && d.distance_keep < 0.0f) {
+                    // Complement of a far fade (ADR-0956): keeps dither >= share. A peripheral
+                    // fade on top keeps its own share instead.
+                    if (r.peripheral == 0) {
+                        d.lod_fade = std::min(d.distance_keep, -1e-3f);
+                        r.peripheral = 3;
+                    }
+                } else if (r.peripheral != 1 && d.distance_keep < 1.0f) {
                     const float kept = r.peripheral == 2 ? std::min(d.lod_fade, d.distance_keep) : d.distance_keep;
                     d.lod_fade = std::max(kept, 1e-3f);
                     if (r.peripheral == 0) r.peripheral = 3;

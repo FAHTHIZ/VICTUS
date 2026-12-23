@@ -12,6 +12,7 @@
 #include "gamut/assets/database.hpp"
 #include "gamut/assets/instantiate.hpp"
 #include "gamut/render/atmosphere.hpp"
+#include "gamut/render/impostor.hpp"
 #include "gamut/render/irradiance_bake.hpp"
 #include "gamut/render/irradiance_volume.hpp"
 #include "gamut/render/lightmap.hpp"
@@ -271,6 +272,21 @@ public:
     [[nodiscard]] Result<rhi::ShaderHandle> terrain_shader();
     // The built-in eye surface shader (eye_surface_code(), ADR-0412), compiled on first use.
     [[nodiscard]] Result<rhi::ShaderHandle> eye_shader();
+    // Octahedral impostor of a renderer's mesh (ADR-0956): the mesh (model asset mesh,
+    // procedural mesh or built-in primitive) and its material's base colour, base colour texture and alpha cutoff baked
+    // on the CPU into an atlas on first use, with the quad and impostor material that draw it.
+    // Cached per mesh, material, tint and bake size until clear(); failures (no geometry, an
+    // unreadable model, a shader that does not compile) are cached as nullptr.
+    struct Impostor {
+        render::GpuMesh quad;
+        render::Material material;
+        rhi::TextureHandle albedo, normal;
+        render::ImpostorAtlas atlas_info; // bake metadata; pixel data is released after upload
+        bool failed{false};
+    };
+    [[nodiscard]] const Impostor* impostor(const scene::MeshRendererComponent& renderer, const scene::ProceduralMesh* procedural,
+                                           const render::ImpostorBakeSettings& bake = {});
+    [[nodiscard]] std::uint32_t impostor_bakes() const noexcept { return impostor_bakes_; }
     // Built-in primitive mesh: "cube", "sphere", "plane", "cylinder". nullptr when unknown.
     [[nodiscard]] const render::GpuMesh* primitive(std::string_view name);
     // GPU copy of a procedural mesh (scene::ProceduralMeshComponent), uploaded on first use and
@@ -437,6 +453,9 @@ private:
     bool install_compiled_shaders(); // pump(): true when a shader arrived
     void install_shader(const Uuid& uuid, const std::string& path, const std::string& code, Result<SurfaceShaderProgram> program);
     std::optional<Result<rhi::ShaderHandle>> terrain_shader_;
+    std::optional<Result<SurfaceShaderObjects>> impostor_shader_; // ADR-0956, compiled on first use
+    std::unordered_map<std::uint64_t, Impostor> impostors_;
+    std::uint32_t impostor_bakes_{0};
     std::optional<Result<rhi::ShaderHandle>> eye_shader_;
     struct ProceduralEntry {
         render::GpuMesh mesh;
@@ -546,6 +565,7 @@ struct ExtractStats {
     std::uint32_t lightmapped{0}; // meshes drawn with baked lighting (ADR-0125)
     std::uint32_t terrain_chunks{0}; // terrain chunk meshes submitted (before culling)
     std::uint32_t foliage_instances{0}; // foliage instances submitted (within draw distance, before culling)
+    std::uint32_t foliage_impostors{0}; // of those, submitted as impostor cards (ADR-0956; both in the cross-fade band)
     std::uint32_t particle_emitters{0}, particles{0}; // submitted (before camera culling)
     std::uint32_t particle_trails{0};                 // ribbon strips submitted
     std::uint32_t particle_meshes{0};                 // mesh particles submitted (ADR-0215), also in `particles`

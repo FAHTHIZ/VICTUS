@@ -1212,10 +1212,16 @@ public:
     // `fade_distance` (ADR-0407): clusters whose nearest point lies within this many metres of
     // `max_distance` keep only a share of their pixels (the LOD cross-fade dither), falling
     // linearly to none at `max_distance`, so the edge dissolves instead of popping. 0 = hard cut.
+    // `min_distance` (ADR-0956, far representations such as impostors): clusters nearer than it
+    // are skipped; within `min_fade_distance` beyond it they keep exactly the pixels a group drawn
+    // with max_distance = min_distance + min_fade_distance and fade_distance = min_fade_distance
+    // drops, so the two cross-fade without overlap or gaps.
     struct InstanceGroupDraw {
         float max_distance{std::numeric_limits<float>::infinity()};
         float shadow_distance{std::numeric_limits<float>::infinity()};
         float fade_distance{0.0f};
+        float min_distance{0.0f};
+        float min_fade_distance{0.0f};
     };
     std::uint32_t submit_instance_group(std::uint32_t id, const InstanceGroupDraw& draw);
     std::uint32_t submit_instance_group(std::uint32_t id); // no distance limits
@@ -1356,7 +1362,7 @@ private:
         rhi::BufferHandle palette_src{}; // external baked palette (ADR-0200); null = this frame's palette_
         std::uint8_t lod{0};      // level of detail picked for this frame
         float lod_fade{0.0f};     // cross-fade (ADR-0184): > 0 keeps dither < f, < 0 keeps dither >= -f, 0 solid
-        float distance_keep{1.0f}; // ADR-0407: share kept by an instance-group cluster's distance fade (1 = solid)
+        float distance_keep{1.0f}; // ADR-0407: share kept by an instance-group cluster's distance fade (1 = solid); < 0: the complement of -keep (ADR-0956)
         std::uint8_t shadow_lod{0}; // level used by the shadow passes (lod + shadow_lod_bias)
         std::array<std::uint8_t, 4> cascade_lod{}; // level per directional cascade (>= shadow_lod)
         math::Aabb world_bounds;  // skinned only (static draws use mesh bounds * model)

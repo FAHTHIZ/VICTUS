@@ -265,6 +265,90 @@ TEST_CASE("gpu: foliage draws its mesh renderer on the painted layer within the 
 // Chunk boundaries during zoom. Rolling hills seen
 // at a grazing angle mix LOD levels between neighbouring chunks; at every FOV the LOD frame must
 // not open a crack where the LOD 0 frame shows ground (skirts hide level mismatches).
+TEST_CASE("gpu: foliage beyond its impostor distance draws baked octahedral cards (ADR-0956)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    auto hf_r = terrain::make_flat(65, 0.0f);
+    REQUIRE(hf_r.ok());
+    auto hf = std::make_shared<terrain::Heightfield>(std::move(*hf_r));
+    const Uuid id = Uuid::generate();
+    terrain::TerrainSystem system;
+    system.add_data(id, hf);
+    Scene s;
+    const Entity cam = s.create("Camera");
+    s.world().get<Transform>(cam)->position = {0, 12, 0};
+    s.world().get<Transform>(cam)->rotation = math::Quat::axis_angle({1, 0, 0}, math::radians(-90));
+    s.world().add<CameraComponent>(cam);
+    const Entity sun = s.create("Sun");
+    s.world().get<Transform>(sun)->rotation = math::Quat::axis_angle({1, 0, 0}, math::radians(-60));
+    s.world().add<scene::LightComponent>(sun).shadows = true;
+    const Entity t = s.create("Terrain");
+    terrain::TerrainComponent comp;
+    comp.data = id;
+    comp.size = {40, 4, 40};
+    comp.layer0_tint = {0.6f, 0.6f, 0.6f, 1};
+    comp.collision = false;
+    s.world().add<terrain::TerrainComponent>(t, comp);
+    const Entity bushes = s.create("Bushes", t);
+    terrain::FoliageComponent f;
+    f.layer = 0;
+    f.density = 0.5f;
+    f.min_scale = f.max_scale = 1.2f;
+    f.draw_distance = 1000.0f;
+    s.world().add<terrain::FoliageComponent>(bushes, f);
+    MeshRendererComponent mr;
+    mr.primitive = "sphere";
+    mr.base_color = {0.05f, 0.1f, 0.9f, 1};
+    s.world().add<MeshRendererComponent>(bushes, mr);
+    s.update_transforms();
+    system.update(s);
+    const auto* rt = s.world().get<terrain::FoliageRuntime>(bushes);
+    REQUIRE(rt);
+    REQUIRE(rt->instances > 100u);
+    runtime::GpuAssetCache cache(*gpu().ctx, nullptr);
+    const auto blue_share = [](const Frame& fr) {
+        double blue = 0, all = 0;
+        for (std::size_t i = 0; i + 3 < fr.px.size(); i += 4) {
+            blue += fr.px[i + 2];
+            all += fr.px[i] + fr.px[i + 1] + fr.px[i + 2];
+        }
+        return blue / std::max(all, 1.0);
+    };
+
+    // Meshes only.
+    const Frame mesh = draw(s, cache);
+    CHECK(mesh.stats.foliage_instances == rt->instances);
+    CHECK(mesh.stats.foliage_impostors == 0u);
+    CHECK(cache.impostor_bakes() == 0u);
+
+    // Every instance is farther than 5 m from the camera 12 m up: all cards, baked once.
+    s.world().get<terrain::FoliageComponent>(bushes)->impostor_distance = 5.0f;
+    const Frame cards = draw(s, cache);
+    CHECK(cache.impostor_bakes() == 1u);
+    CHECK(cards.stats.foliage_instances == rt->instances);
+    CHECK(cards.stats.foliage_impostors == rt->instances);
+    // The cards draw through the impostor surface shader, the meshes through built-in PBR.
+    MESSAGE("impostors: surface shader draws " << mesh.render.surface_shader_draws << " -> " << cards.render.surface_shader_draws
+                                               << ", extract " << mesh.extract_ms << " -> " << cards.extract_ms << " ms (bake included)"
+                                               << "; blue share " << blue_share(mesh) << " -> " << blue_share(cards));
+    CHECK(cards.render.surface_shader_draws > mesh.render.surface_shader_draws);
+    // They look like the spheres from above: the frame stays about as blue.
+    CHECK(blue_share(mesh) > 0.4);
+    CHECK(std::abs(blue_share(cards) - blue_share(mesh)) < 0.08);
+    (void)draw(s, cache);
+    CHECK(cache.impostor_bakes() == 1u); // cached
+
+    // A distance between the nearest and farthest instances splits them: near meshes, far cards.
+    s.world().get<terrain::FoliageComponent>(bushes)->impostor_distance = 16.0f;
+    const Frame split = draw(s, cache);
+    CHECK(split.stats.foliage_impostors > 0u);
+    CHECK(split.stats.foliage_impostors < rt->instances);
+    CHECK(split.stats.foliage_instances >= rt->instances); // the cross-fade band counts both
+
+    // Beyond the draw distance (or 0) there are no cards.
+    s.world().get<terrain::FoliageComponent>(bushes)->impostor_distance = 2000.0f;
+    CHECK(draw(s, cache).stats.foliage_impostors == 0u);
+}
+
 TEST_CASE("gpu: terrain chunk seams stay closed across FOV zoom and mixed LODs") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     auto hf_r = terrain::make_flat(129, 0.0f);

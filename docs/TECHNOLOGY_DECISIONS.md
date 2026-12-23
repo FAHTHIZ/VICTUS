@@ -8278,6 +8278,22 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Evidence:** `gamut_terrain_tests -tc="*density channels*"` (channel isolation, v4 round trip and sizes, corrupt bit sets refused, undo through regions, Plant restoring the same instances) and `-tc="*follows a Foliage layer's density channel*"` (the TerrainSystem rebuilds a layer when its channel changes; free-channel search). Studio: `studio: foliage species palette gives a layer its own density in one undo step (ADR-0955)`.
 
+### ADR-0956: Octahedral impostors for distant foliage
+
+**Status:** Accepted (2026-12-23). Audit T6 (foliage part). Extends ADR-0407 (cluster dissolve) and ADR-0955.
+
+**Context:** Every Foliage instance drew its full mesh out to the layer's draw distance. A forest of a few thousand trees spent most of its triangles and shadow draws on trees a few pixels tall, and the only way to cut cost was a shorter draw distance, which leaves a bare horizon. Unreal, Unity (via SpeedTree/Amplify) and Godot add-ons all hand far trees to baked cards.
+
+**Decision:**
+- `gamut/render/impostor.hpp` bakes a hemi-octahedral atlas on the CPU (technique after Ryan Brucks' octahedral impostors; the MIT [Godot-Octahedral-Impostors](https://github.com/wojtekpil/Godot-Octahedral-Impostors) add-on was read as a reference, the code is our own). Defaults: 8x8 frames of 64 px, 2x supersampled, giving one 512x512 sRGB albedo atlas (alpha is coverage, colours dilated into the empty texels) and one normal atlas (view-basis normal, depth in alpha). It renders the mesh's base colour and texture only.
+- `impostor_surface_code()` is a surface shader on the existing instanced path: the vertex function turns the quad toward the eye, picks the three nearest frames and the surface function blends them by barycentric weight. In the shadow pass it uses the nearest frame toward the light.
+- `FoliageComponent::impostor_distance` (metres, 0 = off; reflected and saved). Beyond it the layer's clusters draw from a second retained instance group with the impostor material. `InstanceGroupDraw::min_distance`/`min_fade_distance` skip the near clusters, and a 10% band cross-dissolves meshes against cards through the ADR-0407 dither, so no cluster pops.
+- `GpuAssetCache::impostor` bakes once per mesh (procedural, model asset or primitive) and material and caches the atlases until the scene is cleared.
+
+**Consequences:** Far trees cost two triangles each and one draw per cluster. The bake runs on the main thread the first time a layer needs it (about 100 ms for the test tree on lavapipe), so the first frame hitches. There is no depth parallax, so cards up close show some ghosting between frames; views from below the horizon clamp to the lowest row; normals come from a per-pixel view basis, exact only for instances rotated about Y; cards get no wind; and `foliage_instances` counts instances in both groups inside the fade band.
+
+**Evidence:** `gamut_render_tests -tc="*impostor*"` (octahedral round trip, bake coverage, colours and dilation) and `gamut_gpu_tests -tc="*ADR-0956*"` (a forest drawn with cards beyond the distance keeps the same colour share as the mesh frame within tolerance, impostor instances are reported, a layer with impostor distance 0 bakes and draws no cards, and the bake is cached).
+
 ### ADR-0900: Debug lines split into short pieces; editor grid fade and major lines
 
 **Status:** Accepted (2026-12-23). Extends ADR-0563 (grid and snap settings).
