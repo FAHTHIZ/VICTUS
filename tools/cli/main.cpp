@@ -2,6 +2,7 @@
 // `gamut` command-line tool: project creation, asset import, running games and inspection
 // from a terminal or CI. Shares the project, asset and player modules with the editor.
 #include "gamut/anatomy/anatomy.hpp"
+#include "gamut/anatomy/capture.hpp"
 #include "gamut/anatomy/mimic.hpp"
 #include "gamut/gameui/gameui.hpp"
 #include "gamut/gameui/localization.hpp"
@@ -478,6 +479,15 @@ int cmd_body(const std::vector<std::string>& a) {
         .option("hair-color", "MIMIC hair colour as linear r,g,b in 0..1 (also the brows and lashes with --textures)")
         .option("hair-length", "MIMIC hair length scale, 0.3..2", "1")
         .flag("lods", "MIMIC: bake four LODs into the GLB as MSFT_lod (ADR-0620; about 2 s)")
+        .option("mocap", "retarget a BVH capture (RGB MoCap, Mixamo, SMPL, Unreal names) into a clip (ADR-0623)")
+        .option("face", "add a face capture: Live Link Face CSV or RGB MoCap face TXT (ADR-0623)")
+        .option("clip-name", "name of the --mocap / --face clip", "Capture")
+        .option("mocap-fps", "resample the capture clip to this rate (0 = the file's)", "0")
+        .option("mocap-yaw", "turn the capture about +Y by these degrees before retargeting", "0")
+        .option("mocap-scale", "capture file units to metres (0 = guess: cm for large files)", "0")
+        .option("face-offset", "seconds added to the clip time when sampling --face", "0")
+        .flag("in-place", "remove the capture's horizontal root travel")
+        .flag("no-ground", "keep the capture's vertical root height as recorded")
         .flag("list", "print the presets, poses, expressions and sliders, then exit")
         .flag("no-clips", "do not copy the starter clip library")
         .flag("no-poses", "do not add the Pose_* clips");
@@ -757,8 +767,43 @@ int cmd_body(const std::vector<std::string>& a) {
         clips = project::starter_character_glb(
             *project::find_starter_character(mimic_model || params.sex >= 0.5f ? "mannequin_m" : "mannequin_f"));
     const std::string shown_pose = p.has("pose") ? p.get("pose") : std::string{};
+    // Captured motion (ADR-0623): BVH body motion and / or ARKit face curves as one extra clip.
+    std::vector<anatomy::MotionClip> motion;
+    if (p.has("mocap") || p.has("face")) {
+        anatomy::capture::Clip clip;
+        if (p.has("mocap")) {
+            auto t = fs::read_text(fs::Path(p.get("mocap")));
+            if (!t) return error(t.error().message);
+            const auto parsed = anatomy::capture::parse_bvh(t.value());
+            if (!parsed.bvh) return error(std::format("{}: {}", p.get("mocap"), parsed.error));
+            anatomy::capture::RetargetOptions ro;
+            ro.fps = std::strtof(p.get("mocap-fps").c_str(), nullptr);
+            ro.yaw_degrees = std::strtof(p.get("mocap-yaw").c_str(), nullptr);
+            ro.unit_scale = std::strtof(p.get("mocap-scale").c_str(), nullptr);
+            ro.in_place = p.has("in-place");
+            ro.ground = !p.has("no-ground");
+            anatomy::capture::RetargetReport rep;
+            clip = anatomy::capture::retarget(body, *parsed.bvh, ro, &rep);
+            if (!rep.warning.empty()) std::fprintf(stderr, "warning: %s\n", rep.warning.c_str());
+            std::fprintf(stderr, "mocap: %zu body joints driven, %zu kept at rest, %zu source joints unused, %zu frames\n",
+                         rep.mapped.size(), rep.unmapped.size(), rep.unused.size(), clip.frames());
+        }
+        if (p.has("face")) {
+            if (p.has("no-face")) return error("--face needs the expression blend shapes (drop --no-face)");
+            auto t = fs::read_text(fs::Path(p.get("face")));
+            if (!t) return error(t.error().message);
+            const auto parsed = anatomy::capture::parse_face(t.value());
+            if (!parsed.track) return error(std::format("{}: {}", p.get("face"), parsed.error));
+            std::fprintf(stderr, "face: %s, %zu frames, %u of 52 channels\n", parsed.track->format.c_str(), parsed.track->times.size(),
+                         parsed.track->matched);
+            anatomy::capture::add_face(clip, *parsed.track, std::strtof(p.get("face-offset").c_str(), nullptr));
+        }
+        clip.name = p.get("clip-name");
+        if (clip.frames() == 0) return error("the capture has no frames");
+        motion.push_back(std::move(clip));
+    }
     const std::vector<std::uint8_t> glb = anatomy::write_glb(body, p.get("name"), clips, color, !p.has("no-poses"), shown_pose,
-                                                                 !p.has("no-face"), face_weights);
+                                                                 !p.has("no-face"), face_weights, motion);
     const std::string_view bytes(reinterpret_cast<const char*>(glb.data()), glb.size());
     if (auto st = fs::write_safely(fs::Path(p.get("out")), bytes); !st) return error(st.error().message);
     // Round-trip through the importer and the starter-character checks.

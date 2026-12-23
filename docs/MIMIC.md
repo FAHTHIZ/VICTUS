@@ -242,6 +242,35 @@ alpha-mask material (glTF `alphaMode` MASK, cutoff 0.35). Review renders:
 `mimic_look out.ppm hair=bob hair_rgb=0.2,0.12,0.06`. From the command line:
 `gamut body out.glb --model mimic --hair bob --hair-color 0.2,0.12,0.06 --textures 2048 --lods`.
 
+## Captured motion
+
+`gamut::anatomy::capture` (ADR-0623, `gamut/anatomy/capture.hpp`) puts recorded performances on
+any generated body:
+
+```cpp
+#include "gamut/anatomy/capture.hpp"
+auto bvh = capture::parse_bvh(text);           // RGB MoCap, Mixamo, Rokoko, SMPL, Unreal names
+capture::RetargetReport report;
+capture::Clip clip = capture::retarget(body, *bvh.bvh, {.fps = 30}, &report);
+auto face = capture::parse_face(csv);          // Live Link Face CSV or RGB MoCap face TXT
+capture::add_face(clip, *face.track);
+clip.name = "Take1";
+auto glb = write_glb(body, "Hero", {}, color, true, {}, true, {}, std::span(&clip, 1));
+```
+
+Joints match by name (namespaces and `mixamorig` prefixes are ignored). The source's rest pose is
+its BVH offsets, so a T-pose file lands on MIMIC's A-pose without any pose matching; the root's
+travel scales by leg length and the feet are grounded (`ground`, `in_place`, `yaw_degrees`,
+`unit_scale` change that). The face track drives the 52 ARKit shapes MIMIC already makes. From the
+command line:
+
+```
+gamut body hero.glb --model mimic --mocap take.bvh --face take.csv --clip-name Take1 --mocap-fps 30
+```
+
+RGB MoCap (a free Blender add-on that turns one video into a BVH and a face track) is the
+cheapest way to get both files; its BVH and Live Link CSV or TXT face export load unchanged.
+
 ## LODs
 
 `mimic::build_lods(body)` (ADR-0620) adds four levels to `body.lods`: index lists over the same
@@ -363,6 +392,7 @@ sanitizers).
 - `mouthClose` is approximated by MHR's lips-toward shape.
 - Pose correctives (ADR-0621) run on the CPU (`mimic::skin_corrected`) and ship as one morph target per pose preset in the GLB; arbitrary animation in the engine does not apply them yet (needs a runtime deformer, interface request 6).
 - Scalp hair (ADR-0622) is alpha-masked cards in four styles: no strand rendering or hair dynamics, no curly, coily, braided or up styles, no helmet LOD. Hair is grown after the body, does not follow expressions or correctives, and must be regrown when the identity changes.
+- Captured motion (ADR-0623) is BVH only (export FBX from Blender as BVH), retargeted per joint with no IK, so feet can slide on very different proportions; twist joints stay at rest; face files' head and eye rotation columns are ignored (eyes turn through the eye-look shapes); pose correctives do not apply to captured clips in the engine yet.
 - Four baked LODs (ADR-0620), not MetaHuman's eight; the importer ignores them and builds its own.
 - Girths and the bust are symmetric (no per-side control yet). The bust is a sculpted mound, not
   MHR scan data, so it has no ptosis or volume preservation under pose (pose correctives, ADR-0621, restore volume but are not bust-specific).

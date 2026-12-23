@@ -235,6 +235,8 @@ Design notes from the M3 survey (2026-12-22):
 - [ ] Face rig contract documented (names, ranges, neutral, axes); `Expression`, `Eyes` and lip sync
       drive the MIMIC face in the existing face-channel resolver with no code changes outside MIMIC.
 - [ ] Sparse expression evaluation of all 52 ARKit channels < 1 ms per frame on CPU.
+- [x] Captured face tracks (Live Link Face CSV, RGB MoCap TXT) drive the 52 ARKit shapes and export
+      as glTF morph-weight animation (ADR-0623, `capture.cpp`, `capture_tests.cpp`).
 
 ### M5. Materials
 - [x] Skin material profile with procedurally generated base colour (tone, melanin/haemoglobin
@@ -274,6 +276,9 @@ Design notes from the M3 survey (2026-12-22):
 - [ ] Creator: model switch (Mannequin / MIMIC Human), identity sliders, face, eyes, teeth, skin tone,
       expression preview; live preview uses the engine renderer.
 - [ ] Export GLB with morph targets, eye/teeth/tongue meshes and materials; re-import passes validation.
+- [x] Captured body motion: BVH (RGB MoCap, Mixamo, SMPL, Unreal names) retargeted onto any body
+      and exported as a glTF clip with `gamut body --mocap/--face` (ADR-0623). Open: FBX, IK foot
+      cleanup, twist distribution, head rotation from face files, captured clips in the Creator.
 
 ### M9. Hair and groom
 - [x] Brows (ADR-0616) and lashes (ADR-0614) generated on the MIMIC face as strand geometry.
@@ -425,3 +430,9 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: M9 scalp hair (ADR-0622): `mimic::add_hair` with crop, side part, bob and long
   styles (0.23-0.30 s, 13k-36k triangles), measured hairline and ear ellipse, exact skin push-out,
   hair-tinted scalp in the skin map, hair-card LODs, glTF MASK; new test case, validator 0 errors.
+- 2026-12-23: MIMIC Capture (ADR-0623, `capture.cpp`): BVH reader, name-mapped world-space
+  retargeting (T-pose sources onto the A-pose rest, leg-ratio root, grounding, resampling), Live
+  Link Face CSV and RGB MoCap TXT face tracks, `MotionClip` export in `write_glb` (rotations, root,
+  morph weights on every LOD), `gamut body --mocap/--face`. Formats studied from RGB MoCap
+  (toyxyz, MIT; no code used). Six new cases; validator 0 errors. Also: `Reader::read` skips
+  zero-length copies (the ASan report from engine-core-2 on `mimic.cpp:88`).

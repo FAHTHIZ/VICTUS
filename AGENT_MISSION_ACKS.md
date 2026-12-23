@@ -74,3 +74,7 @@ concurrent sessions and they are shared with the owner's notebooks.
 - Read commit: 247b1881ca4b2bf6181b282ebc14c7c4e702c692
 - Acknowledged at (UTC): 2026-12-23T01:55:00Z
 - Assigned role: engine work on main (CPU-side; ECS, core, assets, net, navigation and other shared systems). Not the coordinator; submits no Kaggle jobs without first adding a ledger row. Uses ADR-0800..0849 so parallel sessions do not collide with engine-core (0700..0799) or MIMIC (06xx).
+- Session: mimic-pipeline (successor 3; Perplexity Computer task f9ba3688-5a6c-40b7-9cd1-38fbfadbf141; same owner-assigned exclusive MIMIC scope)
+- Read commit: 247b1881
+- Acknowledged at (UTC): 2026-12-23T01:57:01Z
+- Assigned role: workload (MIMIC), continuing the mimic-pipeline rules: adds a ledger row before any MIMIC GPU job, never submits duplicates, uses the owner's vault entry through `pplx credentials run`, stores no credential material in the repository. Fixed the `mimic.cpp:88` ASan report from engine-core-2.
