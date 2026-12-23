@@ -620,3 +620,5 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   `detail.ptosis` that lift or drop the mound and reshape its upper pole; the fold stays put.
 - 2026-12-23: tendinous intersections (ADR-0658, foundation D2 partly): three rectus abdominis
   grooves that show on lean bodies and fade with fat.
+- 2026-12-23: nail fold aliasing (ADR-0659): the painted fold groove is at least 1.5 texels wide, so
+  toenails no longer show a dotted ring.

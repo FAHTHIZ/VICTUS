@@ -125,6 +125,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - `gamut body --expression <preset | shape=weight,...>` saves a facial expression as the body's default blend-shape weights (ADR-0606), `--no-face` leaves the 43 shapes out, and `--list` prints the expression presets and shape names. `anatomy::write_glb` takes the default weights.
 
 ### Fixed
+- MIMIC toenails no longer show a dotted ring at the nail fold (ADR-0659).
 
 - MIMIC scalp hair (ADR-0637): partings no longer show a bare strip up to 8.5 mm wide (now under 2 mm), cards shade as one mass with shell-bent normals, and short cards end in staggered tips instead of square ends.
 - MIMIC: the upper lip's vermilion border is no longer scalloped, and the lips carry vertical furrows in the normal map instead of reading as smooth balloons (ADR-0634).

@@ -919,7 +919,10 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
                         // Nail: a pink bed under a glossy plate, a pale lunula at the fold, a white
                         // free edge, and the fold as a crisp groove in the normal map.
                         const detail::NailFrame& F = nails.frames[std::size_t(nail)];
-                        const float aspect = (F.s1 - F.s0) / F.half_w, gw = 0.35f * L.mm / F.half_w;
+                        // The fold groove is 0.35 mm wide, under one texel on the toes at 2048²: sampled
+                        // per texel it broke into a dotted ring. It is never narrower than 1.5 texels.
+                        const float aspect = (F.s1 - F.s0) / F.half_w,
+                                    gw = std::max(0.35f * L.mm, 1.5f * footprint) / F.half_w;
                         const float tt = nt[0] * w0 + nt[1] * w1 + nt[2] * w2, xx = nx[0] * w0 + nx[1] * w1 + nx[2] * w2;
                         const detail::NailLook nl = detail::nail_look(tt, xx, aspect, F.thumb_or_hallux);
                         const Vec3 bed = math::min(mul(s.albedo, Vec3{1.10f, 0.86f, 0.86f}) * 1.08f + Vec3{0.05f, 0.03f, 0.03f}, Vec3{1, 1, 1});

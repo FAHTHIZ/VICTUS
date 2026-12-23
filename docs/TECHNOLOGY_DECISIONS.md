@@ -8044,6 +8044,20 @@ less than half of it. The segments do not bulge on their own (the grooves do all
 no external oblique digitations or serratus, and the lowest line sits slightly above the navel on
 short torsos.
 
+### ADR-0659: Nail fold groove no narrower than the texel
+
+Context. Close-ups of the toes showed a dotted dark ring round every toenail. The nail fold of
+ADR-0643 is painted into the normal map as a Gaussian groove 0.35 mm wide, but at 2048² the foot's
+texels are wider than that, so each texel sampled the groove at a different phase and the ring broke
+into dots.
+
+Decision. The groove width in the skin bake is `max(0.35 mm, 1.5 texel footprints)`. Fingertips,
+where texels are smaller, keep the 0.35 mm groove; the toes get a wider, continuous one.
+
+Consequences. The toenail fold reads as a smooth groove ([nail_fold.jpg](images/mimic/foundation/nail_fold.jpg):
+before and after, hallux at 2048²). At lower map sizes the groove widens with the texel, so it looks
+softer, not dotted. The geometry groove (sculpt_nails, 1 mm) is unchanged.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
