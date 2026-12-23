@@ -3872,3 +3872,25 @@ TEST_CASE("MIMIC: masculine necks carry a laryngeal prominence (ADR-0660)") {
     CHECK(lift("average_male") > 0.002f);
     CHECK(lift("average_female") < 0.001f);
 }
+
+TEST_CASE("MIMIC: the back of the hand carries a knuckle row (ADR-0661)") {
+    // The outward lift on the dorsum near each metacarpal head, and the valley between two heads.
+    mimic::Params p = mimic::find_preset("average_female")->design.resolve();
+    const Body on = mimic::generate(p);
+    p.detail.landmarks = -1;
+    const Body off = mimic::generate(p);
+    const auto lift_near = [&](Vec3 c) {
+        float hi = 0;
+        for (std::size_t v = 0; v < on.positions.size(); ++v) {
+            const Vec3 q = off.positions[v];
+            const float dy = q.y - c.y, dz = q.z - c.z;
+            if (q.x > c.x && dy * dy + dz * dz < 0.004f * 0.004f) hi = std::max(hi, on.positions[v].x - q.x);
+        }
+        return hi;
+    };
+    const auto at = [&](const char* n) { return on.joints[std::size_t(joint(on, n))].world_position; };
+    for (const char* n : {"Index1.L", "Middle1.L", "Ring1.L", "Pinky1.L"})
+        CHECK(lift_near(at(n)) > 0.002f);
+    const Vec3 a = at("Middle1.L"), b = at("Ring1.L");
+    CHECK(lift_near((a + b) * 0.5f) < lift_near(a));
+}

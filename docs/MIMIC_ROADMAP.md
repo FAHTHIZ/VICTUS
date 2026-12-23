@@ -624,3 +624,5 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   toenails no longer show a dotted ring.
 - 2026-12-23: laryngeal prominence (ADR-0660, foundation D2 partly): a masculine Adam's apple below
   the chin.
+- 2026-12-23: knuckles (ADR-0661, foundation D2 partly): metacarpal and PIP heads on the back of
+  the hand. Extensor tendons and dorsal veins are still missing.

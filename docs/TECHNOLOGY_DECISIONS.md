@@ -8075,6 +8075,19 @@ Consequences. The male presets show a prominence below the chin in profile and t
 average male three-quarter); female presets are unchanged. It is a static bump: it does not move when
 swallowing or with head pitch beyond skinning, and there is no separate thyroid and cricoid form.
 
+### ADR-0661: MIMIC knuckles on the back of the hand
+
+Status: accepted. The dorsum of the hand was a smooth paddle with no metacarpal heads. Eight
+landmark features on a new `Set::Hand` (Hand plus the first two finger segments) fix this:
+- One knuckle bump at each MCP head (Index/Middle/Ring/Pinky1): +4.2/+4.6/+4.2/+3.6 mm,
+  sigma 5 mm, so adjacent heads stay separate with shallow valleys between them.
+- One +1.6 mm bump at each PIP joint (Finger2), sigma 5 mm.
+- They use View::Lateral, because the dorsum faces outward in the rest A-pose. They are `soft`:
+  knuckles show on all but the most obese hands.
+Test: "the back of the hand carries a knuckle row". Image: docs/images/mimic/foundation/knuckles.jpg
+(left before, right after, raking light). Limits: no extensor tendons or dorsal veins yet, and
+the knuckles do not flatten or sharpen with finger flexion.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
