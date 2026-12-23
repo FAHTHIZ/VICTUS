@@ -120,6 +120,7 @@ struct BodyPart {
     // factors above multiply it, as in glTF. `orm`: R occlusion, G roughness, B metalness.
     int base_color_texture{-1}, normal_texture{-1}, orm_texture{-1};
     bool double_sided{false}; // thin geometry seen from both sides (lashes)
+    float alpha_cutoff{0};    // > 0: the base-colour texture's alpha cuts out below it (hair cards, glTF MASK)
 };
 
 // An RGBA8 image a BodyPart samples with TEXCOORD_0 (row 0 = v 0); write_glb() embeds it as PNG.

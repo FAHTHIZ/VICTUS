@@ -277,8 +277,10 @@ Design notes from the M3 survey (2026-12-22):
 
 ### M9. Hair and groom
 - [x] Brows (ADR-0616) and lashes (ADR-0614) generated on the MIMIC face as strand geometry.
-- [ ] Brow and lash styles as groom regions; scalp groom presets bind to the
-      MIMIC scalp; groom follows identity changes.
+- [x] Scalp hair cards on the MIMIC scalp (ADR-0622, `mimic_hair.cpp`): per-body hairline mask,
+      four styles, distance-field growth, alpha-masked strand atlas, LOD thinning, GLB MASK material.
+- [ ] Brow and lash styles as groom regions; groom-module guide simulation bound to the MIMIC
+      scalp; curly and coily styles; helmet LOD.
 
 ### M10. GPU validation on Kaggle
 - [ ] MIMIC regression scene rendered on a Kaggle T4 through `gamut-compute` with hashes and timings;
@@ -420,3 +422,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   skeleton (5.6 MB, int8, mapping verified against MHR forward kinematics) and evaluated in C++
   (exact parity with the bake reference, ~1 ms/pose); squat volume loss 11.5 % -> 2.6 %; GLB
   pose clips drive `corrective_<pose>` morph targets.
+- 2026-12-23: M9 scalp hair (ADR-0622): `mimic::add_hair` with crop, side part, bob and long
+  styles (0.23-0.30 s, 13k-36k triangles), measured hairline and ear ellipse, exact skin push-out,
+  hair-tinted scalp in the skin map, hair-card LODs, glTF MASK; new test case, validator 0 errors.

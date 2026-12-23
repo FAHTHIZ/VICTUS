@@ -382,6 +382,11 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
     }
     const SkinShader shade(L, look);
     const BodyPart& skin = b.parts[0];
+    // Scalp under hair cards (ADR-0622): the skin takes a dark hair-tinted tone so gaps between
+    // cards read as dense hair rather than bare skin.
+    std::vector<float> scalp;
+    if (find_part(b, "hair_scalp")) scalp = scalp_mask(b);
+    const Vec3 hair_tone = Vec3{look.hair_color[0], look.hair_color[1], look.hair_color[2]} * 0.55f;
     const float S = float(size);
     const std::uint32_t ntri = skin.index_count / 3;
     const auto work = [&](std::uint32_t t0, std::uint32_t t1) {
@@ -415,7 +420,14 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
                     Vec3 T = math::normalize(dPdu - n * math::dot(n, dPdu));
                     Vec3 B = math::cross(n, T);
                     if (math::dot(B, dPdv) > 0) B = B * -1.0f; // B follows -v
-                    const Shade s = shade(p, n, footprint);
+                    Shade s = shade(p, n, footprint);
+                    if (!scalp.empty()) {
+                        const float sm = scalp[i0] * w0 + scalp[i1] * w1 + scalp[i2] * w2;
+                        if (sm > 0) {
+                            s.albedo = lerp(s.albedo, hair_tone, 0.9f * sm);
+                            s.roughness = lerp(s.roughness, 0.6f, sm);
+                        }
+                    }
                     // Height slope by central differences along T and B over ~one texel.
                     const float h = std::max(footprint, 0.05f * L.mm);
                     const float hx = shade.relief(p + T * h, footprint).height - shade.relief(p - T * h, footprint).height;
@@ -585,6 +597,14 @@ bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options
     Landmarks L;
     if (!find_landmarks(body, L)) return false;
     const Maps m = bake_skin(body, L, look, options.skin_size);
+    // Hair-card atlases (ADR-0622) belong to add_hair(); keep them and re-point their parts.
+    std::vector<Texture> keep;
+    std::vector<std::pair<BodyPart*, int>> keep_parts;
+    for (BodyPart& p : body.parts)
+        if (p.name.starts_with("hair_") && p.base_color_texture >= 0 && std::size_t(p.base_color_texture) < body.textures.size()) {
+            keep_parts.emplace_back(&p, int(keep.size()));
+            keep.push_back(body.textures[std::size_t(p.base_color_texture)]);
+        }
     body.textures.clear();
     const auto add = [&](std::string name, std::uint32_t size, std::vector<std::uint8_t> rgba) {
         body.textures.push_back({std::move(name), size, size, std::move(rgba)});
@@ -615,6 +635,7 @@ bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options
         if (p.name == "eye_brows") p.base_color = {look.hair_color[0], look.hair_color[1], look.hair_color[2], 1};
         if (p.name == "eye_lashes")
             p.base_color = {look.hair_color[0] * 0.25f, look.hair_color[1] * 0.25f, look.hair_color[2] * 0.25f, 1};
+        if (p.name.starts_with("hair_")) p.base_color = {look.hair_color[0], look.hair_color[1], look.hair_color[2], 1};
         if (&p == &body.parts[0]) {
             p.base_color_texture = color, p.normal_texture = normal, p.orm_texture = orm;
             p.base_color = {1, 1, 1, 1};
@@ -623,6 +644,7 @@ bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options
             p.base_color = {1, 1, 1, 1};
         }
     }
+    for (auto& [p, k] : keep_parts) p->base_color_texture = add(keep[std::size_t(k)].name, keep[std::size_t(k)].width, std::move(keep[std::size_t(k)].rgba));
     return true;
 }
 
