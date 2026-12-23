@@ -356,6 +356,14 @@ add_test(NAME gamut_cli_merge
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/merge_smoke.cmake)
 set_tests_properties(gamut_cli_merge PROPERTIES LABELS "cli")
 
+# `gamut test` (ADR-0850): project tests on the 2D template. No GPU needed.
+add_test(NAME gamut_cli_test
+    COMMAND ${CMAKE_COMMAND}
+        -DGAMUT_CLI=$<TARGET_FILE:gamut_cli>
+        -DWORK=${CMAKE_BINARY_DIR}/test_output/cli_test
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_smoke.cmake)
+set_tests_properties(gamut_cli_test PROPERTIES LABELS "cli")
+
 # `gamut ci` (ADR-0604): the game-project CI workflow. No GPU needed.
 add_test(NAME gamut_cli_ci
     COMMAND ${CMAKE_COMMAND}
