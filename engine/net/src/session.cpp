@@ -875,7 +875,7 @@ struct NetServer::Impl {
         // too; networked entities that appear later were spawned at run time (ADR-0709).
         level_entities.clear();
         s.world().each<NetworkIdentityComponent>([&](Entity e, NetworkIdentityComponent& ni) {
-            if (!ni.player_template) level_entities.insert(s.uuid(e));
+            if (!ni.player_template && !(options.streamed && options.streamed(s, e))) level_entities.insert(s.uuid(e));
         });
         lag_history.clear();
         auto& routing = s.world().set_resource<gameplay::InputRouting>();

@@ -365,13 +365,19 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         auto desc = world::load_world_file(*file);
         if (!desc) return std::move(desc).error();
         GAMUT_LOG_INFO("player", "streaming world '{}' ({} cells)", desc->name, desc->cells.size());
+        // Networked worlds (ADR-0714): a client leaves networked cell entities to the server,
+        // which streams the same cells and replicates them; both keep entities the network built.
+        world::StreamerSettings ws;
+        if (!o.connect.empty()) ws.skip_components = {"NetworkIdentity"};
+        ws.skip_existing = !o.connect.empty() || o.host;
         streamer = std::make_unique<world::WorldStreamer>(std::move(*desc), proj->root(), deterministic ? nullptr : &workers,
-                                                          runtime::world_dependencies(cache));
+                                                          runtime::world_dependencies(cache), ws);
         return {};
     };
     GAMUT_TRY_STATUS(start_world());
     // Camera motion for prefetch (ADR-0302) when the camera is the streaming source.
     std::optional<math::Vec3> last_camera;
+    std::vector<math::Vec3> remote_players; // a listen server streams around its clients too (ADR-0714)
     auto stream_world = [&](float dt) {
         if (world_changed) {
             world_changed = false;
@@ -390,7 +396,8 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         math::Vec3 camera_velocity{};
         if (camera && last_camera && dt > 1e-5f) camera_velocity = (*camera - *last_camera) * (1.0f / dt);
         last_camera = camera;
-        const auto sources = world::gather_sources(scene, camera ? &*camera : nullptr, dt, &camera_velocity);
+        auto sources = world::gather_sources(scene, camera ? &*camera : nullptr, dt, &camera_velocity);
+        for (const math::Vec3& p : remote_players) sources.push_back(world::StreamingSource{p, 1.0f}); // listen server
         // Memory pressure from the asset budget shrinks what the world keeps loaded (ADR-0302).
         const runtime::ResidencyStats rs = cache.residency();
         streamer->set_pressure(world::residency_pressure(rs.resident_bytes, cache.residency_settings().budget_bytes, rs.over_budget));
@@ -549,6 +556,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         so2.host_player = true;
         so2.host_name = o.player_name;
         project::apply_network_settings(proj->settings(), so2);
+        so2.streamed = [](const scene::Scene& sc, scene::Entity e) { return sc.world().get<world::CellMember>(e) != nullptr; };
         server = std::make_unique<net::NetServer>(std::move(t), so2);
         server->install(sim);
         server_for_scenes = server.get();
@@ -860,6 +868,11 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             captured_input.end_frame();
             recording.after_tick(scene);
         }
+        remote_players.clear();
+        if (server)
+            for (const net::ClientInfo& c : server->clients())
+                if (c.id != net::kServerId && !c.player.is_null() && scene.world().alive(c.player))
+                    remote_players.push_back(scene.world_matrix(c.player).transform_point({}));
         stream_world(dt);
         view->renderer().set_frame_time(dt);
         // Surface-shader time follows game time, not the wall clock: animated materials pause

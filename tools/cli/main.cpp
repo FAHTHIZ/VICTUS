@@ -1260,9 +1260,15 @@ struct Headless {
         if (!file) return std::move(file).error();
         auto desc = world::load_world_file(*file);
         if (!desc) return std::move(desc).error();
-        streamer = std::make_unique<world::WorldStreamer>(std::move(*desc), proj->root());
+        streamer = std::make_unique<world::WorldStreamer>(std::move(*desc), proj->root(), nullptr, world::Dependencies{},
+                                                          stream_settings);
         return {};
     }
+    // A dedicated server streams cells around every player character (ADR-0714) and keeps
+    // entities the network already built.
+    world::StreamerSettings stream_settings;
+    std::vector<math::Vec3> extra_sources;
+    bool camera_source{true}; // a dedicated server has no viewer: players are its sources
     void stream_world() {
         if (world_changed) {
             world_changed = false;
@@ -1275,7 +1281,8 @@ struct Headless {
             [&](const scene::CameraComponent&, const scene::WorldTransform& t) {
                 if (!camera) camera = t.matrix.transform_point({});
             });
-        const auto sources = world::gather_sources(scene, camera ? &*camera : nullptr);
+        auto sources = world::gather_sources(scene, camera && camera_source ? &*camera : nullptr);
+        for (const math::Vec3& p : extra_sources) sources.push_back(world::StreamingSource{p, 1.0f});
         streamer->update(scene, sources);
         peak_cells = std::max(peak_cells, streamer->stats().active);
     }
@@ -1623,8 +1630,14 @@ int cmd_serve(const std::vector<std::string>& a) {
     so.game_id = hs->game_id();
     so.max_clients = max_clients;
     project::apply_network_settings(hs->proj->settings(), so);
+    so.streamed = [](const scene::Scene& s, scene::Entity e) { return s.world().get<world::CellMember>(e) != nullptr; };
     net::NetServer server(std::move(transport), so);
     server.install(hs->sim);
+    // Server-side world streaming (ADR-0714): the server simulates the cells its players are in,
+    // so their colliders and networked entities exist where the clients see them.
+    hs->stream_settings.skip_existing = true;
+    hs->camera_source = false;
+    if (auto st = hs->start_world(); !st) return error("world streaming: " + st.error().message);
     std::signal(SIGINT, on_signal);
     std::signal(SIGTERM, on_signal);
     std::printf("serving '%s' (%s) on UDP port %u, up to %u players. Ctrl+C stops.\n",
@@ -1637,6 +1650,13 @@ int cmd_serve(const std::vector<std::string>& a) {
     std::uint64_t f = 0;
     for (; (frames == 0 || f < frames) && !g_stop.load(); ++f) {
         hs->sim.tick(hs->scene, 1.0f / 60.0f);
+        if (hs->streamer) {
+            hs->extra_sources.clear();
+            for (const net::ClientInfo& c : server.clients())
+                if (!c.player.is_null() && hs->scene.world().alive(c.player))
+                    hs->extra_sources.push_back(hs->scene.world_matrix(c.player).transform_point({}));
+            hs->stream_world();
+        }
         most = std::max(most, server.clients().size());
         if (f % (60 * 30) == 0 && f) print_net(server), std::fflush(stdout);
         pacer.wait();

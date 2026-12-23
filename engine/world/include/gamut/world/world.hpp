@@ -136,6 +136,13 @@ struct StreamerSettings {
     // Memory pressure (ADR-0302, set_pressure): at full pressure load radii shrink to this
     // fraction and prefetch stops; the cell a source stands in is always kept.
     float pressure_min_scale{0.5f};
+    // Networked worlds (ADR-0714). Entities of a cell that carry one of these components (with
+    // their descendants) are left out when the cell activates: a client passes
+    // {"NetworkIdentity"} because the server streams those and replicates them.
+    std::vector<std::string> skip_components;
+    // Leave out cell entities whose uuid is already in the scene (with their descendants)
+    // instead of failing the cell, e.g. an entity the network built before the cell loaded.
+    bool skip_existing{false};
 };
 
 struct StreamerStats {
@@ -145,6 +152,8 @@ struct StreamerStats {
     float pressure{0};            // the pressure the last update used
     std::uint64_t loads{0}, unloads{0}, cancelled{0}, dependency_timeouts{0};
     std::uint64_t pressure_unloads{0}; // cells unloaded while under memory pressure
+    std::uint64_t skipped_entities{0}; // left out by skip_components / skip_existing (ADR-0714)
+    std::uint64_t detached_entities{0}; // foreign children kept in the scene when a cell unloaded
     std::uint64_t updates{0};
 };
 
@@ -170,6 +179,9 @@ public:
     // Decides which cells each source wants, starts/cancels loads (nearest first), activates
     // parsed cells whose assets are ready and removes cells no source wants (keeping their state).
     void update(scene::Scene& scene, std::span<const StreamingSource> sources);
+    // Unloading a cell destroys only the entities it created: other entities parented under
+    // them (spawned by scripts or built by the network) are moved to the scene root first,
+    // keeping their world transform, and are not part of the cell's saved state (ADR-0714).
     // Removes every active cell from the scene (their state is kept) and cancels loads.
     void unload_all(scene::Scene& scene);
     // Blocks until running cell reads finish (tests, shutdown).
@@ -229,6 +241,7 @@ private:
     void start_load(Cell& cell);
     void collect(Cell& cell);
     void activate(scene::Scene& scene, Cell& cell);
+    void filter_cell(const scene::Scene& scene, Cell& cell);
     void deactivate(scene::Scene& scene, Cell& cell);
     [[nodiscard]] json::Value snapshot(const scene::Scene& scene, const Cell& cell) const;
 

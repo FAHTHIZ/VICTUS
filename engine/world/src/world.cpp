@@ -371,6 +371,7 @@ void WorldStreamer::collect(Cell& cell) {
 void WorldStreamer::activate(scene::Scene& scene, Cell& cell) {
     GAMUT_PROFILE_SCOPE("WorldStreamer::activate");
     std::vector<scene::Entity> created;
+    if (!settings_.skip_components.empty() || settings_.skip_existing) filter_cell(scene, cell);
     if (auto st = scene.load_additive(cell.doc, &created); !st.ok()) {
         cell.state = CellState::Failed;
         cell.error = st.error();
@@ -393,6 +394,46 @@ void WorldStreamer::activate(scene::Scene& scene, Cell& cell) {
     cell.state = CellState::Active;
     ++totals_.loads;
     push_event(cell.desc->id, true);
+}
+
+// Removes from the parsed cell the entities skip_components / skip_existing leave out, with
+// every entity below them (ADR-0714).
+void WorldStreamer::filter_cell(const scene::Scene& scene, Cell& cell) {
+    if (!cell.doc.is_object() || !cell.doc["entities"].is_array()) return;
+    const Value& entities = cell.doc["entities"];
+    const std::size_t n = entities.size();
+    std::vector<Uuid> ids(n);
+    std::unordered_map<Uuid, std::size_t, UuidHash> index;
+    std::vector<char> out(n, 0);
+    for (std::size_t i = 0; i < n; ++i) {
+        const Value& ev = entities[i];
+        if (!read_uuid(ev["uuid"], ids[i])) continue; // load_additive reports it
+        index.emplace(ids[i], i);
+        if (settings_.skip_existing && !scene.find(ids[i]).is_null()) out[i] = 1;
+        const Value& comps = ev["components"];
+        if (comps.is_object())
+            for (const std::string& c : settings_.skip_components)
+                if (comps.find(c)) out[i] = 1;
+    }
+    // Descendants follow their skipped ancestor; parents may come after children in a file.
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (std::size_t i = 0; i < n; ++i) {
+            if (out[i]) continue;
+            Uuid p;
+            const Value* pv = entities[i].find("parent");
+            if (!pv || !read_uuid(*pv, p)) continue;
+            if (const auto it = index.find(p); it != index.end() && out[it->second]) out[i] = changed = true;
+        }
+    }
+    std::size_t skipped = 0;
+    for (const char o : out) skipped += o ? 1u : 0u;
+    if (skipped == 0) return;
+    Value kept = Value::array();
+    for (std::size_t i = 0; i < n; ++i)
+        if (!out[i]) kept.push(entities[i]);
+    cell.doc.set("entities", std::move(kept));
+    totals_.skipped_entities += skipped;
 }
 
 void WorldStreamer::push_event(const Uuid& cell, bool loaded) {
@@ -458,6 +499,24 @@ Value WorldStreamer::snapshot(const scene::Scene& scene, const Cell& cell) const
 
 void WorldStreamer::deactivate(scene::Scene& scene, Cell& cell) {
     GAMUT_PROFILE_SCOPE("WorldStreamer::deactivate");
+    // Children that are not the cell's (script spawns, network-built entities) survive the unload.
+    std::vector<scene::Entity> foreign;
+    for (const Uuid& id : cell.roots) {
+        const scene::Entity root = scene.find(id);
+        if (root.is_null()) continue;
+        std::vector<scene::Entity> stack{root};
+        while (!stack.empty()) {
+            const scene::Entity e = stack.back();
+            stack.pop_back();
+            for (const scene::Entity c : scene.children(e)) {
+                const auto* m = scene.world().get<CellMember>(c);
+                if (m && m->cell == cell.desc->id) stack.push_back(c);
+                else foreign.push_back(c);
+            }
+        }
+    }
+    for (const scene::Entity e : foreign) scene.set_parent(e, scene::kNullEntity, true);
+    totals_.detached_entities += foreign.size();
     cell.saved = snapshot(scene, cell);
     for (const Uuid& id : cell.roots)
         if (const scene::Entity e = scene.find(id); !e.is_null()) scene.destroy(e);

@@ -605,7 +605,7 @@ gamut_add_test(gamut_ai_tests
 
 gamut_add_test(gamut_net_tests
     SOURCES net/net_tests.cpp net/noise_vector_tests.cpp
-    DEPS GAMUT::Net GAMUT::Script GAMUT::Physics gamut_noise_c
+    DEPS GAMUT::Net GAMUT::Script GAMUT::Physics GAMUT::World gamut_noise_c
     LABELS net)
 
 gamut_add_test(gamut_sequencer_tests
