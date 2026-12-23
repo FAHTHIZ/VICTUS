@@ -272,14 +272,17 @@ Status RenderGraph::execute(rhi::Device& device, rhi::CommandBuffer& cmd, Transi
             if (capture_ && capture_->pass == p.name && capture_->destination) {
                 for (const Access& a : p.accesses) {
                     if (a.kind != Access::Color && a.kind != Access::Resolve) continue;
-                    if (a.kind == Access::Color && a.resolve != ~0u) continue; // multisampled: use its resolve
-                    const Resource& r = resources_[a.resource];
-                    if (!capture_->resource.empty() && capture_->resource != r.name) continue;
+                    // A multisampled target cannot be blitted: picking it (or no particular target)
+                    // captures the single-sample copy it resolves into.
+                    const bool msaa = a.kind == Access::Color && a.resolve != ~0u;
+                    const Resource& named = resources_[a.resource];
+                    if (!capture_->resource.empty() && capture_->resource != named.name) continue;
+                    const Resource& r = msaa ? resources_[a.resolve] : named;
                     if (!(r.desc.usage & rhi::TextureUsageSampled) || r.desc.sample_count > 1) break; // not blittable
                     cmd.blit(r.physical, capture_->destination, rhi::Filter::Linear);
                     info_.captured = true;
                     info_.captured_pass = p.name;
-                    info_.captured_resource = r.name;
+                    info_.captured_resource = named.name; // what was picked, even when its resolve was copied
                     break;
                 }
             }
