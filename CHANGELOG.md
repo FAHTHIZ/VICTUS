@@ -59,6 +59,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - `gamut body --expression <preset | shape=weight,...>` saves a facial expression as the body's default blend-shape weights (ADR-0606), `--no-face` leaves the 43 shapes out, and `--list` prints the expression presets and shape names. `anatomy::write_glb` takes the default weights.
 
 ### Fixed
+- MIMIC scalp hair rendered black in the engine renderer: the cards were wound inward, so double-sided shading lit them from inside the head (ADR-0633).
 - MIMIC: the cornea no longer lays a grey film over the iris (its base colour was white at 8 % alpha), and `.gbody` seeds above 2^24 are no longer rounded on load (ADR-0632).
 - MIMIC: the mouth cavity no longer shows through the chin on faces with a retruded chin or thin lower lip (ADR-0630).
 - `gamut body --face` reads a face capture again (ADR-0623): the MIMIC face shapes option added in ADR-0629 had taken the same name and is now `--face-shape`.

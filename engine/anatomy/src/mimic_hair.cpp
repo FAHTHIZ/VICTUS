@@ -670,7 +670,9 @@ bool add_hair(Body& body, const HairOptions& options) {
         }
         for (int i = 0; i < seg; ++i) {
             const std::uint32_t a = first + std::uint32_t(2 * i), b = a + 1, c2 = a + 2, d = a + 3;
-            body.indices.insert(body.indices.end(), {a, c2, b, b, c2, d});
+            // Wound so the face normal is the outward vertex normal: double-sided shaders flip the
+            // normal on back faces, and the reverse winding lit every card from inside the head.
+            body.indices.insert(body.indices.end(), {a, b, c2, b, d, c2});
         }
     }
     part.index_count = std::uint32_t(body.indices.size()) - part.first_index;

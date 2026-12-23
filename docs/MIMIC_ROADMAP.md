@@ -503,6 +503,8 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   with a rigid 17 mm core (lids and socket) that blends out by 30 mm.
 - 2026-12-23: random appearance (ADR-0632): `mimic::random_look`, Creator Randomize "Look too",
   `gamut body --random-look`; cornea base colour fixed (grey iris film); `.gbody` seeds parsed as integers.
+- 2026-12-23: hair card winding (ADR-0633): GPU hair was black (inward-wound double-sided cards);
+  review tool gets a filmic tone map and smooth hair tangents.
 - 2026-12-23: M10: Kaggle job `af8f0e7d` ran `gamut_mimic_gpu_tests` @ 2165227e on a Tesla T4:
   passed, face 6.3 ms / body 4.6 ms per frame (docs/HARDWARE_VALIDATION.md). Interface request 7
   asks the worker to return the PNGs.
