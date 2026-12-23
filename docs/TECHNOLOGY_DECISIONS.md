@@ -7918,6 +7918,14 @@ interpolated vertex normals hide them. Any finer surface shows them. Relaxing th
 original mesh rendered the same as ADR-0652 but raised the sharpest edge below the nipple from 27-28
 to 31-36 degrees, failing ADR-0652's test.
 
+Follow-up. Flat midpoints remove the smooth shading the coarse vertex normals gave, so the coarse
+facets show. Placing midpoints by Phong tessellation (the chord midpoint projected onto both
+parents' tangent planes, weight 0.75) fixes most of this. With one level, applied before and after
+the deformations and without the field relaxation, the slim preset renders as cleanly as ADR-0652.
+Average and heavy gain a small dark notch at the fold centre. The sharpest edge 1-5 cm below the
+nipple is 26.7-27.8 degrees, the same as ADR-0652. That is no clear visual gain for about 1,000
+more vertices, so it is not adopted. It is the lead to start from (Phong placement, one level).
+
 Decision. No code change. ADR-0652's chest stays. The review renderer gains a `pores=` key for
 isolating relief.
 
