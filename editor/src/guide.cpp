@@ -881,11 +881,13 @@ void Editor::draw_project_settings() {
     row("Quality", "Low runs on weak computers and phones, Ultra looks best");
     static constexpr render::QualityTier kTiers[] = {render::QualityTier::Low, render::QualityTier::Medium,
                                                      render::QualityTier::High, render::QualityTier::Ultra};
-    const std::string current(render::quality_tier_label(quality_));
+    const std::string current = quality_label();
     if (ImGui::BeginCombo("##quality", current.c_str())) {
+        if (ImGui::Selectable("Auto", quality_auto_) && !quality_auto_)
+            if (auto st = set_quality_auto(); !st.ok()) notify("could not save quality: " + st.error().message, true);
         for (auto t : kTiers) {
             const std::string n(render::quality_tier_label(t));
-            if (ImGui::Selectable(n.c_str(), t == quality_))
+            if (ImGui::Selectable(n.c_str(), !quality_auto_ && t == quality_))
                 if (auto st = set_quality(t); !st.ok()) notify("could not save quality: " + st.error().message, true);
         }
         ImGui::EndCombo();

@@ -210,7 +210,7 @@ TEST_CASE("project: rendering quality settings round-trip and validate") {
     const auto dir = temp_dir("quality");
     auto p = project::Project::create(dir, "Quality", "3d");
     REQUIRE(p.ok());
-    CHECK(p->settings().render_quality == "high");
+    CHECK(p->settings().render_quality == "auto");
     CHECK(p->settings().render_scale == 0.0f);
     p->settings().render_quality = "low";
     p->settings().render_scale = 0.5f;

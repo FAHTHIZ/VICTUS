@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Changed
+- New projects use Auto rendering quality, which picks the tier from the computer's GPU and memory; the Studio now honours Auto and shows it as "Auto (Low)" and so on instead of silently using High (ADR-0953).
 - Security: glTF import refuses Draco-compressed primitives whose bitstream carries Draco metadata (ADR-0950). glTF never uses it, and Draco's metadata decoder has five open OSS-Fuzz memory-safety reports.
 - Studio's Assets list hides the Type and then the Status column when the dock is narrow, so file names stay readable; files that need reimporting or failed to import are still flagged next to the name.
 - Studio's default layout gives the viewport more room: the side panels and the bottom dock are narrower (0.18, 0.23 and 0.25 of the window instead of 0.20, 0.26 and 0.28).

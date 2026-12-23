@@ -909,10 +909,12 @@ void Editor::draw_menu_bar() {
         kit::tooltip("IK chains and targets; in play, foot probes, ground points and locked feet");
         ImGui::MenuItem("UI Demo Window", nullptr, &show_demo_);
         if (ImGui::BeginMenu("Rendering Quality")) {
+            if (ImGui::MenuItem("Auto", nullptr, quality_auto_) && !quality_auto_)
+                if (auto st = set_quality_auto(); !st.ok()) notify("could not save quality: " + st.error().message, true);
             for (auto tier : {render::QualityTier::Low, render::QualityTier::Medium, render::QualityTier::High,
                               render::QualityTier::Ultra}) {
                 const std::string label(render::quality_tier_label(tier));
-                if (ImGui::MenuItem(label.c_str(), nullptr, quality_ == tier) && quality_ != tier)
+                if (ImGui::MenuItem(label.c_str(), nullptr, !quality_auto_ && quality_ == tier) && (quality_auto_ || quality_ != tier))
                     if (auto st = set_quality(tier); !st.ok()) notify("could not save quality: " + st.error().message, true);
             }
             ImGui::EndMenu();

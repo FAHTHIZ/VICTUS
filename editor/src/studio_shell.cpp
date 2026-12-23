@@ -117,11 +117,14 @@ void Editor::draw_workspace_bar() {
             ImGui::SetNextItemWidth(q_w);
             static constexpr render::QualityTier kTiers[] = {render::QualityTier::Low, render::QualityTier::Medium, render::QualityTier::High,
                                                               render::QualityTier::Ultra};
-            const std::string preview = std::string(render::quality_tier_label(quality_));
+            const std::string preview = quality_label();
             if (ImGui::BeginCombo("##quality", preview.c_str())) {
+                if (ImGui::Selectable("Auto", quality_auto_) && !quality_auto_)
+                    if (auto st = set_quality_auto(); !st.ok()) notify(st.error().message, true);
+                kit::tooltip("Pick the quality from the computer's graphics card and memory, here and in exported games");
                 for (render::QualityTier t : kTiers) {
                     const std::string name(render::quality_tier_label(t));
-                    if (ImGui::Selectable(name.c_str(), t == quality_) && t != quality_)
+                    if (ImGui::Selectable(name.c_str(), !quality_auto_ && t == quality_) && (quality_auto_ || t != quality_))
                         if (auto st = set_quality(t); !st.ok()) notify(st.error().message, true);
                 }
                 ImGui::EndCombo();

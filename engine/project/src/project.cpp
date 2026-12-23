@@ -170,7 +170,7 @@ Status settings_from_json(const Value& source, ProjectSettings& s) {
     s.vsync = w["vsync"].as_bool(true);
     s.window_icon = w["icon"].as_string_or("");
     const Value& r = v["rendering"];
-    s.render_quality = r["quality"].as_string_or("high");
+    s.render_quality = r["quality"].as_string_or("auto");
     if (s.render_quality != "low" && s.render_quality != "medium" && s.render_quality != "high" &&
         s.render_quality != "ultra" && s.render_quality != "auto")
         return bad("rendering.quality must be low, medium, high, ultra or auto");

@@ -63,7 +63,7 @@ struct ProjectSettings {
     // Rendering scalability: "low" | "medium" | "high" | "ultra" | "auto" (pick from the GPU and
     // RAM, ADR-0127; high when the GPU is unknown) and an optional resolution scale override
     // (0 = the tier's default).
-    std::string render_quality{"high"};
+    std::string render_quality{"auto"}; // ADR-0953: the machine picks its tier
     float render_scale{0.0f};
     // Dynamic resolution: target frame rate the player holds by lowering the 3D render scale
     // (down to `dynamic_resolution_min`); 0 disables it.

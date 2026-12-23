@@ -13,6 +13,7 @@
 #include "gamut/core/hash.hpp"
 #include "gamut/core/profiler.hpp"
 #include "gamut/platform/platform.hpp"
+#include "gamut/render/device_class.hpp"
 #include "gamut/runtime/physics_ground_probe.hpp"
 #include "gamut/procgen/city.hpp"
 #include "gamut/project/starter_materials.hpp"
@@ -201,7 +202,9 @@ Status Editor::open_project(const fs::Path& path) {
     camera_ = EditorCamera{};
     texture_preview_ = project_->settings().preview_textures;
     if (auto st = apply_texture_preview(); !st) notify("texture preview unavailable: " + st.error().message, true);
-    quality_ = render::parse_quality_tier(project_->settings().render_quality).value_or(render::QualityTier::High);
+    quality_auto_ = project_->settings().render_quality == "auto";
+    quality_ = quality_auto_ ? auto_quality_tier()
+                             : render::parse_quality_tier(project_->settings().render_quality).value_or(render::QualityTier::High);
     apply_quality();
     notify("Opened project " + project_->settings().name);
     // First projects open with the Getting Started checklist until it is finished or hidden.
@@ -2268,8 +2271,34 @@ void Editor::set_debug_view(render::DebugView view) {
 
 Result<render::OverdrawStats> Editor::read_overdraw() { return view_->renderer().read_overdraw(); }
 
+render::QualityTier Editor::auto_quality_tier() const {
+    render::DeviceProfile profile;
+    const auto& caps = gpu_.device().capabilities();
+    profile.gpu = caps.driver_name;
+    profile.compute = caps.compute;
+    profile.ram_mb = platform::Platform::system_ram_mb();
+    return render::classify_device(profile, render::QualityTier::High).tier;
+}
+
+std::string Editor::quality_label() const {
+    const std::string tier(render::quality_tier_label(quality_));
+    return quality_auto_ ? "Auto (" + tier + ")" : tier;
+}
+
+Status Editor::set_quality_auto() {
+    quality_auto_ = true;
+    quality_ = auto_quality_tier();
+    apply_quality();
+    if (!project_) return {};
+    project_->settings().render_quality = "auto";
+    GAMUT_TRY_STATUS(project_->save());
+    notify("Rendering quality: Auto (" + std::string(render::quality_tier_label(quality_)) + " on this computer)");
+    return {};
+}
+
 Status Editor::set_quality(render::QualityTier tier) {
     quality_ = tier;
+    quality_auto_ = false;
     apply_quality();
     if (!project_) return {};
     project_->settings().render_quality = std::string(render::quality_tier_name(tier));

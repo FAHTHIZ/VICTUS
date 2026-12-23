@@ -409,7 +409,14 @@ TEST_CASE("editor: rendering quality selector applies, persists and reopens") {
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Quality", "Quality", "3d").ok());
-    CHECK(h.ed->quality() == render::QualityTier::High);
+    // New projects use Auto (ADR-0953): the tier this machine's GPU gets, labelled as such.
+    CHECK(h.ed->quality_auto());
+    CHECK(h.ed->quality() == h.ed->auto_quality_tier());
+    CHECK(h.ed->quality_label().starts_with("Auto ("));
+    CHECK(h.ed->project()->settings().render_quality == "auto");
+    REQUIRE(h.ed->set_quality(render::QualityTier::High).ok());
+    CHECK_FALSE(h.ed->quality_auto());
+    CHECK(h.ed->quality_label() == "High");
     h.frames(2);
     const auto high = h.ed->render_stats();
     CHECK(high.shadow_cascades == 3);

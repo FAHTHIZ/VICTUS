@@ -8142,3 +8142,13 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Consequences:** Website and README screenshots can show gameplay and are reproducible. Mouse and gamepad scripting are not covered yet.
 
+
+### ADR-0953: New projects use Auto quality, and the Studio honours it
+
+**Status:** Accepted
+
+**Context:** New projects were created with `rendering.quality = "high"`. The player already understood `auto` (ADR-0127: pick the tier from the GPU family and RAM), but the Studio did not: it parsed the setting as a tier and fell back to High. A beginner on a laptop without a GPU driver therefore got High in the Studio and in every exported game, about 0.5 s per frame at 960x540 on a software rasteriser, with no hint that a lighter tier exists.
+
+**Decision:** `ProjectSettings::render_quality` defaults to `auto`, for new projects and for project files without the key. The Studio resolves `auto` with the same `render::classify_device` the player uses, on its own GPU, and shows the result as "Auto (Low)" in the toolbar, View > Rendering Quality and Project Settings, each of which gains an Auto entry. Choosing a tier stores that tier, as before.
+
+**Consequences:** Software rendering and integrated GPUs start on a tier they can run; unknown desktop GPUs still get High. Projects that chose a tier keep it. Screenshots taken with the default quality on CI's software rasteriser now render at Low unless a script passes `--quality`.

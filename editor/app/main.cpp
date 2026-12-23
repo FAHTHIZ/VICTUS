@@ -80,6 +80,7 @@ int main(int argc, char** argv) {
         .option("page", "launcher page to show when no project opens: new, recent, samples, learn")
         .option("select", "select the entity with this name after opening")
         .option("search", "type this into the Hierarchy search after opening")
+        .option("quality", "rendering quality for this run: low, medium, high or ultra (not saved to the project)")
         .option("ui-scale", "interface size for this run, e.g. 1.3 (default: the saved size, else 115 %)")
         .option("tool", "transform gizmo tool: move, rotate or scale (append -local for local space)", "move")
         .option("asset-search", "type this into the Assets search after opening")
@@ -197,6 +198,11 @@ int main(int argc, char** argv) {
             return fail_startup("create project", st.error());
     } else if (const std::string p = args.get("project"); !p.empty()) {
         if (auto st = ed.open_project(p); !st.ok()) return fail_startup("open project", st.error());
+    }
+    if (args.has("quality")) {
+        const auto tier = render::parse_quality_tier(args.get("quality"));
+        if (!tier) return fail_startup("quality", make_error(ErrorCode::InvalidArgument, "unknown quality '" + args.get("quality") + "'"));
+        ed.override_quality(*tier);
     }
     if (args.has("layout")) {
         const std::string want = args.get("layout");

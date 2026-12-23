@@ -559,6 +559,18 @@ public:
     // saves the project file, so `gamut run` and exported games use the same tier.
     [[nodiscard]] render::QualityTier quality() const noexcept { return quality_; }
     [[nodiscard]] Status set_quality(render::QualityTier tier);
+    // "Auto" quality (ADR-0953): the tier is picked from this machine's GPU and RAM, as the
+    // player does; the project stores "auto" so each player machine picks its own.
+    [[nodiscard]] Status set_quality_auto();
+    // This session only, not saved to the project (gamut_editor --quality, screenshots).
+    void override_quality(render::QualityTier tier) {
+        quality_ = tier;
+        quality_auto_ = false;
+        apply_quality();
+    }
+    [[nodiscard]] bool quality_auto() const noexcept { return quality_auto_; }
+    [[nodiscard]] std::string quality_label() const;
+    [[nodiscard]] render::QualityTier auto_quality_tier() const;
     // Shipped-texture preview (rendering.preview_textures, ADR-0501): "off", "desktop" or
     // "android". Anything else than off makes the viewport, thumbnails and play mode sample the
     // textures an export for that target ships (assets::ShippedTextures), so visuals and GPU
@@ -2537,6 +2549,7 @@ private:
     std::unique_ptr<navigation::NavigationSystem> edit_navigation_; // navmesh preview while editing
     std::vector<navigation::DebugLine> nav_scratch_;
     render::QualityTier quality_{render::QualityTier::High};
+    bool quality_auto_{false};
     std::string texture_preview_{"off"};
     std::shared_ptr<assets::ShippedTextures> shipped_;
     // Points the database at the preview of texture_preview_ (or the cooked data).
