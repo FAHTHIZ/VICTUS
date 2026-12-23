@@ -38,6 +38,9 @@ struct Region {
     float damping{0.35f};            // damping ratio, 0.05 .. 2 (1 = critical)
     float max_offset{0.015f};        // metres a handle may lag its skinned position
     float compression{0.35f};        // inward travel along the normal, as a fraction of max_offset
+    float sag{0.0f};                 // metres the tissue hangs under gravity, 0 .. 0.05: posed so its
+                                     // rest "down" turns away from gravity, it settles this far
+                                     // toward the new down (the rest mesh already holds its sag)
     float mass{0.6f};                // share of a bone speed change the tissue lags by, 0 .. 2
     std::uint32_t handles{6};        // springs at Medium quality (Low halves, High doubles)
 };
@@ -48,6 +51,7 @@ struct Profile {
     float budget_ms{0.5f};          // per character and frame; see Simulator::over_budget
     std::uint32_t max_handles{128}; // hard cap across regions (memory and time)
     float teleport_distance{0.5f};  // a handle target jumping farther than this in one step resets
+    math::Vec3 gravity{0, -1, 0};   // world down at 1 g (scale for low gravity; zero disables sag)
     std::vector<Region> regions;
 };
 
@@ -106,12 +110,16 @@ class Simulator {
     struct Handle {
         std::uint32_t anchor; // vertex whose skinned position is the target
         std::uint32_t region;
-        math::Vec3 x, v; // offset from the target and its velocity (world space)
+        math::Vec3 x, v;                // offset from the target and its velocity (world space)
+        std::uint32_t frame_a, frame_b; // two skin neighbours: with the anchor, its surface frame
+        math::Vec3 rest_down;           // gravity in that frame at rest
     };
     struct RegionState {
-        float omega, zeta, max_offset, compression, mass;
+        float omega, zeta, max_offset, compression, mass, sag;
     };
     void build();
+    // Where gravity holds a handle's offset in this frame (zero at rest).
+    [[nodiscard]] math::Vec3 sag_target(const Handle& h, std::span<const math::Vec3> positions) const noexcept;
 
     const Body* body_;
     Profile profile_;

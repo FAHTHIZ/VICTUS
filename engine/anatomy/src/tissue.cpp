@@ -27,6 +27,7 @@ quality medium
 budget_ms 0.5
 max_handles 128
 teleport_distance 0.5
+gravity 0 -1 0
 
 region abdomen
   joints Spine
@@ -34,6 +35,7 @@ region abdomen
   frequency 4.0
   damping 0.36
   max_offset 0.012
+  sag 0.006
   handles 6
 end
 region pelvis
@@ -42,6 +44,7 @@ region pelvis
   frequency 4.2
   damping 0.36
   max_offset 0.012
+  sag 0.005
   handles 8
 end
 region chest
@@ -50,6 +53,7 @@ region chest
   frequency 4.5
   damping 0.38
   max_offset 0.01
+  sag 0.004
   handles 8
 end
 region thigh_l
@@ -58,6 +62,7 @@ region thigh_l
   frequency 4.6
   damping 0.4
   max_offset 0.01
+  sag 0.004
   handles 4
 end
 region thigh_r
@@ -66,6 +71,7 @@ region thigh_r
   frequency 4.6
   damping 0.4
   max_offset 0.01
+  sag 0.004
   handles 4
 end
 region calf_l
@@ -74,6 +80,7 @@ region calf_l
   frequency 6.0
   damping 0.45
   max_offset 0.006
+  sag 0.002
   handles 2
 end
 region calf_r
@@ -82,6 +89,7 @@ region calf_r
   frequency 6.0
   damping 0.45
   max_offset 0.006
+  sag 0.002
   handles 2
 end
 region upper_arm_l
@@ -90,6 +98,7 @@ region upper_arm_l
   frequency 5.2
   damping 0.4
   max_offset 0.008
+  sag 0.004
   handles 3
 end
 region upper_arm_r
@@ -98,6 +107,7 @@ region upper_arm_r
   frequency 5.2
   damping 0.4
   max_offset 0.008
+  sag 0.004
   handles 3
 end
 region jowls
@@ -107,6 +117,7 @@ region jowls
   frequency 7.5
   damping 0.5
   max_offset 0.003
+  sag 0.0015
   handles 3
 end
 )";
@@ -203,6 +214,7 @@ std::string to_text(const Profile& p) {
     out += "budget_ms " + fmt_float(p.budget_ms) + "\n";
     out += std::format("max_handles {}\n", p.max_handles);
     out += "teleport_distance " + fmt_float(p.teleport_distance) + "\n";
+    out += "gravity " + fmt_float(p.gravity.x) + " " + fmt_float(p.gravity.y) + " " + fmt_float(p.gravity.z) + "\n";
     for (const Region& r : p.regions) {
         out += "\nregion " + r.name + "\n  joints";
         for (const std::string& j : r.joints)
@@ -214,6 +226,7 @@ std::string to_text(const Profile& p) {
         out += "\n  max_offset " + fmt_float(r.max_offset);
         out += "\n  compression " + fmt_float(r.compression);
         out += "\n  mass " + fmt_float(r.mass);
+        out += "\n  sag " + fmt_float(r.sag);
         out += std::format("\n  handles {}\nend\n", r.handles);
     }
     return out;
@@ -268,6 +281,8 @@ ProfileResult parse_profile(std::string_view text) {
                 if (!number(1, 0.0f, 0.2f, region->max_offset)) return fail("max_offset needs 0 .. 0.2 m");
             } else if (key == "compression") {
                 if (!number(1, 0.0f, 1.0f, region->compression)) return fail("compression needs 0 .. 1");
+            } else if (key == "sag") {
+                if (!number(1, 0.0f, 0.05f, region->sag)) return fail("sag needs 0 .. 0.05 m");
             } else if (key == "mass") {
                 if (!number(1, 0.0f, 2.0f, region->mass)) return fail("mass needs 0 .. 2");
             } else if (key == "handles") {
@@ -304,6 +319,10 @@ ProfileResult parse_profile(std::string_view text) {
             p.max_handles = std::uint32_t(h);
         } else if (key == "teleport_distance") {
             if (!number(1, 0.01f, 1000.0f, p.teleport_distance)) return fail("teleport_distance needs 0.01 .. 1000 m");
+        } else if (key == "gravity") {
+            if (!number(1, -10.0f, 10.0f, p.gravity.x) || !number(2, -10.0f, 10.0f, p.gravity.y) ||
+                !number(3, -10.0f, 10.0f, p.gravity.z) || f.size() != 4)
+                return fail("gravity needs three numbers (world down at 1 g, each -10 .. 10)");
         } else if (key == "region") {
             if (f.size() != 2) return fail("region needs one name");
             p.regions.push_back(Region{});
@@ -520,9 +539,10 @@ void Simulator::build() {
         const float sigma = std::max(0.03f, 0.75f * spacing);
         const std::uint32_t h0 = std::uint32_t(handles_.size());
         for (const std::uint32_t pk : picks)
-            handles_.push_back(Handle{verts[pk], std::uint32_t(regions_.size()), {}, {}});
+            handles_.push_back(Handle{verts[pk], std::uint32_t(regions_.size()), {}, {}, verts[pk], verts[pk], {}});
         const float omega = 2.0f * 3.14159265f * reg.frequency_hz;
-        regions_.push_back(RegionState{omega, reg.damping, reg.max_offset, reg.compression * reg.max_offset, reg.mass});
+        regions_.push_back(
+            RegionState{omega, reg.damping, reg.max_offset, reg.compression * reg.max_offset, reg.mass, reg.sag});
         for (std::size_t i = 0; i < verts.size(); ++i) {
             const Vec3 p = b.positions[verts[i]];
             // The four nearest handles, plus the fifth's distance: each weight is the Gaussian
@@ -583,6 +603,39 @@ void Simulator::build() {
         vertex_compression_.push_back(comp_sum[v] / mob_sum[v]);
         mobility_all_[v] = std::min(1.0f, mob_sum[v]);
     }
+    // Surface frames for gravity: each anchor and the two skin neighbours that span the widest
+    // angle (a triangle that turns with the skin; it needs no pose input).
+    {
+        std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> nbr;
+        for (const Handle& hd : handles_)
+            nbr.emplace(hd.anchor, std::vector<std::uint32_t>{});
+        for (const Edge& e : edges) {
+            if (e.length <= 0) continue;
+            if (auto it = nbr.find(e.a); it != nbr.end()) it->second.push_back(e.b);
+            if (auto it = nbr.find(e.b); it != nbr.end()) it->second.push_back(e.a);
+        }
+        const Vec3 g = profile_.gravity;
+        for (Handle& hd : handles_) {
+            const auto& n = nbr[hd.anchor];
+            if (n.size() < 2) continue;
+            const Vec3 p0 = b.positions[hd.anchor];
+            float best = -1;
+            for (std::size_t i = 0; i < n.size(); ++i)
+                for (std::size_t j = i + 1; j < n.size(); ++j) {
+                    const Vec3 c =
+                        math::cross(math::normalize(b.positions[n[i]] - p0), math::normalize(b.positions[n[j]] - p0));
+                    if (const float a = math::dot(c, c); a > best) best = a, hd.frame_a = n[i], hd.frame_b = n[j];
+                }
+            if (best < 1e-4f) {
+                hd.frame_a = hd.frame_b = hd.anchor;
+                continue;
+            }
+            const Vec3 e1 = math::normalize(b.positions[hd.frame_a] - p0);
+            const Vec3 nn = math::normalize(math::cross(e1, b.positions[hd.frame_b] - p0));
+            const Vec3 e2 = math::cross(nn, e1);
+            hd.rest_down = Vec3{math::dot(e1, g), math::dot(e2, g), math::dot(nn, g)};
+        }
+    }
     prev_target_.assign(handles_.size(), Vec3{0, 0, 0});
     prev_velocity_.assign(handles_.size(), Vec3{0, 0, 0});
     stats_.handles = std::uint32_t(handles_.size());
@@ -593,6 +646,24 @@ void Simulator::build() {
         (weight_of_.size() + vertex_mobility_.size() + vertex_compression_.size() + mobility_all_.size()) *
             sizeof(float) +
         offset_.size() * sizeof(Vec3);
+}
+
+math::Vec3 Simulator::sag_target(const Handle& h, std::span<const math::Vec3> positions) const noexcept {
+    const float sag = regions_[h.region].sag;
+    if (sag <= 0 || h.frame_a == h.anchor) return Vec3{0, 0, 0};
+    const Vec3 p0 = positions[h.anchor];
+    const Vec3 a = positions[h.frame_a] - p0;
+    const float la = math::length(a);
+    const Vec3 c = math::cross(a, positions[h.frame_b] - p0);
+    const float lc = math::length(c);
+    if (la <= 1e-9f || lc <= 1e-12f) return Vec3{0, 0, 0};
+    const Vec3 e1 = a * (1.0f / la), nn = c * (1.0f / lc), e2 = math::cross(nn, e1);
+    // Rest "down" carried by the skin into this frame; the tissue hangs toward the true down.
+    const Vec3 carried = e1 * h.rest_down.x + e2 * h.rest_down.y + nn * h.rest_down.z;
+    Vec3 x = (profile_.gravity - carried) * sag;
+    const float l = math::length(x), cap = regions_[h.region].max_offset;
+    if (l > cap && l > 0) x = x * (cap / l);
+    return x;
 }
 
 void Simulator::reset() noexcept {
@@ -632,32 +703,37 @@ void Simulator::step(float dt, std::span<math::Vec3> positions, std::span<const 
     }
 
     // Targets: the anchors' skinned positions this frame.
-    bool teleport = false;
+    bool teleport = false, primed_now = false;
     if (primed_)
         for (std::size_t h = 0; h < handles_.size(); ++h)
             if (math::length(positions[handles_[h].anchor] - prev_target_[h]) > profile_.teleport_distance)
                 teleport = true;
     if (!primed_ || teleport) {
         if (primed_ || teleport) reset();
-        for (std::size_t h = 0; h < handles_.size(); ++h)
+        for (std::size_t h = 0; h < handles_.size(); ++h) {
             prev_target_[h] = positions[handles_[h].anchor];
+            handles_[h].x = sag_target(handles_[h], positions); // start settled in this pose
+        }
         primed_ = true;
         stats_.reset = true;
-        stats_.last_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        return;
+        primed_now = true;
     }
 
     // Fixed internal rate; a long hitch is clamped (the tissue catches up rather than exploding).
     const float rate = quality_rate(quality_);
     const float h = 1.0f / rate;
     const float frame = std::min(dt, 0.1f);
-    if (frame <= 0) return; // nothing to advance; offsets stay at zero this call
-    accumulator_ += frame;
-    const std::uint32_t steps = std::uint32_t(accumulator_ / h);
-    accumulator_ -= float(steps) * h;
+    // A priming step or dt == 0 only shows the current state.
+    const bool advance = !primed_now && frame > 0;
+    std::uint32_t steps = 0;
+    if (advance) {
+        accumulator_ += frame;
+        steps = std::uint32_t(accumulator_ / h);
+        accumulator_ -= float(steps) * h;
+    }
     // The target moves linearly across the frame: x is the offset from it, so its velocity change
     // between frames is an impulse on x (inertia), and within the frame the spring pulls x home.
-    for (std::size_t i = 0; i < handles_.size(); ++i) {
+    for (std::size_t i = 0; advance && i < handles_.size(); ++i) {
         Handle& hd = handles_[i];
         const RegionState& rs = regions_[hd.region];
         const Vec3 target = positions[hd.anchor];
@@ -667,8 +743,9 @@ void Simulator::step(float dt, std::span<math::Vec3> positions, std::span<const 
         if (have_velocity_) hd.v = hd.v - (vel - prev_velocity_[i]) * rs.mass;
         prev_velocity_[i] = vel;
         prev_target_[i] = target;
+        const Vec3 rest_at = sag_target(hd, positions);
         for (std::uint32_t s = 0; s < steps; ++s) {
-            const Vec3 a = hd.x * (-rs.omega * rs.omega) - hd.v * (2.0f * rs.zeta * rs.omega);
+            const Vec3 a = (hd.x - rest_at) * (-rs.omega * rs.omega) - hd.v * (2.0f * rs.zeta * rs.omega);
             hd.v = hd.v + a * h;
             hd.x = hd.x + hd.v * h;
             const float l = math::length(hd.x);
@@ -681,7 +758,7 @@ void Simulator::step(float dt, std::span<math::Vec3> positions, std::span<const 
         }
     }
     stats_.substeps = steps;
-    have_velocity_ = true;
+    if (advance) have_velocity_ = true;
 
     // Spread over the skin, then keep the tissue from sinking into the body.
     const bool has_normals = normals.size() >= V;
