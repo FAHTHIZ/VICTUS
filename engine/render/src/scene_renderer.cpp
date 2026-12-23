@@ -1497,7 +1497,8 @@ void SceneRenderer::push_vertex_material(rhi::CommandBuffer& cmd, const Material
     struct VertexMaterialUniforms {
         Vec4 time;
         std::array<Vec4, 4> params;
-    } u{Vec4(shader_time_, shadow ? 1.0f : 0.0f, motion_prev_time_, 0.0f), m.shader_params};
+        Vec4 wind; // ADR-0807
+    } u{Vec4(shader_time_, shadow ? 1.0f : 0.0f, motion_prev_time_, 0.0f), m.shader_params, Vec4(env_.wind, 0.0f)};
     cmd.push_uniforms(rhi::ShaderStage::Vertex, 1, u);
 }
 

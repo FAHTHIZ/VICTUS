@@ -168,9 +168,9 @@ constexpr Section kSections[] = {
      [](std::string_view f) { return starts(f, "fog") || starts(f, "volumetric"); }},
     {"Clouds", "Ray-marched cloud layer and its shadows", kit::Icon::Globe, false, false,
      [](std::string_view f) { return starts(f, "cloud"); }},
-    {"Weather", "Rain, snow, wet surfaces, puddles and snow cover", kit::Icon::Globe, true, false,
+    {"Weather", "Wind, rain, snow, wet surfaces, puddles and snow cover", kit::Icon::Globe, true, false,
      [](std::string_view f) {
-         return starts(f, "precipitation") || f == "wetness" || starts(f, "puddle") || starts(f, "coverage");
+         return f == "wind" || starts(f, "precipitation") || f == "wetness" || starts(f, "puddle") || starts(f, "coverage");
      }},
 };
 

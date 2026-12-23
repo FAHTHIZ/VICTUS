@@ -4,12 +4,14 @@
 // reach the shader, broken shaders fall back to built-in PBR, and hot reload recompiles them.
 #include "gpu_fixture.hpp"
 #include "gamut/core/jobs.hpp"
+#include "gamut/gameplay/gameplay.hpp"
 #include "gamut/render/image.hpp"
 #include "gamut/runtime/hot_reload.hpp"
 #include "gamut/runtime/scene_rendering.hpp"
 #include "gamut/runtime/surface_shader.hpp"
 
 #include <chrono>
+#include <cmath>
 #include <thread>
 #include <filesystem>
 
@@ -366,6 +368,51 @@ TEST_CASE("gpu: surface shader vertex functions move geometry in the main and sh
     MESSAGE("red at x=+2 m: shadow under the cube " << hidden << ", shadow moved out " << uncovered);
     CHECK(uncovered < hidden - 30.0);
     CHECK(mean_red(shadowed) < hidden_mean);
+    cache.clear();
+}
+
+TEST_CASE("gpu: vertex functions read the scene wind from the Environment (ADR-0807)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    auto& dev = gpu().ctx->device();
+    ShaderScene s;
+    // The 20 m plane moves along +x by the wind's x speed (in metres): 10 m/s leaves half the view empty.
+    s.write_shader("void surface(SurfaceInput i, inout Surface s) {\n    s.base_color = vec3(0, 0, 1);\n}\n"
+                   "void vertex(VertexInput i, inout Vertex v) {\n    v.world_position.x += i.wind.x;\n}\n");
+    assets::MaterialAsset m;
+    m.unlit = true;
+    m.shader = s.shader;
+    REQUIRE(assets::save_material_file(s.project / "assets" / "glow.vmat", m).ok());
+    (void)s.db->refresh();
+    const Entity env_e = s.scene.create("Environment");
+    auto& env = s.scene.world().add<gameplay::EnvironmentComponent>(env_e);
+    constexpr std::uint32_t W = 96, H = 64;
+    runtime::GpuAssetCache cache(*gpu().ctx, s.db.get());
+    auto frame = [&] {
+        auto sr = render::SceneRenderer::create(*gpu().ctx);
+        REQUIRE(sr.ok());
+        (*sr)->set_time(0.0);
+        auto target = test::make_target(W, H);
+        (void)runtime::extract_scene(s.scene, cache, **sr, {});
+        auto cmd = dev.begin_commands();
+        REQUIRE((*sr)->render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+        cmd.submit_and_wait();
+        auto px = dev.read_texture(target);
+        REQUIRE(px.ok());
+        dev.destroy(target);
+        return *px;
+    };
+    const auto blue = [](std::uint32_t p) { return is_blue(p); };
+    const auto still = frame();
+    CHECK(blue(pixel(still, W, W / 4, H / 2)));
+    CHECK(blue(pixel(still, W, 3 * W / 4, H / 2)));
+    env.wind = {10.0f, 0.0f, 0.0f};
+    const auto windy = frame();
+    test::save_output("surface_vertex_wind", W, H, windy);
+    CHECK(blue(pixel(windy, W, W / 4, H / 2)) != blue(pixel(windy, W, 3 * W / 4, H / 2)));
+    env.wind = {std::nanf(""), 0.0f, 0.0f}; // not finite: still air
+    const auto bad = frame();
+    CHECK(blue(pixel(bad, W, W / 4, H / 2)));
+    CHECK(blue(pixel(bad, W, 3 * W / 4, H / 2)));
     cache.clear();
 }
 

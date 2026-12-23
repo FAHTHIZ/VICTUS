@@ -594,6 +594,10 @@ struct Precipitation {
 };
 
 struct Environment {
+    // Scene wind (ADR-0807): world-space air velocity in m/s, given to every vertex function as
+    // VertexInput.wind so foliage, cloth cards and banners lean the same way. Zero = still air
+    // (the starter foliage shader then falls back to its material's own direction).
+    math::Vec3 wind{0.0f, 0.0f, 0.0f};
     math::Color sky_zenith{0.18f, 0.36f, 0.75f, 1};
     math::Color sky_horizon{0.62f, 0.72f, 0.85f, 1};
     math::Color ground{0.22f, 0.2f, 0.18f, 1};

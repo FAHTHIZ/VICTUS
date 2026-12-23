@@ -7665,3 +7665,25 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 - Tests are headless: no rendering, so no pixel or UI layout checks.
 
 **Evidence (local, Release, GCC, 2-core sandbox):** `gamut_project_tests` 49/49 cases (new `tests/project/test_runner_tests.cpp`: discovery, error locations, pass/fail line 27/runtime error line 36/skip/timeout/T.timeout, input reaching `input.down`, fresh scene per case, setup, `wait_seconds`, a case continuing across `scene.load`, load errors, filters, `--stop-on-failure`, JUnit and JSON round trip, a replay passing and then diverging after a gameplay change). `gamut_script_tests` 193/193 after the virtual-module change. CTest `gamut_cli_test` drives the 2D template platformer (walk right, jump through Box2D), a failing case reported at line 3 with exit 1, `--list`, `--junit`, and a recorded session that diverges once `Player.speed` changes. Editor case "Test Runner runs gamut test --json and streams results" uses a stand-in `gamut` script.
+### ADR-0807: Scene wind for vertex functions
+
+**Status:** Accepted (2026-12-23). Extends ADR-0170 (vertex functions) and ADR-0243 (starter foliage wind). Closes audit row T4.
+
+**Context:** Foliage swayed through the starter wind surface shader, but each material carried its own direction and strength in `shader_params[0]`. Changing the wind meant editing every foliage material, and project shaders (banners, cloth cards, grass) had no way to agree with the trees. Unity (Wind Zones), Unreal (Wind Directional Source) and SpeedTree all drive vegetation from one scene-level wind.
+
+**Decision:**
+- `render::Environment::wind` and `gameplay::EnvironmentComponent::wind` hold a world-space air velocity in m/s, zero by default. It is reflected, so it is saved, scriptable and editable. The Studio Environment panel shows it under Weather. The runtime clamps each axis to ±50 m/s and treats non-finite values as still air.
+- The vertex-material uniform block gains `vec4 wind` after `params`. `VertexInput` gains `vec3 wind`, so every vertex function variant (forward, shadow, depth pre-pass, motion vectors) reads the same value. The precompiled groom strand shader declares the shorter block and is unaffected.
+- The starter foliage shader leans with the scene wind's horizontal direction when it is faster than 0.01 m/s. It scales bend and flutter by speed / 3 m/s, capped at 3. The authored strengths stay what a 3 m/s breeze looks like. In still air it keeps its material direction, so existing scenes look the same. Its `max_vertex_offset` grows from 0.5 to 1.2 m to cover the strongest bend.
+- The outdoor templates with trees start with a 3 m/s breeze along the starter materials' old direction.
+- Cloud and precipitation wind stay separate settings. Cloud drift is high-altitude wind and usually differs.
+
+**Consequences:**
+- There are no local wind zones or radial gusts; one wind applies to the whole scene.
+- Projects created before this change keep their copy of the starter shader, which ignores `i.wind` until they take the new one.
+- Vertex functions are compiled at run time, so wind follows their platform limits (no D3D12 surface shaders).
+
+**Evidence (local, Release, GCC 15, -Werror, Vulkan on lavapipe):**
+- New `gamut_gpu_tests` case "vertex functions read the scene wind from the Environment" passes. A plane moved by `i.wind.x` covers both halves of the view in still air, but only one at 10 m/s, and a NaN wind renders as still air.
+- The surface-shader, foliage, tree-wind (ADR-0243), motion-vector and debug-view cases pass with it: 16/16 cases, 3,455 assertions.
+- `gamut_gameplay_tests` 45/45 and `gamut_project_tests` 49/49 pass.

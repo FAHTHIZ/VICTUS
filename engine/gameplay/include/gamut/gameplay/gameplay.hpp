@@ -407,6 +407,8 @@ struct EnvironmentComponent {
     float contact_shadow_length{0.0f};
     float contact_shadow_thickness{0.25f};
     float shadow_distance{40.0f};
+    // Scene wind for vertex functions (ADR-0807): m/s, world space; zero = still air.
+    math::Vec3 wind{0.0f, 0.0f, 0.0f};
     enum class Fog : std::uint8_t { None, Linear, Exponential, ExponentialSquared };
     Fog fog{Fog::None};
     math::Color fog_color{0.62f, 0.72f, 0.85f, 1};

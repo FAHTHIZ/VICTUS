@@ -105,6 +105,7 @@ layout(set = 1, binding = 0) uniform Frame {
 layout(set = 1, binding = 1) uniform VertexMaterial {
     vec4 time;      // x: seconds (game time while playing), y: 1 in shadow passes, z: previous frame's seconds
     vec4 params[4]; // the material's shader_params, as i.params in surface()
+    vec4 wind;      // xyz: scene wind velocity, m/s world (ADR-0807)
 } vx_material;
 invariant gl_Position;
 #if defined(VX_MOTION)
@@ -132,6 +133,7 @@ struct VertexInput {
     float time;         // seconds
     bool shadow;        // true while drawing into a shadow map
     vec4 params[4];     // material shader_params
+    vec3 wind;          // scene wind velocity, m/s world space (Environment wind, ADR-0807)
 };
 // What the vertex function may change (world space).
 struct Vertex {
@@ -155,6 +157,7 @@ Vertex gamut_run_vertex(mat4 model, mat3 normal_matrix, vec4 local, vec3 local_n
     vi.time = time;
     vi.shadow = vx_material.time.y > 0.5;
     vi.params = vx_material.params;
+    vi.wind = vx_material.wind.xyz;
     Vertex v;
     v.world_position = (model * local).xyz;
     v.normal = normalize(normal_matrix * local_normal);
