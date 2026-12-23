@@ -2737,3 +2737,64 @@ TEST_CASE("MIMIC: scalp hair cards grow on the scalp of any identity, stay outsi
         }
     CHECK(mask_found);
 }
+
+TEST_CASE("MIMIC: a hair parting is a narrow line and the cards shade as one mass") {
+    // ADR-0637. Seen from above, the scalp along the parting is covered to within 3 mm of the
+    // line (it was up to 8.5 mm), from the crown to the front of the head.
+    const Body base = mimic::generate();
+    Vec3 e[2];
+    for (const auto& j : base.joints) {
+        if (j.name == "Eye.L") e[0] = j.world_position;
+        if (j.name == "Eye.R") e[1] = j.world_position;
+    }
+    const Vec3 mid = (e[0] + e[1]) * 0.5f;
+    const float mm = std::abs(e[0].x - e[1].x) / 63.0f;
+    const std::pair<mimic::HairStyle, float> styles[] = {
+        {mimic::HairStyle::SidePart, 28.0f}, {mimic::HairStyle::Bob, 0.0f}, {mimic::HairStyle::Long, -8.0f}};
+    for (const auto& [style, px] : styles) {
+        CAPTURE(int(style));
+        Body b = base;
+        mimic::HairOptions o;
+        o.style = style;
+        REQUIRE(mimic::add_hair(b, o));
+        const BodyPart& h = b.parts.back();
+        std::vector<std::array<Vec3, 3>> tris;
+        for (std::uint32_t i = 0; i + 2 < h.index_count; i += 3) {
+            std::array<Vec3, 3> t;
+            for (int k = 0; k < 3; ++k)
+                t[std::size_t(k)] = (b.positions[b.indices[h.first_index + i + std::uint32_t(k)]] - mid) / mm;
+            if (std::min({t[0].x, t[1].x, t[2].x}) < px + 12 && std::max({t[0].x, t[1].x, t[2].x}) > px - 12)
+                tris.push_back(t);
+        }
+        const auto covered = [&](float x, float z) {
+            for (const auto& [A, B, C] : tris) {
+                const float d = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z);
+                if (std::abs(d) < 1e-9f) continue;
+                const float l1 = ((B.z - C.z) * (x - C.x) + (C.x - B.x) * (z - C.z)) / d;
+                const float l2 = ((C.z - A.z) * (x - C.x) + (A.x - C.x) * (z - C.z)) / d;
+                if (l1 >= 0 && l2 >= 0 && l1 + l2 <= 1) return true;
+            }
+            return false;
+        };
+        float worst = 0;
+        for (float z = -30; z <= 0; z += 5) {
+            int run = 0, longest = 0;
+            for (float x = px - 10; x <= px + 10; x += 0.25f) {
+                run = covered(x, z) ? 0 : run + 1;
+                longest = std::max(longest, run);
+            }
+            worst = std::max(worst, 0.25f * float(longest));
+        }
+        CHECK(worst < 3.0f);
+        // Over the skull (above the eye line) the card normals lean out from the skull centre.
+        const Vec3 skull = mid + Vec3{0, 20.0f, -70.0f} * mm;
+        std::size_t out = 0, n = 0;
+        for (std::uint32_t i = 0; i < h.index_count; ++i) {
+            const std::uint32_t v = b.indices[h.first_index + i];
+            if (b.positions[v].y < mid.y) continue;
+            ++n;
+            if (math::dot(b.normals[v], b.positions[v] - skull) > 0) ++out;
+        }
+        CHECK(double(out) / double(n) > 0.97);
+    }
+}

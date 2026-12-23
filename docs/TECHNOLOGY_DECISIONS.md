@@ -7251,6 +7251,34 @@ eyeball offset and lid fit with the radius, four lid-margin triangles flipped at
 range is modest (plus or minus 8 %) because the lids, socket and lashes are fitted for one eyeball
 size; the iris and cornea scale with the eyeball rather than independently.
 
+### ADR-0637: MIMIC hair parting, shell normals and card tips
+
+Status: Accepted (2026-12-23). Extends ADR-0622 (scalp hair cards).
+
+Context. Review renders of the side-part, bob and long styles showed a bare strip of scalp along the
+parting up to 8.5 mm wide (measured from above), where real partings show a line of 1 to 3 mm. Short
+styles (crop, side part) read as rows of separate shingles: each flat card took its own lighting,
+and short cards sampled only the root end of the strand atlas, so they ended square. Card hair in
+production (Unreal's groom-to-cards, game hair) bends card normals toward a scalp or shell normal for
+the same reason.
+
+Decision. Original Gamut code in `mimic_hair.cpp`: (1) A root within 1.3 root spacings of the
+parting, on the top of the head and in front of the crown, moves back against the comb direction to
+0.8 mm from the line (projected onto the skin through the distance field), and its lift is reduced
+by up to half there, fading out toward the crown with the split. (2) Card vertex normals are
+\(0.35 n_{card} + 0.65 n_{shell}\), normalised, with the shell normal from the distance-field
+gradient. (3) A short card's v coordinate runs on the root end of the atlas for 60 % of its length,
+then out to the atlas tip, so its strands end staggered.
+
+Consequences. The test "a hair parting is a narrow line and the cards shade as one mass" casts the
+cards from above along the parting (crown to front) and requires the largest uncovered run to be
+under 3 mm for side part, bob and long (it is at most 1.8 mm; it was up to 8.5 mm), and over the
+skull 97 % of card normals to face out from the skull centre. Hair cards are re-randomised (one
+draw moved), so hair output differs for every seed; the SwiftShader face hash is now
+`525eb942c050c68f` (768², 1024² maps). Limits: the scalp in the parting is skin-coloured, not tinted
+by short hairs; the shell normals flatten the shading of loose strands that leave the head
+(fringes, the ends of long hair below the neck).
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
