@@ -62,7 +62,7 @@
 | Kind of evidence | State on 2026-12-19 |
 |---|---|
 | CI on `main` | Linux/Windows Debug+Release, Android, sanitizers, headless pass. macOS Debug/Release and clang-tidy failed at `1bcaeb19` (macOS `.app` export layout in two tests, a file-walk race, one use-after-move warning); fixed at `38fb2c02`, see the session log |
-| Physical GPU (any vendor) | NVIDIA Tesla T4 on Kaggle, headless (2026-12-23, job 14a5aa80 at 264e920b): `gamut_gpu_tests` 301/304, `gamut_editor_tests` 64/65; failures fixed or re-bounded in the next commit, see docs/HARDWARE_VALIDATION.md. Goldens are still produced on lavapipe/llvmpipe; no presentation, AMD, Intel, Apple or mobile GPU run |
+| Physical GPU (any vendor) | NVIDIA Tesla T4 on Kaggle, headless (2026-12-23, job 14a5aa80 at 264e920b): `gamut_gpu_tests` 301/304, `gamut_editor_tests` 64/65; after the fixes in 8325ce7d both suites pass on the T4 (job d449fc81), see docs/HARDWARE_VALIDATION.md. Goldens are still produced on lavapipe/llvmpipe; no presentation, AMD, Intel, Apple or mobile GPU run |
 | Physical Android device | None. The APK is built only |
 | Windows rendering | D3D12 on WARP wired into CI (informational, ADR-0466); no result recorded yet; no physical Windows GPU run |
 | Shipped external game | None |
