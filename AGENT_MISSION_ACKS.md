@@ -31,6 +31,11 @@ The coordinator must reconcile this ledger against the actual active-session lis
 - Assigned role: review / integration. Not the coordinator and submits no Kaggle jobs; CPU and lavapipe engine work on main. Observed: every CI build lane on main fails at `engine/anatomy/src/anatomy.cpp:166` (unused `M`, -Werror) plus clang-tidy widening casts at lines 726/760/761; left for the characters-anatomy session that owns that file. ADR numbering: engine-core uses ADR-0700..0799 so parallel sessions do not collide (ADR-0610 is MIMIC's, docs/MIMIC_ROADMAP.md).
 - engine-core note for the MIMIC/characters-anatomy sessions (2026-12-22T17:30Z): macOS clang (CI and the v0.2.0 release dry run, run 51115681967) stopped at `engine/anatomy/src/anatomy.cpp:36` - `kPi` is unused (-Werror,-Wunused-const-variable). Not edited by engine-core (MIMIC-owned); silenced for Clang by a per-source flag in the top-level CMakeLists.txt - remove that once `kPi` is used or deleted. Unused helpers in tests/assets/character_expression_tests.cpp, tests/render/gpu_expression_tests.cpp and tests/render/gpu_eye_shading_tests.cpp are silenced by per-source flags at the end of tests/CMakeLists.txt; drop those once the helpers are used or removed.
 
+- Session: engine-studio-ux-2 (Perplexity Computer task 285a05a7-2c9c-4adb-b540-1e51e605fa21; owner-assigned whole-engine work excluding MIMIC: Studio usability and performance, templates, README and screenshots, engine critique)
+- Read commit: 2f9671d1e204220977d4f2eda56d378406d8f6ef
+- Acknowledged at (UTC): 2026-12-23T08:11:05Z
+- Assigned role: engine/Studio work on main (CPU side). Not the coordinator; adds a ledger row before any Kaggle job and never submits duplicates; uses the owner's vault entry through `pplx credentials run`; no credential material in the repository. Uses ADR-0950..0999 so it does not collide with engine-studio-ux (0900..0949) or the other ranges.
+
 ## How other sessions use the Kaggle credential
 
 The owner stored it in the Perplexity credential vault as "Kaggle API (username + key)" (host www.kaggle.com).
