@@ -5016,3 +5016,95 @@ TEST_CASE("editor: Play > Play From Here starts with the player at the camera ta
     CHECK(ed.play_state() == editor::PlayState::Editing);
     CHECK(ed.edit_scene().world().get<Transform>(hero)->position.x == doctest::Approx(0.0f));
 }
+
+TEST_CASE("editor: Test Runner runs gamut test --json and streams results (ADR-0850, audit D4/C7)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    auto& ed = *h.ed;
+    REQUIRE(ed.create_project(h.dir / "Tested", "Tested", "empty").ok());
+    const sfs::path root = h.dir / "Tested";
+    h.frames(1);
+    CHECK(std::string_view(editor::panel_title(editor::Panel::TestRunner)) == "Test Runner");
+    CHECK(ed.test_files().empty());
+
+    // New Test File writes an example under tests/, numbered when taken.
+    auto made = ed.create_test_file("Player Moves");
+    REQUIRE(made);
+    CHECK(*made == "tests/Player_Moves.test.luau");
+    auto again = ed.create_test_file("Player Moves");
+    REQUIRE(again);
+    CHECK(*again == "tests/Player_Moves_2.test.luau");
+    REQUIRE(ed.test_files().size() == 2);
+    CHECK(ed.test_files()[0].kind == project::TestFileKind::Script);
+
+    using Req = editor::Editor::TestRunRequest;
+    auto cmd = ed.test_run_command(Req{.filter = "jump", .files = {"tests/a.test.luau", "tests/b.vcapture"}, .stop_on_failure = true,
+                                       .cli = "gamut-cli"});
+    REQUIRE(cmd);
+    const std::vector<std::string> want{"gamut-cli", "test", root.string(), "--json", "--filter", "jump",
+                                        "--file", "tests/a.test.luau,tests/b.vcapture", "--stop-on-failure"};
+    CHECK(*cmd == want);
+    CHECK_FALSE(ed.test_run_command(Req{.files = {"a,b"}}).ok());
+
+#if !defined(_WIN32)
+    // A stand-in for `gamut test`: two results, a stray line and a failing exit code.
+    const sfs::path fake = h.dir / "fake_gamut.sh";
+    {
+        project::TestCaseResult pass{.file = "tests/a.test.luau", .name = "test_ok", .status = project::TestStatus::Passed, .frames = 4};
+        project::TestCaseResult fail{.file = "tests/a.test.luau", .name = "test_bad", .status = project::TestStatus::Failed,
+                                     .message = "expected 5, got 4", .location = "tests/a.test.luau", .line = 9, .frames = 2,
+                                     .logs = {"hp 3"}};
+        std::ofstream f(fake);
+        f << "#!/bin/sh\n";
+        f << "echo \"$@\" > \"" << (h.dir / "fake_args.txt").string() << "\"\n";
+        f << "echo 'warming up'\n";
+        f << "cat <<'EOF'\n" << json::stringify(project::to_json(pass), false) << "\n"
+          << json::stringify(project::to_json(fail), false) << "\nEOF\n";
+        f << "exit 1\n";
+    }
+    sfs::permissions(fake, sfs::perms::owner_all);
+    REQUIRE(ed.start_tests(Req{.filter = "test_", .cli = fake.string()}).ok());
+    CHECK(ed.tests_running());
+    CHECK_FALSE(ed.start_tests(Req{.cli = fake.string()}).ok()); // one run at a time
+    for (int i = 0; i < 100 && !ed.tests_finished(100); ++i) {}
+    REQUIRE_FALSE(ed.tests_running());
+    REQUIRE(ed.test_results().size() == 2);
+    CHECK(ed.test_results()[0].status == project::TestStatus::Passed);
+    const auto& bad = ed.test_results()[1];
+    CHECK(bad.status == project::TestStatus::Failed);
+    CHECK(bad.location == "tests/a.test.luau");
+    CHECK(bad.line == 9);
+    CHECK(bad.logs == std::vector<std::string>{"hp 3"});
+    CHECK(ed.tests_failed());
+    CHECK(ed.tests_status() == "1 passed, 1 failed, 0 skipped, 0 errors");
+    REQUIRE(ed.test_output().size() == 1);
+    CHECK(ed.test_output()[0] == "warming up");
+    {
+        std::ifstream in(h.dir / "fake_args.txt");
+        std::string args;
+        std::getline(in, args);
+        CHECK(args == "test " + root.string() + " --json --filter test_");
+    }
+    CHECK_FALSE(ed.open_test_result(project::TestCaseResult{.file = "tests/x.vcapture", .name = "x.vcapture"}).ok());
+
+    // A program that cannot start reports why; Stop ends a run that never finishes.
+    if (ed.start_tests(Req{.cli = (h.dir / "no_such_gamut").string()}).ok()) // posix_spawn may only fail in the child
+        for (int i = 0; i < 100 && !ed.tests_finished(100); ++i) {}
+    CHECK_FALSE(ed.tests_running());
+    CHECK(ed.tests_failed());
+    CHECK(ed.test_results().empty());
+    {
+        std::ofstream f(fake);
+        f << "#!/bin/sh\nexec sleep 30\n";
+    }
+    REQUIRE(ed.start_tests(Req{.cli = fake.string()}).ok());
+    ed.show_panel(editor::Panel::TestRunner);
+    h.frames(2);
+    CHECK(ed.tests_running());
+    ed.stop_tests();
+    CHECK_FALSE(ed.tests_running());
+    CHECK(ed.tests_status().starts_with("Stopped"));
+    h.frames(1);
+#endif
+}

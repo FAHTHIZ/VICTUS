@@ -511,9 +511,45 @@ Version Control panel (ADR-0580): Window > Version Control shows the project's g
 
 File locks (ADR-0608): textures, models and sounds cannot be merged, so lock one before you edit it. Open Version Control > File Locks (Git LFS): select a changed file and press Lock Selected File, or type any repository path and press Lock. The list shows every lock on the remote, yours in green and other people's in amber with their name; changed files someone else holds are marked "locked by <name>" in the file list. Unlock releases yours, and Force Unlock (asks first) takes away someone else's when the server allows it. From a terminal, `gamut lock MyGame` lists the locks, `gamut lock MyGame assets/hero.png` takes one and `--unlock` (with `--force`) releases it; `--json` prints the list for scripts. Locks need Git LFS installed (git-lfs.com) and a remote whose LFS server supports locking (GitHub, GitLab, Gitea and Bitbucket do).
 
-Continuous integration (ADR-0604): `gamut ci MyGame` writes `.github/workflows/gamut.yml` at the root of the project's git repository (Version Control > Add CI Workflow does the same). Commit it and every push and pull request builds the `gamut` tool from Gamut's source, then runs `gamut import`, `gamut check`, `gamut simulate --frames 600` (a script error fails the build), replays every `tests/*.vcapture` session you recorded with `gamut simulate MyGame --record tests/run.vcapture` (the build fails when the game stops playing the same way) and `gamut export`, and uploads the exported Linux game as a downloadable artifact. Pin the engine with `--engine-ref <commit>` so builds repeat; the default follows `main`. `--provider gitlab` writes `.gitlab-ci.yml` instead, `--frames 0` skips the simulation, `--no-export` stops after the checks, `--print` shows the file without writing it and `--force` replaces an existing one. The first run compiles Gamut (about 20 to 40 minutes on a hosted runner); later runs reuse the compiler cache.
+Continuous integration (ADR-0604): `gamut ci MyGame` writes `.github/workflows/gamut.yml` at the root of the project's git repository (Version Control > Add CI Workflow does the same). Commit it and every push and pull request builds the `gamut` tool from Gamut's source, then runs `gamut import`, `gamut check`, `gamut simulate --frames 600` (a script error fails the build), runs `gamut test` (your Luau test cases and every recorded session in `tests/`, see Testing your game below; a failing test fails the build and the JUnit report `test-results/junit.xml` is uploaded, and GitLab shows it in merge requests) and `gamut export`, and uploads the exported Linux game as a downloadable artifact. Pin the engine with `--engine-ref <commit>` so builds repeat; the default follows `main`. `--provider gitlab` writes `.gitlab-ci.yml` instead, `--frames 0` skips the simulation, `--no-export` stops after the checks, `--print` shows the file without writing it and `--force` replaces an existing one. The first run compiles Gamut (about 20 to 40 minutes on a hosted runner); later runs reuse the compiler cache.
 
 You can also run it by hand: `gamut merge base.vscene ours.vscene theirs.vscene --output merged.vscene [--prefer theirs] [--report conflicts.json]`. It exits 0 when clean, 1 with conflicts and 2 when the files cannot be merged (for example a scene and a material).
+
+### Testing your game
+
+Project tests (ADR-0850) check that the game still plays the way you meant after every change. Put them in the project's `tests/` folder:
+
+- A test file is a Luau script named `<something>.test.luau` (in `tests/` or a subfolder). Every function named `test_<name>` in the table it returns is one test case. Each case starts a fresh copy of the game in the startup scene (or `T.scene`), with physics, animation, audio, world streaming, plugins and your scripts running exactly as in the game, and its own empty save folder.
+- A recorded play session saved as `tests/<name>.vcapture` (`gamut run MyGame --record tests/jump.vcapture`, or headless with `gamut simulate MyGame --record ...`) is also a test: it replays the recorded controls and fails at the first frame where the game no longer plays the same, naming the object and value that changed.
+
+```lua
+-- tests/player.test.luau
+local T = {}
+T.timeout = 600 -- frames a case may run (default 600, 10 seconds)
+
+function T:test_d_walks_right(t)
+    local player = scene.find("Player")
+    local x = player.position.x
+    t:hold("D")
+    t:wait_seconds(0.5)
+    t:release("D")
+    t:expect(player.position.x > x + 1, "D walks right")
+end
+
+function T:test_space_jumps(t)
+    local player = scene.find("Player")
+    t:wait(30) -- land first
+    local y = player.position.y
+    t:press("Space")
+    t:wait_until(function() return player.position.y > y + 0.5 end, 30, "Space jumps")
+end
+
+return T
+```
+
+The test API (`t`) is listed in the [Script Reference](SCRIPT_REFERENCE.md#testing-your-game): `expect`, `equal`, `near`, `fail`, `skip`, `wait`, `wait_seconds`, `wait_until`, `press`, `hold`, `release` and `log`, plus optional `T:setup(t)` and `T:teardown(t)`. Controls use the same names as input bindings (`Space`, `D`, `Mouse.Left`, `Pad.South`, `Pad.LeftX+`). A case that calls `scene.load` keeps running in the new scene.
+
+Run them in Studio with Window > Test Runner (Run All, Run Failed, a filter, and New Test File for an example): results stream in as each case finishes, failures show their message and `t:log` lines, and double-clicking a failure opens its line in your code editor. Tests run the saved files, so Studio saves the open scene first; each run is a separate `gamut test` process, so a test that crashes or never ends cannot take Studio down (Stop ends it). From a terminal, `gamut test MyGame` prints PASS/FAIL per case with `file:line` and exits 1 when anything failed; `--filter player` (or `player.test.luau::test_space_jumps`) picks cases, `--file tests/a.test.luau,tests/run.vcapture` picks files, `--list` lists cases, `--junit results.xml` writes a report CI systems display, `--json` prints one result per line, `--stop-on-failure` stops at the first failure and `--seed N` changes the scripts' random seed (by default it is fixed so runs repeat).
 
 ### Save games
 

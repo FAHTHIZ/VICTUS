@@ -709,6 +709,7 @@ void Editor::draw_workspace(float) {
     draw_physics_panel();
     draw_gameplay_panel();
     draw_version_control_panel();
+    draw_test_runner();
     draw_frame_debugger();
     draw_plugins_panel();
     draw_behavior_tree_editor();

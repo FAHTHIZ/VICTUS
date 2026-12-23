@@ -100,6 +100,8 @@ const char* window_id(Panel p) noexcept {
         return "Version Control";
     case Panel::FrameDebugger:
         return "Frame Debugger";
+    case Panel::TestRunner:
+        return "Test Runner";
     case Panel::Count:
         break;
     }
@@ -176,6 +178,8 @@ const char* panel_hint(Panel p) noexcept {
         return "Every render pass of the last frame, the textures it reads and writes, and what a pass drew";
     case Panel::VersionControl:
         return "Changed files, what changed in each scene, commit and pull (git), and scene merging";
+    case Panel::TestRunner:
+        return "Run the project's tests (Luau test cases and recorded sessions) and jump to failures";
     case Panel::Gameplay:
         return "Game rules (score, lives, time), tags and attributes such as health, with effects to try during Play";
     case Panel::Physics:
@@ -335,6 +339,8 @@ bool* Editor::panel_flag(Panel p) noexcept {
         return &show_version_control_;
     case Panel::FrameDebugger:
         return &show_frame_debugger_;
+    case Panel::TestRunner:
+        return &show_test_runner_;
     default:
         return nullptr;
     }
@@ -511,8 +517,8 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all({Panel::Inspector, Panel::TerrainTools, Panel::TilePalette, Panel::MaterialEditor, Panel::AiDebugger,
                   Panel::Navigation, Panel::Physics, Panel::Gameplay, Panel::InputActions},
                  right);
-        dock_all({Panel::Assets, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Animation, Panel::Sequencer, Panel::Profiler,
-                  Panel::Network, Panel::ScriptDebugger, Panel::AudioMixer, Panel::World, Panel::Systems, Panel::StringTables},
+        dock_all({Panel::Assets, Panel::Console, Panel::Problems, Panel::TestRunner, Panel::ImportQueue, Panel::Animation, Panel::Sequencer,
+                  Panel::Profiler, Panel::Network, Panel::ScriptDebugger, Panel::AudioMixer, Panel::World, Panel::Systems, Panel::StringTables},
                  bottom);
         dock_all({Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::VersionControl, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face}, right);
         dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
@@ -563,8 +569,8 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all(
             {Panel::Inspector, Panel::MaterialEditor, Panel::InputActions, Panel::TerrainTools, Panel::TilePalette},
             right);
-        dock_all({Panel::ScriptDebugger, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Profiler, Panel::Animation, Panel::Sequencer,
-                  Panel::Network, Panel::AiDebugger, Panel::AudioMixer, Panel::World, Panel::Systems},
+        dock_all({Panel::ScriptDebugger, Panel::Console, Panel::Problems, Panel::TestRunner, Panel::ImportQueue, Panel::Profiler, Panel::Animation,
+                  Panel::Sequencer, Panel::Network, Panel::AiDebugger, Panel::AudioMixer, Panel::World, Panel::Systems},
                  bottom);
         dock(Panel::Place, left_bottom);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
@@ -580,8 +586,8 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all({Panel::Inspector, Panel::AiDebugger, Panel::Network, Panel::MaterialEditor, Panel::InputActions,
                   Panel::TerrainTools, Panel::TilePalette},
                  right);
-        dock_all({Panel::ScriptDebugger, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Assets, Panel::Animation, Panel::Sequencer,
-                  Panel::AudioMixer, Panel::World},
+        dock_all({Panel::ScriptDebugger, Panel::Console, Panel::Problems, Panel::TestRunner, Panel::ImportQueue, Panel::Assets, Panel::Animation,
+                  Panel::Sequencer, Panel::AudioMixer, Panel::World},
                  bottom);
         dock_all({Panel::Profiler, Panel::Systems}, bottom_right);
         dock(Panel::Place, left);
@@ -646,7 +652,7 @@ void Editor::draw_window_menu() {
         item(p);
     ImGui::Separator();
     ImGui::TextDisabled("Debug");
-    for (Panel p : {Panel::Systems, Panel::Profiler, Panel::FrameDebugger, Panel::Network, Panel::AiDebugger, Panel::Navigation, Panel::Physics})
+    for (Panel p : {Panel::Systems, Panel::TestRunner, Panel::Profiler, Panel::FrameDebugger, Panel::Network, Panel::AiDebugger, Panel::Navigation, Panel::Physics})
         item(p);
     ImGui::Separator();
     ImGui::TextDisabled("Learn");

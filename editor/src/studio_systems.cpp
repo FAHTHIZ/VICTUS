@@ -101,6 +101,7 @@ constexpr SystemInfo kSystems[] = {
     {"Platform & Tools", "Asset Store", "library", "Free models, materials, skies and sounds with licences", Maturity::Usable, {nullptr}, Panel::AssetStore, "Asset Store"},
     {"Platform & Tools", "Profiler", "core", "Frame timing, slowest systems and memory", Maturity::Usable, {nullptr}, Panel::Profiler, "Profiler"},
     {"Platform & Tools", "Frame Debugger", "render", "Render passes of a frame and what each one drew", Maturity::Usable, {nullptr}, Panel::FrameDebugger, "Frame Debugger"},
+    {"Platform & Tools", "Test Runner", "project", "Luau test cases and recorded sessions run headless, with failures at their line", Maturity::Usable, {nullptr}, Panel::TestRunner, "Test Runner"},
     {"Platform & Tools", "Plugins", "plugin", "Native plugins with Studio commands", Maturity::Usable, {nullptr}, Panel::Plugins, "Plugins"},
 };
 

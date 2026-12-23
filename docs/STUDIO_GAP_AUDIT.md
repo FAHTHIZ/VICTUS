@@ -50,7 +50,7 @@ Studio has a large amount of tooling (32 panels: material and graph editors, seq
 | D1 | Partial (2026-12-21, ADR-0565). Memory snapshots by category with capture diff and JSON | GPU textures/meshes per asset, other GPU, audio clips, ECS storage, script heaps; CPU-side asset copies, particles, physics and navigation are not itemised | P2 | Itemise CPU-side asset memory and particles/physics |
 | D2 | Done (ADR-0581, 2026-12-21). No frame debugger | Window > Frame Debugger: render passes with their textures and GPU times, a copy of any pass's colour target (`editor/src/frame_debugger.cpp`) | P1 | Pause and step render-graph passes, view each target |
 | D3 | No device console | Android runs cannot stream logs into Studio | P2 | Console source selector for a connected device (adb logcat filter) |
-| D4 | No test runner in Studio | Project tests run only from the command line | P2 | Run project tests from Studio with results in Problems |
+| D4 | Done (ADR-0850, 2026-12-23). No test runner in Studio | Window > Test Runner runs `gamut test --json` (Luau `tests/**/*.test.luau` cases and `.vcapture` replays) in a child process, streams results, opens failures at their line (`editor/src/test_runner_panel.cpp`, `engine/project/src/tests.cpp`). Failures are listed in the Test Runner, not in Problems (Problems stays the saved-file validation) | P2 | Run project tests from Studio with results in Problems |
 
 ### Collaboration and version control
 
@@ -114,7 +114,7 @@ How to read the tables:
 | # | Feature | Unity | Unreal | Godot | Gamut status + evidence | Pri | Effort |
 |---|---|---|---|---|---|---|---|
 | C6 | Runtime console commands and console variables | Partial | Yes ([console variables](https://dev.epicgames.com/documentation/en-us/unreal-engine/console-variables-cplusplus-in-unreal-engine)) | Partial | **Done in the Studio (ADR-0512, 2026-12-20).** `cvar::Registry` in core (`engine/core/src/cvar.cpp`); the Console has a command line with history and Tab completion; 8 Studio variables and 7 commands. Not yet in the exported player or scripts | P2 | M |
-| C7 | Run project tests from Studio | Yes ([Test Framework](https://docs.unity3d.com/Packages/com.unity.test-framework@1.4/manual/index.html)) | Yes ([Automation Test Framework](https://dev.epicgames.com/documentation/unreal-engine/automation-test-framework-in-unreal-engine?lang=en-US)) | Add-on | **Missing**, same as D4 (kept as D4) | P2 | M |
+| C7 | Run project tests from Studio | Yes ([Test Framework](https://docs.unity3d.com/Packages/com.unity.test-framework@1.4/manual/index.html)) | Yes ([Automation Test Framework](https://dev.epicgames.com/documentation/unreal-engine/automation-test-framework-in-unreal-engine?lang=en-US)) | Add-on | **Done** (ADR-0850), see D4 | P2 | M |
 | — | Already in Gamut | | | | Luau debugger with Variables, Watch and Breakpoints tabs (`editor/src/script_debugger.cpp:343-422`), DAP adapter, visual-script breakpoints (`editor/src/graph_panel.cpp`), exposed script fields in the Inspector (`editor/src/panels.cpp` ~2269) | | |
 
 ### Debugging and profiling
