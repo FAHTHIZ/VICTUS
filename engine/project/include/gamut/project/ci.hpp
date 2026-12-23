@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Continuous integration for game projects (ADR-0604): `gamut ci` writes a ready-made workflow
 // that builds the gamut tool from a pinned engine commit, then imports, checks, simulates,
-// replays recorded sessions and exports the game headless on every push.
+// runs the project's tests (ADR-0850) and exports the game headless on every push.
 #pragma once
 #include "gamut/core/fs.hpp"
 #include "gamut/core/result.hpp"
