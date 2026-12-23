@@ -89,3 +89,8 @@ concurrent sessions and they are shared with the owner's notebooks.
 - Read commit: 81d33a15
 - Acknowledged at (UTC): 2026-12-23T05:20:00Z
 - Assigned role: engine/Studio work on main (CPU side). Not the coordinator; submits no Kaggle jobs without first adding a ledger row. Uses ADR-0900..0949 so it does not collide with MIMIC (06xx), engine-core (0700..0799), engine-systems (0800..0849) or studio-integration (0850..0899).
+
+- Session: mimic-wardrobe (Perplexity Computer task cf2add90-4144-41ad-a857-b3b2e89cea2a; owner-assigned MIMIC scope, starting with clothing/wardrobe, then hair and body micro-detail)
+- Read commit: 1a269829
+- Acknowledged at (UTC): 2026-12-23T05:07:26Z
+- Assigned role: workload (MIMIC). Not the coordinator; adds a ledger row before any MIMIC GPU job, never submits duplicates, uses the owner's vault entry "Kaggle API (username + key)" through `pplx credentials run`; no credential material in the repository. Coordinates with any concurrent mimic-pipeline session through docs/MIMIC_ROADMAP.md (wardrobe files: `mimic_wardrobe*.cpp`, ADR-0638 onward unless taken).
