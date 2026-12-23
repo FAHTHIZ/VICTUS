@@ -7668,6 +7668,50 @@ slider, so raw identity bodies get the masculine-feminine midpoint; heavy_female
 to the mound's lower fold; small shading facets show where the refined patches meet the coarse skin;
 a midline vertex follows the left side when the two sides' girths differ.
 
+### ADR-0647: MIMIC forefoot transferred from the MakeHuman CC0 base mesh
+
+Status: Accepted (2026-12-23). Improves defect D1 of docs/MIMIC_FOUNDATION.md (after ADR-0642).
+
+Context. MIMIC's skin is MHR's LOD1 surface ([MHR](https://github.com/facebookresearch/MHR)), whose
+forefoot is a mitten: the scan population averages the toes into one pad and MHR's LOD0 has no more
+toe separation. ADR-0642 refined the forefoot to about 2 mm edges and sculpted five toes procedurally,
+but close-ups still read as ridges on a pad. The MakeHuman hm08 base mesh, already vendored under
+CC0 1.0 in `third_party/makehuman` ([MakeHuman licence](https://static.makehumancommunity.org/about/license.html),
+[licence file](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/license.txt)),
+has fully modelled toes with joint groups per toe. CC0 lets us bake geometry derived from it into
+the engine; no MetaHuman or other restricted mesh is used.
+
+Decision. `tools/anatomy/bake_mimic_mh_feet.py` bakes a per-vertex forefoot displacement into
+`engine/anatomy/src/mimic_mh_feet.inc` (6,566 left and right positions, int16 micrometres, median
+2.4 mm, max 15.1 mm). It runs offline against MIMIC's rest surface exported with the transfer off
+(`tools/anatomy/review/mimic_rest_export.cpp`). Steps: load the MakeHuman foot (y < 0.2 m), Loop-
+subdivide it twice; warp it affinely onto MIMIC's foot (lateral edges, heel and the MakeHuman toe-
+joint line onto MIMIC's toe joint line with one depth scale so the toes keep MakeHuman's proportions,
+height by the ankle ratio); fit sole and dorsum heights per (s, u) to MIMIC's own surface behind the
+joint line and the sole only ahead of it; cap the 2-3 web; label MIMIC's toe vertices by the MakeHuman
+toe boundaries; shrink-wrap (60 iterations, step 0.35, Laplacian relax 0.8 decaying to 0.5); blend
+from none at 4.5 cm behind the joint line to full at 1 cm and fade above 7-11 cm. The right foot takes
+the left displacement mirrored (the template is up to 0.4 mm asymmetric). At load,
+`apply_makehuman_feet` adds it after `sculpt_toes`; it stores each joint regressor's response so the
+joint positions stay MHR's (the transfer changes the skin, not the skeleton). Load fails loudly if the
+template vertex count no longer matches the table.
+
+Alternatives. Nearest-point projection onto the MakeHuman foot gave ragged, torn toes. A per-toe
+piecewise warp squashed MakeHuman's long toes into ADR-0642's procedural layout. MHR LOD0 has no toe
+gain. Lower relax values (0.3-0.4) left self-folds that made the rest-contact resolver move toes up
+to 70 mm; 0.5 gives none. Importing a whole external body was rejected: MIMIC's identity, sliders,
+skinning and correctives are built on the MHR topology, so only local geometry can be transferred.
+
+Consequences. Measured on this build: 95 anatomy cases pass; `generate()` unchanged (mean body 34.1
+ms, average_female 36.3 ms, budget-test median 41.6 ms); 0 rest self-intersections; the rest-contact
+resolver moves 634 vertices by at most 3.0 mm, as before; squat contacts unchanged. Inspector, mean
+body, off vs on: slivers 73 -> 75, mean minimum angle 36.8 -> 37.6 degrees, quad pairability 88.7% ->
+85.0% (pass), edge flow 81.3% -> 75.8% (warn), texel spread 3.79 -> 3.84. Toes now read as separate
+rounded digits in front view ([mh_feet.jpg](images/mimic/foundation/mh_feet.jpg)). Limits: toes 4-5
+are somewhat crumpled; the toes are flatter than the MakeHuman source because the sole fit wins; the
+outer cleft reaches the single MHR toe joint line (metatarsal heads are oblique); geometry only, the
+skin bake has no toe creases yet. Changing MHR or the ADR-0642 refinement requires re-running the bake.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

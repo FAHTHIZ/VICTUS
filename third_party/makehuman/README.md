@@ -15,7 +15,7 @@ included or used — the pipeline reads these files with its own Apache-2.0 load
 
 | File here | Upstream path | Use |
 |---|---|---|
-| `base.obj.gz` | `makehuman/data/3dobjs/base.obj` | hm08 base mesh (body, helper eyelash strips, teeth and tongue groups) |
+| `base.obj.gz` | `makehuman/data/3dobjs/base.obj` | hm08 base mesh (body, helper eyelash strips, teeth and tongue groups); its forefoot is baked into the MIMIC toes by `tools/anatomy/bake_mimic_mh_feet.py` (ADR-0647) |
 | `default.mhskel.gz` | `makehuman/data/rigs/default.mhskel` | 163-bone reference skeleton (joint positions from vertex groups) |
 | `default_weights.mhw.gz` | `makehuman/data/rigs/default_weights.mhw` | reference skin weights, collapsed onto the Gamut 60-joint layout |
 | `face-poseunits.bvh.gz`, `face-poseunits.json` | `makehuman/data/poseunits/` | facial pose units, baked into the 44 blend shapes |

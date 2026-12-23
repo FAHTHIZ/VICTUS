@@ -97,7 +97,23 @@ struct Asset {
     std::vector<detail::NailCoord> nail_pos;
     // Micro-detail sites (ADR-0646): navel, nipple on +x, nipple on -x.
     std::array<detail::MicroSite, 3> micro;
+    // MakeHuman forefoot transfer (ADR-0647).
+    // The displacements are surface detail, not skeleton: joint regression subtracts each
+    // regressor's response to them so the joints stay where MHR's regressor puts them.
+    std::array<Vec3, 2> foot_joint{};
+    bool makehuman_feet{false};
+    std::vector<Vec3> makehuman_delta; // per position (empty if not applied)
+    std::vector<Vec3> reg_offset;      // per joint
 };
+
+// Joint j of a body with positions P (the regressor minus its response to the baked forefoot).
+Vec3 regress(const Asset& a, std::span<const Vec3> P, std::size_t j) {
+    const Regressor& g = a.reg[j];
+    Vec3 p{0, 0, 0};
+    for (std::size_t n = 0; n < g.idx.size(); ++n)
+        p = p + P[g.idx[n]] * g.w[n];
+    return j < a.reg_offset.size() ? p - a.reg_offset[j] : p;
+}
 
 class Reader {
 public:
@@ -386,6 +402,36 @@ void finger_frames(Asset& a, const std::array<Vec3, kLayoutJoints>& J) {
 
 // Toes (ADR-0642) and nails (ADR-0643): refines the forefoot and the fingertips, sculpts the
 // toes, then the nail plates, and records each position's nail coordinates.
+// MakeHuman forefoot (ADR-0647): per-position displacements baked by
+// tools/anatomy/bake_mimic_mh_feet.py from the CC0 MakeHuman base mesh onto the toe-sculpted
+// template, in micrometres.
+struct MhFootPoint {
+    std::uint32_t pos;
+    std::int16_t dx, dy, dz;
+};
+#include "mimic_mh_feet.inc"
+
+bool g_skip_makehuman_feet = false;
+
+void apply_makehuman_feet(Asset& a) {
+    if (g_skip_makehuman_feet) return;
+    if (a.np != kMhFeetPositions)
+        throw std::runtime_error("mimic asset: MakeHuman foot table does not match the template");
+    a.makehuman_delta.assign(a.np, Vec3{0, 0, 0});
+    for (const MhFootPoint& m : kMhFeet) {
+        const Vec3 d = Vec3{float(m.dx), float(m.dy), float(m.dz)} * 1e-6f;
+        a.pos[m.pos] = a.pos[m.pos] + d;
+        a.makehuman_delta[m.pos] = d;
+    }
+    a.reg_offset.assign(a.reg.size(), Vec3{0, 0, 0});
+    for (std::size_t j = 0; j < a.reg.size(); ++j) {
+        const Regressor& g = a.reg[j];
+        for (std::size_t n = 0; n < g.idx.size(); ++n)
+            a.reg_offset[j] = a.reg_offset[j] + a.makehuman_delta[g.idx[n]] * g.w[n];
+    }
+    a.makehuman_feet = true;
+}
+
 void refine_extremities(Asset& a) {
     a.base_np = a.np;
     std::array<Vec3, kLayoutJoints> J{};
@@ -401,6 +447,7 @@ void refine_extremities(Asset& a) {
         const int ti = layout_index(toe[side]), fi = layout_index(foot[side]);
         if (ti < 0 || fi < 0) return;
         a.toes[std::size_t(side)] = detail::toe_field(a.pos, J[std::size_t(ti)], J[std::size_t(fi)], side == 0 ? 1.0f : -1.0f);
+        a.foot_joint[std::size_t(side)] = J[std::size_t(fi)];
         if (!a.toes[std::size_t(side)].ok) return;
     }
     finger_frames(a, J);
@@ -427,6 +474,7 @@ void refine_extremities(Asset& a) {
     std::vector<std::uint32_t> welded(a.tri.size());
     for (std::size_t i = 0; i < a.tri.size(); ++i) welded[i] = a.map[a.tri[i]];
     for (const auto& F : a.toes) detail::sculpt_toes(F, a.pos, welded);
+    apply_makehuman_feet(a);
     // Nails: the fingers re-measured on the refined surface, the toes on the sculpted one.
     finger_frames(a, J);
     for (std::size_t side = 0; side < 2; ++side) {
@@ -1833,13 +1881,8 @@ std::array<float, 2> apply_landmarks(const Asset& A, float strength, std::vector
                                      const std::array<Vec3, kLayoutJoints>& J) {
     static const detail::BodyDetailRef ref = [&A] {
         std::array<Vec3, kLayoutJoints> J0{};
-        for (int j = 0; j < kLayoutJoints; ++j) {
-            const Regressor& g = A.reg[std::size_t(j)];
-            Vec3 p{0, 0, 0};
-            for (std::size_t n = 0; n < g.idx.size(); ++n)
-                p = p + A.pos[g.idx[n]] * g.w[n];
-            J0[std::size_t(j)] = p;
-        }
+        for (int j = 0; j < kLayoutJoints; ++j)
+            J0[std::size_t(j)] = regress(A, A.pos, std::size_t(j));
         return detail::BodyDetailRef{true, detail::detail_thickness(A.pos, J0)};
     }();
     std::array<float, 2> softness{1.0f, 1.0f};
@@ -2383,12 +2426,8 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
             P[sh.idx[n]] = P[sh.idx[n]] + Vec3{float(sh.d[n][0]), float(sh.d[n][1]), float(sh.d[n][2])} * k;
     }
     std::array<Vec3, kLayoutJoints> J{};
-    for (int j = 0; j < kLayoutJoints; ++j) {
-        const Regressor& g = A.reg[std::size_t(j)];
-        Vec3 p{0, 0, 0};
-        for (std::size_t n = 0; n < g.idx.size(); ++n) p = p + P[g.idx[n]] * g.w[n];
-        J[std::size_t(j)] = p;
-    }
+    for (int j = 0; j < kLayoutJoints; ++j)
+        J[std::size_t(j)] = regress(A, P, std::size_t(j));
     // Skeletal proportions (MHR model parameters 136..203): exact linear bases for bone
     // lengths, widths and finger phalanges, clamped to MHR's validated limits ...
     std::array<float, kProportionCount> pv{};
@@ -2598,6 +2637,13 @@ detail::MimicTopology detail::mimic_topology() {
     const Asset& a = asset();
     return {a.np, a.map, a.tri, a.base_np, a.parents};
 }
+
+detail::MimicRest detail::mimic_rest() {
+    const Asset& a = asset();
+    return {a.pos, a.map, a.tri, a.toes, a.foot_joint, a.makehuman_feet, a.makehuman_delta};
+}
+
+void detail::mimic_skip_makehuman_feet() { g_skip_makehuman_feet = true; }
 
 detail::MimicNails detail::mimic_nails() {
     const Asset& a = asset();

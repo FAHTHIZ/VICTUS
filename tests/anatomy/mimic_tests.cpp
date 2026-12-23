@@ -199,13 +199,16 @@ int toe_clefts(const Body& b, int side, float a0) {
 TEST_CASE("MIMIC: the feet have five sculpted toes (ADR-0642)") {
     // D1 of docs/MIMIC_FOUNDATION.md: the MHR base foot is a mitten. The forefoot is refined and
     // sculpted into five digits; sections through the toes show the clefts between them, and the
-    // ball of the foot (at the toe joint) stays one piece.
+    // ball of the foot (behind the toe joint) stays one piece.
     for (const std::uint64_t seed : {0ull, 7ull}) {
         const Body b = mimic::generate((seed ? mimic::random(seed) : mimic::Design{}).resolve());
         for (int side = 0; side < 2; ++side) {
             CAPTURE(seed);
             CAPTURE(side);
-            CHECK(toe_clefts(b, side, 0.0f) == 0);
+            // The ball: 1 cm behind MHR's single toe joint (ADR-0647). With the MakeHuman forefoot the
+            // metatarsal heads follow the real oblique line, the fifth 2-3 cm behind the second, so
+            // the 4-5 cleft reaches the toe joint's own section.
+            CHECK(toe_clefts(b, side, -0.010f) == 0);
             int most = 0;
             for (float a = 0.020f; a <= 0.047f; a += 0.003f) most = std::max(most, toe_clefts(b, side, a));
             CHECK(most >= 3);
@@ -307,10 +310,15 @@ TEST_CASE("MIMIC: the C++ generator matches the float64 bake reference") {
         Vec3 p;
     };
     const Ref verts[] = {
-        {0, {0.079998f, 1.582272f, 0.037062f}},     {1234, {0.055534f, 1.653334f, 0.112773f}},
-        {5000, {-0.007976f, 1.612775f, 0.147258f}}, {9876, {0.571251f, 0.949483f, -0.045932f}},
-        {12000, {0.147796f, 0.563330f, -0.024415f}}, {15555, {-0.532351f, 0.967391f, -0.034461f}},
-        {19000, {-0.136482f, 0.008122f, 0.158348f}},
+        {0, {0.079998f, 1.582272f, 0.037062f}},
+        {1234, {0.055534f, 1.653334f, 0.112773f}},
+        {5000, {-0.007976f, 1.612775f, 0.147258f}},
+        {9876, {0.571251f, 0.949483f, -0.045932f}},
+        {12000, {0.147796f, 0.563330f, -0.024415f}},
+        {15555, {-0.532351f, 0.967391f, -0.034461f}},
+        // Forefoot sole vertex: the bake reference plus this position's ADR-0647 MakeHuman
+        // forefoot displacement (-3.239, 0.109, 0.483) mm, which the generator adds at rest.
+        {19000, {-0.139721f, 0.008231f, 0.158831f}},
     };
     for (const Ref& r : verts) CHECK(dist(b.positions[r.i], r.p) < 2e-5f);
     const Ref joints[] = {
@@ -346,10 +354,11 @@ TEST_CASE("MIMIC: proportions match the float64 bake reference") {
         Vec3 p;
     };
     const Ref verts[] = {
-        {0, {0.079998f, 1.552346f, 0.037062f}},     {1234, {0.055534f, 1.623409f, 0.112773f}},
-        {5000, {-0.007976f, 1.58285f, 0.147258f}},  {9876, {0.613387f, 0.881266f, -0.045841f}},
-        {12000, {0.146935f, 0.56005f, -0.026092f}}, {15555, {-0.576414f, 0.892737f, -0.03435f}},
-        {19000, {-0.135515f, 0.008122f, 0.156463f}},
+        {0, {0.079998f, 1.552346f, 0.037062f}},      {1234, {0.055534f, 1.623409f, 0.112773f}},
+        {5000, {-0.007976f, 1.58285f, 0.147258f}},   {9876, {0.613387f, 0.881266f, -0.045841f}},
+        {12000, {0.146935f, 0.56005f, -0.026092f}},  {15555, {-0.576414f, 0.892737f, -0.03435f}},
+        {19000, {-0.138754f, 0.008231f, 0.156946f}}, // plus the ADR-0647 forefoot displacement
+
     };
     for (const Ref& r : verts) CHECK(dist(b.positions[r.i], r.p) < 3e-5f);
     const Ref joints[] = {

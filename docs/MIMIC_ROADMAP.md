@@ -583,3 +583,8 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   up, so the mound is now centred on the nipple. That exposed a coupling (the ADR-0645 torso probes
   read the left side for both); fixed and caught by the girth_side test. Contact pass faster
   (heavy_female 46 ms). 95 anatomy cases green. Geometry only: areola pigment is next.
+- 2026-12-23: MakeHuman CC0 forefoot (ADR-0647, foundation D1): the toes take a baked displacement
+  from the MakeHuman base mesh (warped, height-fitted and shrink-wrapped onto MIMIC's forefoot,
+  right foot mirrored); joints stay MHR's. 95 anatomy cases green, `generate()` unchanged (34-36 ms),
+  0 rest intersections, rest contacts as before (max 3.0 mm). Slivers 73 -> 75, edge flow 81% -> 76%
+  (warn). Toes 4-5 still crumpled; geometry only.

@@ -13,7 +13,7 @@ The name MIMIC is the owner's existing name for Gamut's digital-human work (see
 | | |
 |---|---|
 | Source | Meta's Momentum Human Rig (MHR) v1.2.2, LOD1, Apache-2.0 ([upstream](https://github.com/facebookresearch/MHR), [paper](https://arxiv.org/html/2511.15586)); see [third_party/mhr/NOTICE](../third_party/mhr/NOTICE) |
-| Surface | 26,809 positions (27,989 after UV seam splits), 53,614 triangles (MHR LOD1's 18,439 positions with the forefoot refined for the toes, ADR-0642, the fingertips for the nails, ADR-0643, and the navel and nipples, ADR-0646), one closed, manifold surface with a sculpted mouth cavity and eyelids |
+| Surface | 26,809 positions (27,989 after UV seam splits), 53,614 triangles (MHR LOD1's 18,439 positions with the forefoot refined for the toes, ADR-0642, and reshaped from the MakeHuman CC0 forefoot, ADR-0647, the fingertips for the nails, ADR-0643, and the navel and nipples, ADR-0646), one closed, manifold surface with a sculpted mouth cavity and eyelids |
 | Identity | 45 components learned from scans: body 0-19, head 20-39, hands 40-44 (roughly unit variance; -3..3 covers the population) |
 | Face | 72 FACS-style expression shapes; all 52 ARKit shapes are built from them (ADR-0617) |
 | Skeleton | Gamut's 60-joint starter layout (Humanoid, fingers with three joints each, eyes, jaw, twist joints); MHR's 127-joint skin is remapped onto it |
@@ -621,3 +621,16 @@ mimic_look out.pnm relic=nova pose=relic corr=0 bg=city light=portrait
 ```
 
 The outfit is made of shells cut from the skin along smooth hems and skinned like the body. They are not cloth.
+
+## Forefoot transfer bake (ADR-0647)
+
+The toes take a per-vertex displacement baked from the MakeHuman CC0 base mesh
+(`engine/anatomy/src/mimic_mh_feet.inc`). Re-run it whenever the MHR template or the ADR-0642
+forefoot refinement changes (loading fails if the vertex count no longer matches):
+
+1. Build `tools/anatomy/review/mimic_rest_export.cpp` against `libgamut_anatomy` and run it with an
+   output stem, for example `/tmp/ft/rest`; it writes the rest surface with the transfer off
+   (`rest.bin`, `rest.json`).
+2. `python3 tools/anatomy/bake_mimic_mh_feet.py --rest /tmp/ft/rest --out engine/anatomy/src/mimic_mh_feet.inc`.
+3. Rebuild and run `gamut_anatomy_tests`; the two vertex-19000 parity references include the
+   transfer delta and must be updated with it.

@@ -2,6 +2,7 @@
 // Read-only views of the embedded MIMIC base model for other MIMIC sources (mimic.cpp owns it).
 #pragma once
 #include "nails_internal.hpp"
+#include "toes_internal.hpp"
 
 #include <array>
 #include <cstdint>
@@ -28,5 +29,20 @@ struct MimicNails {
     std::span<const std::uint32_t> map;
 };
 [[nodiscard]] MimicNails mimic_nails();
+
+// MakeHuman forefoot transfer (ADR-0647): the rest template the bake reads, i.e. the refined,
+// toe-sculpted position surface before the baked MakeHuman displacements are added (call
+// mimic_skip_makehuman_feet() before the first MIMIC use for that state).
+struct MimicRest {
+    std::span<const math::Vec3> pos;             // rest positions
+    std::span<const std::uint32_t> map;          // render vertex -> position
+    std::span<const std::uint32_t> tri;          // base skin triangles (render indices)
+    std::span<const ToeField> toes;              // left, right
+    std::span<const math::Vec3> foot_joint;      // Foot.L, Foot.R rest joints
+    bool makehuman_feet{false};                  // the baked displacements were applied
+    std::span<const math::Vec3> makehuman_delta; // per position (empty if not applied)
+};
+[[nodiscard]] MimicRest mimic_rest();
+void mimic_skip_makehuman_feet();
 
 } // namespace gamut::anatomy::detail
