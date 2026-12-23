@@ -20,10 +20,14 @@ struct Image {
 };
 
 // PNG, JPEG, TGA, BMP, GIF (first frame), PSD, PIC, PNM through stb_image, and WebP (lossy,
-// lossless, with alpha; not animated) through libwebp (ADR-0802). Always RGBA8.
+// lossless, with alpha; not animated) through libwebp (ADR-0802), and KTX2 with Basis Universal
+// data (ETC1S, UASTC, XUASTC; HDR ones clamped to sRGB) through the Basis transcoder (ADR-0803).
+// Always RGBA8.
 [[nodiscard]] Result<Image> decode_image(std::span<const std::uint8_t> encoded);
 // True when `encoded` starts with a WebP (RIFF/WEBP) header.
 [[nodiscard]] bool is_webp_image(std::span<const std::uint8_t> encoded) noexcept;
+// True when `encoded` starts with the KTX2 identifier.
+[[nodiscard]] bool is_ktx2_image(std::span<const std::uint8_t> encoded) noexcept;
 [[nodiscard]] Result<Image> load_image(const fs::Path& path);
 [[nodiscard]] Result<std::vector<std::uint8_t>> encode_png(const Image& image);
 [[nodiscard]] Status save_png(const fs::Path& path, const Image& image);

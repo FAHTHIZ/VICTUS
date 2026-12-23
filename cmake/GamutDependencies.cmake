@@ -649,6 +649,38 @@ function(gamut_fetch_libwebp)
     endif()
 endfunction()
 
+# Basis Universal v2_50 (Apache-2.0). https://github.com/BinomialLLC/basis_universal
+# Transcoder only (transcoder/basisu_transcoder.cpp), for KTX2 textures: render::decode_image and
+# glTF KHR_texture_basisu (ADR-0803). ETC1S (BasisLZ), UASTC and XUASTC LDR files are transcoded
+# to RGBA8 on the CPU and then cooked like any other texture. Zstd supercompression uses the
+# already-pinned zstd (gamut_zstd) through its stable API; transcode targets Gamut never asks for
+# (PVRTC1/2, ATC, FXT1) are compiled out. The encoder is not built.
+function(gamut_fetch_basisu)
+    if(TARGET gamut_basisu)
+        return()
+    endif()
+    FetchContent_Declare(basisu
+        URL https://github.com/BinomialLLC/basis_universal/archive/refs/tags/v2_50.tar.gz
+        URL_HASH SHA256=216e49e1f4213d4bfa4afaa07527e16bac28533dddd444197d3aa19230ac130c
+        DOWNLOAD_EXTRACT_TIMESTAMP ON
+        SOURCE_SUBDIR gamut_no_cmake)
+    FetchContent_MakeAvailable(basisu)
+    add_library(gamut_basisu STATIC ${basisu_SOURCE_DIR}/transcoder/basisu_transcoder.cpp)
+    target_include_directories(gamut_basisu SYSTEM PUBLIC ${basisu_SOURCE_DIR}/transcoder)
+    target_compile_definitions(gamut_basisu PUBLIC BASISD_SUPPORT_KTX2=1 BASISD_SUPPORT_KTX2_ZSTD=1
+        BASISD_SUPPORT_PVRTC1=0 BASISD_SUPPORT_PVRTC2=0 BASISD_SUPPORT_ATC=0 BASISD_SUPPORT_FXT1=0)
+    # Always NDEBUG: the transcoder asserts on some invalid inputs, which must return errors instead.
+    target_compile_definitions(gamut_basisu PRIVATE NDEBUG)
+    target_compile_features(gamut_basisu PUBLIC cxx_std_17)
+    target_link_libraries(gamut_basisu PRIVATE gamut_zstd)
+    set_target_properties(gamut_basisu PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    # -fno-strict-aliasing, as upstream's CMake builds it: the transcoder type-puns through
+    # pointers, and GCC at -O2/-O3 otherwise miscompiles UASTC HDR (texels come out permuted
+    # within blocks; caught by tests/assets/ktx2_tests.cpp).
+    target_compile_options(gamut_basisu PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/w /bigobj,-w -fno-strict-aliasing>)
+    gamut_third_party_tsan(gamut_basisu)
+endfunction()
+
 # xatlas f700c779 (MIT). https://github.com/jpcy/xatlas
 # Lightmap UV unwrapping and chart packing for baked lighting (engine/render lightmap.cpp,
 # ADR-0122). Built single-threaded (XA_MULTITHREADED=0) so atlases are deterministic.

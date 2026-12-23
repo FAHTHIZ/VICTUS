@@ -33,6 +33,7 @@ gamut_add_module(render
         src/white_balance.cpp
         src/gpu_context.cpp
         src/image.cpp
+        src/ktx2_image.cpp
         src/image_compare.cpp
         src/render_path.cpp
         src/mesh.cpp
@@ -66,4 +67,4 @@ target_include_directories(gamut_flip SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third
 if(NOT MSVC)
     target_compile_options(gamut_flip PRIVATE -O2 -w)
 endif()
-target_link_libraries(gamut_render PUBLIC gamut_stb PRIVATE gamut_meshoptimizer gamut_xatlas gamut_flip gamut_webp)
+target_link_libraries(gamut_render PUBLIC gamut_stb PRIVATE gamut_meshoptimizer gamut_xatlas gamut_flip gamut_webp gamut_basisu)

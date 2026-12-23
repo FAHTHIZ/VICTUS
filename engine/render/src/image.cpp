@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/render/image.hpp"
+#include "ktx2_image.hpp"
 
 #include "gamut/core/math.hpp"
 
@@ -55,9 +56,28 @@ Result<Image> decode_webp(std::span<const std::uint8_t> encoded) {
 } // namespace
 
 bool is_webp_image(std::span<const std::uint8_t> encoded) noexcept { return is_webp(encoded); }
+bool is_ktx2_image(std::span<const std::uint8_t> encoded) noexcept { return detail::is_ktx2(encoded); }
 
 Result<Image> decode_image(std::span<const std::uint8_t> encoded) {
     if (is_webp(encoded)) return decode_webp(encoded);
+    if (detail::is_ktx2(encoded)) {
+        if (detail::ktx2_is_hdr(encoded)) {
+            // An HDR KTX2 where an LDR image is wanted (e.g. a glTF texture): clamp and encode to
+            // sRGB, as stb_image does for .hdr files read through stbi_load.
+            auto hdr = detail::decode_ktx2_hdr(encoded);
+            if (!hdr) return std::move(hdr).error();
+            Image img;
+            img.width = hdr->width;
+            img.height = hdr->height;
+            img.pixels.resize(hdr->pixels.size());
+            for (std::size_t i = 0; i < hdr->pixels.size(); ++i) {
+                const float v = std::clamp(hdr->pixels[i], 0.0f, 1.0f);
+                img.pixels[i] = static_cast<std::uint8_t>(std::lround((i % 4 == 3 ? v : std::pow(v, 1.0f / 2.2f)) * 255.0f));
+            }
+            return img;
+        }
+        return detail::decode_ktx2(encoded);
+    }
     if (encoded.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
         return make_error(ErrorCode::ParseError, "image decode failed: file is larger than 2 GiB");
     int w = 0, h = 0, comp = 0;
@@ -200,10 +220,15 @@ math::Vec4 ImageF::at(std::uint32_t x, std::uint32_t y) const noexcept {
 }
 
 bool is_hdr_image(std::span<const std::uint8_t> encoded) noexcept {
-    return !encoded.empty() && stbi_is_hdr_from_memory(encoded.data(), static_cast<int>(encoded.size())) != 0;
+    if (detail::is_ktx2(encoded)) return detail::ktx2_is_hdr(encoded);
+    return !encoded.empty() && encoded.size() <= static_cast<std::size_t>(std::numeric_limits<int>::max()) &&
+           stbi_is_hdr_from_memory(encoded.data(), static_cast<int>(encoded.size())) != 0;
 }
 
 Result<ImageF> decode_image_hdr(std::span<const std::uint8_t> encoded) {
+    if (detail::is_ktx2(encoded)) return detail::decode_ktx2_hdr(encoded);
+    if (encoded.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+        return make_error(ErrorCode::ParseError, "hdr image decode failed: file is larger than 2 GiB");
     int w = 0, h = 0, comp = 0;
     float* data = stbi_loadf_from_memory(encoded.data(), static_cast<int>(encoded.size()), &w, &h, &comp, 4);
     if (!data) return make_error(ErrorCode::ParseError, std::format("hdr image decode failed: {}", stbi_failure_reason()));

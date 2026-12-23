@@ -7157,3 +7157,23 @@ Decompositions go through a process-wide cache keyed by the mesh content and set
 - Every truncation and every single-byte flip of a lossy and a lossless stream are rejected or decoded to a consistent buffer.
 - A glTF `EXT_texture_webp` texture imports with and without a PNG fallback, the WebP being used in both cases, with no unsupported-extension warning.
 - All five cases are clean under valgrind memcheck. Decode on arm64 (NEON) has not been run here; libwebp keeps its SIMD paths bit-exact with C.
+
+### ADR-0803: KTX2/Basis Universal texture decoding, glTF KHR_texture_basisu
+
+**Status:** Accepted (2026-12-23). Extends image decoding (ADR-0802) and glTF import (ADR-0465, ADR-0801).
+
+**Context:** KTX2 files supercompressed with Basis Universal are the Khronos-recommended texture container for glTF (`KHR_texture_basisu`) and are what gltf-transform, Blender add-ons and three.js pipelines emit. Gamut skipped `.ktx2` files and Basis-only glTF textures with a warning, so such models imported untextured.
+
+**Decision:**
+- Pin Basis Universal v2_50 (Apache-2.0, tag tarball, SHA-256 verified) through `gamut_fetch_basisu`. Only the single-file transcoder (`transcoder/basisu_transcoder.cpp`) is compiled, into the static `gamut_basisu`, with KTX2 and Zstd supercompression enabled against Gamut's pinned zstd and the PVRTC1/PVRTC2/ATC/FXT1 targets compiled out. It is built with `-fno-strict-aliasing`, which upstream documents as required: without it GCC 15 at -O2/-O3 miscompiles UASTC HDR, permuting texels within blocks. The new HDR test caught this.
+- `render::decode_image` detects the KTX2 identifier and transcodes mip level 0 to RGBA8 (ETC1S, UASTC LDR, XUASTC). An HDR file (UASTC HDR) is transcoded to half float, clamped and encoded to 8-bit. `render::decode_image_hdr` and `is_hdr_image` return linear float for HDR KTX2; LDR KTX2 is sRGB-decoded there. The cook regenerates mips from level 0, as for PNG, so the file's own mips are not used.
+- Cube maps, texture arrays, animated (video) KTX2, images over 16384 px and KTX2 files whose payload is a raw GPU format rather than Basis are rejected with a message.
+- glTF textures prefer `EXT_texture_webp`, then `KHR_texture_basisu`, then the core `source`. `KHR_texture_basisu` counts as a supported required extension. `.ktx2` is a texture extension for the asset database, references scanning and `gamut sprites pack`.
+
+**Consequences:** KTX2 textures import through the same cook as PNG (mips, BC/ASTC compression, streaming). Transcoding to RGBA and re-encoding loses the GPU-format advantage Basis is designed for: a direct Basis-to-BC7/ASTC transcode at load time would skip the re-encode but is not implemented. The transcoder adds one large translation unit. Its parser is covered by truncation and byte-flip tests, but not yet by the libFuzzer lane.
+
+**Evidence (local, Release, GCC 15, -Werror, 2-core sandbox):** `gamut_asset_tests` 146/146 cases. The five new cases are in `tests/assets/ktx2_tests.cpp`, with fixtures made by the upstream `basisu` v2_50 tool in `tests/data/ktx2/` plus upstream's `test_files`.
+- Against their source images, the PSNR is: UASTC+Zstd with 7 mips 43.1 dB RGB and 52.4 dB alpha; ETC1S 35.1/45.1 dB; upstream kodim23 (ETC1S) 35.3 dB; kodim01 (XUASTC) 34.8 dB RGB.
+- UASTC HDR is bit-exact against upstream `basisu -unpack` RGBA_HALF output at six pinned texels. Against the source it has a mean error of 1.49% of each texel's peak channel. The worst error is 35.8% on a hard edge, the same as upstream's own unpack.
+- Corrupt, truncated and raw-format KTX2 inputs fail with a message. `.ktx2` files import with mips (LDR) or with the HDR flag. glTF `KHR_texture_basisu` imports with and without a PNG fallback.
+- The KTX2 cases are clean under valgrind memcheck. arm64 and MSVC builds have not been run here.
