@@ -10,6 +10,12 @@ This document is the plan of record. Every milestone has measurable acceptance c
 is ticked only when its criteria pass on the stated evidence (test name, benchmark, render or hardware
 run). Nothing here claims production readiness until the [release gate](#release-gate) passes.
 
+**Phase 2 quality mandate:** after the anatomical foundation is complete and inspected, follow
+[`MIMIC_PHASE2_QUALITY_AND_RESEARCH.md`](MIMIC_PHASE2_QUALITY_AND_RESEARCH.md). It defines the
+post-modelling work, continuous critical-review loop, external research requirements, UI and
+system-wide audit, evidence standards, and completion gates. Do not begin Phase 2 before Phase 1
+passes inspection.
+
 ## 0. Handoff (read this first when picking the work up)
 
 **Acceptance target.** The owner's baseline image and its gap checklist are in
