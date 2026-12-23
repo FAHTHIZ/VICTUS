@@ -1401,6 +1401,173 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
     }
 }
 
+// Face shapes (ADR-0629): MHR's head components are global, so like the local girths these are
+// Gamut sculpts layered on the identity. Each control is a displacement field d_k(p) * v_k,
+// where the field is a C1 bump (1 - r^2)^2 over an ellipsoid centred on a landmark found on this
+// face (nose tip, mouth rim, chin, cheekbone, jaw angle, brow) and sized in millimetres scaled by
+// the face's eye spacing (63 mm adult). The field is gated by the vertex's skin weight on the
+// head and jaw and by a keep-out around each eye (the eyeballs, lids, lashes and brows are fitted
+// to the skin afterwards, so they follow the surface; the socket itself stays put). Mirrored
+// pairs use one value for both sides. Displacements at +1 are FaceShapeInfo::mm.
+void apply_face(const Asset& A, const std::array<float, kFaceShapeCount>& face, std::vector<Vec3>& P,
+                const std::array<Vec3, kLayoutJoints>& J) {
+    std::array<float, kFaceShapeCount> v{};
+    bool any = false;
+    for (std::size_t i = 0; i < kFaceShapeCount; ++i) {
+        v[i] = std::isfinite(face[i]) ? std::clamp(face[i], -1.0f, 1.0f) : 0.0f;
+        any |= v[i] != 0.0f;
+    }
+    if (!any) return;
+    const detail::MouthRim& M = mouth_rig();
+    if (!M.ok || M.rim.empty()) return;
+    const auto smooth = [](float x) {
+        x = std::clamp(x, 0.0f, 1.0f);
+        return x * x * (3.0f - 2.0f * x);
+    };
+    const Vec3 eye[2] = {J[std::size_t(layout_index("Eye.L"))], J[std::size_t(layout_index("Eye.R"))]};
+    const Vec3 head = J[std::size_t(layout_index("Head"))];
+    const float cx = 0.5f * (eye[0].x + eye[1].x);
+    const float mm = std::max(std::abs(eye[0].x - eye[1].x), 0.03f) / 63.0f;
+    const Vec3 ec = (eye[0] + eye[1]) * 0.5f;
+    const int jh = layout_index("Head"), jj = layout_index("Jaw"), jl = layout_index("Eye.L"),
+              jr = layout_index("Eye.R");
+    std::vector<float> hw(A.np, 0.0f);
+    for (std::uint32_t p = 0; p < A.np; ++p) {
+        float w = 0;
+        for (std::size_t s = 0; s < 4; ++s) {
+            const int j = int(A.joints[p][s]);
+            if (j == jh || j == jj || j == jl || j == jr) w += A.weights[p][s];
+        }
+        hw[p] = smooth(w / 0.8f);
+    }
+    // Landmarks on this face.
+    Vec3 lo{kInf, kInf, kInf}, hi{-kInf, -kInf, -kInf};
+    for (const std::uint32_t r : M.rim) {
+        const Vec3 q = P[A.map[r]];
+        lo = math::min(lo, q), hi = math::max(hi, q);
+    }
+    const Vec3 mouth = (lo + hi) * 0.5f;
+    const float mouth_half = std::max(0.5f * (hi.x - lo.x), 15.0f * mm);
+    // The most forward head vertex in a box (x, y in metres; tolerance in mm).
+    const auto front = [&](float x, float y, float tx, float ty, float zmin) {
+        Vec3 best{x, y, -kInf};
+        for (std::uint32_t p = 0; p < A.np; ++p) {
+            if (hw[p] < 0.5f) continue;
+            const Vec3 q = P[p];
+            if (std::abs(q.x - x) < tx * mm && std::abs(q.y - y) < ty * mm && q.z > zmin && q.z > best.z) best = q;
+        }
+        if (!std::isfinite(best.z)) best.z = ec.z;
+        return best;
+    };
+    // The widest head vertex on one side in a slab (y in metres, z between z0 and z1).
+    const auto widest = [&](float side, float y, float ty, float z0, float z1) {
+        Vec3 best{cx, y, 0.5f * (z0 + z1)};
+        float bx = -kInf;
+        for (std::uint32_t p = 0; p < A.np; ++p) {
+            if (hw[p] < 0.5f) continue;
+            const Vec3 q = P[p];
+            if (std::abs(q.y - y) > ty * mm || q.z < z0 || q.z > z1) continue;
+            const float x = (q.x - cx) * side;
+            if (x > bx) bx = x, best = q;
+        }
+        return best;
+    };
+    const Vec3 nose =
+        front(cx, 0.5f * (ec.y + mouth.y), 10.0f, std::max(4.0f, 0.5f * (ec.y - mouth.y) / mm - 10.0f), head.z);
+    const Vec3 chin = front(cx, mouth.y - 38.0f * mm, 8.0f, 14.0f, head.z);
+    const Vec3 brow_mid = front(cx, ec.y + 18.0f * mm, 6.0f, 6.0f, head.z);
+    std::array<Vec3, 2> zyg{}, gon{}, brow{};
+    for (int s = 0; s < 2; ++s) {
+        const float side = s == 0 ? 1.0f : -1.0f;
+        gon[std::size_t(s)] = widest(side, mouth.y - 22.0f * mm, 6.0f, ec.z - 95.0f * mm, ec.z - 50.0f * mm);
+        brow[std::size_t(s)] = front(cx + side * 26.0f * mm, ec.y + 20.0f * mm, 5.0f, 5.0f, head.z);
+    }
+    for (int s = 0; s < 2; ++s) // the malar point, on the cheek's front below the outer eye
+        zyg[std::size_t(s)] = front(cx + (s == 0 ? 1.0f : -1.0f) * 46.0f * mm, ec.y - 26.0f * mm, 7.0f, 6.0f, head.z);
+    // r^2 over an ellipsoid with radii (mm) about c, as the C1 bump (1 - r^2)^2.
+    const auto bump = [&](Vec3 q, Vec3 c, Vec3 r) {
+        const Vec3 d = q - c;
+        const float x = d.x / (r.x * mm), y = d.y / (r.y * mm), z = d.z / (r.z * mm);
+        const float r2 = x * x + y * y + z * z;
+        return r2 >= 1.0f ? 0.0f : (1.0f - r2) * (1.0f - r2);
+    };
+    // Frontal features: the same bump over an ellipse in x, y (radii in mm), on the surface in
+    // front of z0 (a smooth ramp `ramp` mm deep), so the field follows the face's curvature.
+    const auto sheet = [&](Vec3 q, float x0, float y0, float rx, float ry, float z0, float ramp) {
+        const float x = (q.x - x0) / (rx * mm), y = (q.y - y0) / (ry * mm);
+        const float r2 = x * x + y * y;
+        if (r2 >= 1.0f) return 0.0f;
+        return (1.0f - r2) * (1.0f - r2) * smooth((q.z - z0) / (ramp * mm));
+    };
+    const auto at = [&](FaceShape f) { return v[std::size_t(f)]; };
+    for (std::uint32_t p = 0; p < A.np; ++p) {
+        if (hw[p] <= 0.0f) continue;
+        const Vec3 q = P[p];
+        // The back of the head never moves; the eye sockets stay put.
+        const float keep = smooth((len(q - eye[q.x >= cx ? 0 : 1]) - 19.0f * mm) / (9.0f * mm)) *
+                           smooth((q.z - head.z + 40.0f * mm) / (25.0f * mm));
+        const float g = hw[p] * keep;
+        if (g <= 0.0f) continue;
+        const float sx = q.x >= cx ? 1.0f : -1.0f, ox = q.x - cx;
+        const std::size_t si = q.x >= cx ? 0 : 1;
+        Vec3 d{0, 0, 0};
+        // Nose. Width moves each ala out; length draws the tip and columella down; projection
+        // brings the tip and lower dorsum forward; bridge raises the dorsum between the eyes.
+        if (const float k = at(FaceShape::NoseWidth); k != 0.0f)
+            d.x += k * sx * 4.0f * mm *
+                   sheet(q, cx + sx * 15.0f * mm, nose.y - 6.0f * mm, 14, 16, nose.z - 32.0f * mm, 10);
+        if (const float k = at(FaceShape::NoseLength); k != 0.0f)
+            d = d + Vec3{0, -5.0f * mm, 1.0f * mm} *
+                        (k * sheet(q, cx, nose.y - 4.0f * mm, 15, 18, nose.z - 24.0f * mm, 10));
+        if (const float k = at(FaceShape::NoseProjection); k != 0.0f)
+            d.z += k * 5.0f * mm * sheet(q, cx, nose.y + 6.0f * mm, 17, 32, nose.z - 24.0f * mm, 10);
+        if (const float k = at(FaceShape::NoseBridge); k != 0.0f)
+            d.z += k * 4.0f * mm * sheet(q, cx, ec.y - 8.0f * mm, 11, 22, nose.z - 36.0f * mm, 8);
+        // Cheeks: cheekbones push the malar prominence out and forward; fullness pads the
+        // buccal area between the cheekbone and the jaw.
+        if (const float k = at(FaceShape::Cheekbones); k != 0.0f) {
+            const Vec3& z = zyg[si];
+            d = d + Vec3{sx * 3.0f * mm, 0, 2.5f * mm} * (k * sheet(q, z.x, z.y, 24, 18, z.z - 28.0f * mm, 14));
+        }
+        if (const float k = at(FaceShape::CheekFullness); k != 0.0f) {
+            const Vec3 c{cx + sx * 0.85f * std::abs(zyg[si].x - cx), mouth.y + 8.0f * mm, mouth.z - 24.0f * mm};
+            const float b = bump(q, c, {24, 26, 30});
+            Vec3 n{ox, 0, q.z - head.z};
+            const float nl = len(n);
+            if (nl > 1e-6f) d = d + n * (k * 5.0f * mm * b / nl);
+        }
+        // Jaw and chin.
+        if (const float k = at(FaceShape::JawWidth); k != 0.0f)
+            d.x += k * sx * 5.0f * mm * bump(q, gon[si] + Vec3{-sx * 8.0f * mm, 0, 6.0f * mm}, {26, 32, 40});
+        if (const float k = at(FaceShape::ChinProjection); k != 0.0f)
+            d.z += k * 5.0f * mm * sheet(q, cx, chin.y - 4.0f * mm, 26, 20, chin.z - 26.0f * mm, 12);
+        if (const float k = at(FaceShape::ChinHeight); k != 0.0f)
+            d.y -= k * 5.0f * mm * sheet(q, cx, chin.y - 14.0f * mm, 32, 26, chin.z - 40.0f * mm, 14);
+        if (const float k = at(FaceShape::ChinWidth); k != 0.0f)
+            d.x += k * 0.3f * ox * sheet(q, cx, chin.y - 4.0f * mm, 30, 22, chin.z - 26.0f * mm, 12);
+        // Mouth: each lip pouts forward and away from the lip line; width moves the corners.
+        const float mh = mouth_half / mm;
+        if (const float k = at(FaceShape::UpperLip); k != 0.0f)
+            d = d + Vec3{0, 1.0f * mm, 2.2f * mm} *
+                        (k * sheet(q, cx, mouth.y + 5.0f * mm, mh + 4.0f, 7, mouth.z - 14.0f * mm, 8));
+        if (const float k = at(FaceShape::LowerLip); k != 0.0f)
+            d = d + Vec3{0, -1.0f * mm, 2.2f * mm} *
+                        (k * sheet(q, cx, mouth.y - 6.0f * mm, mh + 2.0f, 8, mouth.z - 14.0f * mm, 8));
+        if (const float k = at(FaceShape::MouthWidth); k != 0.0f)
+            d.x += k * 0.2f * ox * sheet(q, cx, mouth.y, mh + 24.0f, 14, mouth.z - 26.0f * mm, 10);
+        // Brow ridge and forehead.
+        if (const float k = at(FaceShape::BrowRidge); k != 0.0f) {
+            const Vec3& b = brow[si];
+            d.z += k * 3.0f * mm *
+                   std::min(1.0f, sheet(q, b.x, b.y + 2.0f * mm, 22, 10, b.z - 20.0f * mm, 10) +
+                                      0.7f * sheet(q, cx, brow_mid.y, 14, 10, brow_mid.z - 20.0f * mm, 10));
+        }
+        if (const float k = at(FaceShape::Forehead); k != 0.0f)
+            d.z += k * 4.0f * mm * sheet(q, cx, ec.y + 52.0f * mm, 60, 30, brow_mid.z - 45.0f * mm, 15);
+        P[p] = q + d * g;
+    }
+}
+
 } // namespace
 
 } // namespace mimic
@@ -1467,6 +1634,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
     apply_bust(A, {side_girth(params.girth, params.girth_side, std::size_t(Girth::Bust), 0),
                    side_girth(params.girth, params.girth_side, std::size_t(Girth::Bust), 1)},
                P, J);
+    apply_face(A, params.face, P, J);
     float ymin = kInf, ymax = -kInf;
     for (const Vec3& p : P) {
         ymin = std::min(ymin, p.y);

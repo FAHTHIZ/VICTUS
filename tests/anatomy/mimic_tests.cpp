@@ -1115,6 +1115,104 @@ TEST_CASE("MIMIC: local girths are local and leave the skeleton alone") {
     CHECK(mimic::generate(p).positions == mimic::generate(q).positions);
 }
 
+TEST_CASE("MIMIC: face shapes sculpt their feature, symmetrically, and leave the eyes and skeleton alone") {
+    const Body base = mimic::generate();
+    const auto fs = mimic::face_shapes();
+    REQUIRE(fs.size() == mimic::kFaceShapeCount);
+    const int eye_l = joint(base, "Eye.L"), eye_r = joint(base, "Eye.R"), head = joint(base, "Head");
+    REQUIRE(eye_l >= 0);
+    REQUIRE(eye_r >= 0);
+    const Vec3 el = base.joints[std::size_t(eye_l)].world_position, er = base.joints[std::size_t(eye_r)].world_position;
+    const float cx = 0.5f * (el.x + er.x), scale = std::abs(el.x - er.x) / 0.063f;
+    const BodyPart& skin = base.parts[0];
+    std::vector<char> is_skin(base.positions.size(), 0);
+    for (std::uint32_t i = 0; i < skin.index_count; ++i)
+        is_skin[base.indices[skin.first_index + i]] = 1;
+    for (std::size_t f = 0; f < fs.size(); ++f) {
+        CHECK(mimic::face_shape_index(fs[f].name) == int(f));
+        for (const float k : {-1.0f, 1.0f}) {
+            mimic::Params p;
+            p.face[f] = k;
+            const Body b = mimic::generate(p);
+            INFO(fs[f].name << " at " << k);
+            CHECK(validate(b).empty());
+            REQUIRE(b.positions.size() == base.positions.size());
+            for (std::size_t j = 0; j < b.joints.size(); ++j)
+                CHECK(dist(b.joints[j].world_position, base.joints[j].world_position) < 1e-6f);
+            float side_max[2] = {0, 0};
+            std::size_t far_moved = 0;
+            for (std::size_t v = 0; v < b.positions.size(); ++v) {
+                if (!is_skin[v]) continue;
+                const float d = dist(b.positions[v], base.positions[v]);
+                const Vec3 q = base.positions[v];
+                // Midline vertices count for both sides.
+                if (q.x >= cx - 0.001f) side_max[0] = std::max(side_max[0], d);
+                if (q.x <= cx + 0.001f) side_max[1] = std::max(side_max[1], d);
+                // Below the chin, behind the ears and inside the eye sockets nothing moves.
+                const bool far = q.y < el.y - 0.16f * scale ||
+                                 q.z < base.joints[std::size_t(head)].world_position.z - 0.04f * scale ||
+                                 std::min(dist(q, el), dist(q, er)) < 0.018f * scale;
+                if (far && d > 1e-6f) ++far_moved;
+            }
+            CHECK(far_moved == 0);
+            // The documented peak displacement, the same on both sides.
+            const float peak = std::max(side_max[0], side_max[1]);
+            CHECK(peak > 0.75f * fs[f].mm * 1e-3f * scale);
+            CHECK(peak < 1.3f * fs[f].mm * 1e-3f * scale);
+            CHECK(std::abs(side_max[0] - side_max[1]) < 0.15f * peak + 1e-5f);
+            // Smooth: no skin triangle turns over.
+            std::size_t flipped = 0;
+            for (std::uint32_t t = 0; t + 2 < skin.index_count; t += 3) {
+                const std::uint32_t a = base.indices[skin.first_index + t], c1 = base.indices[skin.first_index + t + 1],
+                                    c2 = base.indices[skin.first_index + t + 2];
+                const Vec3 n0 =
+                    math::cross(base.positions[c1] - base.positions[a], base.positions[c2] - base.positions[a]);
+                const Vec3 n1 = math::cross(b.positions[c1] - b.positions[a], b.positions[c2] - b.positions[a]);
+                const float l0 = std::sqrt(math::dot(n0, n0)), l1 = std::sqrt(math::dot(n1, n1));
+                if (l0 > 1e-12f && (l1 < 1e-12f || math::dot(n0, n1) / (l0 * l1) < 0.5f)) ++flipped;
+            }
+            CHECK(flipped == 0);
+            // The eyeballs (and every other non-skin part fitted to the head) keep their place
+            // relative to the eye joints, which do not move.
+            for (const BodyPart& part : b.parts) {
+                if (part.name != "eye_sclera" && part.name != "eye_iris") continue;
+                float worst = 0;
+                for (std::uint32_t i = 0; i < part.index_count; ++i) {
+                    const std::uint32_t v = b.indices[part.first_index + i];
+                    worst = std::max(worst, dist(b.positions[v], base.positions[v]));
+                }
+                CHECK(worst < 1e-6f);
+            }
+        }
+    }
+    // Feature directions: projection forward, length down, width out, lips forward.
+    const auto moved = [&](mimic::FaceShape f, auto&& measure) {
+        mimic::Params p;
+        p.face[std::size_t(f)] = 1.0f;
+        const Body b = mimic::generate(p);
+        Vec3 best{0, 0, 0};
+        float bl = 0;
+        for (std::size_t v = 0; v < b.positions.size(); ++v) {
+            if (!is_skin[v]) continue;
+            const Vec3 d = b.positions[v] - base.positions[v];
+            if (const float l = std::sqrt(math::dot(d, d)); l > bl) bl = l, best = d;
+        }
+        return measure(best);
+    };
+    CHECK(moved(mimic::FaceShape::NoseProjection, [](Vec3 d) { return d.z; }) > 0.003f);
+    CHECK(moved(mimic::FaceShape::ChinProjection, [](Vec3 d) { return d.z; }) > 0.003f);
+    CHECK(moved(mimic::FaceShape::NoseLength, [](Vec3 d) { return d.y; }) < -0.003f);
+    CHECK(moved(mimic::FaceShape::ChinHeight, [](Vec3 d) { return d.y; }) < -0.003f);
+    CHECK(moved(mimic::FaceShape::UpperLip, [](Vec3 d) { return d.z; }) > 0.0015f);
+    CHECK(moved(mimic::FaceShape::JawWidth, [](Vec3 d) { return std::abs(d.x); }) > 0.003f);
+    // Out-of-range values clamp to +/-1.
+    mimic::Params p, q;
+    p.face[std::size_t(mimic::FaceShape::NoseWidth)] = 7.0f;
+    q.face[std::size_t(mimic::FaceShape::NoseWidth)] = 1.0f;
+    CHECK(mimic::generate(p).positions == mimic::generate(q).positions);
+    CHECK(mimic::parse_text("model mimic\nface.nose_width 3\n").design.raw.face[0] == 1.0f);
+}
+
 TEST_CASE("MIMIC: girth_side makes the left and right limbs differ") {
     mimic::prepare_sliders();
     // Each side matches a symmetric body at girth +/- girth_side (+x is the body's left). The
@@ -1360,6 +1458,7 @@ TEST_CASE("MIMIC: .gbody text round-trips every parameter exactly") {
         d.raw.height_cm = 160.0f + float(seed) * 3.3f;
         d.raw.girth[std::size_t(mimic::Girth::Calf)] = 0.123f;
         d.raw.girth_side[std::size_t(mimic::Girth::Thigh)] = -0.0625f;
+        d.raw.face[std::size_t(mimic::FaceShape::ChinHeight)] = 0.375f - 0.05f * float(seed);
         d.raw.proportions[std::size_t(mimic::proportion_index("l_index2_length"))] = -0.2f;
         const auto sl = mimic::sliders();
         for (std::size_t i = 0; i < sl.size(); ++i) d.sliders.value[i] = sl[i].min + (sl[i].max - sl[i].min) * float((i * 7 + seed) % 11) / 10.0f;

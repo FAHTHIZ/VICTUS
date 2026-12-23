@@ -42,6 +42,38 @@ inline constexpr std::size_t kProportionCount = 68;
 // projecting each up to 6 cm at the 0.5 clamp (0.12 m per unit); negative values flatten.
 enum class Girth : std::uint8_t { Neck, UpperArm, Forearm, Wrist, Thigh, Calf, Ankle, Bust };
 inline constexpr std::size_t kGirthCount = 8;
+// Face shape controls (Gamut, ADR-0629), -1 .. 1, both sides together: local sculpts anchored on
+// this face's own landmarks (nose tip, mouth rim, chin, cheekbones, jaw angles, brow), like
+// MetaHuman's regional face controls. MHR's head components (identity 20..39) stay the global
+// shape; these refine features on top. Eyes, lids, lashes, brows and the mouth interior are
+// fitted afterwards, and the eye sockets themselves never move. See face_shapes().
+enum class FaceShape : std::uint8_t {
+    NoseWidth,
+    NoseLength,
+    NoseProjection,
+    NoseBridge,
+    Cheekbones,
+    CheekFullness,
+    JawWidth,
+    ChinProjection,
+    ChinHeight,
+    ChinWidth,
+    UpperLip,
+    LowerLip,
+    MouthWidth,
+    BrowRidge,
+    Forehead,
+};
+inline constexpr std::size_t kFaceShapeCount = 15;
+struct FaceShapeInfo {
+    std::string_view name;  // "nose_width", ...
+    std::string_view label; // "Nose width", ...
+    std::string_view group; // "Nose", "Cheeks", "Jaw", "Mouth", "Brow"
+    float mm{0};            // peak displacement at +1 for a 63 mm eye spacing (widths: per side)
+};
+[[nodiscard]] std::span<const FaceShapeInfo> face_shapes() noexcept;
+// Index into Params::face, or -1.
+[[nodiscard]] int face_shape_index(std::string_view name) noexcept;
 
 struct Params {
     // Raw identity coefficients (roughly unit variance; -3 .. 3 covers the population).
@@ -56,6 +88,8 @@ struct Params {
     // and the right one girth - girth_side, each clamped to -0.3 .. 0.5; girth_side itself is
     // clamped to -0.2 .. 0.2. The neck has no sides and ignores it.
     std::array<float, kGirthCount> girth_side{};
+    // Face shapes (FaceShape order), each clamped to -1 .. 1.
+    std::array<float, kFaceShapeCount> face{};
     // Standing height in centimetres after identity; 0 keeps the identity's natural height.
     float height_cm{0};
 
@@ -241,7 +275,7 @@ struct Preset {
 [[nodiscard]] Design random(std::uint64_t seed, float spread = 1.0f);
 
 // .gbody text, sharing the mannequin's "id value" lines: a "model mimic" line, then
-// "height", "identity.<name>", "proportion.<name>", "girth.<name>", "girth_side.<name>" and
+// "height", "identity.<name>", "proportion.<name>", "girth.<name>", "girth_side.<name>", "face.<name>" and
 // "slider.<name>", with
 // '#' comments; zero values are omitted and floats round-trip exactly.
 [[nodiscard]] std::string write_text(const Design& d);

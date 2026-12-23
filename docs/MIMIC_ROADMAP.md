@@ -234,6 +234,10 @@ Design notes from the M3 survey (2026-12-22):
       mapping in `kRecipes`, `mimic::arkit_recipe`; eye-look/tongue case in `mimic_tests.cpp`).
 - [ ] Face rig contract documented (names, ranges, neutral, axes); `Expression`, `Eyes` and lip sync
       drive the MIMIC face in the existing face-channel resolver with no code changes outside MIMIC.
+- [x] Regional face shape controls (deferred here from M2): 15 symmetric, landmark-anchored
+      sculpts for nose, cheeks, jaw, chin, lips and brow, in the Creator, `.gbody` and CLI
+      (ADR-0629; "face shapes sculpt their feature" in `mimic_tests.cpp`). Eye-region (size,
+      spacing, tilt, lid fold), ear and per-side face controls remain open.
 - [x] Sparse expression evaluation of all 52 ARKit channels < 1 ms per frame on CPU (ADR-0624,
       `ExpressionEvaluator`: 0.87 ms single-thread, 0.51 ms on two workers, within 1.7 µm).
 - [x] Captured face tracks (Live Link Face CSV, RGB MoCap TXT) drive the 52 ARKit shapes and export
@@ -474,3 +478,9 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: engine-renderer review (ADR-0628): `gamut_mimic_gpu_tests` (face and body, TAA,
   key/fill light, PNG + hash + time). Fixes from its renders: lashes forward, regional skin
   undertones, stubble, lip border, sclera albedo, skin and hair roughness, hair anisotropy.
+- 2026-12-23: M4 face shapes (ADR-0629): 15 regional face controls (`Params::face`,
+  `mimic::face_shapes()`), Creator Face card, `face.<name>` in `.gbody`, `gamut body --face`,
+  `mimic_look face=`/`preset=`. New case "face shapes sculpt their feature" (2,096 assertions:
+  peak within 0.75-1.3x of the documented mm, symmetric, no turned triangles, eyes and joints
+  fixed). The engine-renderer test now reports per-frame triangles (66,416 face) instead of the
+  12-frame total.
