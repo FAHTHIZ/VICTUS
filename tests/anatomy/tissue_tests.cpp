@@ -134,9 +134,15 @@ TEST_CASE("Tissue: a still body stays exactly at rest, and motion jiggles, stays
     MESSAGE("handles " << sim.stats().handles << ", moving vertices " << sim.stats().vertices << ", "
                        << sim.stats().memory_bytes / 1024 << " KiB");
 
-    // Rest: two seconds standing still, not a single offset.
+    // Rest: two seconds standing still, nothing moves (gravity sag in the rest pose is in the
+    // mesh already; what remains is rounding in the skinned frames).
     const Run still = simulate(b, sim, 60, 2.0f, [&](float) { return make_pose(b, {}); });
-    CHECK(*std::max_element(still.peak.begin(), still.peak.end()) == 0.0f);
+    CHECK(*std::max_element(still.peak.begin(), still.peak.end()) < 1e-6f);
+    tissue::Profile no_sag = prof;
+    no_sag.gravity = {0, 0, 0};
+    tissue::Simulator exact(b, no_sag);
+    const Run still0 = simulate(b, exact, 60, 1.0f, [&](float) { return make_pose(b, {}); });
+    CHECK(*std::max_element(still0.peak.begin(), still0.peak.end()) == 0.0f);
 
     // Walk for a second, stop dead, watch two more seconds.
     sim.reset();
@@ -211,8 +217,8 @@ TEST_CASE("Tissue: damping, frame rate, compression, teleports and seams") {
     {
         tissue::Simulator s(b, prof);
         const Run r = simulate(b, s, 60, 1.0f, [&](float t) { return make_pose(b, {0, 0, t < 0.5f ? 0.0f : 5.0f}); });
-        CHECK(r.peak[30] == 0.0f);
-        CHECK(*std::max_element(r.peak.begin(), r.peak.end()) == 0.0f);
+        CHECK(r.peak[30] < 1e-6f);
+        CHECK(*std::max_element(r.peak.begin(), r.peak.end()) < 1e-6f);
     }
 
     // Seams: nothing outside the regions moves, and neighbours move together.
@@ -286,14 +292,20 @@ TEST_CASE("Tissue: identities, asymmetric bodies and motion, transitions, the ma
         const Body m = mimic::generate();
         tissue::Simulator t(m, prof);
         const int arm = joint(m, "UpperArm.L");
-        const Run tr = simulate(m, t, 60, 2.0f, [&](float tt) {
-            return make_pose(m, {}, {{arm, Quat::axis_angle({0, 0, 1}, tt < 0.2f ? 0.0f : 1.2f)}});
-        });
+        const Run tr = simulate(
+            m, t, 60, 2.0f,
+            [&](float tt) { return make_pose(m, {}, {{arm, Quat::axis_angle({0, 0, 1}, tt < 0.2f ? 0.0f : 1.2f)}}); },
+            true);
         CHECK(tr.finite);
         const float peak = *std::max_element(tr.peak.begin(), tr.peak.end());
         CHECK(peak > 0.0005f);
         CHECK(peak <= 0.0121f);
-        CHECK(tr.peak.back() < 0.1f * peak);
+        // It settles (into the raised arm's own sag, not back to zero): the last half second barely moves.
+        float late = 0;
+        for (std::size_t v = 0; v < tr.frames.back().size(); ++v)
+            late = std::max(late, len(tr.frames.back()[v] - tr.frames[tr.frames.size() - 31][v]));
+        MESSAGE("arm raise: peak " << peak * 1000 << " mm, movement over the last 0.5 s " << late * 1000 << " mm");
+        CHECK(late < 0.05f * peak);
     }
     // The mannequin shares the layout and takes the same profile.
     const Body mq = generate(BodyParams{});
@@ -302,6 +314,70 @@ TEST_CASE("Tissue: identities, asymmetric bodies and motion, transitions, the ma
     const Run mr = simulate(mq, ms, 60, 1.2f, walk_then_stop(mq, 1.0f));
     CHECK(mr.finite);
     CHECK(*std::max_element(mr.peak.begin(), mr.peak.end()) > 0.0005f);
+}
+
+TEST_CASE("Tissue: gravity hangs the tissue toward the new down when the body turns") {
+    const Body b = mimic::generate();
+    const tissue::Profile prof = tissue::default_profile();
+    std::size_t root = 0;
+    while (root < b.joints.size() && b.joints[root].parent >= 0)
+        ++root;
+    const int spine = joint(b, "Spine");
+    REQUIRE(spine >= 0);
+    // Lying face down: the body pitched 90 degrees forward about its root.
+    const Quat prone = Quat::axis_angle({1, 0, 0}, 1.5707963f);
+    const auto lying = [&](float) { return make_pose(b, {}, {{int(root), prone}}); };
+    std::vector<Vec3> pos, nrm;
+    skin(b, lying(0), pos, nrm);
+    const std::vector<Vec3> skinned = pos;
+    tissue::Simulator s(b, prof);
+    const std::vector<float> mob = s.mobility();
+    s.step(0, pos, nrm);
+    // Starts settled: the first frame already hangs, and two seconds later nothing has changed.
+    const std::vector<Vec3> first = s.offsets();
+    const Run r = simulate(b, s, 60, 2.0f, lying);
+    float down = 0, drift = 0, along_back = 0;
+    std::size_t belly = 0;
+    for (std::size_t v = 0; v < first.size(); ++v) {
+        drift = std::max(drift, len(s.offsets()[v] - first[v]));
+        if (mob[v] < 0.9f) continue;
+        // Belly: in front of the spine at rest, between navel and hips.
+        if (b.positions[v].z < b.joints[std::size_t(spine)].world_position.z + 0.06f || b.positions[v].y > 1.1f ||
+            b.positions[v].y < 0.95f)
+            continue;
+        ++belly;
+        down = std::max(down, -first[v].y);
+        along_back = std::max(along_back, std::fabs(first[v].z));
+    }
+    MESSAGE("lying face down: belly hangs " << down * 1000 << " mm (" << belly << " vertices), drift " << drift * 1000
+                                            << " mm");
+    REQUIRE(belly > 20);
+    CHECK(down > 0.003f);   // the belly hangs toward the floor ...
+    CHECK(down <= 0.0121f); // ... within its bound
+    CHECK(drift < 1e-4f);   // and nothing swings: it started settled
+    CHECK(r.finite);
+    (void)skinned;
+    (void)along_back;
+
+    // No gravity: lying down does nothing.
+    tissue::Profile zero = prof;
+    zero.gravity = {0, 0, 0};
+    tissue::Simulator z(b, zero);
+    const Run rz = simulate(b, z, 60, 0.5f, lying);
+    CHECK(*std::max_element(rz.peak.begin(), rz.peak.end()) == 0.0f);
+
+    // Rolling over from standing to lying lets the tissue swing into its new sag and settle there.
+    tissue::Simulator roll(b, prof);
+    const Run rr = simulate(b, roll, 60, 3.0f, [&](float t) {
+        const float a = std::clamp(t / 0.5f, 0.0f, 1.0f) * 1.5707963f;
+        return make_pose(b, {}, {{int(root), Quat::axis_angle({1, 0, 0}, a)}});
+    });
+    CHECK(rr.finite);
+    float settled_diff = 0;
+    for (std::size_t v = 0; v < first.size(); ++v)
+        settled_diff = std::max(settled_diff, len(roll.offsets()[v] - first[v]));
+    MESSAGE("after rolling over: " << settled_diff * 1000 << " mm from the settled sag");
+    CHECK(settled_diff < 5e-4f);
 }
 
 TEST_CASE("Tissue: quality tiers, significance and budgets") {

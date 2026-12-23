@@ -257,7 +257,7 @@ skinned vertices and it adds a small, damped lag to belly, hips, chest, thighs, 
 and jowls (3 to 12 mm in the conservative default). A few dozen springs are spread smoothly over
 the skin, run at a fixed rate (the same result at 30 or 144 fps), reset on teleports, and cost about
 0.05 ms per character. Profiles are text (`tissue::to_text` / `parse_profile`): regions name joints,
-tissue depth, frequency, damping, inertia, maximum offset and handle count, so creatures and
+tissue depth, frequency, damping, inertia, gravity sag, maximum offset and handle count, so creatures and
 stylised characters can opt in to different motion. `set_quality(Off/Low/Medium/High)` and
 `set_significance(0..1)` scale or fade it per character.
 
@@ -392,14 +392,14 @@ local girths move only their limb; the bust projects two symmetric mounds and th
 extremes stay valid; presets and seeded Generate are valid and reproducible; `.gbody` round-trips
 every parameter; and generation and expressions stay inside their time budgets (skipped under
 sanitizers). `ExpressionEvaluator` (ADR-0624) matches `apply_expressions` within 2 µm and drives all 52
-channels in under 1 ms. Five soft-tissue cases (ADR-0625) cover rest stability, impulse and decay,
+channels in under 1 ms. Six soft-tissue cases (ADR-0625) cover rest stability, gravity sag, impulse and decay,
 damping, frame-rate independence, determinism, teleports, seams, compression, identities, asymmetric
 bodies, transitions, profiles, quality tiers, significance and budgets. Six capture cases (ADR-0623) cover BVH and face-track import, retargeting
 and animation export.
 
 ## Limits
 
-- Soft tissue (ADR-0625) has no gravity term, no collision (thigh-to-thigh contact is not handled),
+- Soft tissue (ADR-0625) has no collision (thigh-to-thigh contact is not handled),
   no GPU path and no editor, CLI or GLB-bake hook yet.
 
 - Eyelashes are lid-margin ribbons (ADR-0614, 160 per eye, double-sided, fixed dark colour); the

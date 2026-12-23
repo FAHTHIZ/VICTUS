@@ -260,9 +260,9 @@ Design notes from the M3 survey (2026-12-22):
 - [x] Research and document an original, anatomy-aware MIMIC soft-tissue system before choosing the solver. Compare position-based dynamics / XPBD, mass-spring approaches, pose-space correctives, and hybrid methods using primary papers, implementation references, stability, authoring cost, collision behavior, determinism, and measured CPU/GPU cost. Do not copy proprietary engine code or assets.
 - [x] Define a reusable, non-sexualized-by-default tissue profile model that can represent muscle, adipose tissue, skin, facial soft tissue, and creature tissue. Profiles must be data-driven and independent of hardcoded body-part names; provide per-region stiffness, damping, mass/inertia, attachment, permitted displacement, and quality tier.
       (ADR-0625: `tissue_profile 1` text, regions by joint names and tissue depth; conservative default.)
-- [ ] Implement a first CPU-friendly secondary-motion vertical slice for MIMIC: animation-driven inertial response, gravity, damping, bounded deformation, stable reset/teleport handling, and deterministic fixed-step evaluation. It must work with generated identities and the existing skeleton/skin deformation path.
+- [x] Implement a first CPU-friendly secondary-motion vertical slice for MIMIC: animation-driven inertial response, gravity, damping, bounded deformation, stable reset/teleport handling, and deterministic fixed-step evaluation. It must work with generated identities and the existing skeleton/skin deformation path.
       (ADR-0625 `tissue::Simulator`: inertia, damping, bounds, teleport reset, fixed step, 0.05 ms.
-      Open: gravity / pose-dependent sag; a hook in the editor, CLI and clip bake.)
+      Gravity: pose-dependent sag from surface frames. Open: a hook in the editor, CLI and clip bake.)
 - [ ] Add collision constraints against the character's own body and relevant attached geometry, with safeguards against penetration, inversion, runaway oscillation, and visible seams. Define how cloth/hair/attachments can later share collision data without coupling MIMIC to one solver.
 - [ ] Support authorable region masks and per-character/per-region enablement; provide conservative defaults and explicit opt-in profiles. Do not assume every body region should simulate.
 - [ ] Add quality tiers (off / low / medium / high), distance and significance-based throttling, stable LOD behavior, and hard per-character time/memory budgets. Measure on low-end CPU targets before enabling by default.
@@ -445,7 +445,8 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: M6 soft tissue part 1 (ADR-0625, `tissue.cpp`): text tissue profiles and a spring-handle
   simulator after skinning (37 handles, 5,736 vertices, 0.049 ms); still body exactly at rest, stop
   from a walk peaks 11.4 mm and settles, 30/60/144 fps agree, deterministic, slope-limited seams
-  (strain 0.16); five new cases. Open: gravity, collision, integration, review renders.
+  (strain 0.16); five new cases. Then gravity sag (lying down: belly hangs 5 mm, settled from the
+  first frame). Open: collision, integration, review renders.
 - 2026-12-23: M4 sparse evaluation (ADR-0624): `ExpressionEvaluator` with vertex-major int16 deltas,
   SSE2/NEON inner loop and optional job-system split; 52 channels in 0.87 ms (0.51 ms on two
   workers) vs 1.13 ms, within 1.7 µm of `apply_expressions`; new timing and parity case.
