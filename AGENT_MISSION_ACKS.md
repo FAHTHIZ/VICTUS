@@ -84,3 +84,8 @@ concurrent sessions and they are shared with the owner's notebooks.
 - Read commit: e7c95473b6ac07c3c8c03fe5481c633b357c26c0
 - Acknowledged at (UTC): 2026-12-23T03:40:00Z
 - Assigned role: engine/Studio work on main (CPU side). Not the coordinator; submits no Kaggle jobs without first adding a ledger row. Uses ADR-0850..0899 so it does not collide with MIMIC (06xx), engine-core (0700..0799) or engine-systems (0800..0849). First work item: project tests (`gamut test`, Luau test cases, Studio Test Runner; STUDIO_GAP_AUDIT D4/C7).
+
+- Session: engine-studio-ux (Perplexity Computer task 8087ee2c-5e1f-44dc-a3b7-aaf1829d9d0c; owner-assigned whole-engine work excluding MIMIC, with Studio usability, templates, README and screenshots first)
+- Read commit: 81d33a15
+- Acknowledged at (UTC): 2026-12-23T05:20:00Z
+- Assigned role: engine/Studio work on main (CPU side). Not the coordinator; submits no Kaggle jobs without first adding a ledger row. Uses ADR-0900..0949 so it does not collide with MIMIC (06xx), engine-core (0700..0799), engine-systems (0800..0849) or studio-integration (0850..0899).
