@@ -9,7 +9,9 @@
 #include "gamut/runtime/scene_rendering.hpp"
 #include "gamut/script/script.hpp"
 #include "gamut/core/fs.hpp"
+#include "gamut/platform/platform.hpp"
 
+#include <charconv>
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
@@ -105,7 +107,31 @@ Result<std::filesystem::path> Editor::save_memory_snapshot(std::size_t index) {
     return path;
 }
 
+Status Editor::connect_remote_profiler(std::string_view address, std::unique_ptr<net::Transport> transport) {
+    std::string host(address);
+    std::uint16_t port = net::kDefaultProfilePort;
+    if (const auto colon = host.rfind(':'); colon != std::string::npos && host.find(':') == colon) {
+        int v = 0;
+        const auto tail = std::string_view(host).substr(colon + 1);
+        const auto [ptr, ec] = std::from_chars(tail.data(), tail.data() + tail.size(), v);
+        if (ec != std::errc{} || ptr != tail.data() + tail.size() || v <= 0 || v > 65535)
+            return make_error(ErrorCode::InvalidArgument, std::format("'{}' is not a port number", tail));
+        port = static_cast<std::uint16_t>(v);
+        host.resize(colon);
+    }
+    if (host.empty()) host = "127.0.0.1";
+    auto client = net::ProfileClient::connect(host, port, std::move(transport));
+    if (!client) return std::move(client).error();
+    remote_profiler_ = std::move(client).value();
+    remote_profiler_address_ = std::string(address);
+    profiler_remote_ = true;
+    return {};
+}
+
+void Editor::disconnect_remote_profiler() noexcept { remote_profiler_.reset(); }
+
 void Editor::update_profiler() {
+    if (remote_profiler_) remote_profiler_->update(platform::Platform::seconds());
     // The profiler runs continuously so the graph has history the moment the window opens; zones
     // are cheap (a timestamp pair) and drained every frame.
     if (!frame_profiler_) frame_profiler_ = std::make_unique<profiler::FrameProfiler>(300);
@@ -141,7 +167,49 @@ void Editor::draw_profiler() {
         ImGui::End();
         return;
     }
-    const profiler::FrameReport r = frame_profiler_->report();
+    // Target (ADR-0964): this Studio, or a Player started with --profile-port.
+    int target = profiler_remote_ ? 1 : 0;
+    ImGui::SetNextItemWidth(150);
+    if (ImGui::Combo("Target", &target, "This Studio\0Remote Player\0")) profiler_remote_ = target == 1;
+    const bool remote = profiler_remote_;
+    if (remote) {
+        ImGui::SameLine();
+        char addr[128];
+        std::snprintf(addr, sizeof addr, "%s", remote_profiler_address_.c_str());
+        ImGui::SetNextItemWidth(170);
+        if (ImGui::InputTextWithHint("##remoteaddr", "host[:port]", addr, sizeof addr)) remote_profiler_address_ = addr;
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Start the game with gamut run <project> --profile-port %u (or the exported player with the same flag)",
+                              static_cast<unsigned>(net::kDefaultProfilePort));
+        ImGui::SameLine();
+        if (remote_profiler_ && !remote_profiler_->status().empty() && !remote_profiler_->connected()) {
+            if (ImGui::Button("Reconnect"))
+                if (auto st = connect_remote_profiler(remote_profiler_address_); !st) notify("profiler: " + st.error().message, true);
+        } else if (remote_profiler_) {
+            if (ImGui::Button("Disconnect")) disconnect_remote_profiler();
+        } else if (ImGui::Button("Connect")) {
+            if (auto st = connect_remote_profiler(remote_profiler_address_); !st) notify("profiler: " + st.error().message, true);
+        }
+        const net::ProfileClient* rc = remote_profiler_.get();
+        if (!rc) {
+            ImGui::TextDisabled("Not connected.");
+        } else if (!rc->status().empty()) {
+            ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.35f, 1.0f), "%s", rc->status().c_str());
+        } else if (!rc->connected()) {
+            ImGui::TextDisabled("Connecting to %s...", rc->address().c_str());
+        } else {
+            ImGui::TextDisabled("%s  -  %llu reports", rc->target().empty() ? rc->address().c_str() : rc->target().c_str(),
+                                static_cast<unsigned long long>(rc->reports_received()));
+        }
+        if (!rc || !rc->latest()) {
+            ImGui::End();
+            return;
+        }
+    }
+    const profiler::FrameReport r = remote ? *remote_profiler_->latest() : frame_profiler_->report();
+    if (remote) {
+        if (ImGui::Button("Reset")) remote_profiler_->request_reset();
+    } else {
     bool paused = frame_profiler_->paused();
     if (ImGui::Checkbox("Pause", &paused)) frame_profiler_->set_paused(paused);
     ImGui::SameLine();
@@ -154,11 +222,16 @@ void Editor::draw_profiler() {
         ImGui::SameLine();
         ImGui::TextDisabled("last: %s", last_profile_trace_.filename().string().c_str());
     }
+    }
 
-    const auto samples = frame_profiler_->frame_times().ordered();
     std::vector<float> plot;
-    plot.reserve(samples.size());
-    for (const auto v : samples) plot.push_back(static_cast<float>(v));
+    if (remote) {
+        plot = remote_profiler_->history(); // one sample per report: the player's frame time then
+    } else {
+        const auto samples = frame_profiler_->frame_times().ordered();
+        plot.reserve(samples.size());
+        for (const auto v : samples) plot.push_back(static_cast<float>(v));
+    }
     const float top = static_cast<float>(std::max(r.max_ms, 33.4));
     const std::string overlay = std::format("{:.2f} ms ({:.0f} fps)", r.last_ms, r.last_ms > 0 ? 1000.0 / r.last_ms : 0.0);
     ImGui::PlotLines("##frametimes", plot.data(), static_cast<int>(plot.size()), 0, overlay.c_str(), 0.0f, top,
@@ -231,6 +304,37 @@ void Editor::draw_profiler() {
             }
             ImGui::EndTable();
         }
+    }
+
+    if (remote) {
+        // The player's GPU passes and engine counters (draw calls, triangles, memory) as sent.
+        if (ImGui::CollapsingHeader("GPU Passes", ImGuiTreeNodeFlags_DefaultOpen)) {
+            if (r.gpu_frames == 0) {
+                ImGui::TextDisabled("No GPU timings (the player's device or build has no timestamp queries).");
+            } else {
+                ImGui::Text("GPU %.2f ms mean, %.2f p95, %.2f max over %zu frames", r.gpu_mean_ms, r.gpu_p95_ms, r.gpu_max_ms, r.gpu_frames);
+                for (const auto& s : r.gpu_passes) ImGui::BulletText("%s  %.3f ms (p95 %.3f)", s.name.c_str(), s.mean_ms, s.p95_ms);
+            }
+        }
+        if (ImGui::CollapsingHeader("Engine Counters", ImGuiTreeNodeFlags_DefaultOpen) &&
+            ImGui::BeginTable("##remotecounters", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY,
+                              ImVec2(0, 240))) {
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableSetupColumn("Counter", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed, 110);
+            ImGui::TableHeadersRow();
+            for (const auto& [name, value] : r.counters) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(name.c_str());
+                ImGui::TableNextColumn();
+                if (name.ends_with("_bytes")) ImGui::TextUnformatted(bytes_label(value).c_str());
+                else ImGui::Text("%.6g", value);
+            }
+            ImGui::EndTable();
+        }
+        ImGui::End();
+        return;
     }
 
     if (ImGui::CollapsingHeader("GPU Passes", ImGuiTreeNodeFlags_DefaultOpen)) {

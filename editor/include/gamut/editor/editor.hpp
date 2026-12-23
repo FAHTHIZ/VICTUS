@@ -23,6 +23,7 @@
 #include "gamut/gameplay/framework.hpp"
 #include "gamut/navigation/navigation.hpp"
 #include "gamut/net/net.hpp"
+#include "gamut/net/profile_link.hpp"
 #include "gamut/particles/particles.hpp"
 #include "gamut/assets/correctives.hpp"
 #include "gamut/assets/database.hpp"
@@ -1572,6 +1573,12 @@ public:
     void record_profile_trace(std::size_t frames = 300);
     [[nodiscard]] bool recording_profile_trace() const noexcept;
     [[nodiscard]] const std::filesystem::path& last_profile_trace() const noexcept { return last_profile_trace_; }
+    // Remote profiling (ADR-0964): watch a Player started with --profile-port. `address` is
+    // host[:port] (default port net::kDefaultProfilePort); `transport` replaces UDP in tests.
+    // The Profiler then shows the player's report (Target: Remote) until disconnected.
+    Status connect_remote_profiler(std::string_view address, std::unique_ptr<net::Transport> transport = nullptr);
+    void disconnect_remote_profiler() noexcept;
+    [[nodiscard]] const net::ProfileClient* remote_profiler() const noexcept { return remote_profiler_.get(); }
     // Profiler > Memory (ADR-0565): what Studio holds now, by category (GPU textures and meshes by
     // asset, other GPU memory, decoded audio clips, ECS component storage per scene, script heaps)
     // with the largest items. take_memory_snapshot() keeps the last kMaxMemorySnapshots captures to
@@ -2761,6 +2768,9 @@ private:
     bool profiler_focus_{false};
     std::unique_ptr<profiler::FrameProfiler> frame_profiler_;
     std::filesystem::path last_profile_trace_;
+    std::unique_ptr<net::ProfileClient> remote_profiler_;
+    std::string remote_profiler_address_{"127.0.0.1"};
+    bool profiler_remote_{false};  // Target: Remote selected
     void draw_memory_snapshots();
     std::vector<memory::MemorySnapshot> memory_snapshots_;
     int memory_view_{-1}, memory_baseline_{-1}; // profiler UI: shown snapshot and compare target

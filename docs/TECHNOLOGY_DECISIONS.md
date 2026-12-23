@@ -8527,6 +8527,16 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Consequences:** Studio stays responsive while impostors bake. An offline render that does not call `finish_loads` (for example the first frames of a Sequencer movie) may show meshes where cards would be. Test: the background-bakes block of "gpu: foliage beyond its impostor distance draws baked octahedral cards (ADR-0956)".
 
+### ADR-0964: Remote profile link between a Player and Studio
+
+**Status:** Accepted
+
+**Context:** Studio's Profiler measured only the Studio process (audit D5). Unity's Profiler, Unreal Insights and Godot's remote debugger all attach to a running build, and a game usually behaves differently outside the editor (no editor UI, shipped textures, real window sizes). `gamut run --profile F` writes a report only when the run ends.
+
+**Decision:** `net::ProfileServer` and `net::ProfileClient` (`engine/net/profile_link.hpp`) carry JSON messages on the reliable channel of an ordinary `net::Transport`, so UDP and the in-memory test network both work. The server sends `hello` (version and target name) on connect, then `report` every `interval` (0.5 s), but only while a viewer is connected. That means no report is built when nobody watches. The report is the existing `profiler::FrameReport`: `report_value` and `report_from_value` are now public, so `--profile` files and the link share one format, and the format gains `last_ms` fields. A report bigger than the transport's payload limit drops its cheapest scopes, which are sorted by mean time, until it fits. The viewer can send `reset`. `PlayerOptions::profile_port` (`--profile-port` on `gamut run` and the player executable; Studio's default is 27961) creates the server and the frame profiler, and each report carries the same engine counters as `--profile`. Studio's Profiler gets a Target combo (This Studio, Remote Player). Remote Player has an address field and Connect, and draws the remote report with its counters. `gamut profile-watch` is the same client for terminals.
+
+**Consequences:** A shipped or headless build can be profiled from Studio or a shell with the same numbers as `--profile`. Limits: summaries only, twice a second, with no per-frame zones and no remote trace capture. There is no LAN discovery, so the address must be typed. There is no encryption or password, so the port should only be opened on trusted networks. Tests: "profile link streams frame reports to a viewer (ADR-0964)", "profile link trims an oversized report to the payload limit", "frame reports round-trip through JSON (ADR-0964)", "editor: profiler watches a remote player over the profile link (ADR-0964)". Verified by hand: `gamut run samples/arena --profile-port 27999` with `gamut profile-watch` received 20 reports with 106 scopes.
+
 ### ADR-0900: Debug lines split into short pieces; editor grid fade and major lines
 
 **Status:** Accepted (2026-12-23). Extends ADR-0563 (grid and snap settings).

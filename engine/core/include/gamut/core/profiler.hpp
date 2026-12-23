@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
+#include "gamut/core/json.hpp"
 #include "gamut/core/result.hpp"
 
 #include <chrono>
@@ -190,6 +191,10 @@ private:
 
 // JSON summary of a report (CLI `--profile` output and editor export).
 [[nodiscard]] std::string report_json(const FrameReport& report);
+// The JSON object of report_json() as a value, and back (remote profiling, ADR-0964). Fields a
+// report does not carry read as 0; unknown fields are ignored.
+[[nodiscard]] json::Value report_value(const FrameReport& report);
+[[nodiscard]] FrameReport report_from_value(const json::Value& value);
 
 } // namespace gamut::profiler
 

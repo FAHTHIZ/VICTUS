@@ -6,6 +6,7 @@
 // (Slice 23) delta snapshots against acknowledged baselines and (Slice 26) encrypted,
 // authenticated sessions.
 #include "gamut/net/net.hpp"
+#include "gamut/net/profile_link.hpp"
 #include "gamut/world/world.hpp"
 #include "gamut/net/wire.hpp"
 
@@ -3142,4 +3143,106 @@ TEST_CASE("world streaming: the server streams cells around players and replicat
     CHECK(named(ca.scene, "Hoop") == 1);
     CHECK(horizontal(ca.position(ca.find("Barrel")), {20, 1, -5}) < 0.05f);
     std::filesystem::remove_all(root);
+}
+
+TEST_CASE("profile link streams frame reports to a viewer (ADR-0964)") {
+    MemoryNetwork network;
+    ProfileServerOptions so;
+    so.port = 27961;
+    so.target = "arena (Vulkan)";
+    so.interval = 0.25;
+    auto server = ProfileServer::listen(so, std::move(network.listen(27961)).value());
+    REQUIRE(server);
+    int made = 0;
+    const auto make = [&] {
+        ++made;
+        profiler::FrameReport r;
+        r.frames = 120;
+        r.mean_ms = 16.6;
+        r.p95_ms = 18.0;
+        r.last_ms = 15.0 + made;
+        r.scopes.push_back({.name = "sim.tick", .mean_ms = 2.5, .p95_ms = 3.0, .max_ms = 4.0, .last_ms = 2.0, .calls_per_frame = 1.0});
+        r.gpu_frames = 100;
+        r.gpu_mean_ms = 6.0;
+        r.gpu_passes.push_back({.name = "main", .mean_ms = 4.0});
+        r.counters.emplace_back("frame.draw_calls", 42.0);
+        return r;
+    };
+    // No reports are built before anyone watches.
+    (*server)->update(0.0, make);
+    CHECK(made == 0);
+    auto client = ProfileClient::connect("memory", 27961, network.endpoint());
+    REQUIRE(client);
+    double t = 0.0;
+    for (int i = 0; i < 20 && !(*client)->latest(); ++i) {
+        t += 1.0 / 60.0;
+        (*server)->update(t, make);
+        (*client)->update(t);
+    }
+    REQUIRE((*client)->connected());
+    CHECK((*server)->viewers() == 1);
+    CHECK((*client)->target() == "arena (Vulkan)");
+    REQUIRE((*client)->latest());
+    const profiler::FrameReport& got = *(*client)->latest();
+    CHECK(got.frames == 120);
+    CHECK(got.p95_ms == doctest::Approx(18.0));
+    REQUIRE(got.scopes.size() == 1);
+    CHECK(got.scopes[0].name == "sim.tick");
+    CHECK(got.scopes[0].mean_ms == doctest::Approx(2.5));
+    CHECK(got.gpu_mean_ms == doctest::Approx(6.0));
+    REQUIRE(got.counters.size() == 1);
+    CHECK(got.counters[0].second == doctest::Approx(42.0));
+    // The interval paces reports: one second of frames gives about four.
+    const auto before = (*client)->reports_received();
+    for (int i = 0; i < 60; ++i) {
+        t += 1.0 / 60.0;
+        (*server)->update(t, make);
+        (*client)->update(t);
+    }
+    CHECK((*client)->reports_received() - before >= 3);
+    CHECK((*client)->reports_received() - before <= 5);
+    CHECK((*client)->history().size() == (*client)->reports_received());
+    // A reset request reaches the player.
+    (*client)->request_reset();
+    for (int i = 0; i < 5; ++i) {
+        t += 1.0 / 60.0;
+        (*client)->update(t);
+        (*server)->update(t, make);
+    }
+    CHECK((*server)->take_reset_request());
+    CHECK_FALSE((*server)->take_reset_request());
+    // The player going away is reported, not silently stale.
+    server->reset();
+    for (int i = 0; i < 600 && (*client)->connected(); ++i) {
+        t += 0.05;
+        (*client)->update(t);
+    }
+    CHECK_FALSE((*client)->connected());
+    CHECK_FALSE((*client)->status().empty());
+}
+
+TEST_CASE("profile link trims an oversized report to the payload limit") {
+    MemoryNetwork network;
+    auto server = ProfileServer::listen({}, std::move(network.listen(27961)).value());
+    REQUIRE(server);
+    auto client = ProfileClient::connect("memory", 27961, network.endpoint());
+    REQUIRE(client);
+    const auto make = [] {
+        profiler::FrameReport r;
+        r.frames = 10;
+        for (int i = 0; i < 4000; ++i)
+            r.scopes.push_back({.name = "scope.with.a.fairly.long.name." + std::to_string(i), .mean_ms = 4000.0 - i});
+        return r;
+    };
+    double t = 0.0;
+    for (int i = 0; i < 30 && !(*client)->latest(); ++i) {
+        t += 1.0 / 60.0;
+        (*server)->update(t, make);
+        (*client)->update(t);
+    }
+    REQUIRE((*client)->latest());
+    const auto& scopes = (*client)->latest()->scopes;
+    CHECK(scopes.size() < 4000);
+    CHECK(scopes.size() > 100);
+    CHECK(scopes.front().name == "scope.with.a.fairly.long.name.0"); // the most expensive kept
 }

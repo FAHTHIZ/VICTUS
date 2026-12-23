@@ -427,7 +427,61 @@ std::vector<Zone> FrameProfiler::take_recording() {
     return std::move(recorded_);
 }
 
-std::string report_json(const FrameReport& report) {
+std::string report_json(const FrameReport& report) { return json::stringify(report_value(report), true) + "\n"; }
+
+FrameReport report_from_value(const json::Value& v) {
+    FrameReport r;
+    const auto num = [](const json::Value* o, std::string_view key) {
+        const json::Value* f = o ? o->find(key) : nullptr;
+        return f ? f->as_number() : 0.0;
+    };
+    const auto scopes = [&](const json::Value* arr, std::vector<ScopeStats>& out) {
+        if (!arr || !arr->is_array()) return;
+        for (const json::Value& e : arr->as_array()) {
+            ScopeStats s;
+            if (const json::Value* n = e.find("name")) s.name = n->as_string_or("");
+            s.mean_ms = num(&e, "mean_ms");
+            s.p95_ms = num(&e, "p95_ms");
+            s.max_ms = num(&e, "max_ms");
+            s.last_ms = num(&e, "last_ms");
+            s.calls_per_frame = num(&e, "calls_per_frame");
+            out.push_back(std::move(s));
+        }
+    };
+    r.frames = static_cast<std::size_t>(std::max(0.0, num(&v, "frames")));
+    const json::Value* frame = v.find("frame");
+    r.mean_ms = num(frame, "mean_ms");
+    r.p50_ms = num(frame, "p50_ms");
+    r.p95_ms = num(frame, "p95_ms");
+    r.p99_ms = num(frame, "p99_ms");
+    r.max_ms = num(frame, "max_ms");
+    r.last_ms = num(frame, "last_ms");
+    scopes(v.find("scopes"), r.scopes);
+    if (const json::Value* gpu = v.find("gpu")) {
+        r.gpu_frames = static_cast<std::size_t>(std::max(0.0, num(gpu, "frames")));
+        r.gpu_mean_ms = num(gpu, "mean_ms");
+        r.gpu_p95_ms = num(gpu, "p95_ms");
+        r.gpu_max_ms = num(gpu, "max_ms");
+        r.gpu_last_ms = num(gpu, "last_ms");
+        scopes(gpu->find("passes"), r.gpu_passes);
+    }
+    if (const json::Value* custom = v.find("custom_counters"); custom && custom->is_array())
+        for (const json::Value& e : custom->as_array()) {
+            CounterStats c;
+            if (const json::Value* n = e.find("name")) c.name = n->as_string_or("");
+            if (const json::Value* k = e.find("kind")) c.kind = k->as_string_or("") == "per_frame" ? CounterKind::PerFrame : CounterKind::Value;
+            c.mean = num(&e, "mean");
+            c.min = num(&e, "min");
+            c.max = num(&e, "max");
+            c.last = num(&e, "last");
+            r.custom.push_back(std::move(c));
+        }
+    if (const json::Value* counters = v.find("counters"); counters && counters->is_object())
+        for (const auto& [name, value] : counters->as_object()) r.counters.emplace_back(name, value.as_number());
+    return r;
+}
+
+json::Value report_value(const FrameReport& report) {
     json::Value root = json::Value::object();
     root.set("frames", static_cast<double>(report.frames));
     json::Value frame = json::Value::object();
@@ -436,6 +490,7 @@ std::string report_json(const FrameReport& report) {
     frame.set("p95_ms", report.p95_ms);
     frame.set("p99_ms", report.p99_ms);
     frame.set("max_ms", report.max_ms);
+    frame.set("last_ms", report.last_ms);
     root.set("frame", std::move(frame));
     json::Value scopes = json::Value::array();
     for (const auto& s : report.scopes) {
@@ -444,6 +499,7 @@ std::string report_json(const FrameReport& report) {
         v.set("mean_ms", s.mean_ms);
         v.set("p95_ms", s.p95_ms);
         v.set("max_ms", s.max_ms);
+        v.set("last_ms", s.last_ms);
         v.set("calls_per_frame", s.calls_per_frame);
         scopes.push(std::move(v));
     }
@@ -454,6 +510,7 @@ std::string report_json(const FrameReport& report) {
         gpu.set("mean_ms", report.gpu_mean_ms);
         gpu.set("p95_ms", report.gpu_p95_ms);
         gpu.set("max_ms", report.gpu_max_ms);
+        gpu.set("last_ms", report.gpu_last_ms);
         json::Value passes = json::Value::array();
         for (const auto& s : report.gpu_passes) {
             json::Value v = json::Value::object();
@@ -461,6 +518,7 @@ std::string report_json(const FrameReport& report) {
             v.set("mean_ms", s.mean_ms);
             v.set("p95_ms", s.p95_ms);
             v.set("max_ms", s.max_ms);
+            v.set("last_ms", s.last_ms);
             v.set("calls_per_frame", s.calls_per_frame);
             passes.push(std::move(v));
         }
@@ -486,7 +544,7 @@ std::string report_json(const FrameReport& report) {
         for (const auto& [name, value] : report.counters) counters.set(name, value);
         root.set("counters", std::move(counters));
     }
-    return json::stringify(root, true) + "\n";
+    return root;
 }
 
 } // namespace gamut::profiler

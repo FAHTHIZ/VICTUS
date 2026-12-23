@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ### Added
 - MIMIC buttock form (ADR-0656): a rounder lower cheek and a gluteal fold that stays on heavy bodies.
 - MIMIC back landmarks (ADR-0655): a deeper spinal furrow, shoulder blades, sacral dimples, cleft and gluteal fold, and a raking back light in the review renderer.
+- Remote profiling (ADR-0964): `gamut run --profile-port P` and the exported player stream the live frame report (frame-time percentiles, CPU scopes, GPU passes, script and engine counters) over UDP. Studio's Profiler connects to it with Target: Remote Player, and `gamut profile-watch HOST[:PORT]` prints or saves it from a terminal.
 - Studio impostor bakes run in the background (ADR-0963): `GpuAssetCache::set_background_bakes` moves impostor bakes onto worker jobs without turning on asynchronous asset loading, so adding or tuning a foliage layer with impostors no longer stalls the editor for a frame.
 - MIMIC torso landmarks (ADR-0654): linea alba, costal margin, epigastric hollow, ASIS, inguinal groove, gluteal fold and cleft, and a pectoral edge on masculine bodies, all fading with body fat.
 - Procedural trees as foliage species (ADR-0962): `TreeComponent.single_mesh` builds the tree as one merged mesh on its own entity, so a Foliage layer can scatter it with impostors. Terrain Tools gets Add Tree Foliage (branched trees, sparse spacing, impostors past 60 m) and the species palette names the tree kind.

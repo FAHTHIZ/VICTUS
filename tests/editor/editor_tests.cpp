@@ -18,6 +18,7 @@
 #include "gamut/gameplay/gameplay.hpp"
 #include "gamut/gameui/gameui.hpp"
 #include "gamut/net/net.hpp"
+#include "gamut/net/profile_link.hpp"
 #include "gamut/physics/physics.hpp"
 #include "gamut/project/project.hpp"
 #include "gamut/project/starter_materials.hpp"
@@ -2492,6 +2493,51 @@ TEST_CASE("editor: graph debugging highlights running nodes and the failing node
     CHECK(ed.graph_node_runs(log) >= 1);
     ed.stop();
     h.frames(1);
+}
+
+TEST_CASE("editor: profiler watches a remote player over the profile link (ADR-0964)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "RemoteProf", "RemoteProf", "3d").ok());
+    h.ed->set_show_profiler(true);
+    gamut::net::MemoryNetwork network;
+    gamut::net::ProfileServerOptions so;
+    so.target = "RemoteProf (Vulkan)";
+    so.interval = 0.0;
+    auto server = gamut::net::ProfileServer::listen(so, std::move(network.listen(so.port)).value());
+    REQUIRE(server);
+    CHECK_FALSE(h.ed->connect_remote_profiler("127.0.0.1:notaport").ok());
+    REQUIRE(h.ed->connect_remote_profiler("memory:27961", network.endpoint()).ok());
+    const auto make = [] {
+        gamut::profiler::FrameReport r;
+        r.frames = 60;
+        r.mean_ms = 8.0;
+        r.last_ms = 7.5;
+        r.scopes.push_back({.name = "player.frame", .mean_ms = 8.0});
+        r.counters.emplace_back("gpu.texture_bytes", 64.0 * 1024 * 1024);
+        r.counters.emplace_back("frame.draw_calls", 310.0);
+        return r;
+    };
+    double t = 0.0;
+    for (int i = 0; i < 20; ++i) {
+        t += 1.0 / 60.0;
+        (*server)->update(t, make);
+        h.frames(1); // Studio polls the client and draws the Remote view
+    }
+    const auto* rc = h.ed->remote_profiler();
+    REQUIRE(rc != nullptr);
+    CHECK(rc->connected());
+    CHECK(rc->target() == "RemoteProf (Vulkan)");
+    REQUIRE(rc->latest());
+    CHECK(rc->latest()->scopes.at(0).name == "player.frame");
+    CHECK(rc->latest()->counters.size() == 2);
+    CHECK(rc->reports_received() >= 5);
+    // The local profiler keeps running underneath.
+    CHECK(h.ed->profiler_report().frames >= 10);
+    h.ed->disconnect_remote_profiler();
+    CHECK(h.ed->remote_profiler() == nullptr);
+    h.frames(2);
 }
 
 TEST_CASE("editor: profiler window reports frame percentiles, scopes and records a trace") {

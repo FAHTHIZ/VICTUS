@@ -275,3 +275,38 @@ TEST_CASE("profiler: custom counters (ADR-0602)") {
     profiler::counters_clear();
     CHECK(profiler::counters_snapshot().empty());
 }
+
+TEST_CASE("frame reports round-trip through JSON (ADR-0964)") {
+    profiler::FrameReport r;
+    r.frames = 300;
+    r.mean_ms = 12.5;
+    r.p50_ms = 12.0;
+    r.p99_ms = 20.0;
+    r.last_ms = 11.0;
+    r.scopes.push_back({.name = "render", .mean_ms = 5.0, .p95_ms = 6.0, .max_ms = 9.0, .last_ms = 4.5, .calls_per_frame = 1.0});
+    r.gpu_frames = 290;
+    r.gpu_p95_ms = 7.0;
+    r.gpu_passes.push_back({.name = "shadows", .mean_ms = 1.5});
+    profiler::CounterStats c;
+    c.name = "enemies";
+    c.kind = profiler::CounterKind::PerFrame;
+    c.last = 3;
+    c.max = 9;
+    r.custom.push_back(c);
+    r.counters.emplace_back("frame.triangles", 123456.0);
+    const auto back = profiler::report_from_value(*json::parse(profiler::report_json(r)));
+    CHECK(back.frames == 300);
+    CHECK(back.p99_ms == doctest::Approx(20.0));
+    CHECK(back.last_ms == doctest::Approx(11.0));
+    REQUIRE(back.scopes.size() == 1);
+    CHECK(back.scopes[0].last_ms == doctest::Approx(4.5));
+    CHECK(back.gpu_frames == 290);
+    CHECK(back.gpu_p95_ms == doctest::Approx(7.0));
+    REQUIRE(back.gpu_passes.size() == 1);
+    CHECK(back.gpu_passes[0].name == "shadows");
+    REQUIRE(back.custom.size() == 1);
+    CHECK(back.custom[0].kind == profiler::CounterKind::PerFrame);
+    CHECK(back.custom[0].max == doctest::Approx(9.0));
+    REQUIRE(back.counters.size() == 1);
+    CHECK(back.counters[0].first == "frame.triangles");
+}

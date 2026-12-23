@@ -27,6 +27,7 @@
 #include "gamut/sequencer/sequencer.hpp"
 #include "gamut/navigation/navigation.hpp"
 #include "gamut/net/net.hpp"
+#include "gamut/net/profile_link.hpp"
 #include "gamut/particles/particles.hpp"
 #include "gamut/physics/physics.hpp"
 #include "gamut/platform/platform.hpp"
@@ -635,7 +636,21 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     runtime::SceneViewStats last_view;
     std::uint64_t last_view_draws = 0;
     std::uint32_t last_view_passes = 0;
-    if (!o.profile.empty() || !o.trace.empty()) {
+    // Live profiling from Studio (ADR-0964): publish the rolling report to a connected Profiler.
+    std::unique_ptr<net::ProfileServer> profile_server;
+    if (o.profile_port != 0) {
+        net::ProfileServerOptions po;
+        po.port = o.profile_port;
+        po.target = std::format("{} ({})", proj->settings().name.empty() ? std::string("game") : proj->settings().name,
+                                dev ? rhi::to_string(dev->capabilities().backend) : "no GPU");
+        if (auto link = net::ProfileServer::listen(po)) {
+            profile_server = std::move(link).value();
+            GAMUT_LOG_INFO("player", "profile link listening on UDP port {}", o.profile_port);
+        } else {
+            GAMUT_LOG_WARN("player", "profile link: {}", link.error().message);
+        }
+    }
+    if (!o.profile.empty() || !o.trace.empty() || profile_server) {
         frame_profiler.emplace(600);
         if (!o.trace.empty()) frame_profiler->record(600);
         // GPU pass times in the --profile report where the build and device have timestamps (ADR-0500).
@@ -646,6 +661,53 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         if (dev && dev->gpu_timing())
             for (const rhi::GpuPassTiming& t : dev->take_gpu_timings()) frame_profiler->gpu_pass(t.label, t.ms);
         frame_profiler->frame();
+    };
+    // Engine counters appended to a frame report: the --profile file and the live link (ADR-0964).
+    const auto add_profile_counters = [&](profiler::FrameReport& r) {
+        const rhi::DeviceStats ds = dev ? dev->stats() : rhi::DeviceStats{};
+        auto& c = r.counters;
+        c.emplace_back("gpu.texture_bytes", static_cast<double>(ds.texture_bytes));
+        c.emplace_back("gpu.buffer_bytes", static_cast<double>(ds.buffer_bytes));
+        c.emplace_back("gpu.live_textures", static_cast<double>(ds.live_textures));
+        c.emplace_back("gpu.live_buffers", static_cast<double>(ds.live_buffers));
+        c.emplace_back("gpu.pass_timing", dev && dev->gpu_timing() ? 1.0 : 0.0);
+        if (ds.frames_submitted > 0)
+            c.emplace_back("gpu.draw_calls_per_frame", static_cast<double>(ds.draw_calls) / static_cast<double>(ds.frames_submitted));
+        // Deterministic counters of the last frame (same scene, frame count and size give the
+        // same values on every machine); tests/perf/budgets.json gates them.
+        const auto& ss = last_view.scene;
+        c.emplace_back("frame.draw_calls", static_cast<double>(last_view_draws));
+        c.emplace_back("frame.render_passes", static_cast<double>(last_view_passes));
+        c.emplace_back("frame.triangles", static_cast<double>(ss.triangles));
+        c.emplace_back("frame.shadow_triangles", static_cast<double>(ss.shadow_triangles));
+        c.emplace_back("frame.submitted", static_cast<double>(ss.submitted));
+        c.emplace_back("frame.visible", static_cast<double>(ss.visible));
+        c.emplace_back("frame.culled", static_cast<double>(ss.culled));
+        c.emplace_back("frame.shadow_casters", static_cast<double>(ss.shadow_casters));
+        c.emplace_back("frame.reflection_probes", static_cast<double>(ss.reflection_probes));
+        c.emplace_back("frame.main_batches", static_cast<double>(ss.main_batches));
+        c.emplace_back("frame.shadow_batches", static_cast<double>(ss.shadow_batches + ss.local_shadow_draws));
+        c.emplace_back("frame.transparent_draws", static_cast<double>(ss.transparent_draws));
+        c.emplace_back("frame.transparent_triangles", static_cast<double>(ss.transparent_triangles));
+        c.emplace_back("frame.alpha_tested_draws", static_cast<double>(ss.alpha_tested_draws));
+        c.emplace_back("frame.surface_shader_draws", static_cast<double>(ss.surface_shader_draws));
+        c.emplace_back("frame.sprites", static_cast<double>(last_view.sprites));
+        c.emplace_back("frame.ui_items", static_cast<double>(last_view.ui.items));
+        c.emplace_back("scene.entities", static_cast<double>(scene.size()));
+        c.emplace_back("sim.systems", static_cast<double>(sim.systems().size()));
+        if (const auto* lod = gameplay::simulation_lod_stats(scene)) {
+            c.emplace_back("sim.lod_entities", static_cast<double>(lod->entities));
+            c.emplace_back("sim.lod_due", static_cast<double>(lod->due));
+            for (int ti = 0; ti < gameplay::kSimulationLodTiers; ++ti)
+                c.emplace_back(std::string("sim.lod_tier") + static_cast<char>('0' + ti),
+                               static_cast<double>(lod->tiers[static_cast<std::size_t>(ti)]));
+        }
+        if (memory::allocation_tracking_enabled()) {
+            const auto ms = memory::allocation_stats();
+            c.emplace_back("cpu.live_bytes", static_cast<double>(ms.live_bytes));
+            c.emplace_back("cpu.peak_live_bytes", static_cast<double>(ms.peak_live_bytes));
+            c.emplace_back("cpu.allocations", static_cast<double>(ms.allocations));
+        }
     };
     // GPU device loss (ADR-0157): the scene, scripts, physics, audio and network session live on
     // the CPU and survive; only GPU objects are rebuilt. Recovery runs at the top of a frame, when
@@ -779,6 +841,14 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             if (!lifecycle.suspended()) last = platform::Platform::seconds(); // no time jump on resume
         }
         profile_frame();
+        if (profile_server) {
+            profile_server->update(platform::Platform::seconds(), [&] {
+                profiler::FrameReport r = frame_profiler->report();
+                add_profile_counters(r);
+                return r;
+            });
+            if (profile_server->take_reset_request()) frame_profiler->reset();
+        }
         if ((*plat)->quit_requested()) break;
         if (lifecycle.suspended()) {
             // The surface may be gone: render nothing. Networked sessions keep simulating so the
@@ -1079,50 +1149,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         if (dev && dev->gpu_timing()) dev->wait_idle(); // the last frames' GPU timings
         profile_frame();
         report.profile = frame_profiler->report();
-        const rhi::DeviceStats ds = dev ? dev->stats() : rhi::DeviceStats{};
-        auto& c = report.profile.counters;
-        c.emplace_back("gpu.texture_bytes", static_cast<double>(ds.texture_bytes));
-        c.emplace_back("gpu.buffer_bytes", static_cast<double>(ds.buffer_bytes));
-        c.emplace_back("gpu.live_textures", static_cast<double>(ds.live_textures));
-        c.emplace_back("gpu.live_buffers", static_cast<double>(ds.live_buffers));
-        c.emplace_back("gpu.pass_timing", dev && dev->gpu_timing() ? 1.0 : 0.0);
-        if (ds.frames_submitted > 0)
-            c.emplace_back("gpu.draw_calls_per_frame", static_cast<double>(ds.draw_calls) / static_cast<double>(ds.frames_submitted));
-        // Deterministic counters of the last frame (same scene, frame count and size give the
-        // same values on every machine); tests/perf/budgets.json gates them.
-        const auto& ss = last_view.scene;
-        c.emplace_back("frame.draw_calls", static_cast<double>(last_view_draws));
-        c.emplace_back("frame.render_passes", static_cast<double>(last_view_passes));
-        c.emplace_back("frame.triangles", static_cast<double>(ss.triangles));
-        c.emplace_back("frame.shadow_triangles", static_cast<double>(ss.shadow_triangles));
-        c.emplace_back("frame.submitted", static_cast<double>(ss.submitted));
-        c.emplace_back("frame.visible", static_cast<double>(ss.visible));
-        c.emplace_back("frame.culled", static_cast<double>(ss.culled));
-        c.emplace_back("frame.shadow_casters", static_cast<double>(ss.shadow_casters));
-        c.emplace_back("frame.reflection_probes", static_cast<double>(ss.reflection_probes));
-        c.emplace_back("frame.main_batches", static_cast<double>(ss.main_batches));
-        c.emplace_back("frame.shadow_batches", static_cast<double>(ss.shadow_batches + ss.local_shadow_draws));
-        c.emplace_back("frame.transparent_draws", static_cast<double>(ss.transparent_draws));
-        c.emplace_back("frame.transparent_triangles", static_cast<double>(ss.transparent_triangles));
-        c.emplace_back("frame.alpha_tested_draws", static_cast<double>(ss.alpha_tested_draws));
-        c.emplace_back("frame.surface_shader_draws", static_cast<double>(ss.surface_shader_draws));
-        c.emplace_back("frame.sprites", static_cast<double>(last_view.sprites));
-        c.emplace_back("frame.ui_items", static_cast<double>(last_view.ui.items));
-        c.emplace_back("scene.entities", static_cast<double>(scene.size()));
-        c.emplace_back("sim.systems", static_cast<double>(sim.systems().size()));
-        if (const auto* lod = gameplay::simulation_lod_stats(scene)) {
-            c.emplace_back("sim.lod_entities", static_cast<double>(lod->entities));
-            c.emplace_back("sim.lod_due", static_cast<double>(lod->due));
-            for (int ti = 0; ti < gameplay::kSimulationLodTiers; ++ti)
-                c.emplace_back(std::string("sim.lod_tier") + static_cast<char>('0' + ti),
-                               static_cast<double>(lod->tiers[static_cast<std::size_t>(ti)]));
-        }
-        if (memory::allocation_tracking_enabled()) {
-            const auto ms = memory::allocation_stats();
-            c.emplace_back("cpu.live_bytes", static_cast<double>(ms.live_bytes));
-            c.emplace_back("cpu.peak_live_bytes", static_cast<double>(ms.peak_live_bytes));
-            c.emplace_back("cpu.allocations", static_cast<double>(ms.allocations));
-        }
+        add_profile_counters(report.profile);
         if (!o.profile.empty())
             if (auto st = fs::write_text_atomic(o.profile, profiler::report_json(report.profile)); !st && result.ok()) result = std::move(st).error();
         if (!o.trace.empty()) {

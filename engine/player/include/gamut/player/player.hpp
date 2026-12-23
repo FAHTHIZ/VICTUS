@@ -100,6 +100,9 @@ struct PlayerOptions {
     // trace of the session (the first 600 frames) when it ends.
     fs::Path profile;
     fs::Path trace;
+    // Live profiling (ADR-0964): non-zero publishes the rolling frame report on this UDP port
+    // for Studio's Profiler (Remote target). net::kDefaultProfilePort is 27961.
+    std::uint16_t profile_port{0};
     // Console variable overrides (ADR-0513): "+set", name, value triples applied after the
     // player registers r.quality, r.render_scale and game.time_scale (cvar::Registry::apply_args).
     std::vector<std::string> cvar_args;
