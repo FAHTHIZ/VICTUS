@@ -16,6 +16,7 @@
 
 #include "gamut/anatomy/anatomy.hpp"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -29,20 +30,32 @@ enum class Quality : std::uint8_t { Off, Low, Medium, High };
 [[nodiscard]] std::string_view quality_name(Quality q) noexcept;
 
 struct Region {
-    std::string name;                // free text ("abdomen", "tail_base")
-    std::vector<std::string> joints; // skin weighted to these joints belongs to the region
-    float min_weight{0.35f};         // summed weight of `joints` where the region starts (feathered to 1)
-    float depth_min{0.02f};          // metres of tissue over the nearest bone where motion starts ...
-    float depth_max{0.07f};          // ... and where it is full
-    float frequency_hz{3.0f};        // spring stiffness as natural frequency, 0.5 .. 12
-    float damping{0.35f};            // damping ratio, 0.05 .. 2 (1 = critical)
-    float max_offset{0.015f};        // metres a handle may lag its skinned position
-    float compression{0.35f};        // inward travel along the normal, as a fraction of max_offset
-    float sag{0.0f};                 // metres the tissue hangs under gravity, 0 .. 0.05: posed so its
-                                     // rest "down" turns away from gravity, it settles this far
-                                     // toward the new down (the rest mesh already holds its sag)
-    float mass{0.6f};                // share of a bone speed change the tissue lags by, 0 .. 2
-    std::uint32_t handles{6};        // springs at Medium quality (Low halves, High doubles)
+    std::string name;                 // free text ("abdomen", "tail_base")
+    std::vector<std::string> joints;  // skin weighted to these joints belongs to the region
+    float min_weight{0.35f};          // summed weight of `joints` where the region starts (feathered to 1)
+    float depth_min{0.02f};           // metres of tissue over the nearest bone where motion starts ...
+    float depth_max{0.07f};           // ... and where it is full
+    float frequency_hz{3.0f};         // spring stiffness as natural frequency, 0.5 .. 12
+    float damping{0.35f};             // damping ratio, 0.05 .. 2 (1 = critical)
+    float max_offset{0.015f};         // metres a handle may lag its skinned position
+    float compression{0.35f};         // inward travel along the normal, as a fraction of max_offset
+    float sag{0.0f};                  // metres the tissue hangs under gravity, 0 .. 0.05: posed so its
+                                      // rest "down" turns away from gravity, it settles this far
+                                      // toward the new down (the rest mesh already holds its sag)
+    float mass{0.6f};                 // share of a bone speed change the tissue lags by, 0 .. 2
+    std::uint32_t handles{6};         // springs at Medium quality (Low halves, High doubles)
+    std::vector<std::string> collide; // Profile::colliders this region's tissue may not sink into
+};
+
+// A body collider: the skin over the bone chain `from` -> `to` (joint names), as this frame's
+// skinned surface (thinned samples with their normals), so it follows any pose, identity or
+// animation without joint input. Tissue that moves may not end up deeper behind a collider's
+// surface than its skinned position is (resting contact, such as thighs that touch, stays exactly
+// as skinned). Needs normals in Simulator::step.
+struct Collider {
+    std::string name;
+    std::string from, to;
+    float radius_scale{1.0f}; // contact range x this, 0.5 .. 1.5 (the range is 2 cm)
 };
 
 struct Profile {
@@ -53,6 +66,7 @@ struct Profile {
     float teleport_distance{0.5f};  // a handle target jumping farther than this in one step resets
     math::Vec3 gravity{0, -1, 0};   // world down at 1 g (scale for low gravity; zero disables sag)
     std::vector<Region> regions;
+    std::vector<Collider> colliders; // at most 32
 };
 
 // The conservative default for the starter layout (abdomen, gluteal, thighs, upper arms, chest,
@@ -62,7 +76,8 @@ struct Profile {
 
 // Text form: "tissue_profile 1", then "name", "quality", "budget_ms", "max_handles",
 // "teleport_distance" lines and "region <name>" ... "end" blocks with one "key value..." per line
-// (keys as in Region). '#' starts a comment.
+// (keys as in Region) and "collider <name>" ... "end" blocks ("bone <from> <to>", "radius_scale").
+// A region's "collide a b" names colliders. '#' starts a comment.
 [[nodiscard]] std::string to_text(const Profile& profile);
 struct ProfileResult {
     std::optional<Profile> profile;
@@ -77,6 +92,8 @@ struct Stats {
     std::size_t memory_bytes{0};  // simulator state and bindings
     double last_ms{0};            // wall time of the last step()
     std::uint32_t over_budget{0}; // consecutive steps above Profile::budget_ms
+    std::uint32_t colliders{0};   // colliders fitted to this body
+    std::uint32_t contacts{0};    // vertices a collider pushed back in the last step()
     bool reset{false};            // the last step() reset (first step, reset() or a teleport)
 };
 
@@ -116,6 +133,17 @@ class Simulator {
     };
     struct RegionState {
         float omega, zeta, max_offset, compression, mass, sag;
+        std::uint32_t colliders; // bit mask over colliders_
+    };
+    // A collider is the other limb's own skinned surface: skin vertices on its bone chain,
+    // thinned to about one per 1.5 cm, hashed into a grid every step.
+    struct ColliderState {
+        std::vector<std::uint32_t> samples;
+        float range{0.02f}; // contact search radius and grid cell
+        math::Vec3 lo, hi;  // posed bounds this step (grown by the contact range)
+    };
+    struct Grid {
+        std::vector<std::uint32_t> head, next, item; // chained buckets over all colliders' samples
     };
     void build();
     // Where gravity holds a handle's offset in this frame (zero at rest).
@@ -131,6 +159,13 @@ class Simulator {
     std::vector<std::uint32_t> vertex_, start_, handle_of_;
     std::vector<float> weight_of_, vertex_mobility_, vertex_compression_;
     std::vector<float> mobility_all_;
+    std::vector<ColliderState> colliders_;
+    std::vector<std::uint32_t> vertex_colliders_;     // per moving vertex: bit mask over colliders_
+    std::vector<Grid> grids_;                         // per collider
+    std::vector<std::uint32_t> adj_start_, adj_;      // skin neighbours of each moving vertex (local)
+    std::vector<math::Vec3> smooth_;                  // contact smoothing scratch (local)
+    std::vector<std::uint8_t> in_patch_;              // contact patch membership (local)
+    std::vector<std::uint32_t> contact_list_, patch_; // pushed vertices and their patch (local)
     std::vector<math::Vec3> offset_;
     float accumulator_{0};
     float significance_{1}, fade_{1};

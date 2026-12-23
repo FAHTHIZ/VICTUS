@@ -121,6 +121,17 @@ TEST_CASE("Tissue: profiles are text, round-trip and reject bad input") {
     CHECK_FALSE(tissue::parse_profile("tissue_profile 1\nregion a\n joints Spine\n frequency 40\nend\n").profile);
     CHECK_FALSE(tissue::parse_profile("tissue_profile 1\nregion a\n joints Spine\n").profile); // no end
     CHECK_FALSE(tissue::parse_profile("tissue_profile 1\nregion a\nend\n").profile);           // no joints
+    // Colliders round-trip and regions may only name defined ones.
+    REQUIRE(d.colliders.size() >= 5);
+    CHECK(back.profile->colliders.size() == d.colliders.size());
+    CHECK(back.profile->colliders[1].from == d.colliders[1].from);
+    CHECK(back.profile->regions[3].collide == d.regions[3].collide);
+    const auto unknown = tissue::parse_profile("tissue_profile 1\nregion a\n joints Spine\n collide legs\nend\n");
+    CHECK_FALSE(unknown.profile);
+    CHECK(unknown.error.find("legs") != std::string::npos);
+    CHECK_FALSE(tissue::parse_profile("tissue_profile 1\ncollider c\nend\n").profile);          // no bone
+    CHECK_FALSE(tissue::parse_profile("tissue_profile 1\ncollider c\n bone A B\n").profile);    // no end
+    CHECK_FALSE(tissue::parse_profile("tissue_profile 1\ncollider c\n bone A\nend\n").profile); // one joint
 }
 
 TEST_CASE("Tissue: a still body stays exactly at rest, and motion jiggles, stays bounded and settles") {
@@ -446,4 +457,81 @@ TEST_CASE("Tissue: quality tiers, significance and budgets") {
     MESSAGE("tissue step: " << ms << " ms per frame (" << t.stats().handles << " handles, " << t.stats().vertices
                             << " vertices)");
     CHECK(ms < (GAMUT_TISSUE_SLOW ? 10.0 : double(prof.budget_ms)));
+}
+
+TEST_CASE("Tissue: thighs pressed together do not sink into each other") {
+    // Legs drawn together until the inner thighs touch, swaying hard from side to side, with the
+    // thigh tissue made loose (20 mm, heavy) so it would swing well into the other thigh.
+    const Body b = mimic::generate();
+    const int ul = joint(b, "UpperLeg.L"), ur = joint(b, "UpperLeg.R"), kl = joint(b, "LowerLeg.L");
+    REQUIRE(ul >= 0);
+    REQUIRE(ur >= 0);
+    const auto motion = [&](float t) {
+        const float x = 0.05f * std::sin(2 * 3.14159265f * 2.5f * t);
+        return make_pose(b, {x, 0, 0},
+                         {{ul, Quat::axis_angle({0, 0, 1}, 0.06f)}, {ur, Quat::axis_angle({0, 0, 1}, -0.06f)}});
+    };
+    const float hip = b.joints[std::size_t(ul)].world_position.y, knee = b.joints[std::size_t(kl)].world_position.y;
+    struct Result {
+        float worst{0};
+        std::uint32_t contacts{0};
+        double ms{0};
+    };
+    const auto run = [&](bool collide) {
+        tissue::Profile prof = tissue::default_profile();
+        for (auto& r : prof.regions) {
+            if (!collide) r.collide.clear();
+            if (r.name.starts_with("thigh")) r.max_offset = 0.02f, r.mass = 1.2f;
+        }
+        tissue::Simulator sim(b, prof);
+        CHECK(sim.stats().colliders == prof.colliders.size());
+        const auto mob = sim.mobility();
+        std::vector<std::uint32_t> left, right;
+        for (std::uint32_t v = 0; v < b.positions.size(); ++v) {
+            const Vec3 p = b.positions[v];
+            if (p.y < knee || p.y > hip) continue;
+            if (mob[v] > 0.05f && p.x > 0.005f) left.push_back(v);
+            if (p.x < -0.005f) right.push_back(v);
+        }
+        // Penetration of a moved left-thigh vertex behind the right thigh's skinned surface (the
+        // nearest right vertex's tangent plane), beyond what the skinned pose already has.
+        Result res;
+        std::vector<Vec3> pos, nrm;
+        for (int f = 0; f <= 120; ++f) {
+            skin(b, motion(float(f) / 60), pos, nrm);
+            const std::vector<Vec3> skinned = pos;
+            sim.step(f == 0 ? 0.0f : 1.0f / 60, pos, nrm);
+            res.contacts = std::max(res.contacts, sim.stats().contacts);
+            res.ms += sim.stats().last_ms;
+            if (f % 4) continue;
+            const auto nearest = [&](Vec3 x, float& d2) {
+                d2 = 1e9f;
+                std::uint32_t q = 0;
+                for (const std::uint32_t w : right) {
+                    const Vec3 d = x - skinned[w];
+                    if (const float dd = math::dot(d, d); dd < d2) d2 = dd, q = w;
+                }
+                return q;
+            };
+            for (const std::uint32_t v : left) {
+                float da = 0, db = 0;
+                const std::uint32_t qa = nearest(skinned[v], da);
+                if (da > 0.03f * 0.03f) continue;
+                const std::uint32_t qb = nearest(pos[v], db);
+                const float p0 = std::max(0.0f, -math::dot(skinned[v] - skinned[qa], nrm[qa]));
+                const float p1 = std::max(0.0f, -math::dot(pos[v] - skinned[qb], nrm[qb]));
+                res.worst = std::max(res.worst, p1 - p0);
+            }
+        }
+        res.ms /= 121;
+        return res;
+    };
+    const Result off = run(false), on = run(true);
+    MESSAGE("thigh contact: " << off.worst * 1000 << " mm into the other thigh without colliders, " << on.worst * 1000
+                              << " mm with (" << on.contacts << " vertices pushed, " << on.ms << " ms per step vs "
+                              << off.ms << ")");
+    CHECK(off.worst > 0.005f); // the scene does drive the thighs into each other
+    CHECK(on.worst < 0.0005f);
+    CHECK(on.contacts > 0);
+    CHECK(off.contacts == 0);
 }

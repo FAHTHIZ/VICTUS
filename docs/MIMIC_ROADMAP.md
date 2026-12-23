@@ -263,12 +263,15 @@ Design notes from the M3 survey (2026-12-22):
 - [x] Implement a first CPU-friendly secondary-motion vertical slice for MIMIC: animation-driven inertial response, gravity, damping, bounded deformation, stable reset/teleport handling, and deterministic fixed-step evaluation. It must work with generated identities and the existing skeleton/skin deformation path.
       (ADR-0625 `tissue::Simulator`: inertia, damping, bounds, teleport reset, fixed step, 0.05 ms.
       Gravity: pose-dependent sag from surface frames. Open: a hook in the editor, CLI and clip bake.)
-- [ ] Add collision constraints against the character's own body and relevant attached geometry, with safeguards against penetration, inversion, runaway oscillation, and visible seams. Define how cloth/hair/attachments can later share collision data without coupling MIMIC to one solver.
+- [x] Add collision constraints against the character's own body and relevant attached geometry, with safeguards against penetration, inversion, runaway oscillation, and visible seams. Define how cloth/hair/attachments can later share collision data without coupling MIMIC to one solver.
+      (ADR-0627: named joint-chain colliders sampled from the skinned surface, handle and vertex
+      contacts, smoothed contact patch; open: penetration skinning already creates, GPU, sharing
+      with cloth/hair in practice.)
 - [ ] Support authorable region masks and per-character/per-region enablement; provide conservative defaults and explicit opt-in profiles. Do not assume every body region should simulate.
 - [ ] Add quality tiers (off / low / medium / high), distance and significance-based throttling, stable LOD behavior, and hard per-character time/memory budgets. Measure on low-end CPU targets before enabling by default.
       (ADR-0625: tiers, significance fade, handle cap, time stats; open: distance policy, low-end numbers.)
 - [ ] Add tests for rest-pose stability, impulse response, damping, timestep variation, determinism, collision/penetration, identity extremes, asymmetric bodies, animation transitions, teleports, save/load of profiles, and budget enforcement.
-      (ADR-0625: all but collision, in `tests/anatomy/tissue_tests.cpp`.)
+      (ADR-0625, ADR-0627: all listed, in `tests/anatomy/tissue_tests.cpp`; open: visual regression.)
 - [ ] Add visual regression scenes and captures showing the same character at rest, during locomotion, abrupt direction changes, jumps/landings, and facial motion under multiple profiles. Report measured frame cost and limitations; do not claim realism from a single static render.
 - [ ] Record the architecture in a new ADR and update MIMIC docs, roadmap, known limitations, and the technology registry. Keep this subsystem modular so a future full soft-body solver can replace or augment the first implementation without changing character content formats.
 
@@ -283,7 +286,10 @@ Design notes from the M3 survey (2026-12-22):
       expression preview; live preview uses the engine renderer (ADR-0626: look lines in `.gbody`,
       bare body while dragging, dressed with hair and a 256² vertex-colour bake on release). Open:
       the preview uses the editor's lit preview shader, not the skin profile; no captured clips.
-- [ ] Export GLB with morph targets, eye/teeth/tongue meshes and materials; re-import passes validation.
+- [x] Export GLB with morph targets, eye/teeth/tongue meshes and materials; re-import passes validation.
+      (`tests/anatomy/mimic_export_tests.cpp`: every part's material, maps, alpha modes, cornea
+      clearcoat, skin transmission, 52 shapes + correctives, 60 joints, pose clips. Importer gaps
+      it records: blended layers import alpha-tested, `MSFT_lod` levels import as separate meshes.)
 - [x] Captured body motion: BVH (RGB MoCap, Mixamo, SMPL, Unreal names) retargeted onto any body
       and exported as a glTF clip with `gamut body --mocap/--face` (ADR-0623). Open: FBX, IK foot
       cleanup, twist distribution, head rotation from face files, captured clips in the Creator.
@@ -456,3 +462,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   `generate(design, look)`, `preview_colors`/`preview_indices`; Creator model switch, identity,
   skin, eye, hair and export cards; save writes `.gbody` + rigged `.glb`. Two new cases
   (`mimic_appearance_tests.cpp`, 28 assertions).
+- 2026-12-23: M6 soft tissue collision (ADR-0627): `collider` blocks and `collide` lists, samples
+  from the skinned surface, anti-tunnelling plane lookup, smoothed contact patches; thigh contact
+  12.87 mm -> 0.0001 mm; walk step 0.25 ms. M8 export round-trip test (301 assertions).

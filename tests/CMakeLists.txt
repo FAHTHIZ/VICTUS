@@ -569,6 +569,13 @@ gamut_add_test(gamut_anatomy_tests
     DEPS GAMUT::Anatomy
     LABELS anatomy)
 target_compile_definitions(gamut_anatomy_tests PRIVATE GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+# MIMIC export round trip (M8) through the engine's own glTF importer.
+if(TARGET GAMUT::Assets)
+    gamut_add_test(gamut_mimic_export_tests
+        SOURCES anatomy/mimic_export_tests.cpp
+        DEPS GAMUT::Anatomy GAMUT::Assets
+        LABELS anatomy)
+endif()
 
 gamut_add_test(gamut_human_tests
     SOURCES human/human_tests.cpp human/rig_tests.cpp
