@@ -6,6 +6,7 @@
 #include "gltf_writer.hpp"
 #include "gamut/assets/database.hpp"
 #include "gamut/assets/importers.hpp"
+#include "gamut/assets/texture_compression.hpp"
 #include "gamut/core/fs.hpp"
 #include "gamut/render/image.hpp"
 
@@ -15,6 +16,8 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <limits>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -211,6 +214,7 @@ TEST_CASE("gltf import: KHR_texture_basisu textures import, with or without a fa
         s.optimize_meshes = false;
         s.lods = 0;
         s.generate_tangents = false;
+        s.texture_compression = "astc4x4";
         assets::ImportResult res;
         auto model = assets::import_gltf_memory(std::vector<std::uint8_t>(text.begin(), text.end()), "basisu.gltf", s, &res);
         REQUIRE_MESSAGE(model.ok(), model.error().message);
@@ -219,5 +223,155 @@ TEST_CASE("gltf import: KHR_texture_basisu textures import, with or without a fa
         REQUIRE(model->textures.size() == 1);
         CHECK(model->textures[0].mips.at(0).width == 64);
         CHECK(model->textures[0].mips.at(0).height == 48);
+        // The file's 7 stored levels are used, and ASTC 4x4 is transcoded from them (ADR-0805).
+        const auto& t = model->textures[0];
+        REQUIRE(t.mips.size() == 7);
+        REQUIRE(t.compressed.size() == 1);
+        CHECK(t.compressed[0].codec == assets::TextureCodec::ASTC4x4);
+        CHECK(t.compressed[0].levels.size() == 7);
+        auto level1 = render::transcode_ktx2_levels(ktx2, 1, 1, render::Ktx2Target::RGBA8);
+        REQUIRE(level1.ok());
+        CHECK(t.mips[1].pixels == (*level1)[0]);
+        auto astc1 = render::transcode_ktx2_levels(ktx2, 1, 1, render::Ktx2Target::ASTC4x4);
+        REQUIRE(astc1.ok());
+        CHECK(t.compressed[0].levels[1] == (*astc1)[0]);
+    }
+}
+
+// ---- Direct Basis transcodes in the cook (ADR-0805) ----------------------------------------------
+
+namespace {
+
+assets::TextureImportSettings with_compression(const char* setting) {
+    assets::TextureImportSettings s;
+    s.compression = setting;
+    return s;
+}
+
+// Every variant covers every cooked level with correctly sized block data.
+void check_variants(const assets::CookedTexture& t) {
+    for (const auto& v : t.compressed) {
+        CAPTURE(assets::to_string(v.codec));
+        REQUIRE(v.levels.size() == t.mips.size());
+        for (std::size_t i = 0; i < t.mips.size(); ++i)
+            CHECK(v.levels[i].size() ==
+                  rhi::mip_size_bytes(assets::codec_format(v.codec, t.srgb), t.mips[i].width, t.mips[i].height));
+    }
+}
+
+const assets::CompressedMips& variant(const assets::CookedTexture& t, assets::TextureCodec codec) {
+    const auto it = std::ranges::find_if(t.compressed, [&](const auto& v) { return v.codec == codec; });
+    REQUIRE(it != t.compressed.end());
+    return *it;
+}
+
+} // namespace
+
+TEST_CASE("ktx2 cook: the file's mips are kept and BC7 / ASTC 4x4 are transcoded from the Basis blocks") {
+    const auto file = bytes(kDir / "uastc_zstd_mips.ktx2");
+    auto info = render::ktx2_info(file);
+    REQUIRE_MESSAGE(info.ok(), info.error().message);
+    CHECK(info->levels == 7);
+    auto stored = render::transcode_ktx2_levels(file, 0, 7, render::Ktx2Target::RGBA8);
+    REQUIRE(stored.ok());
+
+    auto t = assets::import_texture(kDir / "uastc_zstd_mips.ktx2", with_compression("bc7+astc4x4"));
+    REQUIRE_MESSAGE(t.ok(), t.error().message);
+    REQUIRE(t->mips.size() == 7);
+    for (std::size_t i = 0; i < 7; ++i) CHECK(t->mips[i].pixels == (*stored)[i]); // the file's own levels
+    check_variants(*t);
+    // UASTC is a subset of ASTC 4x4: the transcode is lossless, so the ASTC variant decodes to the
+    // same texels as the UASTC decode (linear profile; the sRGB profile rounds differently).
+    const auto& astc = variant(*t, assets::TextureCodec::ASTC4x4);
+    auto astc0 = assets::decode_texture(astc.levels[0], 64, 48, assets::TextureCodec::ASTC4x4, false);
+    REQUIRE(astc0.ok());
+    const double astc_db = assets::image_psnr(*astc0, t->mips[0], true);
+    // BC7 from UASTC is near-lossless; re-encoding the decoded texels with bc7enc is the baseline.
+    const auto& bc7 = variant(*t, assets::TextureCodec::BC7);
+    auto bc7_0 = assets::decode_texture(bc7.levels[0], 64, 48, assets::TextureCodec::BC7, true);
+    REQUIRE(bc7_0.ok());
+    const double bc7_db = assets::image_psnr(*bc7_0, t->mips[0], true);
+    auto reencoded = assets::compress_mips(std::span(t->mips).first(1), assets::TextureCodec::BC7, true);
+    REQUIRE(reencoded.ok());
+    auto re0 = assets::decode_texture(reencoded->levels[0], 64, 48, assets::TextureCodec::BC7, true);
+    REQUIRE(re0.ok());
+    const double re_db = assets::image_psnr(*re0, t->mips[0], true);
+    MESSAGE("vs the UASTC decode: ASTC 4x4 transcode ", astc_db, " dB, BC7 transcode ", bc7_db, " dB, BC7 re-encode ", re_db, " dB");
+    CHECK(astc_db == std::numeric_limits<double>::infinity());
+    CHECK(bc7_db > 50.0);
+}
+
+TEST_CASE("ktx2 cook: missing levels are filtered, BC1 is promoted for alpha, max_size skips levels") {
+    // etc1s_alpha.ktx2 stores level 0 only: the rest of the chain is box-filtered from it.
+    auto info = render::ktx2_info(bytes(kDir / "etc1s_alpha.ktx2"));
+    REQUIRE(info.ok());
+    REQUIRE(info->levels == 1);
+    REQUIRE(info->alpha);
+    auto t = assets::import_texture(kDir / "etc1s_alpha.ktx2", with_compression("bc1+astc6x6"));
+    REQUIRE_MESSAGE(t.ok(), t.error().message);
+    CHECK(t->mips.size() == 7);
+    check_variants(*t);
+    CHECK(t->compressed[0].codec == assets::TextureCodec::BC3); // not opaque
+    CHECK(t->compressed[1].codec == assets::TextureCodec::ASTC6x6); // 4x4 Basis data: encoded by astcenc
+
+    // max_size 32 on a 64x48 file: the cook starts at the stored 32x24 level.
+    auto capped_settings = with_compression("bc7");
+    capped_settings.max_size = 32;
+    auto capped = assets::import_texture(kDir / "uastc_zstd_mips.ktx2", capped_settings);
+    REQUIRE(capped.ok());
+    REQUIRE(capped->mips.size() == 6);
+    CHECK(capped->mips[0].width == 32);
+    CHECK(capped->mips[0].height == 24);
+    auto stored = render::transcode_ktx2_levels(bytes(kDir / "uastc_zstd_mips.ktx2"), 1, 1, render::Ktx2Target::RGBA8);
+    REQUIRE(stored.ok());
+    CHECK(capped->mips[0].pixels == (*stored)[0]);
+    check_variants(*capped);
+
+    // No mipmaps: one level. flip_y and alpha coverage take the generic decode path.
+    auto single_settings = with_compression("astc4x4");
+    single_settings.mipmaps = false;
+    auto single = assets::import_texture(kDir / "uastc_zstd_mips.ktx2", single_settings);
+    REQUIRE(single.ok());
+    CHECK(single->mips.size() == 1);
+    check_variants(*single);
+    CHECK_FALSE(assets::cook_ktx2_texture(bytes(kDir / "uastc_zstd_mips.ktx2"), "t", true, true, 4096, 0.5f, "bc7").has_value());
+    auto flipped_settings = with_compression("bc7");
+    flipped_settings.flip_y = true;
+    auto flipped = assets::import_texture(kDir / "uastc_zstd_mips.ktx2", flipped_settings);
+    REQUIRE(flipped.ok());
+    CHECK(flipped->mips[0].pixels != single->mips[0].pixels);
+    check_variants(*flipped);
+    // HDR files and non-KTX2 bytes are not handled here.
+    CHECK_FALSE(assets::cook_ktx2_texture(bytes(kDir / "uastc_hdr.ktx2"), "t", false, true, 4096, 0.0f, "bc7").has_value());
+    CHECK_FALSE(assets::cook_ktx2_texture(bytes(kDir / "pattern.png"), "t", true, true, 4096, 0.0f, "bc7").has_value());
+}
+
+TEST_CASE("ktx2 cook: upstream ETC1S and XUASTC files transcode their variants") {
+    for (const char* name : {"kodim23.ktx2", "kodim01.ktx2", "base_xuastc_zstd.ktx2"}) {
+        CAPTURE(name);
+        const std::string n = name;
+        auto info = render::ktx2_info(bytes(kUpstream / name));
+        REQUIRE(info.ok());
+        MESSAGE(n, ": ", info->width, "x", info->height, ", ", info->levels, " levels, block ", info->block_width, "x",
+                info->block_height);
+        auto t = assets::import_texture(kUpstream / name, with_compression("bc7+astc4x4"));
+        REQUIRE_MESSAGE(t.ok(), t.error().message);
+        check_variants(*t);
+        auto bc7 = assets::decode_texture(variant(*t, assets::TextureCodec::BC7).levels[0], t->mips[0].width, t->mips[0].height,
+                                          assets::TextureCodec::BC7, true);
+        REQUIRE(bc7.ok());
+        const double db = assets::image_psnr(*bc7, t->mips[0]);
+        auto re = assets::compress_mips(std::span(t->mips).first(1), assets::TextureCodec::BC7, true);
+        REQUIRE(re.ok());
+        auto re0 = assets::decode_texture(re->levels[0], t->mips[0].width, t->mips[0].height, assets::TextureCodec::BC7, true);
+        auto src = render::load_image(kUpstream / (n.substr(0, n.find('.')) + ".png"));
+        if (src.ok() && src->width == t->mips[0].width) {
+            // Against the original image the transcode is never worse than re-encoding the decode.
+            CHECK(assets::image_psnr(*bc7, *src) >= assets::image_psnr(*re0, *src) - 0.05);
+            MESSAGE(n, ": vs source PNG: decode ", assets::image_psnr(t->mips[0], *src), " dB, BC7 transcode ",
+                    assets::image_psnr(*bc7, *src), " dB, BC7 re-encode ", assets::image_psnr(*re0, *src), " dB");
+        }
+        MESSAGE(n, ": BC7 variant vs decoded level 0: ", db, " dB (re-encode ", assets::image_psnr(*re0, t->mips[0]), " dB)");
+        CHECK(db > 40.0);
     }
 }

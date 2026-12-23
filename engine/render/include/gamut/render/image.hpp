@@ -28,6 +28,28 @@ struct Image {
 [[nodiscard]] bool is_webp_image(std::span<const std::uint8_t> encoded) noexcept;
 // True when `encoded` starts with the KTX2 identifier.
 [[nodiscard]] bool is_ktx2_image(std::span<const std::uint8_t> encoded) noexcept;
+
+// Basis Universal KTX2 files hold GPU-transcodable data (ADR-0805): the cooker takes their own mip
+// levels and transcodes block-compressed variants straight from them instead of re-encoding RGBA.
+enum class Ktx2Target : std::uint8_t { RGBA8, BC1, BC3, BC7, ASTC4x4, ASTC6x6 };
+struct Ktx2Info {
+    std::uint32_t width{0}, height{0};
+    std::uint32_t levels{0};      // stored mip levels; level i is max(1, width >> i) x max(1, height >> i)
+    std::uint32_t block_width{4}; // Basis block size (4 for ETC1S/UASTC; 4..12 for XUASTC/ASTC LDR)
+    std::uint32_t block_height{4};
+    bool hdr{false};
+    bool alpha{false};
+    bool srgb{false};             // the file's transfer function
+};
+// Header facts of a Basis Universal KTX2 file (the same checks as decode_image: one 2D image, no
+// cube map, array or video, sides up to 16384).
+[[nodiscard]] Result<Ktx2Info> ktx2_info(std::span<const std::uint8_t> encoded);
+// Transcodes stored levels [first, first + count) of a Basis Universal LDR KTX2 file. RGBA8 gives
+// width * height * 4 bytes per level; block targets give rhi::mip_size_bytes-sized block data.
+// Fails when the file is HDR, a level is missing or the transcoder cannot produce `target`.
+[[nodiscard]] Result<std::vector<std::vector<std::uint8_t>>> transcode_ktx2_levels(std::span<const std::uint8_t> encoded,
+                                                                                std::uint32_t first, std::uint32_t count,
+                                                                                Ktx2Target target);
 [[nodiscard]] Result<Image> load_image(const fs::Path& path);
 [[nodiscard]] Result<std::vector<std::uint8_t>> encode_png(const Image& image);
 [[nodiscard]] Status save_png(const fs::Path& path, const Image& image);

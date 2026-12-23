@@ -267,6 +267,83 @@ Result<void> compress_cooked_texture(CookedTexture& texture, std::string_view se
     return {};
 }
 
+namespace {
+
+// Basis codec a cooked variant can be transcoded to, when the file's blocks map onto it without a
+// lossy re-encode in the transcoder (4x4 Basis data for BC and ASTC 4x4, 6x6 for ASTC 6x6).
+std::optional<render::Ktx2Target> ktx2_target(TextureCodec codec, const render::Ktx2Info& info) {
+    const bool b4 = info.block_width == 4 && info.block_height == 4;
+    switch (codec) {
+        case TextureCodec::BC1: return b4 ? std::optional(render::Ktx2Target::BC1) : std::nullopt;
+        case TextureCodec::BC3: return b4 ? std::optional(render::Ktx2Target::BC3) : std::nullopt;
+        case TextureCodec::BC7: return b4 ? std::optional(render::Ktx2Target::BC7) : std::nullopt;
+        case TextureCodec::ASTC4x4: return b4 ? std::optional(render::Ktx2Target::ASTC4x4) : std::nullopt;
+        case TextureCodec::ASTC6x6:
+            return info.block_width == 6 && info.block_height == 6 ? std::optional(render::Ktx2Target::ASTC6x6) : std::nullopt;
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+std::optional<Result<CookedTexture>> cook_ktx2_texture(std::span<const std::uint8_t> bytes, std::string name, bool srgb,
+                                                       bool mipmaps, std::uint32_t max_size, float alpha_coverage_cutoff,
+                                                       std::string_view compression, CompressionEffort effort) {
+    // Coverage-preserving alpha rewrites the mips, so those textures take the generic path.
+    if (!render::is_ktx2_image(bytes) || alpha_coverage_cutoff > 0.0f) return std::nullopt;
+    auto info = render::ktx2_info(bytes);
+    if (!info || info->hdr) return std::nullopt;
+    auto codecs = parse_compression_setting(compression);
+    if (!codecs) return Result<CookedTexture>(std::move(codecs).error());
+    // The levels cook_texture would keep: the first one within max_size, then (with mipmaps) the
+    // rest of the chain down to 1x1.
+    const auto side = [&](std::uint32_t level) { return std::max(std::max(1u, info->width >> level), std::max(1u, info->height >> level)); };
+    std::uint32_t chain = 1;
+    while (side(chain - 1) > 1) ++chain;
+    std::uint32_t first = 0;
+    while (first + 1 < chain && side(first) > max_size) ++first;
+    if (first >= info->levels) return std::nullopt; // the file does not store the level to start from
+    const std::uint32_t end = mipmaps ? chain : first + 1;
+    const std::uint32_t stored = std::min(end, info->levels) - first;
+
+    auto rgba = render::transcode_ktx2_levels(bytes, first, stored, render::Ktx2Target::RGBA8);
+    if (!rgba) return Result<CookedTexture>(std::move(rgba).error());
+    CookedTexture t;
+    t.name = std::move(name);
+    t.srgb = srgb;
+    for (std::uint32_t i = 0; i < stored; ++i) {
+        render::Image m;
+        m.width = std::max(1u, info->width >> (first + i));
+        m.height = std::max(1u, info->height >> (first + i));
+        m.pixels = std::move((*rgba)[i]);
+        t.mips.push_back(std::move(m));
+    }
+    if (first + stored < end) {
+        // Levels the file does not store are box-filtered from its smallest one, as for PNG.
+        auto rest = render::build_mip_chain(t.mips.back(), srgb);
+        for (std::size_t i = 1; i < rest.size() && t.mips.size() < end - first; ++i) t.mips.push_back(std::move(rest[i]));
+    }
+    bool opaque = true;
+    for (std::size_t i = 3; i < t.mips[0].pixels.size() && opaque; i += 4) opaque = t.mips[0].pixels[i] == 255;
+    for (TextureCodec codec : *codecs) {
+        if (codec == TextureCodec::BC1 && !opaque) codec = TextureCodec::BC3; // as compress_mips promotes it
+        CompressedMips variant;
+        variant.codec = codec;
+        if (const auto target = ktx2_target(codec, *info)) {
+            if (auto direct = render::transcode_ktx2_levels(bytes, first, stored, *target)) variant.levels = std::move(*direct);
+        }
+        // Levels not transcoded (the transcoder lacks the target, or the file stops early) are encoded.
+        const std::span<const render::Image> remaining = std::span(t.mips).subspan(variant.levels.size());
+        if (!remaining.empty()) {
+            auto encoded = compress_mips(remaining, codec, srgb, effort);
+            if (!encoded) return Result<CookedTexture>(std::move(encoded).error());
+            for (auto& level : encoded->levels) variant.levels.push_back(std::move(level));
+        }
+        t.compressed.push_back(std::move(variant));
+    }
+    return Result<CookedTexture>(std::move(t));
+}
+
 Result<CookedTexture> import_texture(const fs::Path& path, const TextureImportSettings& settings) {
     if (auto codecs = parse_compression_setting(settings.compression); !codecs)
         return make_error(ErrorCode::InvalidArgument, std::format("{}: {}", path.string(), codecs.error().message));
@@ -294,6 +371,15 @@ Result<CookedTexture> import_texture(const fs::Path& path, const TextureImportSe
                                      hdr->pixels.begin() + static_cast<std::ptrdiff_t>((hdr->height - 1 - y) * row));
             }
             return cook_hdr_texture(*hdr, path.filename().string(), settings.max_size);
+        }
+        // Basis Universal KTX2 (ADR-0805): its own mips, block variants transcoded directly.
+        if (!settings.flip_y) {
+            if (auto cooked = cook_ktx2_texture(*bytes, path.filename().string(), settings.srgb, settings.mipmaps, settings.max_size,
+                                                settings.alpha_coverage_cutoff, settings.compression,
+                                                settings.compression_thorough ? CompressionEffort::Thorough : CompressionEffort::Fast)) {
+                if (!*cooked) return make_error(cooked->error().code, std::format("{}: {}", path.string(), cooked->error().message));
+                return std::move(**cooked);
+            }
         }
     }
     auto img = render::load_image(path);
@@ -774,6 +860,13 @@ private:
     }
 
     Result<render::Image> load_image(const cgltf_image& image) {
+        auto bytes = image_bytes(image);
+        if (!bytes) return std::move(bytes).error();
+        return render::decode_image(*bytes);
+    }
+
+    // The encoded bytes of a glTF image: its buffer view, data URI or external file.
+    Result<std::vector<std::uint8_t>> image_bytes(const cgltf_image& image) {
         std::vector<std::uint8_t> bytes;
         if (image.buffer_view) {
             const cgltf_buffer_view& bv = *image.buffer_view;
@@ -813,7 +906,7 @@ private:
         } else {
             return make_error(ErrorCode::ParseError, "image has neither uri nor bufferView");
         }
-        return render::decode_image(bytes);
+        return bytes;
     }
 
     // The image a texture samples: an extension source when present (EXT_texture_webp, ADR-0802;
@@ -838,8 +931,23 @@ private:
         if (view.texcoord != 0) warn(std::format("{} texture uses TEXCOORD_{}; only TEXCOORD_0 is supported", slot, view.texcoord));
         const auto key = std::make_tuple(image, srgb, alpha_cutoff);
         if (const auto it = textures_.find(key); it != textures_.end()) return it->second;
-        auto img = load_image(*image);
+        auto bytes = image_bytes(*image);
         std::int32_t index = -1;
+        // KHR_texture_basisu (ADR-0805): the file's mips and directly transcoded block variants.
+        if (bytes && render::is_ktx2_image(*bytes)) {
+            std::string name = image->name ? image->name : std::format("image{}", image - data_->images);
+            // On failure the generic path below reports the decode or compression error.
+            if (auto cooked = cook_ktx2_texture(*bytes, name, srgb, true, settings_.max_texture_size, alpha_cutoff,
+                                                settings_.texture_compression);
+                cooked && *cooked) {
+                index = static_cast<std::int32_t>(model_.textures.size());
+                strip_rgba8_levels(**cooked, settings_.rgba8_max_size);
+                model_.textures.push_back(std::move(**cooked));
+                textures_.emplace(key, index);
+                return index;
+            }
+        }
+        Result<render::Image> img = bytes ? render::decode_image(*bytes) : Result<render::Image>(std::move(bytes).error());
         if (!img) {
             warn(std::format("{} texture '{}': {}", slot, image->name ? image->name : (image->uri ? image->uri : "?"),
                              img.error().message));
