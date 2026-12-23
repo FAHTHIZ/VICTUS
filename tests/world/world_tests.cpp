@@ -712,3 +712,72 @@ TEST_CASE("pinned cells load first and stay without sources or under pressure (A
     st2.update(fresh, {});
     CHECK(st2.state(c[1].id) == CellState::Unloaded);
 }
+
+TEST_CASE("networked worlds: skipped components, existing entities and foreign children (ADR-0714)") {
+    register_components();
+    LineWorld w("gamut_world_net", 2);
+    // Cell 0 gets a "networked" crate (marked by a component the test names) with a child.
+    {
+        Scene cs;
+        REQUIRE(cs.load_file(w.dir.path / w.desc.cells[0].scene).ok());
+        const Entity crate = add_prop(cs, "crate", {20, 0, 0});
+        cs.world().add<StreamingSourceComponent>(crate); // stands in for NetworkIdentity
+        add_prop(cs, "lid", {0, 1, 0}, crate);
+        REQUIRE(cs.save_file(w.dir.path / w.desc.cells[0].scene).ok());
+    }
+    const auto& c = w.desc.cells;
+
+    // Client-like: the marked subtree is left out, the rest of the cell loads.
+    StreamerSettings client;
+    client.skip_components = {"StreamingSource"};
+    Scene s;
+    WorldStreamer st(w.desc, w.dir.path, nullptr, {}, client);
+    st.update(s, at(50));
+    REQUIRE(st.state(c[0].id) == CellState::Active);
+    CHECK(s.find(w.props[0]) != scene::kNullEntity);
+    CHECK(s.find_by_name("crate").is_null());
+    CHECK(s.find_by_name("lid").is_null());
+    CHECK(st.stats().skipped_entities == 2);
+    CHECK(st.cell_entities(c[0].id) == 2); // prop_0 and its child
+
+    // A foreign entity (built by the network, spawned by a script) parented under a cell entity
+    // survives the unload, keeps its world position and is not saved into the cell.
+    const Entity foreign = s.create("projectile", s.find(w.props[0]));
+    s.world().get<Transform>(foreign)->position = {0, 3, 0};
+    s.update_transforms();
+    const math::Vec3 at_world = s.world_matrix(foreign).transform_point({});
+    st.update(s, at(1000));
+    REQUIRE(st.state(c[0].id) == CellState::Unloaded);
+    REQUIRE(s.world().alive(foreign));
+    CHECK(s.parent(foreign).is_null());
+    s.update_transforms();
+    CHECK(math::length(s.world_matrix(foreign).transform_point({}) - at_world) < 1e-4f);
+    CHECK(st.stats().detached_entities == 1);
+    st.update(s, at(50));
+    REQUIRE(st.state(c[0].id) == CellState::Active);
+    std::size_t projectiles = 0;
+    s.world().each<scene::Name>([&](const scene::Name& n) { projectiles += n.value == "projectile" ? 1u : 0u; });
+    CHECK(projectiles == 1);
+
+    // Without skip_existing an entity already in the scene fails the cell, as before.
+    Scene strict_scene;
+    WorldStreamer strict(w.desc, w.dir.path);
+    strict_scene.create("prop_1 copy", scene::kNullEntity, w.props[1]);
+    for (int i = 0; i < 3; ++i) strict.update(strict_scene, at(150));
+    CHECK(strict.state(c[1].id) == CellState::Failed);
+    // With it, the existing entity (and its subtree in the cell) is kept and the cell loads.
+    StreamerSettings keep;
+    keep.skip_existing = true;
+    Scene s2;
+    const Entity pre = s2.create("prop_1 from network", scene::kNullEntity, w.props[1]);
+    WorldStreamer st2(w.desc, w.dir.path, nullptr, {}, keep);
+    for (int i = 0; i < 3; ++i) st2.update(s2, at(150));
+    CHECK(st2.state(c[1].id) == CellState::Active);
+    CHECK(s2.find(w.props[1]) == pre);
+    CHECK(s2.world().get<scene::Name>(pre)->value == "prop_1 from network");
+    CHECK(s2.children(pre).empty()); // the cell's child of prop_1 was left out with it
+    CHECK(st2.stats().skipped_entities == 2);
+    // Unloading does not destroy the entity the cell did not create.
+    st2.update(s2, at(5000));
+    CHECK(s2.world().alive(pre));
+}

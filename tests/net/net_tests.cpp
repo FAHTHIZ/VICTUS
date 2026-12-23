@@ -6,6 +6,7 @@
 // (Slice 23) delta snapshots against acknowledged baselines and (Slice 26) encrypted,
 // authenticated sessions.
 #include "gamut/net/net.hpp"
+#include "gamut/world/world.hpp"
 #include "gamut/net/wire.hpp"
 
 #include "gamut/core/fs.hpp"
@@ -3039,4 +3040,106 @@ TEST_CASE("spawned: scoped existence builds a spawned entity only near the playe
     s.step(20);
     REQUIRE(named(ca.scene, "Pickup") == 1);
     CHECK(horizontal(ca.position(ca.find("Pickup")), {10, 1, 5}) < 0.05f);
+}
+
+TEST_CASE("world streaming: the server streams cells around players and replicates their networked entities (ADR-0714)") {
+    register_all();
+    world::register_components();
+    // One cell 0..100 in X with static ground (not networked) and a networked barrel with a hoop.
+    const fs::Path root = script_dir() / "net_world";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root / "cells");
+    Uuid barrel_id;
+    {
+        Scene cs;
+        const Entity ground = cs.create("Ground");
+        cs.world().get<Transform>(ground)->position = {50, 0, 0};
+        const Entity barrel = cs.create("Barrel");
+        cs.world().get<Transform>(barrel)->position = {40, 1, 0};
+        cs.world().add<NetworkIdentityComponent>(barrel);
+        cs.create("Hoop", barrel);
+        barrel_id = cs.uuid(barrel);
+        REQUIRE(cs.save_file(root / "cells" / "c0.vscene").ok());
+    }
+    world::WorldDesc desc;
+    desc.load_radius = 30.0f;
+    desc.unload_margin = 10.0f;
+    world::CellDesc cell;
+    cell.id = Uuid::generate();
+    cell.name = "c0";
+    cell.scene = "cells/c0.vscene";
+    cell.bounds.min = {0, -10, -50};
+    cell.bounds.max = {100, 10, 50};
+    desc.cells.push_back(cell);
+
+    ServerOptions so;
+    so.spawn_spacing = 0;
+    so.streamed = [](const Scene& sc, Entity e) { return sc.world().get<world::CellMember>(e) != nullptr; };
+    Session s(scoped_file(0.0f), so);
+    Scene& srv = s.server_peer.scene;
+    world::StreamerSettings server_settings;
+    server_settings.skip_existing = true;
+    world::WorldStreamer server_world(desc, root, nullptr, {}, server_settings);
+    auto near = [](float x) { return std::vector<world::StreamingSource>{world::StreamingSource{{x, 1, 0}, 1.0f}}; };
+    // The cell is already loaded on the server when the session begins (first tick), so without
+    // `streamed` its barrel would be announced as a level entity clients cannot find.
+    server_world.update(srv, near(50));
+    REQUIRE(server_world.state(cell.id) == world::CellState::Active);
+
+    NetClient& a = s.add_client("alice");
+    Peer& ca = *s.peers[0];
+    world::StreamerSettings client_settings;
+    client_settings.skip_components = {"NetworkIdentity"};
+    client_settings.skip_existing = true;
+    world::WorldStreamer client_world(desc, root, nullptr, {}, client_settings);
+    auto both = [&](int frames, float server_x, float client_x) {
+        for (int i = 0; i < frames; ++i) {
+            s.step();
+            server_world.update(srv, near(server_x));
+            client_world.update(ca.scene, near(client_x));
+        }
+    };
+    both(20, 50, 50);
+    REQUIRE(a.connected());
+    REQUIRE(client_world.state(cell.id) == world::CellState::Active);
+    // Exactly one barrel and one hoop on the client: built by the network, not by the cell.
+    CHECK(named(ca.scene, "Barrel") == 1);
+    CHECK(named(ca.scene, "Hoop") == 1);
+    CHECK(named(ca.scene, "Ground") == 1);
+    const Entity barrel_a = ca.find("Barrel");
+    CHECK(ca.scene.uuid(barrel_a) == barrel_id);
+    CHECK(ca.scene.world().get<world::CellMember>(barrel_a) == nullptr);
+    CHECK(client_world.stats().skipped_entities == 2);
+    // The server moves it; the client follows.
+    srv.world().get<Transform>(srv.find(barrel_id))->position = {60, 1, 5};
+    both(30, 50, 50);
+    CHECK(horizontal(ca.position(barrel_a), {60, 1, 5}) < 0.05f);
+
+    // The client walks away: its cell unloads, the server-owned barrel stays and keeps updating.
+    both(5, 50, 500);
+    CHECK(client_world.state(cell.id) == world::CellState::Unloaded);
+    CHECK(named(ca.scene, "Ground") == 0);
+    REQUIRE(named(ca.scene, "Barrel") == 1);
+    srv.world().get<Transform>(srv.find(barrel_id))->position = {20, 1, -5};
+    both(30, 50, 500);
+    CHECK(horizontal(ca.position(ca.find("Barrel")), {20, 1, -5}) < 0.05f);
+    // Coming back reloads only the static content; still one barrel.
+    both(5, 50, 50);
+    CHECK(client_world.state(cell.id) == world::CellState::Active);
+    CHECK(named(ca.scene, "Ground") == 1);
+    CHECK(named(ca.scene, "Barrel") == 1);
+
+    // The server's players leave the cell: the server unloads it, keeping the barrel's state,
+    // and the barrel leaves every client. When they come back it is replicated again where the
+    // server last had it.
+    both(20, 1000, 50);
+    CHECK(server_world.state(cell.id) == world::CellState::Unloaded);
+    CHECK(named(ca.scene, "Barrel") == 0);
+    CHECK(named(ca.scene, "Hoop") == 0);
+    both(30, 50, 50);
+    REQUIRE(server_world.state(cell.id) == world::CellState::Active);
+    REQUIRE(named(ca.scene, "Barrel") == 1);
+    CHECK(named(ca.scene, "Hoop") == 1);
+    CHECK(horizontal(ca.position(ca.find("Barrel")), {20, 1, -5}) < 0.05f);
+    std::filesystem::remove_all(root);
 }

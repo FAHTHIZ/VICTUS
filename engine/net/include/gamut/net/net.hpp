@@ -413,6 +413,11 @@ struct ServerOptions {
     // Extra fraction of the radius a scoped character must move beyond before it despawns, so
     // walking along the edge does not spawn and despawn it every tick.
     float existence_hysteresis{0.1f};
+    // Networked world streaming (ADR-0714): entities for which this returns true are replicated
+    // as spawned (built on clients from their subtree, ADR-0709) even when they exist when the
+    // session begins, because clients do not load them from the level. Hosts that stream world
+    // cells pass "created by a cell" (world::CellMember) here.
+    std::function<bool(const scene::Scene&, Entity)> streamed;
     std::uint32_t input_buffer{4};    // max queued input frames per client before catch-up
     float message_rate{60.0f};        // reliable client messages per second allowed (burst = rate)
     std::uint32_t max_violations{20}; // malformed payloads before a client is kicked
