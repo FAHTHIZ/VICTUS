@@ -19,6 +19,8 @@ env:
   # does not wrap). Keys include the commit, restore-keys fall back to the newest cache of the
   # same lane, so unchanged translation units are not recompiled on every push.
   CCACHE_DIR: ${{ github.workspace }}/.ccache
+  # Precompiled headers (GAMUT_PCH) only hit the cache with these (ccache manual).
+  CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
   CCACHE_BASEDIR: ${{ github.workspace }}
   CCACHE_MAXSIZE: 500M
   CCACHE_COMPRESS: 'true'
@@ -83,7 +85,9 @@ jobs:
       - name: Configure (compile database only)
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-            -DGAMUT_BUILD_BENCHMARKS=OFF -DGAMUT_BUILD_SAMPLES=OFF
+            -DGAMUT_BUILD_BENCHMARKS=OFF -DGAMUT_BUILD_SAMPLES=OFF -DGAMUT_PCH=OFF
+        # GAMUT_PCH=OFF: nothing is built here, and without the precompiled headers every file
+        # must include what it uses, so this lane also catches missing includes.
         # No build step: every header the analysed sources include (SDL_revision.h, build info,
         # embedded fonts and notices) is generated at configure time.
       - name: clang-tidy

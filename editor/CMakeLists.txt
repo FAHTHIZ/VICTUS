@@ -124,6 +124,13 @@ target_sources(gamut_editor_core PRIVATE ${_out})
 target_include_directories(gamut_editor_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(gamut_editor_core PUBLIC GAMUT::Scene GAMUT::Project GAMUT::Runtime GAMUT::Ui GAMUT::Gameplay GAMUT::Player GAMUT::Script GAMUT::Physics GAMUT::Audio GAMUT::Net GAMUT::Tilemap GAMUT::Library GAMUT::Anatomy)
 gamut_configure_target(gamut_editor_core)
+# Nearly every Studio file includes editor.hpp, and parsing it (the Editor class instantiates
+# hundreds of member templates) is most of each file's compile time. Precompiling it once per
+# target makes the ~120 Studio files several times faster to compile (docs/BUILDING.md).
+if(GAMUT_PCH)
+    target_precompile_headers(gamut_editor_core PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:<imgui.h$<ANGLE-R>>"
+        "$<$<COMPILE_LANGUAGE:CXX>:${CMAKE_CURRENT_SOURCE_DIR}/include/gamut/editor/editor.hpp>")
+endif()
 
 add_executable(gamut_editor app/main.cpp)
 target_link_libraries(gamut_editor PRIVATE gamut_editor_core GAMUT::Platform)

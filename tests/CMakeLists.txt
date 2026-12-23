@@ -276,6 +276,10 @@ gamut_add_test(gamut_editor_tests
         editor/shortcut_tests.cpp
     DEPS GAMUT::EditorCore GAMUT::Platform gamut_stb
     NO_TEST)
+if(GAMUT_PCH) # the editor suites include editor.hpp in every file (see editor/CMakeLists.txt)
+    target_precompile_headers(gamut_editor_tests PRIVATE
+        "$<$<COMPILE_LANGUAGE:CXX>:${PROJECT_SOURCE_DIR}/editor/include/gamut/editor/editor.hpp>")
+endif()
 target_compile_definitions(gamut_editor_tests PRIVATE GAMUT_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"
     GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 # One process per source-file group, so the two long groups run in parallel under ctest -j2 and each

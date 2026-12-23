@@ -24,6 +24,21 @@ function(gamut_configure_target target)
         target_compile_options(${target} PRIVATE -fsanitize=${GAMUT_SANITIZE} -fno-omit-frame-pointer)
         target_link_options(${target} PRIVATE -fsanitize=${GAMUT_SANITIZE})
     endif()
+    if(GAMUT_PCH)
+        # The standard headers most Gamut files include (counted over engine/, editor/, tests/).
+        # Only system headers: editing Gamut's own headers never invalidates the PCH.
+        target_precompile_headers(${target} PRIVATE
+            "$<$<COMPILE_LANGUAGE:CXX>:<algorithm>>" "$<$<COMPILE_LANGUAGE:CXX>:<array>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<atomic>>" "$<$<COMPILE_LANGUAGE:CXX>:<chrono>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<cmath>>" "$<$<COMPILE_LANGUAGE:CXX>:<cstdint>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<cstring>>" "$<$<COMPILE_LANGUAGE:CXX>:<filesystem>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<format>>" "$<$<COMPILE_LANGUAGE:CXX>:<functional>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<map>>" "$<$<COMPILE_LANGUAGE:CXX>:<memory>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<mutex>>" "$<$<COMPILE_LANGUAGE:CXX>:<optional>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<span>>" "$<$<COMPILE_LANGUAGE:CXX>:<string>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<string_view>>" "$<$<COMPILE_LANGUAGE:CXX>:<unordered_map>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<variant>>" "$<$<COMPILE_LANGUAGE:CXX>:<vector>>")
+    endif()
     if(GAMUT_LTO AND GAMUT_LTO_SUPPORTED)
         set_target_properties(${target} PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON
                                                    INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ON)

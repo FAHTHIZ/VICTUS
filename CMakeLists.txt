@@ -34,6 +34,47 @@ if(GAMUT_LTO)
         message(WARNING "GAMUT_LTO requested but not supported by this toolchain: ${_gamut_ipo_error}")
     endif()
 endif()
+# Build speed (docs/BUILDING.md, "Why the build is slow and what makes it faster").
+# 84% of what the compiler parses in a typical Gamut file is the C++ standard library, so the
+# common standard headers are precompiled once per target. Off for include-hygiene checks
+# (clang-tidy), where every file must include what it uses.
+# On CI a compiler cache outlives the build directory, and GCC's .gch files differ byte for byte
+# between builds, so every file would miss the cache: there the cache wins and PCH is off.
+# Cross builds (Android, iOS, Web) keep it off until measured on those toolchains.
+set(_gamut_pch_default ON)
+if((DEFINED ENV{CI} AND CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache|sccache") OR ANDROID OR IOS OR EMSCRIPTEN)
+    set(_gamut_pch_default OFF)
+endif()
+option(GAMUT_PCH "Precompile common headers (C++ standard library; editor.hpp for the Studio)" ${_gamut_pch_default})
+# A compiler cache makes rebuilds after a branch switch, a clean or a header touch nearly free.
+# Used automatically when ccache (or sccache) is installed and no launcher was given.
+option(GAMUT_CCACHE "Use ccache or sccache automatically when found" ON)
+if(GAMUT_CCACHE AND NOT CMAKE_CXX_COMPILER_LAUNCHER AND NOT CMAKE_GENERATOR MATCHES "Visual Studio|Xcode")
+    find_program(GAMUT_CCACHE_PROGRAM NAMES ccache sccache)
+    if(GAMUT_CCACHE_PROGRAM)
+        # PCH needs these sloppiness flags or ccache never hits (ccache manual, "Precompiled headers").
+        set(_gamut_launcher ${CMAKE_COMMAND} -E env
+            "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime" ${GAMUT_CCACHE_PROGRAM})
+        set(CMAKE_C_COMPILER_LAUNCHER ${_gamut_launcher})
+        set(CMAKE_CXX_COMPILER_LAUNCHER ${_gamut_launcher})
+        message(STATUS "Gamut: compiler cache ${GAMUT_CCACHE_PROGRAM}")
+    endif()
+endif()
+# A faster linker when one is installed (mold, then lld); the big test and editor binaries link
+# in a fraction of the time of GNU ld.
+option(GAMUT_FAST_LINKER "Link with mold or lld when available" ON)
+if(GAMUT_FAST_LINKER AND NOT MSVC AND NOT APPLE AND NOT ANDROID AND NOT EMSCRIPTEN AND NOT CMAKE_LINKER_TYPE)
+    find_program(GAMUT_MOLD mold)
+    find_program(GAMUT_LLD NAMES ld.lld lld)
+    if(GAMUT_MOLD)
+        set(CMAKE_LINKER_TYPE MOLD)
+    elseif(GAMUT_LLD)
+        set(CMAKE_LINKER_TYPE LLD)
+    endif()
+    if(CMAKE_LINKER_TYPE)
+        message(STATUS "Gamut: linker ${CMAKE_LINKER_TYPE}")
+    endif()
+endif()
 set(GAMUT_SANITIZE "" CACHE STRING "Sanitizers for Gamut targets: '', 'address,undefined', 'thread'")
 
 include(GamutTargets)

@@ -36,7 +36,7 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ~~~
 
-Binaries land in `build/<preset>/bin/` (`build/bin/<Config>/` with multi-config generators). A Debug build with tests needs about 5.5 GB of disk and takes roughly 40 minutes on 2 cores the first time; later builds are incremental.
+Binaries land in `build/<preset>/bin/` (`build/bin/<Config>/` with multi-config generators). A Debug build with tests needs about 5.5 GB of disk and takes roughly 40 minutes on 2 cores the first time; later builds are incremental. Install `ccache` and `mold` (Linux) and the build uses them automatically; `cmake --preset studio` builds only the Studio, player and CLI. Details and measurements: [BUILDING.md](BUILDING.md).
 
 To build only the headless core (ECS, scene, scripting, physics, audio mixing, navigation, networking, gameplay; no renderer, editor, player or `gamut` CLI), for example on a server or a machine without graphics headers:
 

@@ -17,6 +17,8 @@ concurrency:
   cancel-in-progress: true
 env:
   CCACHE_DIR: ${{ github.workspace }}/.ccache
+  # Precompiled headers (GAMUT_PCH) only hit the cache with these (ccache manual).
+  CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
   CCACHE_BASEDIR: ${{ github.workspace }}
   CCACHE_MAXSIZE: 500M
   CCACHE_COMPRESS: 'true'
