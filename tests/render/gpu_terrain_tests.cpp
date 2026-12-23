@@ -5,6 +5,7 @@
 #include "gpu_fixture.hpp"
 #include "gamut/core/jobs.hpp"
 #include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/procgen/tree.hpp"
 #include "gamut/terrain/terrain.hpp"
 
 #include <chrono>
@@ -382,6 +383,75 @@ TEST_CASE("gpu: foliage beyond its impostor distance draws baked octahedral card
         async_cache.set_async_loading(nullptr);
         async_cache.clear();
     }
+}
+
+TEST_CASE("gpu: procedural trees scatter as a foliage species with impostors (ADR-0962)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    procgen::register_tree_components();
+    auto hf_r = terrain::make_flat(65, 0.0f);
+    REQUIRE(hf_r.ok());
+    auto hf = std::make_shared<terrain::Heightfield>(std::move(*hf_r));
+    const Uuid id = Uuid::generate();
+    terrain::TerrainSystem system;
+    system.add_data(id, hf);
+    Scene s;
+    const Entity cam = s.create("Camera");
+    s.world().get<Transform>(cam)->position = {0, 14, 34};
+    s.world().get<Transform>(cam)->rotation = math::Quat::axis_angle({1, 0, 0}, math::radians(-22));
+    s.world().add<CameraComponent>(cam);
+    const Entity sun = s.create("Sun");
+    s.world().get<Transform>(sun)->rotation = math::Quat::axis_angle({1, 0, 0}, math::radians(-55));
+    s.world().add<scene::LightComponent>(sun).shadows = true;
+    const Entity t = s.create("Terrain");
+    terrain::TerrainComponent comp;
+    comp.data = id;
+    comp.size = {80, 4, 80};
+    comp.layer0_tint = {0.45f, 0.4f, 0.32f, 1};
+    comp.collision = false;
+    s.world().add<terrain::TerrainComponent>(t, comp);
+    const Entity forest = s.create("Forest", t);
+    terrain::FoliageComponent f;
+    f.layer = 0;
+    f.density = 0.02f;
+    f.draw_distance = 1000.0f;
+    s.world().add<terrain::FoliageComponent>(forest, f);
+    auto& tree = s.world().add<procgen::TreeComponent>(forest);
+    tree.kind = procgen::TreeKind::Branched;
+    tree.single_mesh = true;
+    tree.height = 6.0f;
+    REQUIRE(procgen::build_trees(s) == 1);
+    REQUIRE(s.world().get<MeshRendererComponent>(forest));
+    s.update_transforms();
+    system.update(s);
+    const auto* rt = s.world().get<terrain::FoliageRuntime>(forest);
+    REQUIRE(rt);
+    REQUIRE(rt->instances > 40u);
+    runtime::GpuAssetCache cache(*gpu().ctx, nullptr);
+    const auto green_share = [](const Frame& fr) {
+        double g = 0, all = 0;
+        for (std::size_t i = 0; i + 3 < fr.px.size(); i += 4) {
+            g += fr.px[i + 1];
+            all += fr.px[i] + fr.px[i + 1] + fr.px[i + 2];
+        }
+        return g / std::max(all, 1.0);
+    };
+    const Frame mesh = draw(s, cache);
+    test::save_output("tree_foliage_meshes", W, H, mesh.px);
+    CHECK(mesh.stats.foliage_instances == rt->instances);
+    CHECK(mesh.stats.foliage_impostors == 0u);
+
+    // Past 30 m the far trees become cards baked from the merged tree mesh.
+    s.world().get<terrain::FoliageComponent>(forest)->impostor_distance = 30.0f;
+    const Frame mixed = draw(s, cache);
+    test::save_output("tree_foliage_impostors", W, H, mixed.px);
+    CHECK(cache.impostor_bakes() == 1u);
+    CHECK(mixed.stats.foliage_impostors > 0u);
+    CHECK(mixed.stats.foliage_impostors < rt->instances);
+    MESSAGE("tree foliage: " << rt->instances << " trees, " << mixed.stats.foliage_impostors << " impostors; green share "
+                             << green_share(mesh) << " -> " << green_share(mixed) << ", extract " << mesh.extract_ms << " -> "
+                             << mixed.extract_ms << " ms");
+    CHECK(green_share(mesh) > 0.34); // grey terrain alone is 1/3
+    CHECK(std::abs(green_share(mixed) - green_share(mesh)) < 0.05);
 }
 
 TEST_CASE("gpu: terrain chunk seams stay closed across FOV zoom and mixed LODs") {

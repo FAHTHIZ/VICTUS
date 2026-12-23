@@ -8431,6 +8431,16 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Consequences:** Large state machines can be laid out and cleaned up on the canvas. Snapping is off by default, so existing pixel-exact drags behave as before. Copy/paste of states, reroute points and comment boxes are still missing (KNOWN_LIMITATIONS Animation row). Test: "studio controller graph: box select moves states together, edges pick and delete, grid snap (ADR-0961)".
 
+### ADR-0962: Procedural trees as foliage species
+
+**Status:** Accepted
+
+**Context:** Foliage (ADR-0063) scatters the MeshRenderer on its own entity. Procedural trees (ADR-0243, ADR-0959) build Trunk and Crown child entities. So a forest of generated trees meant hand-placing TreeComponent entities, with no scatter, no density painting and no impostors. Unreal's procedural foliage spawner and Unity's terrain trees both scatter tree assets as species.
+
+**Decision:** `TreeComponent.single_mesh` (reflected as "single_mesh") builds the trunk and crown as one ProceduralMesh with vertex colours on the tree entity itself. It adds or updates that entity's MeshRenderer: no primitive or mesh asset, `leaf_material` (else `bark_material`), and the tree's shadow flag. The setting is part of the build hash. Turning it off goes back to child parts and removes the entity's ProceduralMesh. Because the Foliage layer then scatters an ordinary procedural mesh, it gets per-tile retained groups (ADR-0957), the impostor bake (ADR-0956, which already bakes ProceduralMesh renderers) and density channels (ADR-0955) without changes. Studio's Terrain Tools adds Add Tree Foliage. It makes one undoable layer with a branched tree, 0.01 candidates per square metre, scale 0.7 to 1.15, 30 degree slope limit, a 0.1 m sink, 400 m draw distance and impostors past 60 m. The species palette shows "tree (kind)" for these layers.
+
+**Consequences:** Generated forests can be painted like any other species, and far trees become cards. On lavapipe, one test frame drew 130 branched trees (67 as impostors), and the frame with the impostor bake took 340 ms. A merged tree has one material, so bark and leaf materials cannot differ on scattered trees. Every instance of a species is the same tree (one seed per layer); variety comes from several layers. Tests: "trees: single_mesh builds one merged mesh on the tree entity for foliage species (ADR-0962)", "gpu: procedural trees scatter as a foliage species with impostors (ADR-0962)", "studio: Add Tree Foliage scatters a procedural tree species with impostors (ADR-0962)".
+
 ### ADR-0900: Debug lines split into short pieces; editor grid fade and major lines
 
 **Status:** Accepted (2026-12-23). Extends ADR-0563 (grid and snap settings).

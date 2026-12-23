@@ -2,6 +2,7 @@
 // Terrain authoring (ADR-0063): creating terrain assets and entities, sculpt and paint brushes
 // (one undo entry per stroke holding the changed samples before and after), whole-terrain
 // generate / auto paint, and writing edited heightfields back on save.
+#include "gamut/procgen/tree.hpp"
 #include "gamut/editor/editor.hpp"
 
 #include "gamut/core/fs.hpp"
@@ -86,6 +87,40 @@ Result<Entity> Editor::add_foliage(Entity terrain_entity, std::int32_t layer) {
     const Uuid id = s.uuid(e);
     auto after = capture(s, {id});
     undo_.push({"Add Foliage", absent(after), std::move(after)});
+    update_title();
+    selection_ = {id};
+    return e;
+}
+
+Result<Entity> Editor::add_tree_foliage(Entity terrain_entity, std::int32_t layer) {
+    if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop play mode to add foliage");
+    Scene& s = *scene_;
+    if (!s.world().alive(terrain_entity) || !s.world().has<terrain::TerrainComponent>(terrain_entity))
+        return make_error(ErrorCode::InvalidArgument, "add_tree_foliage needs an entity with a Terrain");
+    const Entity e = s.create("Tree Foliage", terrain_entity);
+    auto& w = s.world();
+    terrain::FoliageComponent f;
+    f.layer = std::clamp<std::int32_t>(layer, -1, static_cast<std::int32_t>(terrain::kLayerCount) - 1);
+    f.density = 0.01f; // about one tree per 100 square metres before the weight and density masks
+    f.min_scale = 0.7f;
+    f.max_scale = 1.15f;
+    f.max_slope = 30.0f;
+    f.offset = -0.1f; // sink the trunk base into the ground
+    f.draw_distance = 400.0f;
+    f.fade_distance = 40.0f;
+    f.impostor_distance = 60.0f;
+    f.max_instances = 20000;
+    w.add<terrain::FoliageComponent>(e) = f;
+    procgen::TreeComponent tree;
+    tree.kind = procgen::TreeKind::Branched;
+    tree.single_mesh = true;
+    w.add<procgen::TreeComponent>(e) = tree;
+    (void)procgen::build_trees(s); // the MeshRenderer and merged mesh exist before the first frame
+    s.update_transforms();
+    if (terrains_) terrains_->update(s);
+    const Uuid id = s.uuid(e);
+    auto after = capture(s, {id});
+    undo_.push({"Add Tree Foliage", absent(after), std::move(after)});
     update_title();
     selection_ = {id};
     return e;
@@ -475,7 +510,11 @@ void Editor::draw_foliage_palette(Entity t) {
         }
         ImGui::SetItemTooltip("Click to paint what this layer follows; Ctrl-click also selects it");
         ImGui::TableNextColumn();
-        if (!mr) ImGui::TextDisabled("no mesh");
+        const auto* tree = w.get<procgen::TreeComponent>(e);
+        if (tree && tree->single_mesh) ImGui::TextUnformatted(tree->kind == procgen::TreeKind::Conifer ? "tree (conifer)"
+                                                               : tree->kind == procgen::TreeKind::Branched ? "tree (branched)"
+                                                                                                           : "tree (broadleaf)");
+        else if (!mr) ImGui::TextDisabled("no mesh");
         else if (!mr->mesh_asset.is_nil()) ImGui::TextUnformatted(palette_asset_label(db_.get(), mr->mesh_asset).c_str());
         else ImGui::TextUnformatted(mr->primitive.empty() ? "mesh" : mr->primitive.c_str());
         ImGui::TableNextColumn();
@@ -597,6 +636,12 @@ void Editor::draw_terrain_tools() {
         const auto layer = static_cast<std::int32_t>(std::min(terrain_brush_.layer, terrain::kLayerCount - 1));
         if (auto e = add_foliage(t, layer); !e) notify("add foliage failed: " + e.error().message, true);
     }
+    ImGui::SameLine();
+    if (ImGui::Button("Add Tree Foliage")) {
+        const auto layer = static_cast<std::int32_t>(std::min(terrain_brush_.layer, terrain::kLayerCount - 1));
+        if (auto e = add_tree_foliage(t, layer); !e) notify("add tree foliage failed: " + e.error().message, true);
+    }
+    ImGui::SetItemTooltip("A procedural branched tree as a species, with impostors past 60 m");
     ImGui::SameLine();
     ImGui::TextDisabled("scatters on the paint layer; Plant/Clear (6, 7) thin it");
     draw_foliage_palette(t);

@@ -165,3 +165,43 @@ TEST_CASE("trees: branched kind grows a branch hierarchy with double-sided leave
     MESSAGE("triangles: " << tris);
     CHECK(tris < 30000);
 }
+
+TEST_CASE("trees: single_mesh builds one merged mesh on the tree entity for foliage species (ADR-0962)") {
+    procgen::register_components();
+    scene::Scene s;
+    const scene::Entity tree = s.create("Tree");
+    auto& tc = s.world().add<TreeComponent>(tree);
+    tc.kind = TreeKind::Branched;
+    tc.single_mesh = true;
+    Uuid leaves;
+    REQUIRE(Uuid::parse("a3e1f0c2-6b7d-4e58-9c14-2f8b5d7e0a32", leaves));
+    tc.leaf_material = leaves;
+    CHECK(build_trees(s) == 1);
+    CHECK(s.children(tree).empty());
+    const auto* pm = s.world().get<scene::ProceduralMeshComponent>(tree);
+    const auto* mr = s.world().get<scene::MeshRendererComponent>(tree);
+    REQUIRE(pm);
+    REQUIRE(pm->mesh);
+    REQUIRE(mr);
+    CHECK(mr->material_asset == leaves);
+    CHECK(mr->primitive.empty());
+    // Same triangles as the trunk and crown together, every index in range, colours per vertex.
+    const TreeMeshes parts = build_tree_meshes(s.world().get<TreeComponent>(tree)->settings());
+    CHECK(pm->mesh->indices.size() == parts.trunk.indices.size() + parts.crown.indices.size());
+    CHECK(pm->mesh->positions.size() == parts.trunk.positions.size() + parts.crown.positions.size());
+    CHECK(pm->mesh->colors.size() == pm->mesh->positions.size());
+    CHECK(*std::max_element(pm->mesh->indices.begin(), pm->mesh->indices.end()) < pm->mesh->positions.size());
+    CHECK(pm->mesh->bounds.max.y > 3.0f);
+    CHECK(build_trees(s) == 0);
+
+    // Turning it off goes back to the two child parts and drops the merged mesh.
+    s.world().get<TreeComponent>(tree)->single_mesh = false;
+    CHECK(build_trees(s) == 1);
+    CHECK(s.children(tree).size() == 2);
+    CHECK_FALSE(s.world().has<scene::ProceduralMeshComponent>(tree));
+    // And on again: the children go.
+    s.world().get<TreeComponent>(tree)->single_mesh = true;
+    CHECK(build_trees(s) == 1);
+    CHECK(s.children(tree).empty());
+    CHECK(s.world().has<scene::ProceduralMeshComponent>(tree));
+}

@@ -927,6 +927,9 @@ public:
     // Adds a "Foliage" child to `terrain` with a Foliage scatter on `layer` (-1: everywhere) and a
     // green sphere mesh renderer (undoable); swap the mesh for real grass/tree models.
     Result<scene::Entity> add_foliage(scene::Entity terrain, std::int32_t layer = 0);
+    // A Foliage layer whose species is a procedural tree built as one mesh (ADR-0962): branched
+    // kind, sparse spacing and impostors past 60 m. One undo step.
+    Result<scene::Entity> add_tree_foliage(scene::Entity terrain, std::int32_t layer = 0);
     // Foliage species palette (ADR-0955). The Foliage layers growing on `terrain` (on the entity
     // itself and its direct children), in hierarchy order.
     [[nodiscard]] std::vector<scene::Entity> foliage_layers(scene::Entity terrain);

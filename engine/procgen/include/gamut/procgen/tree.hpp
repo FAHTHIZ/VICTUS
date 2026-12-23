@@ -47,6 +47,10 @@ struct TreeComponent {
     Uuid leaf_material; // nil = plain vertex colours
     Uuid bark_material;
     bool cast_shadows{true};
+    // Build one merged, vertex-coloured mesh on this entity instead of Trunk and Crown child
+    // entities (ADR-0962). A Foliage layer scatters its entity's own MeshRenderer, so a tree used
+    // as a foliage species needs this; the mesh takes leaf_material (else bark_material).
+    bool single_mesh{false};
     std::uint64_t built{0}; // runtime: hash of the settings the children were built from
     [[nodiscard]] TreeSettings settings() const;
 };

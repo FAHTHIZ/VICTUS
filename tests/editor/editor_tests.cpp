@@ -3,6 +3,7 @@
 // GPU (projects from templates, viewport rendering, picking, create/delete/duplicate/reparent
 // with undo, play mode isolation, save and reopen).
 #include "../render/gpu_fixture.hpp"
+#include "gamut/procgen/tree.hpp"
 #include "gamut/gameui/localization.hpp"
 #include "gamut/editor/editor.hpp"
 #include "gamut/core/process.hpp"
@@ -3190,6 +3191,45 @@ TEST_CASE("editor: terrain strokes sculpt and paint, undo and redo, and are writ
 
     Entity none = s.create("Empty");
     CHECK_FALSE(ed.add_foliage(none).ok());
+}
+
+TEST_CASE("studio: Add Tree Foliage scatters a procedural tree species with impostors (ADR-0962)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "TreeSpecies", "TreeSpecies", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    auto made = ed.create_terrain();
+    REQUIRE(made.ok());
+    Scene& s = ed.edit_scene();
+    const Entity t = *made;
+    h.frames(2);
+    const std::size_t undo_before = ed.undo_stack().size();
+    auto forest = ed.add_tree_foliage(t, -1);
+    REQUIRE(forest.ok());
+    CHECK(ed.undo_stack().size() == undo_before + 1);
+    const auto* tree = s.world().get<procgen::TreeComponent>(*forest);
+    REQUIRE(tree);
+    CHECK(tree->single_mesh);
+    CHECK(tree->kind == procgen::TreeKind::Branched);
+    CHECK(s.world().get<terrain::FoliageComponent>(*forest)->impostor_distance > 0.0f);
+    REQUIRE(s.world().get<ProceduralMeshComponent>(*forest));
+    CHECK(s.children(*forest).empty());
+    h.frames(2);
+    const auto* rt = s.world().get<terrain::FoliageRuntime>(*forest);
+    REQUIRE(rt);
+    CHECK(rt->instances > 10u);
+    CHECK(ed.foliage_layers(t).size() == 1);
+    ed.undo();
+    CHECK(s.children(t).empty());
+    ed.redo();
+    REQUIRE(s.children(t).size() == 1);
+    h.frames(2); // the recreated entity rebuilds its tree mesh
+    const Entity again = s.children(t)[0];
+    CHECK(s.world().get<ProceduralMeshComponent>(again));
+    CHECK(s.world().get<terrain::FoliageRuntime>(again)->instances == rt->instances);
+    CHECK_FALSE(ed.add_tree_foliage(s.create("Empty")).ok());
 }
 
 TEST_CASE("studio: foliage species palette gives a layer its own density in one undo step (ADR-0955)") {

@@ -380,7 +380,7 @@ std::uint64_t settings_hash(const TreeComponent& c) {
         for (std::size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ull;
     };
     const auto kind = static_cast<std::uint8_t>(c.kind);
-    const std::uint8_t shadows = c.cast_shadows ? 1 : 0;
+    const std::uint8_t shadows = static_cast<std::uint8_t>((c.cast_shadows ? 1 : 0) | (c.single_mesh ? 2 : 0));
     mix(&c.seed, sizeof(c.seed));
     mix(&kind, 1);
     mix(&c.height, sizeof(float));
@@ -405,6 +405,8 @@ void register_schema() {
             .field(&C::leaf_material, "leaf_material", {.tooltip = "Crown material; the starter leaves material sways in the wind", .hint = "material"})
             .field(&C::bark_material, "bark_material", {.tooltip = "Trunk and branch material", .hint = "material"})
             .field(&C::cast_shadows, "cast_shadows")
+            .field(&C::single_mesh, "single_mesh",
+                   {.tooltip = "One mesh on this entity instead of trunk and crown children; needed to use the tree as a Foliage species"})
             .commit();
     });
 }
@@ -421,6 +423,20 @@ TreeSettings TreeComponent::settings() const {
     s.bark_color = bark_color;
     return s;
 }
+
+namespace {
+// Appends `b`'s triangles to `a` (both carry positions, normals and colours).
+void merge_into(scene::ProceduralMesh& a, const scene::ProceduralMesh& b) {
+    const auto base = static_cast<std::uint32_t>(a.positions.size());
+    a.positions.insert(a.positions.end(), b.positions.begin(), b.positions.end());
+    a.normals.insert(a.normals.end(), b.normals.begin(), b.normals.end());
+    a.colors.insert(a.colors.end(), b.colors.begin(), b.colors.end());
+    a.uvs.clear(); // neither part has UVs
+    a.lods.clear();
+    a.indices.reserve(a.indices.size() + b.indices.size());
+    for (const std::uint32_t i : b.indices) a.indices.push_back(base + i);
+}
+} // namespace
 
 TreeMeshes build_tree_meshes(const TreeSettings& settings) {
     TreeMeshes out;
@@ -448,6 +464,30 @@ std::uint32_t build_trees(scene::Scene& scene) {
         if (!c) continue;
         c->built = settings_hash(*c);
         TreeMeshes meshes = build_tree_meshes(c->settings());
+        if (c->single_mesh) {
+            // One mesh on the owner (ADR-0962): the crown appended to the trunk.
+            scene::ProceduralMesh merged = std::move(meshes.trunk);
+            merge_into(merged, meshes.crown);
+            auto mesh = scene::publish_mesh(std::move(merged));
+            if (!mesh) {
+                GAMUT_LOG_WARN("procgen", "tree mesh: {}", mesh.error().message);
+                continue;
+            }
+            auto* mr = w.get<scene::MeshRendererComponent>(owner);
+            if (!mr) mr = &w.add<scene::MeshRendererComponent>(owner);
+            mr->mesh_asset = {};
+            mr->primitive.clear();
+            mr->material_asset = c->leaf_material.is_nil() ? c->bark_material : c->leaf_material;
+            mr->base_color = {1, 1, 1, 1};
+            mr->roughness = 0.8f;
+            mr->cast_shadows = c->cast_shadows;
+            if (auto* pm = w.get<scene::ProceduralMeshComponent>(owner)) pm->mesh = std::move(*mesh);
+            else w.add<scene::ProceduralMeshComponent>(owner).mesh = std::move(*mesh);
+            ++built;
+            continue;
+        }
+        // Switching single_mesh off drops the merged mesh (the renderer then draws nothing there).
+        if (w.has<scene::ProceduralMeshComponent>(owner)) w.remove<scene::ProceduralMeshComponent>(owner);
         const struct {
             scene::ProceduralMesh* mesh;
             const char* name;
