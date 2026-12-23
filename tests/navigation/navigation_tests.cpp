@@ -322,6 +322,39 @@ TEST_CASE("navigation: rebuilds when static geometry changes; surface settings a
     CHECK(lines.size() > 8);
 }
 
+TEST_CASE("navigation: turning a round static collider in place does not rebuild; moving it does") {
+    // The 3D template's sentry sweeps a cylinder base back and forth; that used to rebuild the
+    // whole navmesh every change check.
+    Scene s;
+    box(s, {0, -0.5f, 0}, {20, 1, 20});
+    const Entity post = s.create("Post");
+    s.world().get<Transform>(post)->position = {3, 1, 0};
+    ColliderComponent c;
+    c.shape = ColliderComponent::Shape::Cylinder;
+    c.radius = 0.5f, c.height = 2.0f;
+    s.world().add<ColliderComponent>(post, c);
+    const Entity crate = box(s, {-3, 0.5f, 0}, {1, 1, 1}, "Crate");
+    NavigationSystem nav;
+    REQUIRE(nav.ensure_built(s).ok());
+    REQUIRE(nav.stats().builds == 1);
+    for (int i = 1; i <= 20; ++i) {
+        s.world().get<Transform>(post)->rotation = math::Quat::euler(0, 0.37f * static_cast<float>(i), 0);
+        REQUIRE(nav.ensure_built(s).ok());
+    }
+    CHECK(nav.stats().builds == 1);
+    // A box turned in place does change the walkable area.
+    s.world().get<Transform>(crate)->rotation = math::Quat::euler(0, 0.6f, 0);
+    REQUIRE(nav.ensure_built(s).ok());
+    CHECK(nav.stats().builds == 2);
+    // Tipping the cylinder over or moving it changes the area too.
+    s.world().get<Transform>(post)->rotation = math::Quat::euler(1.2f, 0, 0);
+    REQUIRE(nav.ensure_built(s).ok());
+    CHECK(nav.stats().builds == 3);
+    s.world().get<Transform>(post)->position = {3, 1, 2};
+    REQUIRE(nav.ensure_built(s).ok());
+    CHECK(nav.stats().builds == 4);
+}
+
 TEST_CASE("navigation: components are reflected and serialize") {
     register_components();
     const scene::ComponentSerializer* agent = scene::SerializerRegistry::instance().by_name("NavAgent");

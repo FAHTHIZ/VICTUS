@@ -344,6 +344,30 @@ struct Hasher {
     }
 };
 
+// Hashes where a static collider's surface is. Spheres, capsules and cylinders look the same
+// after any turn about their own axis (a sentry base sweeping, a spinning column), so for them
+// only the world centre, the world axis and the scaled extents count, quantised to 1 mm;
+// otherwise a script turning one in place would rebuild the whole navmesh every few frames.
+void hash_placement(Hasher& hs, const math::Mat4& m, const physics::ColliderComponent& c, const physics::CollisionMesh* mesh) {
+    using Shape = physics::ColliderComponent::Shape;
+    const bool round = !(mesh && uses_mesh(c)) && (c.shape == Shape::Sphere || c.shape == Shape::Capsule || c.shape == Shape::Cylinder);
+    const math::Vec3 x = m.transform_vector({1, 0, 0}), y = m.transform_vector({0, 1, 0}), z = m.transform_vector({0, 0, 1});
+    const float lx = math::length(x), ly = math::length(y), lz = math::length(z);
+    // A cross-section squashed by non-uniform scale is an ellipse, and turning it does matter.
+    const bool even = std::abs(lx - lz) <= 1e-4f * std::max(lx, lz) && (c.shape != Shape::Sphere || std::abs(lx - ly) <= 1e-4f * std::max(lx, ly));
+    if (!round || !even) {
+        hs.bytes(&m, sizeof(m));
+        return;
+    }
+    auto q = [](float v) { return static_cast<std::int32_t>(std::lround(v * 1000.0f)); };
+    const math::Vec3 centre = m.transform_point(c.offset);
+    const std::int32_t key[] = {q(centre.x), q(centre.y), q(centre.z), q(lx), q(ly), q(lz),
+                                c.shape == Shape::Sphere ? 0 : q(y.x / std::max(ly, 1e-6f)),
+                                c.shape == Shape::Sphere ? 0 : q(y.y / std::max(ly, 1e-6f)),
+                                c.shape == Shape::Sphere ? 0 : q(y.z / std::max(ly, 1e-6f))};
+    hs.bytes(key, sizeof(key));
+}
+
 std::uint64_t geometry_signature(Scene& scene, const NavMeshSurfaceComponent& s) {
     Hasher hs;
     hs.value(s.agent_radius), hs.value(s.agent_height), hs.value(s.max_climb), hs.value(s.max_slope);
@@ -360,7 +384,7 @@ std::uint64_t geometry_signature(Scene& scene, const NavMeshSurfaceComponent& s)
         }
         hs.value(c.shape), hs.value(c.size), hs.value(c.radius), hs.value(c.height), hs.value(c.offset);
         hs.value(mesh); // cached geometry: a reloaded mesh is a new object
-        hs.bytes(&m, sizeof(m));
+        hash_placement(hs, m, c, mesh);
     });
     scene.world().each<NavLinkComponent>([&](Entity e, NavLinkComponent& l) {
         hs.value(e.bits());
