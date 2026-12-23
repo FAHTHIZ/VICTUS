@@ -468,15 +468,18 @@ struct ScriptHost::Impl {
     }
 
     // (Re)loads a module file. On success replaces m.ref; on failure keeps the previous ref.
-    bool load_module(Module& m) {
+    // Source of a module: a virtual module (ADR-0850) or `<assets_root>/<path>`.
+    Result<std::string> module_text(Module& m) {
+        if (const auto v = options.virtual_modules.find(m.path); v != options.virtual_modules.end()) return v->second;
         auto file = fs::resolve_under(options.assets_root, m.path);
-        if (!file) {
-            report(std::format("{}: {}", m.path, file.error().message));
-            return false;
-        }
+        if (!file) return std::move(file).error();
         std::error_code ec;
         m.mtime = sfs::last_write_time(*file, ec);
-        auto text = fs::read_text(*file, kMaxScriptBytes);
+        return fs::read_text(*file, kMaxScriptBytes);
+    }
+
+    bool load_module(Module& m) {
+        auto text = module_text(m);
         if (!text) {
             report(std::format("{}: {}", m.path, text.error().message));
             return false;

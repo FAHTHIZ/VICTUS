@@ -232,6 +232,10 @@ struct HostOptions {
     // Console variables scripts read and change with `cvar.*` (ADR-0513). Null: cvar::global(),
     // where the player registers r.quality, r.render_scale and game.time_scale.
     cvar::Registry* cvars{nullptr};
+    // Modules served from memory instead of `<assets_root>/<path>` (ADR-0850): the built-in test
+    // harness and the project's `tests/*.test.luau` files that `gamut test` runs. A path listed
+    // here wins over a file of the same name, is never hot reloaded and works with require().
+    std::unordered_map<std::string, std::string> virtual_modules;
 };
 
 // The most recent runtime error of a visual script graph.

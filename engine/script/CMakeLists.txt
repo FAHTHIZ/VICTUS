@@ -18,5 +18,6 @@ gamut_add_module(script
         src/bind_bridge.cpp
         src/bind_gameplay.cpp
         src/behaviours.cpp
+        src/test_harness.cpp
     DEPS GAMUT::Graph GAMUT::Scene GAMUT::Gameplay GAMUT::Physics GAMUT::Audio GAMUT::Animation GAMUT::Particles GAMUT::Gameui GAMUT::Navigation GAMUT::Ai GAMUT::Sequencer GAMUT::Net GAMUT::Tilemap GAMUT::Terrain GAMUT::World GAMUT::Traffic
     PRIVATE_DEPS Luau.VM Luau.Compiler)

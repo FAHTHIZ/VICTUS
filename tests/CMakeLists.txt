@@ -84,7 +84,8 @@ gamut_add_test(gamut_project_tests
         project/project_tests.cpp
         project/vcs_tests.cpp
         project/ci_tests.cpp
-    DEPS GAMUT::Project GAMUT::Assets
+        project/test_runner_tests.cpp
+    DEPS GAMUT::Project GAMUT::Assets GAMUT::Script GAMUT::Gameplay
     LABELS project)
 
 gamut_add_test(gamut_asset_tests
