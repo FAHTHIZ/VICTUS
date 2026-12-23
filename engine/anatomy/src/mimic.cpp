@@ -2411,6 +2411,64 @@ void resolve_body_contacts(Body& body) {
 
 } // namespace mimic
 
+namespace {
+// Natural asymmetry (ADR-0648). A seeded pattern of per-side offsets: face[i] is the left-minus-
+// right face shape difference and girth[g] the girth_side offset (left minus right, halved, as
+// girth_side is). Scaled by the clamped strength; all zero when the strength is 0.
+struct Asymmetry {
+    std::array<float, mimic::kFaceShapeCount> face{};
+    std::array<float, mimic::kGirthCount> girth{};
+    bool any{false};
+};
+// Face difference per shape at strength 1, in millimetres of the shape's peak (normal draws). Lower
+// and lateral features are more asymmetric than the upper face in 3D surveys (ADR-0648).
+constexpr float kAsymFaceMm = 1.2f;
+Asymmetry asymmetry_pattern(float strength, std::uint32_t seed) {
+    Asymmetry a;
+    const float k = std::isfinite(strength) ? std::clamp(strength, 0.0f, 2.0f) : 0.0f;
+    if (k <= 0.0f) return a;
+    a.any = true;
+    std::uint64_t s = 0xA5F1C3D2E4B60718ull ^ (std::uint64_t(seed) * 0x9E3779B97F4A7C15ull);
+    const auto next = [&] { // splitmix64
+        std::uint64_t z = (s += 0x9E3779B97F4A7C15ull);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        return z ^ (z >> 31);
+    };
+    const auto uniform = [&] { return double(next() >> 11) * (1.0 / 9007199254740992.0); };
+    const auto normal = [&] {
+        const double u = 1.0 - uniform(), v = uniform();
+        return float(std::sqrt(-2.0 * std::log(u)) * std::cos(6.283185307179586 * v));
+    };
+    const auto shapes = mimic::face_shapes();
+    for (std::size_t i = 0; i < mimic::kFaceShapeCount; ++i) {
+        using F = mimic::FaceShape;
+        const auto f = F(i);
+        // The lower face (jaw, chin, mouth) and the cheeks vary more; eye size barely does.
+        float mm = kAsymFaceMm;
+        if (f == F::JawWidth || f == F::ChinWidth || f == F::MouthWidth || f == F::Cheekbones || f == F::CheekFullness) mm *= 1.3f;
+        if (f == F::EyeSize) mm *= 0.3f;
+        if (f == F::Forehead || f == F::BrowRidge) mm *= 0.6f;
+        // Draws past 2.5 sigma are folded back so strength scales the pattern linearly.
+        const float z = std::clamp(normal(), -2.5f, 2.5f);
+        a.face[i] = std::clamp(z * mm / std::max(0.5f, shapes[i].mm), -0.6f, 0.6f) * k;
+    }
+    // Arms: the dominant side is larger (right in about 9 of 10 people); girth_side is left minus
+    // right, so a right-dominant pattern is negative. Legs and the bust vary without a side bias.
+    const float dominant = uniform() < 0.9 ? -1.0f : 1.0f;
+    const float arm = std::fabs(normal()) * 0.010f + 0.004f;
+    using G = mimic::Girth;
+    a.girth[std::size_t(G::UpperArm)] = dominant * arm * k;
+    a.girth[std::size_t(G::Forearm)] = dominant * (arm * 0.9f + 0.002f * normal()) * k;
+    a.girth[std::size_t(G::Wrist)] = dominant * arm * 0.5f * k;
+    a.girth[std::size_t(G::Thigh)] = normal() * 0.006f * k;
+    a.girth[std::size_t(G::Calf)] = normal() * 0.006f * k;
+    a.girth[std::size_t(G::Ankle)] = normal() * 0.003f * k;
+    a.girth[std::size_t(G::Bust)] = normal() * 0.025f * k;
+    return a;
+}
+} // namespace
+
 Body detail::mimic_generate_skin(const mimic::Params& params) {
     using namespace mimic;
     const auto t0 = std::chrono::steady_clock::now();
@@ -2465,15 +2523,52 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
                 J[std::size_t(j)] = wrist + (J[std::size_t(j)] - wrist) * (1.0f + k);
         }
     }
-    apply_girths(A, params.girth, params.girth_side, P, J);
-    apply_bust(A, {side_girth(params.girth, params.girth_side, std::size_t(Girth::Bust), 0),
-                   side_girth(params.girth, params.girth_side, std::size_t(Girth::Bust), 1)},
+    const Asymmetry asym = asymmetry_pattern(params.asymmetry, params.asymmetry_seed);
+    std::array<float, kGirthCount> girth_side = params.girth_side;
+    for (std::size_t g = 0; g < kGirthCount; ++g) {
+        const float v = std::isfinite(girth_side[g]) ? girth_side[g] : 0.0f;
+        girth_side[g] = v + asym.girth[g];
+    }
+    apply_girths(A, params.girth, girth_side, P, J);
+    apply_bust(A, {side_girth(params.girth, girth_side, std::size_t(Girth::Bust), 0),
+                   side_girth(params.girth, girth_side, std::size_t(Girth::Bust), 1)},
                P, J);
     const mimic::SkinDetail sd = params.detail.clamped();
     const std::array<float, 2> softness = apply_landmarks(A, sd.landmarks, P, J);
     apply_micro(A, sd, softness, P, J);
-    apply_face(A, params.face, P, J);
-    apply_eye_region(A, params.face, P, J);
+    if (!asym.any) {
+        apply_face(A, params.face, P, J);
+        apply_eye_region(A, params.face, P, J);
+    } else {
+        // ADR-0648: each half of the face takes its own face shapes (the symmetric value plus or
+        // minus half the pattern's difference), blended across a band at the facial midline. Each
+        // eye joint comes from its own side, so the eyes, lids and sockets fitted later follow.
+        std::array<float, kFaceShapeCount> fl{}, fr{};
+        for (std::size_t i = 0; i < kFaceShapeCount; ++i) {
+            const float v = std::isfinite(params.face[i]) ? std::clamp(params.face[i], -1.0f, 1.0f) : 0.0f;
+            fl[i] = v + 0.5f * asym.face[i];
+            fr[i] = v - 0.5f * asym.face[i];
+        }
+        const int jl = layout_index("Eye.L"), jr = layout_index("Eye.R");
+        const float cx = 0.5f * (J[std::size_t(jl)].x + J[std::size_t(jr)].x);
+        const float band = 0.5f * std::max(std::fabs(J[std::size_t(jl)].x - J[std::size_t(jr)].x), 0.03f); // half the eye spacing
+        std::vector<Vec3> PL = P, PR = std::move(P);
+        std::array<Vec3, kLayoutJoints> JL = J, JR = J;
+        apply_face(A, fl, PL, JL);
+        apply_eye_region(A, fl, PL, JL);
+        apply_face(A, fr, PR, JR);
+        apply_eye_region(A, fr, PR, JR);
+        P = std::move(PR);
+        for (std::uint32_t p = 0; p < A.np; ++p) {
+            const Vec3 d = PL[p] - P[p];
+            if (d.x == 0.0f && d.y == 0.0f && d.z == 0.0f) continue;
+            float t = std::clamp(0.5f + (PL[p].x - cx) / band, 0.0f, 1.0f); // x > cx is the body's left
+            t = t * t * (3.0f - 2.0f * t);
+            P[p] = P[p] + d * t;
+        }
+        J[std::size_t(jl)] = JL[std::size_t(jl)];
+        J[std::size_t(jr)] = JR[std::size_t(jr)];
+    }
     float ymin = kInf, ymax = -kInf;
     for (const Vec3& p : P) {
         ymin = std::min(ymin, p.y);

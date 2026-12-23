@@ -74,6 +74,14 @@ exactly (under 1e-6 m), except that groin vertices skinned to both legs blend th
 parameter for both sides, so lengths stay symmetric, apart from the per-side hand and finger
 proportions.
 
+`p.asymmetry` (0-2, default 0) and `p.asymmetry_seed` add natural left-right asymmetry (ADR-0648): a
+seeded pattern of per-side face-shape offsets, blended at the facial midline, plus per-side girth
+offsets added to `girth_side` (the dominant arm, right in about 9 of 10 patterns, is 0.4-2 % larger;
+thighs, calves, ankles and the bust differ slightly). At strength 1 the face mirror RMS is 0.6-1.0 mm,
+matching 3D surveys of adult faces. `random()` uses strength 1; presets and `Params{}` stay symmetric.
+In `.gbody` the keys are `asymmetry` and `asymmetry_seed`; on the command line `--asymmetry
+STRENGTH[,SEED]`.
+
 `Girth::Bust` (`girth.bust` in `.gbody`) is not radial. MHR's 20 body components change bust
 projection by at most 1.7 cm over ±2σ, so Gamut adds two mounds, each centred on the body's own
 bust point (the most forward point 5-14 cm off the midline, 2-16 cm above the Chest joint). Positive
@@ -175,8 +183,9 @@ other measurement moves more than 15 % of that (shoulder width 7 %, arm length 1
 `bodybuilder`, `tall_lean`, `petite`, `stocky`, `long_limbed`). `mimic::random(seed, spread)` is a
 reproducible Generate: identity components drawn from \(N(0, 0.8\,\mathrm{spread})\) and clamped to
 ±2.5σ, plus small symmetric proportion changes, face shapes from \(N(0, 0.3\,\mathrm{spread})\)
-clamped to ±0.8, and a brow groom around the default (ADR-0630). These later draws come after the
-body's, so a seed's identity and proportions are what they were before face shapes existed.
+clamped to ±0.8, a brow groom around the default (ADR-0630), and natural asymmetry at strength 1
+with its own pattern seed (ADR-0648). These later draws come after the body's, so a seed's identity
+and proportions are what they were before face shapes existed.
 `mimic::random_look(seed, keep)` (ADR-0632) is the matching random appearance: skin tone, warmth,
 flush, freckles, stubble, iris and hair colours weighted by the tone, and a hair style, length and
 density (`gamut body --random-look SEED`).

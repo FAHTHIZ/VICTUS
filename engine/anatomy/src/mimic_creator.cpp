@@ -194,6 +194,9 @@ Design random(std::uint64_t seed, float spread) {
     d.raw.brows.thickness = around(1.0f, 0.12f, &BrowShape::thickness);
     d.raw.brows.arch = around(0.0f, 0.35f, &BrowShape::arch);
     d.raw.brows.length = around(1.0f, 0.1f, &BrowShape::length);
+    // ADR-0648: generated people carry a typical natural asymmetry with its own pattern seed.
+    d.raw.asymmetry = 1.0f;
+    d.raw.asymmetry_seed = std::uint32_t(rng.next() >> 32);
     return d;
 }
 
@@ -231,6 +234,8 @@ std::string write_text(const Design& d) {
         if (p.brows.*bc.field != bc.neutral) out += std::format("brow.{} {}\n", bc.name, number(p.brows.*bc.field));
     for (const auto& [name, field] : kDetailFields)
         if (p.detail.*field != 0.0f) out += std::format("detail.{} {}\n", name, number(p.detail.*field));
+    if (p.asymmetry != 0.0f) out += "asymmetry " + number(p.asymmetry) + "\n";
+    if (p.asymmetry_seed != Params{}.asymmetry_seed) out += std::format("asymmetry_seed {}\n", p.asymmetry_seed);
     const auto sl = sliders();
     for (std::size_t i = 0; i < kSliderCount; ++i)
         if (d.sliders.value[i] != 0.0f) out += std::format("slider.{} {}\n", sl[i].name, number(d.sliders.value[i]));
@@ -266,6 +271,13 @@ TextResult parse_text(std::string_view text) {
             else warn(std::format("unknown preset '{}'", val));
             continue;
         }
+        if (key == "asymmetry_seed") {
+            std::uint32_t seed = 0;
+            const auto [sp_end, sec] = std::from_chars(val.data(), val.data() + val.size(), seed);
+            if (val.empty() || sec != std::errc{} || sp_end != val.data() + val.size()) warn("'asymmetry_seed' needs a whole number");
+            else r.design.raw.asymmetry_seed = seed;
+            continue;
+        }
         double dv = 0;
         const auto [ptr, ec] = gamut::from_chars_double(val.data(), val.data() + val.size(), dv);
         const float v = float(dv);
@@ -288,6 +300,10 @@ TextResult parse_text(std::string_view text) {
         if (key == "height") {
             if (v != 0.0f) set(r.design.raw.height_cm, 50.0f, 250.0f);
             else r.design.raw.height_cm = 0;
+            continue;
+        }
+        if (key == "asymmetry") {
+            set(r.design.raw.asymmetry, 0.0f, 2.0f);
             continue;
         }
         if (group == "identity" && (i = find(identity_names(), name, [](std::string_view n) { return n; })) >= 0) {

@@ -588,3 +588,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   right foot mirrored); joints stay MHR's. 95 anatomy cases green, `generate()` unchanged (34-36 ms),
   0 rest intersections, rest contacts as before (max 3.0 mm). Slivers 73 -> 75, edge flow 81% -> 76%
   (warn). Toes 4-5 still crumpled; geometry only.
+- 2026-12-23: natural asymmetry (ADR-0648, foundation D4 fixed, D11 partly): seeded per-side face
+  shapes blended at the midline, dominant-arm and small leg and bust girth offsets; on in `random()`,
+  off in presets. Face mirror RMS 0.63-0.99 mm at strength 1 (adult mean 0.63 mm). Leg length stays
+  symmetric (MHR leg proportions are shared by both legs).

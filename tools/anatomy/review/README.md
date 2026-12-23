@@ -17,7 +17,8 @@ Developer tools for reviewing MIMIC bodies by eye. CMake does not build them, an
   GGX-lit perspective view of the face as PPM: `mimic_look OUT.ppm seed=5 tone=0.7 yaw=40
   size=4096 dist=0.3 expr=jawOpen:0.5 maps=DIR` (`maps` also writes the baked textures). `pitch` tilts the view, `tx`/`ty` shift the
   target sideways and up (default -0.03 m), `w`/`h` set the image size and `ss` the supersampling (default 3); translucent parts (cornea, tear line) are blended in a second pass;
-  for an eye and lash close-up use `dist=0.16 ty=0 w=500 h=300`. Build it like `mimic_dump`, adding
+  for an eye and lash close-up use `dist=0.16 ty=0 w=500 h=300`. `asym=STRENGTH[,SEED]` turns on natural
+  left-right asymmetry (ADR-0648). Build it like `mimic_dump`, adding
   `-pthread`.
 
 ```sh

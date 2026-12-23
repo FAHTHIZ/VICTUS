@@ -293,6 +293,23 @@ bool mimic_controls(CreatorState& s) {
             kit::end_props();
         }
     }
+    // Natural asymmetry (ADR-0648): strength and pattern.
+    if ((s.filter.empty() || kit::contains_icase("asymmetry symmetry", s.filter)) &&
+        kit::component_card("Asymmetry", kit::Icon::Entity, tk::kAccent, nullptr,
+                            d.raw.asymmetry != 0.0f ? std::format("pattern {}", d.raw.asymmetry_seed) : std::string{},
+                            !s.filter.empty())) {
+        kit::begin_props();
+        committed |= float_row("Strength", d.raw.asymmetry, 0.0f, 2.0f, 0.0f, "%.2f",
+                               "0 is mirror-symmetric; 1 is a typical adult (about 0.8 mm across the face, a stronger "
+                               "dominant arm)");
+        kit::end_props();
+        if (ImGui::Button("New pattern")) {
+            d.raw.asymmetry_seed = d.raw.asymmetry_seed * 1664525u + 1013904223u;
+            if (d.raw.asymmetry == 0.0f) d.raw.asymmetry = 1.0f;
+            committed = true;
+        }
+        kit::tooltip("Draws a different left-right pattern at the same strength");
+    }
     // Raw identity components (the scan model's shape space), for fine control.
     if (kit::component_card("Identity", kit::Icon::Entity, tk::kAccent, nullptr, {}, false)) {
         ImGui::TextDisabled("The scan model's own shape components (body 0-19, head 20-39, hands 40-44).");

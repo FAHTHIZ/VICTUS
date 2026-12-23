@@ -7712,6 +7712,47 @@ are somewhat crumpled; the toes are flatter than the MakeHuman source because th
 outer cleft reaches the single MHR toe joint line (metatarsal heads are oblique); geometry only, the
 skin bake has no toe creases yet. Changing MHR or the ADR-0642 refinement requires re-running the bake.
 
+### ADR-0648: MIMIC natural left-right asymmetry
+
+Status: Accepted (2026-12-23). Fixes defect D4 of docs/MIMIC_FOUNDATION.md; partly addresses D11.
+
+Context. MHR's identity space is mirror-symmetric, so every MIMIC body, preset and `random()` seed was
+symmetric to 0.02 mm; only the per-side girths (`girth_side`) broke it. Real faces are not: a 3D survey
+of 339 adults measured a mean surface RMS asymmetry of 0.63 ± 0.16 mm
+([Kornreich et al.](https://pubmed.ncbi.nlm.nih.gov/25489769/)), dense-surface studies report about
+0.9-1.1 mm RMSE ([Claes et al.](https://onlinelibrary.wiley.com/doi/full/10.1111/j.1469-7580.2011.01411.x)),
+landmark fluctuating asymmetry is 1.0-2.8 mm ([PMC5845815](https://pmc.ncbi.nlm.nih.gov/articles/PMC5845815/)),
+and lower and lateral landmarks (jaw, mouth corners, cheeks) are more asymmetric than the upper face,
+0.6-4.6 mm ([PMC3481973](http://www.ncbi.nlm.nih.gov/pmc/articles/PMC3481973)). Limbs differ too: the
+dominant arm is larger, and anatomic leg-length inequality averages 5.2 mm (SD 4.1) with 90 % prevalence
+([Knutson](https://ncbi.nlm.nih.gov/pmc/articles/PMC1232860)).
+
+Decision. `mimic::Params` gains `asymmetry` (strength, 0-2, default 0) and `asymmetry_seed`. A non-zero
+strength draws a seeded pattern (splitmix64, independent of the identity draws): for each of the 20
+face shapes a left-minus-right offset of about 1.2 mm of that shape's travel (×1.3 for jaw width, chin
+width, mouth width and the cheeks, ×0.6 for forehead and brow ridge, ×0.3 for eye size; draws folded at
+2.5σ, ±0.6 of the shape), and per-side girth offsets added to `girth_side`: the dominant arm (right
+with probability 0.9) 0.4-2 % larger at the upper arm and forearm and half that at the wrist, thighs and
+calves ±0.6 %, ankles ±0.3 %, the bust ±2.5 %. The generator runs the face and eye-region passes twice
+(the symmetric values plus and minus half the offset) and blends the two halves with a smoothstep across
+half the eye spacing at the facial midline; each eye joint comes from its own side, so the eyeballs,
+lids and sockets fitted afterwards follow. `random()` turns it on (strength 1, its own seed drawn after
+the brow draws, so the earlier stream is unchanged); presets, `Params{}`, fits and solves stay symmetric.
+`.gbody` stores `asymmetry` and `asymmetry_seed`; the CLI has `--asymmetry STRENGTH[,SEED]`, the
+Creator an Asymmetry card (strength, New pattern), and `mimic_look` an `asym=` option.
+
+Alternatives. A free 3D noise field on the skin would not move the joints, so the eyes and lids would no
+longer fit their sockets. Per-side identity components do not exist in MHR. Leg length was left out:
+MHR's leg-proportion parameters drive both legs together, so a per-side length needs a skeleton change.
+
+Consequences. Measured face mirror RMS at strength 1 over seeds 1-12: 0.63-0.99 mm (literature mean
+0.63 mm, upper range about 1 mm), maxima 2-3.7 mm at the eye and mouth corners; strength 2 gives
+1.0-1.8 mm ([asymmetry.jpg](images/mimic/foundation/asymmetry.jpg)). At least 9 of 12 patterns are
+right-arm dominant. 96 anatomy cases pass. With asymmetry on, the face pass runs twice: mean body
+`generate()` median 35.0 ms off, 38.3 ms on. Limits: no per-side
+user controls for individual face shapes (D11 remains open as a control), no leg-length or shoulder-
+height asymmetry, the brow groom and hair stay symmetric.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

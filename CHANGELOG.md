@@ -30,6 +30,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- MIMIC natural asymmetry (ADR-0648): `Params::asymmetry` and `asymmetry_seed` give a body a seeded left-right pattern (per-side face shapes, a dominant arm, small leg and bust differences; face mirror RMS 0.6-1.0 mm at strength 1, as measured on adult faces). Generate (`random()`) turns it on; presets stay symmetric. `.gbody` keys `asymmetry`/`asymmetry_seed`, `gamut body --asymmetry STRENGTH[,SEED]`, and an Asymmetry card in the Character Creator.
 - Studio vertex snapping, as in Unreal: hold V while dragging the Move gizmo and the pivot snaps to the nearest mesh vertex of another object within 18 pixels of the pointer, marked in the viewport. Works for primitives and imported models; release V to go back to the constrained move.
 - Studio Show > Bounds (and View > Bounds): draws the world-space box of every visible object, like Unreal's Bounds show flag.
 - MIMIC toes from MakeHuman (ADR-0647): the one body's forefoot is reshaped from the CC0 MakeHuman base mesh, so the toes read as five separate, rounded digits; the skeleton is unchanged and `generate()` time is unchanged. Bake tool `tools/anatomy/bake_mimic_mh_feet.py`.

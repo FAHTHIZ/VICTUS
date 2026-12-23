@@ -1399,6 +1399,95 @@ TEST_CASE("MIMIC: girth_side makes the left and right limbs differ") {
     CHECK(std::exp2(hp.proportions[std::size_t(mimic::proportion_index("r_hands"))]) == doctest::Approx(0.96f));
 }
 
+// Mean distance from the bone axis of the skin vertices a limb joint clearly owns.
+static float limb_radius(const Body& b, std::string_view from, std::string_view twist, std::string_view to) {
+    const int j = joint(b, from), k = joint(b, to), tw = joint(b, twist);
+    const Vec3 a = b.joints[std::size_t(j)].world_position, c = b.joints[std::size_t(k)].world_position;
+    const Vec3 ax = c - a;
+    const float l2 = math::dot(ax, ax);
+    double sum = 0;
+    int n = 0;
+    const BodyPart& skin = b.parts[0];
+    std::vector<char> seen(b.positions.size(), 0);
+    for (std::uint32_t i = skin.first_index; i < skin.first_index + skin.index_count; ++i) {
+        const std::uint32_t v = b.indices[i];
+        if (seen[v]) continue;
+        seen[v] = 1;
+        float w = 0;
+        for (std::size_t s = 0; s < 4; ++s)
+            if (int(b.skin_joints[v][s]) == j || int(b.skin_joints[v][s]) == tw) w += b.skin_weights[v][s];
+        if (w < 0.9f) continue;
+        const float t = math::dot(b.positions[v] - a, ax) / l2;
+        if (t < 0.2f || t > 0.8f) continue;
+        sum += dist(b.positions[v], a + ax * t);
+        ++n;
+    }
+    return n ? float(sum / n) : 0.0f;
+}
+
+TEST_CASE("MIMIC: natural asymmetry breaks the mirror by a typical adult amount (ADR-0648)") {
+    // Strength 0 (the default) stays mirror-symmetric; Params{} is unchanged by the seed.
+    mimic::Params off;
+    off.asymmetry_seed = 99;
+    CHECK(mimic::generate(off).positions == mimic::generate().positions);
+    int right_dominant = 0;
+    for (std::uint32_t seed = 1; seed <= 12; ++seed) {
+        mimic::Params p;
+        p.asymmetry = 1.0f;
+        p.asymmetry_seed = seed;
+        const Body b = mimic::generate(p);
+        INFO("seed " << seed);
+        const auto issues = validate(b);
+        for (const auto& m : issues) MESSAGE(m);
+        CHECK(issues.empty());
+        // Face: closest-point distance to the mirrored face (healthy adults measure 0.6-1.1 mm RMS
+        // and 1-3 mm at single landmarks).
+        const Vec3 e = b.joints[std::size_t(joint(b, "Eye.L"))].world_position;
+        std::vector<Vec3> face;
+        const BodyPart& skin = b.parts[0];
+        std::vector<char> seen(b.positions.size(), 0);
+        for (std::uint32_t i = skin.first_index; i < skin.first_index + skin.index_count; ++i) {
+            const std::uint32_t v = b.indices[i];
+            if (seen[v]) continue;
+            seen[v] = 1;
+            const Vec3 q = b.positions[v];
+            if (q.y > e.y - 0.10f && q.y < e.y + 0.05f && q.z > e.z - 0.02f && std::fabs(q.x) < 0.075f) face.push_back(q);
+        }
+        double s2 = 0;
+        for (std::size_t i = 0; i < face.size(); i += 3) {
+            const Vec3 m{-face[i].x, face[i].y, face[i].z};
+            float best = 1e9f;
+            for (const Vec3& q : face) best = std::min(best, math::dot(q - m, q - m));
+            s2 += best;
+        }
+        const float rms_mm = float(std::sqrt(s2 / double((face.size() + 2) / 3))) * 1000.0f;
+        MESSAGE("seed " << seed << ": face RMS asymmetry " << rms_mm << " mm");
+        CHECK(rms_mm > 0.4f);
+        CHECK(rms_mm < 1.4f);
+        const float eye_dy = std::fabs(e.y - b.joints[std::size_t(joint(b, "Eye.R"))].world_position.y) * 1000.0f;
+        CHECK(eye_dy < 3.0f);
+        if (limb_radius(b, "UpperArm.R", "UpperArmTwist.R", "LowerArm.R") > limb_radius(b, "UpperArm.L", "UpperArmTwist.L", "LowerArm.L"))
+            ++right_dominant;
+        // Same seed, same body; another seed, another body.
+        if (seed == 1) {
+            CHECK(mimic::generate(p).positions == b.positions);
+            mimic::Params q = p;
+            q.asymmetry_seed = 2;
+            CHECK(!(mimic::generate(q).positions == b.positions));
+        }
+    }
+    CHECK(right_dominant >= 9); // right-dominant in about 9 of 10 patterns
+    // The strongest setting on a far-off body stays valid; Generate turns asymmetry on.
+    mimic::Design d = mimic::random(5);
+    CHECK(d.raw.asymmetry == 1.0f);
+    d.raw.asymmetry = 2.0f;
+    CHECK(validate(mimic::generate(d.resolve())).empty());
+    d.raw.asymmetry = 7.0f;
+    mimic::Design two = d;
+    two.raw.asymmetry = 2.0f;
+    CHECK(mimic::generate(d.resolve()).positions == mimic::generate(two.resolve()).positions); // clamped
+}
+
 TEST_CASE("MIMIC: the bust control projects two symmetric mounds") {
     const Body base = mimic::generate();
     const Measurements m0 = measure(base);
@@ -1723,6 +1812,7 @@ TEST_CASE("MIMIC: .gbody text round-trips every parameter exactly") {
         d.raw.girth_side[std::size_t(mimic::Girth::Thigh)] = -0.0625f;
         d.raw.face[std::size_t(mimic::FaceShape::ChinHeight)] = 0.375f - 0.05f * float(seed);
         d.raw.proportions[std::size_t(mimic::proportion_index("l_index2_length"))] = -0.2f;
+        d.raw.asymmetry = 0.25f * float(seed % 5);
         const auto sl = mimic::sliders();
         for (std::size_t i = 0; i < sl.size(); ++i) d.sliders.value[i] = sl[i].min + (sl[i].max - sl[i].min) * float((i * 7 + seed) % 11) / 10.0f;
         const std::string text = mimic::write_text(d);

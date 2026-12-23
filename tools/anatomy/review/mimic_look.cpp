@@ -109,7 +109,7 @@ int main(int argc, char** argv) {
     mimic::BakeOptions opt;
     float roll = 0;
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, exposure = 1;
-    std::string relic, bg, light_rig, exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc;
+    std::string relic, bg, light_rig, exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc, asym;
     float hair_len = 1.0f, hair_density = 1.0f;
     std::uint32_t hair_seed = 0; // 0: seed + 1
     std::array<float, 3> hair_rgb{-1, -1, -1};
@@ -183,6 +183,8 @@ int main(int argc, char** argv) {
         else if (k == "lip_rgb") std::sscanf(v.c_str(), "%f,%f,%f", &look.makeup.lip_color[0], &look.makeup.lip_color[1], &look.makeup.lip_color[2]);
         else if (k == "shadow_rgb") std::sscanf(v.c_str(), "%f,%f,%f", &look.makeup.shadow_color[0], &look.makeup.shadow_color[1], &look.makeup.shadow_color[2]);
         else if (k == "blush_rgb") std::sscanf(v.c_str(), "%f,%f,%f", &look.makeup.blush_color[0], &look.makeup.blush_color[1], &look.makeup.blush_color[2]);
+        else if (k == "asym")
+            asym = v; // natural asymmetry (ADR-0648): STRENGTH or STRENGTH,SEED
         else if (k == "gbody")
             gbody = v; // a MIMIC .gbody design (ADR-0670 photo fits write one); look lines are ignored
         else return std::fprintf(stderr, "unknown option %s\n", k.c_str()), 2;
@@ -201,6 +203,11 @@ int main(int argc, char** argv) {
         for (std::size_t got; (got = std::fread(buf, 1, sizeof buf, gf)) > 0;) text.append(buf, got);
         std::fclose(gf);
         d = mimic::parse_text(text).design;
+    }
+    if (!asym.empty()) {
+        d.raw.asymmetry = std::strtof(asym.c_str(), nullptr);
+        if (const auto c = asym.find(','); c != std::string::npos)
+            d.raw.asymmetry_seed = std::uint32_t(std::strtoul(asym.c_str() + c + 1, nullptr, 10));
     }
     for (std::size_t at = 0; at < ids.size();) {
         const std::size_t comma = std::min(ids.find(',', at), ids.size());

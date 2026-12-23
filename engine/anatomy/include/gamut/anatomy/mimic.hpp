@@ -124,6 +124,14 @@ struct Params {
     BrowShape brows;
     // Nipples, areolae, navel and landmark strength (ADR-0646).
     SkinDetail detail;
+    // Natural left-right asymmetry (ADR-0648), clamped to 0 .. 2. 0 keeps the body mirror-symmetric
+    // (the reference and symmetric workflows); 1 is a typical adult: per-side face shape offsets
+    // giving about 0.8 mm RMS surface asymmetry on the face (healthy adults measure 0.6-1.1 mm),
+    // a dominant-side arm girth (right in 9 of 10 patterns) and small limb and bust girth offsets,
+    // all added on top of girth_side. asymmetry_seed picks the pattern; the same seed gives the
+    // same pattern on every platform.
+    float asymmetry{0};
+    std::uint32_t asymmetry_seed{1};
     // Standing height in centimetres after identity; 0 keeps the identity's natural height.
     float height_cm{0};
 
@@ -395,12 +403,14 @@ struct Preset {
 [[nodiscard]] const Preset* find_preset(std::string_view id) noexcept;
 // A random but plausible body, the same for the same seed on every platform: identity
 // components drawn from N(0, (0.8 * spread)^2) within +/-2.5 sigma, small symmetric proportion
-// offsets and a natural height. spread 0 gives the mean body.
+// offsets, face shapes, a brow groom, natural asymmetry 1 with a drawn pattern seed (ADR-0648) and a
+// natural height. spread 0 gives the mean body.
 [[nodiscard]] Design random(std::uint64_t seed, float spread = 1.0f);
 
 // .gbody text, sharing the mannequin's "id value" lines: a "model mimic" line, then
 // "height", "identity.<name>", "proportion.<name>", "girth.<name>", "girth_side.<name>", "face.<name>",
-// "brow.<name>" (non-default values only) and "slider.<name>", with
+// "brow.<name>" (non-default values only), "detail.<name>", "asymmetry", "asymmetry_seed" and
+// "slider.<name>", with
 // '#' comments; zero values are omitted and floats round-trip exactly.
 [[nodiscard]] std::string write_text(const Design& d);
 struct TextResult {

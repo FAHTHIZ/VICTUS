@@ -471,6 +471,8 @@ int cmd_body(const std::vector<std::string>& a) {
                 "MIMIC Human face shapes, -1 .. 1, e.g. nose_width=0.5,chin_projection=-0.3 (see --list --model mimic)")
         .option("brows",
                 "MIMIC Human eyebrow groom, e.g. density=0.6,arch=0.5,thickness=1.2 (see --list --model mimic)")
+        .option("asymmetry", "MIMIC Human natural left-right asymmetry, 0 .. 2 (1 is a typical adult; ADR-0648), "
+                             "optionally with a pattern seed: 1 or 1,42")
         .option("slider", "MIMIC Human creator sliders in their units, e.g. frame=0.5,waist=-4,index_length=0.3 (see "
                           "--list --model mimic)")
         .option("preset", "start from a preset (see --list)")
@@ -523,9 +525,9 @@ int cmd_body(const std::vector<std::string>& a) {
         return error("--set and --sex are mannequin options; MIMIC Human takes --slider, --identity, --proportion and --height");
     if (mimic_model && !text.empty() && !mimic_text) return error("this parameter file is a mannequin body (no 'model mimic' line)");
     if (!mimic_model && (p.has("identity") || p.has("proportion") || p.has("slider") || p.has("face-shape") ||
-                         p.has("brows") || p.has("seed") || p.has("save-design")))
-        return error(
-            "--identity, --proportion, --slider, --face-shape, --brows, --seed and --save-design need --model mimic");
+                         p.has("brows") || p.has("seed") || p.has("save-design") || p.has("asymmetry")))
+        return error("--identity, --proportion, --slider, --face-shape, --brows, --asymmetry, --seed and --save-design "
+                     "need --model mimic");
     if (p.has("list") && mimic_model) {
         std::printf("MIMIC Human identity components (raw, about unit variance; -3 .. 3 covers the population):\n ");
         for (const auto n : anatomy::mimic::identity_names()) std::printf(" %s", std::string(n).c_str());
@@ -742,6 +744,24 @@ int cmd_body(const std::vector<std::string>& a) {
                                return std::nullopt;
                            }))
             return error(*e);
+        if (p.has("asymmetry")) {
+            const std::string a = p.get("asymmetry");
+            float strength = 0;
+            unsigned long long seed = mimic_params.asymmetry_seed;
+            char* stop = nullptr;
+            strength = std::strtof(a.c_str(), &stop);
+            if (stop == a.c_str() || !(strength >= 0.0f && strength <= 2.0f))
+                return error("--asymmetry needs a strength 0 .. 2, optionally followed by ,SEED");
+            if (*stop == ',') {
+                char* end = nullptr;
+                seed = std::strtoull(stop + 1, &end, 10);
+                if (end == stop + 1 || *end != 0 || seed > 0xFFFFFFFFull) return error("--asymmetry seed must be a whole number");
+            } else if (*stop != 0) {
+                return error("--asymmetry needs a strength 0 .. 2, optionally followed by ,SEED");
+            }
+            mimic_params.asymmetry = strength;
+            mimic_params.asymmetry_seed = std::uint32_t(seed);
+        }
         design.raw = mimic_params;
         design.sliders = sliders;
         if (p.has("save-design")) {
