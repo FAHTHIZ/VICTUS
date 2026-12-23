@@ -25,6 +25,9 @@ void mimic_add_mouth(Body& body, const MouthRim& rim);
 // follows its rim, and for the jaw expressions (names starting with "jaw") the lower teeth, lower
 // gum and tongue follow the jaw's rigid motion, which is fitted to the skin over the mandible.
 void mimic_mouth_expressions(const Body& body, const MouthRim& rim, std::vector<Expression>& out);
+// ADR-0617: adds the tongue rows of "tongueOut" (the tongue reaches forward over the lower lip,
+// narrowing and drooping at the tip). Call after mimic_mouth_expressions.
+void mimic_tongue_out(const Body& body, std::vector<Expression>& out);
 // True when `body` has the mouth parts.
 [[nodiscard]] bool mimic_has_mouth(const Body& body);
 

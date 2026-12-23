@@ -15,7 +15,7 @@ The name MIMIC is the owner's existing name for Gamut's digital-human work (see
 | Source | Meta's Momentum Human Rig (MHR) v1.2.2, LOD1, Apache-2.0 ([upstream](https://github.com/facebookresearch/MHR), [paper](https://arxiv.org/html/2511.15586)); see [third_party/mhr/NOTICE](../third_party/mhr/NOTICE) |
 | Surface | 18,439 positions (19,455 after UV seam splits), 36,874 triangles, one closed, manifold surface with a sculpted mouth cavity and eyelids |
 | Identity | 45 components learned from scans: body 0-19, head 20-39, hands 40-44 (roughly unit variance; -3..3 covers the population) |
-| Face | 72 FACS-style expression shapes; the 43 ARKit shapes Gamut uses are built from them |
+| Face | 72 FACS-style expression shapes; all 52 ARKit shapes are built from them (ADR-0617) |
 | Skeleton | Gamut's 60-joint starter layout (Humanoid, fingers with three joints each, eyes, jaw, twist joints); MHR's 127-joint skin is remapped onto it |
 | Rest pose | The starter A-pose. Elbow, knee and finger hinge axes match the starter clips, so every starter clip, controller, socket and ragdoll drives a MIMIC body |
 | Joints | A regressor places each joint from the surface, so the skeleton follows identity changes (MHR's own skeleton does not) |
@@ -32,7 +32,7 @@ p.identity[0] = 1.2f;    // body component 0
 p.identity[20] = -0.8f;  // head component 0
 p.height_cm = 178.0f;    // 0 keeps the identity's natural height
 gamut::anatomy::Body body = mimic::generate(p);                 // about 1 ms
-auto shapes = gamut::anatomy::expressions(body);                // 43 ARKit shapes, about 85 ms
+auto shapes = gamut::anatomy::expressions(body);                // 52 ARKit shapes, about 270 ms
 gamut::anatomy::write_glb(body, "hero", clips_from, colour);    // same as mannequin bodies
 ```
 
@@ -277,7 +277,7 @@ reference") covers six proportions, including a finger segment and a hand scale.
 fixture; exact height scaling, with every joint inside the mesh for random ±2σ identities; identity
 components move the regions they name; the ARKit shapes move the right side and region and keep the
 surface closed; every starter pose skins to finite positions, nothing more than 6 cm below the
-floor and the hands within 8 cm of the forearm height; the GLB carries one primitive per part over 21,703 vertices, 43 morph targets on each, 60 joints and the
+floor and the hands within 8 cm of the forearm height; the GLB carries one primitive per part over 21,703 vertices, 52 morph targets on each, 60 joints and the
 starter clips; the eyes are open and rigged, and the lids clear them at rest, in every expression and at 30° gaze (exact ray casts); the central lid margin rests within 2 mm of the eyeball and a blink closes the eye; proportions lengthen the bones they name, per finger and per side; extreme
 proportions stay valid, closed and skinnable; tape measurements are plausible on the scan body;
 pinned measurements solve within tolerance; measurement sliders hit their own tape with little leak;
@@ -290,8 +290,8 @@ sanitizers).
 
 - Eyelashes are lid-margin ribbons (ADR-0614, 160 per eye, double-sided, fixed dark colour); the
   tear line and caruncle (ADR-0615) are simple geometry; no plica or eye-shell occlusion mesh.
-- Brows are 650 opaque strands each (ADR-0616) with a fixed shape and density; no brow styles yet. The eye-look and tongue shapes are not in the ARKit
-  list; the eye joints aim the eyes, and the tongue does not move yet (M4).
+- Brows are 650 opaque strands each (ADR-0616) with a fixed shape and density; no brow styles yet. The eye-look shapes
+  (ADR-0617) duplicate the eye joints, so drive one or the other; `tongueOut` needs `jawOpen` with it.
 - The mouth is checked at full expression weights. Blends of `jawOpen` with lip shapes (for
   example `jawOpen` + `mouthClose`) are not re-conformed, so the lower lip can pass into the lower
   gum by a few millimetres. Teeth have no wear, gaps or individual variation.

@@ -209,7 +209,7 @@ Every body also carries seven pose presets as clips (ADR-0603): `Pose_APose` (th
 
 Bodies have a sculpted face (ADR-0606): eye sockets, a brow ridge, a nose with its wings, cheekbones, lips, a chin and temples, built as smooth fields over the head's front, so every body gets them. The Face slider group shapes them: `nose_length`, `nose_width`, `nose_bridge`, `brow_ridge`, `cheekbones`, `eye_depth`, `lip_fullness`, `mouth_width` and `chin`, each from -1 to 1 like the other sliders.
 
-Each saved body also carries 43 face expression shapes as glTF morph targets with ARKit names, so the Face layer, eye blinks and lip-sync drive them like any ARKit rig. The set covers the brows, cheeks, eye squint, wide and blink, the jaw (`jawOpen`, `jawForward`, `jawLeft`, `jawRight`), every mouth shape and the nose sneer. Left means the character's left. The template has no eyeballs, lids, mouth opening or tongue, so the eye-look shapes and `tongueOut` are left out, a blink fills the eye socket and `jawOpen` lowers the jaw without parting the lips. From C++, `anatomy::expressions(body)` returns the shapes, `apply_expressions` applies weights on the CPU and `expression_weights("smile")` gives a named mix (neutral, smile, open, surprise, frown, angry, pucker, blink, puff). `write_glb(..., face_shapes = false)` leaves them out, saving about 400 KB.
+Each saved body also carries 43 face expression shapes as glTF morph targets with ARKit names, so the Face layer, eye blinks and lip-sync drive them like any ARKit rig. The set covers the brows, cheeks, eye squint, wide and blink, the jaw (`jawOpen`, `jawForward`, `jawLeft`, `jawRight`), every mouth shape and the nose sneer. Left means the character's left. The template has no eyeballs, lids, mouth opening or tongue, so the eye-look shapes and `tongueOut` (ADR-0617) are written empty and left out of the file, a blink fills the eye socket and `jawOpen` lowers the jaw without parting the lips. From C++, `anatomy::expressions(body)` returns the shapes, `apply_expressions` applies weights on the CPU and `expression_weights("smile")` gives a named mix (neutral, smile, open, surprise, frown, angry, pucker, blink, puff). `write_glb(..., face_shapes = false)` leaves them out, saving about 400 KB.
 
 From the command line, `gamut body --expression smile` (any preset from `gamut body --list`) or `--expression jawOpen=0.4,mouthSmileLeft=1` (ARKit shape names, weights 0 to 1) saves that mix as the mesh's default weights, so viewers without animation show it; the shapes stay in the file at full range. `--no-face` leaves the shapes out (about 400 KB smaller).
 
@@ -223,8 +223,8 @@ The Character Creator's Preview card, at the top of the panel, shows the body be
 Meta's Momentum Human Rig with a sculpted face, eyelids and a mouth cavity, 45 identity components
 and 72 FACS expression shapes. It is rigged on the same 60-joint skeleton, in the same A-pose, so
 every clip, pose preset, socket and `write_glb` option above works on it, and `expressions(body)`
-returns the same 43 ARKit-named shapes. It has no eyeballs, teeth or tongue yet and is not yet in
-the Character Creator or `gamut body`. See [MIMIC](MIMIC.md) for the API, the bake and its
+returns all 52 ARKit-named shapes, including eye-look and `tongueOut` (ADR-0617). It is not yet in
+the Character Creator. See [MIMIC](MIMIC.md) for the API, the bake and its
 verification.
 
 ## Choosing a character

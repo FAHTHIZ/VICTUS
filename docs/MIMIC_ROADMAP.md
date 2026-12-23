@@ -140,7 +140,7 @@ Legend: `[ ]` open, `[~]` in progress, `[x]` passed (with evidence).
       0.000393 mm. The C++ parity fixture (`bake_mimic.py --fixture`) is checked by `mimic_tests.cpp`.
 - [x] Output passes `anatomy::validate` (0 errors / 0 warnings in `mimic_tests.cpp`) and
       `project::validate_character`: `gamut character-check` reports `"ok": true`, 60 joints, 8
-      sockets, 36,874 triangles, 3 LODs, 48 clips, 43 morph targets (`gamut_cli_body_mimic_check`).
+      sockets, 36,874 triangles, 3 LODs, 48 clips, 52 morph targets (`gamut_cli_body_mimic_check`).
 - [x] The starter clips play on it: 48 clips, 1,986 frames, every skinned vertex finite and no vertex
       deviates more than 9.7 cm from its dominant bone's rigid motion (limit 25 cm). Sockets are
       inside the body or within 5 mm of it; `Socket.Root` is the floor origin and `Socket.Back` rests
@@ -228,8 +228,9 @@ Design notes from the M3 survey (2026-12-22):
   joint exists.
 
 ### M4. Facial rig and expressions
-- [ ] All 72 MHR FACS shapes available; full ARKit 52 set (including eyeLook via eye joints plus
-      lid-follow shapes, and tongueOut) mapped from them; documented mapping table.
+- [x] All 72 MHR FACS shapes available; full ARKit 52 set (including eyeLook via eye joints plus
+      lid-follow shapes, and tongueOut) mapped from them; documented mapping table (ADR-0617;
+      mapping in `kRecipes`, `mimic::arkit_recipe`; eye-look/tongue case in `mimic_tests.cpp`).
 - [ ] Face rig contract documented (names, ranges, neutral, axes); `Expression`, `Eyes` and lip sync
       drive the MIMIC face in the existing face-channel resolver with no code changes outside MIMIC.
 - [ ] Sparse expression evaluation of all 52 ARKit channels < 1 ms per frame on CPU.
@@ -371,3 +372,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   regrown in expressions; bake colours hair parts from `hair_color`; painted brow reduced to an
   under-tone. 16 parts, 67,604 triangles; 43 anatomy cases, 1,197,776 assertions green.
 - 2026-12-23: lashes shortened to natural lengths (upper 5-8.8 mm, lower 2.2-4.4 mm) after review.
+- 2026-12-23: M4 full ARKit 52 (ADR-0617): eight eye-look shapes (FACS lid-follow plus a rigid
+  eyeball turn about the eye pivot) and `tongueOut`; the mannequin lists the names empty. 44 anatomy
+  cases green; 52 expressions about 270 ms.

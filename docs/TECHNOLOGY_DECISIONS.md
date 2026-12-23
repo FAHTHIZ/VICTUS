@@ -6767,6 +6767,21 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Consequences:** Strands are opaque ribbons, so there is no alpha fade at the tips and no per-hair colour variation; density and shape are fixed (no brow style or thickness slider yet). Hairs translate with their skin rather than being re-combed by strong brow shapes.
 
+### ADR-0617: MIMIC eye-look and tongueOut shapes (full ARKit 52)
+
+**Status:** Accepted (2026-12-23). MIMIC roadmap M4 ([docs/MIMIC_ROADMAP.md](MIMIC_ROADMAP.md)).
+
+**Context:** `expressions()` made 43 of ARKit's 52 shapes. Face-capture sources (Live Link Face, ARKit, MediaPipe) stream all 52, and MetaHuman maps every one; without the eight eye-look shapes and `tongueOut`, captured gaze and tongue were dropped on MIMIC bodies even though they now have eyeballs and a tongue.
+
+**Decision:**
+- `expression_names()` gains the nine names after `noseSneerRight`, so the first 43 keep their indices and existing GLB weight lists stay valid. The mannequin returns them empty (it has no eyes or tongue) and `write_glb` already skips empty targets, so mannequin files are unchanged.
+- MIMIC eye-look: the lid-follow comes from MHR's FACS gaze shapes (`eyesLookUp/Down/Left/Right_L/R`; down 0.3, up 0.6, in/out 1.0), and the eyeball, iris, pupil and cornea vertices of that eye are rotated rigidly about the eye pivot (up 22°, down 25°, in and out 28°), so the shape works without the eye joints. Lashes, tear line, caruncle and brows are re-conformed after the rotation as for every other shape.
+- `tongueOut`: tongue vertices move forward by up to 22 mm toward the tip (`u^1.6` falloff from the root), narrowing and lifting slightly at the tip; the root stays put. It is meant to be combined with `jawOpen`, as ARKit capture does.
+
+**Evidence (local, GCC 15 Release, 2-core sandbox):** a new case in `tests/anatomy/mimic_tests.cpp` (44 anatomy cases): every eye-look shape moves its own pupil at least 4 mm (3.5 mm vertically) the right way and leaves the other eye still, the sclera turns rigidly (pair distances within 0.02 mm), rows stay sorted, and the tongue tip reaches more than 5 mm past the lower incisors; the existing lid-clearance and closed-surface checks run over all 52 shapes. 52 ARKit expressions in about 270 ms (budget 400 ms). Close-up renders of each gaze and of `jawOpen` + `tongueOut`.
+
+**Consequences:** Eye-look shapes duplicate what the eye joints already do; drive one or the other, not both. `tongueOut` alone with a closed jaw pushes the tongue through the lips. The mannequin's 9 extra names carry no data.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

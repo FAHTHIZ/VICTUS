@@ -701,6 +701,35 @@ bool rigid_fit(const std::vector<Vec3>& a, const std::vector<Vec3>& b, Quat& q, 
 
 } // namespace
 
+void mimic_tongue_out(const Body& body, std::vector<Expression>& out) {
+    const BodyPart* t = find_part(body, "tongue");
+    Frame F{};
+    if (!t || !body_frame(body, F)) return;
+    std::uint32_t lo = 0, hi = 0;
+    part_range(body, *t, lo, hi);
+    for (Expression& x : out) {
+        if (x.name != "tongueOut") continue;
+        for (std::uint32_t v = lo; v <= hi; ++v) {
+            // Head-local mm: tip at z = -12, root at z = -56; u = 1 at the tip.
+            const Vec3 l = (body.positions[v] - F.origin) * (1.0f / F.s);
+            const float u = std::clamp((l.z + 58.0f) / 46.0f, 0.0f, 1.0f);
+            const float reach = 22.0f * std::pow(u, 1.6f);
+            Vec3 m{l.x * (1.0f - 0.22f * u * u), l.y + 4.0f * u * u - 1.5f * u * u * u * u, l.z + reach};
+            const Vec3 d = F.world(m) - body.positions[v];
+            if (std::fabs(d.x) + std::fabs(d.y) + std::fabs(d.z) < 1e-9f) continue;
+            const auto it = std::lower_bound(x.indices.begin(), x.indices.end(), v);
+            if (it != x.indices.end() && *it == v) {
+                x.position_deltas[std::size_t(it - x.indices.begin())] = x.position_deltas[std::size_t(it - x.indices.begin())] + d;
+                continue;
+            }
+            const std::size_t at = std::size_t(it - x.indices.begin());
+            x.indices.insert(it, v);
+            x.position_deltas.insert(x.position_deltas.begin() + std::ptrdiff_t(at), d);
+            if (!x.normal_deltas.empty()) x.normal_deltas.insert(x.normal_deltas.begin() + std::ptrdiff_t(at), Vec3{0, 0, 0});
+        }
+    }
+}
+
 void mimic_mouth_expressions(const Body& body, const MouthRim& R, std::vector<Expression>& out) {
     if (!mimic_has_mouth(body) || !R.ok) return;
     const int jaw = joint(body, "Jaw");

@@ -371,7 +371,7 @@ set_tests_properties(gamut_cli_body_mimic PROPERTIES LABELS "cli" FIXTURES_SETUP
     FAIL_REGULAR_EXPRESSION "warning|\\[error\\]|\\[warning\\]")
 add_test(NAME gamut_cli_body_mimic_check COMMAND gamut_cli character-check ${CMAKE_BINARY_DIR}/test_output/mimic.glb --json)
 set_tests_properties(gamut_cli_body_mimic_check PROPERTIES LABELS "cli" FIXTURES_REQUIRED mimic_body
-    PASS_REGULAR_EXPRESSION "\"ok\": true.*\"morph_targets\": 43")
+    PASS_REGULAR_EXPRESSION "\"ok\": true.*\"morph_targets\": 52")
 # Baked skin/eye textures (ADR-0613) embed as PNGs and survive the importer round trip.
 add_test(NAME gamut_cli_body_mimic_textures COMMAND gamut_cli body --model mimic --textures 256
     --look tone=0.6,warmth=0.4,freckles=0.3,seed=3 --no-clips --out ${CMAKE_BINARY_DIR}/test_output/mimic_tex.glb)
