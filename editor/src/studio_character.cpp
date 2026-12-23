@@ -239,6 +239,37 @@ bool mimic_controls(CreatorState& s) {
         }
         kit::end_props();
     }
+    // Face shapes (ADR-0629): local sculpts on this face's own landmarks, grouped by feature.
+    {
+        const auto fs = mimic::face_shapes();
+        int edited = 0, shown = 0;
+        for (std::size_t i = 0; i < fs.size(); ++i) {
+            if (!s.filter.empty() && !kit::contains_icase(fs[i].label, s.filter) &&
+                !kit::contains_icase(fs[i].name, s.filter))
+                continue;
+            ++shown;
+            edited += d.raw.face[i] != 0.0f;
+        }
+        const std::string badge = edited ? std::format("{} edited", edited) : std::string{};
+        if (shown > 0 &&
+            kit::component_card("Face", kit::Icon::Entity, tk::kAccent, nullptr, badge, !s.filter.empty())) {
+            kit::begin_props();
+            std::string_view group;
+            for (std::size_t i = 0; i < fs.size(); ++i) {
+                if (!s.filter.empty() && !kit::contains_icase(fs[i].label, s.filter) &&
+                    !kit::contains_icase(fs[i].name, s.filter))
+                    continue;
+                if (fs[i].group != group) {
+                    group = fs[i].group;
+                    kit::section_label(group);
+                }
+                const std::string label(fs[i].label);
+                const std::string tip = std::format("Up to {:.1f} mm at full strength", fs[i].mm);
+                committed |= float_row(label.c_str(), d.raw.face[i], -1.0f, 1.0f, 0.0f, "%.2f", tip.c_str());
+            }
+            kit::end_props();
+        }
+    }
     // Raw identity components (the scan model's shape space), for fine control.
     if (kit::component_card("Identity", kit::Icon::Entity, tk::kAccent, nullptr, {}, false)) {
         ImGui::TextDisabled("The scan model's own shape components (body 0-19, head 20-39, hands 40-44).");

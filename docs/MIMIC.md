@@ -84,6 +84,29 @@ never moves through it. +0.5 (the clamp) projects about 6 cm and adds about 7 cm
 flattens about 1.8 cm. The `bust` slider drives it (+1 is about 5.4 cm) and so does the feminine
 side of `frame` (−1 is about 2.4 cm). Generation with a bust takes about 1.5 ms instead of 0.7 ms.
 
+### Face shapes
+
+MHR's twenty head components (identity 20..39) change the whole head at once, so
+`p.face[mimic::FaceShape::NoseWidth]` and its siblings (`mimic::face_shapes()`) refine one feature
+at a time, like MetaHuman Creator's regional face controls. Each value is -1 .. 1, both sides
+together:
+
+| Group | Controls (peak at +1, 63 mm eye spacing) |
+| --- | --- |
+| Nose | `nose_width` (4 mm per side), `nose_length` (5 mm, tip down), `nose_projection` (5 mm), `nose_bridge` (4 mm) |
+| Cheeks | `cheekbones` (3.9 mm out and forward), `cheek_fullness` (3 mm) |
+| Jaw | `jaw_width` (5 mm per side), `chin_projection` (5 mm), `chin_height` (5 mm, down), `chin_width` (2.6 mm) |
+| Mouth | `upper_lip`, `lower_lip` (2.4 mm pout), `mouth_width` (2.6 mm per corner) |
+| Brow | `brow_ridge` (2.9 mm), `forehead` (4 mm) |
+
+Each control is a smooth \((1-r^2)^2\) bump centred on a landmark found on this face (nose tip,
+mouth rim, chin, cheekbones, jaw angles, brow) and scaled by its eye spacing; frontal features use an
+ellipse in the face plane gated by depth so the field follows the surface. The eye sockets, the back
+of the head and the joints never move; the eyes, lashes, brows and mouth interior are fitted
+afterwards and follow. In `.gbody` it is `face.<name>`; on the command line
+`gamut body --model mimic --face nose_width=0.5,chin_projection=-0.3`. The controls are symmetric and
+do not cover the eye region or the ears (ADR-0629).
+
 ### Sliders, presets and Generate
 
 `mimic::Sliders` holds 33 creator sliders (`mimic::sliders()` lists name, label, group, unit and

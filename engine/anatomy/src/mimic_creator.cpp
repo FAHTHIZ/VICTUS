@@ -16,6 +16,24 @@ namespace gamut::anatomy::mimic {
 namespace {
 
 constexpr std::string_view kGirthNames[kGirthCount] = {"neck", "upper_arm", "forearm", "wrist", "thigh", "calf", "ankle", "bust"};
+// FaceShape order (ADR-0629); mm is the peak displacement at +1 (see apply_face in mimic.cpp).
+constexpr FaceShapeInfo kFaceShapes[kFaceShapeCount] = {
+    {"nose_width", "Nose width", "Nose", 4.0f},
+    {"nose_length", "Nose length", "Nose", 5.0f},
+    {"nose_projection", "Nose projection", "Nose", 5.0f},
+    {"nose_bridge", "Nose bridge", "Nose", 4.0f},
+    {"cheekbones", "Cheekbones", "Cheeks", 3.9f},
+    {"cheek_fullness", "Cheek fullness", "Cheeks", 3.0f},
+    {"jaw_width", "Jaw width", "Jaw", 5.0f},
+    {"chin_projection", "Chin projection", "Jaw", 5.0f},
+    {"chin_height", "Chin height", "Jaw", 5.0f},
+    {"chin_width", "Chin width", "Jaw", 2.6f},
+    {"upper_lip", "Upper lip fullness", "Mouth", 2.4f},
+    {"lower_lip", "Lower lip fullness", "Mouth", 2.4f},
+    {"mouth_width", "Mouth width", "Mouth", 2.6f},
+    {"brow_ridge", "Brow ridge", "Brow", 2.9f},
+    {"forehead", "Forehead slope", "Brow", 4.0f},
+};
 
 struct SliderValue {
     Slider s;
@@ -82,6 +100,14 @@ std::string number(float v) {
 
 std::span<const std::string_view> girth_names() noexcept { return kGirthNames; }
 
+std::span<const FaceShapeInfo> face_shapes() noexcept { return kFaceShapes; }
+
+int face_shape_index(std::string_view name) noexcept {
+    for (std::size_t i = 0; i < kFaceShapeCount; ++i)
+        if (kFaceShapes[i].name == name) return int(i);
+    return -1;
+}
+
 std::span<const Preset> presets() {
     static const std::vector<Preset> list = build_presets();
     return list;
@@ -144,6 +170,8 @@ std::string write_text(const Design& d) {
         if (p.girth[i] != 0.0f) out += std::format("girth.{} {}\n", kGirthNames[i], number(p.girth[i]));
     for (std::size_t i = 0; i < kGirthCount; ++i)
         if (p.girth_side[i] != 0.0f) out += std::format("girth_side.{} {}\n", kGirthNames[i], number(p.girth_side[i]));
+    for (std::size_t i = 0; i < kFaceShapeCount; ++i)
+        if (p.face[i] != 0.0f) out += std::format("face.{} {}\n", kFaceShapes[i].name, number(p.face[i]));
     const auto sl = sliders();
     for (std::size_t i = 0; i < kSliderCount; ++i)
         if (d.sliders.value[i] != 0.0f) out += std::format("slider.{} {}\n", sl[i].name, number(d.sliders.value[i]));
@@ -210,6 +238,8 @@ TextResult parse_text(std::string_view text) {
             set(r.design.raw.girth[std::size_t(i)], -0.3f, 0.5f);
         } else if (group == "girth_side" && (i = find(girth_names(), name, [](std::string_view n) { return n; })) >= 0) {
             set(r.design.raw.girth_side[std::size_t(i)], -0.2f, 0.2f);
+        } else if (group == "face" && (i = face_shape_index(name)) >= 0) {
+            set(r.design.raw.face[std::size_t(i)], -1.0f, 1.0f);
         } else if (group == "slider" && (i = slider_index(name)) >= 0) {
             const SliderInfo& si = sliders()[std::size_t(i)];
             set(r.design.sliders.value[std::size_t(i)], si.min, si.max);

@@ -121,8 +121,11 @@ TEST_CASE("gpu mimic: a textured MIMIC character renders through the engine pipe
         auto rt = test::make_target(W, H);
         // The temporal filter converges over a few frames of the still pose; the time reported is
         // the last frame's.
+        // The triangle count accumulates over the renders since the last extract, so the per-frame
+        // count is the total divided by the frame count.
+        constexpr int kFrames = 12;
         double ms = 0;
-        for (int frame = 0; frame < 12; ++frame) {
+        for (int frame = 0; frame < kFrames; ++frame) {
             const auto r0 = std::chrono::steady_clock::now();
             auto cmd = dev.begin_commands();
             REQUIRE(sr.value()->render(cmd, rt, W, H, rhi::Format::RGBA8_UNORM).ok());
@@ -140,7 +143,7 @@ TEST_CASE("gpu mimic: a textured MIMIC character renders through the engine pipe
         const double frac = double(skin) / double(W * H);
         MESSAGE(std::format("{}: {}x{}, hash {:016x}, {:.1f} ms, {} skinned draws, {} triangles, skin pixels {:.1f}%, "
                             "generate+export {:.0f} ms",
-                            v.name, W, H, fnv1a(px), ms, st.skinned_draws, st.triangles, frac * 100, gen_ms));
+                            v.name, W, H, fnv1a(px), ms, st.skinned_draws, st.triangles / kFrames, frac * 100, gen_ms));
         CHECK(st.skinned_draws > 0);
         CHECK(frac > 0.10);
     }

@@ -457,13 +457,18 @@ int cmd_body(const std::vector<std::string>& a) {
     p.positional("params", "a body parameter file (one 'id value' per line, 'preset <id>' allowed)", false)
         .option("out", "output .glb file")
         .option("name", "character name (node and material prefix)", "Body")
-        .option("model", "base model: mannequin (sliders and presets) or mimic (MIMIC Human, docs/MIMIC.md)", "mannequin")
+        .option("model", "base model: mannequin (sliders and presets) or mimic (MIMIC Human, docs/MIMIC.md)",
+                "mannequin")
         .option("identity", "MIMIC Human identity components, e.g. body00=1.2,head03=-0.5 (see --list --model mimic)")
-        .option("proportion", "MIMIC Human skeletal proportions in MHR units, e.g. uparms=0.5,r_hands=0.1 (see --list --model mimic)")
+        .option("proportion",
+                "MIMIC Human skeletal proportions in MHR units, e.g. uparms=0.5,r_hands=0.1 (see --list --model mimic)")
         .option("seed", "MIMIC Human: start from a random but plausible body with this seed (Generate)")
         .option("spread", "MIMIC Human: how far --seed strays from the mean, 0 .. 2", "1")
         .option("save-design", "MIMIC Human: also write the design as .gbody text to this file")
-        .option("slider", "MIMIC Human creator sliders in their units, e.g. frame=0.5,waist=-4,index_length=0.3 (see --list --model mimic)")
+        .option("face",
+                "MIMIC Human face shapes, -1 .. 1, e.g. nose_width=0.5,chin_projection=-0.3 (see --list --model mimic)")
+        .option("slider", "MIMIC Human creator sliders in their units, e.g. frame=0.5,waist=-4,index_length=0.3 (see "
+                          "--list --model mimic)")
         .option("preset", "start from a preset (see --list)")
         .option("set", "comma-separated overrides, e.g. muscle=0.5,waist=-0.3")
         .option("sex", "0 female .. 1 male")
@@ -474,7 +479,9 @@ int cmd_body(const std::vector<std::string>& a) {
         .option("expression", "default face expression: a preset (see --list) or shape=weight,... (ARKit names)")
         .flag("no-face", "do not add the expression blend shapes")
         .option("textures", "MIMIC: bake skin/eye textures at this size (power of two, 256..8192; ADR-0613)")
-        .option("look", "MIMIC skin look for --textures, e.g. tone=0.6,warmth=0.4,flush=0.5,freckles=0.3,brows=0.7,pores=1,seed=3")
+        .option(
+            "look",
+            "MIMIC skin look for --textures, e.g. tone=0.6,warmth=0.4,flush=0.5,freckles=0.3,brows=0.7,pores=1,seed=3")
         .option("hair", "MIMIC: grow scalp hair cards: crop, side_part, bob or long (ADR-0622)")
         .option("hair-color", "MIMIC hair colour as linear r,g,b in 0..1 (also the brows and lashes with --textures)")
         .option("hair-length", "MIMIC hair length scale, 0.3..2", "1")
@@ -508,8 +515,9 @@ int cmd_body(const std::vector<std::string>& a) {
     if (mimic_model && (p.has("set") || p.has("sex")))
         return error("--set and --sex are mannequin options; MIMIC Human takes --slider, --identity, --proportion and --height");
     if (mimic_model && !text.empty() && !mimic_text) return error("this parameter file is a mannequin body (no 'model mimic' line)");
-    if (!mimic_model && (p.has("identity") || p.has("proportion") || p.has("slider") || p.has("seed") || p.has("save-design")))
-        return error("--identity, --proportion, --slider, --seed and --save-design need --model mimic");
+    if (!mimic_model && (p.has("identity") || p.has("proportion") || p.has("slider") || p.has("face") ||
+                         p.has("seed") || p.has("save-design")))
+        return error("--identity, --proportion, --slider, --face, --seed and --save-design need --model mimic");
     if (p.has("list") && mimic_model) {
         std::printf("MIMIC Human identity components (raw, about unit variance; -3 .. 3 covers the population):\n ");
         for (const auto n : anatomy::mimic::identity_names()) std::printf(" %s", std::string(n).c_str());
@@ -523,6 +531,10 @@ int cmd_body(const std::vector<std::string>& a) {
         for (const auto& sl : anatomy::mimic::sliders())
             std::printf("  %-15s %-13s %6.2f .. %-6.2f %-3s %s\n", std::string(sl.name).c_str(), std::string(sl.group).c_str(), double(sl.min),
                         double(sl.max), std::string(sl.unit).c_str(), std::string(sl.label).c_str());
+        std::printf("MIMIC Human face shapes (-1 .. 1; peak displacement at +1):\n");
+        for (const auto& fs : anatomy::mimic::face_shapes())
+            std::printf("  %-16s %-7s %4.1f mm  %s\n", std::string(fs.name).c_str(), std::string(fs.group).c_str(),
+                        double(fs.mm), std::string(fs.label).c_str());
         std::printf("poses:\n");
         for (const auto& po : anatomy::poses()) std::printf("  %-18s %s\n", std::string(po.id).c_str(), std::string(po.label).c_str());
         std::printf("expressions:\n");
@@ -636,6 +648,8 @@ int cmd_body(const std::vector<std::string>& a) {
                 if (f.raw.girth[i] != 0.0f) design.raw.girth[i] = f.raw.girth[i];
             for (std::size_t i = 0; i < f.raw.girth_side.size(); ++i)
                 if (f.raw.girth_side[i] != 0.0f) design.raw.girth_side[i] = f.raw.girth_side[i];
+            for (std::size_t i = 0; i < f.raw.face.size(); ++i)
+                if (f.raw.face[i] != 0.0f) design.raw.face[i] = f.raw.face[i];
             for (std::size_t i = 0; i < f.sliders.value.size(); ++i)
                 if (f.sliders.value[i] != 0.0f) design.sliders.value[i] = f.sliders.value[i];
             if (f.raw.height_cm != 0.0f) design.raw.height_cm = f.raw.height_cm;
@@ -684,6 +698,14 @@ int cmd_body(const std::vector<std::string>& a) {
                                mimic_params.proportions[i] = v;
                                return std::nullopt;
                            }))
+            return error(*e);
+        if (auto e = parse(
+                "face", anatomy::mimic::face_shapes(), [](const anatomy::mimic::FaceShapeInfo& n) { return n.name; },
+                [&](std::size_t i, const std::string& key, float v) -> std::optional<std::string> {
+                    if (!(v >= -1.0f && v <= 1.0f)) return std::format("face shape '{}' must be -1 .. 1", key);
+                    mimic_params.face[i] = v;
+                    return std::nullopt;
+                }))
             return error(*e);
         anatomy::mimic::Sliders sliders = design.sliders;
         if (auto e = parse("slider", anatomy::mimic::sliders(), [](const anatomy::mimic::SliderInfo& n) { return n.name; },

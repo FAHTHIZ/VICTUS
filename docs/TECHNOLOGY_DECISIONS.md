@@ -7027,6 +7027,41 @@ Remaining gaps the renders show: dark hair takes on the sky's blue (no hair-spec
 scattering), hair cards still look like cards at close range, 512² test maps are soft, and the
 importer drops the blended eye layers to alpha-tested (cornea, tear line, occlusion).
 
+### ADR-0629: MIMIC face shapes: landmark-anchored regional face controls
+
+Status: Accepted (2026-12-23). Extends ADR-0610 (M2 identity controls, face sliders deferred to M4).
+
+Context. A MIMIC face could only be changed through MHR's twenty head components, which are global
+(each one moves the whole head), so the Creator had no way to make a nose narrower or a chin longer
+on its own. Every character therefore shared the mean face's features, the most visible gap next to
+MetaHuman Creator's regional face controls and Character Creator's morph sliders.
+
+Decision.
+- `mimic::FaceShape` and `Params::face` (15 values, -1 .. 1, both sides together): nose width,
+  length, projection and bridge; cheekbones and cheek fullness; jaw width; chin projection, height
+  and width; upper and lower lip fullness and mouth width; brow ridge and forehead slope.
+  `mimic::face_shapes()` gives names, labels, groups and the peak displacement at +1 (2.4 to 5 mm
+  for a 63 mm eye spacing), which the tests hold each control to within 0.75 .. 1.3 times.
+- Each control is original Gamut code in the skin generator, applied after identity, proportions,
+  girths and the bust and before the body is placed. It is a displacement field times the value. The
+  field is the C1 bump \((1 - r^2)^2\), either over an ellipsoid (jaw angle, cheek pad) or over an
+  ellipse in the face plane gated by a smooth ramp in depth (every frontal feature), so it follows the
+  face's curvature. It is centred on landmarks found on this face (nose tip, mouth rim from the mouth
+  rig, chin, malar points, jaw angles, brow points) and sized in millimetres scaled by the eye
+  spacing. Widths move each side out, or scale about the midline (chin and mouth width).
+- Gates: the vertex's skin weight on Head, Jaw and the eyes; a keep-out of 19 to 28 mm around each
+  eye joint, so the sockets, eyeballs and lid margins never move; and a ramp behind the Head joint,
+  so the back of the head stays put. Joints never move. Eyes, lashes, tear line, brows and the mouth
+  interior are fitted to the skin afterwards, so they follow the new surface.
+- `.gbody` stores `face.<name>`, the Creator has a Face card grouped by feature, `gamut body` takes
+  `--face nose_width=0.5,...` and lists the controls, and `mimic_look` takes `face=name:value,...`.
+
+Consequences. Each feature can now change on its own, smoothly and symmetrically, with no turned
+triangles at either extreme (`mimic_tests.cpp`, "face shapes sculpt their feature"). Limits: the
+controls are symmetric (no per-side face asymmetry yet), there are no eye-region controls (eye size,
+spacing, canthal tilt, lid fold), which would have to move the eye joints and refit the eyeballs, and
+ears have no shape controls. `random()` does not vary the face shapes yet.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
