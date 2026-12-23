@@ -55,6 +55,7 @@ The output is `build/web/bin/web/gamut_web.{html,js,wasm}`. Copy that `web` fold
 - `apps/web/main.cpp` runs the normal player (`player::run`) on `/game/game.vpak`. `apps/web/shell.html` downloads the pack with a progress bar and writes it into Emscripten's in-memory file system before `main` starts.
 - Rendering uses the OpenGL ES 3.0 back end (ADR-0144) on WebGL 2. Shaders are the same GLSL ES 3.00 that back end generates on Android.
 - There are no threads. The job system runs jobs inline, packs and navigation build on one thread, and the frame loop yields to the browser with `emscripten_sleep(0)` (ASYNCIFY) every frame.
+- `fs::user_data_dir()` is `/persist/gamut`, an IDBFS mount that the page loads before `main` and writes back to IndexedDB every 3 s, so saves survive a reload.
 - The texture profile is `web`: levels above 2048 px are dropped, ASTC variants are removed, and large model textures are compressed to BC7. Where the browser has no `EXT_texture_compression_bptc` (most phones), the back end decodes BC7 on the CPU at load.
 
 ## Limits
@@ -63,5 +64,6 @@ The output is `build/web/bin/web/gamut_web.{html,js,wasm}`. Copy that `web` fold
 - Loading a scene blocks the page: without threads, asset decoding and shader compilation run on the browser's main thread.
 - Audio starts only after the player clicks or presses a key (browser autoplay rules).
 - No networking: ENet uses UDP, which browsers do not allow. Multiplayer templates export but cannot connect.
-- Escape does not quit (a browser tab cannot close itself). Save games live in memory and are lost on reload (no IndexedDB persistence yet).
+- Escape does not quit (a browser tab cannot close itself).
+- Save games and settings are kept in the browser's IndexedDB (`/persist`), written every 3 s and when the tab is hidden. Games served from the same site (all itch.io HTML games share one origin) share that store, each in its own folder. Clearing site data deletes the saves.
 - Native plugins are not loaded. The download is large (about 10 MB of compressed engine plus the game pack).

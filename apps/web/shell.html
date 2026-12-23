@@ -42,16 +42,32 @@
   var Module = {
     canvas: document.getElementById("canvas"),
     preRun: [function () {
+      // Saves and settings (/persist, fs::user_data_dir) live in IndexedDB so they survive a reload.
+      FS.mkdir("/persist"); FS.mount(IDBFS, {}, "/persist");
+      Module.addRunDependency("persist");
+      FS.syncfs(true, function (err) {
+        if (err) console.warn("saved data could not be read: " + err);
+        Module.removeRunDependency("persist");
+      });
       Module.addRunDependency("game.vpak");
       fetchPack("game/game.vpak").then(function (bytes) {
         FS.mkdir("/game"); FS.writeFile("/game/game.vpak", bytes);
         Module.removeRunDependency("game.vpak");
       }).catch(function (e) { gamutFailed(String(e)); });
     }],
-    onRuntimeInitialized: function () { overlay.classList.add("hidden"); Module.canvas.focus(); },
+    onRuntimeInitialized: function () { runtimeReady = true; overlay.classList.add("hidden"); Module.canvas.focus(); },
     print: function (t) { console.log(t); },
     printErr: function (t) { console.warn(t); },
   };
+  let syncing = false, runtimeReady = false;
+  function persist() {
+    if (syncing || !runtimeReady) return;
+    syncing = true;
+    FS.syncfs(false, function (err) { syncing = false; if (err) console.warn("saving failed: " + err); });
+  }
+  setInterval(persist, 3000);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") persist(); });
+  window.addEventListener("pagehide", persist);
   window.addEventListener("error", function (e) { gamutFailed(String(e.message || e)); });
   document.addEventListener("pointerdown", function () { Module.canvas.focus(); });
 </script>

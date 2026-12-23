@@ -7860,7 +7860,7 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Consequences:**
 - A game can be shared as a link. The engine download is about 28 MB (about 10 MB gzip-compressed) before the game pack.
-- Loading blocks the page's main thread, and there is no networking (ENet is UDP), no persistent saves and no native plugins on the web.
+- Loading blocks the page's main thread, and there is no networking (ENet is UDP) and no native plugins on the web. Saves and settings persist in IndexedDB: `fs::user_data_dir()` is an IDBFS mount at `/persist`, synced every 3 s and when the tab is hidden (checked by reloading the page in headless Chromium).
 - One code path, the desktop GLES back end, now also serves browsers. Its WebGL-specific limits (attachment count, extensions) must be queried, not assumed.
 
 **Evidence (local, 2-core sandbox, Emscripten 7.0.5):** `gamut_web` builds and links. The 2D template exported with `--target web` and run in headless Chromium (SwiftShader WebGL 2) renders the same title screen as the native Vulkan and GLES players (sky, clouds, sprites, HUD and text). The No-Code 3D template renders with lava, shadows and the mannequin after about 70 s of loading. There were no GL errors after the attachment fix (checked by wrapping WebGL calls with `getError`). Not tested on a real GPU, Firefox, Safari, mobile browsers or itch.io.

@@ -571,7 +571,9 @@ Path executable_path() {
 Path executable_dir() { return executable_path().parent_path(); }
 
 Path user_data_dir() {
-#if defined(_WIN32)
+#if defined(__EMSCRIPTEN__)
+    return Path("/persist/gamut"); // IndexedDB-backed (IDBFS) mount made by apps/web/shell.html (ADR-0902)
+#elif defined(_WIN32)
     if (const char* appdata = std::getenv("APPDATA")) return Path(appdata) / "Gamut";
 #elif defined(__APPLE__)
     if (const char* home = std::getenv("HOME")) return Path(home) / "Library" / "Application Support" / "Gamut";

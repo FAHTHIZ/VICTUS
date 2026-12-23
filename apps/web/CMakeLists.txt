@@ -14,6 +14,6 @@ target_link_options(gamut_web PRIVATE
     # The player's frame loop yields with emscripten_sleep(0); only main and player::run unwind.
     "-sASYNCIFY=1" "-sASYNCIFY_STACK_SIZE=65536"
     "-sEXPORTED_RUNTIME_METHODS=['FS','addRunDependency','removeRunDependency','UTF8ToString']"
-    "-sFORCE_FILESYSTEM=1" "-sEXIT_RUNTIME=0"
+    "-sFORCE_FILESYSTEM=1" "-lidbfs.js" "-sEXIT_RUNTIME=0"
     "--shell-file=${CMAKE_CURRENT_SOURCE_DIR}/shell.html")
 set_property(TARGET gamut_web APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shell.html")
