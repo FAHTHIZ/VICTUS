@@ -36,7 +36,7 @@ enum class Group : std::uint8_t { Torso, Arm, Leg };
 enum class View : std::uint8_t { Front, Back, Medial, Lateral, NeckSide };
 
 // Joint sets for the skin-weight gate ("L" names; the right side swaps them).
-enum class Set : std::uint8_t { Trunk, Shoulder, Arm, Leg, Ankle };
+enum class Set : std::uint8_t { Trunk, Shoulder, Arm, Leg, Ankle, Hip };
 
 struct Feature {
     const char* name;
@@ -131,8 +131,8 @@ constexpr Feature kFeatures[] = {
      "Hips",
      {0, 0.060f, 0},
      {0, 0.465f, 0},
-     -5.0f,
-     -2.5f,
+     -7.5f,
+     -3.5f,
      10,
      1,
      true},
@@ -157,8 +157,8 @@ constexpr Feature kFeatures[] = {
      "Hips",
      {0.030f, 0.075f, 0},
      {0.032f, 0.240f, 0},
+     4.5f,
      3.0f,
-     2.0f,
      12,
      1,
      false},
@@ -291,13 +291,13 @@ constexpr Feature kFeatures[] = {
      DetailRegion::Lumbar,
      View::Back,
      Group::Torso,
-     Set::Leg,
+     Set::Hip,
      "Hips",
      {0.025f, -0.125f, 0},
      {0.115f, -0.105f, 0},
-     -3.0f,
-     -0.5f,
-     7,
+     -6.0f,
+     -1.5f,
+     9,
      1,
      false},
     {"intergluteal cleft",
@@ -308,9 +308,9 @@ constexpr Feature kFeatures[] = {
      "Hips",
      {0, -0.010f, 0},
      {0, -0.100f, 0},
-     -3.0f,
-     -2.0f,
-     7,
+     -5.0f,
+     -3.5f,
+     8,
      1,
      true},
     {"sacral dimple",
@@ -321,8 +321,8 @@ constexpr Feature kFeatures[] = {
      "Hips",
      {0.038f, 0.070f, 0},
      {0.038f, 0.076f, 0},
-     -3.5f,
-     -3.5f,
+     -5.0f,
+     -5.0f,
      9,
      1,
      false},
@@ -334,8 +334,8 @@ constexpr Feature kFeatures[] = {
      "Neck",
      {0.068f, -0.055f, 0},
      {0.092f, -0.190f, 0},
-     2.6f,
-     2.6f,
+     3.6f,
+     3.2f,
      10,
      1,
      false},
@@ -347,8 +347,8 @@ constexpr Feature kFeatures[] = {
      "Neck",
      {0.094f, -0.195f, 0},
      {0.094f, -0.190f, 0},
-     2.6f,
-     2.6f,
+     3.6f,
+     3.6f,
      11,
      1,
      false},
@@ -553,6 +553,11 @@ std::uint64_t set_mask(Set set, bool right) {
     case Set::Arm:
         for (const char* n : {"UpperArm.L", "UpperArmTwist.L", "LowerArm.L", "LowerArmTwist.L"})
             add(n, true);
+        break;
+    case Set::Hip: // the buttock: pelvis and thigh, where the gluteal fold crosses the skin weights
+        add("Hips", false);
+        add("UpperLeg.L", true);
+        add("UpperLegTwist.L", true);
         break;
     case Set::Leg:
         for (const char* n : {"UpperLeg.L", "UpperLegTwist.L", "LowerLeg.L"})

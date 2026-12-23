@@ -178,7 +178,7 @@ int main(int argc, char** argv) {
             preset_id = v; // mimic::presets() id (ignored when seed is set)
         else if (k == "relic") relic = v; // mimic::relics() id (ADR-0674): the finished character; pose=relic for its display pose
         else if (k == "bg") bg = v;       // "city": night-city bokeh backdrop
-        else if (k == "light") light_rig = v; // "portrait": soft key, cool and warm rims
+        else if (k == "light") light_rig = v; // "portrait": soft key, cool and warm rims; "back": raking key from behind
         else if (k == "acc") acc = v; // accessories (ADR-0673): name[:v1,v2..];... e.g. glasses;choker;glasses.wire_mm:1
         else if (k == "makeup") makeup = v; // name:value,... (mimic::makeup_controls(), ADR-0671)
         else if (k == "iris") std::sscanf(v.c_str(), "%f,%f,%f", &look.iris_color[0], &look.iris_color[1], &look.iris_color[2]);
@@ -410,6 +410,11 @@ int main(int argc, char** argv) {
         fill = math::normalize(Vec3{0.7f, 0.0f, 0.6f}), fill_rad = Vec3{0.30f, 0.36f, 0.50f};
         rim = math::normalize(Vec3{0.75f, 0.35f, -0.6f}), rim_rad = Vec3{1.4f, 1.6f, 2.1f};
         ambient = 0.07f;
+    }
+    if (light_rig == "back") { // raking key from behind and to one side, for back views (yaw near 180)
+        key = math::normalize(Vec3{-0.8f, 0.55f, -0.25f});
+        fill = math::normalize(Vec3{0.6f, 0.1f, -0.6f}), fill_rad = Vec3{0.35f, 0.4f, 0.5f};
+        rim = math::normalize(Vec3{0.3f, 0.4f, 0.9f});
     }
     const auto project = [&](Vec3 p, float& sx, float& sy, float& z) {
         const Vec3 r = p - eye;

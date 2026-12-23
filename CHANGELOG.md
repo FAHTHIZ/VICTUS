@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- MIMIC back landmarks (ADR-0655): a deeper spinal furrow, shoulder blades, sacral dimples, cleft and gluteal fold, and a raking back light in the review renderer.
 - Studio impostor bakes run in the background (ADR-0963): `GpuAssetCache::set_background_bakes` moves impostor bakes onto worker jobs without turning on asynchronous asset loading, so adding or tuning a foliage layer with impostors no longer stalls the editor for a frame.
 - MIMIC torso landmarks (ADR-0654): linea alba, costal margin, epigastric hollow, ASIS, inguinal groove, gluteal fold and cleft, and a pectoral edge on masculine bodies, all fading with body fat.
 - Procedural trees as foliage species (ADR-0962): `TreeComponent.single_mesh` builds the tree as one merged mesh on its own entity, so a Foliage layer can scatter it with impostors. Terrain Tools gets Add Tree Foliage (branched trees, sparse spacing, impostors past 60 m) and the species palette names the tree kind.

@@ -55,7 +55,7 @@ side, back; 2026-12-23, before ADR-0652).
 | Breast form | Reads as a dome attached to the chest; little upper-pole fullness into the axilla, no lateral tail, no ptosis or firmness control | One parametric mound per side | Open: D12 (firmness, ptosis, lateral fullness) |
 | Rib cage and abdomen | No costal margin, no epigastric hollow, no linea alba furrow; the torso is a smooth tube | Scan-mean averaging (D2) | Partly fixed (ADR-0654): costal margin, epigastric hollow and linea alba at 2-4 mm, faded by fat; still subtle |
 | Waist and hips | Weak waist taper from the front; no ASIS dimples or iliac crest | Same | Partly fixed (ADR-0654): ASIS and inguinal groove; the waist taper is unchanged |
-| Back | Flat sheet: the spinal furrow, scapulae and Venus dimples barely read under the default light | ADR-0645 features are 2-5 mm, too weak for a female soft-tissue layer | Open: D2 strength review |
+| Back | Flat sheet: the spinal furrow, scapulae and Venus dimples barely read under the default light | ADR-0645 features are 2-5 mm, too weak for a female soft-tissue layer | Partly fixed (ADR-0655): spinal furrow 4-7 mm, scapulae and dimples deeper; still soft under frontal light ([back_landmarks.jpg](images/mimic/foundation/back_landmarks.jpg)) |
 | Buttocks | No intergluteal cleft depth, no gluteal fold; the buttocks merge into the thighs | MHR's surface; D9 scope | Partly fixed (ADR-0654): 3 mm fold and cleft grooves; the buttock form is unchanged |
 | Skin shading | An orange fringe on every silhouette from the back | Subsurface wrap in the review renderer | Open: check against the engine's skin shader |
 

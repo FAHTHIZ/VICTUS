@@ -611,3 +611,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: torso landmarks (ADR-0654, foundation D2 partly): linea alba, epigastric hollow, costal
   margin, linea semilunaris, ASIS, inguinal groove, gluteal fold and cleft, plus a masculine-only
   pectoral mass, lower pectoral border and sternal furrow, all faded by body fat.
+- 2026-12-23: back strength review (ADR-0655, foundation D2 partly): deeper spinal furrow, erectors,
+  scapulae, sacral dimples, cleft and gluteal fold (now gated on pelvis and thigh), and a raking
+  `light=back` review rig.

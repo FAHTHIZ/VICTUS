@@ -7962,6 +7962,29 @@ no normal-map detail, and the male chest is still far from a sculpted pectoral. 
 male chest mound like `apply_bust`, which would need its own gate and stack with the bust on mixed
 forms.
 
+### ADR-0655: Back landmark strength and the gluteal fold
+
+Context. The reference review found the back a flat sheet: the spinal furrow, scapulae and sacral
+dimples barely read, and ADR-0654's gluteal fold moved the skin by only 0.8 mm, because the buttock's
+skin is weighted to `Hips` while the fold used the thigh joints' weight gate. The review renderer lit
+the back only with its rim, so `mimic_look` gains `light=back`, a raking key from behind and to one
+side for back views.
+
+Decision. The back features are deepened: spinal furrow -7.5 to -3.5 mm (was -5 to -2.5), erector
+spinae +4.5 to +3 mm, sacral dimples -5 mm, scapula medial border and inferior angle +3.6 mm,
+intergluteal cleft -5 to -3.5 mm, gluteal fold -6 to -1.5 mm (sigma 9). A new weight set, `Hip`
+(pelvis and thigh), gates the gluteal fold. All of them still fade with the torso's fat.
+
+Consequences. Measured against the Landmarks slider at -1, the spinal furrow is 4-7 mm deep, the cleft
+2-3 mm and the gluteal fold 2.4-3.4 mm (was 0.5-1.8) on the athletic, average and slim presets
+([back_landmarks.jpg](images/mimic/foundation/back_landmarks.jpg): ADR-0652 above, ADR-0655 below,
+raking light). The back reads better under raking light but is still soft under frontal light: the
+scapulae do not stand out, there is no latissimus edge, no posterior axillary fold and no buttock
+form change (the buttocks remain MHR's surface). Fat still hides the sacral dimples on average bodies
+(0.8 mm). With ADR-0654's eleven entries, generation is 46-48 ms on the 2-core sandbox (was about
+44 ms), close to the 50 ms interactive budget the timing test checks; one full-suite run measured
+51.5 ms under load.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
