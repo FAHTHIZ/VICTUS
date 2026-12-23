@@ -502,6 +502,7 @@ void build_3d(Scene& s, const TemplateOptions& options) {
         env.ao_intensity = 1.0f;
         env.shadow_distance = 30.0f;
         env.contact_shadow_length = 0.3f;
+        env.wind = {2.8f, 0.0f, 1.0f}; // a 3 m/s breeze the starter trees lean with (ADR-0807)
         env.environment_map = starter_sky_uuid(); // CC0 HDR sky: background and image-based lighting
         env.exposure = kHdrSkyExposure;
         sky_fog(env, 12.0f);
@@ -775,6 +776,7 @@ void build_multiplayer(Scene& s, const TemplateOptions& options) {
         env.ao_intensity = 1.0f;
         env.shadow_distance = 34.0f;
         env.contact_shadow_length = 0.3f;
+        env.wind = {2.8f, 0.0f, 1.0f}; // a 3 m/s breeze the starter trees lean with (ADR-0807)
         env.exposure = kHdrSkyExposure;
         sky_fog(env, 14.0f);
         env.environment_map = starter_sky_uuid(); // CC0 HDR sky (ADR-0197)
@@ -2148,6 +2150,7 @@ void build_hybrid(Scene& s) {
         env.ao_intensity = 1.0f;
         env.shadow_distance = 45.0f;
         env.contact_shadow_length = 0.3f;
+        env.wind = {2.8f, 0.0f, 1.0f}; // a 3 m/s breeze the starter trees lean with (ADR-0807)
         env.exposure = kHdrSkyExposure;
         sky_fog(env, 30.0f);
         env.environment_map = starter_sky_uuid();
@@ -2683,6 +2686,7 @@ void build_firstperson(Scene& s) {
         env.ao_intensity = 1.0f;
         env.shadow_distance = 50.0f;
         env.contact_shadow_length = 0.3f;
+        env.wind = {2.8f, 0.0f, 1.0f}; // a 3 m/s breeze the starter trees lean with (ADR-0807)
         sky_fog(env, 30.0f);
     }
     backdrop(s);

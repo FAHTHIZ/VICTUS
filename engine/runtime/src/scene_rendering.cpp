@@ -1708,6 +1708,12 @@ void apply_environment(const gameplay::EnvironmentComponent& e, render::Environm
     env.bloom_threshold = std::max(e.bloom_threshold, 0.0f);
     env.ao_intensity = std::max(e.ao_intensity, 0.0f);
     env.ao_radius = std::max(e.ao_radius, 0.0f);
+    {
+        const math::Vec3 w = e.wind;
+        const bool ok = std::isfinite(w.x) && std::isfinite(w.y) && std::isfinite(w.z);
+        env.wind = ok ? math::Vec3{std::clamp(w.x, -50.0f, 50.0f), std::clamp(w.y, -50.0f, 50.0f), std::clamp(w.z, -50.0f, 50.0f)}
+                      : math::Vec3{};
+    }
     env.contact_shadow_length = std::isfinite(e.contact_shadow_length) ? std::clamp(e.contact_shadow_length, 0.0f, 10.0f) : 0.0f;
     env.contact_shadow_thickness =
         std::isfinite(e.contact_shadow_thickness) ? std::clamp(e.contact_shadow_thickness, 0.01f, 10.0f) : 0.25f;
