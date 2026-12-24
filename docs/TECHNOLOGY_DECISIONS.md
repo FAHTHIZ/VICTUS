@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1059: Play language and time scale are remembered per project
+
+**Status:** Accepted (2026-12-24). Extends ADR-0561.
+
+**Context.** Play > Language and Play > Time Scale reset every time Studio started. A translator checking French, or a designer tuning a slow-motion pass, had to pick the setting again after each restart, and KNOWN_LIMITATIONS listed the language choice as session-only. Unity keeps Game view settings per project and Unreal keeps Play-In-Editor settings in per-project user settings.
+
+**Decision.** Both settings are written to `.gamut/play_settings.json` in the project (`format` `gamut.play_settings`, version 1, `language`, `time_scale`) whenever they change, and read back by `Editor::open_project`. The file lives with the camera bookmarks in the local `.gamut` folder, so it is not part of the game, its exports or the project settings. Going back to the defaults (project language, 1x) removes the file. A saved language that has no table any more falls back to the project default with the existing warning.
+
+**Consequences.** The test language and speed survive restarts. Not covered: the network Play options. The game view size was already a Studio preference. Evidence: the `gamut_editor_tests` case "editor: Play > Language and pseudo-localization (ADR-0561, audit S4)" reopens the project and checks both settings and the file's removal.
+
 ### ADR-1100: Merge and delete branches in Studio Version Control
 
 **Status:** Accepted (2026-12-24). Extends ADR-0580 and ADR-1050.

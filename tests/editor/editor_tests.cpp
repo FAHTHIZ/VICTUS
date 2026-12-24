@@ -4508,10 +4508,21 @@ TEST_CASE("editor: Play > Language and pseudo-localization (ADR-0561, audit S4)"
     h.frames(2);
     ed.stop();
     h.frames(1);
-    // The choice lasts for the session and the project file is untouched.
+    // The choice lasts and the project file is untouched.
     CHECK(ed.play_locale() == "qps-ploc");
     CHECK(ed.project()->settings().default_locale == "en");
+    // ADR-1059: language and time scale are remembered per project across a reopen.
+    ed.set_play_time_scale(0.5f);
+    const auto play_file = ed.project()->root() / ".gamut" / "play_settings.json";
+    CHECK(std::filesystem::exists(play_file));
+    const auto lang_root = ed.project()->root();
+    REQUIRE(ed.open_project(lang_root).ok());
+    h.frames(1);
+    CHECK(ed.play_locale() == "qps-ploc");
+    CHECK(ed.play_time_scale() == doctest::Approx(0.5f));
+    ed.set_play_time_scale(1.0f);
     CHECK(ed.set_play_locale({}));
+    CHECK_FALSE(std::filesystem::exists(play_file)); // back to defaults: nothing kept
     ed.play();
     h.frames(2);
     REQUIRE(ed.play_scripts() != nullptr);

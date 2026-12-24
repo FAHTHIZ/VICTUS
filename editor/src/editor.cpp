@@ -261,6 +261,7 @@ Status Editor::open_project(const fs::Path& path) {
     if (safe_mode_) notify("Safe mode: " + safe_mode_reason_, true);
     else check_project();
     load_breakpoints();
+    load_play_settings(); // Play > Language and Time Scale (ADR-1059)
     update_title();
     return {};
 }
@@ -2008,15 +2009,19 @@ bool Editor::step_frame() {
     return true;
 }
 
-void Editor::set_play_time_scale(float scale) noexcept {
+void Editor::set_play_time_scale(float scale) {
     if (!(scale == scale)) scale = 1.0f; // NaN
-    play_time_scale_ = std::clamp(scale, 0.05f, 4.0f);
+    scale = std::clamp(scale, 0.05f, 4.0f);
+    if (scale == play_time_scale_) return;
+    play_time_scale_ = scale;
+    save_play_settings();
 }
 
 bool Editor::set_play_locale(std::string code) {
     if (code == play_locale_) return true;
     if (play_scripts_ && play_state_ != PlayState::Editing && !play_scripts_->set_locale(code)) return false;
     play_locale_ = std::move(code);
+    save_play_settings();
     return true;
 }
 

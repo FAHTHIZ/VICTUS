@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio remembers Play > Language and Play > Time Scale per project across restarts, in the local `.gamut/play_settings.json` (ADR-1059).
 - MIMIC render subdivision (ADR-0791): `subdivide(body, 1|2)` smooths the skin, eye sockets and mouth cavity with measurement-keeping Loop subdivision (150,553 vertices at level 1, 527,435 at level 2, girths within 0.5 cm, lip and eyelid rims kept sharp), and `Subdivision::apply` / `subdivide_expressions` carry blend shapes and corrective offsets onto the subdivided body.
 - Script method calls no longer format their error label on every call (ADR-1103): updating 10 000 scripted entities takes 3.22 ms instead of 4.26 ms.
 - JSON stringify writes through a pre-sized buffer instead of per-token string appends (ADR-1102): 35 % fewer instructions, a 20 000-entity document in 5.6 ms instead of 6.8 ms, with byte-identical output.

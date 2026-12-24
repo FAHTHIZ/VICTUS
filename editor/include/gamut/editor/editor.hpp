@@ -1539,15 +1539,20 @@ public:
     [[nodiscard]] scene::Entity find_play_spawn_player(scene::Scene& s) const;
     // Game time multiplier for offline Play (0.05-4; Play > Time Scale). Recordings store the
     // scaled time, so replays match. Network play always runs at 1x (clients would fall out of sync).
-    void set_play_time_scale(float scale) noexcept;
+    // Remembered per project with Play > Language (ADR-1059).
+    void set_play_time_scale(float scale);
     [[nodiscard]] float play_time_scale() const noexcept { return play_time_scale_; }
     [[nodiscard]] float effective_play_time_scale() const noexcept;
     // Language Play starts in (Play > Language, ADR-0561): empty = the project's default_locale,
     // gameui::kPseudoLocale = pseudo-localized text. While playing, the change applies at once.
-    // For this Studio session only (like Time Scale); the project and exports are unchanged.
+    // Remembered per project in .gamut/play_settings.json (ADR-1059), restored when the project
+    // opens; the project's settings and its exports are unchanged.
     // False when playing and the running game has no table for `code`.
     bool set_play_locale(std::string code);
     [[nodiscard]] const std::string& play_locale() const noexcept { return play_locale_; }
+    // Reads/writes .gamut/play_settings.json for the open project (ADR-1059); defaults remove it.
+    void load_play_settings();
+    void save_play_settings() const;
     // Locale codes with a string table in assets/localization (sorted), for the menu.
     [[nodiscard]] std::vector<std::string> project_locales() const;
 
