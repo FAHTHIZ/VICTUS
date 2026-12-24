@@ -185,13 +185,6 @@ std::vector<Vec3> grow_shape(Vec3 root, Vec3 normal, const Style& st, const Sphe
     return pts;
 }
 
-Vec3 at_span(std::span<const Vec3> pts, float s) noexcept {
-    if (pts.size() == 1) return pts[0];
-    const float f = std::clamp(s, 0.0f, 1.0f) * static_cast<float>(pts.size() - 1);
-    const auto i = std::min(static_cast<std::size_t>(f), pts.size() - 2);
-    return lerp3(pts[i], pts[i + 1], f - static_cast<float>(i));
-}
-
 Vec3 reference_axis(std::span<const Vec3> g0, std::span<const Vec3> g1, Vec3 tangent) noexcept {
     const Vec3 r = g1[0] - g0[0];
     return length(r) > 1e-7f ? r : perpendicular(tangent);
@@ -455,7 +448,6 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
     out.strands = static_cast<std::uint32_t>(n);
     out.points.resize(n * pts);
     out.colors.resize(n);
-    auto guide = [&](std::uint32_t i) { return guides.subspan(i * per_guide, per_guide); };
     const float L = st.length;
     // Per-point tables shared by every strand.
     std::vector<float> clump_w(pts), ramp(pts), taper(pts);
@@ -466,45 +458,124 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
         taper[j] = st.root_width + (st.tip_width - st.root_width) * u;
     }
     const bool curl = st.curl_radius > 0 && st.curl_frequency > 0;
-    // Strands are independent: ranges of them run in parallel and write disjoint output.
+    const float frizz = std::max(st.frizz, 0.0f) * L;
+    const float inv_last = 1.0f / static_cast<float>(pts - 1);
+    const auto spans = static_cast<float>(per_guide - 1);
+    const std::uint32_t last_seg = per_guide > 1 ? static_cast<std::uint32_t>(per_guide - 2) : 0u;
+    const std::uint32_t step = per_guide > 1 ? 1u : 0u;
+    // Strands are independent: blocks of kLanes strands are processed together, structure of
+    // arrays, so that the per-point frame (two square roots and a division per point, most of
+    // the cost) vectorises across strands. A block only depends on its own strands, so serial and
+    // parallel results stay bit-identical. Ranges handed to the jobs are multiples of kLanes.
+    constexpr std::size_t kLanes = 8;
+    const std::size_t rows = std::size_t{pts} + 1;
     const auto run = [&](std::size_t first, std::size_t last) {
-    std::vector<Vec3> blended(pts + 1);
-    for (std::size_t si = first; si < last; ++si) {
-        const Strand& s = layer.strands[si];
-        const std::span<const Vec3> g[3] = {guide(s.guides[0]), guide(s.guides[1]), guide(s.guides[2])};
-        const std::span<const Vec3> clump = guide(s.clump);
-        const Vec3 ref = reference_axis(g[0], g[1], g[0][1] - g[0][0]);
-        // Blended guide curve at the strand's points (plus the root's first guide segment, which
-        // fixes the root frame exactly as when the strand was cooked).
-        for (std::uint32_t j = 0; j <= pts; ++j) {
-            const float sg = j < pts ? static_cast<float>(j) / static_cast<float>(pts - 1) * s.length
-                                     : 1.0f / static_cast<float>(st.segments);
-            Vec3 b = at_span(g[0], sg) * s.weights[0];
-            if (s.weights[1] > 0) b = b + at_span(g[1], sg) * s.weights[1];
-            if (s.weights[2] > 0) b = b + at_span(g[2], sg) * s.weights[2];
-            blended[j] = b;
-        }
-        Vec4* o = out.points.data() + si * pts;
-        for (std::uint32_t j = 0; j < pts; ++j) {
-            const float u = static_cast<float>(j) / static_cast<float>(pts - 1);
-            const float sg = u * s.length;
-            const Vec3 b = blended[j];
-            const Vec3 tangent = j == 0 ? blended[pts] - b : (j + 1 < pts ? blended[j + 1] - blended[j - 1] : b - blended[j - 1]);
-            const Frame f = make_frame(tangent, ref);
-            Vec3 p = b + f.a * s.offset.x + f.t * s.offset.y + f.b * s.offset.z;
-            if (clump_w[j] > 0) p = lerp3(p, at_span(clump, sg), clump_w[j]);
+    std::vector<float> bx(rows * kLanes), by(rows * kLanes), bz(rows * kLanes); // blended curve
+    std::vector<float> cx(rows * kLanes), cy(rows * kLanes), cz(rows * kLanes); // clump curve
+    for (std::size_t b0 = first; b0 < last; b0 += kLanes) {
+        const std::size_t lanes = std::min(kLanes, last - b0);
+        float rx[kLanes]{}, ry[kLanes]{}, rz[kLanes]{};           // reference axis
+        float ox[kLanes]{}, oy[kLanes]{}, oz[kLanes]{};           // offset in the frame
+        float cth[kLanes]{}, sth[kLanes]{}, cd[kLanes]{}, sd[kLanes]{}, wid[kLanes]{};
+        std::uint32_t seed[kLanes]{};
+        // Gather: blended guide curve at the strand's points (plus the root's first guide segment,
+        // which fixes the root frame exactly as when the strand was cooked) and the clump curve.
+        for (std::size_t l = 0; l < lanes; ++l) {
+            const Strand& s = layer.strands[b0 + l];
+            const Vec3* g0 = guides.data() + std::size_t{s.guides[0]} * per_guide;
+            const Vec3* g1 = guides.data() + std::size_t{s.guides[1]} * per_guide;
+            const Vec3* g2 = guides.data() + std::size_t{s.guides[2]} * per_guide;
+            const Vec3* gc = guides.data() + std::size_t{s.clump} * per_guide;
+            const float w0 = s.weights[0], w1 = s.weights[1], w2 = s.weights[2];
+            const Vec3 r0 = g1[0] - g0[0];
+            const Vec3 ref = length(r0) > 1e-7f ? r0 : perpendicular(g0[step] - g0[0]);
+            rx[l] = ref.x, ry[l] = ref.y, rz[l] = ref.z;
+            ox[l] = s.offset.x, oy[l] = s.offset.y, oz[l] = s.offset.z;
+            wid[l] = s.width * width_scale;
+            seed[l] = s.seed;
+            for (std::uint32_t j = 0; j <= pts; ++j) {
+                const float sg = j < pts ? static_cast<float>(j) * inv_last * s.length : 1.0f / static_cast<float>(st.segments);
+                const float f = std::clamp(sg, 0.0f, 1.0f) * spans;
+                const std::uint32_t i = std::min(static_cast<std::uint32_t>(f), last_seg);
+                const float t = f - static_cast<float>(i);
+                // Unused blend slots point at the first guide with weight 0: no branches.
+                const Vec3 b = lerp3(g0[i], g0[i + step], t) * w0 + lerp3(g1[i], g1[i + step], t) * w1 +
+                               lerp3(g2[i], g2[i + step], t) * w2;
+                const Vec3 c = lerp3(gc[i], gc[i + step], t);
+                const std::size_t k = j * kLanes + l;
+                bx[k] = b.x, by[k] = b.y, bz[k] = b.z;
+                cx[k] = c.x, cy[k] = c.y, cz[k] = c.z;
+            }
             if (curl) {
-                const float th = s.phase + 2.0f * kPi * st.curl_frequency * sg * L;
-                p = p + (f.a * std::cos(th) + f.b * std::sin(th)) * (st.curl_radius * ramp[j]);
+                // The curl phase advances by a constant angle per point: rotate (cos, sin).
+                const float dth = 2.0f * kPi * st.curl_frequency * s.length * inv_last * L;
+                cth[l] = std::cos(s.phase), sth[l] = std::sin(s.phase);
+                cd[l] = std::cos(dth), sd[l] = std::sin(dth);
             }
-            if (st.frizz > 0 && j > 0) {
-                const float amp = st.frizz * L * u * u;
-                p = p + (f.a * (hash01(s.seed, j * 3) * 2 - 1) + f.t * (hash01(s.seed, j * 3 + 1) * 2 - 1) +
-                         f.b * (hash01(s.seed, j * 3 + 2) * 2 - 1)) * amp;
-            }
-            o[j] = {p.x, p.y, p.z, taper[j] * s.width * width_scale};
         }
-        out.colors[si] = {st.root_color.x * s.color.x, st.root_color.y * s.color.y, st.root_color.z * s.color.z};
+        for (std::uint32_t j = 0; j < pts; ++j) {
+            const float u = static_cast<float>(j) * inv_last;
+            const std::size_t jn = j == 0 ? pts : (j + 1 < pts ? j + 1 : j);
+            const std::size_t jp = j == 0 ? 0 : j - 1;
+            const std::size_t at = j * kLanes, an = jn * kLanes, ap = jp * kLanes;
+            const float cw = clump_w[j], curl_r = curl ? st.curl_radius * ramp[j] : 0.0f;
+            const float amp = j > 0 ? frizz * u * u : 0.0f;
+            const float tw = taper[j];
+            float px[kLanes], py[kLanes], pz[kLanes], fax[kLanes], fay[kLanes], faz[kLanes], fbx[kLanes], fby[kLanes],
+                fbz[kLanes], ftx[kLanes], fty[kLanes], ftz[kLanes];
+            std::int32_t bad[kLanes];
+            for (std::size_t l = 0; l < kLanes; ++l) {
+                // Frame: t along the blended curve, a toward the reference axis, b = t x a.
+                float tx = bx[an + l] - bx[ap + l], ty = by[an + l] - by[ap + l], tz = bz[an + l] - bz[ap + l];
+                const float tl = std::sqrt(tx * tx + ty * ty + tz * tz);
+                // No selects here (they stop the loop vectorising): degenerate lanes, a zero
+                // tangent or one along the reference axis, are flagged and rebuilt below.
+                const float ti = 1.0f / std::max(tl, 1e-8f);
+                tx *= ti, ty *= ti, tz *= ti;
+                const float d = rx[l] * tx + ry[l] * ty + rz[l] * tz;
+                float ax = rx[l] - tx * d, ay = ry[l] - ty * d, az = rz[l] - tz * d;
+                const float al = std::sqrt(ax * ax + ay * ay + az * az);
+                bad[l] = static_cast<std::int32_t>(tl <= 1e-8f) | static_cast<std::int32_t>(al <= 1e-6f);
+                const float ai = 1.0f / std::max(al, 1e-6f);
+                ax *= ai, ay *= ai, az *= ai;
+                ftx[l] = tx, fty[l] = ty, ftz[l] = tz;
+                fax[l] = ax, fay[l] = ay, faz[l] = az;
+                fbx[l] = ty * az - tz * ay, fby[l] = tz * ax - tx * az, fbz[l] = tx * ay - ty * ax;
+            }
+            for (std::size_t l = 0; l < lanes; ++l)
+                if (bad[l] != 0) { // rare: the scalar frame, with its fallbacks
+                    const Frame f = make_frame({bx[an + l] - bx[ap + l], by[an + l] - by[ap + l], bz[an + l] - bz[ap + l]},
+                                               {rx[l], ry[l], rz[l]});
+                    ftx[l] = f.t.x, fty[l] = f.t.y, ftz[l] = f.t.z;
+                    fax[l] = f.a.x, fay[l] = f.a.y, faz[l] = f.a.z;
+                    fbx[l] = f.b.x, fby[l] = f.b.y, fbz[l] = f.b.z;
+                }
+            for (std::size_t l = 0; l < kLanes; ++l) {
+                float x = bx[at + l] + fax[l] * ox[l] + ftx[l] * oy[l] + fbx[l] * oz[l];
+                float y = by[at + l] + fay[l] * ox[l] + fty[l] * oy[l] + fby[l] * oz[l];
+                float z = bz[at + l] + faz[l] * ox[l] + ftz[l] * oy[l] + fbz[l] * oz[l];
+                x += (cx[at + l] - x) * cw, y += (cy[at + l] - y) * cw, z += (cz[at + l] - z) * cw;
+                const float ca = cth[l] * curl_r, cb = sth[l] * curl_r;
+                x += fax[l] * ca + fbx[l] * cb, y += fay[l] * ca + fby[l] * cb, z += faz[l] * ca + fbz[l] * cb;
+                const float c2 = cth[l] * cd[l] - sth[l] * sd[l];
+                sth[l] = sth[l] * cd[l] + cth[l] * sd[l];
+                cth[l] = c2;
+                px[l] = x, py[l] = y, pz[l] = z;
+            }
+            if (amp > 0)
+                for (std::size_t l = 0; l < kLanes; ++l) {
+                    const float ha = (hash01(seed[l], j * 3) * 2 - 1) * amp, ht = (hash01(seed[l], j * 3 + 1) * 2 - 1) * amp,
+                                hb = (hash01(seed[l], j * 3 + 2) * 2 - 1) * amp;
+                    px[l] += fax[l] * ha + ftx[l] * ht + fbx[l] * hb;
+                    py[l] += fay[l] * ha + fty[l] * ht + fby[l] * hb;
+                    pz[l] += faz[l] * ha + ftz[l] * ht + fbz[l] * hb;
+                }
+            for (std::size_t l = 0; l < lanes; ++l) out.points[(b0 + l) * pts + j] = {px[l], py[l], pz[l], tw * wid[l]};
+        }
+        for (std::size_t l = 0; l < lanes; ++l) {
+            const Strand& s = layer.strands[b0 + l];
+            out.colors[b0 + l] = {st.root_color.x * s.color.x, st.root_color.y * s.color.y, st.root_color.z * s.color.z};
+        }
     }
     };
     constexpr std::size_t kGrain = 256;
