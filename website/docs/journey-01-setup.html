@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1. Setting up · Gamut documentation</title>
+<meta name="description" content="Build, templates and a tour of the Studio">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="1. Setting up · Gamut documentation">
+<meta property="og:description" content="Build, templates and a tour of the Studio">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/gamut-mark.svg" alt="" width="34" height="34">Gamut <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FenXtD/gamut">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="journey-01-setup">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a><a href="unreal-editor-parity.html" data-doc="unreal-editor-parity">Unreal editor parity</a><a href="engine-critique.html" data-doc="engine-critique">Engine critique</a></div><div class="dgroup"><h4>The journey</h4><a href="journey.html" data-doc="journey">The journey</a><a href="journey-01-setup.html" data-doc="journey-01-setup">1. Setting up</a><a href="journey-02-first-game-without-code.html" data-doc="journey-02-first-game-without-code">2. A game without code</a><a href="journey-03-going-3d.html" data-doc="journey-03-going-3d">3. Going 3D</a><a href="journey-04-first-scripts.html" data-doc="journey-04-first-scripts">4. Your first scripts</a><a href="journey-05-game-systems.html" data-doc="journey-05-game-systems">5. Game systems</a><a href="journey-06-worlds-and-content.html" data-doc="journey-06-worlds-and-content">6. Worlds and content</a><a href="journey-07-feel-and-polish.html" data-doc="journey-07-feel-and-polish">7. Feel and polish</a><a href="journey-08-multiplayer.html" data-doc="journey-08-multiplayer">8. Multiplayer</a><a href="journey-09-testing-and-performance.html" data-doc="journey-09-testing-and-performance">9. Testing and performance</a><a href="journey-10-shipping.html" data-doc="journey-10-shipping">10. Shipping</a><a href="journey-11-recipes-for-big-games.html" data-doc="journey-11-recipes-for-big-games">11. Recipes for big games</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="script-reference.html" data-doc="script-reference">Luau script reference</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">Gamut Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="web.html" data-doc="web">Web</a><a href="remote-compute.html" data-doc="remote-compute">Remote compute</a><a href="release-readiness.html" data-doc="release-readiness">Release readiness</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="vast.html" data-doc="vast">VAST</a><a href="technology-registry.html" data-doc="technology-registry">Technology registry</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FenXtD/gamut/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FenXtD/gamut/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>1. Setting up</h1>
+      <p>Build, templates and a tour of the Studio.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FenXtD/gamut/blob/main/docs/journey/01-setup.md">View the source on GitHub</a></div>
+    </header>
+    
+<blockquote>
+<p>Author's note: There's no installer yet, so the first hour is you and a C++ compiler getting to
+know each other. It's a one-time cost. Put the kettle on while CMake downloads half the internet
+(a pinned, checksummed half, I promise).</p>
+</blockquote>
+<p>By the end of this chapter you'll have the three Gamut programs built, a project made from a
+template, and the Studio open on it.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Program</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gamut</code></td>
+<td>The command-line tool. It creates, runs, checks, tests, profiles and exports projects.</td>
+</tr>
+<tr>
+<td><code>gamut_editor</code></td>
+<td>The Studio, where you build scenes, write scripts and press Play.</td>
+</tr>
+<tr>
+<td><code>gamut_player</code></td>
+<td>The runtime that ships inside your exported game. You rarely start it yourself.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="install-the-tools">Install the tools</h2>
+<p>Clone the repository and let the setup script install what your platform needs:</p>
+<div class="code"><pre><code>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/FenXtD/gamut.git
+<span class="nb">cd</span><span class="w"> </span>gamut
+tools/setup/install_deps.sh<span class="w">          </span><span class="c1"># Linux and macOS; on Windows install Visual Studio 2022 with C++</span>
+python3<span class="w"> </span>tools/setup/check_env.py<span class="w">     </span><span class="c1"># lists anything still missing and exits non-zero if so</span>
+</code></pre></div>
+<p>On Windows you need Visual Studio 2022 (17.8 or newer) with &quot;Desktop development with C++&quot;, Python
+3.10+ and Git. The full table is in <a href="getting-started.html#1-install-the-tools">Getting started</a>.</p>
+<h2 id="build">Build</h2>
+<p>Pick a preset. <code>studio</code> builds just the Studio, the player and the CLI, which is all you need for
+this journey. <code>dev</code> adds every test suite, if you want to work on the engine itself.</p>
+<div class="code"><pre><code>cmake<span class="w"> </span>--preset<span class="w"> </span>studio
+cmake<span class="w"> </span>--build<span class="w"> </span>--preset<span class="w"> </span>studio
+<span class="nv">B</span><span class="o">=</span>build/studio/bin
+</code></pre></div>
+<p>The first build is the slow one: roughly 40 minutes on 2 cores for a full Debug build with tests.
+Later builds only recompile what changed. Install <code>ccache</code> (and <code>mold</code> on Linux) and the build uses
+them without being asked.</p>
+<h2 id="make-your-first-project">Make your first project</h2>
+<p>Gamut ships twelve templates. List them, then make one:</p>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut<span class="w"> </span>templates
+<span class="nv">$B</span>/gamut<span class="w"> </span>new<span class="w"> </span>Sandbox<span class="w"> </span>--template<span class="w"> </span>nocode
+<span class="nv">$B</span>/gamut<span class="w"> </span>run<span class="w"> </span>Sandbox
+</code></pre></div>
+<p>A window opens with a side-scrolling level. Run with A and D (or the arrows), jump with Space,
+double jump in the air, and stomp a slime. That entire level is made of Behaviours with no script,
+and you'll build one like it yourself in the next chapter.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Template</th>
+<th>What you get</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nocode</code></td>
+<td>A complete 2D platformer made from Behaviours: double jump, coins, stompable slimes, spikes, checkpoint, goal, score, lives, timer.</td>
+</tr>
+<tr>
+<td><code>nocode3d</code></td>
+<td>A third-person obstacle course over lava with coins, a patrolling robot, a turret and a gold gate.</td>
+</tr>
+<tr>
+<td><code>hybrid</code></td>
+<td>Pixel-art sprites lit by real 3D shadows on floating islands.</td>
+</tr>
+<tr>
+<td><code>firstperson</code></td>
+<td>A sunny first-person course: walk, look, climb, collect, reach the tower.</td>
+</tr>
+<tr>
+<td><code>horror</code></td>
+<td>A dark L-shaped hallway with dying lamps, fog, film grain and a flashlight that runs out of battery.</td>
+</tr>
+<tr>
+<td><code>bodycam</code></td>
+<td>A rainy warehouse yard through a grainy chest camera, with a REC overlay and evidence to find.</td>
+</tr>
+<tr>
+<td><code>2d</code></td>
+<td>A Luau-scripted platformer on Box2D with a one-way ledge, a swinging lantern and coins.</td>
+</tr>
+<tr>
+<td><code>3d</code></td>
+<td>A scripted Mannequin character, physics crates, a hinged gate, a companion that follows on the navmesh.</td>
+</tr>
+<tr>
+<td><code>multiplayer</code></td>
+<td>A networked coin arena you host and join.</td>
+</tr>
+<tr>
+<td><code>simulation</code></td>
+<td>576 entities driven by native systems and a scripted orbit camera.</td>
+</tr>
+<tr>
+<td><code>empty</code>, <code>empty2d</code></td>
+<td>A camera and a sun, or just an orthographic camera. Start from zero.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The 3D and multiplayer templates come with a Mannequin M starter character. Pass
+<code>--character none</code> if you plan to bring your own.</p>
+<h2 id="open-the-studio">Open the Studio</h2>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut_editor<span class="w"> </span>Sandbox
+</code></pre></div>
+<p>Run it with no argument for the launcher, where the Samples, New, Recent and Learn pages live. A few
+switches are worth knowing:</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$B/gamut_editor --lesson 2d</code></td>
+<td>Opens the guided 2D lesson (<code>3d</code> for the 3D one).</td>
+</tr>
+<tr>
+<td><code>$B/gamut_editor --page samples</code></td>
+<td>Opens the launcher on the samples page.</td>
+</tr>
+<tr>
+<td><code>$B/gamut_editor Sandbox --layout scripting</code></td>
+<td>Opens with a layout: <code>default</code>, <code>level-design</code>, <code>animation</code>, <code>scripting</code> or <code>debugging</code>.</td>
+</tr>
+<tr>
+<td><code>$B/gamut_editor --new MyGame --template horror</code></td>
+<td>Creates a project and opens it.</td>
+</tr>
+<tr>
+<td><code>$B/gamut_editor --safe-mode</code></td>
+<td>Starts without your saved layout and preferences, for when something got weird.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="a-tour-in-one-minute">A tour in one minute</h3>
+<ol>
+<li>Workspaces run across the top. Build is where you place things. World holds terrain, lighting and
+streaming. Logic has scripts and graphs, Art has materials and the Asset Store, and Animate
+covers clips and controllers. Characters has the Character Creator. Audio, UI and Debug do what
+they say, and Ship is where exports happen.</li>
+<li>The Hierarchy lists what's in the scene. The Inspector shows the selected object's components.</li>
+<li>Play is Ctrl+P (or Alt+P). Play runs on a copy, so Stop puts everything back the way it was.
+Click the viewport so the game gets your keyboard.</li>
+<li>Ctrl+Shift+P opens the command palette. If you're not sure where a feature lives, type its name.</li>
+<li>F2 opens Help.</li>
+<li>Edit &gt; Preferences sets your experience level. Guided hides the advanced panels, Creator is the
+middle ground, and Expert shows everything.</li>
+</ol>
+<p>The first time a project opens, a Getting Started checklist appears under the Hierarchy. It has
+seven steps: add an object, move it, change a setting, give it a behaviour, press Play, save, and
+export. Each one ticks itself off when you do it, and each has a button that does it for you.
+Do them all once. It takes five minutes and you'll know your way around after.</p>
+<h2 id="the-shape-of-a-project">The shape of a project</h2>
+<div class="code"><pre><code>Sandbox/
+  gamut.project          name, startup scene, window, quality, input actions, network settings
+  scenes/main.vscene     scenes are JSON, so they diff and merge in git
+  assets/
+    scripts/             Luau (.luau) and visual scripts (.vgraph)
+    prefabs/             reusable objects (.vprefab)
+    textures/ audio/ models/ materials/ anim/ ...
+  tests/                 automated playtests (.test.luau), from chapter 9
+</code></pre></div>
+<p>Paths inside scripts and components are relative to <code>assets/</code>, so a Script component points at
+<code>scripts/player.luau</code> and prefabs spawn as <code>prefabs/crate.vprefab</code>.</p>
+<h2 id="four-commands-youll-use-all-the-time">Four commands you'll use all the time</h2>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut<span class="w"> </span>run<span class="w"> </span>Sandbox<span class="w">                              </span><span class="c1"># play it in a window</span>
+<span class="nv">$B</span>/gamut<span class="w"> </span>check<span class="w"> </span>Sandbox<span class="w">                            </span><span class="c1"># find every broken script, scene and reference</span>
+<span class="nv">$B</span>/gamut<span class="w"> </span>simulate<span class="w"> </span>Sandbox<span class="w"> </span>--frames<span class="w"> </span><span class="m">600</span><span class="w"> </span>--hold<span class="w"> </span>D<span class="w">   </span><span class="c1"># play headless for 10 seconds holding D</span>
+<span class="nv">$B</span>/gamut<span class="w"> </span><span class="nb">export</span><span class="w"> </span>Sandbox<span class="w"> </span>--out<span class="w"> </span>Sandbox-export<span class="w">      </span><span class="c1"># a build you can zip and send</span>
+</code></pre></div>
+<p><code>gamut check</code> is worth running often. It catches problems like a <code>scene.load</code> that names a level
+which doesn't exist before a player ever finds them.</p>
+<h2 id="things-to-try">Things to try</h2>
+<ol>
+<li>Open each template once with <code>gamut new</code> and <code>gamut run</code>. Fifteen minutes, and you'll know which
+one is closest to the game in your head.</li>
+<li>Open the <code>samples/</code> folder in the launcher's Samples page. Ruin Runner (<code>platformer</code>), the
+dungeon crawler and Robot Arena are complete scripted games, and the code is commented for you
+to steal from.</li>
+</ol>
+<p>Next: <a href="journey-02-first-game-without-code.html">2. Your first game, no code</a>.</p>
+
+    <nav class="pager" aria-label="Next and previous"><a href="journey.html"><span>Previous</span>The journey</a><a class="next" href="journey-02-first-game-without-code.html"><span>Next</span>2. A game without code</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#install-the-tools">Install the tools</a></li><li class="h2"><a href="#build">Build</a></li><li class="h2"><a href="#make-your-first-project">Make your first project</a></li><li class="h2"><a href="#open-the-studio">Open the Studio</a></li><li class="h3"><a href="#a-tour-in-one-minute">A tour in one minute</a></li><li class="h2"><a href="#the-shape-of-a-project">The shape of a project</a></li><li class="h2"><a href="#four-commands-youll-use-all-the-time">Four commands you&#x27;ll use all the time</a></li><li class="h2"><a href="#things-to-try">Things to try</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FenXtD/gamut">Source code</a>
+      <a href="https://github.com/FenXtD/gamut/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

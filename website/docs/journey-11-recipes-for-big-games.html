@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>11. Recipes for big games · Gamut documentation</title>
+<meta name="description" content="Blueprints for six kinds of big game">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="11. Recipes for big games · Gamut documentation">
+<meta property="og:description" content="Blueprints for six kinds of big game">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/gamut-mark.svg" alt="" width="34" height="34">Gamut <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FenXtD/gamut">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="journey-11-recipes-for-big-games">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a><a href="unreal-editor-parity.html" data-doc="unreal-editor-parity">Unreal editor parity</a><a href="engine-critique.html" data-doc="engine-critique">Engine critique</a></div><div class="dgroup"><h4>The journey</h4><a href="journey.html" data-doc="journey">The journey</a><a href="journey-01-setup.html" data-doc="journey-01-setup">1. Setting up</a><a href="journey-02-first-game-without-code.html" data-doc="journey-02-first-game-without-code">2. A game without code</a><a href="journey-03-going-3d.html" data-doc="journey-03-going-3d">3. Going 3D</a><a href="journey-04-first-scripts.html" data-doc="journey-04-first-scripts">4. Your first scripts</a><a href="journey-05-game-systems.html" data-doc="journey-05-game-systems">5. Game systems</a><a href="journey-06-worlds-and-content.html" data-doc="journey-06-worlds-and-content">6. Worlds and content</a><a href="journey-07-feel-and-polish.html" data-doc="journey-07-feel-and-polish">7. Feel and polish</a><a href="journey-08-multiplayer.html" data-doc="journey-08-multiplayer">8. Multiplayer</a><a href="journey-09-testing-and-performance.html" data-doc="journey-09-testing-and-performance">9. Testing and performance</a><a href="journey-10-shipping.html" data-doc="journey-10-shipping">10. Shipping</a><a href="journey-11-recipes-for-big-games.html" data-doc="journey-11-recipes-for-big-games">11. Recipes for big games</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="script-reference.html" data-doc="script-reference">Luau script reference</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">Gamut Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="web.html" data-doc="web">Web</a><a href="remote-compute.html" data-doc="remote-compute">Remote compute</a><a href="release-readiness.html" data-doc="release-readiness">Release readiness</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="vast.html" data-doc="vast">VAST</a><a href="technology-registry.html" data-doc="technology-registry">Technology registry</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FenXtD/gamut/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FenXtD/gamut/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>11. Recipes for big games</h1>
+      <p>Blueprints for six kinds of big game.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FenXtD/gamut/blob/main/docs/journey/11-recipes-for-big-games.md">View the source on GitHub</a></div>
+    </header>
+    
+<blockquote>
+<p>Author's note: Nobody ships a huge game in one go. Big games are lots of small systems that don't
+get in each other's way. Each recipe below tells you which template to start from, which pieces
+from earlier chapters to put together, and the one or two scripts that hold it all up. Take what
+you need, ignore the rest, and send us a video when it gets out of hand.</p>
+</blockquote>
+<p>Every recipe lists its pieces first. The chapter that explains each piece is in brackets, so you
+can jump back when a name doesn't ring a bell.</p>
+<h2 id="survival-horror">Survival horror</h2>
+<p>Start from Horror Hallway (chapter 3).</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>What it does here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Flashlight + LightFlicker (3)</td>
+<td>Your only friend. Drain a <code>battery</code> attribute while it's on</td>
+</tr>
+<tr>
+<td>AttributeSet + effects (5)</td>
+<td>Health, battery, sanity. A <code>sanity</code> drain effect while in the dark</td>
+</tr>
+<tr>
+<td>Perception + BehaviorTree (5)</td>
+<td>A stalker that hears you run and sees your torch</td>
+</tr>
+<tr>
+<td>Inventory + dialogue (5)</td>
+<td>Keys, notes, a radio voice that knows too much</td>
+</tr>
+<tr>
+<td>Save points (5)</td>
+<td><code>save.checkpoint</code> only in safe rooms, so death costs something</td>
+</tr>
+<tr>
+<td>Post-process, fog, reverb zones (6, 7)</td>
+<td>Most of the fear comes from what the player can't see</td>
+</tr>
+</tbody>
+</table></div>
+<p>The trick that makes it work is noise. Sprinting is loud, and the stalker's Perception hears it:</p>
+<div class="code"><pre><code><span class="c1">-- assets/scripts/footsteps.luau, on the player</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">Steps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+<span class="nv">Steps</span><span class="p">.</span><span class="py">walk_loudness</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.3</span>
+<span class="nv">Steps</span><span class="p">.</span><span class="py">run_loudness</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.0</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Steps</span><span class="p">:</span><span class="nf">start</span><span class="p">()</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="kr">end</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Steps</span><span class="p">:</span><span class="nf">update</span><span class="p">(</span><span class="nv">dt</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">vector</span><span class="p">.</span><span class="nf">magnitude</span><span class="p">(</span><span class="nv">input</span><span class="p">.</span><span class="nf">vector</span><span class="p">(</span><span class="s2">"move_x"</span><span class="p">,</span><span class="w"> </span><span class="s2">"move_y"</span><span class="p">))</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.1</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="kr">return</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">t</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="nv">dt</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">t</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.45</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="kr">return</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">loud</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">input</span><span class="p">.</span><span class="nf">action</span><span class="p">(</span><span class="s2">"sprint"</span><span class="p">)</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">run_loudness</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">walk_loudness</span>
+<span class="w">    </span><span class="nv">ai</span><span class="p">.</span><span class="nf">report_noise</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">.</span><span class="py">world_position</span><span class="p">,</span><span class="w"> </span><span class="nv">loud</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">)</span>
+<span class="kr">end</span>
+
+<span class="kr">return</span><span class="w"> </span><span class="nv">Steps</span>
+</code></pre></div>
+<p>The guard tree from chapter 5 already has Investigate. Point it at <code>noise_position</code> from
+<code>entity:perception()</code>, and the player learns to walk past the dangerous rooms. Then add one scripted
+scare with the Sequencer (chapter 7) that plays exactly once, and resist adding a second.</p>
+<h2 id="open-world-driving">Open-world driving</h2>
+<p>Start from Third-Person Course and a big terrain (chapter 6).</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>What it does here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vehicle (Inspector &gt; Drivable vehicle &gt; Make Vehicle)</td>
+<td>A car with suspension, gears and a limited-slip differential</td>
+</tr>
+<tr>
+<td>TrafficNetwork + TrafficAgent</td>
+<td>City traffic that keeps lanes, stops at lights and overtakes</td>
+</tr>
+<tr>
+<td><code>gamut world</code> streaming (6)</td>
+<td>Cells load around the player so the map can be huge</td>
+</tr>
+<tr>
+<td>SimulationLod (6)</td>
+<td>Far-away scripts and AI tick slowly or not at all</td>
+</tr>
+<tr>
+<td>Destructible (below)</td>
+<td>Lamp posts and fences that deserve to be hit</td>
+</tr>
+<tr>
+<td>Ragdoll (below)</td>
+<td>For the moment you leave the car at 90 km/h</td>
+</tr>
+</tbody>
+</table></div>
+<p>For traffic, add a TrafficNetwork to an empty entity and give it one child, your car model. The
+first child is the template and is hidden. It builds a grid of <code>columns</code> by <code>rows</code> blocks, or loads
+a <code>.vroads</code> network, and spawns <code>vehicles</code> cars. <code>traffic.nearest_road(p)</code> and
+<code>traffic.route_time(a, b)</code> are there for taxi missions and GPS arrows.</p>
+<p>Getting in and out of a car is one script on the car:</p>
+<div class="code"><pre><code><span class="c1">-- assets/scripts/car_door.luau, on the car (Vehicle with "Drive with keyboard" unticked)</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">Door</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+<span class="nv">Door</span><span class="p">.</span><span class="py">movement</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"FirstPersonMovement"</span><span class="w">   </span><span class="c1">-- the player's movement Behaviour, whichever you used</span>
+<span class="nv">Door</span><span class="p">.</span><span class="py">reach</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Door</span><span class="p">:</span><span class="nf">start</span><span class="p">()</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">player</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">scene</span><span class="p">.</span><span class="nf">find</span><span class="p">(</span><span class="s2">"Player"</span><span class="p">)</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">speedo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">scene</span><span class="p">.</span><span class="nf">find</span><span class="p">(</span><span class="s2">"Speedo"</span><span class="p">)</span><span class="w">    </span><span class="c1">-- a UiText on your HUD</span>
+<span class="kr">end</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Door</span><span class="p">:</span><span class="nf">update</span><span class="p">(</span><span class="nv">dt</span><span class="p">)</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">car</span><span class="p">,</span><span class="w"> </span><span class="nv">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">player</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">input</span><span class="p">.</span><span class="nf">action_pressed</span><span class="p">(</span><span class="s2">"interact"</span><span class="p">)</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">        </span><span class="kr">if</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">saved</span><span class="w"> </span><span class="kr">then</span><span class="w">                </span><span class="c1">-- getting out, on the driver's side</span>
+<span class="w">            </span><span class="nv">p</span><span class="p">:</span><span class="nf">set</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">movement</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">saved</span><span class="p">)</span>
+<span class="w">            </span><span class="nv">self</span><span class="p">.</span><span class="py">saved</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">nil</span>
+<span class="w">            </span><span class="nv">p</span><span class="p">.</span><span class="py">position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">car</span><span class="p">.</span><span class="py">world_position</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nv">car</span><span class="p">.</span><span class="py">world_right</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">2</span>
+<span class="w">            </span><span class="nv">p</span><span class="p">:</span><span class="nf">set_visible</span><span class="p">(</span><span class="kc">true</span><span class="p">)</span>
+<span class="w">        </span><span class="kr">elseif</span><span class="w"> </span><span class="nv">vector</span><span class="p">.</span><span class="nf">magnitude</span><span class="p">(</span><span class="nv">p</span><span class="p">.</span><span class="py">world_position</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">car</span><span class="p">.</span><span class="py">world_position</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">reach</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">            </span><span class="nv">self</span><span class="p">.</span><span class="py">saved</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">p</span><span class="p">:</span><span class="nf">get</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">movement</span><span class="p">)</span>
+<span class="w">            </span><span class="nv">p</span><span class="p">:</span><span class="nf">remove</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">movement</span><span class="p">)</span>
+<span class="w">            </span><span class="nv">p</span><span class="p">:</span><span class="nf">set_visible</span><span class="p">(</span><span class="kc">false</span><span class="p">)</span>
+<span class="w">        </span><span class="kr">end</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">saved</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">        </span><span class="nv">p</span><span class="p">.</span><span class="py">position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">car</span><span class="p">.</span><span class="py">world_position</span><span class="w">   </span><span class="c1">-- the player rides along, so the camera follows</span>
+<span class="w">        </span><span class="nv">car</span><span class="p">:</span><span class="nf">set_vehicle_input</span><span class="p">(</span><span class="nv">input</span><span class="p">.</span><span class="nf">value</span><span class="p">(</span><span class="s2">"move_y"</span><span class="p">),</span><span class="w"> </span><span class="o">-</span><span class="nv">input</span><span class="p">.</span><span class="nf">value</span><span class="p">(</span><span class="s2">"move_x"</span><span class="p">),</span>
+<span class="w">                              </span><span class="nv">input</span><span class="p">.</span><span class="nf">action</span><span class="p">(</span><span class="s2">"crouch"</span><span class="p">)</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nv">input</span><span class="p">.</span><span class="nf">action</span><span class="p">(</span><span class="s2">"jump"</span><span class="p">))</span>
+<span class="w">        </span><span class="kd">local</span><span class="w"> </span><span class="nv">s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">car</span><span class="p">:</span><span class="nf">vehicle_state</span><span class="p">()</span>
+<span class="w">        </span><span class="kr">if</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">speedo</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="nv">s</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">speedo</span><span class="p">:</span><span class="nf">set_text</span><span class="p">(</span><span class="nb">math.floor</span><span class="p">(</span><span class="nb">math.abs</span><span class="p">(</span><span class="nv">s</span><span class="p">.</span><span class="py">speed</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">3.6</span><span class="p">)</span><span class="w"> </span><span class="o">..</span><span class="w"> </span><span class="s2">" km/h"</span><span class="p">)</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">    </span><span class="kr">else</span>
+<span class="w">        </span><span class="nv">car</span><span class="p">:</span><span class="nf">set_vehicle_input</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span><span class="w">   </span><span class="c1">-- parked</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="kr">end</span>
+
+<span class="kr">return</span><span class="w"> </span><span class="nv">Door</span>
+</code></pre></div>
+<p>The car's front is its local +Z and its left is +X, which is why steering is the negated stick.
+If it turns the wrong way, flip the sign and say nothing. Everyone does it.</p>
+<h2 id="action-rpg-or-souls-like">Action RPG or souls-like</h2>
+<p>Start from Third-Person Course.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>What it does here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AttributeSet (5)</td>
+<td>Health, stamina, poise. Stamina regen as a periodic effect</td>
+</tr>
+<tr>
+<td>Abilities (5)</td>
+<td>Light attack, heavy attack, roll. <code>cost</code> takes stamina, <code>cooldown</code> stops spam</td>
+</tr>
+<tr>
+<td>Animator + attachments (7)</td>
+<td><code>entity:attach(sword, &quot;Socket.Hand.R&quot;)</code>. Root motion on the roll</td>
+</tr>
+<tr>
+<td>BehaviorTree (5)</td>
+<td>Enemies with Fight / Investigate / Patrol, and a boss with phases (4)</td>
+</tr>
+<tr>
+<td>Dialogue + inventory (5)</td>
+<td>Quest givers whose lines check <code>item.X</code> and your story flags</td>
+</tr>
+<tr>
+<td>Hit stop + shake (7)</td>
+<td>Without these, every hit feels like hitting a pillow</td>
+</tr>
+<tr>
+<td>Saves (5)</td>
+<td>Bonfires are checkpoints, and death reloads the last one</td>
+</tr>
+</tbody>
+</table></div>
+<p>Two rules keep combat fair. Give every attack a short wind-up the player can read (an animation
+event or a 0.2 s timer before the hitbox goes live), and make the roll's invulnerability an effect
+with a <code>tag</code>, so damage scripts can check <code>entity:has_tag(&quot;invulnerable&quot;)</code> and nothing else.</p>
+<h2 id="roguelike-dungeon">Roguelike dungeon</h2>
+<p>Start from Empty 2D with a Tilemap and a <code>.vtileset</code> that has a &quot;ground&quot; terrain.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>What it does here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tilemap scripting</td>
+<td><code>fill_tiles</code>, <code>set_tile</code>, <code>paint_terrain</code> build each floor at run time</td>
+</tr>
+<tr>
+<td>Prefabs + <code>scene.instantiate</code> (6)</td>
+<td>Enemies and chests dropped into rooms</td>
+</tr>
+<tr>
+<td><code>scene.load(path, params)</code> (5)</td>
+<td>The next floor, carrying the seed and the run's state</td>
+</tr>
+<tr>
+<td>Saves (5)</td>
+<td>A meta-progression file that survives death. Each run itself doesn't</td>
+</tr>
+<tr>
+<td>Tests (9)</td>
+<td>Seed-based floors are deterministic, so you can test them</td>
+</tr>
+</tbody>
+</table></div>
+<div class="code"><pre><code><span class="c1">-- assets/scripts/floor.luau, on the Tilemap entity</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">Floor</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+<span class="nv">Floor</span><span class="p">.</span><span class="py">rooms</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
+<span class="nv">Floor</span><span class="p">.</span><span class="py">wall</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="w">          </span><span class="c1">-- the wall tile's index in your tile set</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Floor</span><span class="p">:</span><span class="nf">start</span><span class="p">()</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">params</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">scene</span><span class="p">.</span><span class="nf">params</span><span class="p">()</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="p">{}</span>
+<span class="w">    </span><span class="nb">math.randomseed</span><span class="p">(</span><span class="nv">params</span><span class="p">.</span><span class="py">seed</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="nb">os.time</span><span class="p">())</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">map</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span>
+<span class="w">    </span><span class="nv">map</span><span class="p">:</span><span class="nf">clear_tiles</span><span class="p">()</span>
+<span class="w">    </span><span class="nv">map</span><span class="p">:</span><span class="nf">fill_tiles</span><span class="p">(</span><span class="o">-</span><span class="mi">40</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="mi">40</span><span class="p">,</span><span class="w"> </span><span class="mi">40</span><span class="p">,</span><span class="w"> </span><span class="mi">40</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">wall</span><span class="p">)</span>
+
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">x</span><span class="p">,</span><span class="w"> </span><span class="nv">y</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">centres</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+<span class="w">    </span><span class="kr">for</span><span class="w"> </span><span class="nv">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">rooms</span><span class="w"> </span><span class="kr">do</span>
+<span class="w">        </span><span class="kd">local</span><span class="w"> </span><span class="nv">w</span><span class="p">,</span><span class="w"> </span><span class="nv">h</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">math.random</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="mi">8</span><span class="p">),</span><span class="w"> </span><span class="nb">math.random</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="mi">6</span><span class="p">)</span>
+<span class="w">        </span><span class="kr">for</span><span class="w"> </span><span class="nv">cx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">x</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">w</span><span class="p">,</span><span class="w"> </span><span class="nv">x</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nv">w</span><span class="w"> </span><span class="kr">do</span>
+<span class="w">            </span><span class="kr">for</span><span class="w"> </span><span class="nv">cy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">y</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">h</span><span class="p">,</span><span class="w"> </span><span class="nv">y</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nv">h</span><span class="w"> </span><span class="kr">do</span><span class="w"> </span><span class="nv">map</span><span class="p">:</span><span class="nf">paint_terrain</span><span class="p">(</span><span class="nv">cx</span><span class="p">,</span><span class="w"> </span><span class="nv">cy</span><span class="p">,</span><span class="w"> </span><span class="s2">"ground"</span><span class="p">)</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">        </span><span class="kr">end</span>
+<span class="w">        </span><span class="nb">table.insert</span><span class="p">(</span><span class="nv">centres</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">x</span><span class="p">,</span><span class="w"> </span><span class="nv">y</span><span class="w"> </span><span class="p">})</span>
+<span class="w">        </span><span class="c1">-- walk to the next room and carve a corridor on the way</span>
+<span class="w">        </span><span class="kd">local</span><span class="w"> </span><span class="nv">nx</span><span class="p">,</span><span class="w"> </span><span class="nv">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">x</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nb">math.random</span><span class="p">(</span><span class="o">-</span><span class="mi">14</span><span class="p">,</span><span class="w"> </span><span class="mi">14</span><span class="p">),</span><span class="w"> </span><span class="nv">y</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nb">math.random</span><span class="p">(</span><span class="o">-</span><span class="mi">10</span><span class="p">,</span><span class="w"> </span><span class="mi">10</span><span class="p">)</span>
+<span class="w">        </span><span class="kr">while</span><span class="w"> </span><span class="nv">x</span><span class="w"> </span><span class="o">~=</span><span class="w"> </span><span class="nv">nx</span><span class="w"> </span><span class="kr">do</span><span class="w"> </span><span class="nv">x</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="p">(</span><span class="nv">nx</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="nv">x</span><span class="p">)</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="nv">map</span><span class="p">:</span><span class="nf">paint_terrain</span><span class="p">(</span><span class="nv">x</span><span class="p">,</span><span class="w"> </span><span class="nv">y</span><span class="p">,</span><span class="w"> </span><span class="s2">"ground"</span><span class="p">)</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">        </span><span class="kr">while</span><span class="w"> </span><span class="nv">y</span><span class="w"> </span><span class="o">~=</span><span class="w"> </span><span class="nv">ny</span><span class="w"> </span><span class="kr">do</span><span class="w"> </span><span class="nv">y</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="p">(</span><span class="nv">ny</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="nv">y</span><span class="p">)</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="nv">map</span><span class="p">:</span><span class="nf">paint_terrain</span><span class="p">(</span><span class="nv">x</span><span class="p">,</span><span class="w"> </span><span class="nv">y</span><span class="p">,</span><span class="w"> </span><span class="s2">"ground"</span><span class="p">)</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">    </span><span class="kr">end</span>
+
+<span class="w">    </span><span class="nv">scene</span><span class="p">.</span><span class="nf">find</span><span class="p">(</span><span class="s2">"Player"</span><span class="p">).</span><span class="nv">position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">map</span><span class="p">:</span><span class="nf">tile_to_world</span><span class="p">(</span><span class="nv">centres</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">],</span><span class="w"> </span><span class="nv">centres</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="mi">2</span><span class="p">])</span>
+<span class="w">    </span><span class="kr">for</span><span class="w"> </span><span class="nv">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="o">#</span><span class="nv">centres</span><span class="w"> </span><span class="kr">do</span>
+<span class="w">        </span><span class="kd">local</span><span class="w"> </span><span class="nv">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">centres</span><span class="p">[</span><span class="nv">i</span><span class="p">]</span>
+<span class="w">        </span><span class="nv">scene</span><span class="p">.</span><span class="nf">instantiate</span><span class="p">(</span><span class="s2">"prefabs/slime.vprefab"</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">map</span><span class="p">:</span><span class="nf">tile_to_world</span><span class="p">(</span><span class="nv">c</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span><span class="w"> </span><span class="nv">c</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span><span class="w"> </span><span class="p">})</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="kr">end</span>
+
+<span class="kr">return</span><span class="w"> </span><span class="nv">Floor</span>
+</code></pre></div>
+<p><code>paint_terrain</code> picks the right edge and corner tiles on its own, so the corridors look
+hand-placed. Put a Goal in the last room that calls <code>scene.load</code> with <code>seed + 1</code>, and a test that
+loads seed 42 and checks the player can walk to it. That way a broken generator never reaches a
+player.</p>
+<h2 id="co-op-shooter">Co-op shooter</h2>
+<p>Start from Multiplayer Arena (chapter 8).</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>What it does here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Server authority (8)</td>
+<td>Damage, pickups and enemy AI only run where <code>net.is_server()</code></td>
+</tr>
+<tr>
+<td><code>net.rewind_raycast</code> (8)</td>
+<td>Lag-compensated hits, so shots land where the shooter saw them</td>
+</tr>
+<tr>
+<td>BehaviorTree + Perception (5)</td>
+<td>Enemies that pick the nearest player, on the server</td>
+</tr>
+<tr>
+<td>Relevancy (8)</td>
+<td>Players only receive the part of the map near them</td>
+</tr>
+<tr>
+<td>Spawner + GameRules (2)</td>
+<td>Waves, a timer and a win condition</td>
+</tr>
+<tr>
+<td>Effects and audio (7)</td>
+<td>Muzzle flash and hit sounds are cosmetic, so play them locally at once</td>
+</tr>
+</tbody>
+</table></div>
+<p>Start with two players and one enemy type. Measure with <code>--show network</code> before you add the
+fourth player, because bandwidth problems are much cheaper to fix early.</p>
+<h2 id="physics-sandbox">Physics sandbox</h2>
+<p>Any 3D template. This one's for people who just want to break things.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Destructible</td>
+<td>Breaks into <code>pieces</code> fragments at <code>strength</code>. Walls with <code>support</code> collapse properly</td>
+</tr>
+<tr>
+<td>Joints</td>
+<td>Hinges, sliders and springs, with <code>break_force</code> and motors</td>
+</tr>
+<tr>
+<td>Ragdoll</td>
+<td><code>off</code>, <code>kinematic</code>, <code>powered</code> or <code>passive</code>, and <code>ragdoll_get_up</code> to stand back up</td>
+</tr>
+<tr>
+<td>Cloth</td>
+<td>Flags, curtains and hammocks that drape over colliders and flap in the wind</td>
+</tr>
+<tr>
+<td>Water</td>
+<td>Buoyancy for anything with a RigidBody (6)</td>
+</tr>
+</tbody>
+</table></div>
+<p>An explosion fits in one short script:</p>
+<div class="code"><pre><code><span class="c1">-- assets/scripts/barrel.luau, on a barrel with Health</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">Barrel</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+<span class="nv">Barrel</span><span class="p">.</span><span class="py">radius</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">6</span>
+<span class="nv">Barrel</span><span class="p">.</span><span class="py">force</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">25</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Barrel</span><span class="p">:</span><span class="nf">on_event</span><span class="p">(</span><span class="nv">name</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">name</span><span class="w"> </span><span class="o">~=</span><span class="w"> </span><span class="s2">"died"</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="kr">return</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">.</span><span class="py">world_position</span>
+<span class="w">    </span><span class="nv">scene</span><span class="p">.</span><span class="nf">effect</span><span class="p">(</span><span class="s2">"explosion"</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">c</span><span class="w"> </span><span class="p">})</span>
+<span class="w">    </span><span class="kr">for</span><span class="w"> </span><span class="nv">_</span><span class="p">,</span><span class="w"> </span><span class="nv">e</span><span class="w"> </span><span class="kr">in</span><span class="w"> </span><span class="nv">physics</span><span class="p">.</span><span class="nf">overlap_sphere</span><span class="p">(</span><span class="nv">c</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">radius</span><span class="p">)</span><span class="w"> </span><span class="kr">do</span>
+<span class="w">        </span><span class="kr">if</span><span class="w"> </span><span class="nv">e</span><span class="p">.</span><span class="py">id</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">.</span><span class="py">id</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="nv">continue</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">        </span><span class="kd">local</span><span class="w"> </span><span class="nv">push</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">vector</span><span class="p">.</span><span class="nf">normalize</span><span class="p">(</span><span class="nv">e</span><span class="p">.</span><span class="py">world_position</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">c</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">force</span>
+<span class="w">        </span><span class="kr">if</span><span class="w"> </span><span class="nv">e</span><span class="p">:</span><span class="nf">has</span><span class="p">(</span><span class="s2">"Destructible"</span><span class="p">)</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="nv">e</span><span class="p">:</span><span class="nf">damage</span><span class="p">(</span><span class="nv">e</span><span class="p">.</span><span class="py">world_position</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">force</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">4</span><span class="p">)</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">        </span><span class="kr">if</span><span class="w"> </span><span class="nv">e</span><span class="p">:</span><span class="nf">has</span><span class="p">(</span><span class="s2">"Ragdoll"</span><span class="p">)</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="nv">e</span><span class="p">:</span><span class="nf">set_ragdoll</span><span class="p">(</span><span class="s2">"passive"</span><span class="p">)</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">        </span><span class="nv">e</span><span class="p">:</span><span class="nf">add_impulse</span><span class="p">(</span><span class="nv">push</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="w">    </span><span class="nv">events</span><span class="p">.</span><span class="nf">emit</span><span class="p">(</span><span class="s2">"shake"</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">amount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">})</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">destroy</span><span class="p">()</span>
+<span class="kr">end</span>
+
+<span class="kr">return</span><span class="w"> </span><span class="nv">Barrel</span>
+</code></pre></div>
+<p>The screen shake comes from the camera script in chapter 7. A thrown ragdoll gets back up with
+<code>entity:ragdoll_get_up(0.4)</code>. Play your &quot;get up from back&quot; clip when the result's <code>face_up</code> is
+true, and the &quot;from front&quot; clip otherwise.</p>
+<h2 id="when-luau-isnt-enough">When Luau isn't enough</h2>
+<ol>
+<li>Native plugins. <code>gamut plugins MyGame --new pathfinder</code> makes a C template with a CMake file.
+Build it, and scripts call <code>plugins.call(&quot;pathfinder.solve&quot;, {...})</code>. Exports ship the library
+next to the pack. See <a href="plugins.html">Plugins</a>.</li>
+<li>Helper processes. Declare a program under <code>&quot;bridges&quot;</code> in <code>gamut.project</code> (a Python ML model,
+a .NET simulation) and talk to it with <code>bridge.open(&quot;sim&quot;):request({ op = &quot;frame&quot; })</code>, one JSON
+message per line.</li>
+<li>Procedural meshes. <code>entity:set_mesh_data{positions=..., indices=..., normals=...}</code> builds
+geometry from tables, which is handy for roads, ropes, voxel chunks and anything else you'd
+rather compute.</li>
+<li>The engine itself. It's all here, under Apache-2.0. <a href="architecture.html">Architecture</a> explains
+how the pieces fit, and <a href="contributing.html">Contributing</a> explains how to send a change back.</li>
+</ol>
+<h2 id="last-words">Last words</h2>
+<ol>
+<li>Make the smallest version that's fun, then grow it. A greybox level that feels good beats a
+gorgeous one that doesn't.</li>
+<li>Write a test the moment something breaks twice.</li>
+<li>Profile before you optimise, and ship before you're ready. You'll never feel ready.</li>
+</ol>
+<p>That's the journey. Go make something we didn't think of, and then tell us about it in
+<a href="https://github.com/FenXtD/gamut/discussions">Discussions</a>.</p>
+<p>Back to <a href="journey.html">the map</a>.</p>
+
+    <nav class="pager" aria-label="Next and previous"><a href="journey-10-shipping.html"><span>Previous</span>10. Shipping</a><a class="next" href="script-api.html"><span>Next</span>Script API</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#survival-horror">Survival horror</a></li><li class="h2"><a href="#open-world-driving">Open-world driving</a></li><li class="h2"><a href="#action-rpg-or-souls-like">Action RPG or souls-like</a></li><li class="h2"><a href="#roguelike-dungeon">Roguelike dungeon</a></li><li class="h2"><a href="#co-op-shooter">Co-op shooter</a></li><li class="h2"><a href="#physics-sandbox">Physics sandbox</a></li><li class="h2"><a href="#when-luau-isnt-enough">When Luau isn&#x27;t enough</a></li><li class="h2"><a href="#last-words">Last words</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FenXtD/gamut">Source code</a>
+      <a href="https://github.com/FenXtD/gamut/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>
