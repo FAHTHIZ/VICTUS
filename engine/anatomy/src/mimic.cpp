@@ -238,9 +238,19 @@ void refine_pass(Asset& a, const std::vector<char>& mark) {
     };
     std::unordered_map<std::uint64_t, std::uint32_t> pmid, rmid; // position edge -> position, render edge -> render
     std::unordered_set<std::uint64_t> split;                     // split position edges
+    std::vector<char> on_split(a.pos.size(), 0);                 // positions on a split edge
+    std::size_t marked = 0;
+    for (std::uint32_t t = 0; t < a.nt; ++t) marked += mark[t] != 0;
+    split.reserve(marked * 2);
+    pmid.reserve(marked * 2);
+    rmid.reserve(marked * 2);
     for (std::uint32_t t = 0; t < a.nt; ++t) {
         if (!mark[t]) continue;
-        for (int e = 0; e < 3; ++e) split.insert(ekey(a.map[a.tri[3 * t + std::uint32_t(e)]], a.map[a.tri[3 * t + std::uint32_t((e + 1) % 3)]]));
+        for (int e = 0; e < 3; ++e) {
+            const std::uint32_t p = a.map[a.tri[3 * t + std::uint32_t(e)]];
+            split.insert(ekey(p, a.map[a.tri[3 * t + std::uint32_t((e + 1) % 3)]]));
+            on_split[p] = 1;
+        }
     }
     const auto mid_render = [&](std::uint32_t ra, std::uint32_t rb) {
         const std::uint64_t rk = ekey(ra, rb);
@@ -279,6 +289,12 @@ void refine_pass(Asset& a, const std::vector<char>& mark) {
         const std::uint32_t v[3] = {a.tri[3 * t], a.tri[3 * t + 1], a.tri[3 * t + 2]};
         bool s[3];
         int count = 0;
+        // Most triangles are far from the refined zone: skip the edge lookups when no corner is on
+        // a split edge.
+        if (!on_split[a.map[v[0]]] && !on_split[a.map[v[1]]] && !on_split[a.map[v[2]]]) {
+            emit(v[0], v[1], v[2]);
+            continue;
+        }
         for (int e = 0; e < 3; ++e) count += (s[e] = split.contains(ekey(a.map[v[e]], a.map[v[(e + 1) % 3]])));
         if (count == 0) {
             emit(v[0], v[1], v[2]);
@@ -414,9 +430,9 @@ struct MhFootPoint {
 
 bool g_skip_makehuman_feet = false;
 
-void apply_makehuman_feet(Asset& a) {
+void apply_makehuman_feet(Asset& a, std::uint32_t feet_np) {
     if (g_skip_makehuman_feet) return;
-    if (a.np != kMhFeetPositions)
+    if (feet_np != kMhFeetPositions)
         throw std::runtime_error("mimic asset: MakeHuman foot table does not match the template");
     a.makehuman_delta.assign(a.np, Vec3{0, 0, 0});
     for (const MhFootPoint& m : kMhFeet) {
@@ -431,6 +447,44 @@ void apply_makehuman_feet(Asset& a) {
             a.reg_offset[j] = a.reg_offset[j] + a.makehuman_delta[g.idx[n]] * g.w[n];
     }
     a.makehuman_feet = true;
+}
+
+// Torso refinement (ADR-0687). MHR's LOD 1 torso front has 15-36 mm edges; growing the bust
+// stretches the breast's to 50-77 mm, so the breast's silhouette is faceted and every garment cut
+// across the chest (cup tops, lapels, straps) wobbles by a triangle's width. One 1-to-4 pass over
+// the front of the chest, from 30 cm to 5 cm below the neck joint (the under-bust to below the
+// collarbones; higher, the denser surface changes how the hair's distance field pushes hanging
+// hair), on triangles whose longest edge is over 12 mm. The sculpt fields (bust, landmarks, girths) are evaluated per position, so the
+// midpoints take the curved surface, not the flat triangle. Run after the forefoot passes, so their
+// position indices (and the MakeHuman foot table) are unchanged.
+void refine_torso(Asset& a, const std::array<Vec3, kLayoutJoints>& J) {
+    const int hi = layout_index("Hips"), ni = layout_index("Neck"), si = layout_index("Spine");
+    if (hi < 0 || ni < 0 || si < 0) return;
+    const Vec3 hips = J[std::size_t(hi)], neck = J[std::size_t(ni)], spine = J[std::size_t(si)];
+    std::vector<char> mark(a.nt, 0);
+    for (std::uint32_t t = 0; t < a.nt; ++t) {
+        Vec3 c{0, 0, 0}, v[3];
+        for (int e = 0; e < 3; ++e) c = c + (v[e] = a.pos[a.map[a.tri[3 * t + std::uint32_t(e)]]]);
+        c = c * (1.0f / 3.0f);
+        if (c.y < neck.y - 0.30f || c.y > neck.y - 0.05f || c.z < spine.z || std::abs(c.x - hips.x) > 0.16f) continue;
+        float longest = 0;
+        for (int e = 0; e < 3; ++e) longest = std::max(longest, math::length(v[e] - v[(e + 1) % 3]));
+        mark[t] = longest > 0.012f;
+    }
+    refine_pass(a, mark);
+    // The breasts stretch most (about twice): a second pass there on edges over 8 mm.
+    mark.assign(a.nt, 0);
+    for (std::uint32_t t = 0; t < a.nt; ++t) {
+        Vec3 c{0, 0, 0}, v[3];
+        for (int e = 0; e < 3; ++e) c = c + (v[e] = a.pos[a.map[a.tri[3 * t + std::uint32_t(e)]]]);
+        c = c * (1.0f / 3.0f);
+        const float ax = std::abs(c.x - hips.x);
+        if (c.y < neck.y - 0.25f || c.y > neck.y - 0.06f || c.z < spine.z + 0.02f || ax < 0.01f || ax > 0.16f) continue;
+        float longest = 0;
+        for (int e = 0; e < 3; ++e) longest = std::max(longest, math::length(v[e] - v[(e + 1) % 3]));
+        mark[t] = longest > 0.011f;
+    }
+    refine_pass(a, mark);
 }
 
 void refine_extremities(Asset& a) {
@@ -467,6 +521,9 @@ void refine_extremities(Asset& a) {
         }
         refine_pass(a, mark);
     }
+    // The MakeHuman foot table (ADR-0647) was baked on the template refined this far.
+    const std::uint32_t feet_np = a.np;
+    refine_torso(a, J);
     std::vector<std::array<std::int32_t, 3>> dense(a.np, {0, 0, 0});
     std::vector<char> has(a.np, 0);
     for (Shape& sh : a.shapes) refine_shape(a, sh, dense, has);
@@ -475,7 +532,7 @@ void refine_extremities(Asset& a) {
     std::vector<std::uint32_t> welded(a.tri.size());
     for (std::size_t i = 0; i < a.tri.size(); ++i) welded[i] = a.map[a.tri[i]];
     for (const auto& F : a.toes) detail::sculpt_toes(F, a.pos, welded);
-    apply_makehuman_feet(a);
+    apply_makehuman_feet(a, feet_np);
     // Nails: the fingers re-measured on the refined surface, the toes on the sculpted one.
     finger_frames(a, J);
     for (std::size_t side = 0; side < 2; ++side) {
@@ -2673,21 +2730,50 @@ void resolve_rest_contacts(const Asset& A, std::vector<Vec3>& P, const std::vect
         if ((t >= cover.size() || !cover[t]) && !on_head(A.map[A.tri[3 * t]])) all.push_back(t);
     auto pairs = intersecting_pairs(A, P, all);
     if (pairs.empty()) return;
-    std::vector<std::vector<std::uint32_t>> ring(A.np), tris_of(A.np);
+    // Rings and incident triangles as flat (CSR) arrays, filled in the order the per-vertex
+    // vectors used to be pushed (so every sum below runs in the same order): one allocation each
+    // instead of ~60k small ones, which cost 5 ms per generate().
+    struct Span {
+        const std::uint32_t *b, *e;
+        const std::uint32_t* begin() const { return b; }
+        const std::uint32_t* end() const { return e; }
+        std::size_t size() const { return std::size_t(e - b); }
+    };
+    std::vector<std::uint32_t> ring_at(A.np + 1, 0), tri_at(A.np + 1, 0);
     for (const std::uint32_t t : all)
         for (std::uint32_t k = 0; k < 3; ++k) {
             const std::uint32_t a = A.map[A.tri[3 * t + k]], b = A.map[A.tri[3 * t + (k + 1) % 3]];
-            ring[a].push_back(b), ring[b].push_back(a), tris_of[a].push_back(t);
+            ++ring_at[a + 1], ++ring_at[b + 1], ++tri_at[a + 1];
         }
+    for (std::uint32_t v = 0; v < A.np; ++v) ring_at[v + 1] += ring_at[v], tri_at[v + 1] += tri_at[v];
+    std::vector<std::uint32_t> ring_v(ring_at.back()), tri_v(tri_at.back());
+    {
+        std::vector<std::uint32_t> rf(ring_at.begin(), ring_at.end() - 1), tf(tri_at.begin(), tri_at.end() - 1);
+        for (const std::uint32_t t : all)
+            for (std::uint32_t k = 0; k < 3; ++k) {
+                const std::uint32_t a = A.map[A.tri[3 * t + k]], b = A.map[A.tri[3 * t + (k + 1) % 3]];
+                ring_v[rf[a]++] = b, ring_v[rf[b]++] = a, tri_v[tf[a]++] = t;
+            }
+    }
+    const auto ring = [&](std::uint32_t v) { return Span{ring_v.data() + ring_at[v], ring_v.data() + ring_at[v + 1]}; };
+    const auto tris_of = [&](std::uint32_t v) { return Span{tri_v.data() + tri_at[v], tri_v.data() + tri_at[v + 1]}; };
     const auto verts = [&](std::uint32_t t) {
         return std::array<std::uint32_t, 3>{A.map[A.tri[3 * t]], A.map[A.tri[3 * t + 1]], A.map[A.tri[3 * t + 2]]};
     };
+    // Per-iteration work is sparse: only the vertices of intersecting triangles (and their rings)
+    // change, so the scratch arrays are allocated once and reset where they were written, and
+    // `next` is kept equal to P outside the touched entries (the arithmetic, and so the result,
+    // is the same as a full copy per iteration).
+    std::vector<float> depth(A.np, 0);
+    std::vector<char> smooth(A.np, 0), active(A.np, 0), in_ring(A.np, 0);
+    std::vector<Vec3> next = P;
+    std::vector<std::uint32_t> act, touched;
     for (int round = 0; round < 4 && !pairs.empty(); ++round) {
         const std::vector<Vec3> start_P = P;
         for (int it = 0; it < 40 && !pairs.empty(); ++it) {
             const auto normal_at = [&](std::uint32_t v) {
                 Vec3 m{0, 0, 0};
-                for (const std::uint32_t t : tris_of[v]) {
+                for (const std::uint32_t t : tris_of(v)) {
                     const auto tv = verts(t);
                     m = m + math::cross(P[tv[1]] - P[tv[0]], P[tv[2]] - P[tv[0]]);
                 }
@@ -2695,8 +2781,7 @@ void resolve_rest_contacts(const Asset& A, std::vector<Vec3>& P, const std::vect
             };
             // Per vertex: the deepest penetration behind a facing triangle (pushed back out half of
             // it, plus 0.1 mm, along its own inward normal), or a crumple to smooth.
-            std::vector<float> depth(A.np, 0);
-            std::vector<char> smooth(A.np, 0), active(A.np, 0);
+            act.clear();
             for (const auto& [a, b] : pairs) {
                 const auto va = verts(a), vb = verts(b);
                 const Vec3 na = math::normalize(math::cross(P[va[1]] - P[va[0]], P[va[2]] - P[va[0]]));
@@ -2704,6 +2789,7 @@ void resolve_rest_contacts(const Asset& A, std::vector<Vec3>& P, const std::vect
                 const bool facing = math::dot(na, nb) < 0;
                 const auto side = [&](const std::array<std::uint32_t, 3>& vs, Vec3 pn, Vec3 p0) {
                     for (const std::uint32_t u : vs) {
+                        if (!active[u]) act.push_back(u);
                         active[u] = 1;
                         if (!facing) {
                             smooth[u] = 1;
@@ -2716,25 +2802,28 @@ void resolve_rest_contacts(const Asset& A, std::vector<Vec3>& P, const std::vect
                 side(va, nb, P[vb[0]]);
                 side(vb, na, P[va[0]]);
             }
-            std::vector<Vec3> next = P;
-            for (std::uint32_t v = 0; v < A.np; ++v) {
-                if (!active[v]) continue;
+            std::sort(act.begin(), act.end()); // ascending, as a full scan would visit them
+            touched.clear();
+            for (const std::uint32_t v : act) {
+                touched.push_back(v);
                 Vec3 c{0, 0, 0};
-                for (const std::uint32_t u : ring[v]) c = c + P[u];
-                c = c * (1.0f / float(std::max<std::size_t>(ring[v].size(), 1)));
+                for (const std::uint32_t u : ring(v)) c = c + P[u];
+                c = c * (1.0f / float(std::max<std::size_t>(ring(v).size(), 1)));
                 next[v] = (smooth[v] ? P[v] * 0.5f + c * 0.5f : P[v]) - (depth[v] > 0 ? normal_at(v) * std::min(depth[v], 0.004f) : Vec3{0, 0, 0});
             }
             // The ring of each moved vertex follows partway (no dents).
-            for (std::uint32_t v = 0; v < A.np; ++v)
-                if (active[v])
-                    for (const std::uint32_t u : ring[v])
-                        if (!active[u]) next[u] = next[u] + (next[v] - P[v]) * (0.6f / float(std::max<std::size_t>(ring[u].size(), 1)));
+            for (const std::uint32_t v : act)
+                for (const std::uint32_t u : ring(v))
+                    if (!active[u]) {
+                        next[u] = next[u] + (next[v] - P[v]) * (0.6f / float(std::max<std::size_t>(ring(u).size(), 1)));
+                        if (!in_ring[u]) in_ring[u] = 1, touched.push_back(u);
+                    }
             std::unordered_set<std::uint32_t> local;
-            for (std::uint32_t v = 0; v < A.np; ++v)
-                if (active[v])
-                    for (const std::uint32_t u : ring[v])
-                        for (const std::uint32_t t : tris_of[u]) local.insert(t);
-            P = std::move(next);
+            for (const std::uint32_t v : act)
+                for (const std::uint32_t u : ring(v))
+                    for (const std::uint32_t t : tris_of(u)) local.insert(t);
+            for (const std::uint32_t u : touched) P[u] = next[u], in_ring[u] = 0;
+            for (const std::uint32_t v : act) depth[v] = 0, smooth[v] = 0, active[v] = 0;
             pairs = intersecting_pairs(A, P, std::vector<std::uint32_t>(local.begin(), local.end()));
         }
         // Anything the local passes pushed into: only triangles that moved can have new contacts.

@@ -138,10 +138,11 @@ TEST_CASE("MIMIC: the embedded model loads with the baked topology") {
 #if defined(NDEBUG) && !GAMUT_TEST_SANITIZED
     CHECK(load_ms < 50.0);
 #endif
-    // 19,455 baked + forefoot (ADR-0642), fingertip (ADR-0643), navel and nipple (ADR-0646) refinement
-    CHECK(i.vertices == 27989);
-    CHECK(i.positions == 26809);
-    CHECK(i.triangles == 53614);
+    // 19,455 baked + forefoot (ADR-0642), fingertip (ADR-0643), navel and nipple (ADR-0646) and
+    // chest (ADR-0687) refinement
+    CHECK(i.vertices == 31400);
+    CHECK(i.positions == 30220);
+    CHECK(i.triangles == 60436);
     CHECK(i.rest_height_m == doctest::Approx(1.7342).epsilon(0.001));
     CHECK(mimic::identity_names().size() == mimic::kIdentityCount);
     CHECK(mimic::facs_names().size() == mimic::kFacsCount);
@@ -4373,4 +4374,31 @@ TEST_CASE("MIMIC: the normal map carries serratus slips and hand tendons (ADR-06
     }
     CHECK(differ > 300);     // the serratus and oblique slips
     CHECK(tilted_off > 300); // tendons, nails and areolae remain
+}
+
+TEST_CASE("MIMIC: the chest is refined where the bust stretches it (ADR-0687)") {
+    // Nova's bust stretched the template's 15-36 mm chest triangles to 50-77 mm edges, which read as
+    // facets in the render and as a saw-tooth wherever a garment boundary crossed them. Within 8 cm
+    // of either nipple (front half) the skin edges now stay near the template's own density.
+    const auto relic = mimic::make_relic("nova", 0);
+    REQUIRE(relic);
+    const Body& b = *relic;
+    const BodyPart& skin = b.parts[0];
+    std::vector<float> len;
+    for (int n = 0; n < 2; ++n) {
+        REQUIRE(b.nipples.vertex[n] < b.positions.size());
+        const Vec3 c = b.positions[b.nipples.vertex[n]];
+        for (std::uint32_t t = 0; t + 2 < skin.index_count; t += 3)
+            for (std::uint32_t k = 0; k < 3; ++k) {
+                const Vec3 a = b.positions[b.indices[skin.first_index + t + k]];
+                const Vec3 q = b.positions[b.indices[skin.first_index + t + (k + 1) % 3]];
+                if (math::length(a - c) < 0.08f && a.z > c.z - 0.06f) len.push_back(math::length(a - q));
+            }
+    }
+    REQUIRE(len.size() > 1000);
+    std::sort(len.begin(), len.end());
+    const float p95 = len[len.size() * 95 / 100], longest = len.back();
+    MESSAGE("breast skin edges: p95 " << p95 * 1000 << " mm, longest " << longest * 1000 << " mm");
+    CHECK(p95 < 0.015f);     // 11.6 mm measured
+    CHECK(longest < 0.040f); // 30.6 mm measured (was 77 mm)
 }

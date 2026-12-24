@@ -167,3 +167,10 @@ Progress is logged below with the commit that did each step.
   still too full and too red; the lash line is thin, so the eyes read small next to the reference's
   heavy upper lid line; the alae barely narrow. The hair (separate strands, ragged ends) is now the
   worst part of the portrait.
+- 2026-12-24, ADR-0687: chest refinement. Root cause of the faceted bust and the saw-tooth jacket
+  and cup edges: the bust stretches MHR's 15-36 mm chest triangles to 50-77 mm. Two midpoint passes
+  over the front torso and breasts bring Nova's breast edges to p95 11.6 mm, longest 30.6 mm
+  (skin 27,989 to 31,400 vertices); load and contact-pass speedups keep `generate()` at 44-48 ms.
+  Harsh verdict on the clay close-up (images/mimic/nova_rebuild_chest_refined.jpg): the silhouette
+  is smooth now, but the breasts still read conical with a hard inframammary crease, and the
+  dark red shading patches in the cleavage and under the bust are still there; those are next.
