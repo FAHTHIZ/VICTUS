@@ -49,6 +49,28 @@ Do not edit the platform matrix from memory. Attach the `.tar.gz` (or link the A
 
 This is a datacenter GPU without a display: swapchain, present modes and vsync remain untested on physical hardware, and the result says nothing about AMD, Intel, Apple or mobile GPUs.
 
+## Device and driver matrix
+
+One row per GPU family, driver and back end that a game could plausibly run on. A row is **verified** only when a result above (or a CI lane in [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md)) backs it; everything else is **untested**, not "probably fine". Add a row, or move one to verified, only in the same change that attaches the run's results.
+
+| GPU family | Driver | OS | Back end | Status | Evidence |
+|---|---|---|---|---|---|
+| Mesa lavapipe (CPU) | Mesa (CI: Ubuntu 24.04 package; local: Ubuntu 26.04) | Linux | Vulkan | Verified: whole test suite | CI `build-and-test`, local runs |
+| Mesa llvmpipe (CPU) | Mesa, through EGL | Linux | OpenGL ES 3.0 | Verified: GPU suite (compute tests skipped), GLES player smoke run | CI |
+| NVIDIA Tesla T4 (Turing, datacenter) | 580.178.04 | Linux, headless | Vulkan 1.4 | Verified headless: `gamut_gpu_tests`, `gamut_editor_tests`; no swapchain or present | Kaggle jobs in "Results so far" |
+| Apple paravirtualised GPU | macOS system driver | macOS (CI VM) | Metal | Verified: GPU suite | CI `macos-latest` |
+| Microsoft WARP (CPU) | Windows system | Windows (CI) | Direct3D 12 | Informational only (failures do not fail CI) | CI step "GPU tests on Direct3D 12 (WARP)" |
+| Mesa lavapipe (CPU) | mesa-dist-win | Windows (CI) | Vulkan | Informational only | CI (ADR-0471) |
+| SwiftShader (CPU) | Chromium | Linux, headless | WebGL 2 | Verified: Web export smoke run | [WEB.md](WEB.md) |
+| NVIDIA GeForce / RTX (consumer) | any | Windows, Linux | Vulkan, D3D12 | Untested | — |
+| AMD Radeon | RADV, AMD Adrenalin | Linux, Windows | Vulkan, D3D12 | Untested | — |
+| Intel integrated and Arc | ANV, Intel Windows driver | Linux, Windows | Vulkan, D3D12 | Untested | — |
+| Apple M-series (physical) | macOS system driver | macOS | Metal | Untested | — |
+| Qualcomm Adreno | vendor | Android | Vulkan, OpenGL ES | Untested | — |
+| Arm Mali | vendor | Android | Vulkan, OpenGL ES | Untested | — |
+| Imagination PowerVR, Samsung Xclipse | vendor | Android | Vulkan, OpenGL ES | Untested | — |
+| Any physical GPU | — | any | WebGL 2 in Chrome, Firefox or Safari | Untested | — |
+
 ## Not covered yet
 
 - Windows and macOS: the script is Linux only. On Windows, the CI steps in `.github/workflows/ci.yml` can be followed by hand.
