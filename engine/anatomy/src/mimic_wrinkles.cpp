@@ -50,8 +50,8 @@ constexpr std::array<RegionSpec, kWrinkleRegions> kRegions{{
     {{"brow_raise_inner", 0, 0, 0, {{{"browInnerUp", 1.0f}, {"browOuterUpLeft", 0.25f}, {"browOuterUpRight", 0.25f}}}}, Pattern::Parallel, Anchor::Centroid, 10.0f, 0.9f, 0.42f},
     {{"brow_raise_outer_L", 0, 0, 1, {{{"browOuterUpLeft", 1.0f}, {"browInnerUp", 0.3f}, {}}}}, Pattern::Parallel, Anchor::Centroid, 9.0f, 0.85f, 0.38f},
     {{"brow_raise_outer_R", 0, 0, 2, {{{"browOuterUpRight", 1.0f}, {"browInnerUp", 0.3f}, {}}}}, Pattern::Parallel, Anchor::Centroid, 9.0f, 0.85f, 0.38f},
-    {{"lids_closed_L", 0, 0, 3, {{{"eyeBlinkLeft", 1.0f}, {"eyeSquintLeft", 0.4f}, {}}}}, Pattern::Parallel, Anchor::Centroid, 2.4f, 0.35f, 0.10f},
-    {{"lids_closed_R", 0, 1, 0, {{{"eyeBlinkRight", 1.0f}, {"eyeSquintRight", 0.4f}, {}}}}, Pattern::Parallel, Anchor::Centroid, 2.4f, 0.35f, 0.10f},
+    {{"lids_closed_L", 0, 0, 3, {{{"eyeBlinkLeft", 1.0f}, {"eyeSquintLeft", 0.4f}, {}}}}, Pattern::Parallel, Anchor::Centroid, 2.4f, 0.35f, 0.16f},
+    {{"lids_closed_R", 0, 1, 0, {{{"eyeBlinkRight", 1.0f}, {"eyeSquintRight", 0.4f}, {}}}}, Pattern::Parallel, Anchor::Centroid, 2.4f, 0.35f, 0.16f},
     // WM2: compression of the frown, sneer, purse and chin.
     {{"brow_lower_L", 1, 1, 1, {{{"browDownLeft", 1.0f}, {"noseSneerLeft", 0.3f}, {}}}}, Pattern::Parallel, Anchor::Centroid, 5.0f, 0.95f, 0.62f},
     {{"brow_lower_R", 1, 1, 2, {{{"browDownRight", 1.0f}, {"noseSneerRight", 0.3f}, {}}}}, Pattern::Parallel, Anchor::Centroid, 5.0f, 0.95f, 0.62f},
@@ -60,8 +60,8 @@ constexpr std::array<RegionSpec, kWrinkleRegions> kRegions{{
     {{"lips_purse", 1, 2, 1, {{{"mouthPucker", 1.0f}, {"mouthFunnel", 0.7f}, {"mouthRollLower", 0.3f}}}}, Pattern::Radial, Anchor::Mouth, 2.6f, 0.4f, 0.22f},
     {{"chin", 1, 2, 2, {{{"mouthShrugLower", 1.0f}, {"mouthRollLower", 0.4f}, {"mouthPucker", 0.3f}}}}, Pattern::Dimple, Anchor::Centroid, 3.6f, 0.0f, 0.12f},
     // WM3: the smile and squint.
-    {{"crows_feet_L", 2, 2, 3, {{{"eyeSquintLeft", 1.0f}, {"cheekSquintLeft", 0.7f}, {"mouthSmileLeft", 0.35f}}}}, Pattern::Radial, Anchor::CanthusL, 4.0f, 0.6f, 0.48f},
-    {{"crows_feet_R", 2, 3, 0, {{{"eyeSquintRight", 1.0f}, {"cheekSquintRight", 0.7f}, {"mouthSmileRight", 0.35f}}}}, Pattern::Radial, Anchor::CanthusR, 4.0f, 0.6f, 0.48f},
+    {{"crows_feet_L", 2, 2, 3, {{{"eyeSquintLeft", 1.0f}, {"cheekSquintLeft", 0.7f}, {"mouthSmileLeft", 0.35f}}}}, Pattern::Radial, Anchor::CanthusL, 4.0f, 0.6f, 0.55f},
+    {{"crows_feet_R", 2, 3, 0, {{{"eyeSquintRight", 1.0f}, {"cheekSquintRight", 0.7f}, {"mouthSmileRight", 0.35f}}}}, Pattern::Radial, Anchor::CanthusR, 4.0f, 0.6f, 0.55f},
     {{"smile_L", 2, 3, 1, {{{"mouthSmileLeft", 1.0f}, {"cheekSquintLeft", 0.3f}, {"mouthDimpleLeft", 0.4f}}}}, Pattern::Parallel, Anchor::Centroid, 6.0f, 0.9f, 0.16f},
     {{"smile_R", 2, 3, 2, {{{"mouthSmileRight", 1.0f}, {"cheekSquintRight", 0.3f}, {"mouthDimpleRight", 0.4f}}}}, Pattern::Parallel, Anchor::Centroid, 6.0f, 0.9f, 0.16f},
     {{"jaw_open", 2, 3, 3, {{{"jawOpen", 1.0f}, {"mouthStretchLeft", 0.3f}, {"mouthStretchRight", 0.3f}}}}, Pattern::Parallel, Anchor::Centroid, 6.0f, 1.0f, 0.30f},
@@ -175,8 +175,8 @@ float zone(std::size_t r, Vec3 p, const Landmarks& L) noexcept {
     case 12: { // crows_feet: beside and below the lateral canthus, never over the lids
         const std::size_t k = r == 11 ? 0 : 1;
         const float out = (r == 11 ? 1.0f : -1.0f) * (p.x - L.lateral[k].x) / mm;
-        return (1.0f - smooth(18.0f, 27.0f, math::length(p - L.lateral[k]) / mm)) * smooth(-5.0f, 0.0f, out) *
-               band((p.y - L.lateral[k].y) / mm, -18.0f, 14.0f, 4.0f);
+        return (1.0f - smooth(26.0f, 36.0f, math::length(p - L.lateral[k]) / mm)) * smooth(-5.0f, 0.0f, out) *
+               band((p.y - L.lateral[k].y) / mm, -22.0f, 16.0f, 4.0f);
     }
     case 13: return band(x, 13.0f, 50.0f, 5.0f) * band(v, -em - 14.0f, -14.0f, 5.0f) * away_eyes;    // smile_L
     case 14: return band(-x, 13.0f, 50.0f, 5.0f) * band(v, -em - 14.0f, -14.0f, 5.0f) * away_eyes;   // smile_R
@@ -354,7 +354,7 @@ bool measure(const Body& b, std::span<const Expression> shapes, Fields& F) {
         // squint's compression peaks at the lid corner; crow's feet fan out well past it, so
         // those regions spread further (still inside their zone).
         const bool fan = R.anchor == Anchor::CanthusL || R.anchor == Anchor::CanthusR;
-        for (int pass = 0; pass < (fan ? 14 : 3); ++pass) {
+        for (int pass = 0; pass < (fan ? 22 : 3); ++pass) {
             for (std::size_t v = 0; v < nv; ++v) {
                 if (adj[v].empty()) {
                     tmp[v] = m[v];

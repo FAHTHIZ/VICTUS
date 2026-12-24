@@ -9280,6 +9280,15 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 - Evidence: `MIMIC age: age 0 is the default bake; age 1 lines the face more than the torso (ADR-0720)` (head normal change 0.84 per channel at 1024², torso 0), `MIMIC age: look.age round-trips through the look text`. Comparison: docs/images/mimic/skin_age_2026-12-24.jpg.
 - Limits: texture only; no sagging (jowls, eye bags, nasolabial volume, thin lips, neck bands), no greying hair or brows, no thinning skin translucency; the lines are the expression wrinkles, so they share their placement and the weak lid lines; no age spots on forearms or shoulders.
 
+### ADR-0721: MIMIC longer crow's feet and stronger lid lines
+
+- Status: accepted (2026-12-24). Session mimic-pipeline.
+- Context: ADR-0696 listed crow's feet as short and lid lines as weak; with skin age (ADR-0720) holding them partly in at rest, the shortfall showed on every older face. On real faces the lateral canthal lines reach 25-35 mm from the corner of the eye.
+- Decision: the crow's-feet zone (`zone()` in `mimic_wrinkles.cpp`) now fades between 26 and 36 mm from the lateral canthus (was 18 to 27) and spans 22 mm below to 16 mm above it (was 18 and 14); the squint-compression spread runs 22 smoothing passes (was 14) so the mask reaches the larger zone; crow's-feet depth is 0.55 mm (was 0.48) and closed-lid line depth 0.16 mm (was 0.10).
+- Consequences: longer fans at the temples when squinting and in aged skin; the mask centroids keep their order and symmetry. The wrinkle bake takes a few milliseconds more.
+- Evidence: the `MIMIC wrinkle*` tests still pass (region placement, symmetry, crow's feet outside the lids). Aged faces before/after: docs/images/mimic/crows_feet_2026-12-24.jpg.
+- Limits: the fan still follows one procedural radial pattern; lid lines remain fine and are not cross-hatched like real crepey lids.
+
 ### ADR-0680: Cleavage control and Nova's push-up top
 
 **Status:** Accepted (2026-12-24). Session mimic-relics.
