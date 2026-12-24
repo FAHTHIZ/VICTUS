@@ -10050,3 +10050,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** `SkinLook::iris_size` (0..1, `.gbody` key `look.iris_size`, default 0 = unchanged) widens the iris painted in the eye map by up to 20 %. The extra ring falls on the sclera just outside the geometric limbus, under the corneal highlight. The eye geometry and the shared eye rig do not change.
 
 **Consequences:** Any recipe can ask for larger irises without re-rigging the eyes; the default bake is byte-identical. The extra ring is flat sclera, not a recessed iris under a refracting cornea, so it shows no parallax at grazing views. Test: `mimic_age_tests.cpp` (the iris area grows about 1.45×, and the key round-trips).
+
+### ADR-0782: Defocused night-city backdrop in the review renderer
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** Nova's reference is shot at night against a dark, out-of-focus city: tower faces with sparse grids of warm and cool windows, a few red rooftop beacons, all softened by shallow depth of field. The review tool's `bg=city` was a blue gradient covered in flat-edged cartoon bokeh discs and long ellipses, which made every full-body comparison look cheap before the character was judged at all.
+
+**Decision:** `city_backdrop` in `tools/anatomy/review/mimic_look.cpp` now builds a sharp city first: three depth layers of towers (narrower and darker further back) with per-tower window grids, lit fractions of 6-46 %, mostly warm and some cool, on a navy sky with a low horizon glow. It then defocuses the city with three separable box passes per axis (radius 1.1 % of the image height, close to a Gaussian) and adds soft discs for red beacons and a few bright windows. Everything comes from a fixed hash, so renders are reproducible.
+
+**Consequences:** Full-body reviews read as a night portrait and the character separates from the background the way it does in the photo. This is a review backdrop only, not an engine environment, and it is not depth-of-field on the character itself. Render time changes little (a few box passes).

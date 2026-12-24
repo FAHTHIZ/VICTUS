@@ -87,38 +87,87 @@ struct Tex {
 
 } // namespace
 
-// Night-city backdrop (portrait renders): a deep blue gradient with out-of-focus window
-// lights, discs of warm and cool colour at a few depths, all from a fixed hash.
+// Night-city backdrop (portrait renders, ADR-0782): towers in three depth layers with grids of
+// lit windows (mostly warm, some cool, a few red beacons) against a navy sky glow, then defocused
+// like a long lens at f/1.8: a separable box blur repeated three times (about Gaussian), with
+// the brightest windows kept as soft discs. All from a fixed hash.
 static void city_backdrop(std::vector<Vec3>& col, int W, int H) {
     const auto hsh = [](std::uint32_t x) {
         x ^= x >> 16, x *= 0x7feb352du, x ^= x >> 15, x *= 0x846ca68bu, x ^= x >> 16;
         return float(x & 0xffffffu) / float(0xffffff);
     };
+    std::vector<Vec3> img(std::size_t(W) * std::size_t(H));
     for (int y = 0; y < H; ++y)
         for (int x = 0; x < W; ++x) {
-            const float fy = float(y) / float(H), fx = float(x) / float(W);
-            // Towers: darker vertical bands against a faint sky glow.
-            const float band = 0.5f + 0.5f * std::sin(fx * 23.0f + std::sin(fx * 7.0f) * 2.0f);
-            col[std::size_t(y * W + x)] = Vec3{0.010f, 0.018f, 0.040f} * (1.4f - 0.9f * fy) + Vec3{0.004f, 0.008f, 0.016f} * band;
+            const float fy = float(y) / float(H);
+            img[std::size_t(y * W + x)] = Vec3{0.006f, 0.011f, 0.026f} * (0.6f + 1.2f * fy * fy) + Vec3{0.010f, 0.012f, 0.020f} * std::exp(-std::pow((fy - 0.75f) / 0.2f, 2.0f));
         }
-    const int count = 140;
-    for (int i = 0; i < count; ++i) {
-        const float u = hsh(std::uint32_t(i) * 3 + 1), v = hsh(std::uint32_t(i) * 3 + 2), k = hsh(std::uint32_t(i) * 3 + 3);
-        const float cx = u * float(W), cy = (0.12f + 0.85f * v) * float(H);
-        const float r = float(H) * (0.006f + 0.028f * k * k);
-        Vec3 c = k > 0.7f ? Vec3{1.0f, 0.62f, 0.30f} : (k > 0.45f ? Vec3{0.55f, 0.70f, 1.0f} : Vec3{0.85f, 0.85f, 0.95f});
-        if (hsh(std::uint32_t(i) * 7 + 5) > 0.93f) c = Vec3{1.0f, 0.18f, 0.15f};
-        const float inten = (0.10f + 0.45f * hsh(std::uint32_t(i) * 11 + 9)) * (r < float(H) * 0.012f ? 1.6f : 0.8f);
-        const float wide = hsh(std::uint32_t(i) * 13 + 4) > 0.85f ? 4.0f : 1.0f; // a few long signs
+    std::vector<std::array<float, 4>> beacons; // x, y, radius, kind
+    for (int layer = 0; layer < 3; ++layer) {
+        const float scale = float(H) * (0.035f + 0.025f * float(layer)); // tower width
+        const float base_dark = 0.5f + 0.25f * float(layer);
+        float x0 = -hsh(std::uint32_t(layer) * 77 + 1) * scale;
+        for (std::uint32_t t = 0; x0 < float(W); ++t) {
+            const std::uint32_t id = std::uint32_t(layer) * 1000 + t;
+            const float tw = scale * (0.6f + 0.9f * hsh(id * 5 + 1));
+            const float top = float(H) * (0.05f + 0.55f * hsh(id * 5 + 2) * (1.0f - 0.3f * float(layer)) + 0.1f * float(2 - layer));
+            const float lit = 0.06f + 0.4f * hsh(id * 5 + 3) * hsh(id * 5 + 8);
+            const bool cool = hsh(id * 5 + 4) > 0.7f;
+            const float ww = std::max(2.0f, scale * 0.07f), wh = std::max(2.0f, scale * 0.05f);
+            for (int y = std::max(0, int(top)); y < H; ++y)
+                for (int x = std::max(0, int(x0)); x < std::min(W, int(x0 + tw)); ++x) {
+                    Vec3& c = img[std::size_t(y * W + x)];
+                    c = Vec3{0.010f, 0.016f, 0.034f} * base_dark;
+                    const float lx = (float(x) - x0) / (ww * 1.8f), ly = (float(y) - top) / (wh * 2.0f);
+                    const int cx = int(lx), cy = int(ly);
+                    if (lx - float(cx) > 0.55f || ly - float(cy) > 0.5f || cy < 1) continue;
+                    const float r = hsh(id * 9176 + std::uint32_t(cx) * 131 + std::uint32_t(cy) * 7919);
+                    if (r > lit) continue;
+                    const float b = (0.2f + 0.8f * r / lit) * (layer == 2 ? 1.6f : 0.9f);
+                    c = cool ? Vec3{0.30f, 0.45f, 0.75f} * b : Vec3{0.95f, 0.62f, 0.32f} * b;
+                }
+            if (hsh(id * 5 + 9) > 0.75f) beacons.push_back({x0 + tw * 0.5f, top, scale * 0.08f, 1});
+            x0 += tw + scale * (0.1f + 0.8f * hsh(id * 5 + 7));
+        }
+    }
+    // Defocus: three box passes per axis.
+    const int rad = std::max(1, int(float(H) * 0.011f));
+    std::vector<Vec3> tmp(img.size());
+    for (int pass = 0; pass < 3; ++pass) {
+        for (int y = 0; y < H; ++y) {
+            Vec3 acc{0, 0, 0};
+            for (int k = -rad; k <= rad; ++k) acc = acc + img[std::size_t(y * W + std::clamp(k, 0, W - 1))];
+            for (int x = 0; x < W; ++x) {
+                tmp[std::size_t(y * W + x)] = acc * (1.0f / float(2 * rad + 1));
+                acc = acc + img[std::size_t(y * W + std::min(W - 1, x + rad + 1))] - img[std::size_t(y * W + std::max(0, x - rad))];
+            }
+        }
+        for (int x = 0; x < W; ++x) {
+            Vec3 acc{0, 0, 0};
+            for (int k = -rad; k <= rad; ++k) acc = acc + tmp[std::size_t(std::clamp(k, 0, H - 1) * W + x)];
+            for (int y = 0; y < H; ++y) {
+                img[std::size_t(y * W + x)] = acc * (1.0f / float(2 * rad + 1));
+                acc = acc + tmp[std::size_t(std::min(H - 1, y + rad + 1) * W + x)] - tmp[std::size_t(std::max(0, y - rad) * W + x)];
+            }
+        }
+    }
+    // Red aircraft beacons on some rooftops and a few bright windows as soft bokeh discs.
+    for (std::size_t i = 0; i < beacons.size() + 18; ++i) {
+        float cx, cy, r;
+        Vec3 c;
+        if (i < beacons.size()) cx = beacons[i][0], cy = beacons[i][1], r = float(H) * 0.012f, c = Vec3{1.0f, 0.22f, 0.15f} * 0.35f;
+        else {
+            const std::uint32_t q = std::uint32_t(i) * 3;
+            cx = hsh(q + 101) * float(W), cy = (0.2f + 0.75f * hsh(q + 102)) * float(H), r = float(H) * (0.008f + 0.012f * hsh(q + 103));
+            c = hsh(q + 104) > 0.3f ? Vec3{1.0f, 0.75f, 0.45f} * 0.22f : Vec3{0.6f, 0.75f, 1.0f} * 0.2f;
+        }
         for (int y = std::max(0, int(cy - r - 2)); y < std::min(H, int(cy + r + 2)); ++y)
-            for (int x = std::max(0, int(cx - r * wide - 2)); x < std::min(W, int(cx + r * wide + 2)); ++x) {
-                const float dx = (float(x) - cx) / wide, dy = float(y) - cy;
-                const float d = std::sqrt(dx * dx + dy * dy) / r;
-                if (d > 1.05f) continue;
-                const float a = std::clamp((1.05f - d) / 0.1f, 0.0f, 1.0f) * (0.75f + 0.25f * d);
-                col[std::size_t(y * W + x)] = col[std::size_t(y * W + x)] + c * (inten * a);
+            for (int x = std::max(0, int(cx - r - 2)); x < std::min(W, int(cx + r + 2)); ++x) {
+                const float d = std::hypot(float(x) - cx, float(y) - cy) / r;
+                if (d < 1.0f) img[std::size_t(y * W + x)] = img[std::size_t(y * W + x)] + c * (std::clamp((1.0f - d) / 0.25f, 0.0f, 1.0f) * (0.7f + 0.3f * d));
             }
     }
+    for (std::size_t i = 0; i < img.size(); ++i) col[i] = img[i];
 }
 
 int main(int argc, char** argv) {

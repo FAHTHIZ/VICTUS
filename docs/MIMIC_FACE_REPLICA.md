@@ -126,3 +126,5 @@ Research for the outfit and materials:
   the crown silhouette is still too tall and spiky, gaze is down and away, lighting is not low-key.
 - 2026-12-24: ADR-0781 `look.iris_size 1` with `face.eye_open 0.6`: the irises fill the lid opening
   like the photo; eyes RMS 2.27. Gaze toward the lens needs `eyeLookUp 0.15`, `eyeLookOut/In 0.3` in review.
+- 2026-12-24: ADR-0782 review backdrop: defocused night city. Full-body critique next: the jacket
+  reads as a catsuit (no open front, lapels or patch), the top is a vest, the belts are boxes, the waist is wide.
