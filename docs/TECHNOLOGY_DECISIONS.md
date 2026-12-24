@@ -8676,6 +8676,23 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0969: Procedural grass tufts as the default foliage species
+
+**Status:** Accepted (2026-12-24). Extends ADR-0243 (procedural trees) and ADR-0962 (tree foliage species).
+
+**Context:** Terrain Tools > Add Foliage scattered the built-in sphere primitive, so a first scatter looked like green marbles on a hill. Unity's terrain grass, Unreal's landscape grass types and Godot's MultiMesh grass examples all start from blades. The committed CC0 grass OBJ is a blockout and needs an asset import before it can be picked.
+
+**Decision:**
+- `procgen::TreeKind` gains `Grass` (saved as `grass`). It builds 14 curved, tapered blades rooted in a disc of 0.35 x crown_radius. Each blade arcs outward as it rises, and its top reaches between 0.55 and 1.0 x height. That is 196 triangles and no trunk. Both sides of each blade are separate triangles with opposite winding, so no two-sided material is needed. Normals bend toward up, so a tuft shades as a soft clump, and roots are darker than tips.
+- The Tree component's height and crown_radius minimums drop to 0.05 m and 0.02 m so grass sizes can be entered.
+- When a tree mesh part is empty (grass has no trunk), no child entity is created for it.
+- Add Foliage now creates a Grass species with single_mesh on: height 0.45 m, spread 0.22 m, no shadows, 1.5 candidates per m², draw distance 90 m, Min Distance 0.3 m, Clumping 0.5 and Slope Falloff 10°. The species palette still swaps in any mesh.
+
+**Consequences:**
+- Scenes saved before this change keep their sphere species. Only new layers get grass.
+- Grass uses vertex colours and the starter wind only when a leaf material with the wind shader is assigned. There is no alpha-card grass, no per-blade wind and no interaction bending.
+- It costs about 196 triangles per tuft, the same order as the sphere primitive.
+
 ### ADR-0968: Spacing between foliage species: priorities and footprints
 
 **Status:** Accepted

@@ -373,6 +373,54 @@ void branched(const TreeSettings& st, TreeMeshes& out) {
     }
 }
 
+// A grass tuft (ADR-0969): blades rooted in a small disc, each a ribbon that tapers to a point and
+// arcs outward as it rises. Both sides are separate triangles, so it needs no two-sided material.
+// Normals bend toward up, so a tuft shades like a soft clump instead of flickering per blade, and
+// roots are darker than tips (cheap ambient occlusion).
+void grass(const TreeSettings& st, TreeMeshes& out) {
+    const float H = std::max(st.height, 0.05f), R = std::max(st.crown_radius, 0.02f);
+    Mesh tuft{out.crown};
+    constexpr int kBlades = 14, kSegments = 4;
+    const Vec3 up{0, 1, 0};
+    for (int b = 0; b < kBlades; ++b) {
+        const auto k = static_cast<std::uint32_t>(b) * 8u;
+        const float ang = 2.0f * kPi * rnd(st.seed, k), rad = 0.35f * R * std::sqrt(rnd(st.seed, k + 1));
+        const Vec3 root{std::cos(ang) * rad, 0, std::sin(ang) * rad};
+        // Lean away from the tuft centre (with some spread), more for the shorter outer blades.
+        const float yaw = ang + (rnd(st.seed, k + 2) - 0.5f) * 1.6f;
+        const Vec3 outward{std::cos(yaw), 0, std::sin(yaw)};
+        const float h = H * (0.55f + 0.45f * rnd(st.seed, k + 3));
+        const float lean = R * (0.35f + 0.65f * rnd(st.seed, k + 4)) * (1.25f - 0.5f * h / H);
+        const float width = std::clamp(0.07f * H, 0.004f, 0.08f) * (0.8f + 0.4f * rnd(st.seed, k + 5));
+        const float twist = (rnd(st.seed, k + 6) - 0.5f) * 0.9f;
+        const float hue = rnd(st.seed, k + 7);
+        const auto at = [&](float t) { return root + outward * (lean * t * t) + up * (h * t * (1.0f - 0.18f * t * t) / 0.82f); };
+        std::uint32_t front[kSegments + 1][2], back[kSegments + 1][2];
+        for (int i = 0; i <= kSegments; ++i) {
+            const float t = static_cast<float>(i) / kSegments;
+            const Vec3 p = at(t);
+            const Vec3 tangent = math::normalize(at(std::min(t + 0.05f, 1.0f)) - at(std::max(t - 0.05f, 0.0f)));
+            const Vec3 side0 = math::normalize(math::cross(up, outward));
+            const Vec3 side = rotate_about(side0, tangent, twist * t);
+            const Vec3 face = math::normalize(math::cross(side, tangent));
+            const float w = width * std::pow(1.0f - t, 0.7f) * 0.5f;
+            const std::uint32_t color = pack(st.leaf_color, (0.45f + 0.6f * t) * (0.9f + 0.2f * hue), hue * 2.0f - 1.0f);
+            for (int s = 0; s < 2; ++s) {
+                const Vec3 v = p + side * (s == 0 ? -w : w);
+                front[i][s] = tuft.vertex(v, math::normalize(face * 0.5f + up * 0.8f), color);
+                back[i][s] = tuft.vertex(v, math::normalize(face * -0.5f + up * 0.8f), color);
+            }
+        }
+        for (int i = 0; i < kSegments; ++i) {
+            tuft.tri(front[i][0], front[i][1], front[i + 1][1]);
+            tuft.tri(back[i][0], back[i + 1][1], back[i][1]);
+            if (i + 1 == kSegments) continue; // the tip is a point: one triangle per side
+            tuft.tri(front[i][0], front[i + 1][1], front[i + 1][0]);
+            tuft.tri(back[i][0], back[i + 1][0], back[i + 1][1]);
+        }
+    }
+}
+
 std::uint64_t settings_hash(const TreeComponent& c) {
     std::uint64_t h = 0xcbf29ce484222325ull;
     const auto mix = [&](const void* p, std::size_t n) {
@@ -397,9 +445,9 @@ void register_schema() {
         using C = TreeComponent;
         scene::Schema<C>("Tree", "World")
             .field(&C::seed, "seed", {.tooltip = "Same seed, same tree"})
-            .enumeration(&C::kind, "kind", {"broadleaf", "conifer", "branched"})
-            .field(&C::height, "height", {.min = 0.5f, .max = 60, .tooltip = "m"})
-            .field(&C::crown_radius, "crown_radius", {.min = 0.2f, .max = 30, .tooltip = "m"})
+            .enumeration(&C::kind, "kind", {"broadleaf", "conifer", "branched", "grass"})
+            .field(&C::height, "height", {.min = 0.05f, .max = 60, .tooltip = "m"})
+            .field(&C::crown_radius, "crown_radius", {.min = 0.02f, .max = 30, .tooltip = "m"})
             .field(&C::leaf_color, "leaf_color")
             .field(&C::bark_color, "bark_color")
             .field(&C::leaf_material, "leaf_material", {.tooltip = "Crown material; the starter leaves material sways in the wind", .hint = "material"})
@@ -442,6 +490,7 @@ TreeMeshes build_tree_meshes(const TreeSettings& settings) {
     TreeMeshes out;
     if (settings.kind == TreeKind::Conifer) conifer(settings, out);
     else if (settings.kind == TreeKind::Branched) branched(settings, out);
+    else if (settings.kind == TreeKind::Grass) grass(settings, out);
     else broadleaf(settings, out);
     return out;
 }
@@ -496,6 +545,7 @@ std::uint32_t build_trees(scene::Scene& scene) {
         } parts[] = {{&meshes.trunk, "Tree Trunk", c->bark_material, 0.9f}, {&meshes.crown, "Tree Crown", c->leaf_material, 0.75f}};
         const bool shadows = c->cast_shadows;
         for (const auto& part : parts) {
+            if (part.mesh->indices.empty()) continue; // grass has no trunk
             auto mesh = scene::publish_mesh(std::move(*part.mesh));
             if (!mesh) {
                 GAMUT_LOG_WARN("procgen", "tree mesh: {}", mesh.error().message);

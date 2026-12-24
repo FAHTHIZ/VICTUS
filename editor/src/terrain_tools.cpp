@@ -77,11 +77,28 @@ Result<Entity> Editor::add_foliage(Entity terrain_entity, std::int32_t layer) {
     auto& w = s.world();
     terrain::FoliageComponent f;
     f.layer = std::clamp<std::int32_t>(layer, -1, static_cast<std::int32_t>(terrain::kLayerCount) - 1);
+    // The default species is a procedural grass tuft (ADR-0969), so a first scatter reads as a
+    // meadow; swap in any mesh from the species palette.
+    f.density = 1.5f;
+    f.min_scale = 0.7f;
+    f.max_scale = 1.25f;
+    f.align_to_normal = 0.6f;
+    f.draw_distance = 90.0f;
+    f.fade_distance = 25.0f;
+    f.min_distance = 0.3f; // blue-noise spacing, no stacked tufts (ADR-0967)
+    f.clumping = 0.5f;     // patchy like a real meadow
+    f.clump_size = 8.0f;
+    f.slope_falloff = 10.0f;
     w.add<terrain::FoliageComponent>(e) = f;
-    MeshRendererComponent mr;
-    mr.primitive = "sphere";
-    mr.base_color = {0.25f, 0.55f, 0.18f, 1};
-    w.add<MeshRendererComponent>(e) = mr;
+    procgen::TreeComponent grass;
+    grass.kind = procgen::TreeKind::Grass;
+    grass.height = 0.45f;
+    grass.crown_radius = 0.22f;
+    grass.leaf_color = {0.33f, 0.52f, 0.2f, 1};
+    grass.cast_shadows = false; // thousands of thin blades: shadows cost more than they show
+    grass.single_mesh = true;
+    w.add<procgen::TreeComponent>(e) = grass;
+    (void)procgen::build_trees(s);
     s.update_transforms();
     if (terrains_) terrains_->update(s);
     const Uuid id = s.uuid(e);

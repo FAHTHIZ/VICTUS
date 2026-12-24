@@ -15,6 +15,7 @@ What exists today, with its decision record:
 | Deterministic scatter per terrain chunk, rebuilt only where the terrain changed | Done (ADR-0063) |
 | Natural placement: blue-noise minimum spacing, noise clumping into patches, soft slope and height edges | Done (ADR-0967); patches are one shared noise per layer, no per-instance colour variation yet |
 | Spacing between species (priority and footprint, trees clear grass from their trunks) | Done (ADR-0968); origins only, no shade falloff |
+| Procedural grass tufts as the default species | Done (ADR-0969); vertex-coloured blades, no alpha cards or interaction bending |
 | Cluster dissolve before the draw distance (screen-door dither, smoothed by TAA) | Done (ADR-0407) |
 | Shared painted density, Plant and Clear brushes | Done (ADR-0409) |
 | Per-species density channels and the Terrain Tools species palette | Done (ADR-0955) |

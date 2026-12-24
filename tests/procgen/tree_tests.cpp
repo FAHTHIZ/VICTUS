@@ -166,6 +166,45 @@ TEST_CASE("trees: branched kind grows a branch hierarchy with double-sided leave
     CHECK(tris < 30000);
 }
 
+TEST_CASE("trees: grass kind builds a small double-sided tuft with darker roots (ADR-0969)") {
+    TreeSettings st;
+    st.kind = TreeKind::Grass;
+    st.seed = 3;
+    st.height = 0.5f;
+    st.crown_radius = 0.2f;
+    const TreeMeshes a = build_tree_meshes(st);
+    CHECK(a.trunk.indices.empty());
+    REQUIRE(!a.crown.indices.empty());
+    CHECK(a.crown.positions == build_tree_meshes(st).crown.positions);
+    st.seed = 4;
+    CHECK(build_tree_meshes(st).crown.positions != a.crown.positions);
+    CHECK(a.crown.normals.size() == a.crown.positions.size());
+    CHECK(a.crown.colors.size() == a.crown.positions.size());
+    float lo = 1e9f;
+    std::uint32_t root_g = 0, tip_g = 0;
+    for (std::size_t i = 0; i < a.crown.positions.size(); ++i) {
+        const Vec3 p = a.crown.positions[i];
+        CHECK(std::isfinite(p.x + p.y + p.z));
+        lo = std::min(lo, p.y);
+        CHECK(a.crown.normals[i].y > 0.0f); // both sides lean up: soft clump shading
+        const std::uint32_t g = (a.crown.colors[i] >> 8) & 0xffu;
+        if (p.y < 0.02f) root_g = std::max(root_g, g);
+        if (p.y > 0.3f) tip_g = std::max(tip_g, g);
+    }
+    CHECK(lo == doctest::Approx(0.0f).epsilon(1e-4)); // rooted at the owner's origin
+    CHECK(max_y(a.crown) > 0.4f);
+    CHECK(max_y(a.crown) <= 0.5f + 1e-4f);
+    CHECK(max_radius(a.crown) > 0.1f);
+    CHECK(max_radius(a.crown) < 0.45f);
+    CHECK(root_g < tip_g);
+    // Cheap enough to scatter by the ten thousand.
+    const std::size_t tris = a.crown.indices.size() / 3;
+    MESSAGE("grass triangles: " << tris);
+    CHECK(tris <= 256);
+    // Every blade triangle is drawn from both sides, with opposite winding.
+    CHECK(tris % 2 == 0);
+}
+
 TEST_CASE("trees: single_mesh builds one merged mesh on the tree entity for foliage species (ADR-0962)") {
     procgen::register_components();
     scene::Scene s;

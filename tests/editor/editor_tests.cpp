@@ -3199,6 +3199,13 @@ TEST_CASE("editor: terrain strokes sculpt and paint, undo and redo, and are writ
     CHECK(s.children(t).size() == 1);
     CHECK(s.world().get<terrain::FoliageComponent>(*bush)->layer == -1);
     CHECK(s.world().has<MeshRendererComponent>(*bush));
+    // The default species is a procedural grass tuft, not a primitive (ADR-0969).
+    REQUIRE(s.world().get<procgen::TreeComponent>(*bush));
+    CHECK(s.world().get<procgen::TreeComponent>(*bush)->kind == procgen::TreeKind::Grass);
+    CHECK(s.world().get<MeshRendererComponent>(*bush)->primitive.empty());
+    REQUIRE(s.world().get<ProceduralMeshComponent>(*bush));
+    CHECK(s.world().get<ProceduralMeshComponent>(*bush)->mesh->indices.size() / 3 < 256);
+    CHECK(s.children(*bush).empty()); // no empty trunk child
     h.frames(2);
     const auto* frt = s.world().get<terrain::FoliageRuntime>(*bush);
     REQUIRE(frt);

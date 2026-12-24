@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Grass foliage (ADR-0969): Terrain Tools > Add Foliage now scatters procedural grass tufts (curved, double-sided blades with darker roots, spaced and clumped like a meadow) instead of spheres. The Tree component gets a Grass kind.
 - Spacing between foliage species (ADR-0968): Foliage layers get Priority and Footprint; each plant of a higher-priority layer keeps lower layers out of a circle around it, so grass and shrubs no longer grow through tree trunks. Add Tree Foliage sets it up.
 - Natural foliage placement (ADR-0967): Foliage layers get Min Distance (blue-noise spacing that holds across terrain chunk edges), Clumping and Clump Size (plants gather into patches with gaps), and Slope Falloff and Height Falloff (density fades toward the limits instead of stopping on a hard line). Defaults keep existing scenes unchanged.
 - MIMIC: serratus and oblique slips and hand tendons in the baked skin normal map; flank pad and iliac furrow (ADR-0662).

@@ -19,7 +19,9 @@ namespace gamut::procgen {
 
 // Broadleaf and Conifer are stylised leaf masses (a few thousand triangles); Branched grows a
 // branch hierarchy with individual leaves (ADR-0959, tens of thousands; pair it with impostors).
-enum class TreeKind : std::uint8_t { Broadleaf, Conifer, Branched };
+// Grass is a tuft of curved, tapered, double-sided blades (ADR-0969, under 200 triangles): height
+// is the tallest blade and crown_radius the tuft's spread; it has no trunk.
+enum class TreeKind : std::uint8_t { Broadleaf, Conifer, Branched, Grass };
 
 struct TreeSettings {
     std::uint32_t seed{1};
