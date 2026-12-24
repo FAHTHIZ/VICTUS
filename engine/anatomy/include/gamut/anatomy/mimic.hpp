@@ -23,6 +23,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -302,8 +303,9 @@ enum class Garment : std::uint8_t {
     Tank, TShirt, LongSleeve, Sweatshirt,
     Shorts, Trousers, Jeans,
     Sneakers, Boots,
+    Jacket, CropTop, Belt, Strap, Gloves, // ADR-0771
 };
-inline constexpr std::size_t kGarmentCount = 13;
+inline constexpr std::size_t kGarmentCount = 18;
 enum class Fabric : std::uint8_t { Jersey, Cotton, Denim, Fleece, Rib, Leather, Rubber, Canvas };
 inline constexpr std::size_t kFabricCount = 8;
 struct GarmentInfo {
@@ -328,6 +330,17 @@ struct GarmentOptions {
     int fabric{-1};                         // Fabric index; -1 = the garment's default
     float fit{1.0f};                        // ease and drape scale, 0.5 (snug) .. 2 (loose)
     float length{1.0f};                     // sleeve / leg / hem length scale, 0.5 .. 1.5
+    // Cut overrides (ADR-0771), unset = the garment's own cut. Heights are in torso units U
+    // (Neck.y - Hips.y, about 0.59 m), measured from the hip joint; widths in metres.
+    std::optional<float> hem;    // tops: hem below the hips (negative = cropped above them)
+    std::optional<float> sleeve; // tops: sleeve end, fraction of the arm (0 = sleeveless)
+    std::optional<float> neck;   // tops: front neckline drop; bottoms: waist rise (negative = low rise)
+    std::optional<float> plunge; // tops: extra V-neck depth at the centre front
+    std::optional<float> open;   // tops: half-width of an open front (jackets worn open)
+    std::optional<float> at;     // belts: band centre; straps: lowest point (front and back)
+    std::optional<float> width;  // belts and straps: band width; gloves: finger coverage
+    std::optional<float> offset; // straps: distance of each strap from the midline
+    std::optional<float> gloss;  // 0 (matte) .. 1 (patent): lowers the fabric's roughness
     [[nodiscard]] bool operator==(const GarmentOptions&) const noexcept = default;
 };
 struct Outfit {

@@ -757,7 +757,8 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         if (valid(part.orm_texture)) {
             pbr.set("metallicRoughnessTexture", tex(part.orm_texture));
             mat.set("occlusionTexture", tex(part.orm_texture));
-            pbr.set("roughnessFactor", 1.0);
+            // Garments scale their shared fabric map by their own roughness (gloss, ADR-0771).
+            pbr.set("roughnessFactor", part.name.starts_with("cloth_") ? double(part.roughness) : 1.0);
             pbr.set("metallicFactor", 1.0); // the map's B channel is 0: dielectric
         }
         if (valid(part.normal_texture)) mat.set("normalTexture", tex(part.normal_texture));

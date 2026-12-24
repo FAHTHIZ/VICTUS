@@ -57,3 +57,63 @@ TEST_CASE("MIMIC wardrobe: wear lines round-trip through the look text and dress
     const Body b = mimic::generate(mimic::Design{}, r.look, false);
     CHECK(part(b, "cloth_t_shirt") != nullptr);
 }
+
+TEST_CASE("MIMIC wardrobe: cut overrides and the jacket, crop top, belt, strap and glove kinds (ADR-0771)") {
+    Body b = mimic::generate();
+    const auto joint_y = [&](std::string_view n) {
+        for (const Joint& j : b.joints)
+            if (j.name == n) return j.world_position.y;
+        return 0.0f;
+    };
+    const float hips = joint_y("Hips"), U = joint_y("Neck") - hips;
+    mimic::Outfit o;
+    o.texture_size = 0;
+    const auto add = [&](mimic::Garment g) -> mimic::GarmentOptions& {
+        o.items.push_back({});
+        o.items.back().type = g;
+        return o.items.back();
+    };
+    add(mimic::Garment::CropTop).plunge = 0.3f;
+    mimic::GarmentOptions& b1 = add(mimic::Garment::Belt);
+    b1.at = 0.40f, b1.width = 0.03f;
+    add(mimic::Garment::Belt).at = 0.48f;
+    add(mimic::Garment::Strap);
+    add(mimic::Garment::Gloves);
+    mimic::GarmentOptions& jk = add(mimic::Garment::Jacket);
+    jk.open = 0.05f, jk.hem = -0.1f, jk.gloss = 0.6f;
+    REQUIRE(mimic::dress(b, o));
+    for (const char* n : {"cloth_crop_top", "cloth_belt", "cloth_belt_2", "cloth_strap", "cloth_gloves", "cloth_jacket"})
+        CHECK_MESSAGE(part(b, n) != nullptr, n);
+    const auto span = [&](const BodyPart& p, auto&& keep) {
+        float lo = 1e9f, hi = -1e9f;
+        for (std::uint32_t i = 0; i < p.index_count; ++i) {
+            const math::Vec3 v = b.positions[b.indices[p.first_index + i]];
+            if (keep(v)) lo = std::min(lo, v.y), hi = std::max(hi, v.y);
+        }
+        return std::pair{lo, hi};
+    };
+    const auto all = [](math::Vec3) { return true; };
+    // The belt is a band about 3 cm tall round the body at 0.4 U.
+    const auto [blo, bhi] = span(*part(b, "cloth_belt"), all);
+    CHECK(bhi - blo < 0.05f);
+    CHECK((blo + bhi) * 0.5f == doctest::Approx(hips + 0.40f * U).epsilon(0.02));
+    // The cropped jacket and top end above the hips.
+    CHECK(span(*part(b, "cloth_jacket"), all).first > hips);
+    CHECK(span(*part(b, "cloth_crop_top"), all).first > hips + 0.2f * U);
+    // The open jacket leaves the centre front bare; its back is whole.
+    const auto centre_front = [&](math::Vec3 v) { return std::abs(v.x) < 0.02f && v.z > 0.05f; };
+    const auto centre_back = [&](math::Vec3 v) { return std::abs(v.x) < 0.02f && v.z < -0.0f; };
+    CHECK(span(*part(b, "cloth_jacket"), centre_front).first > 1e8f);
+    CHECK(span(*part(b, "cloth_jacket"), centre_back).first < 1e8f);
+    // The plunge opens the top's centre front well below the collarbones.
+    CHECK(span(*part(b, "cloth_crop_top"), centre_front).second < joint_y("Neck") - 0.3f * U);
+    CHECK(part(b, "cloth_jacket")->roughness < 0.6f);
+    CHECK(anatomy::validate(b).empty());
+
+    // Overrides round-trip through the look text.
+    mimic::Look l;
+    l.outfit = o;
+    const mimic::LookResult r = mimic::parse_look(mimic::write_look(l));
+    CHECK(r.warnings.empty());
+    CHECK(r.look.outfit == o);
+}

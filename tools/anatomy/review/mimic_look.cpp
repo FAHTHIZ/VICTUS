@@ -672,7 +672,7 @@ int main(int argc, char** argv) {
                     float rough = part.roughness, ao = 1;
                     if (to.t) {
                         const auto o = to.at(u, v);
-                        ao = o[0], rough = o[1];
+                        ao = o[0], rough = o[1] * (part.name.starts_with("cloth_") ? part.roughness : 1.0f);
                     }
                     if (tn.t && !nonormal) {
                         const auto m = tn.at(u, v);

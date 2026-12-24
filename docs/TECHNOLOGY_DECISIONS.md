@@ -9729,3 +9729,13 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** Any recipe can be dressed, and new garment kinds are a row in the cut table plus a coverage function. Garments are fitted shells, not simulated cloth: no wrinkles beyond the fabric normal tile, no gaps between breasts (a top follows the skin into the cleavage), and a few crotch and armpit vertices still end inside the skin. Dressing costs about 1.5 s per outfit on a 2-core sandbox. Tests: `mimic_wardrobe_tests.cpp`.
 
+### ADR-0771: MIMIC wardrobe cut overrides and jacket, crop top, belt, strap and glove kinds
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** The ADR-0770 wardrobe had one fixed cut per garment. Real outfits (the Nova replica: a cropped leather jacket worn open, a plunging leather crop top, two belts under the bust, shoulder straps, fingerless gloves and low-rise leather trousers) differ from the stock cuts in hem, neckline, rise and gloss, and use pieces the wardrobe could not make.
+
+**Decision:** `GarmentOptions` gains optional cut overrides, each a `wear` key: `hem` (tops; negative crops above the hips), `sleeve`, `neck` (tops: front drop; bottoms: waist rise, negative = low rise), `plunge` (a centre-front V whose half-width is 5 cm plus 40 % of its depth), `open` (half-width of an open front that leaves the back whole), `at`, `width` and `offset` (belts and straps), and `gloss` (scales the garment's roughness; the GLB writes it as the roughness factor over the shared fabric map). Five garments are added: `jacket` (leather, outer layer), `crop_top`, `belt` (a band round the body at one height), `strap` (a pair up the front, over the shoulders and down the back) and `gloves` (fingerless: the cut follows the distal finger joints' weights). Belts and straps may be worn more than once (`cloth_belt`, `cloth_belt_2`, ...). Coverage gains body coordinates across and forward of the neck and the distance from the neck axis; a top's neckline is now also bounded by a collar ring at the sides and back, so shoulders stay covered on bodies whose shoulder line rises to the neck joint's height. Tops and leather get a few rounds of full Laplacian smoothing before collision, so stiff fabric tents over nipples and ribs instead of printing them.
+
+**Consequences:** A recipe can describe a much wider range of outfits without engine code. Buckles, rings, lapels as a separate folded layer, patches and seams are not modelled yet; the open front is a straight cut, so a jacket's lapel line comes from `plunge`.
+

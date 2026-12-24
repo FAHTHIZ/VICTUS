@@ -79,7 +79,7 @@ Vec3 closest_on_tri(Vec3 p, Vec3 a, Vec3 b, Vec3 c) {
 
 // ---- Garment table ----------------------------------------------------------------------
 
-enum class Kind : std::uint8_t { Briefs, Socks, Leggings, Top, Bottom, Shoes };
+enum class Kind : std::uint8_t { Briefs, Socks, Leggings, Top, Bottom, Shoes, Band, Strap, Gloves };
 
 struct Cut {
     Kind kind;
@@ -104,6 +104,11 @@ constexpr Cut kCuts[kGarmentCount] = {
     {Kind::Bottom, -0.03f, 0, 0.06f, 0},     // Jeans
     {Kind::Shoes, 0, 0, 0, 0.0f},            // Sneakers
     {Kind::Shoes, 0, 0, 0, 0.42f},           // Boots
+    {Kind::Top, 0.04f, 0.975f, 0.10f, 0},    // Jacket
+    {Kind::Top, -0.30f, 0, 0.12f, 0},        // CropTop (hem under the bust)
+    {Kind::Band, 0, 0, 0, 0},                // Belt (at / width from the options)
+    {Kind::Strap, 0, 0, 0, 0},               // Strap (a pair over the shoulders)
+    {Kind::Gloves, 0, 0, 0, 0},              // Gloves (fingerless)
 };
 
 constexpr GarmentInfo kGarments[kGarmentCount] = {
@@ -120,6 +125,11 @@ constexpr GarmentInfo kGarments[kGarmentCount] = {
     {"jeans", "Jeans", "bottom", Fabric::Denim, {0.06f, 0.10f, 0.22f}, 2, 4.0f, 1.4f, 12},
     {"sneakers", "Sneakers", "shoes", Fabric::Canvas, {0.85f, 0.85f, 0.84f}, 1, 3.5f, 2.5f, 4},
     {"boots", "Boots", "shoes", Fabric::Leather, {0.16f, 0.09f, 0.05f}, 1, 4.0f, 3.0f, 5},
+    {"jacket", "Jacket", "outer", Fabric::Leather, {0.02f, 0.02f, 0.022f}, 6, 9.0f, 1.6f, 24},
+    {"crop_top", "Crop top", "top", Fabric::Leather, {0.015f, 0.015f, 0.017f}, 3, 2.0f, 1.0f, 8},
+    {"belt", "Belt", "belt", Fabric::Leather, {0.02f, 0.018f, 0.018f}, 4, 2.5f, 2.5f, 6},
+    {"strap", "Straps", "belt", Fabric::Leather, {0.02f, 0.018f, 0.018f}, 4, 2.0f, 2.0f, 4},
+    {"gloves", "Fingerless gloves", "hands", Fabric::Leather, {0.02f, 0.02f, 0.022f}, 1, 1.2f, 1.0f, 3},
 };
 
 constexpr std::string_view kFabricNames[kFabricCount] = {"jersey", "cotton", "denim", "fleece", "rib", "leather", "rubber", "canvas"};
@@ -131,6 +141,9 @@ struct Coords {
     std::array<float, 2> s_arm{}, s_leg{};      // arc length from the shoulder / hip joint (m)
     std::array<float, 2> w_arm{}, w_hand{}, w_leg{}, w_foot{};
     float w_head{0};
+    std::array<float, 2> w_tips{};              // distal finger joints (X2, X3, Thumb3): fingerless cut
+    float x{0}, z{0};                           // across (from the neck) and forward (from the chest)
+    float neck_r{0};                            // horizontal distance from the neck joint
     float neck_front{0};                        // cos of the azimuth about the neck from the front
     std::array<float, 2> ankle_front{};         // cos of the azimuth about each ankle from the toes
 };
@@ -149,6 +162,8 @@ Coords lerp(const Coords& a, const Coords& b, float t) {
         c.ankle_front[k] = L(a.ankle_front[k], b.ankle_front[k]);
     }
     c.w_head = L(a.w_head, b.w_head);
+    c.w_tips = {L(a.w_tips[0], b.w_tips[0]), L(a.w_tips[1], b.w_tips[1])};
+    c.x = L(a.x, b.x), c.z = L(a.z, b.z), c.neck_r = L(a.neck_r, b.neck_r);
     c.neck_front = L(a.neck_front, b.neck_front);
     return c;
 }
@@ -228,7 +243,7 @@ bool landmarks(const Body& b, Landmarks& L) {
 
 // Joint groups by name.
 struct Groups {
-    std::array<std::array<char, kJ>, 2> arm{}, hand{}, leg{}, foot{};
+    std::array<std::array<char, kJ>, 2> arm{}, hand{}, leg{}, foot{}, tips{};
     std::array<char, kJ> head{};
 };
 Groups groups(const Body& b) {
@@ -242,6 +257,7 @@ Groups groups(const Body& b) {
             const auto s = std::size_t(side);
             if (starts("UpperArm") || starts("LowerArm") || starts("Hand") || finger) g.arm[s][j] = 1;
             if (starts("Hand") || finger) g.hand[s][j] = 1;
+            if (finger && (n[n.size() - 3] == '3' || (n[n.size() - 3] == '2' && !starts("Thumb")))) g.tips[s][j] = 1;
             if (starts("UpperLeg") || starts("LowerLeg") || starts("Foot") || starts("Toe")) g.leg[s][j] = 1;
             if (starts("Foot") || starts("Toe")) g.foot[s][j] = 1;
         }
@@ -308,6 +324,7 @@ Skin weld_skin(const Body& b, const Landmarks& L, const Groups& G) {
                 c.w_hand[k] += G.hand[k][j] ? pt.w[j] : 0.0f;
                 c.w_leg[k] += G.leg[k][j] ? pt.w[j] : 0.0f;
                 c.w_foot[k] += G.foot[k][j] ? pt.w[j] : 0.0f;
+                c.w_tips[k] += G.tips[k][j] ? pt.w[j] : 0.0f;
             }
             const Vec3 d = pt.p - L.ankle[k], fwd = unit_or(Vec3{L.toe[k].x - L.ankle[k].x, 0, L.toe[k].z - L.ankle[k].z}, Vec3{0, 0, 1});
             c.ankle_front[k] = math::dot(unit_or(Vec3{d.x, 0, d.z}, fwd), fwd);
@@ -315,6 +332,7 @@ Skin weld_skin(const Body& b, const Landmarks& L, const Groups& G) {
         for (std::size_t j = 0; j < kJ; ++j) c.w_head += G.head[j] ? pt.w[j] : 0.0f;
         const Vec3 dn = pt.p - L.neck;
         c.neck_front = unit_or(Vec3{dn.x, 0, dn.z}, Vec3{0, 0, 1}).z;
+        c.x = dn.x, c.z = pt.p.z - L.chest.z, c.neck_r = std::hypot(dn.x, dn.z);
     }
     return S;
 }
@@ -330,18 +348,38 @@ struct Fit {
     float hem_y{0}, sleeve{0}, neck_drop{0}, waist_y{0}, front_dip{0};
     std::array<float, 2> sleeve_s{}, top_y{};
     std::array<float, 2> leg_hem_y{};
+    float plunge{0}, open{-1}, band_y{0}, band_w{0}, strap_x{0}, cuff_s{0};
 };
 
 Fit fit_for(Garment g, const GarmentOptions& o, const Landmarks& L) {
-    const Cut& c = kCuts[std::size_t(g)];
+    Cut c = kCuts[std::size_t(g)];
+    const bool top = c.kind == Kind::Top;
+    if (o.hem && top) c.hem = std::clamp(*o.hem, -0.8f, 0.6f);
+    if (o.sleeve && top) c.sleeve = std::clamp(*o.sleeve, 0.0f, 1.0f);
+    if (o.neck) c.neck = std::clamp(*o.neck, top ? 0.0f : -0.25f, top ? 0.6f : 0.3f);
     const float len = std::clamp(o.length, 0.5f, 1.5f);
     Fit f{c.kind};
     const float U = L.U, k = U / 0.59f;
     switch (c.kind) {
     case Kind::Top:
-        f.hem_y = L.hips_y - c.hem * U * len;
+        // `length` scales a hem below the hips; a cropped hem (above them) stays where it is set.
+        f.hem_y = L.hips_y - c.hem * U * (c.hem > 0 ? len : 1.0f);
         for (int s = 0; s < 2; ++s) f.sleeve_s[std::size_t(s)] = c.sleeve > 0 ? std::min(c.sleeve * len, 1.0f) * L.arm_len[std::size_t(s)] : -1.0f;
         f.neck_drop = c.neck * U;
+        f.plunge = std::clamp(o.plunge.value_or(0.0f), 0.0f, 0.8f) * U;
+        f.open = o.open ? std::clamp(*o.open, 0.0f, 0.25f) : -1.0f;
+        break;
+    case Kind::Band:
+        f.band_y = L.hips_y + std::clamp(o.at.value_or(0.0f), -0.5f, 1.2f) * U;
+        f.band_w = std::clamp(o.width.value_or(0.035f), 0.005f, 0.3f);
+        break;
+    case Kind::Strap:
+        f.band_y = L.hips_y + std::clamp(o.at.value_or(0.55f), -0.5f, 1.2f) * U;
+        f.band_w = std::clamp(o.width.value_or(0.022f), 0.005f, 0.1f);
+        f.strap_x = std::clamp(o.offset.value_or(0.085f * k), 0.0f, 0.25f);
+        break;
+    case Kind::Gloves:
+        f.cuff_s = 0.05f * k * len;
         break;
     case Kind::Bottom:
     case Kind::Leggings:
@@ -366,22 +404,46 @@ Fit fit_for(Garment g, const GarmentOptions& o, const Landmarks& L) {
 }
 
 // Neckline height about the neck: high at the back, dropping `drop` at the front.
-float neckline(const Fit& f, const Landmarks& L, float front) {
+// A plunge adds a V at the centre front (ADR-0771).
+float neckline(const Fit& f, const Landmarks& L, const Coords& c) {
     const float k = L.U / 0.59f;
-    const float fr = std::max(front, 0.0f);
-    return L.neck_y + 0.02f * k - f.neck_drop * std::pow(fr, 1.6f) - 0.012f * k * (1.0f - std::abs(front));
+    const float front = c.neck_front, fr = std::max(front, 0.0f);
+    float y = L.neck_y + 0.02f * k - f.neck_drop * std::pow(fr, 1.6f) - 0.012f * k * (1.0f - std::abs(front));
+    // The V widens with its depth: 5 cm half-width at the top plus 40 % of the depth.
+    if (f.plunge > 0) y -= f.plunge * std::max(0.0f, 1.0f - std::abs(c.x) / (0.05f * k + 0.4f * f.plunge)) * smooth01(0.2f, 0.6f, front);
+    return y;
+}
+// The neckline term of a top's coverage: below the neckline height, or (at the sides and back)
+// outside a collar ring round the neck, so the shoulders stay covered on bodies whose shoulder
+// line rises near the neck joint's height.
+float neck_term(const Fit& f, const Landmarks& L, const Coords& c) {
+    const float k = L.U / 0.59f;
+    const float ring = 0.068f * k + 0.4f * smooth01(0.15f, 0.6f, c.neck_front);
+    return std::max(neckline(f, L, c) - c.y, c.neck_r - ring);
 }
 
 float coverage(const Fit& f, const Landmarks& L, const Coords& c) {
     const float not_arms = std::min(-gate(c.w_arm[0], 0.6f), -gate(c.w_arm[1], 0.6f));
     switch (f.kind) {
     case Kind::Top: {
-        const float torso = std::min({neckline(f, L, c.neck_front) - c.y, c.y - f.hem_y, not_arms, -gate(c.w_head, 0.5f)});
+        float torso = std::min({neck_term(f, L, c), c.y - f.hem_y, not_arms, -gate(c.w_head, 0.5f)});
+        // An open front: a gap of half-width `open` down the centre front (the back stays whole).
+        if (f.open >= 0) torso = std::min(torso, std::max(std::abs(c.x) - f.open, -0.1f * c.neck_front));
         float v = torso;
         for (std::size_t s = 0; s < 2; ++s)
             if (f.sleeve_s[s] > 0)
                 v = std::max(v, std::min({f.sleeve_s[s] - c.s_arm[s], gate(c.w_arm[s], 0.4f), -gate(c.w_hand[s], 0.5f) + 0.05f,
-                                          neckline(f, L, c.neck_front) - c.y}));
+                                          neck_term(f, L, c)}));
+        return v;
+    }
+    case Kind::Band: // a band round the body at one height (arms excluded)
+        return std::min({0.5f * f.band_w - std::abs(c.y - f.band_y), not_arms, -gate(c.w_head, 0.5f)});
+    case Kind::Strap: // a pair of bands up the front, over the shoulders and down the back
+        return std::min({0.5f * f.band_w - std::abs(std::abs(c.x) - f.strap_x), c.y - f.band_y, not_arms, -gate(c.w_head, 0.3f)});
+    case Kind::Gloves: {
+        float v = -1.0f;
+        for (std::size_t s = 0; s < 2; ++s)
+            v = std::max(v, std::min({c.s_arm[s] - (L.arm_len[s] - f.cuff_s), gate(c.w_arm[s], 0.5f), -gate(c.w_tips[s], 0.5f)}));
         return v;
     }
     case Kind::Bottom:
@@ -780,6 +842,13 @@ bool to_float(std::string_view s, float& out) {
 }
 } // namespace
 
+// The cut overrides of ADR-0771, by .gbody key.
+constexpr std::pair<std::string_view, std::optional<float> GarmentOptions::*> kCutKeys[] = {
+    {"hem", &GarmentOptions::hem},       {"sleeve", &GarmentOptions::sleeve}, {"neck", &GarmentOptions::neck},
+    {"plunge", &GarmentOptions::plunge}, {"open", &GarmentOptions::open},     {"at", &GarmentOptions::at},
+    {"width", &GarmentOptions::width},   {"offset", &GarmentOptions::offset}, {"gloss", &GarmentOptions::gloss},
+};
+
 std::string write_outfit(const Outfit& outfit) {
     std::string out;
     for (const GarmentOptions& g : outfit.items) {
@@ -790,6 +859,8 @@ std::string write_outfit(const Outfit& outfit) {
         if (g.fabric >= 0 && std::size_t(g.fabric) < kFabricCount) out += " fabric " + std::string(kFabricNames[std::size_t(g.fabric)]);
         if (g.fit != 1.0f) out += " fit " + num(g.fit);
         if (g.length != 1.0f) out += " length " + num(g.length);
+        for (const auto& [k, m] : kCutKeys)
+            if (g.*m) out += " " + std::string(k) + " " + num(*(g.*m));
         out += '\n';
     }
     const Outfit d;
@@ -826,6 +897,10 @@ std::string parse_outfit_line(Outfit& outfit, std::string_view key, std::span<co
                 const float lo = 0.5f, hi = f[i] == "fit" ? 2.0f : 1.5f;
                 if (v < lo || v > hi) warning = "'" + std::string(f[i]) + "' clamped";
                 (f[i] == "fit" ? g.fit : g.length) = std::clamp(v, lo, hi);
+                i += 2;
+            } else if (const auto ck = std::find_if(std::begin(kCutKeys), std::end(kCutKeys), [&](const auto& kv) { return kv.first == f[i]; });
+                       ck != std::end(kCutKeys) && i + 1 < f.size() && to_float(f[i + 1], v)) {
+                g.*(ck->second) = v;
                 i += 2;
             } else {
                 warning = "'wear' does not understand '" + std::string(f[i]) + "'";
@@ -876,7 +951,8 @@ bool dress(Body& body, const Outfit& outfit, DressStats* stats) {
     std::vector<GarmentOptions> items;
     for (const GarmentOptions& o : outfit.items)
         if (std::size_t(o.type) < kGarmentCount &&
-            std::none_of(items.begin(), items.end(), [&](const GarmentOptions& x) { return x.type == o.type; }))
+            (kCuts[std::size_t(o.type)].kind == Kind::Band || kCuts[std::size_t(o.type)].kind == Kind::Strap ||
+             std::none_of(items.begin(), items.end(), [&](const GarmentOptions& x) { return x.type == o.type; })))
             items.push_back(o);
     std::stable_sort(items.begin(), items.end(), [](const GarmentOptions& a, const GarmentOptions& b) {
         return kGarments[std::size_t(a.type)].layer < kGarments[std::size_t(b.type)].layer;
@@ -1094,6 +1170,22 @@ bool dress(Body& body, const Outfit& outfit, DressStats* stats) {
                 }
             }
         };
+        // Stiff fabrics (leather) and the torso of tops do not follow small skin detail (nipples,
+        // ribs, the navel): a few rounds of full Laplacian smoothing, then the collision pushes
+        // the shell back out over the bumps as a smooth tent (ADR-0771).
+        if (cut.kind == Kind::Top || fabric == Fabric::Leather) {
+            const int rounds = fabric == Fabric::Leather ? 12 : 4;
+            for (int it = 0; it < rounds; ++it) {
+                for (std::size_t i = 0; i < nv; ++i) {
+                    next[i] = P[i];
+                    if (adj[i].empty() || boundary[i]) continue;
+                    Vec3 avg{};
+                    for (const std::uint32_t j : adj[i]) avg = avg + P[j];
+                    next[i] = P[i] + (avg * (1.0f / float(adj[i].size())) - P[i]) * 0.5f;
+                }
+                std::swap(P, next);
+            }
+        }
         collide();
         // Steps left by the push (a waistband under a shirt hem, a sock top under a trouser leg)
         // are bridged the way cloth bridges them: outward-only smoothing again, then collide.
@@ -1280,14 +1372,21 @@ bool dress(Body& body, const Outfit& outfit, DressStats* stats) {
         };
         BodyPart part, sole;
         part.name = "cloth_" + std::string(gi.name);
+        {
+            int same = 0; // belts and straps may be worn more than once: cloth_belt, cloth_belt_2, ...
+            for (std::size_t q = first_new_part; q < body.parts.size(); ++q)
+                if (body.parts[q].name == part.name || body.parts[q].name.starts_with(part.name + "_")) ++same;
+            if (same > 0) part.name += "_" + std::to_string(same + 1);
+        }
         part.base_color = {color[0], color[1], color[2], 1.0f};
-        part.roughness = 0.85f;
+        // Garment roughness multiplies the fabric map (glTF roughnessFactor); gloss lowers it.
+        part.roughness = 1.0f - 0.8f * std::clamp(o.gloss.value_or(0.0f), 0.0f, 1.0f);
         part.open = true;
         sole = part;
         sole.name = part.name + "_sole";
         sole.base_color = {0.92f, 0.91f, 0.88f, 1.0f};
         if (o.type == Garment::Boots) sole.base_color = {0.05f, 0.045f, 0.04f, 1.0f};
-        sole.roughness = 0.8f;
+        sole.roughness = 1.0f;
         std::unordered_map<std::uint64_t, std::uint32_t> rv;
         std::vector<std::uint32_t> idx_main, idx_sole;
         const auto emit_vertex = [&](std::uint32_t v, int chart, bool wrap, bool inner) {
