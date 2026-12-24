@@ -67,7 +67,9 @@ Result<shadercompiler::CompiledShader> compile_surface(std::string_view code_in,
     const render::BuiltinShader* pbr = render::find_builtin_shader("pbr.frag");
     if (!pbr) return make_error(ErrorCode::Unknown, "built-in pbr.frag is missing");
     const shadercompiler::ResourceCounts& c = compiled->counts;
-    if (c.samplers != pbr->samplers + decl.textures.size() || c.uniform_buffers != pbr->uniform_buffers || c.storage_buffers != pbr->storage_buffers ||
+    const std::size_t samplers =
+        pbr->samplers + decl.textures.size() - (decl.textures.empty() ? 0u : render::kSurfaceTextureFreedSamplers);
+    if (c.samplers != samplers || c.uniform_buffers != pbr->uniform_buffers || c.storage_buffers != pbr->storage_buffers ||
         c.storage_textures != pbr->storage_textures)
         return make_error(ErrorCode::InvalidArgument,
                           std::format("{}: surface shaders cannot declare their own resources; declare parameters and "

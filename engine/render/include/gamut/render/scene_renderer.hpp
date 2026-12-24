@@ -193,6 +193,9 @@ enum class FogMode : std::uint8_t { None, Linear, Exponential, ExponentialSquare
 // Parameters take the four shader_params slots in order (float .x, vec2 .xy, vec3 .xyz, vec4);
 // textures take up to four texture slots (one on GLES). Both work in surface() and vertex().
 inline constexpr std::size_t kMaxSurfaceParams = 4, kMaxSurfaceTextures = 4, kMaxSurfaceTexturesGles = 1;
+// pbr.frag samplers that a surface shader declaring textures gives up for them (the hair deep
+// opacity map and its depth, ADR-0986), so those materials stay within 16 samplers per stage.
+inline constexpr std::size_t kSurfaceTextureFreedSamplers = 2;
 enum class SurfaceTextureDefault : std::uint8_t { White, Black, Normal };
 struct SurfaceParamDecl {
     std::string name;
@@ -919,6 +922,12 @@ struct RenderSettings {
     // (or on GLES), strands cast into the cascades as before. Size in texels (128..4096). Low: 512.
     bool hair_opacity_map{true};
     std::uint32_t hair_opacity_resolution{1024};
+    // Anti-aliased strands (ADR-0988): each strand fragment computes the share of its pixel the
+    // fibre covers; fully covered ones draw opaque, the rest are blended order-independently
+    // (nearest-strand distance, product of transmittances, weighted colour sum, then a composite),
+    // so thin hair is smooth without TAA and without dither noise. Off (or on GLES or with MSAA),
+    // strands keep the dithered coverage that TAA resolves.
+    bool strand_blend{true};
     // Scattered foliage (ADR-0150): each FoliageComponent draws instances within
     // `draw_distance * foliage_distance_scale` (0.25..1), and only those within
     // `foliage_shadow_fraction` (0..1) of that range cast shadows; the rest draw lit but
@@ -1113,6 +1122,7 @@ struct SceneStats {
     std::uint32_t joints_uploaded{0};  // joint matrices in the per-frame palette
     std::uint32_t strand_deform_dispatches{0}, strand_deform_strands{0}; // groom strands from guides (ADR-0982)
     std::uint32_t hair_opacity_casters{0}; // strand draws in the hair deep opacity map (ADR-0986)
+    std::uint32_t hair_blend_batches{0};   // strand batches drawn through the blended composite (ADR-0988)
     std::uint32_t particle_batches{0}; // visible particle batches (one draw each)
     std::uint32_t particles{0};        // particles drawn
     std::uint32_t ribbon_vertices{0};  // trail triangle-list vertices drawn (six per segment)
@@ -1880,6 +1890,12 @@ private:
     [[nodiscard]] rhi::PipelineHandle hair_opacity_pipeline();
     rhi::PipelineHandle hair_opacity_pipeline_{};
     bool hair_opacity_failed_{false};
+    // Anti-aliased strands (ADR-0988): nearest distance and transmittance (strand.vert +
+    // hair_blend.frag), the weighted colour sum (strand.vert + pbr.frag) and the composite.
+    [[nodiscard]] bool hair_blend_pipelines();
+    rhi::PipelineHandle hair_front_pipeline_{}, hair_coverage_pipeline_{}, hair_accum_pipeline_{};
+    bool hair_blend_failed_{false};
+    bool hair_blend_active_{false}; // this frame: strands draw with the anti-aliasing margin
     rhi::ComputePipelineHandle fog_inject_{}, fog_integrate_{};
     bool fog_failed_{false};
     rhi::BufferHandle fog_froxels_[2]{}, fog_integrated_{};
