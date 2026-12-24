@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0986: Deep opacity map for strand sun shadows
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** Strands cast sun shadows into the cascaded depth maps like any opaque caster. A fibre is far thinner than a shadow texel, so a depth map stores hair as either fully opaque or absent: the fringe threw blotchy black patches on the face, the inside of a groom was lit as if bare or fully dark, and the dual-scattering term of the hair BSDF (ADR-0984) only had a binary shadow to estimate the fibre count from. Frostbite (2019), RE Engine and Unreal all shadow hair with a fibre-density map instead (deep opacity maps, Yuksel and Keyser 2008).
+
+**Decision:** When `RenderSettings::hair_opacity_map` is on (default; Vulkan, D3D12 and Metal), skinned strand draws leave the cascade casters and render into one sun-space deep opacity map fitted to the hair in view (orthographic, half size snapped to 1/32 m, centre snapped to a texel, reaching 3 m past the hair). Pass `hair_opacity_depth` stores the first strand's depth; pass `hair_opacity` (`hair_opacity.frag`, RGBA16F, additive) adds each fragment's coverage into one of three layers behind that depth (0-1 cm, 1-4 cm, the rest). `pbr.frag` reads both textures (bindings 14 and 15; storage buffers start after them): the fibre count n between a point and the sun is interpolated across the layers and the sun term is multiplied by exp(-0.7 n) for strands and every other lit surface; the hair BSDF's dual scattering uses the same n. Resolution is `hair_opacity_resolution` (1024, 512 at Low, clamped to 128-4096).
+
+**Consequences:** Hair self-shadowing and hair shadows on skin are graded with the fibre density instead of binary: in `gpu strands` the ground under 24 strands keeps 99.7 % of its light and under a dense patch 93.7 %, against 90.2 % with cascades, and the fringe shadow on the face is smooth. Limits: one map for all grooms in view, 3 m reach past the hair, surfaces whose surface shader declares textures receive no strand sun shadow while the map is on (they have no free sampler slots), and local lights and GLES still cast strands into depth maps. Tests: the shadow checks in `gpu strands: hair draws, keeps coverage when thin, shades and casts shadows (ADR-0369)` and `gpu strands: Groom components draw through scene extraction with distance LOD (ADR-0370)`.
+
 ### ADR-0985: Copy, paste and duplicate states in the controller editor
 
 **Status:** Accepted

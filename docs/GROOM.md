@@ -106,11 +106,13 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Volume preservation (grid pressure solve) | next |
 | GPU interpolation from guides (ADR-0982) | done |
 | Release benchmarks per tier on GPU hardware | planned |
-| Deep opacity maps for strand self-shadowing | planned |
+| Deep opacity map for strand sun shadows (ADR-0986) | done |
 
 ## Shading
 
 Strands use `hair_bsdf` in `pbr.frag` (ADR-0984), a real-time fit of the Chiang et al. 2016 fibre model. The base colour is treated as the hair's multiple-scattered albedo and inverted to an absorption coefficient, so dark hair absorbs instead of being tinted. R is the cuticle reflection; TT is evaluated at the fibre centre (Frostbite 2019) with a Gaussian azimuthal lobe whose height and width are polynomials of the half difference angle and azimuthal roughness; TRT uses a narrowing sharpness term. Multiple scattering follows Zinke et al. 2008 dual scattering, with the strand shadow factor converted to an optical depth for the forward-scattered spread and fitted average forward and backward attenuations. `tools/groom/fit_hair_bsdf.py` regenerates the fits (`fit`), compares the model with the numerically integrated reference in `hair_reference.py` (`check`) and renders a hair-ball comparison (`render out.png`). Azimuthal L1 error against the reference fell from 27-65 % (previous Karis 2016 fits) to 7-18 % across blond, brown and black hair at roughness 0.25-0.7.
+
+Sun shadows from strands go through a deep opacity map (ADR-0986): one sun-space map fitted to the hair in view holds the first hair's depth and the fibre count in three layers behind it (0-1 cm, 1-4 cm, the rest). Strand fragments and every other lit surface read the number of fibres n between them and the sun and take exp(-0.7 n) of its light; the hair BSDF's dual scattering uses the same n. `RenderSettings::hair_opacity_map` turns it off (strands then cast into the cascades), `hair_opacity_resolution` sets the map size.
 
 ## Format
 

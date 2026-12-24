@@ -913,6 +913,12 @@ struct RenderSettings {
     // Strand hair (ADR-0371): scales the projected size groom LOD is chosen from, so strand and
     // segment counts fall with it (0.1..4). Low: 0.35, Medium: 0.6.
     float hair_detail{1.0f};
+    // Groom deep opacity map (ADR-0986): strand hair casts sun shadows into its own map fitted to
+    // the hair, which counts the fibres a light ray crosses in three layers behind the first hair,
+    // so light fades through the volume and skin under hair gets soft, translucent shadows. Off
+    // (or on GLES), strands cast into the cascades as before. Size in texels (128..4096). Low: 512.
+    bool hair_opacity_map{true};
+    std::uint32_t hair_opacity_resolution{1024};
     // Scattered foliage (ADR-0150): each FoliageComponent draws instances within
     // `draw_distance * foliage_distance_scale` (0.25..1), and only those within
     // `foliage_shadow_fraction` (0..1) of that range cast shadows; the rest draw lit but
@@ -1106,6 +1112,7 @@ struct SceneStats {
     std::uint32_t skinned_draws{0};    // skinned submissions this frame
     std::uint32_t joints_uploaded{0};  // joint matrices in the per-frame palette
     std::uint32_t strand_deform_dispatches{0}, strand_deform_strands{0}; // groom strands from guides (ADR-0982)
+    std::uint32_t hair_opacity_casters{0}; // strand draws in the hair deep opacity map (ADR-0986)
     std::uint32_t particle_batches{0}; // visible particle batches (one draw each)
     std::uint32_t particles{0};        // particles drawn
     std::uint32_t ribbon_vertices{0};  // trail triangle-list vertices drawn (six per segment)
@@ -1868,6 +1875,11 @@ private:
     std::uint32_t strand_guide_capacity_{0}; // vec4s
     rhi::ComputePipelineHandle strand_deform_{};
     bool strand_deform_failed_{false};
+    // Groom deep opacity map (ADR-0986): the additive layer pipeline (strand.vert#shadow +
+    // hair_opacity.frag), created on first use.
+    [[nodiscard]] rhi::PipelineHandle hair_opacity_pipeline();
+    rhi::PipelineHandle hair_opacity_pipeline_{};
+    bool hair_opacity_failed_{false};
     rhi::ComputePipelineHandle fog_inject_{}, fog_integrate_{};
     bool fog_failed_{false};
     rhi::BufferHandle fog_froxels_[2]{}, fog_integrated_{};

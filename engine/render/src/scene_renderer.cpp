@@ -254,6 +254,9 @@ struct LightingUniforms {
     Vec4 sun_cookie_right; // xyz right axis across the light (up = cross(right, sun_dir))
     Vec4 ssgi_params;      // ADR-0564: x rays (0 off), y max distance, z intensity, w thickness
     Vec4 view_params;      // ADR-0567: x debug view (DebugView value; 0 lit)
+    Mat4 hair_vp;          // ADR-0986: world -> hair deep opacity map
+    Vec4 hair_opacity;     // x on, y depth range (m), z end of layer 0 (m), w end of layer 1 (m)
+    Vec4 hair_layers;      // x last layer fill depth (m), y receiver bias (m), z fibre opacity, w 1 / map size
 };
 struct MaterialUniforms {
     Vec4 base_color;
@@ -548,7 +551,7 @@ struct TaaUpscaleUniforms {
     Vec4 depth_clip; // as TaaUniforms::depth_clip
     Vec4 lock;       // as TaaUniforms::lock
 };
-static_assert(sizeof(LightingUniforms) == 44 * 16 + 64 * 6);
+static_assert(sizeof(LightingUniforms) == 46 * 16 + 64 * 7);
 
 constexpr std::uint32_t kLuminanceSize = 64;
 // Fraction at the far end of each cascade's slice where pbr.frag dithers into the next cascade.
@@ -665,6 +668,8 @@ struct SceneRenderer::FrameScratch {
     std::array<std::vector<Batch>, 4> shadow_batches;
     std::vector<const Draw*> rain_casters;
     std::vector<Batch> rain_batches;
+    std::vector<const Draw*> hair_casters; // ADR-0986: strands in the hair deep opacity map
+    std::vector<Batch> hair_batches;
     std::vector<DrawVisibility> visibility; // per draws_ entry, this frame
     std::vector<std::vector<Batch>> local_batches;
     std::vector<Vec4> occl_bounds;
@@ -691,6 +696,8 @@ struct SceneRenderer::FrameScratch {
         for (auto& b : shadow_batches) b.clear();
         rain_casters.clear();
         rain_batches.clear();
+        hair_casters.clear();
+        hair_batches.clear();
         if (local_batches.size() < local_views) local_batches.resize(local_views);
         for (auto& b : local_batches) b.clear();
         occl_bounds.clear();
@@ -830,6 +837,7 @@ RenderSettings RenderSettings::preset(QualityTier tier) noexcept {
         s.shadow_lod_bias = 1;
         s.foliage_lod_bias = 1;
         s.hair_detail = 0.35f;
+        s.hair_opacity_resolution = 512;
         s.msaa_samples = 4;
         s.foliage_distance_scale = 0.7f;
         s.foliage_shadow_fraction = 0.5f;
@@ -943,6 +951,7 @@ RenderSettings RenderSettings::sanitized() const noexcept {
     s.force_lod = std::clamp(s.force_lod, -1, static_cast<int>(kMaxMeshLods) - 1);
     s.shadow_lod_bias = std::min(s.shadow_lod_bias, 3u);
     s.foliage_lod_bias = std::min(s.foliage_lod_bias, 3u);
+    s.hair_opacity_resolution = std::clamp(s.hair_opacity_resolution, 128u, 4096u);
     s.taa_below_scale = std::isfinite(s.taa_below_scale) ? std::clamp(s.taa_below_scale, 0.0f, 2.0f) : 0.0f;
     s.msaa_samples = s.msaa_samples >= 8 ? 8u : s.msaa_samples >= 4 ? 4u : s.msaa_samples >= 2 ? 2u : 1u;
     s.foliage_distance_scale = std::isfinite(s.foliage_distance_scale) ? std::clamp(s.foliage_distance_scale, 0.25f, 1.0f) : 1.0f;
@@ -1557,6 +1566,35 @@ void SceneRenderer::push_vertex_material(rhi::CommandBuffer& cmd, const Material
     cmd.push_uniforms(rhi::ShaderStage::Vertex, 1, vertex_material_uniforms(env_, shader_time_, motion_prev_time_, m.shader_params, shadow));
 }
 
+rhi::PipelineHandle SceneRenderer::hair_opacity_pipeline() {
+    if (hair_opacity_pipeline_ || hair_opacity_failed_) return hair_opacity_pipeline_;
+    const SurfaceVertexStage* stage = strand_vertex_stage();
+    auto fs = ctx_.shader("hair_opacity.frag");
+    if (!stage || !fs) {
+        hair_opacity_failed_ = true;
+        return {};
+    }
+    rhi::PipelineDesc d = shadow_desc_;
+    const rhi::PipelineDesc& forward = variant_desc(kVertexSkinned);
+    d.name = "hair_opacity";
+    d.vertex = stage->get(SurfaceVertexVariant::ShadowSkinned);
+    d.fragment = *fs;
+    d.vertex_buffers = forward.vertex_buffers;
+    d.attributes = forward.attributes;
+    d.depth_test = d.depth_write = false;
+    d.depth_bias_constant = d.depth_bias_slope = 0.0f;
+    d.depth_format = rhi::Format::Invalid;
+    d.color_targets = {{rhi::Format::RGBA16_FLOAT, rhi::BlendMode::Additive}};
+    auto p = ctx_.device().create_pipeline(d);
+    if (!p) {
+        GAMUT_LOG_WARN("render", "hair deep opacity map unavailable, strands cast into the cascades: {}", p.error().message);
+        hair_opacity_failed_ = true;
+        return {};
+    }
+    hair_opacity_pipeline_ = *p;
+    return hair_opacity_pipeline_;
+}
+
 rhi::PipelineHandle SceneRenderer::surface_shadow_pipeline(const SurfaceVertexStage& stage, bool skinned, bool cut) {
     const rhi::ShaderHandle vs = stage.get(skinned ? SurfaceVertexVariant::ShadowSkinned : SurfaceVertexVariant::Shadow);
     if (!vs) return {};
@@ -1790,6 +1828,7 @@ SceneRenderer::~SceneRenderer() {
     gpu_particle_states_.clear();
     if (particle_sim_) d.destroy(particle_sim_);
     if (strand_deform_) d.destroy(strand_deform_);
+    if (hair_opacity_pipeline_) d.destroy(hair_opacity_pipeline_);
     if (strand_guide_buffer_) d.destroy(strand_guide_buffer_);
     for (auto pl : {fog_inject_, fog_integrate_})
         if (pl) d.destroy(pl);
@@ -4032,6 +4071,43 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     build_batches(F.reflected, true, F.reflected_batches);
     stats_.planar_reflection_draws = planar ? static_cast<std::uint32_t>(F.reflected.size()) : 0u;
     stats_.transparent_draws = static_cast<std::uint32_t>(transparent.size());
+    // Groom deep opacity map (ADR-0986): strand draws leave the cascades for a sun-space map fitted
+    // to the hair. Its depth runs from just upstream of the hair to kHairOpacityReach past it, so
+    // receivers below the hair (shoulders, the floor at a steep sun) still get its shadow.
+    bool hair_dom = false;
+    Mat4 hair_vp = Mat4::identity();
+    float hair_range = 1.0f, hair_texel = 0.001f;
+    const std::uint32_t hair_res = S.hair_opacity_resolution;
+    if (shadows && cascade_count_ > 0 && S.hair_opacity_map && strand_stage_ && dev.capabilities().backend != rhi::Backend::GLES &&
+        hair_opacity_pipeline()) {
+        const SurfaceVertexStage* strands = &*strand_stage_;
+        math::Aabb box;
+        for (std::uint32_t c = 0; c < cascade_count_; ++c)
+            std::erase_if(casters[c], [&](const Draw* d) {
+                if (!d->material->hair || d->material->vertex_stage != strands || !d->skinned) return false;
+                if (std::find(F.hair_casters.begin(), F.hair_casters.end(), d) == F.hair_casters.end()) {
+                    F.hair_casters.push_back(d);
+                    const math::Aabb b = d->culling_bounds().transformed(cascade_light_view_);
+                    box.expand(b.min);
+                    box.expand(b.max);
+                }
+                return true;
+            });
+        if (!F.hair_casters.empty()) {
+            constexpr float kHairOpacityReach = 3.0f;
+            // Snapped size (1/32 m) and texel-snapped centre: the map only shifts by whole texels.
+            const float half = std::ceil((0.5f * std::max(box.max.x - box.min.x, box.max.y - box.min.y) + 0.01f) * 32.0f) / 32.0f;
+            hair_texel = 2.0f * half / static_cast<float>(hair_res);
+            const float cx = std::floor(0.5f * (box.min.x + box.max.x) / hair_texel) * hair_texel;
+            const float cy = std::floor(0.5f * (box.min.y + box.max.y) / hair_texel) * hair_texel;
+            const float n = -box.max.z - 0.02f, f = -box.min.z + kHairOpacityReach;
+            hair_range = f - n;
+            hair_vp = Mat4::orthographic(cx - half, cx + half, cy - half, cy + half, n, f) * cascade_light_view_;
+            hair_dom = true;
+        }
+    }
+    stats_.hair_opacity_casters = static_cast<std::uint32_t>(F.hair_casters.size());
+    if (hair_dom) build_batches(F.hair_casters, false, F.hair_batches);
     auto& shadow_batches = F.shadow_batches;
     for (std::uint32_t c = 0; c < cascade_count_; ++c) {
         sort_draws(casters[c], sort_scratch_, [c](const Draw& d, SortState& k) {
@@ -5028,6 +5104,12 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         plain_fog = {t.r * horizon.x, t.g * horizon.y, t.b * horizon.z, static_cast<float>(env_.fog_mode)};
     }
     for (std::uint32_t c = 0; c < 4; ++c) lighting.cascade_vp[c] = cascade_vp_[c];
+    // ADR-0986 layers: 1 cm, 1-4 cm and the rest behind the first hair (filling over 8 cm); a fibre
+    // crossing passes exp(-0.7) of the light (the hair shading's dual scattering adds back the
+    // forward-scattered share).
+    lighting.hair_vp = hair_vp;
+    lighting.hair_opacity = {hair_dom ? 1.0f : 0.0f, hair_range, 0.01f, 0.04f};
+    lighting.hair_layers = {0.08f, std::max(0.002f, 2.0f * hair_texel), 0.7f, 1.0f / static_cast<float>(hair_res)};
     const bool volume_allowed = volume_baked_ ? S.baked_probes : S.irradiance_volumes;
     const IrradianceVolume* gi = volume_allowed && volume_ && volume_->texture() && volume_->valid_count() > 0 ? volume_ : nullptr;
     stats_.irradiance_probes = gi ? gi->valid_count() : 0;
@@ -5465,6 +5547,54 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             });
     }
 
+    // Groom deep opacity map (ADR-0986): the first hair's depth, then every strand fragment's
+    // coverage added to its layer. Strands are at least a texel wide here so the map has no holes;
+    // coverage carries their true width.
+    RGTexture hair_depth, hair_layers;
+    if (hair_dom) {
+        rhi::TextureDesc hd;
+        hd.format = depth_format_;
+        hd.width = hd.height = hair_res;
+        hd.usage = rhi::TextureUsageDepthTarget | rhi::TextureUsageSampled;
+        hair_depth = graph.create_texture("hair_opacity_depth", hd);
+        hair_layers = graph.create_texture("hair_opacity_layers", color_desc(rhi::Format::RGBA16_FLOAT, hair_res, hair_res));
+        const auto draw_hair = [&, hair_vp, hair_texel, hair_res](PassContext& ctx, rhi::PipelineHandle pipeline) {
+            const auto res = static_cast<float>(hair_res);
+            ctx.pass->set_viewport({0, 0, res, res, 0, 1});
+            ShadowUniforms su{hair_vp};
+            ctx.cmd.push_uniforms(rhi::ShaderStage::Vertex, 0, su);
+            ctx.pass->bind_pipeline(pipeline);
+            for (const Batch& b : scratch_->hair_batches) {
+                const Draw* d = b.first;
+                VertexMaterialUniforms vu = vertex_material_uniforms(env_, shader_time_, motion_prev_time_, d->material->shader_params, true);
+                vu.params[0].z = hair_texel; // drawn width floor (m)
+                vu.params[0].w = 0.0f;       // no coverage floor: coverage is the fibre count
+                ctx.cmd.push_uniforms(rhi::ShaderStage::Vertex, 1, vu);
+                ctx.pass->bind_storage_buffer(rhi::ShaderStage::Vertex, 0, palette_of(*d));
+                ctx.pass->bind_vertex_buffer(2, d->mesh->skin);
+                ctx.pass->bind_vertex_buffer(0, d->mesh->vertices);
+                ctx.pass->bind_vertex_buffer(1, b.buffer ? b.buffer : instance_buffer_, b.instance_offset * kInstanceStride);
+                ctx.pass->bind_index_buffer(d->mesh->indices, rhi::IndexType::U32);
+                draw_mesh_lod(*ctx.pass, *d->mesh, b.lod, b.instance_count, vg_full_runs_of(*d));
+            }
+        };
+        graph.add_pass(
+            "hair_opacity_depth", [&](PassBuilder& b) { b.write_depth(hair_depth, rhi::LoadOp::Clear, 1.0f); },
+            [&, draw_hair](PassContext& ctx) { draw_hair(ctx, surface_shadow_pipeline(*strand_stage_, true, false)); });
+        graph.add_pass(
+            "hair_opacity",
+            [&](PassBuilder& b) {
+                b.read(hair_depth);
+                b.write_color(hair_layers, rhi::LoadOp::Clear, {0, 0, 0, 0});
+            },
+            [&, draw_hair, hair_range](PassContext& ctx) {
+                const Vec4 layers{hair_range, 0.01f, 0.04f, 0.0f};
+                ctx.cmd.push_uniforms(rhi::ShaderStage::Fragment, 0, layers);
+                ctx.pass->bind_texture(rhi::ShaderStage::Fragment, 0, ctx.texture(hair_depth), ctx_.nearest_clamp());
+                draw_hair(ctx, hair_opacity_pipeline_);
+            });
+    }
+
     RGTexture shadow_map;
     if (shadows) {
         rhi::TextureDesc sd;
@@ -5779,6 +5909,8 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             const rhi::TextureHandle shadow_tex = shadow_map.valid() ? ctx.texture(shadow_map) : no_shadow_;
             const rhi::TextureHandle local_shadow_tex = local_shadow_map.valid() ? ctx.texture(local_shadow_map) : no_shadow_;
             const rhi::TextureHandle rain_tex = rain_map.valid() ? ctx.texture(rain_map) : no_shadow_;
+            const rhi::TextureHandle hair_layers_tex = hair_layers.valid() ? ctx.texture(hair_layers) : ctx_.black();
+            const rhi::TextureHandle hair_depth_tex = hair_layers.valid() ? ctx.texture(hair_depth) : ctx_.white();
             const rhi::TextureHandle ao_tex = ao.valid() && !mirror ? ctx.texture(ao) : ctx_.white();
             const rhi::TextureHandle lightmap_tex = env_.lightmap ? env_.lightmap : ctx_.black();
             const bool gles = dev.capabilities().backend == rhi::Backend::GLES;
@@ -5859,6 +5991,10 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     const std::uint32_t ssr_slot = 12u + (m.surface_shader ? m.shader_texture_count : 0u);
                     pass.bind_texture(rhi::ShaderStage::Fragment, ssr_slot, ssr_color_tex, ctx_.linear_clamp());
                     pass.bind_texture(rhi::ShaderStage::Fragment, ssr_slot + 1, ssr_depth_tex, ctx_.nearest_clamp());
+                    if (ssr_slot == 12u) { // ADR-0986: pbr.frag has the hair opacity map without shader textures
+                        pass.bind_texture(rhi::ShaderStage::Fragment, 14, hair_layers_tex, ctx_.linear_clamp());
+                        pass.bind_texture(rhi::ShaderStage::Fragment, 15, hair_depth_tex, ctx_.nearest_clamp());
+                    }
                 }
                 ProbeUniforms pu{};
                 rhi::TextureHandle env_cube = env_map && env_map->cube() ? env_map->cube() : ctx_.black_cube();
@@ -5958,6 +6094,10 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 if (shadow_map.valid()) b.read(shadow_map);
                 if (local_shadow_map.valid()) b.read(local_shadow_map);
                 if (rain_map.valid()) b.read(rain_map);
+                if (hair_layers.valid()) {
+                    b.read(hair_depth);
+                    b.read(hair_layers);
+                }
                 b.write_color(planar_tex, rhi::LoadOp::Clear, env_.clear_color);
                 b.write_depth(planar_depth, rhi::LoadOp::Clear, 1.0f);
             },
@@ -5983,6 +6123,10 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             if (shadow_map.valid()) b.read(shadow_map);
             if (local_shadow_map.valid()) b.read(local_shadow_map);
             if (rain_map.valid()) b.read(rain_map);
+                if (hair_layers.valid()) {
+                    b.read(hair_depth);
+                    b.read(hair_layers);
+                }
             if (ao.valid()) b.read(ao);
             if (msaa > 1) {
                 b.write_color_resolved(hdr_ms, hdr, rhi::LoadOp::Clear, env_.clear_color);
@@ -6348,6 +6492,10 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 if (shadow_map.valid()) b.read(shadow_map);
                 if (local_shadow_map.valid()) b.read(local_shadow_map);
                 if (rain_map.valid()) b.read(rain_map);
+                if (hair_layers.valid()) {
+                    b.read(hair_depth);
+                    b.read(hair_layers);
+                }
                 if (ao.valid()) b.read(ao);
                 b.write_color(hdr, rhi::LoadOp::Load);
                 b.write_depth(depth, rhi::LoadOp::Load, 1.0f);
@@ -6548,6 +6696,10 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             [&](PassBuilder& b) {
                 b.read(depth);
                 if (rain_map.valid()) b.read(rain_map);
+                if (hair_layers.valid()) {
+                    b.read(hair_depth);
+                    b.read(hair_layers);
+                }
                 b.write_color(hdr, rhi::LoadOp::Load);
                 write_reactive(b);
             },

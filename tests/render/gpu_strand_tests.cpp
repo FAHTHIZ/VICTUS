@@ -94,13 +94,15 @@ TEST_CASE("gpu strands: hair draws, keeps coverage when thin, shades and casts s
     struct Opt {
         std::uint32_t strands{400};
         float width{0.004f};
-        bool hair{true}, draw{true}, ground{false}, sun_behind{false}, shadows{false};
+        bool hair{true}, draw{true}, ground{false}, sun_behind{false}, shadows{false}, opacity_map{true};
+        std::uint32_t* opacity_casters{nullptr};
     };
     auto shot = [&](const Opt& o, const char* save) {
         RenderSettings s = RenderSettings::preset(QualityTier::High);
         s.taa = s.fxaa = s.bloom = s.ssao = s.auto_exposure = false;
         s.render_scale = 1.0f;
         s.occlusion_culling = false; // each shot is a different scene: no last-frame depth to cull by
+        s.hair_opacity_map = o.opacity_map;
         r.set_settings(s);
         Camera3D cam = Camera3D::look_at({0, 0, 1.2f}, {0, 0, 0}, {0, 1, 0});
         cam.fov_y = math::radians(45.0f);
@@ -136,6 +138,7 @@ TEST_CASE("gpu strands: hair draws, keeps coverage when thin, shades and casts s
         cmd.submit_and_wait();
         MESSAGE(save << ": submitted " << r.stats().submitted << " visible " << r.stats().visible << " culled "
                      << r.stats().culled << " shadow draws " << r.stats().shadow_draws);
+        if (o.opacity_casters) *o.opacity_casters = r.stats().hair_opacity_casters;
         auto px = dev.read_texture(target).value();
         test::save_output(save, W, H, px);
         dev.destroy(target);
@@ -191,6 +194,29 @@ TEST_CASE("gpu strands: hair draws, keeps coverage when thin, shades and casts s
         }
     MESSAGE("ground brightness " << sum_lit << " -> " << sum_shaded);
     CHECK(sum_shaded < sum_lit * 19 / 20); // the bright sky fill keeps sun shadows soft here
+
+    // ADR-0986: the strands cast through the deep opacity map, whose shadow grows with the
+    // number of fibres in front: a sparse sheet lets part of the sun through, a dense one less.
+    // Without the map they cast into the cascades as before.
+    auto ground_sum = [&](const std::vector<std::uint8_t>& a) {
+        long sum = 0;
+        for (int y = cy + half - 12; y < cy + half + 4; ++y)
+            for (int x = cx - half - 12; x < cx - half - 1; ++x) sum += lum(a, (static_cast<std::size_t>(y) * W + x) * 4);
+        return sum;
+    };
+    std::uint32_t casters = 0;
+    const long dense = ground_sum(shot({.ground = true, .shadows = true, .opacity_casters = &casters}, "strands_dom_dense"));
+    CHECK(casters > 0);
+    const long sparse = ground_sum(shot({.strands = 24, .ground = true, .shadows = true}, "strands_dom_sparse"));
+    std::uint32_t off_casters = 1;
+    const long cascades =
+        ground_sum(shot({.ground = true, .shadows = true, .opacity_map = false, .opacity_casters = &off_casters}, "strands_dom_off"));
+    MESSAGE("deep opacity map: lit " << sum_lit << ", sparse " << sparse << ", dense " << dense << ", cascades " << cascades
+                                     << ", casters " << casters);
+    CHECK(off_casters == 0);
+    CHECK(dense < sparse);
+    CHECK(sparse < sum_lit);
+    CHECK(cascades < sum_lit * 19 / 20);
 }
 
 TEST_CASE("gpu strands: TAA and motion vectors draw moving strands (ADR-0369)") {
@@ -314,6 +340,19 @@ TEST_CASE("gpu strands: Groom components draw through scene extraction with dist
     CHECK(top > GW * 6); // scalp and fringe
     CHECK(chin > GW);    // beard
     CHECK(hair_pixels(front, GH * 7 / 8, GH) == 0); // nothing grows below the head
+    // ADR-0986: the scalp shadows itself and the head through the deep opacity map; with the
+    // map off the strands cast into the cascades instead, which shades the groom differently.
+    const std::uint32_t dom_casters = r.stats().hair_opacity_casters;
+    MESSAGE("deep opacity map casters " << dom_casters);
+    CHECK(dom_casters > 0);
+    rs.hair_opacity_map = false;
+    r.set_settings(rs);
+    runtime::ExtractStats cascade_stats;
+    const auto cascades = shoot(Camera3D::look_at({0, 1.6f, 0.36f}, {0, 1.58f, 0}), "groom_front_cascades", cascade_stats);
+    CHECK(r.stats().hair_opacity_casters == 0);
+    CHECK((cascades != front));
+    rs.hair_opacity_map = true;
+    r.set_settings(rs);
     // Without the beard region the chin is (nearly) bare.
     s.world().get<groom::GroomComponent>(head)->regions = "scalp, eyebrows, eyelashes";
     runtime::ExtractStats shaved_stats;

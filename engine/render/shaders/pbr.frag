@@ -90,11 +90,17 @@ layout(std430, set = 2, binding = 5) readonly buffer FogGrid { vec4 fog_grid[]; 
 layout(std430, set = 2, binding = 6) readonly buffer Cookies { uint cookie_data[]; }; // ADR-0195
 #else
 // Surface shader textures (ADR-0171) take bindings 12.., the two screen-space reflection inputs
-// follow them (ADR-0199), then the storage buffers.
-layout(std430, set = 2, binding = 14 + VX_CUSTOM_TEXTURES) readonly buffer Lights { LocalLight local_lights[]; };
-layout(std430, set = 2, binding = 15 + VX_CUSTOM_TEXTURES) readonly buffer Clusters { uint cluster_data[]; };
-layout(std430, set = 2, binding = 16 + VX_CUSTOM_TEXTURES) readonly buffer FogGrid { vec4 fog_grid[]; }; // ADR-0119
-layout(std430, set = 2, binding = 17 + VX_CUSTOM_TEXTURES) readonly buffer Cookies { uint cookie_data[]; }; // ADR-0195
+// follow them (ADR-0199), then the two hair opacity map textures without surface shader textures
+// (ADR-0986; SDL_GPU allows 16 samplers per stage), then the storage buffers.
+#if VX_CUSTOM_TEXTURES == 0
+#define VX_STORAGE_BASE 16
+#else
+#define VX_STORAGE_BASE (14 + VX_CUSTOM_TEXTURES)
+#endif
+layout(std430, set = 2, binding = VX_STORAGE_BASE) readonly buffer Lights { LocalLight local_lights[]; };
+layout(std430, set = 2, binding = VX_STORAGE_BASE + 1) readonly buffer Clusters { uint cluster_data[]; };
+layout(std430, set = 2, binding = VX_STORAGE_BASE + 2) readonly buffer FogGrid { vec4 fog_grid[]; }; // ADR-0119
+layout(std430, set = 2, binding = VX_STORAGE_BASE + 3) readonly buffer Cookies { uint cookie_data[]; }; // ADR-0195
 #endif
 #if !defined(GAMUT_ESSL)
 // ADR-0199: last frame's TAA-resolved HDR colour and linear depth history, for screen-space
@@ -102,6 +108,13 @@ layout(std430, set = 2, binding = 17 + VX_CUSTOM_TEXTURES) readonly buffer Cooki
 #define VX_SSR 1
 layout(set = 2, binding = 12 + VX_CUSTOM_TEXTURES) uniform sampler2D u_ssr_color;
 layout(set = 2, binding = 13 + VX_CUSTOM_TEXTURES) uniform sampler2D u_ssr_depth;
+#if VX_CUSTOM_TEXTURES == 0
+// ADR-0986: the groom deep opacity map - fibre counts in three layers behind the first hair (rgb)
+// and that first hair's depth, both seen from the sun through lighting.hair_vp.
+#define VX_HAIR_OPACITY 1
+layout(set = 2, binding = 14) uniform sampler2D u_hair_opacity;
+layout(set = 2, binding = 15) uniform sampler2D u_hair_depth;
+#endif
 #endif
 #if !defined(GAMUT_ESSL)
 #define LOCAL_LIGHT(i) local_lights[i]
@@ -149,6 +162,9 @@ layout(set = 3, binding = 0) uniform Lighting {
     vec4 sun_cookie_right; // xyz right axis across the sun (up = cross(right, sun_dir))
     vec4 ssgi_params;    // ADR-0564: x rays per pixel (0 off), y max distance (m), z intensity, w thickness (m)
     vec4 view_params;    // ADR-0567: x debug view (0 lit, 2 base colour, 3 normals, 4 roughness, 5 metallic, 6 lighting only)
+    mat4 hair_vp;        // ADR-0986: world -> hair deep opacity map (orthographic, along the sun)
+    vec4 hair_opacity;   // x on, y depth range (m), z end of layer 0 (m), w end of layer 1 (m)
+    vec4 hair_layers;    // x depth over which the last layer fills (m), y receiver bias (m), z fibre opacity, w 1 / map size
 } lighting;
 
 // Stochastic rounding to R11G11B10_FLOAT (compact HDR, ADR-0129). The result is exactly
@@ -895,7 +911,34 @@ float sample_cascade(int c, vec3 N, vec3 L) {
 // `baked`: the static sun visibility from the lightmap shadowmask (ADR-0131), 1 without one. It
 // takes over where the realtime cascades end (Unity's distance shadowmask), so static geometry
 // keeps its sun shadows at any distance; inside the cascades the realtime map covers every caster.
+// ADR-0986: expected number of hair fibres between `world` and the sun, from the groom deep opacity
+// map: the layers wholly in front of the receiver plus the share of the one it is in.
+float hair_fibres(vec3 world) {
+#ifdef VX_HAIR_OPACITY
+    if (lighting.hair_opacity.x < 0.5) return 0.0;
+    vec4 p4 = lighting.hair_vp * vec4(world, 1.0);
+    vec3 p = p4.xyz / p4.w;
+    vec2 uv = p.xy * vec2(0.5, -0.5) + 0.5;
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || p.z > 1.0) return 0.0;
+    float front = textureLod(u_hair_depth, uv, 0.0).r;
+    float d = (p.z - front) * lighting.hair_opacity.y - lighting.hair_layers.y;
+    if (d <= 0.0) return 0.0;
+    vec3 n = textureLod(u_hair_opacity, uv, 0.0).rgb;
+    float b0 = lighting.hair_opacity.z, b1 = lighting.hair_opacity.w;
+    return n.r * clamp(d / b0, 0.0, 1.0) + n.g * clamp((d - b0) / (b1 - b0), 0.0, 1.0) +
+           n.b * clamp((d - b1) / lighting.hair_layers.x, 0.0, 1.0);
+#else
+    return 0.0;
+#endif
+}
+float hair_transmittance(vec3 world) { return exp(-lighting.hair_layers.z * hair_fibres(world)); }
+
+float shadow_factor_cascades(vec3 N, vec3 L, float baked);
 float shadow_factor(vec3 N, vec3 L, float baked) {
+    float v = shadow_factor_cascades(N, L, baked);
+    return v > 0.0 ? v * hair_transmittance(v_world_pos + N * 0.002) : v;
+}
+float shadow_factor_cascades(vec3 N, vec3 L, float baked) {
     if (lighting.sun_dir.w < 0.5) return baked;
     int count = int(lighting.shadow_params.w);
     float depth = dot(v_world_pos - lighting.camera_pos.xyz, lighting.camera_forward.xyz);
@@ -1299,6 +1342,17 @@ float hair_shadow(vec3 L, float baked, float density) {
     float far_d = lighting.cascade_splits[c];
     if (depth > far_d) return baked;
     float texel = lighting.cascade_texel[c];
+    if (lighting.hair_opacity.x > 0.5) {
+        // ADR-0986: the strands are in the deep opacity map, not the cascades; the cascade sample
+        // (offset towards the sun like the layered lookup below) only sees the other casters.
+        float v = sample_cascade_at(c, v_world_pos + L * max(0.002, 1.5 * texel)) * hair_transmittance(v_world_pos);
+        if (c == count - 1) {
+            float near_d = c == 0 ? 0.0 : lighting.cascade_splits[c - 1];
+            float t = (depth - near_d) / max(far_d - near_d, 1e-4);
+            v = mix(baked, v, clamp((1.0 - t) / max(lighting.cascade_params.z, 1e-4), 0.0, 1.0));
+        }
+        return v;
+    }
     float d0 = max(0.002, 1.5 * texel);
     float d1 = max(0.01, 3.0 * texel), d2 = max(0.03, 6.0 * texel);
     float v0 = sample_cascade_at(c, v_world_pos + L * d0);

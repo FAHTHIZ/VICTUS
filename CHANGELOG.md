@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Groom shadows (ADR-0986): strand hair casts sun shadows through a deep opacity map fitted to the hair, so light fades through the hair volume, the hair's multiple scattering gets a real fibre count and skin under hair gets soft, translucent shadows instead of hard patches; `RenderSettings::hair_opacity_map` and `hair_opacity_resolution` control it.
 - Studio controller editor (ADR-0985): copy, paste and duplicate states with Ctrl+C, Ctrl+V and Ctrl+D over the graph or from its context menu; the transitions between the copied states come along, names are made unique and a paste is one undo step.
 - Groom shading (ADR-0984): strand hair derives absorption from its colour, uses lobes fitted to the Chiang 2016 fibre model and adds dual-scattering multiple scattering, cutting azimuthal error from 27-65 % to 7-18 % and fixing grey-looking dark strands; `tools/groom/fit_hair_bsdf.py` regenerates and checks the fits.
 - Studio profiling from the command line (ADR-0983): `gamut_editor <project> --frames N --profile FILE` writes the frame profiler summary (frame-time percentiles and the costliest scopes) when the run ends, like `gamut run --profile`.

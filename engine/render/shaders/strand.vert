@@ -72,6 +72,7 @@ layout(location = 0) out vec4 v_current;  // previous-camera clip position of th
 layout(location = 1) out vec4 v_previous; // ... of the same point last frame
 #elif defined(VX_SHADOW)
 layout(location = 0) out vec2 v_uv;
+layout(location = 1) out float v_coverage; // true width / drawn width: hair_opacity.frag (ADR-0986)
 #else
 layout(location = 0) out vec3 v_world_pos;
 layout(location = 1) out vec3 v_normal;
@@ -151,6 +152,7 @@ void main() {
     v_previous = frame.prev_view_proj * vec4(pv.world, 1.0);
 #elif defined(VX_SHADOW)
     v_uv = vec2(in_pos.z * 0.5 + 0.5, in_uv.y);
+    v_coverage = v.coverage;
 #else
     vec4 color = strand_vec4(first + points);
     v_world_pos = v.world;
