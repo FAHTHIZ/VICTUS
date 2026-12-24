@@ -171,6 +171,8 @@ Run `gamut <command> --help` for options.
 | GPUs | Software rasterisers, CI's virtual Apple GPU and a headless NVIDIA T4. No consumer NVIDIA, AMD, Intel, Apple or mobile GPU run yet |
 | Phones | APK built; never installed on a device |
 | Releases | None tagged; `release.yml` builds archives when the first `v*` tag is pushed |
+| Experimental (APIs and files may change, gaps listed in [Known limitations](docs/KNOWN_LIMITATIONS.md)) | Particles and VFX, terrain and foliage, Sequencer, networking, traffic, procedural cities, MIMIC Human and the human generator, groom (hair), motion matching, project tests, RenderDoc capture, Run on Android Device, Web export. Visual scripting is beta |
+| Incomplete | Android (packaging works, no device runs) |
 | Not started | Consoles, iOS, XR, multi-user editing |
 
 Compared with Unreal or Unity, Gamut has broad features but little real-world use. What it lacks most is mileage: shipped games, physical-hardware validation, a community and prebuilt downloads. [Engine critique](docs/ENGINE_CRITIQUE.md) ranks these gaps, and the [roadmap](ROADMAP.md) orders the work. [Release readiness](docs/RELEASE_READINESS.md) lists what blocks a first official release.
