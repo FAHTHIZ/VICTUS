@@ -39,6 +39,7 @@ Strands are stored shuffled so any prefix is spread evenly over the surface. `Lo
 | `collision_margin`, `friction` | contact with head spheres, body capsules and the head distance field |
 | `substeps`, `iterations` | quality versus cost |
 | `kinematic` | follow the styled pose exactly (lashes, brows, far LOD) |
+| `rest_blend` | seconds over which a kinematic step eases a moving groom into its rest pose (default 0.15, ADR-0997; 0 snaps) |
 | `follow`, `follow_angular`, `follow_linear` | share of the head's motion carried to the whole guide each substep (velocity shock propagation, ADR-0981); above the speed thresholds it ramps to 1 so whips and dashes stay on the head |
 | `hair_friction`, `grid_cell` | grid hair-hair friction: motion across the strand pulled toward the local average, so the groom moves as a mass (ADR-0981) |
 
@@ -84,7 +85,7 @@ ADR-0370. Add **Groom** (category Character) to an entity; for a character, add 
 | `sim_pixels` | below this projected head height (pixels, default 24) the hair follows its rest pose instead of simulating; 0 keeps simulating at any size |
 | `roughness`, `shift`, `scatter` | hair shading |
 
-Masks come from `region_mask(surface, region, head_sphere, forward)` until heads carry painted masks. The LOD keeps every strand while the head is 600 px or more tall and falls with the square of its size below that (`select_lod`). The simulation has its own LOD (ADR-0995, `select_sim_lod`): below 100 px it runs half the substeps, with the per-substep stiffness compounded so each frame pulls as far (0.86 to 0.58 ms per step on the default scalp, `groom/sim_step_half`), and below `sim_pixels` the guides follow their rest pose. `quality` and the `hair_detail` render setting scale both thresholds, and a tier is left only 25 % past its threshold. Hair that can neither show in the view nor shadow it (ADR-0996: its guide box, padded by the farthest a strand strays, is outside the view frustum, and swept along the sun direction it stays behind one plane of the view frustum cut at the sun's shadow distance) keeps simulating but is not rebuilt or drawn; when it comes back the GPU path writes both palette regions so it reappears without a motion streak.
+Masks come from `region_mask(surface, region, head_sphere, forward)` until heads carry painted masks. The LOD keeps every strand while the head is 600 px or more tall and falls with the square of its size below that (`select_lod`). The simulation has its own LOD (ADR-0995, `select_sim_lod`): below 100 px it runs half the substeps, with the per-substep stiffness compounded so each frame pulls as far (0.86 to 0.58 ms per step on the default scalp, `groom/sim_step_half`), and below `sim_pixels` the guides follow their rest pose, easing into it over about 0.15 s rather than popping (ADR-0997). `quality` and the `hair_detail` render setting scale both thresholds, and a tier is left only 25 % past its threshold. Hair that can neither show in the view nor shadow it (ADR-0996: its guide box, padded by the farthest a strand strays, is outside the view frustum, and swept along the sun direction it stays behind one plane of the view frustum cut at the sun's shadow distance) keeps simulating but is not rebuilt or drawn; when it comes back the GPU path writes both palette regions so it reappears without a motion streak.
 
 ## Skin binding
 

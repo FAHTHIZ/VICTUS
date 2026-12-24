@@ -527,7 +527,7 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                     // hold hair off its flat parts. The procedural head is that sphere.
                     const bool field = inst.mesh && !inst.mesh->field.empty();
                     if (field) ls.sim.set_field(&inst.mesh->field, inst.mesh->field_at);
-                    if (dt <= 0.0f || ss.kinematic)
+                    if (dt <= 0.0f)
                         ls.sim.snap(roots);
                     else
                         ls.sim.step(dt, roots, ss, field ? std::span<const groom::Sphere>{} : std::span(&head, 1), body, jobs);

@@ -203,6 +203,45 @@ TEST_CASE("groom sim: teleport and kinematic snap to rest") {
     CHECK(max_from_rest(sim, layer, at) < 1e-5f);
 }
 
+TEST_CASE("groom sim: kinematic steps ease into the rest pose (ADR-0997)") {
+    const Layer layer = scalp_layer(0.3f);
+    GuideSim sim;
+    Attachment at{{0, 1.6f, 0}, {}, 1.0f};
+    sim.reset(layer, at);
+    SimSettings s;
+    for (int i = 0; i < 40; ++i) {
+        at.rotation = Quat::axis_angle({0, 1, 0}, 0.8f * std::sin(static_cast<float>(i) * 0.25f));
+        sim.step(1.0f / 60.0f, at, s);
+    }
+    const float swung = max_from_rest(sim, layer, at);
+    MESSAGE("offset from rest when switching " << swung * 1000 << " mm");
+    REQUIRE(swung > 0.005f);
+    // The first kinematic frame keeps exp(-dt / rest_blend) of the offset: no pop.
+    s.kinematic = true;
+    sim.step(1.0f / 60.0f, at, s);
+    const float first = max_from_rest(sim, layer, at);
+    CHECK(first > swung * 0.85f);
+    CHECK(first < swung * 0.95f);
+    // It follows a moving head while it settles, and is at rest within a second.
+    for (int i = 0; i < 60; ++i) {
+        at.position = at.position + Vec3{0.01f, 0, 0};
+        at.rotation = Quat::axis_angle({0, 1, 0}, 0.05f * static_cast<float>(i));
+        sim.step(1.0f / 60.0f, at, s);
+        if (i == 0) CHECK(max_from_rest(sim, layer, at) < first); // turning, still shrinking
+    }
+    CHECK(max_from_rest(sim, layer, at) < swung * 0.002f + 1e-5f);
+    // rest_blend 0 snaps.
+    s.kinematic = false;
+    for (int i = 0; i < 20; ++i) {
+        at.rotation = Quat::axis_angle({0, 1, 0}, 0.8f * std::sin(static_cast<float>(i) * 0.25f));
+        sim.step(1.0f / 60.0f, at, s);
+    }
+    s.kinematic = true;
+    s.rest_blend = 0;
+    sim.step(1.0f / 60.0f, at, s);
+    CHECK(max_from_rest(sim, layer, at) < 1e-5f);
+}
+
 TEST_CASE("groom sim: violent motion and hitches stay bounded") {
     const Layer layer = scalp_layer(0.3f);
     GuideSim sim;

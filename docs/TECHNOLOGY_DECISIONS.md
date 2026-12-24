@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0997: Kinematic groom steps ease into the rest pose
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** ADR-0995 holds the rest pose for hair on heads under `sim_pixels`, and `SimSettings::kinematic` placed every guide on the rest pose straight away. A swinging groom therefore jumped to its rest pose on the frame its head shrank under the threshold. In the new test, a 0.3 m scalp swinging with a ±0.8 rad head turn was up to 135 mm from its rest pose at the switch. The runtime also called `snap` for kinematic layers, which zeroed their velocity, so a groom coming back to Full or Half started still while the head moved. Unreal's groom LOD settings also switch simulation per LOD ([Unreal groom scalability](https://dev.epicgames.com/documentation/unreal-engine/groom-scalability-and-performance-with-unreal-engine?lang=en-US)), so the transition shows wherever distance LOD is used.
+
+**Decision:** A kinematic `GuideSim::step` keeps each point's offset from the rest pose under the previous roots, carries it in the root's frame to the new roots and shrinks it by exp(-dt / `rest_blend`). `rest_blend` is a new `SimSettings` field, 0.15 s by default; 0 snaps as before. Roots carry no offset. The previous positions stay in `prev_`, so a simulation step after the ease continues with the motion the hair had. Teleports, a changed root layout and the first step still snap. The runtime now steps kinematic layers instead of snapping them. Layers that are kinematic by preset (lashes, brows) never leave the rest pose, so the ease costs them the same as a snap: one placement per point.
+
+**Consequences:** The switch to the Rest LOD keeps 90 % of the offset on its first 60 Hz frame and is under 0.2 % of it after one second (test "groom sim: kinematic steps ease into the rest pose"). Coming out of Rest, the hair starts from its rest pose moving with the head and swings from there.
+
 ### ADR-0996: Groom view culling with sun-shadow sweep
 
 **Status:** Accepted (2026-12-24).

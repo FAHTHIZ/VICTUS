@@ -312,6 +312,31 @@ void GuideSim::step(float dt, std::span<const Attachment> roots, const SimSettin
             jump = s.teleport_distance * 2.0f; // the attachment layout changed: start again
         }
     }
+    // Kinematic ease (ADR-0997): carry each point's offset from the rest pose under the old roots
+    // to the new roots (in the root's frame), shrunk by exp(-dt / rest_blend). prev_ keeps the last positions, so the
+    // simulation resumes with the motion it had.
+    if (s.kinematic && valid && has_at_ && dt > 0 && jump <= s.teleport_distance && s.rest_blend > 0 &&
+        roots.size() == at_.size() && pos_.size() == rest_.size()) {
+        const float keep = std::exp(-std::min(dt, 1.0f / 15.0f) / s.rest_blend);
+        prev_ = pos_;
+        for (std::size_t g = 0; g < guides_; ++g) {
+            const Attachment& was = to_of(g);
+            const Attachment& to = roots[roots.size() == 1 ? 0 : g];
+            for (std::uint32_t j = 0; j < per_; ++j) {
+                const std::size_t i = g * per_ + j;
+                // The offset rides in the root's frame, so a turning head carries it along.
+                const Vec3 off = was.rotation.conjugate().rotate(pos_[i] - place(was, rest_[i]));
+                pos_[i] = place(to, rest_[i]) + to.rotation.rotate(off) * (j == 0 ? 0.0f : keep);
+            }
+        }
+        at_.assign(roots.begin(), roots.end());
+        from_ = at_;
+        field_has_from_ = false;
+        std::fill(fcache_.begin(), fcache_.end(), FieldCache{});
+        stats_.reset = false;
+        stats_.max_stretch = stats_.max_penetration = 0;
+        return;
+    }
     if (!valid || !has_at_ || s.kinematic || !(dt > 0) || jump > s.teleport_distance) {
         const bool teleport = has_at_ && valid && !s.kinematic && dt > 0 && jump > s.teleport_distance;
         if (valid) snap(roots);

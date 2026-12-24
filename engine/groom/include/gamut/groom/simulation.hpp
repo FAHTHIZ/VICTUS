@@ -60,6 +60,10 @@ struct SimSettings {
     std::uint32_t substeps{2};
     std::uint32_t iterations{2};
     bool kinematic{false};           // follow the rest pose exactly (cheap: lashes, brows, far LOD)
+    // A kinematic step eases into the rest pose instead of snapping (ADR-0997): the offset from
+    // it decays with this time constant in seconds while following the roots, so a groom that
+    // switches to the Rest LOD settles rather than pops. 0 snaps.
+    float rest_blend{0.15f};
 };
 
 struct SimStats {
