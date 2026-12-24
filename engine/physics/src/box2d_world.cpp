@@ -100,8 +100,7 @@ public:
             const math::Vec3 scale = outline ? pose.scale : abs(pose.scale);
             const math::Vec2 p{pose.position.x, pose.position.y};
             auto it = bodies_.find(e.bits());
-            const float angle = it != bodies_.end() && std::memcmp(&it->second.synced_rotation, &pose.rotation,
-                                                                   sizeof(math::Quat)) == 0
+            const float angle = it != bodies_.end() && it->second.synced_rotation == pose.rotation
                                     ? it->second.synced_angle
                                     : z_angle(pose.rotation);
             if (it != bodies_.end()) {

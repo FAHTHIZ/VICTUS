@@ -43,7 +43,7 @@ HOST_PROXIES = {
     "tools/anatomy/review/mimic_inspect.cpp": ["engine/anatomy/src/mimic.cpp"],
     # MIMIC review helper built by hand (tools/anatomy/review/README.md), same includes as the anatomy module.
     "tools/anatomy/review/mimic_dump.cpp": ["engine/anatomy/src/mimic.cpp"],
-    "tools/anatomy/review/mimic_look.cpp": ["engine/anatomy/src/mimic.cpp"],
+    "tools/anatomy/review/mimic_look.cpp": ["engine/anatomy/src/mimic.cpp", "engine/groom/src/groom.cpp"],  # + groom (fibre_render.hpp)
     "tools/anatomy/review/mimic_rest_export.cpp": ["engine/anatomy/src/mimic.cpp"],
     "tools/anatomy/review/mimic_tissue.cpp": ["engine/anatomy/src/mimic.cpp"],
 }
