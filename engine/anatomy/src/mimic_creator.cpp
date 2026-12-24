@@ -39,6 +39,10 @@ constexpr FaceShapeInfo kFaceShapes[kFaceShapeCount] = {
     {"eye_tilt", "Canthal tilt", "Eyes", 3.0f},
     {"eye_size", "Eye size", "Eyes", 1.4f},
     {"eye_open", "Eye opening", "Eyes", 2.5f},
+    {"nose_size", "Nose size", "Stylize", 8.0f},
+    {"lower_face", "Lower face length", "Stylize", 9.0f},
+    {"jaw_taper", "V jaw", "Stylize", 8.0f},
+    {"eye_scale", "Eye scale", "Stylize", 3.4f},
 };
 
 struct SliderValue {
@@ -225,8 +229,10 @@ Design random(std::uint64_t seed, float spread) {
     }
     // Drawn after the body so the identity and proportion stream above stays as it was: regional
     // face shapes (ADR-0629) within about a third of their range, and a brow groom (ADR-0630).
-    for (float& f : d.raw.face)
-        f = float(std::clamp(rng.normal() * 0.3 * spread, -0.8, 0.8));
+    // The stylization shapes (ADR-0686) are art controls, not human variation: random bodies leave
+    // them at 0 (and draw the same numbers as before they existed).
+    for (std::size_t i = 0; i < std::size_t(FaceShape::NoseSize); ++i)
+        d.raw.face[i] = float(std::clamp(rng.normal() * 0.3 * spread, -0.8, 0.8));
     const auto around = [&](float mid, float sd, float BrowShape::* field) {
         const BrowControlInfo* bc = nullptr;
         for (const BrowControlInfo& c : kBrowControls)

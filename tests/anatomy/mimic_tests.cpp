@@ -1263,7 +1263,7 @@ TEST_CASE("MIMIC: face shapes sculpt their feature, symmetrically, and leave the
             const Body b = mimic::generate(p);
             INFO(fs[f].name << " at " << k);
             // The eye-region shapes (ADR-0631) move the eye joints and are checked separately.
-            const bool eyes = fs[f].group == "Eyes";
+            const bool eyes = fs[f].group == "Eyes" || fs[f].name == "eye_scale"; // ADR-0686 scales the eyeballs
             CHECK(validate(b).empty());
             REQUIRE(b.positions.size() == base.positions.size());
             for (std::size_t j = 0; j < b.joints.size(); ++j)
@@ -3974,6 +3974,73 @@ TEST_CASE("MIMIC: the breast is a round volume, not a cone (ADR-0685)") {
     CHECK(lift(0.03f) > 0.85f * apex);
     CHECK(lift(0.05f) > 0.7f * apex); // a full upper pole
     CHECK(validate(b).empty());
+}
+
+TEST_CASE("MIMIC: stylization face controls shrink the nose, shorten the lower face, taper the jaw, enlarge the eyes (ADR-0686)") {
+    const Body base = mimic::generate();
+    const Vec3 el = base.joints[std::size_t(joint(base, "Eye.L"))].world_position;
+    const Vec3 er = base.joints[std::size_t(joint(base, "Eye.R"))].world_position;
+    const float cx = 0.5f * (el.x + er.x), ey = el.y;
+    const auto with = [](mimic::FaceShape f, float k) {
+        mimic::Params p;
+        p.face[std::size_t(f)] = k;
+        return mimic::generate(p);
+    };
+    const BodyPart& skin = base.parts[0];
+    const auto skin_max = [&](const Body& b, auto&& keep, auto&& value) {
+        float best = -1e9f;
+        for (std::uint32_t i = 0; i < skin.index_count; ++i) {
+            const Vec3 q = b.positions[b.indices[skin.first_index + i]];
+            if (keep(q)) best = std::max(best, value(q));
+        }
+        return best;
+    };
+    // The nose tip: the forward-most midline skin 2-6 cm below the eyes.
+    const auto tip = [&](const Body& b) {
+        return skin_max(b, [&](Vec3 q) { return std::fabs(q.x - cx) < 0.004f && q.y < ey - 0.02f && q.y > ey - 0.06f; },
+                        [](Vec3 q) { return q.z; });
+    };
+    // The alae: the widest skin at the nostrils' height in front of the cheeks.
+    const auto alar = [&](const Body& b) {
+        const float t = tip(base);
+        return skin_max(b, [&](Vec3 q) { return std::fabs(q.y - (ey - 0.045f)) < 0.004f && q.z > t - 0.025f; },
+                        [&](Vec3 q) { return std::fabs(q.x - cx); });
+    };
+    const Body small = with(mimic::FaceShape::NoseSize, -1);
+    MESSAGE("nose tip " << tip(base) << " -> " << tip(small) << ", alae " << alar(base) << " -> " << alar(small));
+    CHECK(tip(small) < tip(base) - 0.005f);
+    CHECK(alar(small) < alar(base) - 0.001f);
+    // The chin: the lowest midline skin in front of the neck rises with a short lower face.
+    const auto chin = [&](const Body& b) {
+        return -skin_max(b, [&](Vec3 q) { return std::fabs(q.x - cx) < 0.004f && q.y > ey - 0.16f && q.z > el.z - 0.01f; },
+                         [](Vec3 q) { return -q.y; });
+    };
+    const Body shortf = with(mimic::FaceShape::LowerFace, -1);
+    MESSAGE("chin " << chin(base) << " -> " << chin(shortf));
+    CHECK(chin(shortf) > chin(base) + 0.004f);
+    // The jaw 9 cm below the eyes narrows with a V jaw.
+    const auto jaw = [&](const Body& b) {
+        return skin_max(b, [&](Vec3 q) { return std::fabs(q.y - (ey - 0.09f)) < 0.004f && q.z > el.z - 0.06f; },
+                        [&](Vec3 q) { return std::fabs(q.x - cx); });
+    };
+    const Body v = with(mimic::FaceShape::JawTaper, 1);
+    MESSAGE("jaw half-width " << jaw(base) << " -> " << jaw(v));
+    CHECK(jaw(v) < jaw(base) - 0.003f);
+    // Bigger eyeballs, still on their joints.
+    const auto ball = [](const Body& b) {
+        const EyeProbe e = eye_probe(b, 0);
+        return e.extent({0, 0, 1}, 0, 0);
+    };
+    const Body big = with(mimic::FaceShape::EyeScale, 1);
+    MESSAGE("eye radius " << ball(base) << " -> " << ball(big));
+    CHECK(ball(big) > 1.1f * ball(base));
+    for (const Body* b : {&small, &shortf, &v, &big}) CHECK(validate(*b).empty());
+    // The .gbody fields round-trip.
+    const auto doc = mimic::parse_text("model mimic\nface.nose_size -0.5\nface.jaw_taper 0.25\nface.eye_scale 1\nface.lower_face -1\n");
+    CHECK(doc.design.raw.face[std::size_t(mimic::FaceShape::NoseSize)] == -0.5f);
+    CHECK(doc.design.raw.face[std::size_t(mimic::FaceShape::JawTaper)] == 0.25f);
+    CHECK(doc.design.raw.face[std::size_t(mimic::FaceShape::EyeScale)] == 1.0f);
+    CHECK(doc.design.raw.face[std::size_t(mimic::FaceShape::LowerFace)] == -1.0f);
 }
 
 TEST_CASE("MIMIC: the ptosis control drops or lifts the breast and keeps the fold (ADR-0657)") {

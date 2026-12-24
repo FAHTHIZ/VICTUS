@@ -76,8 +76,17 @@ enum class FaceShape : std::uint8_t {
     // ADR-0679: opens (+) or narrows (-) the lid aperture: the upper lid rises and the lower lid
     // falls, the canthi stay put, and the lid fit then lays the margins back on the eyeball.
     EyeOpen,
+    // ADR-0686: stylization controls with ranges past the realistic shapes above, for semi-real
+    // and anime faces. NoseSize scales the external nose about its base (-45 % .. +25 %); LowerFace
+    // lengthens (+) or shortens (-) the face below the lips by up to 9 mm; JawTaper draws the jaw
+    // in towards the chin into a V (+) or squares it (-); EyeScale scales the eye region and
+    // eyeball by up to 20 % (EyeSize's 8 % is the realistic range).
+    NoseSize,
+    LowerFace,
+    JawTaper,
+    EyeScale,
 };
-inline constexpr std::size_t kFaceShapeCount = 21;
+inline constexpr std::size_t kFaceShapeCount = 25;
 struct FaceShapeInfo {
     std::string_view name;  // "nose_width", ...
     std::string_view label; // "Nose width", ...

@@ -847,8 +847,8 @@ detail.bust_height 1
 detail.landmarks 1
 detail.navel 0.6
 head_size 1
-face.nose_width 0.629
-face.nose_length 1
+face.nose_width -0.8
+face.nose_length 0
 face.nose_projection 0.5675
 face.nose_bridge 0.07683
 face.cheekbones 0.339
@@ -858,8 +858,8 @@ face.chin_projection -0.2581
 face.chin_height 0.00905
 face.chin_width -0.18
 face.upper_lip 0.171
-face.lower_lip 1
-face.mouth_width -0.145
+face.lower_lip 0.1
+face.mouth_width -0.7
 face.brow_ridge -0.51
 face.forehead -0.2087
 face.eye_spacing 1
@@ -868,6 +868,10 @@ face.eye_depth 0.4124
 face.eye_tilt 0.2655
 face.eye_size 0.783
 face.eye_open 1
+face.nose_size -1
+face.lower_face -0.8
+face.jaw_taper 0.8
+face.eye_scale 1
 brow.density 1.4
 brow.thickness 1.15
 brow.length 1.2

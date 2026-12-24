@@ -9307,6 +9307,21 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Consequences:** The test "MIMIC: the breast is a round volume, not a cone (ADR-0685)" checks, at bust 0.5 on average_female, that the added projection 4 cm below the nipple is over 0.9 of the apex's and 5 cm above it over 0.7 (measured 0.0607, 0.0476 against 0.0610 m). The local-girth test's far region for the bust starts at z < -0.03 instead of -0.02, because the wider lateral base moves the side of the chest 1-3 cm behind the mid-axillary line by under 0.1 mm. All existing bust, ptosis, cleavage and bust-height tests pass unchanged. Busts with no cleavage or bust-height settings get the fuller profile too, so every preset with a bust changes shape. Faceting at MHR's 1.5 cm chest spacing is unchanged; it needs subdivision.
 
+### ADR-0686: Face stylization controls
+
+**Status:** Accepted (2026-12-24). Extends ADR-0629 (face shapes) and ADR-0631 (eye region). Session mimic-nova-rebuild; see [MIMIC_NOVA_REBUILD](MIMIC_NOVA_REBUILD.md).
+
+**Context:** Nova's reference is a stylized face: a small nose, large eyes, a short lower face and a V jaw that runs straight to a narrow chin. The existing face shapes are anatomical offsets of a few millimetres each (nose width moves the alae by about 3 mm at its limit), so no recipe could reach that face; the old Nova recipe pushed nose width and length the wrong way and stayed broad and heavy.
+
+**Decision:** Four face shapes in a new "Stylize" group, appended after `eye_open` (`kFaceShapeCount` 25):
+- `nose_size`: scales the external nose about a point 22 mm behind the tip and 4 mm below it by 1 + 0.35k, with a plateau weight over an ellipse 28 x 30 mm (full to half its radii) in front of the cheeks' plane, so tip, alae and dorsum shrink together. Peak 8 mm.
+- `lower_face`: moves everything from 8 mm below the lip line down by -9k mm (a 34 mm ramp); the lips stay, so the teeth stay covered.
+- `jaw_taper`: draws the face's sides in by 0.16k of their distance from the midline, ramping in over 55 mm from 22 mm below the eyes and from 6 mm off the midline, so the jaw line runs straight to the chin. Starting at the lips pinched the cheeks into a bulge (first attempt).
+- `eye_scale`: adds 0.20k to the eyeball scale and the matching eye-region size (2.5x the `eye_size` step).
+Both jaw fields fade to nothing 15 cm below the eyes and 36 mm behind the head joint. The asymmetry pattern skips the four. So do `random()` (which draws the same numbers as before, so existing seeds are unchanged) and the photo fitter: they are art controls, not human variation.
+
+**Consequences:** Nova's recipe uses nose_size -1, lower_face -0.8, jaw_taper 0.8 and eye_scale 1, with nose_width -0.8, nose_length 0, lower_lip 0.1 and mouth_width -0.7. The face-shape contract test covers the four (eye_scale is checked like the "Eyes" group, since it scales the eyeballs). The test "MIMIC: stylization face controls shrink the nose, shorten the lower face, taper the jaw, enlarge the eyes (ADR-0686)" measured, on the default body at +/-1: nose tip 7.8 mm back, alae 1.6 mm narrower, chin 9.2 mm higher, jaw half-width 9 cm below the eyes 9.4 mm narrower, eyeball 20 % larger. The alae barely narrow: a wide nostril base needs its own control. The fields are hand-tuned offsets, not a learned shape space, and extreme combinations are not checked for interpenetration beyond `validate()`.
+
 ### ADR-0950: Draco bitstreams with metadata are refused
 
 **Status:** Accepted (2026-12-23). Amends ADR-0801 (Draco glTF decoding). Session engine-studio-ux-2.

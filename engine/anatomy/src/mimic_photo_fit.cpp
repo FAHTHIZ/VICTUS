@@ -160,7 +160,8 @@ PhotoFitResult fit_photo(const PhotoLandmarks& photo, const Params& start, const
     if (o.identity)
         for (std::size_t i = 20; i < 40; ++i) vars.push_back({0, i});
     if (o.face_shapes)
-        for (std::size_t i = 0; i < kFaceShapeCount; ++i) vars.push_back({1, i});
+        // Not the stylization shapes (ADR-0686): a photo of a person is fitted with anatomy.
+        for (std::size_t i = 0; i < std::size_t(FaceShape::NoseSize); ++i) vars.push_back({1, i});
     const std::span<const std::string_view> channels =
         o.channels.empty() ? std::span<const std::string_view>(kFitChannels) : std::span<const std::string_view>(o.channels);
     if (o.expression)

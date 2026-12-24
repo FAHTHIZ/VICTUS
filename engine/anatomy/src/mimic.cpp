@@ -846,6 +846,7 @@ constexpr float kLidFit = 0.0030f;   // largest inward move of the lid margin on
 constexpr float kAhead = 0.0012f;    // eyeball centre in front of the Eye joint (the rotation pivot), at unit scale
 constexpr float kGaze = 0.5236f;     // lids clear the eye anywhere within this gaze cone (30 degrees)
 constexpr float kEyeSizeStep = 0.08f; // FaceShape::EyeSize at +1 scales the eye region and eyeball by 8 % (ADR-0636)
+constexpr float kEyeScaleStep = 0.20f; // FaceShape::EyeScale at +1: 20 % (ADR-0686)
 
 int eye_joint(int side) {
     static const int j[2] = {layout_index("Eye.L"), layout_index("Eye.R")};
@@ -2363,6 +2364,36 @@ void apply_face(const Asset& A, const std::array<float, kFaceShapeCount>& face, 
         }
         if (const float k = at(FaceShape::Forehead); k != 0.0f)
             d.z += k * 4.0f * mm * sheet(q, cx, ec.y + 52.0f * mm, 60, 30, brow_mid.z - 45.0f * mm, 15);
+        // ADR-0686 stylization. Nose size scales the external nose about a point on the face plane
+        // behind the tip (22 mm back, 4 mm below it), so the tip, alae and dorsum shrink together
+        // and the bridge between the eyes blends out.
+        if (const float k = at(FaceShape::NoseSize); k != 0.0f) {
+            const Vec3 a{cx, nose.y - 4.0f * mm, nose.z - 22.0f * mm};
+            const float sc = 0.35f * k;
+            // A plateau over the nose (full to half the radii, out to the alae 17-20 mm off the
+            // midline), on the surface in front of the cheeks' plane.
+            const float ex = ox / (28.0f * mm), ey = (q.y - (nose.y - 2.0f * mm)) / (30.0f * mm);
+            const float w = (1.0f - smooth((std::sqrt(ex * ex + ey * ey) - 0.5f) / 0.5f)) *
+                            smooth((q.z - (nose.z - 30.0f * mm)) / (10.0f * mm));
+            d = d + (q - a) * (sc * w);
+        }
+        // Lower face: everything from 10 mm below the lip line down (the chin, the jaw line and
+        // under the chin) moves down (+) or up (-); the lips stay put, so the teeth stay covered.
+        // Both jaw fields fade out on the neck (to nothing 15 cm below the eyes) and behind the jaw
+        // angle (36 mm behind the head joint), which the face-shape contract keeps still.
+        const auto jaw_mask_at = [&] {
+            return smooth((q.y - (ec.y - 150.0f * mm)) / (22.0f * mm)) * smooth((q.z - (head.z - 36.0f * mm)) / (16.0f * mm));
+        };
+        if (const float k = at(FaceShape::LowerFace); k != 0.0f)
+            d.y -= k * 9.0f * mm * smooth((mouth.y - 8.0f * mm - q.y) / (34.0f * mm)) * jaw_mask_at();
+        // V jaw: from below the cheekbones down, the face's sides are drawn in towards the midline,
+        // more towards the chin and towards the jaw's edge, so the jaw line runs straight to a
+        // narrow chin (starting at the lips pinched the cheeks into a bulge).
+        if (const float k = at(FaceShape::JawTaper); k != 0.0f) {
+            const float below = smooth((ec.y - 22.0f * mm - q.y) / (55.0f * mm));
+            const float lateral = smooth((std::abs(ox) - 6.0f * mm) / (30.0f * mm));
+            d.x -= k * 0.16f * ox * below * lateral * jaw_mask_at();
+        }
         P[p] = q + d * g;
     }
 }
@@ -2380,7 +2411,9 @@ void apply_eye_region(const Asset& A, const std::array<float, kFaceShapeCount>& 
         return std::isfinite(v) ? std::clamp(v, -1.0f, 1.0f) : 0.0f;
     };
     const float spacing = at(FaceShape::EyeSpacing), height = at(FaceShape::EyeHeight), depth = at(FaceShape::EyeDepth),
-                tilt = at(FaceShape::EyeTilt), size = at(FaceShape::EyeSize), open = at(FaceShape::EyeOpen);
+                tilt = at(FaceShape::EyeTilt),
+                size = at(FaceShape::EyeSize) + at(FaceShape::EyeScale) * (kEyeScaleStep / kEyeSizeStep),
+                open = at(FaceShape::EyeOpen);
     if (spacing == 0.0f && height == 0.0f && depth == 0.0f && tilt == 0.0f && size == 0.0f && open == 0.0f) return;
     const int jl = layout_index("Eye.L"), jr = layout_index("Eye.R"), jh = layout_index("Head"),
               jj = layout_index("Jaw");
@@ -2758,7 +2791,7 @@ Asymmetry asymmetry_pattern(float strength, std::uint32_t seed) {
         float mm = kAsymFaceMm;
         if (f == F::JawWidth || f == F::ChinWidth || f == F::MouthWidth || f == F::Cheekbones || f == F::CheekFullness) mm *= 1.3f;
         // Shapes added after the pattern was fixed take no draw, so older patterns are unchanged.
-        if (f == F::EyeOpen) continue;
+        if (f == F::EyeOpen || f >= F::NoseSize) continue;
         if (f == F::EyeSize) mm *= 0.3f;
         if (f == F::Forehead || f == F::BrowRidge) mm *= 0.6f;
         // Draws past 2.5 sigma are folded back so strength scales the pattern linearly.
@@ -3069,8 +3102,9 @@ Body generate(const Params& params) {
     Body body = detail::mimic_generate_skin(params);
     resolve_body_contacts(body);
     {
-        const float es = params.face[std::size_t(FaceShape::EyeSize)];
-        add_eyes(body, 1.0f + kEyeSizeStep * (std::isfinite(es) ? std::clamp(es, -1.0f, 1.0f) : 0.0f));
+        const float es = params.face[std::size_t(FaceShape::EyeSize)], el = params.face[std::size_t(FaceShape::EyeScale)];
+        add_eyes(body, 1.0f + kEyeSizeStep * (std::isfinite(es) ? std::clamp(es, -1.0f, 1.0f) : 0.0f) +
+                           kEyeScaleStep * (std::isfinite(el) ? std::clamp(el, -1.0f, 1.0f) : 0.0f));
     }
     if (has_eyes(body)) detail::mimic_add_mouth(body, mouth_rig());
     if (has_eyes(body) && eye_rig().ok) {

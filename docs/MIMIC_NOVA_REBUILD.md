@@ -155,3 +155,15 @@ Progress is logged below with the commit that did each step.
   Still wrong: the inner faces of the breasts are flat where cleavage pushes them together, the
   chest is faceted, and the skin-offset jacket's lapel edge is now ragged over the fuller upper pole.
   The garment rebuild (plan step 6) replaces that edge.
+- ADR-0686, face stylization: four "Stylize" face shapes (nose size, lower face length, V jaw, eye
+  scale). The anatomical shapes are a few millimetres each, so no recipe could reach the reference's
+  small nose, large eyes and short tapered lower face. Nova now uses them: nose tip 7.8 mm back,
+  chin 7.4 mm higher, jaw 7.5 mm narrower per side, eyeballs 20 % larger. Top: before; bottom: after
+  (reference | Nova | clay).
+
+  ![Nova face before and after ADR-0686](images/mimic/nova_rebuild_face_stylize.jpg)
+
+  Still wrong: the shrunken nose leaves a pinched bridge with grooves on either side; the lips are
+  still too full and too red; the lash line is thin, so the eyes read small next to the reference's
+  heavy upper lid line; the alae barely narrow. The hair (separate strands, ragged ends) is now the
+  worst part of the portrait.
