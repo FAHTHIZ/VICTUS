@@ -413,7 +413,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   garment shells, procedural leather, display pose, `build_relics.py` and the Relics store category.
 - 2026-12-23: mimic-relics: jacket front with notched lapels and a wrapping collar (ADR-0675), groom
   clumping (ADR-0676), and Nova's face fitted to the reference by landmarks (ADR-0677).
-- 2026-12-24: mimic-relics: groom `wisp` and Nova hair, pose and jacket refinements (ADR-0678); the `eye_open` face control (ADR-0679).
+- 2026-12-24: mimic-relics: groom `wisp` and Nova hair, pose and jacket refinements (ADR-0678); the `eye_open` face control (ADR-0679); the Nova head turned 14 degrees to match the photo, likeness score 8.4% to 3.1%.
 
 - 2026-12-22: audit, research and this roadmap.
 - 2026-12-22: CI repair in anatomy (unused `M` in `anatomy.cpp`, explicit widening casts, the

@@ -1003,6 +1003,9 @@ std::optional<Pose> relic_pose(const Body& body, std::string_view id) {
     turn("Neck", Vec3{0, 0, 1}, 4);
     turn("Head", Vec3{0, 0, 1}, 9);
     turn("Head", Vec3{1, 0, 0}, 6);
+    // Face turned towards her right, as in the reference: the landmark likeness score against the
+    // photo (tools/anatomy/fit/likeness.py) is lowest at about -14 degrees (8.4% frontal, 3.1% here).
+    turn("Head", Vec3{0, 1, 0}, -14);
     turn("Chest", Vec3{0, 1, 0}, 6);
     return pose_from_turns(rest, delta, "Nova portrait");
 }
