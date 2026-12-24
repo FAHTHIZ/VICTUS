@@ -779,6 +779,11 @@ struct Look {
     BeardShape beard;                                     // "beard.<control>"
     Accessories accessories;                              // "accessory.<name>" (ADR-0673)
     Outfit outfit;                                        // clothing: "wear" lines (ADR-0770); empty = none
+    // The pose the character is shown in (ADR-0772): "pose <preset>", "pose.turn <joint> <x|y|z>
+    // <degrees>", "pose.reach <effector> <anchor> dx dy dz [pole px py pz]". The body stays in
+    // its rest pose; generate() grows the hair under this pose's head-frame down and viewers and
+    // exporters apply anatomy::pose(body, look.pose).
+    PoseEdit pose;
     std::uint32_t texture_size{0};                        // skin maps; 0 = flat colours, else 256 .. 8192
     std::array<float, 3> flat_color{0.80f, 0.66f, 0.56f}; // linear skin colour without textures
     [[nodiscard]] bool operator==(const Look&) const noexcept = default;

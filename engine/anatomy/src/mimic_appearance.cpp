@@ -111,6 +111,15 @@ std::string write_look(const Look& l) {
         if (l.beard.*c.field != d.beard.*c.field) out += std::format("beard.{} {}\n", c.name, number(l.beard.*c.field));
     out += write_accessories(l.accessories);
     out += write_outfit(l.outfit); // ADR-0770
+    if (!l.pose.base.empty()) out += std::format("pose {}\n", l.pose.base); // ADR-0772
+    for (const PoseEdit::Turn& t : l.pose.turns) {
+        const char* ax = t.axis == math::Vec3{1, 0, 0} ? "x" : t.axis == math::Vec3{0, 1, 0} ? "y" : t.axis == math::Vec3{0, 0, 1} ? "z" : nullptr;
+        if (ax) out += std::format("pose.turn {} {} {}\n", t.joint, ax, number(t.degrees));
+        else out += std::format("pose.turn {} {} {} {} {}\n", t.joint, number(t.axis.x), number(t.axis.y), number(t.axis.z), number(t.degrees));
+    }
+    for (const PoseEdit::Reach& r : l.pose.reach)
+        out += std::format("pose.reach {} {} {} {} {} pole {} {} {}\n", r.effector, r.anchor, number(r.offset.x), number(r.offset.y),
+                           number(r.offset.z), number(r.pole.x), number(r.pole.y), number(r.pole.z));
     return out;
 }
 
@@ -209,7 +218,8 @@ LookResult parse_look(std::string_view text) {
         if (const std::size_t hash = line.find('#'); hash != std::string_view::npos) line = line.substr(0, hash);
         line = trim(line);
         if (!line.starts_with("look.") && !line.starts_with("hair.") && !line.starts_with("beard.") && !line.starts_with("makeup.") &&
-            !line.starts_with("accessory.") && !line.starts_with("wear ") && !line.starts_with("outfit"))
+            !line.starts_with("accessory.") && !line.starts_with("wear ") && !line.starts_with("outfit") &&
+            !line.starts_with("pose ") && !line.starts_with("pose."))
             continue;
         r.any = true;
         const auto f = fields(line);
@@ -238,6 +248,54 @@ LookResult parse_look(std::string_view text) {
                 return warn(std::format("'{}' needs a whole number 0 .. {}", key, hi));
             out = v;
         };
+        if (key == "pose" || key.starts_with("pose.")) { // ADR-0772
+            std::vector<float> v;
+            const auto nums = [&](std::size_t from, std::size_t count) {
+                v.clear();
+                for (std::size_t i = from; i < from + count; ++i) {
+                    float x = 0;
+                    if (i >= f.size() || !to_number(f[i], x)) return false;
+                    v.push_back(x);
+                }
+                return true;
+            };
+            if (key == "pose") {
+                const auto ps = poses();
+                if (f.size() != 2 || std::none_of(ps.begin(), ps.end(), [&](const PoseInfo& p) { return p.id == f[1]; }))
+                    warn(std::format("'pose' needs a pose preset id"));
+                else l.pose.base = std::string(f[1]);
+            } else if (key == "pose.turn") {
+                PoseEdit::Turn t;
+                if (f.size() == 4 && (f[2] == "x" || f[2] == "y" || f[2] == "z") && nums(3, 1)) {
+                    t.axis = f[2] == "x" ? math::Vec3{1, 0, 0} : f[2] == "y" ? math::Vec3{0, 1, 0} : math::Vec3{0, 0, 1};
+                    t.degrees = v[0];
+                } else if (f.size() == 6 && nums(2, 4)) {
+                    t.axis = {v[0], v[1], v[2]}, t.degrees = v[3];
+                } else {
+                    warn("'pose.turn' needs a joint, an axis (x, y, z or three numbers) and degrees");
+                    continue;
+                }
+                t.joint = std::string(f[1]);
+                l.pose.turns.push_back(std::move(t));
+            } else if (key == "pose.reach") {
+                PoseEdit::Reach r;
+                if (f.size() < 6 || !nums(3, 3) || (f.size() != 6 && (f.size() != 10 || f[6] != "pole"))) {
+                    warn("'pose.reach' needs an effector joint, an anchor joint and dx dy dz [pole px py pz]");
+                    continue;
+                }
+                r.effector = std::string(f[1]), r.anchor = std::string(f[2]), r.offset = {v[0], v[1], v[2]};
+                if (f.size() == 10) {
+                    if (!nums(7, 3)) {
+                        warn("'pose.reach ... pole' needs three numbers");
+                        continue;
+                    }
+                    r.pole = {v[0], v[1], v[2]};
+                }
+                l.pose.reach.push_back(std::move(r));
+            } else
+                warn(std::format("unknown look '{}'", key));
+            continue;
+        }
         if (key.starts_with("accessory.")) { // ADR-0673
             std::vector<float> v;
             bool ok = f.size() >= 2;
@@ -348,6 +406,18 @@ Body generate(const Design& design, const Look& look, bool textures,
         h.seed = look.hair_seed;
         h.shape = look.hair;
         if (hair_down) h.down = hair_down(body);
+        else if (!look.pose.empty()) // ADR-0772: hang straight in the pose the character is shown in
+            if (const std::optional<Pose> P = pose(body, look.pose)) {
+                math::Quat wr{};
+                std::vector<math::Quat> w(body.joints.size());
+                for (std::size_t j = 0; j < body.joints.size(); ++j) {
+                    const int p = body.joints[j].parent;
+                    w[j] = p >= 0 ? w[std::size_t(p)] * P->rotation[j] : P->rotation[j];
+                    if (body.joints[j].name == "Head") wr = w[j] * body.joints[j].world_rotation.conjugate();
+                }
+                const math::Vec3 d = wr.conjugate().rotate(math::Vec3{0, -1, 0});
+                h.down = {d.x, d.y, d.z};
+            }
         (void)add_hair(body, h);
     }
     if (look.beard_style != BeardStyle::None) {

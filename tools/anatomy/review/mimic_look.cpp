@@ -301,6 +301,7 @@ int main(int argc, char** argv) {
         at = comma + 1;
     }
     Body body;
+    PoseEdit recipe_pose;
     if (!recipe_path.empty()) {
         // A full .gbody (design and look lines: hair, makeup, accessories), as mimic::generate makes it.
         const auto t0r = std::chrono::steady_clock::now();
@@ -314,6 +315,7 @@ int main(int argc, char** argv) {
         rl.look.texture_size = opt.skin_size;
         look = rl.look.skin;
         body = mimic::generate(mimic::parse_text(text).design, rl.look, true);
+        recipe_pose = rl.look.pose; // ADR-0772: shown in the recipe's pose unless pose= says otherwise
         std::fprintf(stderr, "recipe %s %.0f ms, %zu vertices, %zu triangles\n", recipe_path.c_str(),
                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0r).count(), body.positions.size(), body.indices.size() / 3);
     } else {
@@ -444,8 +446,13 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "LOD%d: %zu triangles, max error %.2f mm, face %.2f mm, coverage %.3f\n", lod,
                      l.indices.size() / 3, l.max_error * 1e3, l.face_error * 1e3, l.screen_coverage);
     }
-    if (!pose_id.empty()) {
-        const std::optional<Pose> P = posefit ? pose(body, pose_id) : pose(body.joints, pose_id);
+    if (pose_id == "none") pose_id.clear(), recipe_pose = {};
+    if (!pose_id.empty() || !recipe_pose.empty()) {
+        float miss = 0;
+        const std::optional<Pose> P = !recipe_pose.empty() && pose_id.empty() ? pose(body, recipe_pose, &miss)
+                                      : posefit                            ? pose(body, pose_id)
+                                                                           : pose(body.joints, pose_id);
+        if (miss > 0.002f) std::fprintf(stderr, "pose: a reach misses its target by %.1f mm\n", miss * 1e3);
         if (!P) return std::fprintf(stderr, "unknown pose %s\n", pose_id.c_str()), 2;
         std::vector<Vec3> pos, nrm;
         if (corr) mimic::skin_corrected(body, *P, pos, nrm);

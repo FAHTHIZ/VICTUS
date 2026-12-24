@@ -9749,3 +9749,13 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** A recipe can describe a much wider range of outfits without engine code. Buckles, rings, lapels as a separate folded layer, patches and seams are not modelled yet; the open front is a straight cut, so a jacket's lapel line comes from `plunge`.
 
+### ADR-0772: Pose edits: presets, turns and two-bone reaches in a recipe
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** Bodies could be shown only in the rest A-pose or one of seven fixed presets (ADR-0603). Portrait replicas (Nova raises her right hand to the temple of her glasses) and any user-made character need arbitrary poses, described in the `.gbody` recipe rather than in engine code, and a hand or foot must be placeable on a target without hand-tuning joint angles.
+
+**Decision:** `anatomy::PoseEdit` is a preset id (fitted to the skin, ADR-0649), then `turns` (the pose_from_turns convention: rotations about rest world axes, inherited by children) and then `reach` targets. A reach is analytic two-bone IK: the effector joint goes to the anchor joint's posed position plus an offset turned with the anchor, by bending the limb's middle joint (`LowerArm.*` / `LowerLeg.*`, not the twist joints) to the interior angle the distance needs, swinging its root (`UpperArm.*` / `UpperLeg.*`) onto the target and twisting about the root-target axis so the elbow or knee lies towards a pole direction; four rounds converge to under 0.5 mm, and an unreachable target leaves the limb pointing at it with the miss reported. `pose(body, edit, &miss)` returns an ordinary `Pose`. MIMIC looks carry the edit as `pose <preset>`, `pose.turn <joint> <x|y|z|ax ay az> <degrees>` and `pose.reach <effector> <anchor> dx dy dz [pole px py pz]`; `mimic::generate` grows the scalp hair under that pose's head-frame down (ADR-0684) and the review renderer shows a recipe in its pose (`pose=none` for rest).
+
+**Consequences:** A recipe can pose a character from any preset without code, and the same IK serves future tools (props in hands, feet on steps). Reaches do not avoid the body (a target behind the head can pass the arm through it), the hand keeps the forearm's orientation unless turned, and the GLB export still writes presets only as `display_pose`.
+

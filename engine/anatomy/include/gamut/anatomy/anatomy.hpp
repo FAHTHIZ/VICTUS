@@ -304,6 +304,36 @@ struct Pose {
 // rotation about axes of the rest pose's world frame, inherited by its children), then the feet
 // are grounded as above (fixed display poses are built this way).
 [[nodiscard]] Pose pose_from_turns(std::span<const Joint> rest, std::span<const math::Quat> world_delta, std::string name = {});
+// A pose edit (ADR-0772): a preset (fitted to the skin as above), then turns, then reaches, so a
+// recipe can describe any pose from a basic one. `turns` are pose_from_turns turns (rest world
+// axes, inherited by children), applied after the preset's own turns of the same joint. Each
+// reach is two-bone IK: the effector joint (a hand, a fingertip, a foot) is brought to the anchor
+// joint's posed position plus `offset` (rest world axes, turned with the anchor), by bending the
+// limb's middle joint (LowerArm / LowerLeg) and swinging its root (UpperArm / UpperLeg), with
+// the elbow or knee turned towards `pole` (a rest world direction from the limb's root).
+struct PoseEdit {
+    struct Turn {
+        std::string joint;
+        math::Vec3 axis{1, 0, 0};
+        float degrees{0};
+        [[nodiscard]] bool operator==(const Turn&) const noexcept = default;
+    };
+    struct Reach {
+        std::string effector, anchor;
+        math::Vec3 offset{};
+        math::Vec3 pole{0, -1, -0.3f};
+        [[nodiscard]] bool operator==(const Reach&) const noexcept = default;
+    };
+    std::string base; // pose preset id, empty = the rest pose
+    std::vector<Turn> turns;
+    std::vector<Reach> reach;
+    [[nodiscard]] bool empty() const noexcept { return base.empty() && turns.empty() && reach.empty(); }
+    [[nodiscard]] bool operator==(const PoseEdit&) const noexcept = default;
+};
+// nullopt for an unknown preset; unknown joints are skipped. `miss_m` (optional) receives the
+// largest distance left between an effector and its target (0 when every reach is in range).
+[[nodiscard]] std::optional<Pose> pose(const Body& body, const PoseEdit& edit, float* miss_m = nullptr);
+
 // The body's vertices and normals in `pose` (linear blend skinning on the CPU; about a
 // millisecond for the template). `positions`/`normals` are resized to the vertex count.
 void skin(const Body& body, const Pose& pose, std::vector<math::Vec3>& positions, std::vector<math::Vec3>& normals);

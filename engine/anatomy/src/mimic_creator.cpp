@@ -333,8 +333,8 @@ TextResult parse_text(std::string_view text) {
             continue;
         }
         if (key.starts_with("look.") || key.starts_with("hair.") || key.starts_with("beard.") || key.starts_with("makeup.") ||
-            key.starts_with("accessory."))
-            continue; // parse_look()
+            key.starts_with("accessory.") || key == "wear" || key.starts_with("outfit") || key == "pose" || key.starts_with("pose."))
+            continue; // parse_look() (wear / outfit: ADR-0770, pose: ADR-0772)
         if (key == "preset") {
             if (const Preset* pr = find_preset(val)) r.design = pr->design;
             else warn(std::format("unknown preset '{}'", val));

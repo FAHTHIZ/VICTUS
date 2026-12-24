@@ -137,7 +137,15 @@ ArmGap arm_gap(const Body& body, const std::vector<Vec3>& pos, const std::vector
 
 } // namespace
 
-std::optional<Pose> pose(const Body& body, std::string_view id) {
+namespace {
+// The preset fitted to the skin (ADR-0649); `turns_out` receives the per-joint turns it used.
+std::optional<Pose> pose_fitted(const Body& body, std::string_view id, std::vector<Quat>* turns_out);
+} // namespace
+
+std::optional<Pose> pose(const Body& body, std::string_view id) { return pose_fitted(body, id, nullptr); }
+
+namespace {
+std::optional<Pose> pose_fitted(const Body& body, std::string_view id, std::vector<Quat>* turns_out) {
     const std::span<const Joint> rest = body.joints;
     const PoseDef* def = nullptr;
     for (const PoseDef& p : kPoses)
@@ -151,6 +159,7 @@ std::optional<Pose> pose(const Body& body, std::string_view id) {
         base[std::size_t(j)] = Quat::axis_angle(t.axis, t.degrees * 3.14159265f / 180.0f) * base[std::size_t(j)];
     }
     Pose out = pose_from_turns(rest, base, std::string(def->info.label));
+    if (turns_out) *turns_out = base;
     if (body.skin_weights.size() != body.positions.size() || body.skin_joints.size() != body.positions.size())
         return out;
     // ADR-0649: arms that hang beside the body open just enough for the forearm and hand to clear
@@ -209,8 +218,98 @@ std::optional<Pose> pose(const Body& body, std::string_view id) {
                 delta[std::size_t(ua[s])] =
                     Quat::axis_angle(Z, (s == 0 ? open[s] : -open[s]) * 3.14159265f / 180.0f) * delta[std::size_t(ua[s])];
         out = pose_from_turns(rest, delta, std::string(def->info.label));
+        if (turns_out) *turns_out = delta;
     }
     return out;
+}
+
+// Shortest-arc rotation taking direction a to direction b.
+Quat arc(Vec3 a, Vec3 b) {
+    a = math::normalize(a), b = math::normalize(b);
+    const float c = std::clamp(math::dot(a, b), -1.0f, 1.0f);
+    Vec3 ax = math::cross(a, b);
+    if (math::length(ax) < 1e-6f) {
+        if (c > 0) return Quat{};
+        ax = std::abs(a.x) < 0.9f ? math::cross(a, Vec3{1, 0, 0}) : math::cross(a, Vec3{0, 1, 0});
+    }
+    return Quat::axis_angle(math::normalize(ax), std::acos(c));
+}
+
+// Per joint: the posed world rotation relative to rest (A_j = A_parent * D_j, see pose_from_turns).
+std::vector<Quat> world_turns(std::span<const Joint> rest, std::span<const Quat> D) {
+    std::vector<Quat> A(rest.size());
+    for (std::size_t j = 0; j < rest.size(); ++j) A[j] = rest[j].parent >= 0 ? A[std::size_t(rest[j].parent)] * D[j] : D[j];
+    return A;
+}
+
+// Turn joint j (and its children) by the world rotation R about its own position.
+void turn_world(std::span<const Joint> rest, std::vector<Quat>& D, int j, Quat R) {
+    const std::vector<Quat> A = world_turns(rest, D);
+    const Quat Ap = rest[std::size_t(j)].parent >= 0 ? A[std::size_t(rest[std::size_t(j)].parent)] : Quat{};
+    D[std::size_t(j)] = normalized(Ap.conjugate() * R * Ap * D[std::size_t(j)]);
+}
+} // namespace
+
+std::optional<Pose> pose(const Body& body, const PoseEdit& edit, float* miss_m) {
+    const std::span<const Joint> rest = body.joints;
+    const std::size_t n = rest.size();
+    std::vector<Quat> D(n);
+    std::string name = "Custom";
+    if (!edit.base.empty()) {
+        const std::optional<Pose> b = pose_fitted(body, edit.base, &D);
+        if (!b) return std::nullopt;
+        name = b->name;
+        D.resize(n);
+    }
+    for (const PoseEdit::Turn& t : edit.turns) {
+        const int j = find_joint(rest, t.joint);
+        if (j < 0 || math::length(t.axis) < 1e-6f) continue;
+        D[std::size_t(j)] = Quat::axis_angle(math::normalize(t.axis), t.degrees * 3.14159265f / 180.0f) * D[std::size_t(j)];
+    }
+    float miss = 0;
+    for (const PoseEdit::Reach& r : edit.reach) {
+        const int e = find_joint(rest, r.effector), an = find_joint(rest, r.anchor);
+        if (e < 0 || an < 0) continue;
+        // The limb: the nearest ancestors LowerArm.*/LowerLeg.* (middle) and UpperArm.*/UpperLeg.* (root).
+        int mid = -1, root = -1;
+        for (int a = rest[std::size_t(e)].parent; a >= 0; a = rest[std::size_t(a)].parent) {
+            const std::string& nm = rest[std::size_t(a)].name;
+            if (mid < 0 && (nm.starts_with("LowerArm.") || nm.starts_with("LowerLeg."))) mid = a; // not the twist joints
+            else if (mid >= 0 && (nm.starts_with("UpperArm.") || nm.starts_with("UpperLeg."))) { root = a; break; }
+        }
+        if (mid < 0 || root < 0) continue;
+        float last = 0;
+        for (int iter = 0; iter < 4; ++iter) {
+            Pose P = pose_from_turns(rest, D);
+            const std::vector<Quat> A = world_turns(rest, D);
+            const Vec3 goal = P.world_position[std::size_t(an)] + A[std::size_t(an)].rotate(r.offset);
+            Vec3 S = P.world_position[std::size_t(root)], E = P.world_position[std::size_t(mid)], T = P.world_position[std::size_t(e)];
+            const float l1 = math::length(E - S), l2 = math::length(T - E);
+            const float d = std::clamp(math::length(goal - S), std::abs(l1 - l2) + 1e-3f, l1 + l2 - 1e-3f);
+            // 1. Bend the middle joint to the interior angle the distance needs.
+            const float th = std::acos(std::clamp(math::dot(math::normalize(S - E), math::normalize(T - E)), -1.0f, 1.0f));
+            const float th2 = std::acos(std::clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1.0f, 1.0f));
+            Vec3 bend = math::cross(E - S, T - E);
+            if (math::length(bend) < 1e-6f) bend = math::cross(E - S, r.pole);
+            if (math::length(bend) > 1e-6f) turn_world(rest, D, mid, Quat::axis_angle(math::normalize(bend), th - th2));
+            // 2. Swing the root so the effector points at the goal.
+            P = pose_from_turns(rest, D);
+            T = P.world_position[std::size_t(e)];
+            turn_world(rest, D, root, arc(T - S, goal - S));
+            // 3. Twist about the root-goal axis so the middle joint lies towards the pole.
+            P = pose_from_turns(rest, D);
+            E = P.world_position[std::size_t(mid)];
+            const Vec3 ax = math::normalize(goal - S);
+            const Vec3 pe = (E - S) - ax * math::dot(E - S, ax), pp = r.pole - ax * math::dot(r.pole, ax);
+            if (math::length(pe) > 1e-4f && math::length(pp) > 1e-4f) turn_world(rest, D, root, arc(pe, pp));
+            P = pose_from_turns(rest, D);
+            last = math::length(P.world_position[std::size_t(e)] - goal);
+            if (last < 5e-4f) break;
+        }
+        miss = std::max(miss, last);
+    }
+    if (miss_m) *miss_m = miss;
+    return pose_from_turns(rest, D, name);
 }
 
 Pose pose_from_turns(std::span<const Joint> rest, std::span<const Quat> delta, std::string name) {

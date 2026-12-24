@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Pose edits (ADR-0772): `anatomy::PoseEdit` poses a body from a preset plus per-joint turns and two-bone IK reaches (a fingertip to a point beside the head, a foot to a step); `.gbody` recipes carry `pose`, `pose.turn` and `pose.reach` lines, hair grows to hang straight in that pose and the MIMIC review renderer shows it.
 - Sequencer rotation curves (ADR-0989): the curve editor shows rotation keys as pitch, yaw and roll in degrees (unwrapped past 180) that can be dragged, typed and inserted; tangents stay automatic and the curves are behind the Rotation toggles.
 - MIMIC wardrobe cut overrides (ADR-0771): `wear` lines take `hem`, `sleeve`, `neck`, `plunge`, `open`, `at`, `width`, `offset` and `gloss`, and five new garments (`jacket`, `crop_top`, `belt`, `strap`, fingerless `gloves`) dress cropped, open, plunging and strapped outfits; belts and straps can be worn more than once.
 - Groom anti-aliasing (ADR-0988): strand hair computes each pixel's exact fibre coverage and blends partly covered strands order-independently over the scene, so thin and distant hair is smooth and stable without dither noise or TAA; `RenderSettings::strand_blend` controls it.
