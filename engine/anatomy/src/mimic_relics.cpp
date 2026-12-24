@@ -903,19 +903,19 @@ hair.layers 0.55
 hair.part 0
 hair.sweep -0.8
 hair.volume 0.8
-hair.bang_side -0.7
+hair.bang_side -0.5
 hair.tuck 0.6
 hair.frizz 0.04
 hair.width 0.9
 hair.clump 0.75
 hair.wisp 0.6
 accessory.glasses 1
-accessory.glasses.wire_mm 0.9
-accessory.glasses.roundness 0.85
-accessory.glasses.lift_mm -0.5
-accessory.glasses.lens_width_mm 52
-accessory.glasses.lens_height_mm 35
-accessory.glasses.frame_color 0.38 0.37 0.36
+accessory.glasses.wire_mm 1.2
+accessory.glasses.roundness 0.75
+accessory.glasses.lift_mm -1.5
+accessory.glasses.lens_width_mm 55
+accessory.glasses.lens_height_mm 42
+accessory.glasses.frame_color 0.25 0.25 0.26
 accessory.earring 1
 accessory.choker 1
 accessory.choker.width_mm 18
