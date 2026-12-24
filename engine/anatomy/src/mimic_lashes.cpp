@@ -21,7 +21,6 @@ using math::Vec3;
 
 constexpr int kSegments = 4;                     // per lash
 constexpr int kLashVerts = 2 * (kSegments + 1);  // per lash
-constexpr int kLashTris = 2 * kSegments;         // per lash
 constexpr int kUpperFront = 75, kUpperBack = 45, kLower = 40;
 constexpr int kPerEye = kUpperFront + kUpperBack + kLower;
 

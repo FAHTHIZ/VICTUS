@@ -749,12 +749,12 @@ int cmd_body(const std::vector<std::string>& a) {
                            }))
             return error(*e);
         if (p.has("asymmetry")) {
-            const std::string a = p.get("asymmetry");
+            const std::string asym = p.get("asymmetry");
             float strength = 0;
             unsigned long long seed = mimic_params.asymmetry_seed;
             char* stop = nullptr;
-            strength = std::strtof(a.c_str(), &stop);
-            if (stop == a.c_str() || !(strength >= 0.0f && strength <= 2.0f))
+            strength = std::strtof(asym.c_str(), &stop);
+            if (stop == asym.c_str() || !(strength >= 0.0f && strength <= 2.0f))
                 return error("--asymmetry needs a strength 0 .. 2, optionally followed by ,SEED");
             if (*stop == ',') {
                 char* end = nullptr;
