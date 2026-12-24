@@ -2,7 +2,10 @@
 #include "doctest.h"
 #include "gamut/core/json.hpp"
 
+#include <charconv>
 #include <cstdint>
+#include <cstring>
+#include <string>
 #include <limits>
 
 using namespace gamut;
@@ -129,4 +132,47 @@ TEST_CASE("json: escaped and plain runs round trip; Value stays compact") {
     CHECK(copy == doc);
     copy.set("s", "changed");
     CHECK(doc["s"].as_string() == tricky);
+}
+
+// ADR-1005: the number fast path and the word-at-a-time string scan must give exactly what the
+// general paths give.
+TEST_CASE("json: fast number path matches from_chars bit for bit") {
+    const char* cases[] = {"0", "-0", "7", "-12", "1.5", "-0.25", "0.1", "0.3", "3.14159", "123456789012345",
+                           "9007199254740992", "9007199254740993", "0.7234567403793335", "1234567890123456789",
+                           "12345678901234567890", "0.0000000000000000000001", "0.00000000000000000000001",
+                           "1e5", "2.5E-3", "01", "-0.0", "4503599627370497.5"};
+    for (const char* c : cases) {
+        CAPTURE(c);
+        auto r = json::parse(c);
+        REQUIRE(r.ok());
+        double ref = 0;
+        const std::string_view sv(c);
+        REQUIRE(std::from_chars(sv.data(), sv.data() + sv.size(), ref).ec == std::errc());
+        const double got = r->as_number();
+        CHECK(std::memcmp(&got, &ref, sizeof got) == 0);
+    }
+    for (const char* bad : {"-", "1.2.3", "1-2", "--1", "1e", "0x10"}) {
+        CAPTURE(bad);
+        CHECK_FALSE(json::parse(bad).ok());
+    }
+}
+
+TEST_CASE("json: strings around eight-byte boundaries round trip") {
+    for (std::size_t len = 0; len < 40; ++len) {
+        for (const char special : {'"', '\\', '\n', '\x01', 'a'}) {
+            for (std::size_t at = 0; at <= len; ++at) {
+                std::string s(len, 'x');
+                if (at < len) s[at] = special;
+                const std::string text = json::stringify(json::Value(s), false);
+                auto back = json::parse(text);
+                REQUIRE(back.ok());
+                CHECK(back->as_string() == s);
+                auto in_object = json::parse("{" + text + ":" + text + "}");
+                REQUIRE(in_object.ok());
+                CHECK((*in_object)[s].as_string() == s);
+            }
+        }
+    }
+    CHECK_FALSE(json::parse("\"abcdefghij\x01klm\"").ok());
+    CHECK_FALSE(json::parse("\"abcdefghijklmnop").ok());
 }

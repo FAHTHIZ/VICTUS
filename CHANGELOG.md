@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- JSON parsing scans strings eight bytes at a time, builds escape-free strings once at their final size and converts short decimal numbers exactly without `from_chars` (ADR-1005): 16 % fewer instructions on a 16 MB document, with bit-identical results.
 - MIMIC review backdrop (ADR-0782): `bg=city` is now a defocused night city (towers with lit window grids, red beacons, soft bokeh) instead of cartoon discs.
 - MIMIC iris size (ADR-0781): `look.iris_size` (0..1) paints up to a 20 % wider iris for stylised large-eyed faces; Nova uses 1 with `face.eye_open 0.6`.
 - Hair under shadowed spot and point lights is no longer black behind other hair: strands read local shadows as three layered taps with Beer-Lambert falloff (96 % of the light behind 5 mm of hair, 0 behind a card), 3 taps instead of 9 (ADR-1004).

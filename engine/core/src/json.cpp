@@ -15,6 +15,35 @@ const std::string kEmptyString;
 const Array kEmptyArray;
 const Object kEmptyObject;
 const Value kNull;
+
+// SWAR scan (ADR-1005): true when any byte of `w` is '"', '\\' or a control byte (< 0x20), the
+// bytes a JSON string run stops at. Each test can only report a false positive in a byte above a
+// true positive (the borrow runs upward), so "any byte matches" is exact.
+constexpr std::uint64_t kOnes = 0x0101010101010101ull;
+constexpr std::uint64_t kHighs = 0x8080808080808080ull;
+[[nodiscard]] inline bool swar_has_string_stop(std::uint64_t w) noexcept {
+    const std::uint64_t q = w ^ (kOnes * 0x22u);
+    const std::uint64_t b = w ^ (kOnes * 0x5Cu);
+    const std::uint64_t found = ((q - kOnes) & ~q) | ((b - kOnes) & ~b) | ((w - kOnes * 0x20u) & ~w);
+    return (found & kHighs) != 0;
+}
+[[nodiscard]] inline bool is_string_stop(unsigned char u) noexcept { return u == '"' || u == '\\' || u < 0x20; }
+// Index of the first string-stop byte in [p, end), or end - p.
+[[nodiscard]] inline std::size_t plain_run(const char* p, const char* end) noexcept {
+    const char* s = p;
+    while (end - s >= 8) {
+        std::uint64_t w;
+        std::memcpy(&w, s, 8);
+        if (swar_has_string_stop(w)) break;
+        s += 8;
+    }
+    while (s != end && !is_string_stop(static_cast<unsigned char>(*s))) ++s;
+    return static_cast<std::size_t>(s - p);
+}
+
+// Exact powers of ten representable in a double (10^22 is the largest).
+constexpr double kExactPow10[] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,  1e8,  1e9,  1e10, 1e11,
+                                  1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
 } // namespace
 
 Value& Value::operator=(const Value& other) {
@@ -144,6 +173,8 @@ private:
         }
     }
     void skip_ws() {
+        // Most calls land on a token directly (compact files, or after the indentation run).
+        if (pos_ < text_.size() && static_cast<unsigned char>(text_[pos_]) > ' ' && text_[pos_] != '/') return;
         while (pos_ < text_.size()) {
             const char c = text_[pos_];
             if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
@@ -181,6 +212,10 @@ private:
         case 't': out = Value(true); return literal("true");
         case 'f': out = Value(false); return literal("false");
         case '"': {
+            if (std::string_view view; plain_string(view)) {
+                out = Value(view);
+                return true;
+            }
             std::string s;
             if (!parse_string(s)) return false;
             out = Value(std::move(s));
@@ -198,6 +233,45 @@ private:
         if (pos_ >= text_.size() || !(text_[pos_] >= '0' && text_[pos_] <= '9')) {
             set_error("invalid value");
             return false;
+        }
+        // Fast path (ADR-1005): `-?digits(.digits)?` with at most 19 significant digits whose value
+        // fits in 2^53 and at most 22 fraction digits is exact as an integer divided by an exact power
+        // of ten, which IEEE division rounds correctly: bit-identical to from_chars. Anything else
+        // (exponents, long mantissas, malformed text) takes the general path below.
+        {
+            const char* const begin = text_.data();
+            std::size_t p = pos_;
+            const bool negative = begin[start] == '-';
+            std::uint64_t mantissa = 0;
+            int digits = 0;
+            while (p < text_.size() && begin[p] >= '0' && begin[p] <= '9') {
+                mantissa = mantissa * 10 + static_cast<std::uint64_t>(begin[p] - '0');
+                ++digits;
+                ++p;
+            }
+            int fraction = 0;
+            bool ok = digits <= 19;
+            if (ok && p < text_.size() && begin[p] == '.') {
+                ++p;
+                while (p < text_.size() && begin[p] >= '0' && begin[p] <= '9') {
+                    mantissa = mantissa * 10 + static_cast<std::uint64_t>(begin[p] - '0');
+                    ++fraction;
+                    ++p;
+                }
+                ok = fraction > 0 && digits + fraction <= 19 && fraction <= 22;
+            }
+            if (ok && mantissa <= (std::uint64_t{1} << 53)) {
+                const char next = p < text_.size() ? begin[p] : ' ';
+                const bool more = (next >= '0' && next <= '9') || next == '.' || next == 'e' || next == 'E' ||
+                                  next == '+' || next == '-';
+                if (!more) {
+                    double d = static_cast<double>(mantissa);
+                    if (fraction > 0) d /= kExactPow10[fraction];
+                    pos_ = p;
+                    out = Value(negative ? -d : d);
+                    return true;
+                }
+            }
         }
         while (pos_ < text_.size()) {
             const char ch = text_[pos_];
@@ -255,6 +329,19 @@ private:
         return true;
     }
 
+    // Fast path for a string without escapes (nearly all keys and values): `pos_` is at the opening
+    // quote; on success `out` views the characters and `pos_` is past the closing quote. Callers
+    // construct their std::string once from the view instead of growing it.
+    bool plain_string(std::string_view& out) {
+        const std::size_t begin = pos_ + 1;
+        const std::size_t len = plain_run(text_.data() + begin, text_.data() + text_.size());
+        const std::size_t close = begin + len;
+        if (close >= text_.size() || text_[close] != '"' || len > limits_.max_string_bytes) return false;
+        out = text_.substr(begin, len);
+        pos_ = close + 1;
+        return true;
+    }
+
     bool parse_string(std::string& out) {
         ++pos_; // opening quote
         while (true) {
@@ -267,12 +354,7 @@ private:
                 return false;
             }
             // Copy the run of plain characters up to the next quote, backslash or control byte at once.
-            std::size_t run = pos_;
-            while (run < text_.size()) {
-                const auto u = static_cast<unsigned char>(text_[run]);
-                if (u == '"' || u == '\\' || u < 0x20) break;
-                ++run;
-            }
+            const std::size_t run = pos_ + plain_run(text_.data() + pos_, text_.data() + text_.size());
             if (run != pos_) {
                 out.append(text_.data() + pos_, run - pos_);
                 pos_ = run;
@@ -379,7 +461,8 @@ private:
                 return false;
             }
             std::string key;
-            if (!parse_string(key)) return false;
+            if (std::string_view view; plain_string(view)) key = std::string(view);
+            else if (!parse_string(key)) return false;
             skip_ws();
             if (pos_ >= text_.size() || text_[pos_] != ':') {
                 set_error("expected ':'");
@@ -423,8 +506,9 @@ void write_string(std::string& out, const std::string& s) {
     const char* plain = s.data(); // start of the run of characters that need no escaping
     const char* const end = s.data() + s.size();
     for (const char* p = s.data(); p != end; ++p) {
+        p += plain_run(p, end);
+        if (p == end) break;
         const char c = *p;
-        if (c != '"' && c != '\\' && static_cast<unsigned char>(c) >= 0x20) continue;
         out.append(plain, p);
         plain = p + 1;
         switch (c) {
