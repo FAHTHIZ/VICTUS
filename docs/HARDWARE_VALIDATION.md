@@ -66,14 +66,14 @@ One row per GPU family, driver and back end that a game could plausibly run on. 
 | Microsoft WARP (CPU) | Windows system | Windows (CI) | Direct3D 12 | Informational only (failures do not fail CI) | CI step "GPU tests on Direct3D 12 (WARP)" |
 | Mesa lavapipe (CPU) | mesa-dist-win | Windows (CI) | Vulkan | Informational only | CI (ADR-0471) |
 | SwiftShader (CPU) | Chromium | Linux, headless | WebGL 2 | Verified: Web export smoke run | [WEB.md](WEB.md) |
-| NVIDIA GeForce / RTX (consumer) | any | Windows, Linux | Vulkan, D3D12 | Untested | — |
-| AMD Radeon | RADV, AMD Adrenalin | Linux, Windows | Vulkan, D3D12 | Untested | — |
-| Intel integrated and Arc | ANV, Intel Windows driver | Linux, Windows | Vulkan, D3D12 | Untested | — |
-| Apple M-series (physical) | macOS system driver | macOS | Metal | Untested | — |
-| Qualcomm Adreno | vendor | Android | Vulkan, OpenGL ES | Untested | — |
-| Arm Mali | vendor | Android | Vulkan, OpenGL ES | Untested | — |
-| Imagination PowerVR, Samsung Xclipse | vendor | Android | Vulkan, OpenGL ES | Untested | — |
-| Any physical GPU | — | any | WebGL 2 in Chrome, Firefox or Safari | Untested | — |
+| NVIDIA GeForce / RTX (consumer) | any | Windows, Linux | Vulkan, D3D12 | Untested | - |
+| AMD Radeon | RADV, AMD Adrenalin | Linux, Windows | Vulkan, D3D12 | Untested | - |
+| Intel integrated and Arc | ANV, Intel Windows driver | Linux, Windows | Vulkan, D3D12 | Untested | - |
+| Apple M-series (physical) | macOS system driver | macOS | Metal | Untested | - |
+| Qualcomm Adreno | vendor | Android | Vulkan, OpenGL ES | Untested | - |
+| Arm Mali | vendor | Android | Vulkan, OpenGL ES | Untested | - |
+| Imagination PowerVR, Samsung Xclipse | vendor | Android | Vulkan, OpenGL ES | Untested | - |
+| Any physical GPU | - | any | WebGL 2 in Chrome, Firefox or Safari | Untested | - |
 
 ## Not covered yet
 

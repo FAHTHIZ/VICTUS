@@ -75,9 +75,9 @@ Release CLI built at c5b6238 (GCC, `GAMUT_WITH_GRAPHICS=ON`), 2 vCPU Intel Xeon 
 | Metric | 3D template | 2D template |
 |---|---|---|
 | `gamut new` (includes the template lightmap bake for 3D) | 1.61 s | 0.02 s |
-| Headless run (`simulate --frames 1`) | 0.45–0.47 s | 0.01 s |
+| Headless run (`simulate --frames 1`) | 0.45-0.47 s | 0.01 s |
 | Player start (`run --frames 1`), first / second run | 5.61 s / 2.40 s | 0.55 s / 0.55 s |
-| Exported player (`<game> --frames 1`, `--target desktop`) | 2.21–2.53 s | 0.58 s |
+| Exported player (`<game> --frames 1`, `--target desktop`) | 2.21-2.53 s | 0.58 s |
 | Export, `--target all` (two runs) | 5.25 s / 5.17 s, pack 73.1 MB | 0.06 s, pack 0.19 MB |
 | Export, `--target desktop` / `android` | 3.64 s, 42.8 MB / 2.01 s, 22.7 MB | not measured |
 
@@ -89,14 +89,14 @@ Same machine. Each figure was measured in three runs, comparing the build before
 
 | Metric | Before (558ef34) | After (60ad501) |
 |---|---|---|
-| First frame `system.animation.update`, 3D template (`run --frames 2 --quality low --trace`) | 455–597 ms | 71–81 ms |
-| Wall time, `gamut run --frames 2`, 3D template | 3.08–3.34 s | 2.48–2.80 s |
-| Peak resident set, same run | 835–843 MB | 836–844 MB |
+| First frame `system.animation.update`, 3D template (`run --frames 2 --quality low --trace`) | 455-597 ms | 71-81 ms |
+| Wall time, `gamut run --frames 2`, 3D template | 3.08-3.34 s | 2.48-2.80 s |
+| Peak resident set, same run | 835-843 MB | 836-844 MB |
 
 - The animation system used to decode each starter character's whole 178 MB cooked model (every texture variant) just to read its skeleton and clips. It now uses a skeleton-only decode over a memory-mapped file.
-- Most of the remaining 71–81 ms was the import up-to-date check, about 30 ms per model, which re-hashed each 20 MB source on every load. A per-(path, size, mtime) hash cache brings the first-frame animation update to 9.3–9.6 ms and the two-frame run to 2.35–2.44 s.
-- a51dddc decodes only the texture variant the device will upload (`assets::VariantFilter`, from `GpuAssetCache::variant_filter`). On lavapipe, which samples BC7, each starter character's decode drops from every variant (BC7 74.8 MB + ASTC 74.8 MB + RGBA8 6.6 MB) to the BC7 one. With the warm cache, `assets.load_model` takes 34–52 ms per character over three runs at 14edaa7. `GpuAssetCache::add_model` (76–117 ms) and the first `pass.forward` (lavapipe pipeline compilation) are now the largest first-frame costs.
-- Exported packs: every read of a pack entry verifies its BLAKE2b digest (about 13 ms for an 11 MB entry) and decompresses it whole (about 52 ms for a 42 MB character). Animation used to read the whole character just for its skeleton. Export now writes a `.vskel` sidecar (1.8 MB raw, about 150 KB compressed). From the 3D template's Android pack (`gamut run <pack> --frames 2 --quality low`, three runs each, same binary), the first-frame animation update goes from 150–168 ms to 8.6–8.9 ms, large decompressions drop from 4 to 2, and wall time from 3.11–3.17 s to 2.93–2.95 s. The remaining first-frame cost there is `GpuAssetCache::add_model` (about 500 ms per character), which is lavapipe decoding ASTC on the CPU. A phone samples ASTC natively, so that cost does not apply there.
+- Most of the remaining 71-81 ms was the import up-to-date check, about 30 ms per model, which re-hashed each 20 MB source on every load. A per-(path, size, mtime) hash cache brings the first-frame animation update to 9.3-9.6 ms and the two-frame run to 2.35-2.44 s.
+- a51dddc decodes only the texture variant the device will upload (`assets::VariantFilter`, from `GpuAssetCache::variant_filter`). On lavapipe, which samples BC7, each starter character's decode drops from every variant (BC7 74.8 MB + ASTC 74.8 MB + RGBA8 6.6 MB) to the BC7 one. With the warm cache, `assets.load_model` takes 34-52 ms per character over three runs at 14edaa7. `GpuAssetCache::add_model` (76-117 ms) and the first `pass.forward` (lavapipe pipeline compilation) are now the largest first-frame costs.
+- Exported packs: every read of a pack entry verifies its BLAKE2b digest (about 13 ms for an 11 MB entry) and decompresses it whole (about 52 ms for a 42 MB character). Animation used to read the whole character just for its skeleton. Export now writes a `.vskel` sidecar (1.8 MB raw, about 150 KB compressed). From the 3D template's Android pack (`gamut run <pack> --frames 2 --quality low`, three runs each, same binary), the first-frame animation update goes from 150-168 ms to 8.6-8.9 ms, large decompressions drop from 4 to 2, and wall time from 3.11-3.17 s to 2.93-2.95 s. The remaining first-frame cost there is `GpuAssetCache::add_model` (about 500 ms per character), which is lavapipe decoding ASTC on the CPU. A phone samples ASTC natively, so that cost does not apply there.
 
 Peak memory of the exported 3D template, run by the desktop player from the Android-profile pack (ASTC only) at `--quality low` under heaptrack 1.5:
 

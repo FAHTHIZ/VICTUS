@@ -28,8 +28,8 @@ is recorded in the job's `metrics.fallback` so results never pretend to come fro
 |---|---|---|
 | `probe` | lists local GPUs (none in CI) | `nvidia-smi` GPUs/VRAM/driver, CUDA via PyTorch, Vulkan ICD presence and `vulkaninfo` result, CPU/RAM/disk, internet reachability |
 | `texture.upscale` | bicubic (deterministic, CPU) | Real-ESRGAN x4plus (RRDB) or realesr-general-x4v3 (SRVGG), fp16 on each T4 in parallel, tiled; a consistency check downsamples the result and compares it with the original (SSIM/PSNR) and rejects outputs below `min_consistency_ssim` (default 0.85) |
-| `image.compare` | SSIM/PSNR/max-diff between two images (visual QA) | — |
-| `engine.test` | — (needs internet and a GPU) | fetches `--param commit=<sha>` of the public repo (`repo=` to override), installs the NVIDIA Vulkan user-space driver matching the kernel driver plus Xvfb, builds `targets` (default `gamut_gpu_tests gamut_editor_tests`) and runs `ctest -R <tests>` with `GAMUT_HEADLESS_GPU=1`; refuses to run if Vulkan does not see the NVIDIA GPU, so results are never from a software fallback. `sdl_preview=1` builds against the pinned SDL preview (`GAMUT_SDL_PREVIEW=ON`) for per-pass GPU timestamps (ADR-0500) and sets `GAMUT_REQUIRE_GPU_TIMING`, so the timing tests and the groom frame cost fail rather than skip. Outputs `engine_test.log`, `ctest.xml` (JUnit), `ctest_tail.log`, `summary.json` (phase timings, vulkaninfo, pass/fail summary) |
+| `image.compare` | SSIM/PSNR/max-diff between two images (visual QA) | - |
+| `engine.test` |, (needs internet and a GPU) | fetches `--param commit=<sha>` of the public repo (`repo=` to override), installs the NVIDIA Vulkan user-space driver matching the kernel driver plus Xvfb, builds `targets` (default `gamut_gpu_tests gamut_editor_tests`) and runs `ctest -R <tests>` with `GAMUT_HEADLESS_GPU=1`; refuses to run if Vulkan does not see the NVIDIA GPU, so results are never from a software fallback. `sdl_preview=1` builds against the pinned SDL preview (`GAMUT_SDL_PREVIEW=ON`) for per-pass GPU timestamps (ADR-0500) and sets `GAMUT_REQUIRE_GPU_TIMING`, so the timing tests and the groom frame cost fail rather than skip. Outputs `engine_test.log`, `ctest.xml` (JUnit), `ctest_tail.log`, `summary.json` (phase timings, vulkaninfo, pass/fail summary) |
 
 AI upscaling is only allowed for colour textures (`--param kind=color`). Normal, roughness and other data maps are
 refused: super-resolution invents plausible detail, which for data maps is wrong material information. The original
@@ -60,7 +60,7 @@ exact kernel source that would be uploaded, so it can be reviewed before anythin
 1. Create a Kaggle account, verify the phone number (required for GPU), and create an API token.
 2. Provide it in one of these ways (checked in this order): `KAGGLE_API_TOKEN`; `~/.kaggle/access_token` (or
    `$KAGGLE_CONFIG_DIR/access_token`); `KAGGLE_USERNAME` + `KAGGLE_KEY`; `~/.kaggle/kaggle.json`. Tokens are read at
-   request time and sent only as an HTTP header through a private temporary curl config file — never on the command
+   request time and sent only as an HTTP header through a private temporary curl config file, never on the command
    line, in job manifests, logs or kernel metadata.
 3. `gamut-compute providers --refresh` must show `kaggle available`.
 

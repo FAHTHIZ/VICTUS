@@ -65,7 +65,7 @@ A state needs exactly one of `clip`, `blend1d` or `blend2d`. Blend spaces are ph
 | `duration` | Cross-fade in seconds (default 0.2; 0 cuts). |
 | `blend` | `crossfade` (default) samples both states and blends them over `duration`. `inertial` switches to the destination at once and decays the difference from the old motion over `duration` (see [Inertialized transitions](#inertialized-transitions)). Base layer only. |
 | `exit_time` | Optional normalized time of the source state (1 = one cycle). On looping states an exit time below 1 is checked every cycle on the frame that point is crossed; otherwise it holds once reached, and the conditions may become true later. Non-looping states cannot use an exit time above 1. |
-| `offset` | Normalized start time in the destination state, 0–1 (default 0). |
+| `offset` | Normalized start time in the destination state, 0-1 (default 0). |
 | `allow_self` | Any-state transitions only: may restart the state they lead to. Otherwise an any-state transition never re-enters the current state. |
 | `conditions` | All must hold. `{ "parameter", "op", "value" }` with `op` `true`/`false` for bools, `trigger` for triggers (the default for both), and `>`, `>=`, `<`, `<=`, `==`, `!=` with a `value` for float/int parameters. |
 
