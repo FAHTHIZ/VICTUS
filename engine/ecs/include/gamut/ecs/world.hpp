@@ -134,7 +134,10 @@ ComponentId ComponentRegistry::id_of() {
 
 template <typename T>
 [[nodiscard]] inline ComponentId component_id() {
-    return ComponentRegistry::instance().id_of<T>();
+    // Cached per type at the call site's inline instance (ADR-1007): one guard load instead of an
+    // out-of-line ComponentRegistry::instance() and id_of<T>() call on every component access.
+    static const ComponentId id = ComponentRegistry::instance().id_of<T>();
+    return id;
 }
 
 // One packed array per component inside an archetype.
@@ -275,6 +278,11 @@ public:
     World& operator=(const World&) = delete;
 
     [[nodiscard]] Entity create();
+    // Creates an entity directly in the archetype of {Ts...}, constructing each component from
+    // its argument (ADR-1007). Equivalent to create() followed by add<T>(value) for each, but the
+    // entity is inserted once instead of moving through one archetype per component.
+    template <typename... Ts>
+    [[nodiscard]] Entity create_with(Ts&&... values);
     void destroy(Entity e);
     [[nodiscard]] bool alive(Entity e) const noexcept;
     // Entity currently stored at `index`, regardless of generation (null if free).
@@ -398,6 +406,8 @@ private:
     // Moves entity to `to`; returns the new row. Components in both are moved; components only
     // in `from` are destroyed; components only in `to` are left uninitialized.
     std::uint32_t move_entity(Entity e, Record& rec, Archetype* to);
+    // Allocates an entity record and an uninitialized row in `a` (create_with).
+    Entity create_in(Archetype* a);
     [[nodiscard]] const Record* record(Entity e) const noexcept;
 
     template <typename... Ts>
@@ -436,6 +446,23 @@ void Commands::remove(Entity e) {
     ops_.push_back([e](World& w) {
         if (w.alive(e)) w.remove<T>(e);
     });
+}
+
+template <typename... Ts>
+Entity World::create_with(Ts&&... values) {
+    static_assert(sizeof...(Ts) > 0, "create_with needs at least one component");
+    const ComponentId ids[] = {component_id<std::remove_cvref_t<Ts>>()...};
+    Signature sig;
+    for (const ComponentId id : ids) {
+        GAMUT_ASSERT(!sig.test(id), "create_with: duplicate component type");
+        sig.set(id);
+    }
+    Archetype* a = archetype_for(sig);
+    const Entity e = create_in(a);
+    const std::uint32_t row = records_[e.index].row;
+    std::size_t i = 0;
+    (new (a->column(a->column_index(ids[i++])).at(row)) std::remove_cvref_t<Ts>(std::forward<Ts>(values)), ...);
+    return e;
 }
 
 template <typename... Ts, typename Fn>

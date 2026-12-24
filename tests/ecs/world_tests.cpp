@@ -378,3 +378,38 @@ TEST_CASE("ecs: plain-data components relocate with memcpy next to non-trivial o
     }
     CHECK(Tracked::live == live_before);
 }
+
+TEST_CASE("ecs: create_with constructs all components in one archetype") {
+    Tracked::live = 0;
+    {
+        World w;
+        const Entity ref = w.create();
+        w.add<Position>(ref, 1.0f, 2.0f);
+        w.add<Named>(ref, "ref");
+        const std::uint64_t before = w.structural_version();
+        const Entity e = w.create_with(Named{"hero"}, Position{3.0f, 4.0f}, Tracked{});
+        CHECK(w.structural_version() > before);
+        CHECK(w.alive(e));
+        CHECK(w.alive_count() == 2);
+        REQUIRE(w.get<Position>(e));
+        CHECK(w.get<Position>(e)->x == 3.0f);
+        CHECK(w.get<Position>(e)->y == 4.0f);
+        CHECK(w.get<Named>(e)->name == "hero");
+        REQUIRE(w.get<Tracked>(e)->payload);
+        CHECK(Tracked::live == 1);
+        CHECK(w.components_of(e).size() == 3);
+        // Same signature as sequential adds lands in the same archetype.
+        const Entity f = w.create_with(Position{5.0f, 6.0f}, Named{"other"});
+        CHECK(w.count<Position, Named>() == 3);
+        CHECK(w.get<Named>(f)->name == "other");
+        CHECK(w.get<Named>(ref)->name == "ref");
+        w.destroy(e);
+        CHECK(Tracked::live == 0);
+        // Freed slot is reused with a new generation.
+        const Entity g = w.create_with(Velocity{7.0f, 8.0f});
+        CHECK(g.index == e.index);
+        CHECK_FALSE(w.alive(e));
+        CHECK(w.get<Velocity>(g)->y == 8.0f);
+    }
+    CHECK(Tracked::live == 0);
+}

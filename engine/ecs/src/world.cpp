@@ -228,6 +228,26 @@ Entity World::create() {
     return e;
 }
 
+Entity World::create_in(Archetype* a) {
+    GAMUT_ASSERT(!iterating(), "structural change during iteration; use World::commands()");
+    // A row in a non-empty archetype can reallocate its columns, like an add would.
+    ++structural_version_;
+    std::uint32_t index;
+    if (!free_.empty()) {
+        index = free_.back();
+        free_.pop_back();
+    } else {
+        index = static_cast<std::uint32_t>(records_.size());
+        records_.push_back(Record{nullptr, 0, 1});
+    }
+    Record& rec = records_[index];
+    const Entity e{index, rec.generation};
+    rec.archetype = a;
+    rec.row = a->push_uninitialized(e);
+    ++alive_;
+    return e;
+}
+
 void World::destroy(Entity e) {
     GAMUT_ASSERT(!iterating(), "structural change during iteration; use World::commands()");
     if (!alive(e)) return;

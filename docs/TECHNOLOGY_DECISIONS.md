@@ -10100,3 +10100,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** Each queue is a power-of-two ring buffer (`JobRing`) that keeps its capacity, so a warmed-up pool never allocates to queue a job. Each queue also mirrors its size in an atomic written under its mutex; `pop_local`, `steal` and the High/Background takes read it first and skip empty queues without locking. A stale read can only postpone a job to the next poll: `queued_` still keeps workers awake until every job is taken, so the wake-up protocol is unchanged.
 
 **Consequences:** `jobs/submit_wait_100k_empty` goes from 8 333 to 0 allocations per repetition and from 41.1 ms to a median of 34.8 ms (six interleaved runs of 30 repetitions on the 2-vCPU Xeon, Release; the deque with only the empty checks measured 39.5 ms). `parallel_for` is unchanged within noise. The job tests pass under ThreadSanitizer. A queue's ring never shrinks: a burst of N queued jobs keeps N × 40 bytes until the pool is destroyed.
+
+### ADR-1007: Single-step entity creation with a known component set
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** `Scene::create` built every entity with `World::create()` followed by four `add<T>` calls (Id, Name, Transform, Hierarchy). Each add moved the entity to a new archetype: one record lookup, one archetype-graph lookup, a row push in the target and a swap-remove in the source, moving every component already added. `component_id<T>()` also went through the registry singleton and a hash lookup on every call (about 36 instructions in Callgrind).
+
+**Decision:** `World::create_with(Ts&&...)` computes the signature of `{Ts...}`, finds its archetype once, allocates the entity record directly in it and placement-constructs each component from its argument. `component_id<T>()` caches the id in its own function-local static after the first registry lookup. `Scene::create` uses `create_with`.
+
+**Consequences:** `scene/load_10k` goes from a median of 22.4 ms to 20.4 ms and `scene/parse_load_10k` from 48.1 ms to 45.7 ms (three interleaved runs of 15 repetitions each on the 2-vCPU Xeon, Release). The resulting entity is indistinguishable from one built by sequential adds (same archetype, same structural version bump); a new ECS test covers construction, lifetimes, archetype sharing and slot reuse. Duplicate component types in one `create_with` call assert.
