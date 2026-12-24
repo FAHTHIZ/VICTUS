@@ -903,6 +903,12 @@ hair.width 0.9
 hair.clump 0.75
 hair.wisp 0.6
 accessory.glasses 1
+accessory.glasses.wire_mm 0.9
+accessory.glasses.roundness 0.85
+accessory.glasses.lift_mm -0.5
+accessory.glasses.lens_width_mm 52
+accessory.glasses.lens_height_mm 35
+accessory.glasses.frame_color 0.38 0.37 0.36
 accessory.earring 1
 accessory.choker 1
 accessory.necklace 1
