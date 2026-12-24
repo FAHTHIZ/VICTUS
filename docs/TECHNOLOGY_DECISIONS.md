@@ -8729,6 +8729,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1066: High contrast Studio theme
+
+**Status:** Accepted (2026-12-24). Partly closes audit U7 (docs/STUDIO_GAP_AUDIT.md). Builds on ADR-0503 (preferences) and the design tokens in `engine/ui/include/gamut/ui/style.hpp`.
+
+**Context.** Studio had one dark theme whose panels, fields and buttons differ only by small shade steps, with no outlines on fields. That is hard to read with low vision, on a projector or in a bright room. Unity and Unreal ship light and dark skins, and Godot 4.5 has a high-contrast editor theme option.
+
+**Decision.** View > Theme offers Dark and High Contrast (also in the Command Palette); the choice is saved in `studio_preferences.json` as `"theme": "dark" | "high_contrast"`. High Contrast is a colour layer (`Editor::apply_theme_colors`) put on top of the captured Gamut base style each time `apply_ui_scale` rebuilds the style, so interface size, display scale and theme always combine without compounding: black panels, near-black fields and buttons with 1 px light outlines, white text, light grey disabled text, dark blue selection and active title bars, and yellow focus, check marks, slider grabs and drop targets. The design tokens stay `constexpr` (custom-drawn surfaces such as cards and status chips keep their dark-theme colours, which already meet 7:1 with white text), so no engine header changes and the in-game UI is unaffected.
+
+**Consequences.** Every ImGui text/fill pair in High Contrast is at least 7:1 (WCAG AAA) and every outline and value mark at least 3:1 against panels and fields. Not covered: a light theme, custom-drawn widgets that use tokens directly (they do not switch colour), the viewport overlays and gizmo colours, and a screen reader bridge for Studio. Evidence: `gamut_studio_tests` "studio: the high contrast theme keeps every text pair at 7:1 (audit U7, ADR-1066)" and "studio: View > Theme switches the live style and is remembered (ADR-1066)" (live style, interface size kept, preferences round trip).
+
 ### ADR-1065: Extra viewports and Quad View
 
 **Status:** Accepted (2026-12-24). Closes audit E7 (docs/STUDIO_GAP_AUDIT.md). Builds on ADR-0954 (orthographic views).

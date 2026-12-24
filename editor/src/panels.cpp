@@ -929,6 +929,12 @@ void Editor::draw_menu_bar() {
             ImGui::EndMenu();
         }
         kit::tooltip("Make all text and buttons bigger or smaller");
+        if (ImGui::BeginMenu("Theme")) { // ADR-1066
+            if (ImGui::MenuItem("Dark", nullptr, theme_ == Theme::Dark)) set_theme(Theme::Dark);
+            if (ImGui::MenuItem("High Contrast", nullptr, theme_ == Theme::HighContrast)) set_theme(Theme::HighContrast);
+            kit::tooltip("Black panels, white text and outlines, and yellow selection and focus for low vision or bright rooms");
+            ImGui::EndMenu();
+        }
         if (ImGui::BeginMenu("Redraw")) { // ADR-0503
             if (ImGui::MenuItem("Only When Needed", nullptr, redraw_mode_ == RedrawMode::WhenNeeded)) set_redraw_mode(RedrawMode::WhenNeeded);
             kit::tooltip("Draw while something moves or you are working; otherwise wait for input. Uses far less CPU, GPU and remote-desktop bandwidth. In the background the Studio runs at 10 fps");

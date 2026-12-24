@@ -2038,6 +2038,14 @@ public:
     scene::Entity add_ragdoll_lab();
 
     [[nodiscard]] float ui_scale() const noexcept { return ui_scale_; }
+    // Studio colour theme (ADR-1066, audit U7), View > Theme; saved with the preferences.
+    // HighContrast: black panels, white text and outlines, yellow focus and selection, every
+    // text/background pair at least 7:1 (WCAG AAA). Applies on the next frame.
+    enum class Theme : std::uint8_t { Dark, HighContrast };
+    void set_theme(Theme theme);
+    [[nodiscard]] Theme theme() const noexcept { return theme_; }
+    // The ImGui colours `theme` puts on top of the Gamut style (tests check their contrast).
+    static void apply_theme_colors(ImGuiStyle& style, Theme theme);
     // Redraw policy (ADR-0503), View > Redraw; saved with the preferences. WhenNeeded lets the
     // main loop sleep while nothing changes (remote desktop, laptops on battery).
     [[nodiscard]] RedrawMode redraw_mode() const noexcept { return redraw_mode_; }
@@ -3224,6 +3232,7 @@ private:
     void observe_guide(); // ticks Getting Started steps off from undo entries, play and export
     std::uint64_t guide_seen_revision_{0};
     float ui_scale_{1.0f}, applied_ui_scale_{0.0f};
+    Theme theme_{Theme::Dark}, applied_theme_{Theme::Dark};
     RedrawMode redraw_mode_{RedrawMode::WhenNeeded};
     std::string code_editor_command_, code_editor_edit_;
     bool show_code_editor_pref_{false};
