@@ -89,6 +89,13 @@ struct Profile {
     std::uint32_t max_handles{128}; // hard cap across regions (memory and time)
     float teleport_distance{0.5f};  // a handle target jumping farther than this in one step resets
     math::Vec3 gravity{0, -1, 0};   // world down at 1 g (scale for low gravity; zero disables sag)
+    // View policy (ADR-0743): the character's projected height in pixels (Simulator::set_view_pixels)
+    // fades the response from full at view_full_px to nothing at view_off_px; below view_off_px it
+    // stops simulating until the character is 15 % larger again. view_full_px 0 disables the policy.
+    float view_off_px{0}, view_full_px{0};
+    // Hard time budget (ADR-0743): after this many consecutive steps over budget_ms the simulator
+    // fades out and stays off (Stats::budget_off) until set_quality() or reset_budget(). 0: report only.
+    std::uint32_t budget_frames{0};
     std::vector<Region> regions;
     std::vector<Collider> colliders; // at most 32
 };
@@ -99,7 +106,7 @@ struct Profile {
 [[nodiscard]] std::string_view default_profile_text() noexcept;
 
 // Text form: "tissue_profile 1", then "name", "quality", "budget_ms", "max_handles",
-// "teleport_distance" lines and "region <name>" ... "end" blocks with one "key value..." per line
+// "teleport_distance", "gravity", optional "view_pixels <off> <full>" and "budget_frames" lines and "region <name>" ... "end" blocks with one "key value..." per line
 // (keys as in Region) and "collider <name>" ... "end" blocks ("bone <from> <to>", "radius_scale").
 // A region's "collide a b" names colliders. '#' starts a comment.
 [[nodiscard]] std::string to_text(const Profile& profile);
@@ -121,7 +128,13 @@ struct Stats {
     std::uint32_t regions{0};     // profile regions bound to this body (some skin covered)
     std::uint32_t missing_masks{0}; // regions skipped because their mask was not passed
     bool reset{false};            // the last step() reset (first step, reset() or a teleport)
+    bool budget_off{false};       // switched off by Profile::budget_frames (ADR-0743)
 };
+
+// Projected height in pixels of an object `height` metres tall at `distance` metres, for a
+// perspective camera with vertical field of view `vertical_fov` (radians) on `viewport_height` pixels.
+[[nodiscard]] float projected_pixels(float height, float distance, float vertical_fov,
+                                     float viewport_height) noexcept;
 
 class Simulator {
   public:
@@ -142,7 +155,13 @@ class Simulator {
     // Distance and significance throttling: 0 fades the tissue out over a quarter second and then
     // stops simulating; 1 is full. Values in between scale the response.
     void set_significance(float s) noexcept;
+    // Sets the tier and rebinds (clears budget_off, even when the tier is unchanged).
     void set_quality(Quality q);
+    // View policy (Profile::view_off_px / view_full_px): the character's projected height this frame.
+    void set_view_pixels(float pixels) noexcept;
+    [[nodiscard]] float view_significance() const noexcept { return view_sig_; }
+    // Lets a character switched off by the hard time budget simulate again.
+    void reset_budget() noexcept;
     // Per-character enablement: turns a region (Region::name) on or off at run time; it fades over
     // a quarter second like significance, and a region that has faded out is not simulated.
     // Returns false when the profile has no bound region of that name.
@@ -206,6 +225,9 @@ class Simulator {
     std::vector<math::Vec3> offset_;
     float accumulator_{0};
     float significance_{1}, fade_{1};
+    float view_sig_{1};
+    bool view_off_{false}, budget_off_{false};
+    bool fresh_{true}; // no step yet: start at the view level instead of fading from full
     bool primed_{false}, have_velocity_{false};
     Stats stats_;
 };

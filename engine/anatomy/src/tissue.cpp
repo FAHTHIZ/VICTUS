@@ -29,6 +29,8 @@ budget_ms 0.5
 max_handles 128
 teleport_distance 0.5
 gravity 0 -1 0
+# Fade out below 240 px of character height, stop under 60 px (ADR-0743; needs set_view_pixels).
+view_pixels 60 240
 
 region abdomen
   joints Spine
@@ -270,6 +272,8 @@ std::string to_text(const Profile& p) {
     out += std::format("max_handles {}\n", p.max_handles);
     out += "teleport_distance " + fmt_float(p.teleport_distance) + "\n";
     out += "gravity " + fmt_float(p.gravity.x) + " " + fmt_float(p.gravity.y) + " " + fmt_float(p.gravity.z) + "\n";
+    if (p.view_full_px > 0) out += "view_pixels " + fmt_float(p.view_off_px) + " " + fmt_float(p.view_full_px) + "\n";
+    if (p.budget_frames > 0) out += std::format("budget_frames {}\n", p.budget_frames);
     for (const Region& r : p.regions) {
         out += "\nregion " + r.name + "\n  joints";
         for (const std::string& j : r.joints)
@@ -410,6 +414,15 @@ ProfileResult parse_profile(std::string_view text) {
             if (!number(1, 0.0f, 4096.0f, h) || h != std::floor(h))
                 return fail("max_handles needs a whole number 0 .. 4096");
             p.max_handles = std::uint32_t(h);
+        } else if (key == "view_pixels") {
+            if (f.size() != 3 || !number(1, 0.0f, 100000.0f, p.view_off_px) ||
+                !number(2, 0.0f, 100000.0f, p.view_full_px) || !(p.view_full_px > p.view_off_px))
+                return fail("view_pixels needs <off> <full> pixels with full > off");
+        } else if (key == "budget_frames") {
+            float n = 0;
+            if (!number(1, 0.0f, 100000.0f, n) || n != std::floor(n))
+                return fail("budget_frames needs a whole number 0 .. 100000");
+            p.budget_frames = std::uint32_t(n);
         } else if (key == "teleport_distance") {
             if (!number(1, 0.01f, 1000.0f, p.teleport_distance)) return fail("teleport_distance needs 0.01 .. 1000 m");
         } else if (key == "gravity") {
@@ -569,9 +582,37 @@ bool Simulator::region_enabled(std::string_view region) const noexcept {
 }
 
 void Simulator::set_quality(Quality q) {
+    reset_budget();
     if (q == quality_) return;
     quality_ = q;
     build();
+}
+
+void Simulator::reset_budget() noexcept {
+    budget_off_ = false;
+    stats_.budget_off = false;
+    stats_.over_budget = 0;
+}
+
+void Simulator::set_view_pixels(float pixels) noexcept {
+    const float off = profile_.view_off_px, full = profile_.view_full_px;
+    if (!(full > off) || !(pixels >= 0)) {
+        view_off_ = false;
+        view_sig_ = 1;
+        return;
+    }
+    // Hysteresis: stop below `off`, start again only above 1.15 x `off`, so a character hovering at
+    // the threshold does not restart (and reset) every frame.
+    if (view_off_ && pixels > 1.15f * off) view_off_ = false;
+    if (!view_off_ && pixels < off) view_off_ = true;
+    const float t = std::clamp((pixels - off) / (full - off), 0.0f, 1.0f);
+    view_sig_ = view_off_ ? 0.0f : t * t * (3 - 2 * t);
+}
+
+float projected_pixels(float height, float distance, float vertical_fov, float viewport_height) noexcept {
+    const float t = std::tan(0.5f * vertical_fov);
+    if (!(distance > 0) || !(t > 0)) return viewport_height;
+    return viewport_height * height / (2 * distance * t);
 }
 
 void Simulator::build() {
@@ -1016,10 +1057,13 @@ void Simulator::step(float dt, std::span<math::Vec3> positions, std::span<const 
     }
     // Significance fades the output in and out over a quarter second.
     const float fade_rate = 4.0f;
-    if (fade_ < significance_)
-        fade_ = std::min(significance_, fade_ + fade_rate * dt);
+    const float want = budget_off_ ? 0.0f : significance_ * view_sig_; // view policy, ADR-0743
+    if (fresh_) fade_ = want;
+    fresh_ = false;
+    if (fade_ < want)
+        fade_ = std::min(want, fade_ + fade_rate * dt);
     else
-        fade_ = std::max(significance_, fade_ - fade_rate * dt);
+        fade_ = std::max(want, fade_ - fade_rate * dt);
     // Region enablement (ADR-0742) fades at the same rate.
     for (RegionState& rs : regions_)
         rs.gain = rs.on ? std::min(1.0f, rs.gain + fade_rate * dt) : std::max(0.0f, rs.gain - fade_rate * dt);
@@ -1265,6 +1309,8 @@ void Simulator::step(float dt, std::span<math::Vec3> positions, std::span<const 
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     stats_.last_ms = ms;
     stats_.over_budget = ms > double(profile_.budget_ms) ? stats_.over_budget + 1 : 0;
+    if (profile_.budget_frames > 0 && stats_.over_budget >= profile_.budget_frames) budget_off_ = true;
+    stats_.budget_off = budget_off_;
 }
 
 } // namespace gamut::anatomy::tissue

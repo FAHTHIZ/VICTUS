@@ -466,6 +466,12 @@ named per-vertex mask passed to `Simulator(body, profile, masks)`. Masks are tex
 mask is missing binds nothing (`stats().missing_masks`). `enabled 0` ships a region off for opt-in, and
 `sim.set_region_enabled("abdomen", true)` fades it in or out over about 0.25 s.
 
+Distance and budgets (ADR-0743): pass the character's projected height each frame,
+`sim.set_view_pixels(tissue::projected_pixels(1.8f, distance, fov, viewport_h))`. The profile's
+`view_pixels 60 240` fades the response below 240 px and stops simulating under 60 px, restarting only
+above 69 px. `budget_frames 30` turns `budget_ms` into a hard limit: after 30 steps over it the character
+fades out (`stats().budget_off`) until `reset_budget()` or `set_quality()`.
+
 Tissue does not sink into the rest of the body (ADR-0627). A profile names colliders, joint chains
 whose skinned skin is sampled each step, and each region lists the colliders it may touch:
 
@@ -651,9 +657,9 @@ local girths move only their limb; the bust projects two symmetric mounds and th
 extremes stay valid; presets and seeded Generate are valid and reproducible; `.gbody` round-trips
 every parameter; and generation and expressions stay inside their time budgets (skipped under
 sanitizers). `ExpressionEvaluator` (ADR-0624) matches `apply_expressions` within 2 µm and drives all 52
-channels in under 1 ms. Eight soft-tissue cases (ADR-0625, ADR-0627, ADR-0742) cover rest stability, collision, gravity sag, impulse and decay,
+channels in under 1 ms. Nine soft-tissue cases (ADR-0625, ADR-0627, ADR-0742, ADR-0743) cover rest stability, collision, gravity sag, impulse and decay,
 damping, frame-rate independence, determinism, teleports, seams, compression, identities, asymmetric
-bodies, transitions, profiles, quality tiers, significance, budgets, masks and per-region enablement. Six capture cases (ADR-0623) cover BVH and face-track import, retargeting
+bodies, transitions, profiles, quality tiers, significance, budgets, masks, per-region enablement and the projected-size fade. Six capture cases (ADR-0623) cover BVH and face-track import, retargeting
 and animation export.
 
 ## Limits

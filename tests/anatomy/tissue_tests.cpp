@@ -674,3 +674,109 @@ TEST_CASE("Tissue: authored masks limit a region, and regions turn on and off pe
         after = std::max(after, len(sim.offsets()[v]));
     CHECK(after == 0.0f);
 }
+
+TEST_CASE("Tissue: projected size fades tissue with hysteresis, and a hard time budget switches it off (ADR-0743)") {
+    const Body b = mimic::generate();
+    // Projection: a 1.8 m character at 10 m under a 60 degree lens on 1080 rows is about 168 px.
+    CHECK(tissue::projected_pixels(1.8f, 10.0f, 1.0471976f, 1080.0f) == doctest::Approx(168.4f).epsilon(0.002));
+    CHECK(tissue::projected_pixels(1.8f, 0.0f, 1.0471976f, 1080.0f) == 1080.0f);
+
+    const tissue::Profile def = tissue::default_profile();
+    CHECK(def.view_off_px == 60.0f);
+    CHECK(def.view_full_px == 240.0f);
+    CHECK(def.budget_frames == 0); // report only by default
+    tissue::Profile p = def;
+    p.budget_frames = 12;
+    const auto pr = tissue::parse_profile(tissue::to_text(p));
+    REQUIRE(pr.profile);
+    CHECK(pr.profile->budget_frames == 12);
+    CHECK(pr.profile->view_full_px == 240.0f);
+    CHECK_FALSE(tissue::parse_profile("tissue_profile 1\nview_pixels 200 100\n").profile);
+    CHECK_FALSE(tissue::parse_profile("tissue_profile 1\nbudget_frames 2.5\n").profile);
+
+    // Walking without stopping; the projected height follows a schedule per frame.
+    const auto walk = walk_then_stop(b, 10.0f);
+    const auto run = [&](tissue::Simulator& sim, int frames, const std::function<float(int)>& px,
+                         std::vector<float>& peak, int start = 0) {
+        std::vector<Vec3> pos, nrm;
+        for (int f = start; f < start + frames; ++f) {
+            if (px) sim.set_view_pixels(px(f));
+            skin(b, walk(float(f) / 60.0f), pos, nrm);
+            sim.step(f == 0 ? 0.0f : 1.0f / 60.0f, pos, nrm);
+            float m = 0;
+            for (const Vec3& o : sim.offsets())
+                m = std::max(m, len(o));
+            peak.push_back(m);
+        }
+    };
+    const auto max_of = [](const std::vector<float>& v, std::size_t a, std::size_t e) {
+        return *std::max_element(v.begin() + std::ptrdiff_t(a), v.begin() + std::ptrdiff_t(e));
+    };
+    // Near (no policy call), at 150 px (in the fade band) and at 30 px (off).
+    tissue::Simulator near(b, def), mid(b, def), far(b, def);
+    std::vector<float> pn, pm, pf;
+    run(near, 90, {}, pn);
+    run(mid, 90, [](int) { return 150.0f; }, pm);
+    run(far, 90, [](int) { return 30.0f; }, pf);
+    const float n_peak = max_of(pn, 30, 90), m_peak = max_of(pm, 30, 90);
+    MESSAGE("walk peak: near " << n_peak * 1000 << " mm, 150 px " << m_peak * 1000 << " mm (view significance "
+                               << mid.view_significance() << "), 30 px " << max_of(pf, 0, 90) * 1000 << " mm");
+    CHECK(n_peak > 0.002f);
+    CHECK(m_peak < 0.8f * n_peak);
+    CHECK(m_peak > 0.2f * n_peak);
+    CHECK(max_of(pf, 0, 90) == 0.0f);
+    CHECK(far.view_significance() == 0.0f);
+
+    // Hysteresis: off below 60 px, back on only above 69 px; a character hovering at 62-66 px after
+    // going off stays off instead of restarting every frame.
+    tissue::Simulator h(b, def);
+    std::vector<float> ph;
+    run(h, 60, [](int) { return 300.0f; }, ph);                                   // full
+    run(h, 30, [](int) { return 50.0f; }, ph, 60);                                // off (fades over 0.25 s)
+    run(h, 60, [](int f) { return f % 2 ? 62.0f : 66.0f; }, ph, 90);              // hovering: still off
+    run(h, 60, [](int) { return 300.0f; }, ph, 150);                              // back to full
+    CHECK(max_of(ph, 0, 60) > 0.002f);
+    CHECK(ph[89] == 0.0f);
+    CHECK(max_of(ph, 90, 150) == 0.0f);
+    CHECK(max_of(ph, 170, 210) > 0.002f);
+    float step = 0;
+    for (std::size_t f = 151; f < ph.size(); ++f)
+        step = std::max(step, ph[f] - ph[f - 1]);
+    CHECK(step < 0.002f); // fades back in, no pop
+    // Without hysteresis the hovering schedule would toggle: 62 px alone is inside the band.
+    tissue::Simulator h2(b, def);
+    h2.set_view_pixels(62.0f);
+    CHECK(h2.view_significance() > 0.0f);
+    MESSAGE("hysteresis: off while hovering at 62-66 px; fade-in step " << step * 1000 << " mm");
+
+    // Hard budget: with budget_ms 0 every step is over budget, so after 5 steps the character fades out.
+    tissue::Profile tight = def;
+    tight.budget_ms = 0.0f;
+    tight.budget_frames = 5;
+    tissue::Simulator t(b, tight);
+    std::vector<float> pt;
+    run(t, 40, {}, pt);
+    CHECK(t.stats().budget_off);
+    CHECK(pt.back() == 0.0f);
+    const double off_ms = t.stats().last_ms;
+    t.reset_budget();
+    CHECK_FALSE(t.stats().budget_off);
+    // Report-only profiles never switch off.
+    tissue::Profile report = def;
+    report.budget_ms = 0.0f;
+    tissue::Simulator r(b, report);
+    std::vector<float> pr2;
+    run(r, 40, {}, pr2);
+    CHECK_FALSE(r.stats().budget_off);
+    CHECK(r.stats().over_budget >= 39);
+    CHECK(pr2.back() > 0.0f);
+    MESSAGE("budget: switched off after " << tight.budget_frames << " steps over budget; an off step costs "
+                                          << off_ms << " ms");
+    // set_quality clears the switch-off even when the tier does not change.
+    tissue::Simulator t2(b, tight);
+    std::vector<float> pt2;
+    run(t2, 20, {}, pt2);
+    REQUIRE(t2.stats().budget_off);
+    t2.set_quality(t2.profile().quality);
+    CHECK_FALSE(t2.stats().budget_off);
+}
