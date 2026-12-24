@@ -71,6 +71,20 @@ void field(Scene& s, Entity parent, std::string_view name, Vec3 at, ForceFieldKi
 }
 
 // Hot additive flame tongues.
+// Built-in flipbooks (ADR-0987): smoke puffs that spread and thin over their life, and looping
+// flame tongues, cross-faded between frames.
+void smoke_texture(ParticleEmitterComponent& m) {
+    m.builtin_texture = BuiltinTexture::Smoke;
+    m.flipbook_blend = true;
+}
+
+void flame_texture(ParticleEmitterComponent& f) {
+    f.builtin_texture = BuiltinTexture::Flame;
+    f.flipbook_fps = 14;
+    f.flipbook_random_start = true;
+    f.flipbook_blend = true;
+}
+
 void flames(ParticleEmitterComponent& f, float scale) {
     f.blend = Blend::Additive;
     f.rate = 90 * scale;
@@ -89,8 +103,9 @@ void flames(ParticleEmitterComponent& f, float scale) {
     f.size_over_life = {{0, 0.6f}, {0.25f, 1}, {1, 0.15f}};
     f.color_over_life = {{0, {1, 0.9f, 0.6f, 0}}, {0.08f, {1, 0.75f, 0.3f, 1}}, {0.45f, {1, 0.38f, 0.08f, 0.85f}}, {1, {0.5f, 0.06f, 0.02f, 0}}};
     f.intensity = 3.0f;
-    f.spin_min = -90;
-    f.spin_max = 90;
+    f.spin_min = -12; // the flame texture points up, so it barely turns
+    f.spin_max = 12;
+    flame_texture(f);
     f.turbulence = 1.5f;
     f.turbulence_frequency = 1.2f;
     f.turbulence_speed = 2.5f;
@@ -120,6 +135,7 @@ void smoke_layer(ParticleEmitterComponent& m, float scale, float opacity) {
     m.softness = 0.6f;
     m.lit = true;
     m.prewarm = true;
+    smoke_texture(m);
 }
 
 void make_fire(Scene& s, Entity root) {
@@ -246,6 +262,7 @@ void make_steam(Scene& s, Entity root) {
     m.softness = 0.4f;
     m.lit = true;
     m.prewarm = true;
+    smoke_texture(m);
 }
 
 void make_ground_mist(Scene& s, Entity root) {
@@ -353,6 +370,7 @@ void make_explosion(Scene& s, Entity root) {
     ball.intensity = 4;
     ball.spin_min = -60;
     ball.spin_max = 60;
+    smoke_texture(ball); // billowing fireball rather than a flat glow
     ball.turbulence = 2;
     ball.turbulence_frequency = 0.8f;
     ball.lights = 0.1f;
@@ -419,6 +437,7 @@ void make_explosion(Scene& s, Entity root) {
     smoke.turbulence_frequency = 0.3f;
     smoke.lit = true;
     smoke.softness = 0.8f;
+    smoke_texture(smoke);
 }
 
 void make_impact_dust(Scene& s, Entity root) {
@@ -443,6 +462,7 @@ void make_impact_dust(Scene& s, Entity root) {
     d.spin_max = 40;
     d.lit = true;
     d.softness = 0.3f;
+    smoke_texture(d);
     auto& g = emitter(s, child(s, root, "Grit"));
     g.loop = false;
     g.duration = 2;

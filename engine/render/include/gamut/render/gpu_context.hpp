@@ -4,6 +4,7 @@
 #pragma once
 #include "gamut/render/image.hpp"
 #include "gamut/render/mesh.hpp"
+#include "gamut/render/particle_textures.hpp"
 #include "gamut/rhi/rhi.hpp"
 
 #include <array>
@@ -70,6 +71,9 @@ public:
     [[nodiscard]] rhi::TextureHandle black_cube() const noexcept { return black_cube_; }
     // 64x64 white disc with a smooth radial alpha falloff: the default particle texture.
     [[nodiscard]] rhi::TextureHandle soft_particle() const noexcept { return soft_particle_; }
+    // Built-in particle texture (ADR-0987): the smoke and flame flipbooks are generated and uploaded
+    // on first use; SoftDisc (or a failed upload) is soft_particle().
+    [[nodiscard]] rhi::TextureHandle builtin_particle(BuiltinParticleTexture kind);
     [[nodiscard]] rhi::SamplerHandle linear_repeat() const noexcept { return linear_repeat_; }
     [[nodiscard]] rhi::SamplerHandle linear_clamp() const noexcept { return linear_clamp_; }
     [[nodiscard]] rhi::SamplerHandle nearest_clamp() const noexcept { return nearest_clamp_; }
@@ -129,6 +133,7 @@ private:
     explicit GpuContext(rhi::Device& d) : device_(d) {}
     rhi::Device& device_;
     rhi::TextureHandle white_, black_, flat_normal_, soft_particle_, black_cube_, no_light_direction_;
+    std::array<rhi::TextureHandle, 3> builtin_particles_{};
     rhi::SamplerHandle linear_repeat_, linear_clamp_, nearest_clamp_, nearest_repeat_, shadow_;
     std::array<rhi::SamplerHandle, 5> material_samplers_{}; // 1x, 2x, 4x, 8x, 16x
     rhi::Format sampled_depth_{rhi::Format::D32_FLOAT};

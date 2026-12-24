@@ -3259,7 +3259,10 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
         pm.blend = v.emitter->blend == particles::Blend::Additive ? render::ParticleBlend::Additive : render::ParticleBlend::Alpha;
         pm.softness = v.emitter->softness;
         pm.lit = v.emitter->lit;
-        if (!v.emitter->texture.is_nil()) {
+        if (v.emitter->texture.is_nil()) {
+            if (v.emitter->builtin_texture != particles::BuiltinTexture::SoftDisc)
+                pm.texture = assets.context().builtin_particle(static_cast<render::BuiltinParticleTexture>(v.emitter->builtin_texture));
+        } else {
             auto tex = assets.texture(v.emitter->texture);
             if (tex) pm.texture = *tex;
             else if (tex.error().code == ErrorCode::Pending) {
@@ -3267,6 +3270,10 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
                 continue;
             } else ++stats.missing_assets;
         }
+        // Trails sample the texture along their length; a built-in flipbook is a frame grid, so
+        // they keep the soft disc (ADR-0987).
+        render::ParticleMaterial trail_pm = pm;
+        if (v.emitter->texture.is_nil()) trail_pm.texture = {};
         if (v.gpu != nullptr) {
             // GPU emitter (ADR-0097): the renderer simulates and draws it from the spawn records.
             static_assert(sizeof(particles::GpuSpawnRecord) == sizeof(render::GpuParticleSpawnRecord));
@@ -3291,8 +3298,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
             p.size = {e.size_start, e.size_end, std::max(0.0f, e.intensity), e.velocity_stretch > 0 ? finite(e.velocity_stretch) : 0.0f};
             p.color_start = {e.color_start.r, e.color_start.g, e.color_start.b, e.color_start.a};
             p.color_end = {e.color_end.r, e.color_end.g, e.color_end.b, e.color_end.a};
-            p.flipbook = {static_cast<float>(std::clamp<std::uint32_t>(e.flipbook_columns, 1, 15)),
-                          static_cast<float>(std::clamp<std::uint32_t>(e.flipbook_rows, 1, 15)),
+            p.flipbook = {static_cast<float>(particles::flipbook_columns_used(e)), static_cast<float>(particles::flipbook_rows_used(e)),
                           static_cast<float>(particles::flipbook_frame_count(e)), e.flipbook_fps > 0 ? finite(e.flipbook_fps) : 0.0f};
             p.collision = {std::clamp(finite(e.bounce), 0.0f, 1.0f), std::clamp(finite(e.friction), 0.0f, 1.0f),
                            std::max(0.0f, finite(e.collision_thickness)), 0.0f};
@@ -3379,7 +3385,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
             renderer.submit_instances(*mesh, m, v.mesh_transforms);
             if (!v.ribbon_strips.empty()) {
                 renderer.submit_ribbons({reinterpret_cast<const render::RibbonPoint*>(v.ribbon_points.data()), v.ribbon_points.size()},
-                                        v.ribbon_strips, pm, v.bounds);
+                                        v.ribbon_strips, trail_pm, v.bounds);
                 stats.particle_trails += static_cast<std::uint32_t>(v.ribbon_strips.size());
             }
             ++stats.particle_emitters;
@@ -3401,7 +3407,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
         if (!v.ribbon_strips.empty()) {
             static_assert(sizeof(particles::RibbonPoint) == sizeof(render::RibbonPoint));
             renderer.submit_ribbons({reinterpret_cast<const render::RibbonPoint*>(v.ribbon_points.data()), v.ribbon_points.size()},
-                                    v.ribbon_strips, pm, v.bounds);
+                                    v.ribbon_strips, trail_pm, v.bounds);
             stats.particle_trails += static_cast<std::uint32_t>(v.ribbon_strips.size());
         }
         ++stats.particle_emitters;
@@ -3662,7 +3668,7 @@ std::uint32_t extract_sprites(Scene& scene, GpuAssetCache& assets, render::Sprit
     particles::gather(scene, emitters);
     for (const particles::EmitterView& v : emitters) {
         if (v.gpu != nullptr) continue; // GPU particles are 3D only (ADR-0097)
-        rhi::TextureHandle texture = assets.context().soft_particle();
+        rhi::TextureHandle texture = assets.context().builtin_particle(static_cast<render::BuiltinParticleTexture>(v.emitter->builtin_texture));
         bool nearest = false;
         if (!v.emitter->texture.is_nil()) {
             auto tex = assets.texture(v.emitter->texture);
@@ -3697,7 +3703,7 @@ std::uint32_t extract_sprites(Scene& scene, GpuAssetCache& assets, render::Sprit
                 const float w = 0.5f * (a.width + b.width);
                 if (len <= 1e-6f || w <= 0.0f) continue;
                 render::Sprite sp;
-                sp.texture = texture;
+                sp.texture = textured ? texture : assets.context().soft_particle();
                 sp.nearest = nearest;
                 sp.position = {0.5f * (a.position.x + b.position.x), 0.5f * (a.position.y + b.position.y)};
                 // Segments meet end to end (no overlap, which would double up under additive

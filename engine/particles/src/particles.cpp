@@ -245,8 +245,17 @@ void place_sub(const ParticleEmitterComponent& e, const Mat4& world, const SubEv
 
 } // namespace
 
+namespace {
+bool builtin_flipbook(const ParticleEmitterComponent& e) {
+    return e.texture.is_nil() && (e.builtin_texture == BuiltinTexture::Smoke || e.builtin_texture == BuiltinTexture::Flame);
+}
+} // namespace
+
+std::uint32_t flipbook_columns_used(const ParticleEmitterComponent& e) { return builtin_flipbook(e) ? 4u : grid_axis(e.flipbook_columns); }
+std::uint32_t flipbook_rows_used(const ParticleEmitterComponent& e) { return builtin_flipbook(e) ? 4u : grid_axis(e.flipbook_rows); }
+
 std::uint32_t flipbook_frame_count(const ParticleEmitterComponent& e) {
-    const std::uint32_t all = grid_axis(e.flipbook_columns) * grid_axis(e.flipbook_rows);
+    const std::uint32_t all = flipbook_columns_used(e) * flipbook_rows_used(e);
     return e.flipbook_frames > 0 ? std::min(e.flipbook_frames, all) : all;
 }
 
@@ -286,7 +295,7 @@ float flipbook_frame_blended(const ParticleEmitterComponent& e, float age, float
 }
 
 float flipbook_grid(const ParticleEmitterComponent& e) {
-    const std::uint32_t cols = grid_axis(e.flipbook_columns), rows = grid_axis(e.flipbook_rows);
+    const std::uint32_t cols = flipbook_columns_used(e), rows = flipbook_rows_used(e);
     if (cols * rows <= 1) return 0.0f;
     const float g = static_cast<float>(cols * 16 + rows);
     return e.flipbook_blend ? -(static_cast<float>(flipbook_frame_count(e) * 256) + g) : g;
@@ -494,7 +503,7 @@ Billboard gpu_billboard(const ParticleEmitterComponent& e, const GpuParticle& p,
     const Color c = color_at(e, t);
     b.color = Color(c.r * intensity, c.g * intensity, c.b * intensity, std::clamp(c.a, 0.0f, 1.0f));
     b.rotation = p.rotation;
-    const std::uint32_t cols = std::clamp<std::uint32_t>(e.flipbook_columns, 1, 15), rows = std::clamp<std::uint32_t>(e.flipbook_rows, 1, 15);
+    const std::uint32_t cols = flipbook_columns_used(e), rows = flipbook_rows_used(e);
     if (cols * rows > 1) {
         b.grid = flipbook_grid(e);
         b.frame = e.flipbook_blend ? flipbook_frame_blended(e, p.age, p.life, static_cast<std::uint32_t>(p.start_frame))
@@ -796,7 +805,7 @@ Counts simulate(const ParticleEmitterComponent& e, EmitterState& s, const Mat4& 
     s.mesh_transforms.resize(mesh ? s.particles.size() : 0);
     s.bounds = {};
     const float intensity = std::max(0.0f, e.intensity);
-    const std::uint32_t cols = grid_axis(e.flipbook_columns), rows = grid_axis(e.flipbook_rows);
+    const std::uint32_t cols = flipbook_columns_used(e), rows = flipbook_rows_used(e);
     const bool flipbook = cols * rows > 1;
     const float grid = flipbook_grid(e);
     s.lights.clear();
@@ -1202,7 +1211,8 @@ void register_components() {
             .field(&ParticleEmitterComponent::spin_min, "spin_min", {.min = -1e4f, .max = 1e4f, .speed = 1, .hint = "degrees"})
             .field(&ParticleEmitterComponent::spin_max, "spin_max", {.min = -1e4f, .max = 1e4f, .speed = 1, .hint = "degrees"})
             .enumeration(&ParticleEmitterComponent::blend, "blend", {"alpha", "additive"})
-            .field(&ParticleEmitterComponent::texture, "texture", {.tooltip = "Optional texture; empty = soft disc", .hint = "texture"})
+            .field(&ParticleEmitterComponent::texture, "texture", {.tooltip = "Optional texture; empty = Builtin Texture", .hint = "texture"})
+            .enumeration(&ParticleEmitterComponent::builtin_texture, "builtin_texture", {"soft_disc", "smoke", "flame"})
             .field(&ParticleEmitterComponent::softness, "softness", {.min = 0, .max = 100, .speed = 0.01f, .tooltip = "metres"})
             .field(&ParticleEmitterComponent::lit, "lit", {.tooltip = "Take sun, sun shadows and sky light (smoke, dust); off for glowing effects"})
             .field(&ParticleEmitterComponent::layer, "layer", {.min = -1000, .max = 1000, .tooltip = "2D sprite layer"})

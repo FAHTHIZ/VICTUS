@@ -34,6 +34,10 @@ namespace gamut::particles {
 // of +Y.
 enum class Shape : std::uint8_t { Point, Sphere, Cone, Box, Hemisphere, Ring, Line };
 enum class Blend : std::uint8_t { Alpha, Additive };
+// Textures that ship with the engine (ADR-0987), used when `texture` is empty. Smoke and Flame are
+// 4 x 4 flipbooks: their grid replaces flipbook_columns/rows (flipbook_frames, fps, random start
+// and blending still apply). Smoke plays once over a particle's life; Flame loops (set flipbook_fps).
+enum class BuiltinTexture : std::uint8_t { SoftDisc, Smoke, Flame };
 enum class SubEmitterTrigger : std::uint8_t { Death, Birth, Collision };
 
 // CPU particle collision (ADR-0306): one surface hit along a particle's step, in world space.
@@ -109,7 +113,8 @@ struct ParticleEmitterComponent {
     std::vector<math::Vec2> spin_over_life;
     float spin_min{0}, spin_max{0}; // degrees per second
     Blend blend{Blend::Alpha};
-    Uuid texture;              // optional texture asset; nil = built-in soft disc
+    Uuid texture;              // optional texture asset; nil = builtin_texture
+    BuiltinTexture builtin_texture{BuiltinTexture::SoftDisc};
     float softness{0.25f};     // metres over which particles fade into geometry
     // Lit (ADR-0214): smoke and dust take the sun (with its cascaded shadows) and the sky and
     // ground ambient; off = unlit colour (fire, sparks, energy). Local lights are not applied.
@@ -278,6 +283,10 @@ constexpr std::uint32_t kMaxSubEmitterEvents = 4096;
 [[nodiscard]] float flipbook_grid(const ParticleEmitterComponent& e);
 // Usable frame count (columns x rows, clamped by flipbook_frames); 1 when the flipbook is off.
 [[nodiscard]] std::uint32_t flipbook_frame_count(const ParticleEmitterComponent& e);
+// Flipbook grid actually drawn: the built-in flipbook's 4 x 4 when one is in use (no texture
+// asset, builtin_texture Smoke or Flame), otherwise flipbook_columns/rows clamped to 1..15.
+[[nodiscard]] std::uint32_t flipbook_columns_used(const ParticleEmitterComponent& e);
+[[nodiscard]] std::uint32_t flipbook_rows_used(const ParticleEmitterComponent& e);
 
 // One particle ready for drawing. Layout matches render::ParticleInstance (48 bytes).
 struct Billboard {

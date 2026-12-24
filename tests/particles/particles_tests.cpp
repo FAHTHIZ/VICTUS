@@ -2287,3 +2287,49 @@ TEST_CASE("particles: sync reports added and removed emitter state, then nothing
     CHECK(sys.sync(s) == 1); // a filtered out
     CHECK(sys.sync(s) == 0);
 }
+
+TEST_CASE("built-in smoke and flame textures use their own 4 x 4 flipbook grid (ADR-0987)") {
+    ParticleEmitterComponent c;
+    c.flipbook_columns = 3;
+    c.flipbook_rows = 2;
+    CHECK(flipbook_columns_used(c) == 3); // the soft disc keeps the authored grid
+    CHECK(flipbook_frame_count(c) == 6);
+    c.builtin_texture = BuiltinTexture::Smoke;
+    CHECK(flipbook_columns_used(c) == 4);
+    CHECK(flipbook_rows_used(c) == 4);
+    CHECK(flipbook_frame_count(c) == 16);
+    CHECK(flipbook_grid(c) == 4 * 16 + 4);
+    c.flipbook_frames = 10;
+    CHECK(flipbook_frame_count(c) == 10);
+    // A texture asset replaces the built-in one, with its own grid.
+    c.texture = Uuid::generate();
+    CHECK(flipbook_columns_used(c) == 3);
+    CHECK(flipbook_frame_count(c) == 6);
+
+    // The ready-made fire uses the flame flipbook (looping) and its smoke the smoke flipbook; both
+    // survive a save and load.
+    Scene s;
+    auto root = create_effect(s, "fire");
+    REQUIRE(root);
+    const ParticleEmitterComponent* flames = s.world().get<ParticleEmitterComponent>(s.find_by_name("Flames"));
+    const ParticleEmitterComponent* smoke = s.world().get<ParticleEmitterComponent>(s.find_by_name("Smoke"));
+    REQUIRE(flames);
+    REQUIRE(smoke);
+    CHECK(flames->builtin_texture == BuiltinTexture::Flame);
+    CHECK(flames->flipbook_fps > 0);
+    CHECK(smoke->builtin_texture == BuiltinTexture::Smoke);
+    ParticleSystem sys;
+    sys.update(s, 1.0f / 60.0f);
+    std::vector<EmitterView> views;
+    gather(s, views);
+    bool framed = false;
+    for (const EmitterView& v : views)
+        for (const Billboard& b : v.billboards) framed = framed || b.grid != 0.0f;
+    CHECK(framed);
+    register_components();
+    Scene r;
+    REQUIRE(r.load(json::parse(json::stringify(s.save())).value()).ok());
+    const ParticleEmitterComponent* loaded = r.world().get<ParticleEmitterComponent>(r.find_by_name("Flames"));
+    REQUIRE(loaded);
+    CHECK(loaded->builtin_texture == BuiltinTexture::Flame);
+}

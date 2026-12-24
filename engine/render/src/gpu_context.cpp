@@ -2,6 +2,7 @@
 #include "gamut/render/gpu_context.hpp"
 #include "gamut/render/virtual_geometry.hpp"
 #include "gamut/render/lightmap.hpp"
+#include "gamut/render/particle_textures.hpp"
 
 #include "gamut/render/builtin_shaders.hpp"
 
@@ -39,18 +40,7 @@ Result<std::unique_ptr<GpuContext>> GpuContext::create(rhi::Device& device) {
     ctx->flat_normal_ = n.value();
     {
         // Alpha = (1 - r^2)^2: smooth to the edge with no visible rim when scaled up.
-        Image disc;
-        disc.width = disc.height = 64;
-        disc.pixels.resize(64 * 64 * 4);
-        for (std::uint32_t y = 0; y < 64; ++y)
-            for (std::uint32_t x = 0; x < 64; ++x) {
-                const float dx = (static_cast<float>(x) + 0.5f) / 32.0f - 1.0f, dy = (static_cast<float>(y) + 0.5f) / 32.0f - 1.0f;
-                const float f = std::max(0.0f, 1.0f - (dx * dx + dy * dy));
-                std::uint8_t* px = disc.pixels.data() + (y * 64 + x) * 4;
-                px[0] = px[1] = px[2] = 255;
-                px[3] = static_cast<std::uint8_t>(std::lround(255.0f * f * f));
-            }
-        auto sp = ctx->create_texture(disc, {false, true, "default_soft_particle"});
+        auto sp = ctx->create_texture(make_builtin_particle_texture(BuiltinParticleTexture::SoftDisc), {false, true, "default_soft_particle"});
         if (!sp) return std::move(sp).error();
         ctx->soft_particle_ = sp.value();
     }
@@ -108,6 +98,20 @@ GpuContext::~GpuContext() {
         if (s) device_.destroy(s);
     for (auto s : material_samplers_)
         if (s) device_.destroy(s);
+    for (auto t : builtin_particles_)
+        if (t) device_.destroy(t);
+}
+
+rhi::TextureHandle GpuContext::builtin_particle(BuiltinParticleTexture kind) {
+    const auto i = static_cast<std::size_t>(kind);
+    if (kind == BuiltinParticleTexture::SoftDisc || i >= builtin_particles_.size()) return soft_particle_;
+    if (!builtin_particles_[i]) {
+        // Generated on first use (about 1 ms each) so contexts that never draw smoke or fire pay nothing.
+        auto t = create_texture(make_builtin_particle_texture(kind), {false, true, kind == BuiltinParticleTexture::Smoke ? "builtin_smoke" : "builtin_flame"});
+        if (!t) return soft_particle_;
+        builtin_particles_[i] = t.value();
+    }
+    return builtin_particles_[i];
 }
 
 std::uint32_t GpuContext::effective_anisotropy(std::uint32_t max_anisotropy) const noexcept {

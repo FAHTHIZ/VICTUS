@@ -32,6 +32,7 @@ gamut_add_module(render
         src/device_class.cpp
         src/white_balance.cpp
         src/gpu_context.cpp
+        src/particle_textures.cpp
         src/image.cpp
         src/ktx2_image.cpp
         src/image_compare.cpp

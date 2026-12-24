@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0987: Built-in smoke and flame flipbooks for particles
+
+**Status:** Accepted
+
+**Context:** Every ready-made effect (ADR-0348) drew the built-in soft disc, so fire and smoke read as glowing dots unless a user found, imported and set up a flipbook texture. Engines users compare against ship a default smoke and flame sheet. Gamut ships no binary art in the engine, and the texture must exist in every project without an import.
+
+**Decision:** `render::make_builtin_particle_texture` generates two 4 x 4 flipbooks of 64-pixel frames on the CPU from integer-hashed value noise: Smoke (a lumpy, self-shadowed puff that spreads and thins over 16 frames, played once over a particle's life) and Flame (an upright tongue whose two scrolling noise fields are cross-faded so the last frame loops into the first). The outer texel ring of every frame is clear so filtering never bleeds a neighbour in. `GpuContext::builtin_particle` creates each on first use, so contexts that never draw them pay nothing. Emitters choose one with the new `builtin_texture` field (soft_disc, smoke, flame), used when `texture` is empty; while a built-in flipbook is in use its 4 x 4 grid replaces `flipbook_columns`/`flipbook_rows`. Fire, torch, smoke column, steam, explosion (fireball and smoke) and impact dust now use them with frame blending; flames turn by at most 12 degrees because the texture points up. CPU and GPU 3D billboards and 2D sprite particles sample them; CPU trails keep the soft disc.
+
+**Consequences:** Ready-made fire and smoke look like fire and smoke on first placement and in new projects. The textures are 256 x 256 and generic: a stylised or photographic look still needs an imported flipbook. GPU emitter trails of an emitter using a built-in flipbook sample the frame sheet along their length (they draw from the same material); turn the trail off or use a texture asset.
+
 ### ADR-0986: Deep opacity map for strand sun shadows
 
 **Status:** Accepted (2026-12-24).

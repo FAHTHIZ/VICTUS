@@ -166,6 +166,7 @@ gamut_add_test(gamut_render_tests
         render/white_balance_tests.cpp
         render/impostor_tests.cpp
         render/wind_field_tests.cpp
+        render/particle_texture_tests.cpp
     DEPS GAMUT::Render GAMUT::Shadercompiler
     LABELS render)
 target_compile_definitions(gamut_render_tests PRIVATE GAMUT_SHADER_SOURCE_DIR="${PROJECT_SOURCE_DIR}/engine/render/shaders")
