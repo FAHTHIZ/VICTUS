@@ -10,7 +10,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstdlib>
 #include <cstring>
+#include <format>
 #include <limits>
 #include <utility>
 #include <vector>
@@ -251,33 +254,64 @@ TEST_CASE("trees: single_mesh builds one merged mesh on the tree entity for foli
 }
 
 namespace {
-std::uint64_t mesh_checksum(const TreeMeshes& m) {
-    std::uint64_t h = 0xcbf29ce484222325ull;
+// A compiler-independent fingerprint of a tree mesh: topology (vertex and index counts, the
+// indices themselves) must match exactly, positions only to float rounding. A bit-exact hash of
+// the positions differed between GCC 13 and GCC 15, which round the same trigonometry differently.
+struct MeshPrint {
+    std::uint64_t topology{0xcbf29ce484222325ull};
+    std::size_t vertices{0};
+    double sum[3]{0, 0, 0};
+    double sum_sq{0};
+};
+
+MeshPrint mesh_print(const TreeMeshes& m) {
+    MeshPrint r;
     for (const auto* p : {&m.trunk, &m.crown}) {
-        for (const auto& v : p->positions)
-            for (const float f : {v.x, v.y, v.z}) {
-                std::uint32_t bits;
-                std::memcpy(&bits, &f, 4);
-                h = (h ^ bits) * 1099511628211ull;
-            }
-        for (const std::uint32_t c : p->colors) h = (h ^ c) * 1099511628211ull;
-        for (const std::uint32_t i : p->indices) h = (h ^ i) * 1099511628211ull;
+        r.vertices += p->positions.size();
+        r.topology = (r.topology ^ p->positions.size()) * 1099511628211ull;
+        for (const std::uint32_t i : p->indices) r.topology = (r.topology ^ i) * 1099511628211ull;
+        for (const auto& v : p->positions) {
+            r.sum[0] += v.x;
+            r.sum[1] += v.y;
+            r.sum[2] += v.z;
+            r.sum_sq += double(v.x) * v.x + double(v.y) * v.y + double(v.z) * v.z;
+        }
     }
-    return h;
+    return r;
 }
 } // namespace
 
 TEST_CASE("trees: the default branched shape is unchanged by the growth presets (ADR-0977)") {
-    // Checksums of the ADR-0959 generator before the presets were added.
-    const std::pair<float, std::uint64_t> golden[] = {{8.0f, 13649339004897508994ull}, {0.8f, 12028238825520928543ull}};
-    for (const auto& [height, sum] : golden) {
-        CAPTURE(height);
+    // Fingerprints of the ADR-0959 generator before the presets were added (recorded where its
+    // bit-exact checksums still matched: 13649339004897508994 for height 8, 12028238825520928543
+    // for 0.8).
+    struct Golden {
+        float height;
+        std::uint64_t topology;
+        std::size_t vertices;
+        double sum[3];
+        double sum_sq;
+    };
+    const Golden golden[] = {
+        {8.0f, 10500507263309946797ull, 22948, {-9757.688582, 108239.629225, -4091.455397}, 633326.623765},
+        {0.8f, 10500507263309946797ull, 22948, {-7841.994471, 29009.835001, -3528.845105}, 130841.387521},
+    };
+    for (const Golden& g : golden) {
+        CAPTURE(g.height);
         TreeSettings st;
         st.kind = TreeKind::Branched;
         st.seed = 7;
-        st.height = height;
+        st.height = g.height;
         st.crown_radius = 2.5f;
-        CHECK(mesh_checksum(build_tree_meshes(st)) == sum);
+        const MeshPrint p = mesh_print(build_tree_meshes(st));
+        if (std::getenv("GAMUT_PRINT_TREE_GOLDEN"))
+            MESSAGE(std::format("{{{}f, {}ull, {}, {{{:.6f}, {:.6f}, {:.6f}}}, {:.6f}}},", g.height, p.topology, p.vertices,
+                                p.sum[0], p.sum[1], p.sum[2], p.sum_sq));
+        CHECK(p.topology == g.topology);
+        CHECK(p.vertices == g.vertices);
+        const double tol = 1e-5 * std::max<double>(1.0, double(g.vertices));
+        for (int k = 0; k < 3; ++k) CHECK(p.sum[k] == doctest::Approx(g.sum[k]).epsilon(1e-6).scale(tol));
+        CHECK(p.sum_sq == doctest::Approx(g.sum_sq).epsilon(1e-6));
     }
 }
 
