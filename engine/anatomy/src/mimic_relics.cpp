@@ -864,11 +864,14 @@ brow.arch 0.3
 slider.fullness -0.6
 slider.muscle 0.25
 slider.bust 1
-slider.waist -4
+slider.waist -10
 slider.neck -3.5
-slider.shoulder_width 1
+slider.shoulder_width -2
 slider.hips 3
-look.tone 0.22
+slider.upper_arm -7
+slider.forearm -16
+slider.wrist -1
+look.tone 0.3
 look.warmth 0.7
 look.flush 0.3
 look.iris 0.03 0.02 0.016
