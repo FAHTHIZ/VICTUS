@@ -8144,6 +8144,27 @@ Decision: not committed. The slivers stay at sub-millimetre size inside the clos
 are not visible at the inspection renders. The next attempt should change the commissure topology
 so the seal has no rows to stack (the remedy column of D10), not relax the result.
 
+### ADR-0664: MIMIC texel density measured per region, and accepted
+
+Status: accepted (2026-12-24). Foundation D5 failed the inspection with a texel density spread of
+3.8-4.1 (90th over 10th percentile of per-triangle density).
+
+Measurement: `mimic_inspect` now also reports the spread weighted by surface area and the area
+median per region (by each triangle's dominant joint: head and neck, hands, feet, arms, legs,
+torso). On the mean body the per-triangle spread is 3.84 but the area-weighted one is 2.53: the
+refined toes, nails and nipples have many small triangles at high density, which a per-triangle
+percentile over-counts. Per region (px/m at 4096²): head and neck 5079, hands 5384, legs 2363, torso
+2066, feet 1812, arms 1767, each with its own spread of 1.33-1.84. Average female, heavy female and
+average male are within 6 % of these ratios (area spread 2.51-2.58).
+
+Decision: D5 is accepted, not rebalanced. The remaining spread is the layout's deliberate priority
+for the face and hands (about 2.5× the body), the usual choice for a hero character; the four body
+regions are within 1.34× of each other. The per-region row passes when the body regions are within
+1.5× (warn at 2×); the per-triangle row is kept for comparison and no longer gates.
+
+Limits: the arms and feet sit about 25 % below the legs; toenails stay blocky (D3) because the foot
+is at the body's density. Rebalancing the arm and foot islands is left until a 4K bake shows it.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

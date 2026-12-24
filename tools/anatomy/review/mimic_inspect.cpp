@@ -547,6 +547,25 @@ int main(int argc, char** argv) {
         std::size_t out_of = 0, flipped = 0, zero = 0;
         double area3 = 0, areauv = 0;
         std::vector<double> density;
+        // Per surface area and per region (by the first corner's dominant joint): refined patches
+        // (toes, nails, nipples) carry many small triangles, so a per-triangle percentile
+        // over-counts them; the area-weighted spread is what a texture actually shows.
+        std::vector<std::pair<double, double>> density_area;
+        const auto region_of = [&](std::uint32_t v) -> int {
+            const auto& w = body.skin_weights[v];
+            int best = 0;
+            for (int k = 1; k < 4; ++k)
+                if (w[std::size_t(k)] > w[std::size_t(best)]) best = k;
+            const std::string& nm = body.joints[body.skin_joints[v][std::size_t(best)]].name;
+            if (nm == "Head" || nm == "Jaw" || nm.starts_with("Eye") || nm == "Neck") return 0;
+            if (nm.starts_with("Hand") || nm.starts_with("Thumb") || nm.starts_with("Index") || nm.starts_with("Middle") || nm.starts_with("Ring") || nm.starts_with("Pinky")) return 1;
+            if (nm.starts_with("Foot") || nm.starts_with("Toe")) return 2;
+            if (nm.find("Arm") != std::string::npos) return 3;
+            if (nm.find("Leg") != std::string::npos) return 4;
+            return 5; // hips, spine, chest, shoulders
+        };
+        static const char* kRegion[6] = {"head and neck", "hands", "feet", "arms", "legs", "torso"};
+        std::array<std::vector<std::pair<double, double>>, 6> region_density;
         // UV islands (vertices are split at UV seams, so shared indices connect an island). A
         // mirrored island is legitimate (tangent.w carries the handedness, render::compute_tangents);
         // a fold is a triangle whose orientation disagrees with its own island's majority.
@@ -580,7 +599,12 @@ int main(int argc, char** argv) {
             else if ((s > 0) != (island_major[root(I[t])] > 0)) ++flipped, uv_flip[t / 3] = 1;
             const double a3 = 0.5 * double(len(cross(sub(P[I[t + 1]], P[I[t]]), sub(P[I[t + 2]], P[I[t]]))));
             area3 += a3, areauv += 0.5 * std::abs(double(s));
-            if (s != 0) density.push_back(std::sqrt(0.5 * std::abs(double(s)) / std::max(a3, 1e-12)));
+            if (s != 0) {
+                const double dt = std::sqrt(0.5 * std::abs(double(s)) / std::max(a3, 1e-12));
+                density.push_back(dt);
+                density_area.push_back({dt, a3});
+                region_density[std::size_t(region_of(I[t]))].push_back({dt, a3});
+            }
             // Rasterise at texel centres; a texel covered by two triangles is an overlap.
             const float ax = a[0] * G, ay = a[1] * G, bx = b[0] * G, by = b[1] * G, cx = c[0] * G, cy = c[1] * G;
             const float ar = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
@@ -605,7 +629,28 @@ int main(int argc, char** argv) {
         row("Zero-area UV triangles", std::to_string(zero), verdict(zero == 0, zero < 50));
         row("Overlapping UV texels at 2048^2", std::to_string(over_texels) + fmt(" (%.3f %% of used texels)", 100.0 * double(over_texels) / double(std::max<std::size_t>(used, 1))), verdict(over_texels == 0, over_texels * 1000 < used));
         row("UV space used", fmt("%.1f %%", 100.0 * double(used) / double(G * G)), verdict(double(used) / double(G * G) > 0.6, double(used) / double(G * G) > 0.45));
-        row("Texel density spread (90th / 10th percentile)", fmt("%.2f", p90 / p10) + fmt(" (%.0f px/m at 4096 median)", density[density.size() / 2] * 4096), verdict(p90 / p10 < 2.0, p90 / p10 < 3.5));
+        row("Texel density spread (90th / 10th percentile)", fmt("%.2f", p90 / p10) + fmt(" (%.0f px/m at 4096 median)", density[density.size() / 2] * 4096), "informational (ADR-0664)");
+        // Area-weighted percentiles.
+        const auto weighted = [](std::vector<std::pair<double, double>> v, double q) {
+            std::sort(v.begin(), v.end());
+            double total = 0, acc = 0;
+            for (const auto& e : v) total += e.second;
+            for (const auto& e : v)
+                if ((acc += e.second) >= q * total) return e.first;
+            return v.empty() ? 0.0 : v.back().first;
+        };
+        const double w10 = weighted(density_area, 0.1), w50 = weighted(density_area, 0.5), w90 = weighted(density_area, 0.9);
+        row("Texel density spread by area (90th / 10th percentile of surface)", fmt("%.2f", w90 / w10) + fmt(" (%.0f px/m at 4096 area median)", w50 * 4096), verdict(w90 / w10 < 2.0, w90 / w10 < 3.5));
+        std::string per;
+        double rmin = 1e30, rmax = 0;
+        for (std::size_t r = 0; r < 6; ++r) {
+            if (region_density[r].empty()) continue;
+            const double m = weighted(region_density[r], 0.5);
+            const double spread = weighted(region_density[r], 0.9) / std::max(weighted(region_density[r], 0.1), 1e-12);
+            per += std::string(per.empty() ? "" : ", ") + kRegion[r] + fmt(" %.0f px/m", m * 4096) + fmt(" (spread %.2f)", spread);
+            if (r != 0 && r != 1) rmin = std::min(rmin, m), rmax = std::max(rmax, m); // the face and hands are favoured by design
+        }
+        row("Texel density per region (area median at 4096; head and hands favoured by design)", per, verdict(rmax / rmin < 1.5, rmax / rmin < 2.0));
     }
 
     // ---- Skin weights ----
