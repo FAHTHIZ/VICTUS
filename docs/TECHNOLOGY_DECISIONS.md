@@ -8662,7 +8662,7 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 ### ADR-0961: Controller graph multi-selection, transition picking and grid snap
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** The Studio controller graph (ADR-0492) selected one state at a time, could not pick a transition, and had no snapping. Arranging a dozen states meant dragging each, and deleting a transition meant finding it in the detail form. Unreal's animation graph and Unity's Animator window both support box selection, picking transitions on the canvas and grid snapping.
 
@@ -8672,7 +8672,7 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 ### ADR-0962: Procedural trees as foliage species
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** Foliage (ADR-0063) scatters the MeshRenderer on its own entity. Procedural trees (ADR-0243, ADR-0959) build Trunk and Crown child entities. So a forest of generated trees meant hand-placing TreeComponent entities, with no scatter, no density painting and no impostors. Unreal's procedural foliage spawner and Unity's terrain trees both scatter tree assets as species.
 
@@ -8682,7 +8682,7 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 ### ADR-0963: Background impostor bakes without asynchronous asset loading
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** ADR-0958 moved impostor bakes onto Background jobs only when `GpuAssetCache::set_async_loading` is on. The Player turns it on; Studio does not, because its tools and tests depend on models and textures being resident the frame they are asked for. So in Studio, adding a foliage layer with impostors, or changing its mesh, stalled the editor for the whole CPU bake. That took 100 to 340 ms per species on lavapipe in the ADR-0956 and ADR-0962 tests.
 
@@ -8692,7 +8692,7 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 ### ADR-0964: Remote profile link between a Player and Studio
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** Studio's Profiler measured only the Studio process (audit D5). Unity's Profiler, Unreal Insights and Godot's remote debugger all attach to a running build, and a game usually behaves differently outside the editor (no editor UI, shipped textures, real window sizes). `gamut run --profile F` writes a report only when the run ends.
 
@@ -8702,7 +8702,7 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 ### ADR-0965: Export presets in the project folder, shared by Studio and the CLI
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** The Export dialog kept its settings only for the session: a folder, a name and a desktop/web switch. Android packs could only be made from the command line, and CI scripts repeated every flag (audit P1). Godot keeps `export_presets.cfg` in the project, Unity has Build Profiles and Unreal has Project Launcher profiles.
 
@@ -8712,7 +8712,7 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 ### ADR-0966: Studio extensions from plugins: panels, inspectors, gizmos and component types
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** Editor plugins could add menu commands and notifications only (`gamut.editor.1`). Data a plugin kept on entities showed as a bullet list under "Unknown Components", which could not be edited or removed. Unity has custom editors and property drawers, Unreal has Editor Utility Widgets and detail customisations, and Godot has `EditorPlugin` with docks, inspector plugins and gizmo plugins (audit E14, P1).
 
@@ -8771,7 +8771,7 @@ Also tried in this round and not adopted: volume preservation by a grid pressure
 
 ### ADR-0990: Sequencer keys on the system clipboard
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** The Sequencer key clipboard (ADR-0480) lived only in the running Studio, so keys could not move between two open projects, survive a restart, or be pasted into a bug report.
 
@@ -8781,7 +8781,7 @@ Also tried in this round and not adopted: volume preservation by a grid pressure
 
 ### ADR-0989: Rotation curves in the Sequencer curve editor
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** The curve editor (ADR-0190) edited position, scale and property curves, but rotation keys were timeline-only: animators could not see or shape how a camera or prop turns over time. Rotation keys are quaternions sampled with slerp/squad, which have no per-component value or tangent a curve editor can drag.
 
@@ -8800,7 +8800,7 @@ Also tried in this round and not adopted: volume preservation by a grid pressure
 **Consequences:** Sub-pixel strands are smooth along their length and identical from frame to frame without TAA: in `gpu strands` the along-strand pixel variation of a quarter-pixel sheet drops from 378 145 to 17 910 and coverage matches the dither's total in linear HDR. The four passes draw the blended strands three more times, and the accumulate pass shades every partly covered fragment. Limits: overlapping layers get a weighted mean colour rather than a sorted one; blended hair draws over transparent surfaces regardless of depth order and writes no depth, so SSAO, depth of field and depth-based fog use what is behind thin hair; planar reflections, GLES and MSAA keep the dither. Tests: the coverage, smoothness and stability checks in `gpu strands: hair draws, keeps coverage when thin, shades and casts shadows (ADR-0369)` and the blended and dithered renders in `gpu strands: Groom components draw through scene extraction with distance LOD (ADR-0370)`.
 ### ADR-0987: Built-in smoke and flame flipbooks for particles
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** Every ready-made effect (ADR-0348) drew the built-in soft disc, so fire and smoke read as glowing dots unless a user found, imported and set up a flipbook texture. Engines users compare against ship a default smoke and flame sheet. Gamut ships no binary art in the engine, and the texture must exist in every project without an import.
 
@@ -8820,7 +8820,7 @@ Also tried in this round and not adopted: volume preservation by a grid pressure
 
 ### ADR-0985: Copy, paste and duplicate states in the controller editor
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** The Studio controller graph could select several states (ADR-0961) but not copy them, so building a second set of similar states (a crouch copy of locomotion, a layer that mirrors the base layer) meant re-entering every state and transition by hand. The release readiness audit listed this as one of the gaps most likely to stop a typical game.
 
@@ -9037,7 +9037,7 @@ Source builds pass `platforms/android` to Studio; release archives search beside
 
 ### ADR-0968: Spacing between foliage species: priorities and footprints
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** Every Foliage layer scatters on its own, so grass grows through tree trunks and shrubs stand inside rocks. ADR-0967 spaces plants within one layer only. Unreal's procedural foliage resolves overlaps between species with collision and shade radii and a priority. Unity's terrain details have no such rule.
 
@@ -9047,7 +9047,7 @@ Source builds pass `platforms/android` to Studio; release archives search beside
 
 ### ADR-0967: Natural foliage placement: blue-noise spacing, clumping and soft edges
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** Foliage scatter (ADR-0063) puts one jittered candidate in each grid cell, then thins candidates by splat weight and painted density and cuts them at hard slope and height limits. Two neighbouring candidates can land almost on top of each other (5 cm apart on a 1 m grid in the test terrain), large areas look evenly sprinkled rather than grown, and every layer ends on a ruled line where the slope or height limit is reached. Unreal's procedural foliage, Unity's terrain details and Blender scatter add-ons all offer minimum spacing, noise-driven distribution and soft falloffs. Blender's scatter add-ons are GPL and cannot be copied into an Apache-2.0 engine, and the methods are small, so they are written here.
 
@@ -9665,7 +9665,7 @@ Both jaw fields fade to nothing 15 cm below the eyes and 36 mm behind the head j
 
 ### ADR-0687: Chest refinement where the bust stretches the template; faster refinement and contact passes
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** The Nova rebuild critique (MIMIC_NOVA_REBUILD.md (removed with the relic, ADR-0688)) traced two of the worst visible defects to one cause. MHR's template chest is triangulated at 15-36 mm, and the breast volume of ADR-0685 stretches it about 2x: on Nova the skin edges within 8 cm of the nipples reached 50-77 mm. Those triangles shade as facets, and every garment boundary that crosses them (the jacket edge and the top's cups, ADR-0674 shells cut on skin triangles) becomes a saw-tooth at that pitch. Refining the whole torso was not affordable: the asset load (50 ms budget test) was already ~50 ms and `generate()` ~47 ms against its 50 ms budget, and the rest-contact pass (ADR-0641) scales with the triangle count.
 
@@ -9752,7 +9752,7 @@ alpha still draw them opaque, as they already did for the lenses.
 
 ### ADR-0951: The No-Code 3D Adventure gets scenery and readable coins
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** The No-Code 3D Adventure template opened as a handful of flat islands floating over an empty lava plane. It was the first 3D scene many beginners saw, and its screenshots read as a test level rather than a game. Its coins were spheres, which look like orbs, not pickups.
 
@@ -9762,7 +9762,7 @@ alpha still draw them opaque, as they already did for the lenses.
 
 ### ADR-0952: `gamut run --keys` scripts key presses for fixed-frame runs
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** `gamut run --frames N --screenshot` is how screenshots, videos and smoke tests are made, but every template opens on a title screen ("Press Space to start"), so automated pictures showed the title, never the game. Hand-authoring a `.vcapture` replay is not practical: it stores state digests that must match.
 
@@ -9773,7 +9773,7 @@ alpha still draw them opaque, as they already did for the lenses.
 
 ### ADR-0953: New projects use Auto quality, and the Studio honours it
 
-**Status:** Accepted (2026-12-24).
+**Status:** Accepted
 
 **Context:** New projects were created with `rendering.quality = "high"`. The player already understood `auto` (ADR-0127: pick the tier from the GPU family and RAM), but the Studio did not: it parsed the setting as a tier and fell back to High. A beginner on a laptop without a GPU driver therefore got High in the Studio and in every exported game, about 0.5 s per frame at 960x540 on a software rasteriser, with no hint that a lighter tier exists.
 
