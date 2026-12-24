@@ -22,6 +22,11 @@ namespace gamut::procgen {
 // Grass is a tuft of curved, tapered, double-sided blades (ADR-0969, under 200 triangles): height
 // is the tallest blade and crown_radius the tuft's spread; it has no trunk.
 enum class TreeKind : std::uint8_t { Broadleaf, Conifer, Branched, Grass };
+// Growth presets for the Branched kind (ADR-0977), after ez-tree's presets: Default is the
+// ADR-0959 broadleaf; Oak is short and wide with gnarled limbs; Birch slender and upright; Pine a
+// leader with whorls of near-flat limbs and needles; Willow hangs its branches; Bush grows stems
+// from the ground. Other kinds ignore it.
+enum class TreeShape : std::uint8_t { Default, Oak, Birch, Pine, Willow, Bush };
 
 struct TreeSettings {
     std::uint32_t seed{1};
@@ -30,6 +35,14 @@ struct TreeSettings {
     float crown_radius{2.6f}; // m, widest horizontal radius of the crown
     math::Color leaf_color{0.30f, 0.46f, 0.18f, 1}; // sRGB, varied per clump
     math::Color bark_color{0.36f, 0.27f, 0.2f, 1};  // sRGB
+    // Branched kind only (ADR-0977): preset and adjustments on top of it (1 / 0 = unchanged).
+    TreeShape shape{TreeShape::Default};
+    float branch_density{1.0f}; // scales children per level
+    float gnarliness{1.0f};     // scales random bends
+    float droop{0.0f};          // -1..1: positive pulls branches down
+    float twist{0.0f};          // radians added between neighbouring children
+    float leaf_size{1.0f};      // scales leaves
+    float leaf_density{1.0f};   // scales leaves per twig and branch
 };
 
 struct TreeMeshes {
@@ -46,6 +59,13 @@ struct TreeComponent {
     float crown_radius{2.6f};
     math::Color leaf_color{0.30f, 0.46f, 0.18f, 1};
     math::Color bark_color{0.36f, 0.27f, 0.2f, 1};
+    TreeShape shape{TreeShape::Default}; // Branched kind (ADR-0977)
+    float branch_density{1.0f};
+    float gnarliness{1.0f};
+    float droop{0.0f};
+    float twist{0.0f};
+    float leaf_size{1.0f};
+    float leaf_density{1.0f};
     Uuid leaf_material; // nil = plain vertex colours
     Uuid bark_material;
     bool cast_shadows{true};

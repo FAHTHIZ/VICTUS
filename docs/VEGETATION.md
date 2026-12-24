@@ -21,7 +21,7 @@ What exists today, with its decision record:
 | Per-species density channels and the Terrain Tools species palette | Done (ADR-0955) |
 | Scene wind read by every vertex function; starter foliage shader bends and flutters with it | Done (ADR-0807, ADR-0243) |
 | Procedural broadleaf and conifer trees with wind | Done, blob crowns without leaf cards (ADR-0243) |
-| Branched procedural trees with individual leaves | Done (ADR-0959); fixed branching parameters, flat-colour leaves |
+| Branched procedural trees with individual leaves | Done (ADR-0959); growth presets Oak, Birch, Pine, Willow, Bush and branch density, gnarliness, droop, twist, leaf size and leaf density controls (ADR-0977); flat-colour geometry leaves, no textured leaf cards |
 | Procedural trees as a foliage species (Add Tree Foliage) | Done (ADR-0962); one merged mesh and material per species |
 | Octahedral impostors for far trees | Done (ADR-0956); baked on Background jobs in the Player and Studio (ADR-0958, ADR-0963), no parallax |
 | Local wind zones, gusts, character interaction (grass bending) | Done (ADR-0976): WindZone (directional or spherical, Unity-style main/turbulence/pulse), gust bands rolling along the wind, FoliageBender pushes grass aside; 4 zones and 16 benders near the camera |

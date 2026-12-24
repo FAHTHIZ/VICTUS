@@ -7,6 +7,9 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 - MIMIC limb muscle definition (ADR-0698): deltoid, biceps, triceps, forearm, quadriceps, hamstring, adductor and calf bellies with their grooves on arms and legs, placed from the body's joints and driven by the Muscle slider through `detail.muscle`.
+
+- Tree growth presets (ADR-0977): branched procedural trees take a `shape` (default, oak, birch, pine, willow, bush) and `branch_density`, `gnarliness`, `droop`, `twist`, `leaf_size` and `leaf_density` adjustments; existing branched trees are unchanged.
+
 - MIMIC skin creases, veins and moles (ADR-0697): palm lines, finger, wrist, elbow, knee and ankle creases, knuckle and olecranon wrinkles, neck lines, hand, forearm and foot veins and moles in the skin bake, gated by skin weights; `SkinLook::creases` and `SkinLook::moles` (`look.creases`, `look.moles`) control them.
 - MIMIC face stylization (ADR-0686): nose size, lower-face length, V jaw and eye scale face shapes, so a stylized face (small nose, large eyes, short tapered lower face) can be dialled in; Nova uses them.
 

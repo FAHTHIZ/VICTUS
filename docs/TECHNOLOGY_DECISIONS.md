@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0977: Growth presets and controls for branched procedural trees
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** The branched tree kind (ADR-0959) had hard-coded per-level constants, so every branched tree was the same rounded broadleaf; height, crown radius and colours were the only controls. [ez-tree](https://github.com/dgreenheck/ez-tree) (MIT) exposes per-level angle, children, gnarliness, length, sections, start, taper and twist plus a growth force, with presets for oak, ash, aspen, pine and bush. Its full parameter set (about 40 values) is too much for an inspector without per-level groups, and scenes made with ADR-0959 must not change.
+
+**Decision:** Move the constants into a `BranchShape` parameter set (per-level children, angle, gnarliness, child start, length ratio and light pull; trunk fraction and radius; an optional trunk that carries limbs up to `trunk_top`; limb length profile rounded, conical or even; leader; leaf size, width and counts; extra spiral twist) and add `TreeShape` presets on the Tree component: Default (the ADR-0959 constants, bit-identical meshes, checked by golden checksums), Oak (short trunk, wide gnarled limbs), Birch (slim trunk, narrow upright crown, slightly hanging twigs), Pine (trunk to the top, whorls of near-flat limbs shrinking upward, narrow needle leaves along whole branches), Willow (arching limbs whose long branches hang) and Bush (stems from the ground). Six reflected adjustments apply on top of any preset: branch_density (children), gnarliness (bends), droop (downward pull growing with level), twist, leaf_size and leaf_density; non-finite values fall back to the preset. Presets were tuned by rendering side and top projections of the generated meshes, not only by numeric checks. This code is our own; ez-tree was read as a reference.
+
+**Consequences:** One Tree component now covers six recognisable silhouettes, with seeded variation and settings hashed for rebuilds. Not every ez-tree control is exposed (per-level values come from the preset), leaves stay flat-colour geometry, presets keep the user's colours, and a Pine costs about 48,000 triangles at 10 m.
+
 ### ADR-0976: Wind zones, rolling gusts and foliage bending around characters
 
 **Status:** Accepted (2026-12-24).

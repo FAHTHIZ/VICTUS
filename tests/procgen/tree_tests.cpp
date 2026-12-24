@@ -3,12 +3,17 @@
 #include "gamut/procgen/tree.hpp"
 
 #include "gamut/procgen/city.hpp"
+#include "gamut/scene/reflect.hpp"
 #include "gamut/scene/scene.hpp"
 
 #include <doctest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <limits>
+#include <utility>
+#include <vector>
 
 using namespace gamut;
 using namespace gamut::procgen;
@@ -243,4 +248,140 @@ TEST_CASE("trees: single_mesh builds one merged mesh on the tree entity for foli
     CHECK(build_trees(s) == 1);
     CHECK(s.children(tree).empty());
     CHECK(s.world().has<scene::ProceduralMeshComponent>(tree));
+}
+
+namespace {
+std::uint64_t mesh_checksum(const TreeMeshes& m) {
+    std::uint64_t h = 0xcbf29ce484222325ull;
+    for (const auto* p : {&m.trunk, &m.crown}) {
+        for (const auto& v : p->positions)
+            for (const float f : {v.x, v.y, v.z}) {
+                std::uint32_t bits;
+                std::memcpy(&bits, &f, 4);
+                h = (h ^ bits) * 1099511628211ull;
+            }
+        for (const std::uint32_t c : p->colors) h = (h ^ c) * 1099511628211ull;
+        for (const std::uint32_t i : p->indices) h = (h ^ i) * 1099511628211ull;
+    }
+    return h;
+}
+} // namespace
+
+TEST_CASE("trees: the default branched shape is unchanged by the growth presets (ADR-0977)") {
+    // Checksums of the ADR-0959 generator before the presets were added.
+    const std::pair<float, std::uint64_t> golden[] = {{8.0f, 13649339004897508994ull}, {0.8f, 12028238825520928543ull}};
+    for (const auto& [height, sum] : golden) {
+        CAPTURE(height);
+        TreeSettings st;
+        st.kind = TreeKind::Branched;
+        st.seed = 7;
+        st.height = height;
+        st.crown_radius = 2.5f;
+        CHECK(mesh_checksum(build_tree_meshes(st)) == sum);
+    }
+}
+
+namespace {
+float mean_y(const scene::ProceduralMesh& m) {
+    double y = 0;
+    for (const auto& p : m.positions) y += p.y;
+    return m.positions.empty() ? 0.0f : static_cast<float>(y / static_cast<double>(m.positions.size()));
+}
+// Widest horizontal reach of the vertices within a height band.
+float reach_between(const scene::ProceduralMesh& m, float y0, float y1) {
+    float r = 0;
+    for (const auto& p : m.positions)
+        if (p.y >= y0 && p.y < y1) r = std::max(r, std::sqrt(p.x * p.x + p.z * p.z));
+    return r;
+}
+TreeSettings shaped(TreeShape shape) {
+    TreeSettings st;
+    st.kind = TreeKind::Branched;
+    st.seed = 11;
+    st.height = 10.0f;
+    st.crown_radius = 3.0f;
+    st.shape = shape;
+    return st;
+}
+} // namespace
+
+TEST_CASE("trees: growth presets give oak, birch, pine, willow and bush their silhouettes (ADR-0977)") {
+    const TreeMeshes def = build_tree_meshes(shaped(TreeShape::Default));
+    for (const TreeShape sh : {TreeShape::Oak, TreeShape::Birch, TreeShape::Pine, TreeShape::Willow, TreeShape::Bush}) {
+        CAPTURE(static_cast<int>(sh));
+        const TreeMeshes m = build_tree_meshes(shaped(sh));
+        REQUIRE_FALSE(m.trunk.indices.empty());
+        REQUIRE_FALSE(m.crown.indices.empty());
+        CHECK(m.crown.indices.size() % 12 == 0);
+        for (const auto* p : {&m.trunk, &m.crown})
+            for (const auto& v : p->positions) REQUIRE(std::isfinite(v.x + v.y + v.z));
+        const float top = std::max(max_y(m.crown), max_y(m.trunk));
+        CHECK(top > 0.7f * 10.0f);
+        CHECK(top < 1.35f * 10.0f);
+        const std::size_t tris = (m.trunk.indices.size() + m.crown.indices.size()) / 3;
+        MESSAGE("shape " << static_cast<int>(sh) << ": " << tris << " triangles, leaves mean y " << mean_y(m.crown) << ", reach "
+                         << max_radius(m.crown));
+        CHECK(tris < 60000);
+        CHECK(build_tree_meshes(shaped(sh)).crown.positions == m.crown.positions); // deterministic
+    }
+    // Pine: a cone, wider near the bottom of the crown than near the top.
+    const TreeMeshes pine = build_tree_meshes(shaped(TreeShape::Pine));
+    CHECK(reach_between(pine.crown, 2.0f, 5.0f) > 1.5f * reach_between(pine.crown, 7.5f, 10.0f));
+    // Willow: branches hang, so its lowest leaves (5th percentile) sit below where its limbs start (4.2 m).
+    {
+        std::vector<float> ys;
+        for (const auto& p : build_tree_meshes(shaped(TreeShape::Willow)).crown.positions) ys.push_back(p.y);
+        std::nth_element(ys.begin(), ys.begin() + static_cast<std::ptrdiff_t>(ys.size() / 20), ys.end());
+        CHECK(ys[ys.size() / 20] < 4.2f);
+    }
+    // Bush: leaves reach down to the ground; a tree's crown starts well above it.
+    float bush_low = 1e9f, def_low = 1e9f;
+    for (const auto& p : build_tree_meshes(shaped(TreeShape::Bush)).crown.positions) bush_low = std::min(bush_low, p.y);
+    for (const auto& p : def.crown.positions) def_low = std::min(def_low, p.y);
+    CHECK(bush_low < 0.25f * 10.0f);
+    CHECK(def_low > bush_low + 1.0f);
+    // Birch: slimmer trunk than oak.
+    CHECK(max_radius(build_tree_meshes(shaped(TreeShape::Birch)).trunk) < max_radius(build_tree_meshes(shaped(TreeShape::Oak)).trunk));
+}
+
+TEST_CASE("trees: branch density, droop and leaf density adjust any preset (ADR-0977)") {
+    TreeSettings st = shaped(TreeShape::Oak);
+    const TreeMeshes base = build_tree_meshes(st);
+    st.branch_density = 2.0f;
+    CHECK(build_tree_meshes(st).trunk.indices.size() > base.trunk.indices.size() * 3 / 2);
+    st = shaped(TreeShape::Oak);
+    st.droop = 1.0f;
+    CHECK(mean_y(build_tree_meshes(st).crown) < mean_y(base.crown));
+    st = shaped(TreeShape::Oak);
+    st.leaf_density = 0.0f;
+    const TreeMeshes bare = build_tree_meshes(st);
+    CHECK(bare.crown.indices.empty());
+    CHECK_FALSE(bare.trunk.indices.empty());
+    st = shaped(TreeShape::Oak);
+    st.gnarliness = std::numeric_limits<float>::quiet_NaN();
+    st.branch_density = std::numeric_limits<float>::infinity();
+    const TreeMeshes odd = build_tree_meshes(st);
+    for (const auto& v : odd.trunk.positions) REQUIRE(std::isfinite(v.x + v.y + v.z));
+    CHECK(odd.trunk.indices.size() == base.trunk.indices.size()); // non-finite values fall back to the preset
+}
+
+TEST_CASE("trees: the Tree component reflects the growth controls and rebuilds on change (ADR-0977)") {
+    procgen::register_tree_components();
+    const auto* schema = scene::find_schema("Tree");
+    REQUIRE(schema);
+    for (const char* f : {"shape", "branch_density", "gnarliness", "droop", "twist", "leaf_size", "leaf_density"}) {
+        CAPTURE(f);
+        CHECK(std::any_of(schema->fields.begin(), schema->fields.end(), [&](const auto& x) { return x.name == f; }));
+    }
+    scene::Scene s;
+    const auto e = s.create("Tree");
+    auto& tc = s.world().add<TreeComponent>(e);
+    tc.kind = TreeKind::Branched;
+    tc.single_mesh = true;
+    CHECK(build_trees(s) == 1);
+    CHECK(build_trees(s) == 0);
+    s.world().get<TreeComponent>(e)->shape = TreeShape::Pine;
+    CHECK(build_trees(s) == 1);
+    s.world().get<TreeComponent>(e)->droop = 0.5f;
+    CHECK(build_trees(s) == 1);
 }
