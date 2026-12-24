@@ -6,6 +6,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC animated wrinkle maps (ADR-0696): `mimic::bake_wrinkles` bakes MetaHuman-style WM1-WM3 normal maps, CM1-CM3 blood-flow colour maps and 16 region masks from each body's own expression compression; `wrinkle_weights` maps ARKit weights to regions, `compose_wrinkles` blends them, and the GLB skin material lists them in `extras.gamut_wrinkles`.
+
 - MIMIC Nova relic midriff: toned abs like the reference (detail.landmarks 1 (ADR-0645), detail.navel 0.6, slider.muscle 0.45; 0.7 widened the shoulders enough to splay the bob and fail the ADR-0684 lean check).
 
 - MIMIC Nova relic bangs: wispier, finer clumps (hair.wisp 1, clump 0.95, width 0.8, frizz 0.08) break the fringe into pointed pieces with gaps like the reference instead of a flat sheet; likeness 3.87% -> 3.72% at ss=2 (ADR-0683 tool).

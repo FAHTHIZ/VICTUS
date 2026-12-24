@@ -263,6 +263,9 @@ Design notes from the M3 survey (2026-12-22):
       (with KHR extensions where the importer supports them). Done for skin, eyes, teeth, gums,
       tongue and cavity (ADR-0619: clearcoat + diffuse transmission, checked by cgltf); open: lash
       and brow anisotropy, and the importer setting the skin profile (shared-assets request).
+- [x] Animated wrinkle maps (ADR-0696): WM1-WM3 normal and CM1-CM3 colour maps, 16 region masks,
+      ARKit-driven region weights, `compose_wrinkles`, GLB `extras.gamut_wrinkles`. Open: the
+      renderer/importer blend (interface request 8), age-driven static lines, LOD rule.
 
 ### M6. Pose correctives
 - [x] MHR's sparse pose-corrective network evaluated on CPU (ADR-0621, `mimic_correctives.cpp`,
@@ -396,6 +399,10 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 7. `engine/compute` engine.test worker (compute session): also return `test_output/*.png` from the
    build directory as job outputs (they are small: two 384² PNGs for `gamut_mimic_gpu_tests`), so
    GPU renders can be inspected and compared with `image.compare`, not only hashed.
+8. Renderer and `engine/assets` importer (shared): read the skin material's `extras.gamut_wrinkles`
+   (ADR-0696) and blend WM1-WM3 / CM1-CM3 by region weight in the skin shader, with region weights
+   from the ARKit morph weights through the listed drivers (`mimic::wrinkle_weights` is the
+   reference). Until then the maps show only through `mimic::compose_wrinkles`.
 
 ### Progress log
 - 2026-12-23: anatomical foundation inspection (ADR-0641, docs/MIMIC_FOUNDATION.md): inspector and
@@ -640,3 +647,4 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   and iliac furrow in the geometry.
 - 2026-12-24: ADR-0695 regional limb skin (darker, rougher elbows/knees/knuckles; paler palms and soles).
 - 2026-12-24: Nova rebuild started: harsh critique, research and body-first plan in [MIMIC_NOVA_REBUILD](MIMIC_NOVA_REBUILD.md).
+- 2026-12-24: ADR-0696 animated wrinkle maps (M5); session mimic-pipeline claims ADR-0696..0699.

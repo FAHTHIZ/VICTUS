@@ -209,6 +209,16 @@ struct BodyLod {
     float screen_coverage{0}; // suggested switch: use this level below this fraction of screen height
 };
 
+// MIMIC animated wrinkle maps (ADR-0696): indices into Body::textures, -1 = none. `normal[k]` and
+// `color[k]` are the skin's normal and base-colour maps with wrinkle set k (WM1..WM3, CM1..CM3)
+// in; `mask` holds the sixteen region masks, four per RGBA texture (mimic::wrinkle_regions()).
+inline constexpr std::size_t kWrinkleMaskTextures = 4;
+struct WrinkleTextures {
+    std::array<int, 3> normal{-1, -1, -1}, color{-1, -1, -1};
+    std::array<int, kWrinkleMaskTextures> mask{-1, -1, -1, -1};
+    [[nodiscard]] bool ok() const noexcept { return normal[0] >= 0; }
+};
+
 struct Body {
     Model model{Model::Mannequin};
     std::vector<Joint> joints; // the 60-joint layout, in starter order
@@ -219,6 +229,7 @@ struct Body {
     std::vector<std::array<float, 4>> skin_weights; // sum 1
     std::vector<BodyPart> parts;                    // material ranges of `indices` (see BodyPart)
     std::vector<Texture> textures;                  // images the parts sample (empty = flat colours)
+    WrinkleTextures wrinkles;                       // MIMIC expression wrinkle maps (ADR-0696), in `textures`
     std::vector<Socket> sockets;                    // the eight starter sockets, fitted to this body
     std::vector<BodyLod> lods;                      // coarser levels (empty = LOD 0 only; ADR-0620)
     BodyParams params;                              // the (clamped) parameters it was made from

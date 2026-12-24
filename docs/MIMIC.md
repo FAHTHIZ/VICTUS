@@ -304,6 +304,29 @@ All of it is generated from 3D noise and landmarks found on the body; no image d
 2048² the face has about 0.4 mm per texel, so pores fade out; use 4096² for close-ups (about 9 s
 on a 2-core machine). Review with `tools/anatomy/review/mimic_look.cpp`.
 
+### Wrinkle maps (ADR-0696)
+
+`mimic::bake_wrinkles(body)` (or `BakeOptions::wrinkles = true`) adds expression wrinkles as
+MetaHuman-style animated maps: `SkinNormalWM1..3` and `SkinColorCM1..3` (the skin maps with
+wrinkle set 1, 2 or 3 in) and sixteen region masks in `WrinkleMask0..3`, listed in `Body::wrinkles`.
+The lines are placed from this body's own expression shapes (where and which way the skin
+compresses), so they follow identity and face shapes. Per frame, a renderer turns ARKit weights into
+region weights with `mimic::wrinkle_weights` and blends
+`lerp(lerp(lerp(base, WM1, f1), WM2, f2), WM3, f3)`; `mimic::compose_wrinkles` does it on the CPU.
+The GLB lists the textures and regions in the skin material's `extras.gamut_wrinkles`.
+
+```cpp
+mimic::bake_materials(body, look, sizes);
+mimic::bake_wrinkles(body, {.depth = 1.0f, .seed = 1});
+std::vector<float> w(anatomy::expression_names().size()); // ARKit weights, e.g. browInnerUp = 1
+Texture normal, color;
+mimic::compose_wrinkles(body, mimic::wrinkle_weights(w), normal, &color);
+```
+
+Review: `mimic_look out.ppm wrinkles=1 expr=browInnerUp:1`.
+
+![Expressions without and with wrinkle maps](images/mimic/wrinkle_maps_2026-12-24.jpg)
+
 ## Hair
 
 `mimic::add_hair(body, options)` (ADR-0622) grows hair cards on the body's own scalp. Call it after

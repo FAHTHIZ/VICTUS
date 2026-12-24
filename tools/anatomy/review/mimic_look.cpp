@@ -117,6 +117,7 @@ int main(int argc, char** argv) {
     std::uint32_t hair_seed = 0; // 0: seed + 1
     std::array<float, 3> hair_rgb{-1, -1, -1};
     bool corr = true, posefit = true, clay = false;
+    float wrinkles = -1; // wrinkles=DEPTH (ADR-0696): bake animated wrinkle maps and blend them for expr=
     std::uint64_t seed = 0;
     int W = 640, H = 800, ss = 3, lod = 0;
     // rlook=N (ADR-0632): start from mimic::random_look(N); later keys override it.
@@ -152,6 +153,7 @@ int main(int argc, char** argv) {
         else if (k == "exposure")
             exposure = f;
         else if (k == "expr") exprs = v;
+        else if (k == "wrinkles") wrinkles = f;
         else if (k == "maps") maps = v;
         else if (k == "hide") hide = "," + v + ","; // part-name prefixes to skip, comma separated
         else if (k == "w") W = int(f);
@@ -355,6 +357,18 @@ int main(int argc, char** argv) {
         if (!mimic::add_accessories(body, ac)) std::fprintf(stderr, "no accessory added\n");
     }
     } // relic.empty()
+    // Wrinkle maps (ADR-0696) are baked on the neutral body, before the expression moves it.
+    std::optional<Body> neutral;
+    if (wrinkles >= 0) {
+        neutral = body;
+        if (relic.empty() && !mimic::bake_materials(*neutral, look, opt)) return std::fprintf(stderr, "bake failed\n"), 1;
+        const auto w0 = std::chrono::steady_clock::now();
+        mimic::WrinkleOptions wo;
+        wo.depth = wrinkles;
+        if (!mimic::bake_wrinkles(*neutral, wo)) return std::fprintf(stderr, "bake_wrinkles failed\n"), 1;
+        std::fprintf(stderr, "wrinkles %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - w0).count());
+    }
+    std::vector<float> expr_weights(expression_names().size(), 0.0f);
     // Expressions after hair and beard: the beard has rows of its own (it rides the jaw).
     if (!exprs.empty()) {
         const std::vector<Expression> ex = expressions(body);
@@ -364,6 +378,8 @@ int main(int argc, char** argv) {
             const std::string kv = exprs.substr(at, comma - at);
             const auto c = kv.find(':');
             const float w = c == std::string::npos ? 1.0f : std::strtof(kv.c_str() + c + 1, nullptr);
+            for (std::size_t q = 0; q < expression_names().size(); ++q)
+                if (expression_names()[q] == kv.substr(0, c)) expr_weights[q] += w;
             for (const Expression& x : ex)
                 if (x.name == kv.substr(0, c))
                     for (std::size_t i = 0; i < x.indices.size(); ++i) {
@@ -374,7 +390,18 @@ int main(int argc, char** argv) {
         }
     }
     const auto t0 = std::chrono::steady_clock::now();
-    if (relic.empty() && !mimic::bake_materials(body, look, opt)) return std::fprintf(stderr, "bake failed\n"), 1;
+    if (neutral) { // the neutral body's maps, with the expression's wrinkles blended in
+        body.textures = neutral->textures;
+        body.wrinkles = neutral->wrinkles;
+        for (std::size_t k = 0; k < body.parts.size() && k < neutral->parts.size(); ++k) body.parts[k] = neutral->parts[k];
+        const auto rw = mimic::wrinkle_weights(expr_weights);
+        for (std::size_t r = 0; r < rw.size(); ++r)
+            if (rw[r] > 0) std::fprintf(stderr, "  wrinkle %s %.2f\n", std::string(mimic::wrinkle_regions()[r].name).c_str(), rw[r]);
+        Texture n, c;
+        if (!mimic::compose_wrinkles(body, rw, n, &c)) return std::fprintf(stderr, "compose_wrinkles failed\n"), 1;
+        body.textures[std::size_t(body.parts[0].normal_texture)] = std::move(n);
+        body.textures[std::size_t(body.parts[0].base_color_texture)] = std::move(c);
+    } else if (relic.empty() && !mimic::bake_materials(body, look, opt)) return std::fprintf(stderr, "bake failed\n"), 1;
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::fprintf(stderr, "bake %.0f ms (%u px)\n", ms, opt.skin_size);
     if (lod > 0) { // swap in the level's index ranges; vertices, normals and UVs are shared

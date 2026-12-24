@@ -496,6 +496,7 @@ struct BakeOptions {
     std::uint32_t skin_size{2048}; // skin maps (square, power of two, 256..8192)
     std::uint32_t eye_size{512};
     std::uint32_t mouth_size{512}; // teeth, gum and tongue maps (80 mm across)
+    bool wrinkles{false};          // also bake the animated wrinkle maps (bake_wrinkles, ADR-0696)
 };
 // Adds textures to `body` (replacing any) and binds them to the skin, eye and mouth parts.
 // Returns false (and leaves the body unchanged) if the body is not a MIMIC body with eyes.
@@ -508,6 +509,43 @@ bool bake_materials(Body& body, const SkinLook& look = {}, const BakeOptions& op
 bool apply_mascara(Body& body, float amount);
 // The skin's base albedo for a tone and warmth (linear RGB), before regional colour and detail.
 [[nodiscard]] std::array<float, 3> skin_base_color(const SkinLook& look) noexcept;
+
+// ---- Animated wrinkle maps (ADR-0696) ------------------------------------------------------
+// Expression wrinkles as MetaHuman-style animated maps: three alternative skin normal maps
+// (WM1 brows raised and lids closed, WM2 frown, sneer, purse and chin, WM3 smile, squint and jaw)
+// with matching blood-flow colour maps (CM1..CM3), and sixteen region masks. Where wrinkles form
+// and which way they run is measured from this body's own expression shapes (principal skin
+// compression), so they follow identity, face shapes and seeds. A renderer shows them by
+// blending, per frame, normal = lerp(lerp(lerp(base, WM1, f1), WM2, f2), WM3, f3) (the same for
+// colour), where f_k sums region weight x mask over the regions of map k, clamped to 1;
+// compose_wrinkles() is that blend on the CPU.
+inline constexpr std::size_t kWrinkleRegions = 16;
+struct WrinkleDriver {
+    std::string_view expression; // an expression_names() entry (empty = unused slot)
+    float weight{0};
+};
+struct WrinkleRegionInfo {
+    std::string_view name;               // "brow_raise_inner", "crows_feet_L", ... (_L = the character's left)
+    int map{0};                          // 0..2: the wrinkle set it shows (WM1..WM3 / CM1..CM3)
+    int mask_texture{0}, mask_channel{0}; // its mask: Body::wrinkles.mask[mask_texture], RGBA channel
+    std::array<WrinkleDriver, 3> drivers; // weight = clamp(sum of gain x expression weight, 0, 1)
+};
+[[nodiscard]] std::span<const WrinkleRegionInfo> wrinkle_regions() noexcept;
+// Region weights for one weight per expression_names() entry (missing entries are 0).
+[[nodiscard]] std::array<float, kWrinkleRegions> wrinkle_weights(std::span<const float> expression_weights) noexcept;
+struct WrinkleOptions {
+    float depth{1.0f};     // groove depth and flush multiplier (0 .. 3; 1 is about 0.3-0.45 mm grooves)
+    std::uint64_t seed{1}; // line placement and breakup
+};
+// Adds (or replaces) the wrinkle textures of a baked MIMIC body (bake_materials first) and records
+// them in Body::wrinkles; the maps match the skin maps' size. Uses the body's expressions(), or
+// `shapes` when given (they must be this body's). False if the body has no baked skin or eyes.
+bool bake_wrinkles(Body& body, const WrinkleOptions& options = {});
+bool bake_wrinkles(Body& body, std::span<const Expression> shapes, const WrinkleOptions& options = {});
+// The skin normal (and optionally base-colour) map with the wrinkles of `region_weights`
+// (wrinkle_weights()) blended in. False without baked wrinkles.
+bool compose_wrinkles(const Body& body, std::span<const float> region_weights, Texture& normal_out,
+                      Texture* color_out = nullptr);
 
 // ---- Appearance in the Creator (M8) -------------------------------------------------------
 // What a design wears besides its shape: skin look, scalp hair and the texture resolution. It is

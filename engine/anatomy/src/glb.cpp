@@ -748,6 +748,34 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
             mat.set("alphaCutoff", double(part.alpha_cutoff));
         } else if (c[3] < 1.0f) mat.set("alphaMode", "BLEND");
         profile(skin ? std::string_view("skin") : std::string_view(part.name), mat);
+        if (skin && body.wrinkles.ok()) { // animated wrinkle maps (ADR-0696), for a renderer to blend
+            const WrinkleTextures& W = body.wrinkles;
+            Value wr = Value::object(), normal = Value::array(), color = Value::array(), masks = Value::array(), regions = Value::array();
+            for (std::size_t m = 0; m < 3; ++m) {
+                if (valid(W.normal[m])) normal.push(std::uint64_t(W.normal[m]));
+                if (valid(W.color[m])) color.push(std::uint64_t(W.color[m]));
+            }
+            for (const int t : W.mask)
+                if (valid(t)) masks.push(std::uint64_t(t));
+            for (const mimic::WrinkleRegionInfo& r : mimic::wrinkle_regions()) {
+                Value reg = Value::object(), drivers = Value::object();
+                reg.set("name", std::string(r.name));
+                reg.set("map", std::int64_t(r.map));
+                reg.set("mask", std::int64_t(r.mask_texture));
+                reg.set("channel", std::int64_t(r.mask_channel));
+                for (const mimic::WrinkleDriver& d : r.drivers)
+                    if (!d.expression.empty()) drivers.set(std::string(d.expression), double(d.weight));
+                reg.set("drivers", std::move(drivers));
+                regions.push(std::move(reg));
+            }
+            wr.set("normal", std::move(normal)); // texture indices: WM1..WM3
+            wr.set("color", std::move(color));   // CM1..CM3
+            wr.set("masks", std::move(masks));   // RGBA, four regions each
+            wr.set("regions", std::move(regions));
+            Value extras = Value::object();
+            extras.set("gamut_wrinkles", std::move(wr));
+            mat.set("extras", std::move(extras));
+        }
         mats.push(std::move(mat));
     }
     doc.set("materials", std::move(mats));

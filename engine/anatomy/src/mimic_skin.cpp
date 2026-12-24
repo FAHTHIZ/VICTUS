@@ -1329,6 +1329,7 @@ bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options
             keep.push_back(body.textures[std::size_t(p.base_color_texture)]);
         }
     body.textures.clear();
+    body.wrinkles = {};
     const auto add = [&](std::string name, std::uint32_t size, std::vector<std::uint8_t> rgba) {
         body.textures.push_back({std::move(name), size, size, std::move(rgba)});
         return int(body.textures.size() - 1);
@@ -1370,6 +1371,7 @@ bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options
         }
     }
     for (auto& [p, k] : keep_parts) p->base_color_texture = add(keep[std::size_t(k)].name, keep[std::size_t(k)].width, std::move(keep[std::size_t(k)].rgba));
+    if (options.wrinkles) (void)bake_wrinkles(body); // ADR-0696; the skin maps stay valid without them
     return true;
 }
 
