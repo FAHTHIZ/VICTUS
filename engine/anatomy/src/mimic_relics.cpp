@@ -906,10 +906,10 @@ hair.sweep -0.8
 hair.volume 0.8
 hair.bang_side -0.5
 hair.tuck 0
-hair.frizz 0.04
-hair.width 0.9
-hair.clump 0.75
-hair.wisp 0.6
+hair.frizz 0.08
+hair.width 0.8
+hair.clump 0.95
+hair.wisp 1
 accessory.glasses 1
 accessory.glasses.lens_color 0.3 0.32 0.35 0.05
 accessory.glasses.wire_mm 1.2
