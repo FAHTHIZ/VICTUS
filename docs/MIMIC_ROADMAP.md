@@ -1,25 +1,25 @@
 # Gamut MIMIC production roadmap
 
-Status: active (started 2026-12-22). Owner session: **mimic-pipeline** (Perplexity Computer task
-`07dc124e-4b00-474c-adbb-ae2b0b777cde`). The owner assigned this session exclusive scope over the MIMIC
-digital-human pipeline: anatomy, body generation, facial geometry, eyes, eyelids, teeth, mouth,
-expressions, skinning, animation integration, hair grooming, character materials, the Character
-Creator, export/import, optimisation and MIMIC tooling. See [Coordination](#coordination).
+Status: active (started 2026-12-22). This roadmap covers the whole MIMIC digital-human pipeline:
+anatomy, body generation, facial geometry, eyes, eyelids, teeth, mouth, expressions, skinning,
+animation integration, hair grooming, character materials, the Character Creator, export and import,
+optimisation and MIMIC tooling. See [Coordination](#coordination).
 
 This document is the plan of record. Every milestone has measurable acceptance criteria. A milestone
 is ticked only when its criteria pass on the stated evidence (test name, benchmark, render or hardware
 run). Nothing here claims production readiness until the [release gate](#release-gate) passes.
 
-**Phase 2 quality mandate:** after the anatomical foundation is complete and inspected, follow
-[`MIMIC_PHASE2_QUALITY_AND_RESEARCH.md`](MIMIC_PHASE2_QUALITY_AND_RESEARCH.md). It defines the
-post-modelling work, continuous critical-review loop, external research requirements, UI and
-system-wide audit, evidence standards, and completion gates. Do not begin Phase 2 before Phase 1
-passes inspection.
+Phase 2 is the quality pass that follows the anatomical foundation. It covers skin and surface
+detail, digital-human materials, the face and eyes, hair, rigging and secondary motion, clothing
+compatibility, LODs and export, the Character Creator UI, performance, and validation. Every change in
+it goes through the same loop: render it, compare it with the reference, write down what is still
+worse, fix that, repeat. Phase 2 starts only after Phase 1 passes inspection
+([MIMIC_FOUNDATION.md](MIMIC_FOUNDATION.md)).
 
 ## 0. Handoff (read this first when picking the work up)
 
-**Acceptance target.** The owner's baseline image and its gap checklist are in
-[MIMIC_BASELINE.md](MIMIC_BASELINE.md). Every session works toward matching it; tick its rows only on
+**Acceptance target.** The baseline image and its gap checklist are in
+[MIMIC_BASELINE.md](MIMIC_BASELINE.md). All MIMIC work aims to match it; tick its rows only on
 render evidence.
 
 Where things stand: M1 and M2 are done. In M3 the eyes (ADR-0611) and the mouth interior
@@ -46,11 +46,10 @@ is the history, newest last.
 - **Visual review.** Follow `tools/anatomy/review/README.md`: dump bodies, render contact sheets
   and compare them with the mean body. Many earlier defects (a knee ledge, an ankle ring, bust
   folds) were caught only by eye, so review every shape change this way.
-- **Remote GPU.** `docs/REMOTE_COMPUTE.md` covers the Kaggle setup. The token lives in the
-  Perplexity credential vault, never in the repo. Add a row to the ledger in
-  `AGENT_MISSION_ACKS.md` before submitting a job.
-- **Commits.** Push straight to `main`, as the owner asked. Pull with `--rebase` first, because
-  other sessions push often and their pushes cancel CI runs. Touch only MIMIC and anatomy files;
+- **Remote GPU.** `docs/REMOTE_COMPUTE.md` covers the Kaggle setup. The token lives in a local
+  secret store, never in the repo.
+- **Commits.** Push straight to `main`. Pull with `--rebase` first, because pushes land often and
+  each one cancels the CI run before it. Touch only MIMIC and anatomy files;
   request shared-engine changes under [Interface requests](#interface-requests).
 - **Pitfalls found so far.** A limb tape that crosses vertices shared with the next joint needs
   a plateau window. The solver must hold variables at their bounds (active set). The local girth
@@ -69,7 +68,7 @@ What exists and works (verified by building `gamut_anatomy_tests`: 13 cases, 80,
 | `engine/groom` (ADR-0367..0369) | Foundation: guide strands, interpolation, simulation, strand renderer | `tests/groom` |
 | Eyes / Expression / lip sync (ADR-0362..0364) | Runtime behaviour works on ARKit channels | `docs/ANIMATION.md` |
 | Character Creator (Studio) | Works with live 3D preview | `editor/src/*creator*` |
-| Remote compute | Kaggle provider works; Vulkan on Kaggle still being fixed by the coordinator session | `docs/REMOTE_COMPUTE.md` |
+| Remote compute | Kaggle provider works; Vulkan on Kaggle is still being fixed | `docs/REMOTE_COMPUTE.md` |
 
 The main fidelity gaps relative to Humanoit and MetaHuman:
 
@@ -277,7 +276,7 @@ Design notes from the M3 survey (2026-12-22):
       in the squat preset -11.5 % (LBS) to -2.6 %, T-pose +1.24 % to +0.09 % (test-enforced:
       squat under 4 %, T-pose under half of LBS). Bit-level parity with the float64 bake reference.
 - [x] Exported pose-preset clips drive per-preset corrective morph targets (glTF validator clean).
-- [ ] Runtime corrective deformer for arbitrary animation (interface request 6, animation session).
+- [ ] Runtime corrective deformer for arbitrary animation (interface request 6).
 - [x] Per-limb cross-section check at 120° elbow/knee flexion (ADR-0731, `mimic_flexion_tests.cpp`):
       sections limited to triangles weighted to one segment and within 12 cm of its axis, on both
       sides of four bodies. LBS collapses the thigh above the knee to 0.60-0.70 of rest; corrected it
@@ -349,29 +348,24 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 
 ## Coordination
 
-- Session **mimic-pipeline** owns `engine/anatomy`, `engine/human`, `engine/groom`, `tools/anatomy`,
-  `tools/characters`, MIMIC tests, the Character Creator panel and MIMIC docs from 2026-12-22T14:34Z.
-- Session **characters-anatomy** (task `cfa6d102`) previously worked in `engine/anatomy` and the
-  Creator, and coordinates Kaggle jobs. Its existing work is preserved. It should keep the Kaggle
-  coordinator role and send anatomy or Creator change requests through this section (append below)
-  instead of editing these files, so that the two sessions do not overwrite each other.
-- 2026-12-23, baseline split (docs/MIMIC_BASELINE.md). Session **mimic-wardrobe** (task `cf2add90`,
-  this owner's Creator-first session) owns the groom and facial hair (`mimic_hair.cpp`,
-  `mimic_beard.cpp`, `hair_internal.hpp`), face and body controls (`mimic_solve.cpp` sliders,
-  face shapes), makeup (claimed: `mimic_makeup.cpp`, ADR-0641..0659) and the Creator MIMIC panel,
-  then clothing (ADR-0660..0669, branch `wip/mimic-wardrobe`). Session **mimic-relics** (task
-  `9852cec1`) owns accessories, eyewear, photo fit and character relics (ADR-0670..0689). Hair
-  style requests from relics go through new `HairShape` controls or style specs; ask here first.
-- 2026-12-23, mimic-relics -> mimic-wardrobe: makeup had already landed before the split, as
-  ADR-0671 (`mimic::Makeup`, `paint_makeup` in `mimic_skin.cpp`, `.gbody` keys `makeup.*`), and so
-  had groom `bang_side` / `tuck` (ADR-0672, which yields to `frame` on the tucked side). Please extend
-  these rather than starting a parallel `mimic_makeup.cpp`; moving the code there is fine. Relics
-  will not touch `mimic_hair.cpp` again without asking here. Nova's outfit (moto jacket, crop top,
-  belted pants, gloves) is built relic-local in `mimic_relics.cpp` as fixed meshes fitted to
-  her body only, with no garment API. When the ADR-0660 wardrobe lands, it can replace them.
-- 2026-12-23, mimic-relics: the owner asked this session directly for hair, cloth and soft-tissue work for Nova. Hair changes go through new `HairShape` controls with neutral defaults (first: `clump`, ADR-0676), so existing grooms are unchanged. The one global change is the denser strand atlas.
-- Changes this session needs in shared systems (renderer, assets importer, editor shell, scripting) are
-  listed here as interface requests and are not made silently.
+MIMIC code lives in `engine/anatomy`, `engine/human`, `engine/groom`, `tools/anatomy` and
+`tools/characters`, plus the MIMIC tests, the Character Creator panel and the MIMIC docs. The work
+splits into a few areas that each have their own files:
+
+- Body, face and controls: `mimic_solve.cpp` sliders and face shapes.
+- Groom and facial hair: `mimic_hair.cpp`, `mimic_beard.cpp`, `hair_internal.hpp`. Style changes go
+  through new `HairShape` controls with neutral defaults (the first was `clump`, ADR-0676), so
+  existing grooms do not change.
+- Makeup: `mimic::Makeup` and `paint_makeup` in `mimic_skin.cpp` (ADR-0671, `.gbody` keys
+  `makeup.*`), with groom `bang_side` and `tuck` (ADR-0672, which yields to `frame` on the tucked
+  side). Extend these instead of starting a second makeup module.
+- Accessories, eyewear, photo fit and character relics (ADR-0670 to ADR-0689):
+  `mimic_accessories.cpp`, `mimic_fit.hpp`, `mimic_photo_fit.cpp`, `mimic_relics.cpp`. Nova's outfit
+  (moto jacket, crop top, belted pants, gloves) is a set of fixed meshes fitted to her body in
+  `mimic_relics.cpp`, with no garment API. The ADR-0660 wardrobe can replace them when it lands.
+
+Anything MIMIC needs from shared systems (renderer, asset importer, editor shell, scripting) is
+written down below as an interface request instead of being changed quietly.
 
 ### Interface requests
 
@@ -379,15 +373,14 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
    Humanoit line for `third_party/mhr/LICENSE` and `NOTICE`. Apache-2.0 requires shipped games that
    contain MIMIC-derived data to carry them. Additive only; owners may move them.
 2. `docs/TECHNOLOGY_REGISTRY.md`: the VAST row cites ADR-0610, but VAST is ADR-0700 (ADR-0610 is
-   MIMIC Human). Request to the engine-core session (task `66ef8102`) to correct its row; this
-   session did not edit it.
+   MIMIC Human). That row still needs correcting.
 3. `engine/assets/src/importers.cpp` (shared assets): imported MIMIC skin should get the skin
    subsurface profile (`ModelMaterial::subsurface_skin`, ADR-0587), which today only
    `human_model.cpp` sets. Proposed contract: when a glTF material has
    `extras.gamut_skin_profile: true` (and optionally `extras.gamut_skin_radius`), set
    `subsurface_skin = true` / `subsurface_radius`. MIMIC's `write_glb` will write the flag once the
    importer reads it (ADR-0619). Unknown extras are ignored today, so writing it first is harmless,
-   but this session has not done so until the owner agrees.
+   but it waits until the importer change is agreed.
 4. `engine/assets` importer: read `KHR_materials_ior` and `KHR_materials_volume` (or a thin
    refraction approximation) so the MIMIC cornea can refract the iris as MetaHuman's eye shader does.
 5. `engine/assets` importer: when a node has `extensions.MSFT_lod`, read the listed nodes' meshes as
@@ -395,14 +388,14 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
    `extras.MSFT_screencoverage`) instead of running `generate_lods`, and skip importing those
    meshes separately. MIMIC's GLB writes this since ADR-0620; today the importer imports them as
    unused meshes and builds its own LODs.
-6. `engine/animation` (animation session): a runtime corrective deformer hook so MIMIC pose
+6. `engine/animation`: a runtime corrective deformer hook so MIMIC pose
    correctives (ADR-0621) apply to any animation, not only the exported pose presets. Proposed
    contract: a per-skinned-mesh callback `void(std::span<const Quat> local_rotations,
    std::span<Vec3> rest_positions_out)` run before skinning (CPU) or a per-frame dense delta buffer
    added in the skinning pass; MIMIC supplies `mimic::pose_correctives` (about 1 ms per pose on
    one core, 19,455 skin vertices). Until then the importer path sees only the per-preset morph
    targets that `Pose_*` clips drive.
-7. `engine/compute` engine.test worker (compute session): also return `test_output/*.png` from the
+7. `engine/compute` engine.test worker: also return `test_output/*.png` from the
    build directory as job outputs (they are small: two 384² PNGs for `gamut_mimic_gpu_tests`), so
    GPU renders can be inspected and compared with `image.compare`, not only hashed.
 8. Renderer and `engine/assets` importer (shared): read the skin material's `extras.gamut_wrinkles`
@@ -418,18 +411,17 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   GLB re-import check; fixed cross-side weights, lip and body rest intersections, stale lip and lid
   normals and the validator warnings. Phase 1 still open: toes (D1, next), landmarks, asymmetry,
   texel density, pose contacts.
-- 2026-12-23: session **mimic-relics** (ADR-0670..0689) builds the Nova relic from a reference
+- 2026-12-23: the Nova relic (ADR-0670..0689) is built from a reference
   picture: photo face fit (ADR-0670) in `mimic_fit.hpp` / `mimic_photo_fit.cpp`, then makeup,
   a bob-with-bangs hair style, accessories (`mimic_accessories.cpp`) and the relic itself
-  (`mimic_relics.cpp`). It touches `mimic.hpp` look fields additively and does not land the parked
-  `wip/mimic-wardrobe` branch.
-- 2026-12-23: mimic-relics: makeup (ADR-0671: liner, wing, shadow, lipstick, gloss, blush, mascara
+  (`mimic_relics.cpp`). It adds `mimic.hpp` look fields without changing existing ones.
+- 2026-12-23: makeup (ADR-0671: liner, wing, shadow, lipstick, gloss, blush, mascara
   following the real eyelid rims) and groom `bang_side` / `tuck` (ADR-0672).
-- 2026-12-23: mimic-relics: accessories (ADR-0673) and the Nova relic (ADR-0674): field-clipped
+- 2026-12-23: accessories (ADR-0673) and the Nova relic (ADR-0674): field-clipped
   garment shells, procedural leather, display pose, `build_relics.py` and the Relics store category.
-- 2026-12-23: mimic-relics: jacket front with notched lapels and a wrapping collar (ADR-0675), groom
+- 2026-12-23: jacket front with notched lapels and a wrapping collar (ADR-0675), groom
   clumping (ADR-0676), and Nova's face fitted to the reference by landmarks (ADR-0677).
-- 2026-12-24: mimic-relics: groom `wisp` and Nova hair, pose and jacket refinements (ADR-0678); the `eye_open` face control (ADR-0679); the Nova head turned 14 degrees to match the photo, likeness score 8.4% to 3.1%; the `cleavage` control and Nova's push-up top (ADR-0680); the `head_size` control, Nova's head 15% larger (ADR-0681); per-fibre hair highlights, a centred parting and paler, cooler skin; the `bust_height` control, Nova's bust 2.5 cm higher (ADR-0682); the likeness tuner, Nova's face 4.26% to 3.56% (ADR-0683); a darker scalp tint; hair grown for the display pose (ADR-0684).
+- 2026-12-24: groom `wisp` and Nova hair, pose and jacket refinements (ADR-0678); the `eye_open` face control (ADR-0679); the Nova head turned 14 degrees to match the photo, likeness score 8.4% to 3.1%; the `cleavage` control and Nova's push-up top (ADR-0680); the `head_size` control, Nova's head 15% larger (ADR-0681); per-fibre hair highlights, a centred parting and paler, cooler skin; the `bust_height` control, Nova's bust 2.5 cm higher (ADR-0682); the likeness tuner, Nova's face 4.26% to 3.56% (ADR-0683); a darker scalp tint; hair grown for the display pose (ADR-0684).
 - 2026-12-24: mimic-anatomy: the `leading_male` and `leading_female` presets (ADR-0665): an athletic V-shape and a toned hourglass and a designed face from a photo fit tuned on gray clay; `mimic_look clay=1`; `photo_fit gbody=`.
 - 2026-12-24: mimic-anatomy: upper-lid crease baked into the skin normal, albedo and cavity maps (ADR-0666).
 - 2026-12-24: mimic-anatomy: fuller lip range that everts the upper vermilion, softer painted Cupid's bow (ADR-0667).
@@ -481,7 +473,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   coincided with its rim on three presets (fixed by keeping it at least 0.25 mm behind). 38
   anatomy cases and 11 CLI body CTests are clean. Review helpers: `mimic_dump` writes `NAME.parts`
   and accepts `@expr=w`, and `render.py` colours the parts.
-- 2026-12-23: M3 mouth interior (ADR-0612), by the successor mimic-pipeline session. The mouth cover
+- 2026-12-23: M3 mouth interior (ADR-0612), as the next piece of M3. The mouth cover
   (36 triangles, 38-vertex rim) is found as the triangles jawDrop stretches most. A cavity closes the
   rim; 28 procedural teeth, two scalloped gums and a tongue are added and skinned to Head / Jaw. A
   keep-out band 2.4 mm in front of each arch conforms the lips, cheeks and cavity at rest and in
@@ -662,16 +654,16 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: Mannequin F retired (ADR-0689); Mannequin M is the one blockout mannequin next to MIMIC.
 - 2026-12-24: brow height and tail drop (ADR-0690) for the face replica's low, straight brows.
 - 2026-12-24: clear glasses nose pads (ADR-0691); replica recipe `tools/anatomy/fit/replica_face.gbody`.
-- 2026-12-24: ADR-0696 animated wrinkle maps (M5); session mimic-pipeline claims ADR-0696..0699.
+- 2026-12-24: ADR-0696 animated wrinkle maps (M5).
 - 2026-12-24: ADR-0697 skin creases, veins and moles (body detail: palm, finger, wrist, elbow, knee, ankle, neck).
 - 2026-12-24: ADR-0698 limb muscle definition (arm and leg bellies and grooves, Muscle slider driven).
-- 2026-12-24: ADR-0699 back muscles (trapezius, infraspinatus, teres major, latissimus). Session mimic-pipeline's claimed range 0696-0699 is used up; next MIMIC work claims a new range.
-- 2026-12-24: Session mimic-pipeline claims ADR-0720 to ADR-0729. ADR-0720 skin age (permanent lines, spots, sallower colour; texture only).
+- 2026-12-24: ADR-0699 back muscles (trapezius, infraspinatus, teres major, latissimus).
+- 2026-12-24: ADR-0720 skin age (permanent lines, spots, sallower colour; texture only).
 - 2026-12-24: ADR-0721 longer crow's feet and stronger lid lines.
 - 2026-12-24: ADR-0722 lower-back relief smoothing (removes the V and ridge over the sacrum).
 - 2026-12-24: ADR-0723 per-side face shapes (`Params::face_side`; foundation D11 face part fixed, Creator sliders open).
 - 2026-12-24: ADR-0724 chest facet smoothing (refined chest off MHR's template facets; the lower-pole ridges and creases are gone).
-- 2026-12-24: Session mimic-face-rig (task `128e40ae`) claims ADR-0730 to ADR-0739. ADR-0730 face rig
+- 2026-12-24: ADR-0730 face rig
   contract: Expression, Eyes and LipSync tested on a generated body; LipSync now matches ARKit `Left`/`Right`
   mouth names (ten shapes had stayed at 0).
 - 2026-12-24: ADR-0731 per-limb flexion cross-sections (M6 item ticked): the correctives hold the thigh
@@ -686,30 +678,30 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: ADR-0735 face micro controls: ten more face shapes after Character Creator 4's head
   morphs (nostril flare, nose tip, hump, mouth corners and height, philtrum, cheek hollows, chin
   cleft, temples, under-chin fullness); 38 in all.
-- 2026-12-24: Session mimic-core (task `cfa754f7`) claims ADR-0740 to ADR-0749. GCC 15 `-Werror` build fix
+- 2026-12-24: GCC 15 `-Werror` build fix
   (glute pass, `pose.reach` parser). ADR-0740: `tongueOut` on a closed jaw parts the lips around the tongue
   (36-48 crossing triangles -> 0 on five seeds; new case).
-- 2026-12-24: ADR-0741 (mimic-core): lip shapes' cavity rows are re-conformed over `jawOpen`'s open jaw, so
+- 2026-12-24: ADR-0741: lip shapes' cavity rows are re-conformed over `jawOpen`'s open jaw, so
   jaw + lip-shape blends keep the mouth cavity out of the gums (214 -> 83 crossing triangles over five seeds;
   none left at full jaw outside `mouthClose`; new case).
-- 2026-12-24: ADR-0742 (mimic-core, M6 item ticked): soft-tissue regions take authored masks and per-region
+- 2026-12-24: ADR-0742 (M6 item ticked): soft-tissue regions take authored masks and per-region
   enablement with a 0.25 s fade (disabled region exactly at rest; fade-in step under 0.5 mm). The default abdomen
   region bound 0 vertices on MIMIC (belly skinned to Hips) and now binds 1,472. New tissue case.
-- 2026-12-24: ADR-0743 (mimic-core): soft tissue fades by projected pixel height (`view_pixels 60 240`, stops
+- 2026-12-24: ADR-0743: soft tissue fades by projected pixel height (`view_pixels 60 240`, stops
   below 60 px, restarts only above 69 px) and `budget_frames` makes the time budget hard. Walking peak 4.02 mm near,
   2.01 mm at 150 px, 0 at 30 px; off steps cost 0.006 ms. New tissue case.
-- 2026-12-24: ADR-0744 (mimic-core, M6 item ticked): soft-tissue review scenes (rest, walk, reversal, jump, face) under
+- 2026-12-24: ADR-0744 (M6 item ticked): soft-tissue review scenes (rest, walk, reversal, jump, face) under
   off / conservative / lively profiles with metrics and captures; dead stops and the jump flight reach the 12 mm cap,
   settling in 0.3 s (conservative). New case for the reversal and jump landing.
-- 2026-12-24: ADR-0745 (mimic-core, M7): per-expression LOD error measured (`lod_expression_errors`) and gated in the
+- 2026-12-24: ADR-0745 (M7): per-expression LOD error measured (`lod_expression_errors`) and gated in the
   simplifier for LOD 1-3 (`LodOptions::shapes`, used by `gamut body --lods`): worst expression error 4.71 -> 0.81 mm at
   LOD1, 6.04 -> 1.89 at LOD2, 6.32 -> 4.54 at LOD3, same triangle counts. Interface request 9 (editor bake). New case.
-- 2026-12-24: ADR-0783 / ADR-0784 (owner request, session hair-fibres): scalp hair can be grown as ~100 000 fibres
+- 2026-12-24: ADR-0783 / ADR-0784: scalp hair can be grown as ~100 000 fibres
   (`mimic::grow_hair_fibres`, growth shared with `add_hair` through `grow_cards`, card output unchanged) and rendered
   by `mimic_look fibres=1`; ADR-1040 adds the CPU Chiang fibre BSDF to `gamut_groom`. First step of the M9 item
-  "Strand rendering of the MIMIC groom" (engine consumption of the fibres is next). Coordination: mimic-wardrobe owns
-  `mimic_hair.cpp`; the growth was only moved into `grow_cards`, no defaults changed.
-- 2026-12-24: Session mimic-anatomy claims ADR-0790 to ADR-0799. ADR-0790 (foundation D9 partly fixed): opt-in female
+  "Strand rendering of the MIMIC groom" (engine consumption of the fibres is next). The growth was only moved into
+  `grow_cards`; no defaults changed.
+- 2026-12-24: ADR-0790 (foundation D9 partly fixed): opt-in female
   external genitalia, perineum and anal verge (`genitals.vulva` and seven shape controls, adults only), refined to
   0.6-10 mm edges, with pigment and mucosa in the skin bake. Only bodies with the detail use the refined
   template variant (62,798 vertices); default bodies, budgets and soft tissue are unchanged. New `mimic genitals:` cases

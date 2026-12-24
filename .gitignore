@@ -38,3 +38,4 @@ Thumbs.db
 __pycache__/
 # Per-project cooked asset cache (rebuilt on import)
 **/.gamut/cache/
+imgui.ini

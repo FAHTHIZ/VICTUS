@@ -4,7 +4,7 @@ A critical, top-to-bottom pass over Gamut Studio from the point of view of a tea
 
 Legend: **P0** blocks or badly slows daily work; **P1** expected by anyone coming from Unity, Godot or Unreal; **P2** polish.
 
-For the overall verdict against Unreal Engine (is Gamut better, and why not yet) and the language decision, see [ENGINE_COMPARISON.md](ENGINE_COMPARISON.md).
+For the overall verdict against the big engines, see [Engine critique](ENGINE_CRITIQUE.md).
 
 ## Why Studio is not "finished"
 

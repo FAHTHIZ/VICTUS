@@ -2,8 +2,8 @@
 
 Status: inspection evidence delivered on 2026-12-23 (ADR-0641). **Phase 1 is not complete.** The
 defect log below lists open foundational defects (individual toes, landmark detail, natural
-asymmetry, texel density, pose contacts) that must be fixed or explicitly accepted before Phase 2
-([MIMIC_PHASE2_QUALITY_AND_RESEARCH.md](MIMIC_PHASE2_QUALITY_AND_RESEARCH.md)) begins.
+asymmetry, texel density, pose contacts) that must be fixed or explicitly accepted before Phase 2 (the quality pass described in
+[the MIMIC roadmap](MIMIC_ROADMAP.md)) begins.
 
 This page answers the "high-fidelity human anatomical foundation" assignment: what the MIMIC
 reference body is, how it was inspected, what passed, what failed, and what is still missing.

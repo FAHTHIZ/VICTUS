@@ -89,7 +89,7 @@ Short answer: **the engine is not finished.** The everyday editing loop is cover
 1. **No hardware GPU evidence.** CI and development run on a software rasteriser (llvmpipe). Performance claims are unproven on real GPUs.
 2. **Windows, macOS and phones have not been checked by a person.** See [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md).
 3. **Orthographic game cameras in 3D.** The editor's orthographic views use the 3D renderer (ADR-0954), but a `CameraComponent` set to Orthographic still switches the scene to the 2D path.
-4. **No Nanite/Lumen equivalents.** Gamut uses LODs, clustered lighting, probes and baked lightmaps. This is a deliberate scope choice, recorded in [ENGINE_COMPARISON.md](ENGINE_COMPARISON.md).
+4. **No Nanite/Lumen equivalents.** Gamut uses LODs, clustered lighting, probes and baked lightmaps. This is a deliberate scope choice.
 
 ## Order of work
 

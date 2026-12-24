@@ -4,7 +4,7 @@ A harsh, standing review of MIMIC's male and female bodies against the human-bod
 compare it with (MetaHuman, Daz Genesis 8/9, Character Creator, MHR), and against anatomy references.
 It answers three questions: why MIMIC still looks worse, whether the vertex count is the cause, and
 what is being done about each gap. Every comparison below uses published numbers with a URL. No
-competitor mesh, texture or render is copied into this repository (AGENTS.md); images here are
+competitor mesh, texture or render is copied into this repository (see [Contributing](../CONTRIBUTING.md)); images here are
 MIMIC's own renders.
 
 Started 2026-12-23. Update the tables when a defect closes; keep the "still worse" column honest.
