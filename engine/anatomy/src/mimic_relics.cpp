@@ -866,9 +866,10 @@ face.eye_depth 0.41240528
 face.eye_tilt 0.26553953
 face.eye_size 0.783
 face.eye_open 1
-brow.density 0.9
-brow.thickness 0.75
-brow.arch 0.3
+brow.density 1.4
+brow.thickness 1.15
+brow.length 1.2
+brow.arch 0
 slider.fullness -0.6
 slider.muscle 0.25
 slider.bust 1
@@ -882,13 +883,13 @@ slider.wrist -1
 look.tone 0.12
 look.warmth 0.4
 look.flush 0.3
-look.iris 0.03 0.02 0.016
+look.iris 0.09 0.07 0.055
 look.hair_color 0.01 0.009 0.01
 makeup.liner 0.95
 makeup.liner_width 1.1
 makeup.wing 0.35
 makeup.lower_liner 0.45
-makeup.shadow 0.45
+makeup.shadow 0.75
 makeup.lipstick 0.85
 makeup.gloss 0.5
 makeup.blush 0.45
@@ -910,6 +911,7 @@ hair.width 0.9
 hair.clump 0.75
 hair.wisp 0.6
 accessory.glasses 1
+accessory.glasses.lens_color 0.3 0.32 0.35 0.05
 accessory.glasses.wire_mm 1.2
 accessory.glasses.roundness 0.75
 accessory.glasses.lift_mm -1.5
