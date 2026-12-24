@@ -9104,6 +9104,8 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Revision (2026-12-24, textured review):** next to the reference portrait under the portrait light, the leading man's eyes read narrow and set far below the brows, and the lower face tapered to a point. His face now has `eye_height` 0.8, `eye_open` 0.9, `eye_depth` 0.8, `eye_spacing` -0.3, `brow_ridge` 0.4 (was -0.3), `chin_width` 1.0 (was 0.2) and `jaw_width` 0.7 (was 0.2) ([leading_male_eyes_2026-12-24.jpg](images/mimic/leading_male_eyes_2026-12-24.jpg)). The chin is still weaker in profile than the control range can fix. The preset tests pass.
 
+**Revision (2026-12-24, body):** `muscle` 1.0 (was 0.7) for a little more pectoral and deltoid definition; chest 101.7, waist 72.0, hips 94.5, shoulders 41.0 cm. Fullness -0.8 was tried and rejected: it defined the abdomen but took the waist to 59.8 cm and the chest to 90.4 cm, implausible at 183 cm.
+
 ### ADR-0666: Upper-lid crease in the skin bake
 
 **Status:** Accepted (2026-12-24). Session mimic-anatomy.

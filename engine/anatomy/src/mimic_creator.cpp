@@ -79,7 +79,7 @@ std::vector<Preset> build_presets() {
         {"average_female", "Average female", make(164, {{S::FaceCharacter, -0.5f}, {S::Frame, -0.6f}, {S::Belly, -0.5f}})},
         {"athletic_male", "Athletic male", make(183, {{S::Frame, 0.7f}, {S::Muscle, 0.8f}, {S::Fullness, -0.3f}, {S::ShoulderWidth, 2}})},
         {"leading_male", "Leading man",
-         with_face(make(183, {{S::Frame, 0.7f}, {S::Fullness, -0.5f}, {S::Muscle, 0.7f}, {S::FaceCharacter, 1}, {S::Neck, 2},
+         with_face(make(183, {{S::Frame, 0.7f}, {S::Fullness, -0.5f}, {S::Muscle, 1.0f}, {S::FaceCharacter, 1}, {S::Neck, 2},
                               {S::Chest, 6}, {S::Waist, -6}, {S::ShoulderWidth, 3}, {S::Belly, -0.7f}, {S::UpperArm, 2},
                               {S::Thigh, 3}, {S::Calf, 1}}),
                    {{0, -1.55f}, {1, -1.5f}, {2, -0.87f}, {3, -0.42f}, {4, -0.1f}, {5, -0.9f}, {6, -0.68f}, {7, -0.56f},
