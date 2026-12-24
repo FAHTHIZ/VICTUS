@@ -1914,7 +1914,7 @@ public:
     [[nodiscard]] bool vcs_pushing() const noexcept { return vcs_push_job_.valid(); }
     Status vcs_create_branch(std::string_view name);
     Status vcs_switch_branch(std::string_view name);
-    // ADR-1058: merge another local branch into the current one (refused with unsaved scene edits
+    // ADR-1100: merge another local branch into the current one (refused with unsaved scene edits
     // or uncommitted tracked changes; the open scene reopens when the merge changed it), list the
     // conflicts a merge left, abort it, and delete local branches (unmerged ones only when forced).
     Result<project::VcsMergeResult> vcs_merge_branch(std::string_view name);
@@ -2957,7 +2957,7 @@ private:
     std::map<std::string, std::vector<project::VcsCommit>> vcs_history_; // per path ("" = project), cleared on refresh
     std::map<std::string, project::LineDiff> vcs_line_diffs_;
     std::string vcs_new_branch_, vcs_history_path_;
-    bool vcs_merging_{false};                     // a merge waits for its conflicts (ADR-1058)
+    bool vcs_merging_{false};                     // a merge waits for its conflicts (ADR-1100)
     std::vector<std::string> vcs_merge_conflicts_;
     bool vcs_history_file_only_{false};
     std::string gameplay_new_tag_, gameplay_error_;

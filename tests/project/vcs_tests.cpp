@@ -411,7 +411,7 @@ TEST_CASE("vcs: push, branches, history, restore and line diffs against a real g
     sfs::remove_all(other, ec);
 }
 
-TEST_CASE("vcs: merge branches, report and abort conflicts, delete branches against a real git (ADR-1058)") {
+TEST_CASE("vcs: merge branches, report and abort conflicts, delete branches against a real git (ADR-1100)") {
     if (!process::find_executable("git")) {
         MESSAGE("git not on PATH; skipped");
         return;

@@ -5374,7 +5374,7 @@ TEST_CASE("editor: Version Control pushes, switches and creates branches, shows 
     CHECK(git(remote, {"branch", "--list"}).find("feature/enemy") != std::string::npos);
     h.frames(2);
 
-    // ADR-1058: merge the branch into main (the enemy arrives in the open scene), then delete it.
+    // ADR-1100: merge the branch into main (the enemy arrives in the open scene), then delete it.
     REQUIRE(ed.vcs_switch_branch(main_branch).ok());
     CHECK(ed.edit_scene().find_by_name("BranchEnemy").is_null());
     CHECK_FALSE(ed.vcs_delete_branch(main_branch).ok()); // the current branch

@@ -125,7 +125,7 @@ struct VcsBranch {
 // changes (commit or discard first) so nothing is carried over or lost; untracked files are kept.
 [[nodiscard]] Status vcs_switch_branch(const fs::Path& root, std::string_view name);
 
-// ---- merge and delete branches (ADR-1058) -------------------------------------------------------
+// ---- merge and delete branches (ADR-1100) -------------------------------------------------------
 
 // Deletes the local branch `name` (never the current one). Without `force` a branch whose
 // commits are not in the current branch is refused (Unsupported) so no work is lost; with it

@@ -6,7 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
-- Studio Version Control merges a branch into the current one (conflicts listed, Abort Merge) and deletes branches, refusing unmerged ones unless forced (ADR-1058).
+- Studio Version Control merges a branch into the current one (conflicts listed, Abort Merge) and deletes branches, refusing unmerged ones unless forced (ADR-1100).
 - Scene entities are created with their `WorldTransform` instead of gaining it on the first transform update (ADR-1058): loading 10 000 entities takes 15.6 ms instead of 17.0 ms.
 - Failing project tests show in Studio's Problems panel and status-bar count, with Open test and Run, until a later run passes them (ADR-1057).
 - MIMIC fibre review renders are smoother and glossier (ADR-0785): smooth fibre tangents, shading integrated across sub-pixel fibres, lighter hair self-shadowing and a root-tinted scalp under the fibres.

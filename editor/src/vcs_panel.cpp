@@ -473,7 +473,7 @@ void Editor::draw_version_control_panel() {
     }
     const project::VcsStatus& st = *vcs_;
 
-    // --- A merge waiting for its conflicts (ADR-1058) -------------------------------------------
+    // --- A merge waiting for its conflicts (ADR-1100) -------------------------------------------
     if (vcs_merging_) {
         kit::icon(kit::Icon::Warning, tk::kWarning);
         ImGui::SameLine();
@@ -510,7 +510,7 @@ void Editor::draw_version_control_panel() {
                     vcs_message_is_error_ = true;
                 }
             }
-            if (!b.current && ImGui::BeginPopupContextItem()) { // ADR-1058
+            if (!b.current && ImGui::BeginPopupContextItem()) { // ADR-1100
                 const std::string merge = std::format("Merge {} into {}", b.name, branch_label);
                 if (ImGui::MenuItem(merge.c_str(), nullptr, false, !vcs_merging_)) {
                     if (auto m = vcs_merge_branch(b.name); !m) {
