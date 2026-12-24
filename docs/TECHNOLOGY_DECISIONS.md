@@ -8997,7 +8997,8 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 - Halter top: the straps run up into the choker (to its default height) instead of stopping on the collarbones, and the band continues down behind both under-bust straps, so the gap between them shows leather instead of skin.
 - Skin is warmer and slightly deeper (`look.tone 0.3`, `look.warmth 0.7`, `look.flush 0.3`), the bust is fuller (`slider.bust 1`, `girth.bust 0.2`), and the figure is slimmer, closer to the reference's fitted sleeves and narrow waist (`slider.waist -10`, `slider.shoulder_width -2`, `slider.upper_arm -7`, `slider.forearm -16`, `slider.wrist -1`).
 - Glasses: thinner (0.9 mm), rounder, gunmetal wire frames with slightly wider lenses that sit 0.5 mm below the pupils, as in the reference.
-- Jacket: above the cup line the front edge follows the halter strap line, and it sits 4 cm in front of the neck. The collar is limited to the neck column. Leather grain is weaker (0.22 instead of 0.55) and the jacket has soft creases (0.25).
+- Neck and jewellery: a shorter neck (`proportion.neck_length 0`), so the chin sits close to the choker; a wider choker (18 mm); a heavier chain (2 mm) with a larger V pendant (26 mm) hanging higher, on the upper sternum.
+- Jacket: above the cup line the front edge lies over the halter strap's outer edge (4 mm outside its centre line), so no strip of skin shows between them, and it sits 4 cm in front of the neck. The collar is limited to the neck column. Leather grain is weaker (0.22 instead of 0.55) and the jacket has soft creases (0.25).
 
 **Consequences:**
 - Wisps are geometric only: no flyaway strands outside the silhouette and no per-card alpha change.

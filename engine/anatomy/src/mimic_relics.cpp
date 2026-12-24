@@ -572,8 +572,8 @@ bool add_nova_outfit(Body& body) {
     const auto edge = [&](float y) {              // front-edge half-width
         if (y > ny) return 0.040f;
         const float hi = cup_top_j - 0.01f;
-        if (y > hi) return strap_line(y) + 0.010f;
-        if (y > brk) return lerp(0.096f, strap_line(hi) + 0.010f, (y - brk) / (hi - brk));
+        if (y > hi) return strap_line(y) + 0.004f; // over the strap's outer edge (half-width 6 mm)
+        if (y > brk) return lerp(0.096f, strap_line(hi) + 0.004f, (y - brk) / (hi - brk));
         return lerp(0.096f, 0.118f, (brk - y) / 0.07f);
     };
     const auto lapel_w = [&](float y) {           // lapel width from the edge, outwards
@@ -830,7 +830,7 @@ identity.head17 -0.09494293
 identity.head18 0.13311233
 identity.head19 0.17949136
 proportion.spine_length -0.036000002
-proportion.neck_length 0.25
+proportion.neck_length 0
 proportion.shoulder_width -0.0906
 proportion.uparms -0.015000001
 proportion.lowarms -0.0096
@@ -911,7 +911,11 @@ accessory.glasses.lens_height_mm 35
 accessory.glasses.frame_color 0.38 0.37 0.36
 accessory.earring 1
 accessory.choker 1
+accessory.choker.width_mm 18
 accessory.necklace 1
+accessory.necklace.wire_mm 2
+accessory.necklace.pendant_mm 26
+accessory.necklace.drop_mm 82
 )";
 
 constexpr RelicInfo kRelics[] = {
