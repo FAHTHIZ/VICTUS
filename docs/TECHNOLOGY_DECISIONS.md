@@ -9156,6 +9156,14 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Evidence:** Before and after close-ups of `leading_male` ([eye_margin_2026-12-24.jpg](images/mimic/eye_margin_2026-12-24.jpg)) and a clay render that isolates the socket; the anatomy suite passes (115 cases).
 
+### ADR-0695: Regional limb skin in the MIMIC bake
+
+- Status: accepted (2026-12-24)
+- Context: body skin was one uniform tone; real skin is thicker, drier and darker over the olecranon, patella and finger knuckles, and paler on palms and soles (thick epidermis, few melanocytes).
+- Decision: `find_limbs` derives elbow/knee/foot/palm/knuckle landmarks plus olecranon, patella and dorsal-hand directions from the rig joints; `SkinShader::limbs` masks these with gaussians gated by surface normal. Knob regions are multiplied toward (0.86,0.77,0.74) at up to 55 % and roughened toward 0.72; palms/soles are lifted, with more lift at darker tones.
+- Evidence: debug-mask renders confirmed correct placement on both sides (back of the elbow, front of the knee, dorsal knuckles, palm, soles); beauty render docs/images/mimic/limb_skin_2026-12-24.jpg; skin/texture/bake/makeup tests 21/21 pass.
+- Limits: the effect is deliberately subtle on light tones; no knuckle wrinkle geometry or palm creases yet.
+
 ### ADR-0680: Cleavage control and Nova's push-up top
 
 **Status:** Accepted (2026-12-24). Session mimic-relics.

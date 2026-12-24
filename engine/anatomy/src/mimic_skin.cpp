@@ -131,6 +131,13 @@ struct Landmarks {
         Vec3 medial, lateral;
         bool ok{false};
     } eye_rim[2];
+    // Body regions from the skeleton (ADR-0695): elbows, knees, knuckles (MCP and PIP joints of
+    // the four fingers), the palms' centres with their dorsal directions, and the feet.
+    struct Limb {
+        Vec3 elbow, elbow_back, knee, knee_front, foot, palm, dorsal;
+        std::vector<Vec3> knuckles;
+        bool ok{false};
+    } limb[2];
 };
 
 void find_rims(const Body& b, Landmarks& L) {
@@ -157,6 +164,45 @@ void find_rims(const Body& b, Landmarks& L) {
             R.arc[upper ? 0 : 1].push_back({a, c});
         }
         R.ok = !R.arc[0].empty() && !R.arc[1].empty();
+    }
+}
+
+void find_limbs(const Body& b, Landmarks& L) {
+    const auto joint = [&](std::string_view n, Vec3& out) {
+        for (const Joint& j : b.joints)
+            if (j.name == n) return out = j.world_position, true;
+        return false;
+    };
+    for (int k = 0; k < 2; ++k) {
+        Landmarks::Limb& M = L.limb[k];
+        const std::string sfx = k == 0 ? ".L" : ".R";
+        Vec3 up, lo, hand, uleg, lleg, foot, i1, p1, m1, m2;
+        if (!joint("UpperArm" + sfx, up) || !joint("LowerArm" + sfx, lo) || !joint("Hand" + sfx, hand) ||
+            !joint("UpperLeg" + sfx, uleg) || !joint("LowerLeg" + sfx, lleg) || !joint("Foot" + sfx, foot) ||
+            !joint("Index1" + sfx, i1) || !joint("Pinky1" + sfx, p1) || !joint("Middle1" + sfx, m1) ||
+            !joint("Middle2" + sfx, m2))
+            continue;
+        // The olecranon is behind the elbow joint, away from the bend; the patella in front of the knee.
+        const Vec3 ua = math::normalize(up - lo), fa = math::normalize(hand - lo);
+        Vec3 back = math::normalize(ua + fa) * -1.0f; // away from the inside of the bend
+        if (math::dot(back, back) < 0.5f || !std::isfinite(back.x)) back = Vec3{0, 0, -1};
+        if (back.z > 0) back = back * -1.0f;
+        M.elbow = lo, M.elbow_back = back;
+        M.knee = lleg, M.knee_front = Vec3{0, 0, 1};
+        M.foot = foot;
+        Vec3 d = math::cross(p1 - i1, m2 - m1);
+        if (math::dot(d, d) < 1e-12f) continue;
+        d = math::normalize(d);
+        const float side = k == 0 ? 1.0f : -1.0f;
+        // In the rest A-pose the palms face the thighs, so the back of the hand faces outward.
+        if (d.x * side < 0) d = d * -1.0f;
+        M.dorsal = d;
+        M.palm = (hand + m1) * 0.5f;
+        for (const char* n : {"Index1", "Middle1", "Ring1", "Pinky1", "Index2", "Middle2", "Ring2", "Pinky2"}) {
+            Vec3 q;
+            if (joint(std::string(n) + sfx, q)) M.knuckles.push_back(q);
+        }
+        M.ok = true;
     }
 }
 
@@ -230,6 +276,7 @@ bool find_landmarks(const Body& b, Landmarks& L) {
         L.ear[k] = {L.cx + side * 74 * mm, ec.y - 12 * mm, ec.z - 88 * mm};
     }
     find_rims(b, L);
+    find_limbs(b, L);
     return true;
 }
 
@@ -366,6 +413,35 @@ public:
         return h;
     }
 
+    // Elbows, knees and knuckles (ADR-0695): thicker, drier, slightly darker skin over the bony
+    // points (more melanin and keratin, pinker over the knee); palms and soles paler (thick
+    // epidermis, few melanocytes). `dark` and `pale` are 0..1 masks.
+    void limbs(Vec3 p, Vec3 nrm, float& dark, float& pale) const {
+        dark = pale = 0;
+        const float mm = L_.mm;
+        for (int k = 0; k < 2; ++k) {
+            const Landmarks::Limb& M = L_.limb[k];
+            if (!M.ok) continue;
+            if (math::length(p - M.elbow) < 100 * mm) {
+                const Vec3 c = M.elbow + M.elbow_back * (12 * mm);
+                dark = std::max(dark, gauss(p - c, 22 * mm) * smooth(0.0f, 0.5f, math::dot(nrm, M.elbow_back)));
+            }
+            if (math::length(p - M.knee) < 140 * mm) {
+                const Vec3 c = M.knee + M.knee_front * (35 * mm);
+                dark = std::max(dark, 0.8f * gauss(mul(p - c, Vec3{1.0f, 0.75f, 1.0f}), 26 * mm) *
+                                          smooth(0.0f, 0.5f, math::dot(nrm, M.knee_front)));
+            }
+            if (math::length(p - M.palm) < 110 * mm) {
+                const float back = math::dot(nrm, M.dorsal);
+                for (const Vec3& q : M.knuckles)
+                    dark = std::max(dark, 0.9f * gauss(p - q, 8 * mm) * smooth(0.1f, 0.6f, back));
+                pale = std::max(pale, gauss(p - M.palm, 55 * mm) * smooth(0.0f, -0.5f, back));
+            }
+            if (p.y < M.foot.y + 10 * mm && math::length(p - M.foot) < 230 * mm)
+                pale = std::max(pale, smooth(-0.3f, -0.8f, nrm.y));
+        }
+    }
+
     // Lower lid margin: the last 1-2 mm of skin before the waterline is thin, wet and pinker
     // (capillaries close under a thin epidermis), not the colour of the cheek.
     float lower_margin(Vec3 p) const {
@@ -421,6 +497,10 @@ public:
         c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.86f, 0.80f, 0.86f}, f.under_eye));
         // Upper eyelid: a touch darker and pinker.
         c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.93f, 0.85f, 0.85f}, f.lid));
+        float knob = 0, pale = 0;
+        limbs(p, nrm, knob, pale);
+        if (knob > 0) c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.86f, 0.77f, 0.74f}, 0.55f * knob));
+        if (pale > 0) c = lerp(c, mul(c, Vec3{1.10f, 1.02f, 0.98f}) + Vec3{0.02f, 0.01f, 0.01f}, 0.6f * pale * (0.5f + clamp01(look_.tone)));
         const float lmargin = lower_margin(p);
         c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.92f, 0.70f, 0.68f}, 0.7f * lmargin));
         // The lid crease: a soft, slightly pinker shadow line in the fold.
@@ -479,6 +559,7 @@ public:
         rough = lerp(rough, 0.66f, 0.8f * follicle);
         rough += 0.06f * pore;
         rough = lerp(rough, 0.36f, 0.6f * lmargin);
+        rough = lerp(rough, 0.72f, 0.6f * knob);
         return {c, rf.height, std::clamp(rough, 0.2f, 0.95f), (1.0f - 0.25f * pore) * (1.0f - 0.35f * crease_g)};
     }
 

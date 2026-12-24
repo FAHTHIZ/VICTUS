@@ -638,3 +638,4 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: fine landmark relief in the skin normal map (ADR-0662, D2 partly): serratus and oblique
   slips and the hand's extensor tendons, which the 1-3 cm vertex spacing cannot carry; flank pad
   and iliac furrow in the geometry.
+- 2026-12-24: ADR-0695 regional limb skin (darker, rougher elbows/knees/knuckles; paler palms and soles).
