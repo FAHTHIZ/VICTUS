@@ -9362,7 +9362,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0685: Breast as a volume, not a cone
 
-**Status:** Accepted (2026-12-24). Amends ADR-0644, ADR-0680 and ADR-0682. Session mimic-nova-rebuild; see [MIMIC_NOVA_REBUILD](MIMIC_NOVA_REBUILD.md).
+**Status:** Accepted (2026-12-24). Amends ADR-0644, ADR-0680 and ADR-0682. Session mimic-nova-rebuild; see MIMIC_NOVA_REBUILD.md (removed with the relic, ADR-0688).
 
 **Context:** In a clay render of Nova (outfit and hair hidden) the breasts were pointed cones on a flat chest. Three things caused it. The upper pole profile of ADR-0644, (1 - r)^1.6 (1 + 1.6 r), is a straight slope that held only about 0.55 of the apex projection 5 cm above it (computed from the formula). The cleavage (ADR-0680) and bust-height (ADR-0682) fields peaked at the mound's centre, so they lifted the apex by up to 2.5 cm and pushed it forward 1 cm more than the edges: the mound was drawn out into a point. And the footprint was fixed, so a larger bust grew only in projection.
 
@@ -9376,7 +9376,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0686: Face stylization controls
 
-**Status:** Accepted (2026-12-24). Extends ADR-0629 (face shapes) and ADR-0631 (eye region). Session mimic-nova-rebuild; see [MIMIC_NOVA_REBUILD](MIMIC_NOVA_REBUILD.md).
+**Status:** Accepted (2026-12-24). Extends ADR-0629 (face shapes) and ADR-0631 (eye region). Session mimic-nova-rebuild; see MIMIC_NOVA_REBUILD.md (removed with the relic, ADR-0688).
 
 **Context:** Nova's reference is a stylized face: a small nose, large eyes, a short lower face and a V jaw that runs straight to a narrow chin. The existing face shapes are anatomical offsets of a few millimetres each (nose width moves the alae by about 3 mm at its limit), so no recipe could reach that face; the old Nova recipe pushed nose width and length the wrong way and stayed broad and heavy.
 
@@ -9393,11 +9393,21 @@ Both jaw fields fade to nothing 15 cm below the eyes and 36 mm behind the head j
 
 **Status:** Accepted
 
-**Context:** The Nova rebuild critique ([MIMIC_NOVA_REBUILD](MIMIC_NOVA_REBUILD.md)) traced two of the worst visible defects to one cause. MHR's template chest is triangulated at 15-36 mm, and the breast volume of ADR-0685 stretches it about 2x: on Nova the skin edges within 8 cm of the nipples reached 50-77 mm. Those triangles shade as facets, and every garment boundary that crosses them (the jacket edge and the top's cups, ADR-0674 shells cut on skin triangles) becomes a saw-tooth at that pitch. Refining the whole torso was not affordable: the asset load (50 ms budget test) was already ~50 ms and `generate()` ~47 ms against its 50 ms budget, and the rest-contact pass (ADR-0641) scales with the triangle count.
+**Context:** The Nova rebuild critique (MIMIC_NOVA_REBUILD.md (removed with the relic, ADR-0688)) traced two of the worst visible defects to one cause. MHR's template chest is triangulated at 15-36 mm, and the breast volume of ADR-0685 stretches it about 2x: on Nova the skin edges within 8 cm of the nipples reached 50-77 mm. Those triangles shade as facets, and every garment boundary that crosses them (the jacket edge and the top's cups, ADR-0674 shells cut on skin triangles) becomes a saw-tooth at that pitch. Refining the whole torso was not affordable: the asset load (50 ms budget test) was already ~50 ms and `generate()` ~47 ms against its 50 ms budget, and the rest-contact pass (ADR-0641) scales with the triangle count.
 
 **Decision:** `refine_torso` runs at asset load after the forefoot levels and before the extremities, with the same midpoint `refine_pass` as ADR-0642/0646: pass 1 splits front-torso triangles with a centroid between 30 cm and 5 cm below the neck joint, within 16 cm of the midline, longer than 12 mm; pass 2 splits breast-region triangles (6-25 cm below the neck, 1-16 cm off the midline, at least 2 cm in front of the spine) longer than 11 mm. The skin grows from 27,989 to 31,400 vertices (53,614 to 60,436 triangles). The band stops below the collarbones: refining up to the neck moved the upper chest under the hair SDF and flipped the posed hair-lean test. To stay inside the budgets: `refine_pass` marks the positions a split touches and skips edge lookups for triangles far from them (refine_torso 8.3 to 3.1 ms; asset load ~50 to ~37 ms); `resolve_rest_contacts` builds its vertex rings and incident-triangle lists as flat CSR arrays filled in the old push order (60k small vector allocations cost ~5 ms per body) and touches only active vertices and their rings per iteration instead of copying and scanning every vertex. The contact rewrite was verified bit-identical on the default body, random seeds 1-5 and Nova (byte comparison of all positions). Measured on the 2-core sandbox: `generate()` 44-48 ms (was ~53 ms with the refinement and the old contact pass).
 
 **Consequences:** On Nova the breast-region skin edges are p95 11.6 mm, longest 30.6 mm (were up to 77 mm); a test pins both. Garment boundaries over the chest follow a 1 cm pitch, which ADR-0688 builds on. The broad phase of the contact pass (about 15 ms for 50k triangles) is now the largest single cost in `generate()` and the next thing to cut if the mesh grows again. The posed hair-lean margin shrank (posed lean 0.909 of plain against the test's 0.9 bound, was 0.891): the hair SDF reaches the upper chest, so refining above the collarbones will need the hair fit to ignore chest skin. The refinement band is fixed in joint-relative metres, so very small or very large bodies get proportionally coarser or finer chests.
+
+### ADR-0688: Nova relic removed; the face replica proceeds on the bare MIMIC body
+
+**Status:** Accepted (2026-12-24). Supersedes ADR-0674 (relics) and the Nova parts of ADR-0675, ADR-0677, ADR-0678, ADR-0680, ADR-0681, ADR-0683 and ADR-0684; their generic controls stay.
+
+**Context:** The owner judged the Nova relic far from the reference portrait in face, body and clothing, and asked for it to be removed and for the work to restart from the MIMIC body: the face first, to a one-to-one replica of the reference, with the body, outfit and pose after that and the T-pose until then. The relic code (`mimic_relics.cpp`: the embedded recipe, the garment shells, leather maps, display pose) and its library builder were Nova-specific; the generic controls it drove (face shapes, makeup, accessories, groom controls, head size, cleavage, bust height, hair grown under a given down vector) are used by any design.
+
+**Decision:** Remove `mimic::relics`, `relic_recipe`, `add_relic_outfit`, `make_relic` and `relic_pose`, `engine/anatomy/src/mimic_relics.cpp`, its tests, `tools/anatomy/relics/make_relic.cpp` and `tools/library/build_relics.py`. Keep every generic control, `pose_from_turns` and the `hair_down` overload of `generate`. `mimic_look recipe=FILE` now renders any full `.gbody` (design and look lines) as `generate` makes it, which is what `likeness_tune.py` drives. The ADR-0687 chest test moves from Nova to the average female preset at full bust (breast edges p95 10.9 mm, longest 21.2 mm). The rebuild log moves to [MIMIC_FACE_REPLICA](MIMIC_FACE_REPLICA.md).
+
+**Consequences:** There is no finished MIMIC character in the repository until the face replica lands as a recipe. The hair-lean check under a posed head is gone with the display pose; the `HairOptions::down` check on a bare body stays. Garment shells, procedural leather and the outfit fitting are gone; clothing will come back as a generic system after the face, not as character-local code.
 
 ### ADR-0950: Draco bitstreams with metadata are refused
 

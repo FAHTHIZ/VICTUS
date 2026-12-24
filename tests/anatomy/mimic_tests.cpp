@@ -4212,33 +4212,6 @@ TEST_CASE("MIMIC: hair grows under HairOptions::down, and Nova's hangs straight 
     const float dx = hair_x(b, eye_y) - hair_x(a, eye_y);
     INFO(dx);
     CHECK(dx > 0.002f); // the hanging hair leans the way gravity points
-    // Nova grows hers for the display pose: posed, the hanging hair is closer to vertical than the
-    // same recipe grown with plain gravity (rigid hair leans with the tilted head).
-    const auto lean = [](const Body& body) {
-        const Pose P = *mimic::relic_pose(body, "nova");
-        std::vector<Vec3> pos, nrm;
-        skin(body, P, pos, nrm);
-        const BodyPart* hp = nullptr;
-        for (const BodyPart& p : body.parts)
-            if (p.name == "hair_scalp") hp = &p;
-        REQUIRE(hp != nullptr);
-        const float hy = P.world_position[std::size_t(joint(body, "Head"))].y;
-        double sum = 0;
-        int n = 0;
-        // Each card quad: indices {a, b, c2, b, d, c2}; a and c2 are one side at consecutive rows.
-        for (std::uint32_t i = hp->first_index; i + 5 < hp->first_index + hp->index_count; i += 6) {
-            const Vec3 d = pos[body.indices[i + 2]] - pos[body.indices[i]];
-            if (pos[body.indices[i]].y < hy && d.y < -1e-4f) sum += std::fabs(d.x) / -d.y, ++n;
-        }
-        REQUIRE(n > 100);
-        return float(sum / n);
-    };
-    const std::string_view text = mimic::relic_recipe("nova");
-    Body plain = mimic::generate(mimic::parse_text(text).design, mimic::parse_look(text).look, false);
-    REQUIRE(mimic::add_relic_outfit(plain, "nova"));
-    const float l_plain = lean(plain), l_posed = lean(*mimic::make_relic("nova", 0));
-    INFO(l_plain << " " << l_posed);
-    CHECK(l_posed < l_plain * 0.9f);
 }
 
 TEST_CASE("MIMIC: head_size scales the head, its eyes and its expressions, and not the body (ADR-0681)") {
@@ -4377,12 +4350,12 @@ TEST_CASE("MIMIC: the normal map carries serratus slips and hand tendons (ADR-06
 }
 
 TEST_CASE("MIMIC: the chest is refined where the bust stretches it (ADR-0687)") {
-    // Nova's bust stretched the template's 15-36 mm chest triangles to 50-77 mm edges, which read as
-    // facets in the render and as a saw-tooth wherever a garment boundary crossed them. Within 8 cm
-    // of either nipple (front half) the skin edges now stay near the template's own density.
-    const auto relic = mimic::make_relic("nova", 0);
-    REQUIRE(relic);
-    const Body& b = *relic;
+    // A full bust stretched the template's 15-36 mm chest triangles to 50-77 mm edges, which read as
+    // facets and as a saw-tooth wherever a garment boundary crossed them. Within 8 cm of either
+    // nipple (front half) the skin edges now stay near the template's own density.
+    mimic::Params p = mimic::find_preset("average_female")->design.resolve();
+    p.girth[std::size_t(mimic::Girth::Bust)] = 1.0f;
+    const Body b = mimic::generate(p);
     const BodyPart& skin = b.parts[0];
     std::vector<float> len;
     for (int n = 0; n < 2; ++n) {
@@ -4399,6 +4372,7 @@ TEST_CASE("MIMIC: the chest is refined where the bust stretches it (ADR-0687)") 
     std::sort(len.begin(), len.end());
     const float p95 = len[len.size() * 95 / 100], longest = len.back();
     MESSAGE("breast skin edges: p95 " << p95 * 1000 << " mm, longest " << longest * 1000 << " mm");
-    CHECK(p95 < 0.015f);     // 11.6 mm measured
-    CHECK(longest < 0.040f); // 30.6 mm measured (was 77 mm)
+    CHECK(p95 < 0.014f);     // 10.9 mm measured
+    CHECK(longest < 0.030f); // 21.2 mm measured
+    CHECK(validate(b).empty());
 }

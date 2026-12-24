@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Shared mesh-building helpers for MIMIC parts made on a body (accessories ADR-0673, relic
-// outfits ADR-0674): a hash grid over the skin, a triangle builder, profile sweeps and
+// Shared mesh-building helpers for MIMIC parts made on a body (accessories ADR-0673): a hash grid over the skin, a triangle builder, profile sweeps and
 // appending a mesh as a skinned part.
 #pragma once
 

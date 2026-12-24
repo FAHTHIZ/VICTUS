@@ -676,26 +676,9 @@ struct LookResult {
 // colour. `textures` false skips the bake whatever texture_size says (fast previews).
 [[nodiscard]] Body generate(const Design& design, const Look& look, bool textures = true);
 // The same, with the scalp hair grown under hair_down(body) (HairOptions::down, ADR-0684), which
-// sees the body before its hair; relics pass their display pose's head-frame down.
+// sees the body before its hair (a character shown in one fixed pose passes that pose's head-frame down).
 [[nodiscard]] Body generate(const Design& design, const Look& look, bool textures,
                             const std::function<std::array<float, 3>(const Body&)>& hair_down);
-
-// ---- Relics (ADR-0674) ----------------------------------------------------------------
-// Finished characters for the Gamut Library. Each is a .gbody recipe (design and look lines,
-// accessories included), a relic-local outfit (offset shells of the body's skin that keep its
-// skinning, with leather maps and metal hardware) and a display pose.
-struct RelicInfo {
-    std::string_view id, label, description;
-};
-[[nodiscard]] std::span<const RelicInfo> relics() noexcept;
-// The relic's .gbody text (empty for an unknown id).
-[[nodiscard]] std::string_view relic_recipe(std::string_view id) noexcept;
-// Adds the relic's outfit to a body made from its recipe; false for an unknown id.
-bool add_relic_outfit(Body& body, std::string_view id);
-// generate(recipe design, recipe look) with `texture_size` skin maps (0 = flat colours), then the outfit.
-[[nodiscard]] std::optional<Body> make_relic(std::string_view id, std::uint32_t texture_size = 2048);
-// The relic's display pose for its body (Nova: a hand at the glasses, head tilted).
-[[nodiscard]] std::optional<Pose> relic_pose(const Body& body, std::string_view id);
 
 // Preview helpers for viewports that draw one untextured mesh with vertex colours: per vertex
 // linear RGB from its part's base colour times its base-colour texture (sampled at the vertex UV,

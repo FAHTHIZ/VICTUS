@@ -498,12 +498,12 @@ and the lower ribs back towards the chord between them (negative) or adds a forw
 3 cm (positive), fading off at the flanks; the slim, athletic and average female presets use -0.7,
 -0.8 and -0.5. It is saved as `belly` in `.gbody`.
 
-Hair grows under `HairOptions::down` (ADR-0684), which defaults to straight down. A body shown in one fixed pose can grow its hair under the posed head's down (world down in the head's rest frame), so it hangs straight once posed. `generate(design, look, textures, hair_down)` takes a callback that sees the bare body, and relics use it with their display pose.
+Hair grows under `HairOptions::down` (ADR-0684), which defaults to straight down. A body shown in one fixed pose can grow its hair under the posed head's down (world down in the head's rest frame), so it hangs straight once posed. `generate(design, look, textures, hair_down)` takes a callback that sees the bare body.
 
 Head size (`Params::head_size`, -1..1, ADR-0681, `.gbody` `head_size`) scales the head about the
 Head joint by 0.85 to 1.15 times, with its eyes, mouth, lashes, brows and expressions, blended down
 the neck by the skin weights; hair, beard and accessories are fitted after it. `Body::head_scale`
-records the factor. Stylised characters (Nova uses +1) have larger heads than MHR's scans.
+records the factor. Stylised characters (+1) have larger heads than MHR's scans.
 
 Cleavage (`detail.cleavage`, -1..1, ADR-0680) moves each breast mound towards the midline and up, the
 shape a push-up top gives, or sets the mounds apart; the sternum does not move.
@@ -674,9 +674,9 @@ The landmark table (`src/mimic_landmarks.inc`) is regenerated with `tools/anatom
 `photo_fit` matches landmarks on a neutral head. `tools/anatomy/fit/likeness_tune.py` (ADR-0683) refines a finished design as it is shown, with its hair, glasses, makeup, pose and lighting. It tries each `face.*` line at plus and minus a step, renders it with `mimic_look recipe=`, scores it with the likeness metric, and keeps a change when the overall score falls by at least 0.02. The step halves after a pass that brings no improvement. The best design is written after every improvement.
 
 ```sh
-python3 tools/anatomy/fit/likeness_tune.py nova.gbody photo.jpg --model face_landmarker.task \
+python3 tools/anatomy/fit/likeness_tune.py face.gbody photo.jpg --model face_landmarker.task \
     --look build/rel/bin/mimic_look --out tuned.gbody --passes 2 \
-    --look-args "relic=nova pose=relic corr=0 light=portrait w=800 h=1000 ss=1 dist=2.0 ty=-0.22 size=512"
+    --look-args "corr=0 light=portrait w=800 h=1000 ss=1 dist=2.0 ty=-0.22 size=512"
 ```
 
 ## Makeup and groom side-sweep (ADR-0671, ADR-0672)
@@ -704,18 +704,11 @@ accessory.necklace 1
 
 `mimic_look acc="glasses;earring;choker;necklace;glasses.wire_mm:1.0"` previews them.
 
-## Relics (ADR-0674)
+## Portrait renders
 
-Relics are finished MIMIC characters in the Gamut Library. `mimic::make_relic("nova", 2048)` builds Nova from her embedded recipe (`mimic::relic_recipe`), adds her outfit (`add_relic_outfit`) and returns the body. `mimic::relic_pose` gives her display pose.
+The Nova relic (ADR-0674) was removed (ADR-0688). `mimic_look recipe=FILE.gbody` renders a full recipe (design, hair, makeup, accessories) as `mimic::generate` makes it, for face-likeness work in the T-pose.
 
-```sh
-python3 tools/library/build_relics.py          # library/relics/gamut_relic_nova.glb + .png + catalogue entry
-mimic_look out.pnm relic=nova pose=relic corr=0 bg=city light=portrait
-```
-
-The outfit is made of shells cut from the skin along smooth hems and skinned like the body. They are not cloth.
-
-`light=portrait` renders a soft key-light shadow map (the fringe, glasses, bust, top and jacket cast shadows); `shadow=0` turns it off, `shadow=1` turns it on for other rigs, and `keydir=x,y,z` points the key elsewhere. Only the key is shadowed. The fill and rims are not.
+`light=portrait` renders a soft key-light shadow map (the fringe, glasses and bust cast shadows); `shadow=0` turns it off, `shadow=1` turns it on for other rigs, and `keydir=x,y,z` points the key elsewhere. Only the key is shadowed. The fill and rims are not.
 
 Hair is shaded with two shifted Kajiya-Kay lobes whose shift and strength vary with a fibre pattern across the card (u), so highlights break into strands as on real hair rather than lighting a whole card segment at once.
 

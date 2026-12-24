@@ -10,7 +10,7 @@ run can be stopped at any time.
 
     python3 tools/anatomy/fit/likeness_tune.py design.gbody photo.jpg --model face_landmarker.task \\
         --look build/rel/bin/mimic_look --out tuned.gbody [--keys face.nose_width,face.jaw_width] \\
-        [--step 0.3] [--passes 3] [--look-args "relic=nova pose=relic dist=1.4 ty=-0.17"]
+        [--step 0.3] [--passes 3] [--look-args "corr=0 light=portrait dist=1.4 ty=-0.17"]
 
 Only the face is compared, so body lines are left alone unless listed in --keys. The render arguments
 must frame the head as the photo does (pose, head turn, distance); the likeness metric removes 2D
@@ -67,7 +67,7 @@ def main():
     ap.add_argument("--keys", help="comma-separated lines to tune (default: every face.* line in the design)")
     ap.add_argument("--step", type=float, default=0.3)
     ap.add_argument("--passes", type=int, default=3)
-    ap.add_argument("--look-args", default="pose=relic corr=0 light=portrait w=800 h=1000 ss=1 dist=2.0 ty=-0.22 size=512")
+    ap.add_argument("--look-args", default="corr=0 light=portrait w=800 h=1000 ss=1 dist=2.0 ty=-0.22 size=512")
     a = ap.parse_args()
     from mediapipe.tasks import python as mpt
     from mediapipe.tasks.python import vision

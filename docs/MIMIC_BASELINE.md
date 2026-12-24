@@ -25,13 +25,9 @@ Honest assessment: the engine cannot produce the baseline today. With the face c
 fringe, not a layered bob with wispy bangs, and the card edges show light fringing; there is no
 makeup, jewellery, eyewear, clothing, hand pose or night lighting.
 
-### Nova relic (2026-12-24)
+### Nova relic (removed)
 
-The Nova relic (ADR-0674..0681), rendered with `mimic_look relic=nova pose=relic corr=0 bg=city light=portrait w=400 h=500 ss=2 dist=2.0 ty=-0.22 size=1024 exposure=0.55` (the lower exposure matches the photo's dim night light; the skin's hue already matched):
-
-![Nova relic 2026-12-24](images/mimic/nova_relic_2026-12-24.jpg)
-
-Compared with the reference: the outfit pieces (cropped moto jacket with notched lapels, patch and shoulder strap, halter top with straps to the choker, two buckled under-bust straps, low-rise pants and belt, fingerless glove, choker, chain, earring, glasses) and the hand-at-glasses pose are all there. The head is turned 14 degrees towards her right, as in the photo; with that turn the landmark likeness score (`tools/anatomy/fit/likeness.py`, head-and-hand framing) is 3.1% of the eye spacing (eyes 2.5, brows 1.3, nose 3.5, lips 1.7, oval 4.5), against 8.4% with the face square to the camera. The halter is a push-up (`detail.cleavage 1`, ADR-0680) whose V opens onto the cleavage. Her head is 15% larger than life (`head_size 1`, ADR-0681), as in the stylised reference. The render has soft key-light shadows (the fringe on the forehead, the top on the belly). Her bust sits 2.5 cm higher (`detail.bust_height 1`, ADR-0682), and her skin is a pale, cool porcelain (`look.tone 0.12`, `look.warmth 0.4`). The hair highlights break into fibres. The bob falls untucked over both temples to the jaw. The lenses are near-clear (alpha 0.05) so the smoky lids and grey-brown iris read through them. Still different: the halter cups merge into one smooth front instead of the reference's defined cleavage, and the waist is less stylised.
+The Nova relic (ADR-0674..0684) was removed on 2026-12-24 (ADR-0688); the face replica now proceeds on the bare MIMIC body in the T-pose ([MIMIC_FACE_REPLICA](MIMIC_FACE_REPLICA.md)).
 
 ## Gap checklist
 

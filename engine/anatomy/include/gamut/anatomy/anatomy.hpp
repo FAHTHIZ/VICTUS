@@ -291,7 +291,7 @@ struct Pose {
 [[nodiscard]] std::optional<Pose> pose(const Body& body, std::string_view id);
 // The same from explicit turns: world_delta[j] turns joint j in its parent's rest frame (a
 // rotation about axes of the rest pose's world frame, inherited by its children), then the feet
-// are grounded as above. Relic display poses (ADR-0674) are built this way.
+// are grounded as above (fixed display poses are built this way).
 [[nodiscard]] Pose pose_from_turns(std::span<const Joint> rest, std::span<const math::Quat> world_delta, std::string name = {});
 // The body's vertices and normals in `pose` (linear blend skinning on the CPU; about a
 // millisecond for the template). `positions`/`normals` are resized to the vertex count.

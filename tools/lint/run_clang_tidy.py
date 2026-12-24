@@ -37,10 +37,9 @@ SKIP = ("/generated/", "/third_party/", "_deps/")
 HOST_PROXIES = {
     "apps/android/main.cpp": ["apps/player/main.cpp", "engine/platform/src/platform.cpp"],  # Gradle/NDK build only
     "apps/web/main.cpp": ["apps/player/main.cpp", "engine/platform/src/platform.cpp"],  # Emscripten build only
-    # MIMIC fitting and relic tools built by hand, same includes as the anatomy module.
+    # MIMIC fitting tools built by hand, same includes as the anatomy module.
     "tools/anatomy/fit/landmark_rays.cpp": ["engine/anatomy/src/mimic.cpp"],
     "tools/anatomy/fit/photo_fit.cpp": ["engine/anatomy/src/mimic.cpp"],
-    "tools/anatomy/relics/make_relic.cpp": ["engine/anatomy/src/mimic.cpp"],
     "tools/anatomy/review/mimic_inspect.cpp": ["engine/anatomy/src/mimic.cpp"],
     # MIMIC review helper built by hand (tools/anatomy/review/README.md), same includes as the anatomy module.
     "tools/anatomy/review/mimic_dump.cpp": ["engine/anatomy/src/mimic.cpp"],

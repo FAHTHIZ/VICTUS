@@ -55,7 +55,7 @@ struct Tex {
         const float fx = x - float(x0), fy = y - float(y0);
         std::array<float, 4> r{};
         for (int k = 0; k < 4; ++k) {
-            // Repeat, as glTF's default sampler (relic garments tile their leather maps, ADR-0674).
+            // Repeat, as glTF's default sampler (tiled material maps).
             const int tw = int(t->width), th = int(t->height);
             const int xx = (((x0 + (k & 1)) % tw) + tw) % tw, yy = (((y0 + (k >> 1)) % th) + th) % th;
             const float w = ((k & 1) ? fx : 1 - fx) * ((k >> 1) ? fy : 1 - fy);
@@ -68,7 +68,7 @@ struct Tex {
 
 } // namespace
 
-// Night-city backdrop (ADR-0674 relic portraits): a deep blue gradient with out-of-focus window
+// Night-city backdrop (portrait renders): a deep blue gradient with out-of-focus window
 // lights, discs of warm and cool colour at a few depths, all from a fixed hash.
 static void city_backdrop(std::vector<Vec3>& col, int W, int H) {
     const auto hsh = [](std::uint32_t x) {
@@ -112,7 +112,7 @@ int main(int argc, char** argv) {
     int shadow = -1; // key-light shadow map: -1 = on for light=portrait, 0 off, 1 on
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, target_dz = 0, exposure = 1;
     std::string recipe_path;
-    std::string relic, bg, light_rig, exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc, asym;
+    std::string bg, light_rig, exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc, asym;
     float hair_len = 1.0f, hair_density = 1.0f;
     std::uint32_t hair_seed = 0; // 0: seed + 1
     std::array<float, 3> hair_rgb{-1, -1, -1};
@@ -188,8 +188,7 @@ int main(int argc, char** argv) {
             sliders = v; // name:value,... (mimic::sliders())
         else if (k == "preset")
             preset_id = v; // mimic::presets() id (ignored when seed is set)
-        else if (k == "recipe") recipe_path = v; // with relic=: a .gbody file used instead of the embedded recipe (tuning)
-        else if (k == "relic") relic = v; // mimic::relics() id (ADR-0674): the finished character; pose=relic for its display pose
+        else if (k == "recipe") recipe_path = v; // a full .gbody (design and look lines), generated as is
         else if (k == "bg") bg = v;       // "city": night-city bokeh backdrop
         else if (k == "light") light_rig = v; // "portrait": soft key, cool and warm rims; "back": raking key from behind
         else if (k == "acc") acc = v; // accessories (ADR-0673): name[:v1,v2..];... e.g. glasses;choker;glasses.wire_mm:1
@@ -271,25 +270,20 @@ int main(int argc, char** argv) {
         at = comma + 1;
     }
     Body body;
-    if (!relic.empty()) {
+    if (!recipe_path.empty()) {
+        // A full .gbody (design and look lines: hair, makeup, accessories), as mimic::generate makes it.
         const auto t0r = std::chrono::steady_clock::now();
-        std::optional<Body> rb;
-        if (!recipe_path.empty()) {
-            FILE* rf = std::fopen(recipe_path.c_str(), "rb");
-            if (!rf) return std::fprintf(stderr, "cannot read %s\n", recipe_path.c_str()), 2;
-            std::string text;
-            char buf[4096];
-            for (std::size_t n; (n = std::fread(buf, 1, sizeof buf, rf)) > 0;) text.append(buf, n);
-            std::fclose(rf);
-            mimic::LookResult rl = mimic::parse_look(text);
-            rl.look.texture_size = opt.skin_size;
-            rb = mimic::generate(mimic::parse_text(text).design, rl.look, true);
-            mimic::add_relic_outfit(*rb, relic);
-        } else
-            rb = mimic::make_relic(relic, opt.skin_size);
-        if (!rb) return std::fprintf(stderr, "unknown relic %s\n", relic.c_str()), 2;
-        body = std::move(*rb);
-        std::fprintf(stderr, "relic %s %.0f ms, %zu vertices, %zu triangles\n", relic.c_str(),
+        FILE* rf = std::fopen(recipe_path.c_str(), "rb");
+        if (!rf) return std::fprintf(stderr, "cannot read %s\n", recipe_path.c_str()), 2;
+        std::string text;
+        char buf[4096];
+        for (std::size_t n; (n = std::fread(buf, 1, sizeof buf, rf)) > 0;) text.append(buf, n);
+        std::fclose(rf);
+        mimic::LookResult rl = mimic::parse_look(text);
+        rl.look.texture_size = opt.skin_size;
+        look = rl.look.skin;
+        body = mimic::generate(mimic::parse_text(text).design, rl.look, true);
+        std::fprintf(stderr, "recipe %s %.0f ms, %zu vertices, %zu triangles\n", recipe_path.c_str(),
                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0r).count(), body.positions.size(), body.indices.size() / 3);
     } else {
     body = mimic::generate(d.resolve());
@@ -360,12 +354,12 @@ int main(int argc, char** argv) {
         }
         if (!mimic::add_accessories(body, ac)) std::fprintf(stderr, "no accessory added\n");
     }
-    } // relic.empty()
+    } // recipe_path.empty()
     // Wrinkle maps (ADR-0696) are baked on the neutral body, before the expression moves it.
     std::optional<Body> neutral;
     if (wrinkles >= 0) {
         neutral = body;
-        if (relic.empty() && !mimic::bake_materials(*neutral, look, opt)) return std::fprintf(stderr, "bake failed\n"), 1;
+        if (recipe_path.empty() && !mimic::bake_materials(*neutral, look, opt)) return std::fprintf(stderr, "bake failed\n"), 1;
         const auto w0 = std::chrono::steady_clock::now();
         mimic::WrinkleOptions wo;
         wo.depth = wrinkles;
@@ -405,7 +399,7 @@ int main(int argc, char** argv) {
         if (!mimic::compose_wrinkles(body, rw, n, &c)) return std::fprintf(stderr, "compose_wrinkles failed\n"), 1;
         body.textures[std::size_t(body.parts[0].normal_texture)] = std::move(n);
         body.textures[std::size_t(body.parts[0].base_color_texture)] = std::move(c);
-    } else if (relic.empty() && !mimic::bake_materials(body, look, opt)) return std::fprintf(stderr, "bake failed\n"), 1;
+    } else if (recipe_path.empty() && !mimic::bake_materials(body, look, opt)) return std::fprintf(stderr, "bake failed\n"), 1;
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::fprintf(stderr, "bake %.0f ms (%u px)\n", ms, opt.skin_size);
     if (lod > 0) { // swap in the level's index ranges; vertices, normals and UVs are shared
@@ -420,7 +414,7 @@ int main(int argc, char** argv) {
                      l.indices.size() / 3, l.max_error * 1e3, l.face_error * 1e3, l.screen_coverage);
     }
     if (!pose_id.empty()) {
-        const std::optional<Pose> P = pose_id == "relic" ? mimic::relic_pose(body, relic) : posefit ? pose(body, pose_id) : pose(body.joints, pose_id);
+        const std::optional<Pose> P = posefit ? pose(body, pose_id) : pose(body.joints, pose_id);
         if (!P) return std::fprintf(stderr, "unknown pose %s\n", pose_id.c_str()), 2;
         std::vector<Vec3> pos, nrm;
         if (corr) mimic::skin_corrected(body, *P, pos, nrm);
