@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio Version Control pushes (the first push publishes the branch), switches and creates branches, lists the project's or a file's history with Restore, and shows coloured line diffs for scripts and other text files (ADR-1050).
 - UUID parsing is table-driven and JSON object lookups compare key lengths first (ADR-1008): loading 10 000 scene entities takes 18.0 ms instead of 20.4 ms.
 - MIMIC hair as real fibres: `mimic::grow_hair_fibres` grows about 100 000 tapered, clumped fibres with flyaways from the same locks as the hair cards (ADR-0783), `gamut/groom/fibre_bsdf.hpp` is a CPU reference of the Chiang 2016 hair fibre BSDF (ADR-1040), and `mimic_look fibres=1` renders them with deep opacity shadows and exact sub-pixel coverage instead of cards (ADR-0784).
 - `World::create_with` creates an entity directly in the archetype of its components and `component_id<T>()` is cached per type (ADR-1007): scene loading of 10 000 entities takes 20.4 ms instead of 22.4 ms.

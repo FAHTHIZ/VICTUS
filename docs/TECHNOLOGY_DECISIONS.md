@@ -8725,6 +8725,21 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1050: Version Control pushes, switches branches, shows history and line diffs
+
+**Status:** Accepted (2026-12-24).
+
+**Context.** The Studio Version Control panel (ADR-0580) could commit and pull but not push, so every session still ended in a terminal; it showed one branch name and could not switch or create branches; it had no history, so "what did this scene look like last week" and "put this file back" meant `git log` and `git restore` by hand; and only Gamut JSON documents had a change summary, so a changed Luau script showed "compare it with your diff tool". Unity's Version Control window, Unreal's Source Control and the GitHub Desktop / VS Code Git views all cover push, branches, history and a line diff; these are the operations a programmer uses every day.
+
+**Decision.** `gamut::project` gains `vcs_push`, `vcs_branches`, `vcs_create_branch`, `vcs_switch_branch`, `vcs_valid_branch_name`, `vcs_log` (with `parse_git_log`), `vcs_restore_file` and `vcs_line_diff` (with `parse_unified_diff`). They run the `git` program as before (no libgit2, no shell, `credential.interactive=never` for network calls).
+- Push never forces. A branch without an upstream is pushed with `-u` to the only remote, or to `origin` when there are several; otherwise the error names the remotes. A rejected push is reported as "Pull first", never retried with force.
+- Switching branch is refused while tracked files have uncommitted changes (untracked files are kept), and Studio also refuses it while the scene has unsaved edits or Play is running. After a switch Studio reopens the open scene from the new branch, or opens a new scene when that branch has no such file, so the old branch's content can never be saved over it. Creating a branch keeps uncommitted changes (`git switch -c`).
+- History lists the newest 100 commits of the project, or of one file following renames. Restore puts a file back to a commit's version in the index and work tree; it is an ordinary change to review, commit or Discard, and the open scene reopens when it is that file. Commit arguments must be hashes.
+- Line diffs: tracked text files against HEAD (`git diff HEAD --no-ext-diff --no-textconv`), new files as all-added lines, binary files flagged; at most 2,000 lines are kept, with exact added/removed counts. Gamut documents keep their structural summary, with the text diff under "Text changes".
+- The panel gets a branch combo with a new-branch field, a Push button showing how many commits are ahead (background job like Pull), a History section with per-file Restore, and coloured line diffs.
+
+**Consequences.** A day of work can be branched, committed, pushed and reviewed without leaving Studio. Not covered: merging branches (still `git merge` or `git pull --no-rebase`, through the scene merge driver), deleting or renaming branches, remote branches that have no local branch yet (check them out once with git), stash, blame, a diff between two arbitrary commits, and a conflict-resolution view. History and line diffs run on the UI thread like status (a few milliseconds on small repositories). Evidence: `gamut_project_tests` "vcs: git log and unified diff parsing (ADR-1050)" and "vcs: push, branches, history, restore and line diffs against a real git (ADR-1050)" (bare remote, second clone, rejected push leaves the remote unchanged); `gamut_editor_tests` "editor: Version Control pushes, switches and creates branches, shows history and restores a version (ADR-1050)".
+
 ### ADR-1004: Hair reads local-light shadows as layered transmittance
 
 **Status:** Accepted (2026-12-24).

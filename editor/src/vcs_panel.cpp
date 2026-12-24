@@ -129,6 +129,9 @@ std::string Editor::vcs_scene_path() const {
 Status Editor::vcs_refresh() {
     vcs_refreshed_ = std::chrono::steady_clock::now();
     vcs_diffs_.clear();
+    vcs_line_diffs_.clear();
+    vcs_history_.clear();
+    vcs_branches_loaded_ = false;
     if (!project_) {
         vcs_.reset();
         return make_error(ErrorCode::InvalidArgument, "no project open");
@@ -261,6 +264,107 @@ Status Editor::vcs_install_merge_driver() {
     return vcs_refresh();
 }
 
+Status Editor::begin_vcs_push() {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (vcs_push_job_.valid()) return make_error(ErrorCode::InvalidArgument, "a push is already running");
+    if (vcs_pull_job_.valid()) return make_error(ErrorCode::InvalidArgument, "wait for the pull to finish");
+    const fs::Path root = project_->root();
+    vcs_push_job_ = std::async(std::launch::async, [root] { return project::vcs_push(root); });
+    vcs_message_ = "Pushing...";
+    vcs_message_is_error_ = false;
+    return {};
+}
+
+bool Editor::vcs_push_finished(int wait_ms) {
+    if (!vcs_push_job_.valid()) return true;
+    if (vcs_push_job_.wait_for(std::chrono::milliseconds(std::max(0, wait_ms))) != std::future_status::ready) return false;
+    Result<project::VcsPushResult> r = vcs_push_job_.get();
+    if (!r) {
+        vcs_message_ = r.error().message;
+        vcs_message_is_error_ = true;
+    } else {
+        vcs_message_ = r->set_upstream ? std::format("Pushed {} to {} (now tracking {}/{})", r->branch, r->remote, r->remote, r->branch)
+                                       : std::format("Pushed {} to {}", r->branch, r->remote);
+        vcs_message_is_error_ = false;
+    }
+    (void)vcs_refresh();
+    return true;
+}
+
+const std::vector<project::VcsBranch>& Editor::vcs_branches() {
+    if (!vcs_branches_loaded_ && project_) {
+        vcs_branches_loaded_ = true;
+        if (auto b = project::vcs_branches(project_->root())) vcs_branches_ = std::move(*b);
+        else vcs_branches_.clear();
+    }
+    return vcs_branches_;
+}
+
+Status Editor::vcs_create_branch(std::string_view name) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop Play before changing branch");
+    GAMUT_TRY_STATUS(project::vcs_create_branch(project_->root(), name));
+    vcs_message_ = std::format("Created branch {} and switched to it. Your changes come with you.", name);
+    vcs_message_is_error_ = false;
+    return vcs_refresh();
+}
+
+Status Editor::vcs_switch_branch(std::string_view name) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop Play before changing branch");
+    if (dirty()) return make_error(ErrorCode::InvalidArgument, "save or undo the scene's changes before switching branch");
+    if (vcs_pull_job_.valid() || vcs_push_job_.valid()) return make_error(ErrorCode::InvalidArgument, "wait for the pull or push to finish");
+    GAMUT_TRY_STATUS(project::vcs_switch_branch(project_->root(), name));
+    // The open scene now shows the other branch's version of its file, or a new scene when that
+    // branch has no such file (so the old branch's content is not saved over it by accident).
+    if (const std::string rel = scene_path_; !rel.empty()) {
+        auto p = project_->resolve(rel);
+        std::error_code ec;
+        if (p && sfs::exists(*p, ec)) {
+            if (Status st = open_scene(rel); !st) notify(std::format("Could not reopen {} on {}: {}", rel, name, st.error().message), true);
+        } else {
+            new_scene();
+            notify(std::format("{} does not exist on {}; a new scene is open", rel, name));
+        }
+    }
+    vcs_message_ = std::format("Switched to {}", name);
+    vcs_message_is_error_ = false;
+    return vcs_refresh();
+}
+
+Result<std::vector<project::VcsCommit>> Editor::vcs_history(std::string_view repo_path) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (auto it = vcs_history_.find(std::string(repo_path)); it != vcs_history_.end()) return it->second;
+    auto log = project::vcs_log(project_->root(), 100, repo_path);
+    if (!log) return std::move(log).error();
+    vcs_history_[std::string(repo_path)] = *log;
+    return log;
+}
+
+Status Editor::vcs_restore_version(std::string_view commit, std::string_view repo_path) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop Play first");
+    const bool is_scene = !repo_path.empty() && repo_path == vcs_scene_path();
+    if (is_scene && dirty()) return make_error(ErrorCode::InvalidArgument, "save or undo the scene's changes first");
+    GAMUT_TRY_STATUS(project::vcs_restore_file(project_->root(), commit, repo_path));
+    if (is_scene) {
+        const std::string rel = scene_path_;
+        GAMUT_TRY_STATUS(open_scene(rel));
+    }
+    vcs_message_ = std::format("Restored {} from {}. Review it, then commit to keep it or Discard to undo.", repo_path, commit.substr(0, 7));
+    vcs_message_is_error_ = false;
+    return vcs_refresh();
+}
+
+Result<project::LineDiff> Editor::vcs_line_diff(std::string_view repo_path) {
+    if (!project_ || !vcs_ || !vcs_->repository) return make_error(ErrorCode::InvalidArgument, "no repository");
+    if (auto it = vcs_line_diffs_.find(std::string(repo_path)); it != vcs_line_diffs_.end()) return it->second;
+    auto d = project::vcs_line_diff(project_->root(), repo_path);
+    if (!d) return std::move(d).error();
+    vcs_line_diffs_[std::string(repo_path)] = *d;
+    return d;
+}
+
 void Editor::draw_version_control_panel() {
     if (!show_version_control_) {
         vcs_.reset(); // re-read when the panel opens again
@@ -272,12 +376,13 @@ void Editor::draw_version_control_panel() {
         return;
     }
     if (vcs_pull_job_.valid()) (void)vcs_pull_finished(0);
+    if (vcs_push_job_.valid()) (void)vcs_push_finished(0);
     if (!project_) {
         ImGui::TextColored(tk::kTextMuted, "Open a project to see its version control.");
         ImGui::End();
         return;
     }
-    if (!vcs_ || (!vcs_pull_job_.valid() && std::chrono::steady_clock::now() - vcs_refreshed_ > kRefreshEvery)) (void)vcs_refresh();
+    if (!vcs_ || (!vcs_pull_job_.valid() && !vcs_push_job_.valid() && std::chrono::steady_clock::now() - vcs_refreshed_ > kRefreshEvery)) (void)vcs_refresh();
     ImGui::PushTextWrapPos(0);
     const auto message = [&] {
         if (vcs_message_.empty()) return;
@@ -309,7 +414,39 @@ void Editor::draw_version_control_panel() {
     const project::VcsStatus& st = *vcs_;
 
     // --- Branch, sync and set-up ---------------------------------------------------------------
-    ImGui::Text("Branch: %s", st.branch.empty() ? "(detached)" : st.branch.c_str());
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Branch");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(170);
+    const std::string branch_label = st.branch.empty() ? std::string("(detached)") : st.branch;
+    if (ImGui::BeginCombo("##vcsbranch", branch_label.c_str())) {
+        for (const project::VcsBranch& b : vcs_branches()) {
+            std::string item = b.upstream.empty() ? b.name : std::format("{}  ({})", b.name, b.upstream);
+            if (ImGui::Selectable(item.c_str(), b.current) && !b.current) {
+                if (Status s = vcs_switch_branch(b.name); !s) {
+                    vcs_message_ = s.error().message;
+                    vcs_message_is_error_ = true;
+                }
+            }
+        }
+        ImGui::Separator();
+        ImGui::SetNextItemWidth(160);
+        const bool enter = ImGui::InputTextWithHint("##newbranch", "new branch name", &vcs_new_branch_, ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::SameLine();
+        if ((ImGui::SmallButton("Create") || enter) && !vcs_new_branch_.empty()) {
+            if (Status s = vcs_create_branch(vcs_new_branch_); !s) {
+                vcs_message_ = s.error().message;
+                vcs_message_is_error_ = true;
+            } else {
+                vcs_new_branch_.clear();
+            }
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndCombo();
+    }
+    kit::tooltip("Switch branch (save the scene and commit or discard tracked changes first), or type a name to start a new branch "
+                 "from here; your uncommitted changes come with you.");
+    ImGui::SameLine();
     if (!st.upstream.empty()) {
         ImGui::SameLine();
         ImGui::TextColored(tk::kTextMuted, "%s", std::format("tracks {}  {} ahead, {} behind", st.upstream, st.ahead, st.behind).c_str());
@@ -329,6 +466,21 @@ void Editor::draw_version_control_panel() {
         ImGui::SetTooltip("%s", st.upstream.empty() ? "No remote branch to pull from"
                                 : dirty()          ? "Save the scene first"
                                                    : "Fast-forward to the remote branch (never rewrites your commits)");
+    ImGui::SameLine();
+    const bool pushing = vcs_push_job_.valid();
+    const bool can_push = !st.no_commits && !st.branch.empty() && !pushing && !pulling && (st.upstream.empty() || st.ahead > 0);
+    if (kit::icon_text_button(pushing ? "Pushing..." : (st.ahead > 0 ? std::format("Push {}", st.ahead).c_str() : "Push"), kit::Icon::Network,
+                              false, can_push)) {
+        if (Status s = begin_vcs_push(); !s) {
+            vcs_message_ = s.error().message;
+            vcs_message_is_error_ = true;
+        }
+    }
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", st.no_commits         ? "Commit something first"
+                                : st.upstream.empty() ? "Publish this branch to the remote and track it"
+                                : st.ahead == 0       ? "Nothing to push"
+                                                      : "Send your commits to the remote (never forced; Pull first if it has new commits)");
     ImGui::SameLine();
     if (ImGui::Button("Refresh")) (void)vcs_refresh();
     ImGui::SameLine();
@@ -402,8 +554,33 @@ void Editor::draw_version_control_panel() {
     // --- What changed in the selected file -----------------------------------------------------
     const auto sel = std::find_if(st.files.begin(), st.files.end(), [&](const project::VcsFile& f) { return f.path == vcs_selected_; });
     if (sel != st.files.end() && ImGui::CollapsingHeader(("Changes: " + sel->path + "###vcsdiff").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-        if (!structured(sel->path)) {
-            ImGui::TextColored(tk::kTextMuted, "Not a Gamut document; compare it with your diff tool.");
+        const auto draw_lines = [&](const project::LineDiff& ld) {
+            if (ld.binary) {
+                ImGui::TextColored(tk::kTextMuted, "Binary file; compare it with an image or model viewer.");
+                return;
+            }
+            ImGui::TextColored(tk::kTextMuted, "%s", std::format("+{} -{} lines", ld.added, ld.removed).c_str());
+            if (ImGui::BeginChild("##vcslines", ImVec2(0, std::min(240.0f, 18.0f * static_cast<float>(ld.lines.size()) + 8.0f)), ImGuiChildFlags_Borders,
+                                  ImGuiWindowFlags_HorizontalScrollbar)) {
+                ImGui::PushTextWrapPos(-1.0f);
+                for (const project::DiffLine& l : ld.lines) {
+                    switch (l.kind) {
+                    case project::DiffLineKind::Added: ImGui::TextColored(tk::kSuccess, "+ %s", l.text.c_str()); break;
+                    case project::DiffLineKind::Removed: ImGui::TextColored(tk::kDanger, "- %s", l.text.c_str()); break;
+                    case project::DiffLineKind::Hunk: ImGui::TextColored(tk::kTextMuted, "%s", l.text.c_str()); break;
+                    default: ImGui::Text("  %s", l.text.c_str()); break;
+                    }
+                }
+                if (ld.truncated) ImGui::TextColored(tk::kTextMuted, "... more lines not shown");
+                ImGui::PopTextWrapPos();
+            }
+            ImGui::EndChild();
+        };
+        if (sel->change == project::VcsChange::Deleted) {
+            ImGui::TextColored(tk::kDanger, "Deleted since the last commit.");
+        } else if (!structured(sel->path)) {
+            if (auto ld = vcs_line_diff(sel->path)) draw_lines(*ld);
+            else ImGui::TextColored(tk::kWarning, "%s", ld.error().message.c_str());
         } else if (auto d = vcs_file_diff(sel->path); !d) {
             ImGui::TextColored(tk::kWarning, "%s", d.error().message.c_str());
         } else {
@@ -422,6 +599,11 @@ void Editor::draw_version_control_panel() {
                 }
             }
             if (d->truncated) ImGui::TextColored(tk::kTextMuted, "... and more");
+            if (ImGui::TreeNode("Text changes")) {
+                if (auto ld = vcs_line_diff(sel->path)) draw_lines(*ld);
+                else ImGui::TextColored(tk::kWarning, "%s", ld.error().message.c_str());
+                ImGui::TreePop();
+            }
         }
     }
 
@@ -461,6 +643,61 @@ void Editor::draw_version_control_panel() {
             ImGui::SameLine();
             if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
+        }
+    }
+
+    // --- History (ADR-1050) ---------------------------------------------------------------------
+    if (!st.no_commits && ImGui::CollapsingHeader("History")) {
+        ImGui::Checkbox("Only the selected file", &vcs_history_file_only_);
+        if (vcs_history_file_only_ && !vcs_selected_.empty()) {
+            ImGui::SameLine();
+            ImGui::TextColored(tk::kTextMuted, "%s", vcs_selected_.c_str());
+        }
+        const std::string hist_path = vcs_history_file_only_ ? vcs_selected_ : std::string();
+        if (vcs_history_file_only_ && hist_path.empty()) {
+            ImGui::TextColored(tk::kTextMuted, "Select a changed file above, or type a path:");
+            ImGui::SetNextItemWidth(-1);
+            ImGui::InputTextWithHint("##histpath", "e.g. scenes/main.vscene", &vcs_history_path_);
+        }
+        const std::string path = !hist_path.empty() ? hist_path : (vcs_history_file_only_ ? vcs_history_path_ : std::string());
+        if (!vcs_history_file_only_ || !path.empty()) {
+            if (auto log = vcs_history(path); !log) {
+                ImGui::TextColored(tk::kWarning, "%s", log.error().message.c_str());
+            } else if (log->empty()) {
+                ImGui::TextColored(tk::kTextMuted, "No commits%s.", path.empty() ? "" : " touch this file");
+            } else {
+                const bool open = ImGui::BeginChild("##vcshistory", ImVec2(0, std::min(260.0f, 22.0f * static_cast<float>(log->size()) + 8.0f)),
+                                                    ImGuiChildFlags_Borders);
+                for (const project::VcsCommit& c : *log) {
+                    if (!open) break;
+                    ImGui::PushID(c.hash.c_str());
+                    ImGui::TextColored(tk::kWarning, "%s", c.short_hash.c_str());
+                    ImGui::SameLine();
+                    ImGui::TextUnformatted(c.subject.c_str());
+                    ImGui::SameLine();
+                    ImGui::TextColored(tk::kTextMuted, "%s", std::format("{}  {}", c.author, c.date.substr(0, 10)).c_str());
+                    if (!path.empty()) {
+                        ImGui::SameLine();
+                        if (ImGui::SmallButton("Restore")) ImGui::OpenPopup("Restore version?");
+                        if (ImGui::BeginPopupModal("Restore version?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+                            ImGui::Text("Put %s back to how it was in %s (\"%s\")?", path.c_str(), c.short_hash.c_str(), c.subject.c_str());
+                            ImGui::TextColored(tk::kTextMuted, "It shows as a change you can review, commit, or discard.");
+                            if (ImGui::Button("Restore")) {
+                                if (Status s = vcs_restore_version(c.hash, path); !s) {
+                                    vcs_message_ = s.error().message;
+                                    vcs_message_is_error_ = true;
+                                }
+                                ImGui::CloseCurrentPopup();
+                            }
+                            ImGui::SameLine();
+                            if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+                            ImGui::EndPopup();
+                        }
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndChild();
+            }
         }
     }
 

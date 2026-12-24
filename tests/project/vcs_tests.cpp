@@ -7,6 +7,7 @@
 #include "gamut/project/vcs.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 
 using namespace gamut;
@@ -229,4 +230,183 @@ TEST_CASE("vcs: LFS lock and unlock refuse unsafe paths and folders outside git 
     if (!run_git(dir, {"--version"})) return; // no git on this machine
     CHECK_FALSE(vcs_lock(dir, "assets/hero.png"));   // not a repository
     CHECK_FALSE(vcs_locks(dir));
+}
+
+TEST_CASE("vcs: git log and unified diff parsing (ADR-1050)") {
+    const std::string US(1, '\x1f'), RS(1, '\x1e');
+    const auto log = parse_git_log("0123456789abcdef0123456789abcdef01234567" + US + "0123456" + US + "Rafi" + US + "2026-12-24T10:00:00+06:00" + US +
+                                   "Add hero" + RS + "\n" + "89abcdef0123456789abcdef0123456789abcdef" + US + "89abcde" + US + "Ali" + US +
+                                   "2026-12-23T09:00:00+00:00" + US + "Fix: a|b " + RS + "\n" + "not-a-hash" + US + "x" + US + "y" + US + "z" + US +
+                                   "w" + RS + "\n");
+    REQUIRE(log.size() == 2);
+    CHECK(log[0].short_hash == "0123456");
+    CHECK(log[0].author == "Rafi");
+    CHECK(log[0].subject == "Add hero");
+    CHECK(log[1].date.starts_with("2026-12-23"));
+    CHECK(log[1].subject == "Fix: a|b ");
+    CHECK(parse_git_log("").empty());
+
+    const LineDiff d = parse_unified_diff("diff --git a/x.luau b/x.luau\nindex 1..2 100644\n--- a/x.luau\n+++ b/x.luau\n"
+                                          "@@ -1,3 +1,3 @@\n local a = 1\n-local b = 2\n+local b = 3\n+-- new\n\\ No newline at end of file\n");
+    CHECK(d.added == 2);
+    CHECK(d.removed == 1);
+    REQUIRE(d.lines.size() == 5);
+    CHECK(d.lines[0].kind == DiffLineKind::Hunk);
+    CHECK(d.lines[1].kind == DiffLineKind::Context);
+    CHECK(d.lines[1].text == "local a = 1");
+    CHECK(d.lines[2].kind == DiffLineKind::Removed);
+    CHECK(d.lines[3].text == "local b = 3");
+    CHECK(d.lines[4].text == "-- new"); // a '+' line whose text starts with '-'
+    CHECK_FALSE(d.binary);
+    CHECK(parse_unified_diff("diff --git a/a.png b/a.png\nBinary files a/a.png and b/a.png differ\n").binary);
+    const LineDiff cut = parse_unified_diff("@@ -1 +1 @@\n-a\n+b\n", 2);
+    CHECK(cut.truncated);
+    CHECK(cut.lines.size() == 2);
+    CHECK(cut.added == 1); // counts stay exact when lines are cut
+}
+
+TEST_CASE("vcs: push, branches, history, restore and line diffs against a real git (ADR-1050)") {
+    if (!process::find_executable("git")) {
+        MESSAGE("git not on PATH; skipped");
+        return;
+    }
+    const sfs::path remote = fresh("pushremote");
+    const sfs::path dir = fresh("pushwork");
+    REQUIRE(vcs_init(dir, "/usr/bin/gamut"));
+    git_ok(dir, {"config", "user.name", "Gamut Test"});
+    git_ok(dir, {"config", "user.email", "test@example.invalid"});
+    git_ok(dir, {"config", "commit.gpgsign", "false"});
+
+    // Nothing to push yet; empty history; a new file diffs as all-added lines.
+    CHECK_FALSE(vcs_push(dir));
+    auto empty_log = vcs_log(dir);
+    REQUIRE(empty_log);
+    CHECK(empty_log->empty());
+    REQUIRE(fs::write_text_atomic(dir / "game.luau", "local speed = 4\nreturn speed\n"));
+    auto fresh_diff = vcs_line_diff(dir, "game.luau");
+    REQUIRE(fresh_diff);
+    CHECK(fresh_diff->added == 2);
+    CHECK(fresh_diff->removed == 0);
+    REQUIRE(vcs_commit(dir, "First script"));
+
+    // Line diff of a tracked text file against HEAD; binary files are flagged.
+    REQUIRE(fs::write_text_atomic(dir / "game.luau", "local speed = 6\nreturn speed\n"));
+    auto diff = vcs_line_diff(dir, "game.luau");
+    REQUIRE(diff);
+    CHECK(diff->added == 1);
+    CHECK(diff->removed == 1);
+    const auto removed = std::find_if(diff->lines.begin(), diff->lines.end(), [](const DiffLine& l) { return l.kind == DiffLineKind::Removed; });
+    REQUIRE(removed != diff->lines.end());
+    CHECK(removed->text == "local speed = 4");
+    CHECK_FALSE(vcs_line_diff(dir, "../outside.txt"));
+    {
+        std::string bin("PNG\0\x01\x02", 6);
+        REQUIRE(fs::write_text_atomic(dir / "icon.png", bin));
+        auto b = vcs_line_diff(dir, "icon.png");
+        REQUIRE(b);
+        CHECK(b->binary);
+        sfs::remove(dir / "icon.png");
+    }
+    REQUIRE(vcs_commit(dir, "Faster"));
+
+    // History: newest first, per file, and restore an old version as a reviewable change.
+    auto log = vcs_log(dir);
+    REQUIRE(log);
+    REQUIRE(log->size() == 2);
+    CHECK((*log)[0].subject == "Faster");
+    CHECK((*log)[1].subject == "First script");
+    // GIT_AUTHOR_NAME in the environment wins over the repository's user.name.
+    const char* env_author = std::getenv("GIT_AUTHOR_NAME");
+    std::string expected_author = env_author && *env_author ? env_author : "Gamut Test";
+    while (!expected_author.empty() && expected_author.back() == ' ') expected_author.pop_back(); // git trims it
+    CHECK((*log)[0].author == expected_author);
+    auto file_log = vcs_log(dir, 50, "game.luau");
+    REQUIRE(file_log);
+    CHECK(file_log->size() == 2);
+    auto attr_log = vcs_log(dir, 50, ".gitattributes");
+    REQUIRE(attr_log);
+    CHECK(attr_log->size() == 1);
+    REQUIRE(vcs_restore_file(dir, (*log)[1].hash, "game.luau"));
+    auto old = fs::read_text(dir / "game.luau");
+    REQUIRE(old);
+    CHECK(old->find("speed = 4") != std::string::npos);
+    CHECK_FALSE(vcs_restore_file(dir, "HEAD; rm -rf /", "game.luau"));
+    CHECK_FALSE(vcs_restore_file(dir, (*log)[1].hash, "--force"));
+
+    // Branches: switching is refused with tracked changes, allowed once they are committed.
+    CHECK_FALSE(vcs_valid_branch_name(dir, ""));
+    CHECK_FALSE(vcs_valid_branch_name(dir, "-x"));
+    CHECK_FALSE(vcs_valid_branch_name(dir, "a..b"));
+    CHECK_FALSE(vcs_valid_branch_name(dir, "has space"));
+    CHECK(vcs_valid_branch_name(dir, "feature/hud"));
+    auto start = run_git(dir, {"rev-parse", "--abbrev-ref", "HEAD"});
+    REQUIRE(start);
+    std::string main_branch = start->output;
+    while (!main_branch.empty() && (main_branch.back() == '\n' || main_branch.back() == '\r')) main_branch.pop_back();
+    REQUIRE(vcs_create_branch(dir, "feature/hud"));
+    CHECK_FALSE(vcs_create_branch(dir, "feature/hud"));
+    auto branches = vcs_branches(dir);
+    REQUIRE(branches);
+    REQUIRE(branches->size() == 2);
+    CHECK((*branches)[0].name == "feature/hud");
+    CHECK((*branches)[0].current);
+    CHECK_FALSE(vcs_switch_branch(dir, main_branch)); // game.luau is restored but not committed
+    REQUIRE(vcs_commit(dir, "Back to speed 4 on the HUD branch"));
+    REQUIRE(fs::write_text_atomic(dir / "scratch.txt", "untracked survives\n"));
+    REQUIRE(vcs_switch_branch(dir, main_branch));
+    CHECK(sfs::exists(dir / "scratch.txt"));
+    auto main_text = fs::read_text(dir / "game.luau");
+    REQUIRE(main_text);
+    CHECK(main_text->find("speed = 6") != std::string::npos);
+    CHECK_FALSE(vcs_switch_branch(dir, "no-such-branch"));
+    sfs::remove(dir / "scratch.txt");
+
+    // Push: no remote is an error; the first push sets the upstream; a rejected push asks to pull.
+    auto no_remote = vcs_push(dir);
+    REQUIRE_FALSE(no_remote);
+    CHECK(no_remote.error().message.find("no remote") != std::string::npos);
+    git_ok(remote, {"init", "--bare", "-q"});
+    git_ok(dir, {"remote", "add", "origin", remote.string()});
+    auto pushed = vcs_push(dir);
+    REQUIRE(pushed);
+    CHECK(pushed->set_upstream);
+    CHECK(pushed->remote == "origin");
+    CHECK(pushed->branch == main_branch);
+    auto st = vcs_status(dir);
+    REQUIRE(st);
+    CHECK(st->upstream == "origin/" + main_branch);
+    REQUIRE(fs::write_text_atomic(dir / "level.txt", "1\n"));
+    REQUIRE(vcs_commit(dir, "Level"));
+    st = vcs_status(dir);
+    REQUIRE(st);
+    CHECK(st->ahead == 1);
+    auto again = vcs_push(dir);
+    REQUIRE(again);
+    CHECK_FALSE(again->set_upstream);
+    st = vcs_status(dir);
+    REQUIRE(st);
+    CHECK(st->ahead == 0);
+
+    const sfs::path other = fresh("pushother");
+    git_ok(other, {"clone", "-q", remote.string(), "c"});
+    const sfs::path clone = other / "c";
+    git_ok(clone, {"config", "user.name", "Other"});
+    git_ok(clone, {"config", "user.email", "other@example.invalid"});
+    git_ok(clone, {"config", "commit.gpgsign", "false"});
+    REQUIRE(fs::write_text_atomic(clone / "theirs.txt", "t\n"));
+    REQUIRE(vcs_commit(clone, "Theirs"));
+    REQUIRE(vcs_push(clone));
+    REQUIRE(fs::write_text_atomic(dir / "ours.txt", "o\n"));
+    REQUIRE(vcs_commit(dir, "Ours"));
+    auto rejected = vcs_push(dir);
+    REQUIRE_FALSE(rejected);
+    CHECK(rejected.error().code == ErrorCode::Unsupported);
+    auto remote_log = run_git(remote, {"log", "--format=%s", main_branch});
+    REQUIRE(remote_log);
+    CHECK(remote_log->output.find("Ours") == std::string::npos); // never forced
+
+    std::error_code ec;
+    sfs::remove_all(dir, ec);
+    sfs::remove_all(remote, ec);
+    sfs::remove_all(other, ec);
 }

@@ -5300,6 +5300,83 @@ TEST_CASE("editor: Version Control panel starts git, summarises scene changes, c
     h.frames(1);
 }
 
+TEST_CASE("editor: Version Control pushes, switches and creates branches, shows history and restores a version (ADR-1050)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    if (!process::find_executable("git")) {
+        MESSAGE("git not on PATH; skipped");
+        return;
+    }
+    Harness h;
+    REQUIRE(h.init());
+    auto& ed = *h.ed;
+    REQUIRE(ed.create_project(h.dir / "VcsBranches", "VcsBranches", "3d").ok());
+    const sfs::path root = h.dir / "VcsBranches";
+    const auto git = [&](const sfs::path& dir, std::vector<std::string> args) {
+        auto r = project::run_git(dir, args);
+        REQUIRE(r);
+        INFO(r->output);
+        REQUIRE(r->ok());
+        return r->output;
+    };
+    ed.show_panel(editor::Panel::VersionControl);
+    REQUIRE(ed.vcs_start().ok());
+    git(root, {"config", "user.name", "Studio Test"});
+    git(root, {"config", "user.email", "studio@example.invalid"});
+    git(root, {"config", "commit.gpgsign", "false"});
+    REQUIRE(ed.vcs_commit("New project").ok());
+    const std::string scene_file = ed.vcs_scene_path();
+    REQUIRE_FALSE(scene_file.empty());
+    std::string main_branch = git(root, {"rev-parse", "--abbrev-ref", "HEAD"});
+    while (!main_branch.empty() && (main_branch.back() == '\n' || main_branch.back() == '\r')) main_branch.pop_back();
+
+    // A new branch keeps the open scene; an entity committed there disappears on the main branch.
+    REQUIRE(ed.vcs_create_branch("feature/enemy").ok());
+    CHECK(ed.vcs()->branch == "feature/enemy");
+    CHECK(ed.vcs_branches().size() == 2);
+    const scene::Entity enemy = ed.create_entity(editor::Primitive::Cube);
+    ed.rename(enemy, "BranchEnemy");
+    CHECK_FALSE(ed.vcs_switch_branch(main_branch).ok()); // unsaved scene edits
+    REQUIRE(ed.vcs_commit("Add the enemy").ok());        // saves the scene first
+    h.frames(2);                                         // draws the branch combo, push button and history
+    REQUIRE(ed.vcs_switch_branch(main_branch).ok());
+    CHECK(ed.vcs()->branch == main_branch);
+    CHECK(ed.edit_scene().find_by_name("BranchEnemy").is_null());
+    REQUIRE(ed.vcs_switch_branch("feature/enemy").ok());
+    CHECK_FALSE(ed.edit_scene().find_by_name("BranchEnemy").is_null());
+
+    // History of the scene file, then restore the version before the enemy: the scene reopens.
+    auto history = ed.vcs_history(scene_file);
+    REQUIRE(history);
+    REQUIRE(history->size() == 2);
+    CHECK(history->front().subject == "Add the enemy");
+    REQUIRE(ed.vcs_restore_version(history->back().hash, scene_file).ok());
+    CHECK(ed.edit_scene().find_by_name("BranchEnemy").is_null());
+    CHECK_FALSE(ed.dirty());
+    auto text_diff = ed.vcs_line_diff(scene_file);
+    REQUIRE(text_diff);
+    CHECK(text_diff->removed > 0);
+    h.frames(2);
+    REQUIRE(ed.vcs_discard({scene_file}).ok());
+    CHECK_FALSE(ed.edit_scene().find_by_name("BranchEnemy").is_null());
+
+    // Push publishes the branch and starts tracking it.
+    const sfs::path remote = h.dir / "branches_remote.git";
+    sfs::create_directories(remote);
+    git(remote, {"init", "--bare", "-q"});
+    git(root, {"remote", "add", "origin", remote.string()});
+    REQUIRE(ed.vcs_refresh().ok());
+    REQUIRE(ed.begin_vcs_push().ok());
+    CHECK(ed.vcs_pushing());
+    REQUIRE(ed.vcs_push_finished(60000));
+    INFO(ed.vcs_message());
+    CHECK_FALSE(ed.vcs_error());
+    CHECK(ed.vcs()->upstream == "origin/feature/enemy");
+    CHECK(git(remote, {"branch", "--list"}).find("feature/enemy") != std::string::npos);
+    h.frames(2);
+    ed.set_panel_open(editor::Panel::VersionControl, false);
+    h.frames(1);
+}
+
 TEST_CASE("editor: Frame Debugger lists the viewport's render passes and captures a pass's colour target (ADR-0581, audit D2)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;

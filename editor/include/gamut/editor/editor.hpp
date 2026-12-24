@@ -1904,6 +1904,21 @@ public:
     Status vcs_discard(const std::vector<std::string>& repo_paths);
     Status vcs_start();               // git init + merge driver
     Status vcs_install_merge_driver(); // `gamut merge install` for this clone
+    // ADR-1050: push (background, never forced; the first push of a branch sets its upstream),
+    // branches (create and switch, refused with unsaved scene edits or uncommitted tracked
+    // changes; the open scene reopens from the new branch), history of the project or of one
+    // file, restoring a file's version from a commit (an ordinary change to review and commit;
+    // the open scene reopens when it is that file) and line diffs of text files.
+    Status begin_vcs_push();
+    bool vcs_push_finished(int wait_ms = 0);
+    [[nodiscard]] bool vcs_pushing() const noexcept { return vcs_push_job_.valid(); }
+    Status vcs_create_branch(std::string_view name);
+    Status vcs_switch_branch(std::string_view name);
+    [[nodiscard]] const std::vector<project::VcsBranch>& vcs_branches();
+    // Newest commits first; `repo_path` empty for the whole project. Cached until the next refresh.
+    [[nodiscard]] Result<std::vector<project::VcsCommit>> vcs_history(std::string_view repo_path = {});
+    Status vcs_restore_version(std::string_view commit, std::string_view repo_path);
+    [[nodiscard]] Result<project::LineDiff> vcs_line_diff(std::string_view repo_path);
     [[nodiscard]] const std::string& vcs_message() const noexcept { return vcs_message_; }
     // Frame Debugger (ADR-0581): the viewport's last render graph (or the frozen copy), and the
     // pass whose colour target `resource` (empty: its first) is copied after it each frame.
@@ -2915,6 +2930,13 @@ private:
     std::map<std::string, scene::DocumentDiff> vcs_diffs_; // per path, cleared on refresh
     std::future<Result<std::string>> vcs_pull_job_;
     std::string vcs_pull_scene_before_; // HEAD text of the scene file when the pull started
+    std::future<Result<project::VcsPushResult>> vcs_push_job_;
+    std::vector<project::VcsBranch> vcs_branches_;
+    bool vcs_branches_loaded_{false};
+    std::map<std::string, std::vector<project::VcsCommit>> vcs_history_; // per path ("" = project), cleared on refresh
+    std::map<std::string, project::LineDiff> vcs_line_diffs_;
+    std::string vcs_new_branch_, vcs_history_path_;
+    bool vcs_history_file_only_{false};
     std::string gameplay_new_tag_, gameplay_error_;
     std::vector<EntityState> gameplay_drag_before_;
     void start_play(std::uint64_t seed, bool networked = false);

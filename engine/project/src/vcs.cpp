@@ -485,4 +485,278 @@ const VcsLock* find_lock(const std::vector<VcsLock>& locks, std::string_view pat
     return nullptr;
 }
 
+// ---- push, branches, history and line diffs (ADR-1050) ---------------------------------------
+
+namespace {
+
+std::vector<std::string> split_lines(std::string_view text) {
+    std::vector<std::string> out;
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        std::size_t nl = text.find('\n', pos);
+        if (nl == std::string_view::npos) nl = text.size();
+        std::string_view line = text.substr(pos, nl - pos);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        out.emplace_back(line);
+        pos = nl + 1;
+    }
+    return out;
+}
+
+Result<std::string> current_branch(const fs::Path& root) {
+    auto r = run_git(root, {"symbolic-ref", "--quiet", "--short", "HEAD"}, 10000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::InvalidArgument, "no branch is checked out (detached HEAD); switch to a branch first");
+    return trim(r->output);
+}
+
+bool has_head(const fs::Path& root) {
+    auto r = run_git(root, {"rev-parse", "--verify", "--quiet", "HEAD"}, 10000);
+    return r && r->ok();
+}
+
+bool is_hash(std::string_view s) {
+    if (s.size() < 4 || s.size() > 64) return false;
+    return std::all_of(s.begin(), s.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); });
+}
+
+} // namespace
+
+Result<VcsPushResult> vcs_push(const fs::Path& root, int timeout_ms) {
+    auto branch = current_branch(root);
+    if (!branch) return std::move(branch).error();
+    if (!has_head(root)) return make_error(ErrorCode::InvalidArgument, "commit something before pushing");
+    VcsPushResult out;
+    out.branch = *branch;
+    std::vector<std::string> args{"-c", "credential.interactive=never", "push"};
+    auto up = run_git(root, {"rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"}, 10000);
+    if (up && up->ok()) {
+        const std::string u = trim(up->output);
+        out.remote = u.substr(0, u.find('/'));
+    } else {
+        auto remotes = run_git(root, {"remote"}, 10000);
+        if (!remotes) return std::move(remotes).error();
+        std::vector<std::string> names;
+        for (std::string& n : split_lines(remotes->output))
+            if (!trim(n).empty()) names.push_back(trim(n));
+        if (names.empty())
+            return make_error(ErrorCode::InvalidArgument, "this repository has no remote to push to; add one with `git remote add origin <url>`");
+        if (names.size() == 1) out.remote = names.front();
+        else if (std::find(names.begin(), names.end(), "origin") != names.end()) out.remote = "origin";
+        else {
+            std::string list;
+            for (const std::string& n : names) list += (list.empty() ? "" : ", ") + n;
+            return make_error(ErrorCode::InvalidArgument,
+                              std::format("several remotes ({}) and none named origin; push once with `git push -u <remote> {}`", list, out.branch));
+        }
+        out.set_upstream = true;
+        args.insert(args.end(), {"-u", out.remote, out.branch});
+    }
+    auto r = run_git(root, args, timeout_ms);
+    if (!r) return std::move(r).error();
+    const std::string text = trim(r->output);
+    if (!r->ok()) {
+        if (text.find("[rejected]") != std::string::npos || text.find("non-fast-forward") != std::string::npos ||
+            text.find("fetch first") != std::string::npos)
+            return make_error(ErrorCode::Unsupported, "the remote has commits you do not have yet; Pull first, then push again");
+        const auto lines = split_lines(text);
+        std::string msg;
+        for (const std::string& l : lines)
+            if (l.starts_with("fatal:") || l.starts_with("error:") || l.starts_with("remote:")) msg = l;
+        if (msg.empty()) msg = lines.empty() ? std::string("git push failed") : lines.back();
+        return make_error(ErrorCode::IoError, msg);
+    }
+    const auto lines = split_lines(text);
+    out.output = lines.empty() ? std::string("Everything up-to-date") : trim(lines.back());
+    return out;
+}
+
+Result<std::vector<VcsBranch>> vcs_branches(const fs::Path& root) {
+    auto r = run_git(root, {"for-each-ref", "--format=%(refname:short)%1f%(HEAD)%1f%(upstream:short)", "refs/heads"}, 10000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "git for-each-ref failed: " + trim(r->output));
+    std::vector<VcsBranch> out;
+    for (const std::string& line : split_lines(r->output)) {
+        const auto a = line.find('\x1f');
+        if (a == std::string::npos) continue;
+        const auto b = line.find('\x1f', a + 1);
+        VcsBranch br;
+        br.name = line.substr(0, a);
+        br.current = line.substr(a + 1, b == std::string::npos ? std::string::npos : b - a - 1) == "*";
+        if (b != std::string::npos) br.upstream = line.substr(b + 1);
+        if (!br.name.empty()) out.push_back(std::move(br));
+    }
+    std::sort(out.begin(), out.end(), [](const VcsBranch& x, const VcsBranch& y) {
+        if (x.current != y.current) return x.current;
+        return x.name < y.name;
+    });
+    return out;
+}
+
+bool vcs_valid_branch_name(const fs::Path& root, std::string_view name) {
+    if (name.empty() || name.starts_with("-") || name.size() > 200 || name.find_first_of(" \t\n\r") != std::string_view::npos) return false;
+    auto r = run_git(root, {"check-ref-format", "--branch", std::string(name)}, 10000);
+    return r && r->ok();
+}
+
+Status vcs_create_branch(const fs::Path& root, std::string_view name) {
+    if (!vcs_valid_branch_name(root, name)) return make_error(ErrorCode::InvalidArgument, std::format("'{}' is not a valid branch name", name));
+    if (auto exists = run_git(root, {"show-ref", "--verify", "--quiet", "refs/heads/" + std::string(name)}, 10000); exists && exists->ok())
+        return make_error(ErrorCode::InvalidArgument, std::format("a branch named {} already exists", name));
+    auto r = run_git(root, {"switch", "-c", std::string(name)}, 30000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "could not create the branch: " + trim(r->output));
+    return {};
+}
+
+Status vcs_switch_branch(const fs::Path& root, std::string_view name) {
+    if (name.empty() || name.starts_with("-")) return make_error(ErrorCode::InvalidArgument, "bad branch name");
+    auto exists = run_git(root, {"show-ref", "--verify", "--quiet", "refs/heads/" + std::string(name)}, 10000);
+    if (!exists) return std::move(exists).error();
+    if (!exists->ok()) return make_error(ErrorCode::NotFound, std::format("there is no local branch named {}", name));
+    auto st = vcs_status(root);
+    if (!st) return std::move(st).error();
+    if (st->branch == name) return {};
+    const std::size_t changed =
+        static_cast<std::size_t>(std::count_if(st->files.begin(), st->files.end(), [](const VcsFile& f) { return f.change != VcsChange::Untracked; }));
+    if (changed)
+        return make_error(ErrorCode::InvalidArgument, std::format("{} file{} changed since the last commit; commit or discard {} before switching branch",
+                                                                  changed, changed == 1 ? " has" : "s have", changed == 1 ? "it" : "them"));
+    auto r = run_git(root, {"switch", std::string(name)}, 60000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "could not switch branch: " + trim(r->output));
+    return {};
+}
+
+std::vector<VcsCommit> parse_git_log(std::string_view text) {
+    std::vector<VcsCommit> out;
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        std::size_t end = text.find('\x1e', pos);
+        if (end == std::string_view::npos) end = text.size();
+        std::string_view rec = text.substr(pos, end - pos);
+        pos = end + 1;
+        while (!rec.empty() && (rec.front() == '\n' || rec.front() == '\r')) rec.remove_prefix(1);
+        if (rec.empty()) continue;
+        std::string_view f[5];
+        std::size_t n = 0;
+        while (n < 4) {
+            const std::size_t sep = rec.find('\x1f');
+            if (sep == std::string_view::npos) break;
+            f[n++] = rec.substr(0, sep);
+            rec.remove_prefix(sep + 1);
+        }
+        if (n < 4) continue;
+        f[4] = rec;
+        if (!is_hash(f[0])) continue;
+        out.push_back(VcsCommit{std::string(f[0]), std::string(f[1]), std::string(f[2]), std::string(f[3]), std::string(f[4])});
+    }
+    return out;
+}
+
+Result<std::vector<VcsCommit>> vcs_log(const fs::Path& root, std::size_t max_count, std::string_view path) {
+    if (!has_head(root)) return std::vector<VcsCommit>{};
+    if (max_count == 0) max_count = 1;
+    std::vector<std::string> args{"-c", "core.quotePath=false", "log", "-n", std::to_string(std::min<std::size_t>(max_count, 100000)),
+                                  "--no-color", "--format=%H%x1f%h%x1f%an%x1f%aI%x1f%s%x1e"};
+    if (!path.empty()) {
+        if (Status ok = check_lock_path(path); !ok) return std::move(ok).error();
+        auto top = repo_top(root);
+        if (!top) return std::move(top).error();
+        args.insert(args.end(), {"--follow", "--", std::string(path)});
+        auto r = run_git(*top, args);
+        if (!r) return std::move(r).error();
+        if (!r->ok()) return make_error(ErrorCode::IoError, "git log failed: " + trim(r->output));
+        return parse_git_log(r->output);
+    }
+    auto r = run_git(root, args);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "git log failed: " + trim(r->output));
+    return parse_git_log(r->output);
+}
+
+Status vcs_restore_file(const fs::Path& root, std::string_view commit, std::string_view path) {
+    if (!is_hash(commit)) return make_error(ErrorCode::InvalidArgument, "not a commit hash");
+    if (Status ok = check_lock_path(path); !ok) return ok;
+    auto top = repo_top(root);
+    if (!top) return std::move(top).error();
+    auto r = run_git(*top, {"restore", "--source=" + std::string(commit), "--staged", "--worktree", "--", std::string(path)});
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, std::format("could not restore {}: {}", path, last_line(r->output)));
+    return {};
+}
+
+LineDiff parse_unified_diff(std::string_view text, std::size_t max_lines) {
+    LineDiff d;
+    bool in_hunk = false;
+    for (const std::string& line : split_lines(text)) {
+        if (line.starts_with("Binary files ") || line == "GIT binary patch") {
+            d.binary = true;
+            continue;
+        }
+        if (line.starts_with("diff --git ")) {
+            in_hunk = false;
+            continue;
+        }
+        if (line.starts_with("@@")) {
+            in_hunk = true;
+            if (d.lines.size() >= max_lines) {
+                d.truncated = true;
+                continue;
+            }
+            d.lines.push_back({DiffLineKind::Hunk, line});
+            continue;
+        }
+        if (!in_hunk) continue; // index, ---, +++, mode and rename headers
+        if (line.empty()) continue;
+        const char c = line[0];
+        DiffLineKind kind;
+        if (c == '+') kind = DiffLineKind::Added, ++d.added;
+        else if (c == '-') kind = DiffLineKind::Removed, ++d.removed;
+        else if (c == ' ') kind = DiffLineKind::Context;
+        else continue; // "\ No newline at end of file"
+        if (d.lines.size() >= max_lines) {
+            d.truncated = true;
+            continue;
+        }
+        d.lines.push_back({kind, line.substr(1)});
+    }
+    return d;
+}
+
+Result<LineDiff> vcs_line_diff(const fs::Path& root, std::string_view path, std::size_t max_lines) {
+    if (Status ok = check_lock_path(path); !ok) return std::move(ok).error();
+    auto top = repo_top(root);
+    if (!top) return std::move(top).error();
+    const bool head = has_head(*top);
+    bool tracked = false;
+    if (auto ls = run_git(*top, {"ls-files", "--error-unmatch", "--", std::string(path)}, 10000); ls && ls->ok()) tracked = true;
+    if (tracked && head) {
+        auto r = run_git(*top, {"-c", "core.quotePath=false", "diff", "HEAD", "--no-color", "--no-ext-diff", "--no-textconv", "--", std::string(path)});
+        if (!r) return std::move(r).error();
+        if (!r->ok()) return make_error(ErrorCode::IoError, "git diff failed: " + last_line(r->output));
+        return parse_unified_diff(r->output, max_lines);
+    }
+    // New file (untracked, or staged before the first commit): every line is added.
+    const fs::Path file = *top / fs::Path(std::string(path));
+    auto text = fs::read_text(file, 16u << 20);
+    if (!text) return std::move(text).error();
+    LineDiff d;
+    if (text->find('\0') != std::string::npos) {
+        d.binary = true;
+        return d;
+    }
+    const auto lines = split_lines(*text);
+    d.lines.push_back({DiffLineKind::Hunk, std::format("@@ -0,0 +1,{} @@ new file", lines.size())});
+    for (const std::string& l : lines) {
+        ++d.added;
+        if (d.lines.size() >= max_lines) {
+            d.truncated = true;
+            continue;
+        }
+        d.lines.push_back({DiffLineKind::Added, l});
+    }
+    return d;
+}
+
 } // namespace gamut::project

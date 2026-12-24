@@ -95,6 +95,69 @@ struct VcsStatus {
 // among `paths`. Destructive: Studio asks first.
 [[nodiscard]] Status vcs_discard(const fs::Path& root, const std::vector<std::string>& paths);
 
+// ---- push, branches, history and line diffs (ADR-1050) -----------------------------------------
+
+struct VcsPushResult {
+    std::string remote;      // the remote that was pushed to
+    std::string branch;      // the local branch
+    bool set_upstream{false}; // true when this push created the remote branch and started tracking it
+    std::string output;      // git's last line, for people
+};
+// `git push` of the current branch. Never forces. A branch without an upstream is pushed with
+// `-u <remote> <branch>` when the repository has exactly one remote (or one named `origin`);
+// otherwise InvalidArgument names the remotes. A rejected push (the remote has commits you do
+// not) is Unsupported with advice to pull first. Credentials stay with git
+// (`credential.interactive=never`).
+[[nodiscard]] Result<VcsPushResult> vcs_push(const fs::Path& root, int timeout_ms = 120000);
+
+struct VcsBranch {
+    std::string name;     // short name, e.g. main or feature/hud
+    std::string upstream; // e.g. origin/main; empty without one
+    bool current{false};
+};
+// Local branches, current first, then by name. Empty in a repository with no commits.
+[[nodiscard]] Result<std::vector<VcsBranch>> vcs_branches(const fs::Path& root);
+// True when `name` is a valid new branch name (`git check-ref-format --branch`, and no leading '-').
+[[nodiscard]] bool vcs_valid_branch_name(const fs::Path& root, std::string_view name);
+// Creates `name` at HEAD and switches to it. Refuses existing names and invalid ones.
+[[nodiscard]] Status vcs_create_branch(const fs::Path& root, std::string_view name);
+// Switches to the existing local branch `name`. Refuses while tracked files have uncommitted
+// changes (commit or discard first) so nothing is carried over or lost; untracked files are kept.
+[[nodiscard]] Status vcs_switch_branch(const fs::Path& root, std::string_view name);
+
+struct VcsCommit {
+    std::string hash;  // full
+    std::string short_hash;
+    std::string author;
+    std::string date;  // ISO 8601 (author date, strict)
+    std::string subject;
+};
+// Parses `git log --format=%H%x1f%h%x1f%an%x1f%aI%x1f%s%x1e` output.
+[[nodiscard]] std::vector<VcsCommit> parse_git_log(std::string_view text);
+// The newest `max_count` commits of HEAD, or only those touching `path` (repository-relative,
+// following renames) when it is not empty. Empty before the first commit.
+[[nodiscard]] Result<std::vector<VcsCommit>> vcs_log(const fs::Path& root, std::size_t max_count = 50, std::string_view path = {});
+// Puts `path` back to its contents at `commit` in the work tree (and index); the change shows as
+// an ordinary modification to review and commit. Refuses a commit that is not a hash.
+[[nodiscard]] Status vcs_restore_file(const fs::Path& root, std::string_view commit, std::string_view path);
+
+enum class DiffLineKind : std::uint8_t { Context, Added, Removed, Hunk };
+struct DiffLine {
+    DiffLineKind kind{DiffLineKind::Context};
+    std::string text; // without the leading '+', '-' or ' '
+};
+struct LineDiff {
+    std::vector<DiffLine> lines;
+    int added{0}, removed{0};
+    bool binary{false};
+    bool truncated{false}; // more than the requested number of lines
+};
+// Parses unified diff text (`git diff` output). File headers are dropped; hunk headers are kept.
+[[nodiscard]] LineDiff parse_unified_diff(std::string_view text, std::size_t max_lines = 2000);
+// Line-by-line changes of one repository-relative file since the last commit: a tracked file
+// against HEAD, a new untracked file as all added lines. Binary files set `binary`.
+[[nodiscard]] Result<LineDiff> vcs_line_diff(const fs::Path& root, std::string_view path, std::size_t max_lines = 2000);
+
 // ---- Git LFS file locks for binary assets (ADR-0608) -----------------------------------------
 // `git lfs lock` tells everyone sharing the remote that you are editing a file nobody can merge
 // (textures, models, audio). Locks live on the LFS server (GitHub, GitLab, Gitea...), not in git.
