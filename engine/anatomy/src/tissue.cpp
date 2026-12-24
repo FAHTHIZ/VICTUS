@@ -32,6 +32,8 @@ gravity 0 -1 0
 
 region abdomen
   joints Spine
+  # MIMIC skins the belly mostly to Hips (Spine reaches about 0.35): start low, share with pelvis.
+  min_weight 0.15
   depth 0.025 0.08
   frequency 4.0
   damping 0.36
@@ -281,6 +283,8 @@ std::string to_text(const Profile& p) {
         out += "\n  mass " + fmt_float(r.mass);
         out += "\n  sag " + fmt_float(r.sag);
         out += std::format("\n  handles {}", r.handles);
+        if (!r.mask.empty()) out += "\n  mask " + r.mask;
+        if (!r.enabled) out += "\n  enabled 0";
         if (!r.collide.empty()) {
             out += "\n  collide";
             for (const std::string& c : r.collide)
@@ -368,6 +372,12 @@ ProfileResult parse_profile(std::string_view text) {
                 if (f.size() < 2) return fail("collide needs collider names");
                 for (std::size_t i = 1; i < f.size(); ++i)
                     region->collide.emplace_back(f[i]);
+            } else if (key == "mask") {
+                if (f.size() != 2) return fail("mask needs one name");
+                region->mask = std::string(f[1]);
+            } else if (key == "enabled") {
+                if (f.size() != 2 || (f[1] != "0" && f[1] != "1")) return fail("enabled needs 0 or 1");
+                region->enabled = f[1] == "1";
             } else if (key == "handles") {
                 float h = 0;
                 if (!number(1, 1.0f, 64.0f, h) || h != std::floor(h))
@@ -445,11 +455,117 @@ ProfileResult parse_profile(std::string_view text) {
     return res;
 }
 
+// ---- Masks (ADR-0742) ---------------------------------------------------------------------------
+
+std::string to_text(const Mask& mask) {
+    std::string out = "tissue_mask 1\nname " + mask.name + "\n";
+    for (std::size_t i = 0; i < mask.vertices.size() && i < mask.weights.size(); ++i)
+        out += std::format("v {} {}\n", mask.vertices[i], fmt_float(mask.weights[i]));
+    return out;
+}
+
+MaskResult parse_mask(std::string_view text) {
+    MaskResult res;
+    Mask m;
+    bool header = false, named = false;
+    std::size_t line_no = 0, at = 0;
+    const auto fail = [&](std::string msg) {
+        res.error = std::format("line {}: {}", line_no, msg);
+        return res;
+    };
+    while (at <= text.size()) {
+        const std::size_t nl = text.find('\n', at);
+        std::string_view line = text.substr(at, nl == std::string_view::npos ? std::string_view::npos : nl - at);
+        at = nl == std::string_view::npos ? text.size() + 1 : nl + 1;
+        ++line_no;
+        if (const std::size_t hash = line.find('#'); hash != std::string_view::npos) line = line.substr(0, hash);
+        const auto f = split_ws(line);
+        if (f.empty()) continue;
+        if (!header) {
+            if (f[0] != "tissue_mask" || f.size() != 2 || f[1] != "1") return fail("expected 'tissue_mask 1'");
+            header = true;
+        } else if (f[0] == "name") {
+            if (f.size() != 2) return fail("name needs one value");
+            m.name = std::string(f[1]);
+            named = true;
+        } else if (f[0] == "v") {
+            float idx = 0, w = 0;
+            if (f.size() != 3 || !to_float(f[1], idx) || idx < 0 || idx != std::floor(idx) || idx > 4.0e9f ||
+                !to_float(f[2], w) || w < 0 || w > 1)
+                return fail("v needs a vertex index and a weight 0 .. 1");
+            const auto v = std::uint32_t(idx);
+            if (!m.vertices.empty() && v <= m.vertices.back()) return fail("vertex indices must ascend");
+            m.vertices.push_back(v);
+            m.weights.push_back(w);
+        } else {
+            return fail(std::format("unknown key '{}'", f[0]));
+        }
+    }
+    if (!header) {
+        res.error = "empty mask (expected 'tissue_mask 1')";
+        return res;
+    }
+    if (!named) {
+        res.error = "mask has no name";
+        return res;
+    }
+    res.mask = std::move(m);
+    return res;
+}
+
+Mask sphere_mask(const Body& body, std::string name, math::Vec3 centre, float radius, float feather) {
+    Mask m;
+    m.name = std::move(name);
+    const std::size_t V = body.positions.size();
+    std::vector<std::uint8_t> use(V, 0);
+    bool found = false;
+    for (const BodyPart& part : body.parts)
+        if (part.name == "skin") {
+            found = true;
+            for (std::uint32_t i = part.first_index; i < part.first_index + part.index_count && i < body.indices.size(); ++i)
+                if (body.indices[i] < V) use[body.indices[i]] = 1;
+        }
+    if (!found) std::fill(use.begin(), use.end(), std::uint8_t(1));
+    radius = std::max(0.0f, radius);
+    feather = std::max(0.0f, feather);
+    for (std::size_t v = 0; v < V; ++v) {
+        if (!use[v]) continue;
+        const float d = math::length(body.positions[v] - centre);
+        const float w = feather > 0 ? 1.0f - smoothstep(radius, radius + feather, d) : (d <= radius ? 1.0f : 0.0f);
+        if (w <= 0) continue;
+        m.vertices.push_back(std::uint32_t(v));
+        m.weights.push_back(w);
+    }
+    return m;
+}
+
 // ---- Simulator ---------------------------------------------------------------------------------
 
 Simulator::Simulator(const Body& body, const Profile& profile)
     : body_(&body), profile_(profile), quality_(profile.quality) {
     build();
+}
+
+Simulator::Simulator(const Body& body, const Profile& profile, std::span<const Mask> masks)
+    : body_(&body), profile_(profile), masks_(masks.begin(), masks.end()), quality_(profile.quality) {
+    build();
+}
+
+bool Simulator::set_region_enabled(std::string_view region, bool on) noexcept {
+    bool found = false;
+    for (RegionState& rs : regions_)
+        if (profile_.regions[rs.profile_index].name == region) {
+            rs.on = on;
+            profile_.regions[rs.profile_index].enabled = on; // kept across set_quality rebuilds
+            found = true;
+        }
+    return found;
+}
+
+bool Simulator::region_enabled(std::string_view region) const noexcept {
+    for (const RegionState& rs : regions_)
+        if (profile_.regions[rs.profile_index].name == region) return rs.on;
+    return false;
 }
 
 void Simulator::set_quality(Quality q) {
@@ -648,14 +764,28 @@ void Simulator::build() {
         std::vector<float> mob;
         const float w_full = std::min(1.0f, reg.min_weight + 0.4f);
         std::vector<float> region_mob(V, 0.0f);
+        // An authored mask (ADR-0742) scales the coverage before the slope limit, so its edge
+        // stays as smooth as a joint-weight edge.
+        std::vector<float> mask_w;
+        if (!reg.mask.empty()) {
+            const auto it = std::find_if(masks_.begin(), masks_.end(), [&](const Mask& m) { return m.name == reg.mask; });
+            if (it == masks_.end()) {
+                ++stats_.missing_masks;
+                continue;
+            }
+            mask_w.assign(V, 0.0f);
+            for (std::size_t i = 0; i < it->vertices.size() && i < it->weights.size(); ++i)
+                if (it->vertices[i] < V) mask_w[it->vertices[i]] = std::clamp(it->weights[i], 0.0f, 1.0f);
+        }
         for (std::size_t v = 0; v < V; ++v) {
-            if (!is_skin[v]) continue;
+            if (!is_skin[v] || (!mask_w.empty() && mask_w[v] <= 0)) continue;
             float w = 0;
             for (int k = 0; k < 4; ++k)
                 if (b.skin_weights[v][std::size_t(k)] > 0 &&
                     std::find(joints.begin(), joints.end(), int(b.skin_joints[v][std::size_t(k)])) != joints.end())
                     w += b.skin_weights[v][std::size_t(k)];
             region_mob[v] = smoothstep(reg.min_weight, w_full, w) * smoothstep(reg.depth_min, reg.depth_max, depth[v]);
+            if (!mask_w.empty()) region_mob[v] *= mask_w[v];
         }
         limit_slope(region_mob);
         for (std::size_t v = 0; v < V; ++v) {
@@ -707,8 +837,8 @@ void Simulator::build() {
         for (const std::string& cn : reg.collide)
             for (std::size_t c = 0; c < profile_.colliders.size(); ++c)
                 if (profile_.colliders[c].name == cn && collider_slot[c] >= 0) mask |= 1u << collider_slot[c];
-        regions_.push_back(
-            RegionState{omega, reg.damping, reg.max_offset, reg.compression * reg.max_offset, reg.mass, reg.sag, mask});
+        regions_.push_back(RegionState{omega, reg.damping, reg.max_offset, reg.compression * reg.max_offset, reg.mass, reg.sag,
+                                       mask, std::uint32_t(r), reg.enabled, reg.enabled ? 1.0f : 0.0f});
         for (std::size_t i = 0; i < verts.size(); ++i) {
             const Vec3 p = b.positions[verts[i]];
             // The four nearest handles, plus the fifth's distance: each weight is the Gaussian
@@ -832,6 +962,7 @@ void Simulator::build() {
     stats_.handles = std::uint32_t(handles_.size());
     stats_.vertices = std::uint32_t(vertex_.size());
     stats_.colliders = std::uint32_t(colliders_.size());
+    stats_.regions = std::uint32_t(regions_.size());
     stats_.memory_bytes =
         handles_.size() * (sizeof(Handle) + sizeof(Vec3) * 2) + regions_.size() * sizeof(RegionState) +
         (vertex_.size() + start_.size() + handle_of_.size()) * sizeof(std::uint32_t) +
@@ -889,6 +1020,9 @@ void Simulator::step(float dt, std::span<math::Vec3> positions, std::span<const 
         fade_ = std::min(significance_, fade_ + fade_rate * dt);
     else
         fade_ = std::max(significance_, fade_ - fade_rate * dt);
+    // Region enablement (ADR-0742) fades at the same rate.
+    for (RegionState& rs : regions_)
+        rs.gain = rs.on ? std::min(1.0f, rs.gain + fade_rate * dt) : std::max(0.0f, rs.gain - fade_rate * dt);
     if (fade_ <= 0) {
         // Not simulated; restart from rest when it becomes significant again.
         reset();
@@ -1011,6 +1145,12 @@ void Simulator::step(float dt, std::span<math::Vec3> positions, std::span<const 
         const RegionState& rs = regions_[hd.region];
         const Vec3 target = positions[hd.anchor];
         const Vec3 vel = (target - prev_target_[i]) * (1.0f / frame);
+        if (!rs.on && rs.gain <= 0) { // faded-out region: not simulated, restarts at rest
+            hd.x = hd.v = Vec3{0, 0, 0};
+            prev_velocity_[i] = vel;
+            prev_target_[i] = target;
+            continue;
+        }
         // v is the tissue's velocity relative to its target. When the target speeds up by dv, the
         // tissue lags behind: v -= mass * dv. The first frame after a reset only learns the speed.
         if (have_velocity_) hd.v = hd.v - (vel - prev_velocity_[i]) * rs.mass;
@@ -1046,7 +1186,7 @@ void Simulator::step(float dt, std::span<math::Vec3> positions, std::span<const 
     for (std::size_t i = 0; i < vertex_.size(); ++i) {
         Vec3 off{0, 0, 0};
         for (std::uint32_t k = start_[i]; k < start_[i + 1]; ++k)
-            off = off + handles_[handle_of_[k]].x * weight_of_[k];
+            off = off + handles_[handle_of_[k]].x * (weight_of_[k] * regions_[handles_[handle_of_[k]].region].gain);
         off = off * fade_;
         const std::uint32_t v = vertex_[i];
         if (has_normals) {

@@ -535,3 +535,142 @@ TEST_CASE("Tissue: thighs pressed together do not sink into each other") {
     CHECK(on.contacts > 0);
     CHECK(off.contacts == 0);
 }
+
+TEST_CASE("Tissue: authored masks limit a region, and regions turn on and off per character (ADR-0742)") {
+    const Body b = mimic::generate();
+    // Masks are text and round-trip; bad input names its line.
+    tissue::Mask m{"belly", {3, 10, 11}, {1.0f, 0.5f, 0.25f}};
+    const auto mb = tissue::parse_mask(tissue::to_text(m));
+    REQUIRE(mb.mask);
+    CHECK(mb.mask->name == "belly");
+    CHECK(mb.mask->vertices == m.vertices);
+    CHECK(mb.mask->weights == m.weights);
+    CHECK_FALSE(tissue::parse_mask("").mask);
+    CHECK_FALSE(tissue::parse_mask("tissue_mask 1\nv 1 0.5\n").mask); // no name
+    const auto desc = tissue::parse_mask("tissue_mask 1\nname a\nv 4 1\nv 2 1\n");
+    CHECK_FALSE(desc.mask);
+    CHECK(desc.error.find("line 4") != std::string::npos);
+    CHECK_FALSE(tissue::parse_mask("tissue_mask 1\nname a\nv 4 1.5\n").mask);
+    // Region keys round-trip; old profiles (no mask, enabled) print as before.
+    const auto pr = tissue::parse_profile("tissue_profile 1\nregion a\n joints Spine\n mask belly\n enabled 0\nend\n");
+    REQUIRE(pr.profile);
+    CHECK(pr.profile->regions[0].mask == "belly");
+    CHECK_FALSE(pr.profile->regions[0].enabled);
+    const auto pr2 = tissue::parse_profile(tissue::to_text(*pr.profile));
+    REQUIRE(pr2.profile);
+    CHECK(tissue::to_text(*pr2.profile) == tissue::to_text(*pr.profile));
+    CHECK(tissue::to_text(tissue::default_profile()).find("enabled") == std::string::npos);
+    CHECK_FALSE(tissue::parse_profile("tissue_profile 1\nregion a\n joints Spine\n enabled yes\nend\n").profile);
+
+    // Every default region binds on MIMIC and the mannequin (the abdomen did not on MIMIC, whose
+    // belly is skinned mostly to Hips).
+    const Body mq = generate(BodyParams{});
+    for (const tissue::Region& r : tissue::default_profile().regions) {
+        CAPTURE(r.name);
+        tissue::Profile one = tissue::default_profile();
+        one.regions = {r};
+        CHECK(tissue::Simulator(b, one).stats().vertices > 400);
+        CHECK(tissue::Simulator(mq, one).stats().vertices > 40);
+    }
+
+    // The abdomen alone, then with a ball mask round its fullest point.
+    tissue::Profile belly = tissue::default_profile();
+    belly.regions.erase(std::remove_if(belly.regions.begin(), belly.regions.end(),
+                                       [](const tissue::Region& r) { return r.name != "abdomen"; }),
+                        belly.regions.end());
+    REQUIRE(belly.regions.size() == 1);
+    tissue::Simulator full(b, belly);
+    const std::vector<float> m_full = full.mobility();
+    const std::size_t top = std::size_t(std::max_element(m_full.begin(), m_full.end()) - m_full.begin());
+    const tissue::Mask ball = tissue::sphere_mask(b, "belly", b.positions[top], 0.05f, 0.04f);
+    CHECK(ball.vertices.size() > 50);
+    CHECK(std::is_sorted(ball.vertices.begin(), ball.vertices.end()));
+    tissue::Profile masked = belly;
+    masked.regions[0].mask = "belly";
+    tissue::Simulator none(b, masked); // mask not passed: the region binds nothing
+    CHECK(none.stats().missing_masks == 1);
+    CHECK(none.stats().regions == 0);
+    CHECK(none.stats().handles == 0);
+    tissue::Simulator part(b, masked, std::span<const tissue::Mask>(&ball, 1));
+    CHECK(part.stats().missing_masks == 0);
+    CHECK(part.stats().regions == 1);
+    const std::vector<float> m_part = part.mobility();
+    std::size_t inside = 0, outside_moving = 0, raised = 0;
+    for (std::size_t v = 0; v < b.positions.size(); ++v) {
+        const float d = len(b.positions[v] - b.positions[top]);
+        if (m_part[v] > m_full[v] + 1e-6f) ++raised;
+        if (d > 0.09f + 1e-4f && m_part[v] > 0) ++outside_moving;
+        if (d < 0.04f && m_part[v] > 0.1f) ++inside;
+    }
+    CHECK(raised == 0);         // a mask only removes coverage
+    CHECK(outside_moving == 0); // nothing past radius + feather
+    CHECK(inside > 10);
+    CHECK(m_part[top] > 0.9f * m_full[top]); // the mask centre keeps its coverage
+    CHECK(part.stats().vertices < full.stats().vertices / 2);
+    MESSAGE("abdomen vertices " << full.stats().vertices << ", masked " << part.stats().vertices);
+
+    // Per-region enablement: abdomen and thighs, the abdomen shipping off (opt-in). The default
+    // abdomen overlaps the pelvis and chest, so those stay out to give it vertices of its own.
+    const auto keep = [](const tissue::Region& r) {
+        return r.name == "abdomen" || r.name == "thigh_l" || r.name == "thigh_r";
+    };
+    tissue::Profile opt = tissue::default_profile();
+    opt.regions.erase(std::remove_if(opt.regions.begin(), opt.regions.end(),
+                                     [&](const tissue::Region& r) { return !keep(r); }),
+                      opt.regions.end());
+    REQUIRE(opt.regions.size() == 3);
+    for (tissue::Region& r : opt.regions)
+        if (r.name == "abdomen") r.enabled = false;
+    tissue::Simulator sim(b, opt);
+    CHECK_FALSE(sim.region_enabled("abdomen"));
+    CHECK(sim.region_enabled("thigh_l"));
+    CHECK_FALSE(sim.set_region_enabled("tail", true));
+    // Abdomen-only vertices: covered by the abdomen and no other region.
+    tissue::Simulator only(b, belly);
+    tissue::Profile rest_of = opt;
+    rest_of.regions.erase(std::remove_if(rest_of.regions.begin(), rest_of.regions.end(),
+                                         [](const tissue::Region& r) { return r.name == "abdomen"; }),
+                          rest_of.regions.end());
+    tissue::Simulator others(b, rest_of);
+    std::vector<std::uint32_t> solo;
+    for (std::size_t v = 0; v < b.positions.size(); ++v)
+        if (only.mobility()[v] > 0.2f && others.mobility()[v] == 0) solo.push_back(std::uint32_t(v));
+    REQUIRE(solo.size() > 100);
+    MESSAGE("abdomen-only vertices " << solo.size());
+    const auto walk = walk_then_stop(b, 10.0f);
+    std::vector<Vec3> pos, nrm;
+    float off_peak = 0, on_peak = 0, max_jump = 0, others_peak = 0;
+    std::vector<Vec3> prev(b.positions.size(), Vec3{0, 0, 0});
+    for (int f = 0; f <= 120; ++f) {
+        if (f == 60) CHECK(sim.set_region_enabled("abdomen", true));
+        skin(b, walk(float(f) / 60.0f), pos, nrm);
+        sim.step(f == 0 ? 0.0f : 1.0f / 60.0f, pos, nrm);
+        float peak = 0;
+        for (const std::uint32_t v : solo) {
+            peak = std::max(peak, len(sim.offsets()[v]));
+            if (f > 0) max_jump = std::max(max_jump, len(sim.offsets()[v] - prev[v]));
+            prev[v] = sim.offsets()[v];
+        }
+        for (std::size_t v = 0; v < b.positions.size(); ++v)
+            if (others.mobility()[v] > 0.5f) others_peak = std::max(others_peak, len(sim.offsets()[v]));
+        (f < 60 ? off_peak : on_peak) = std::max(f < 60 ? off_peak : on_peak, peak);
+    }
+    MESSAGE("abdomen off " << off_peak * 1000 << " mm, on " << on_peak * 1000 << " mm, largest frame step "
+                           << max_jump * 1000 << " mm, other regions " << others_peak * 1000 << " mm");
+    CHECK(off_peak == 0.0f);    // a disabled region does not move
+    CHECK(others_peak > 0.001f); // the rest of the profile does
+    CHECK(on_peak > 0.001f);     // once enabled, it moves ...
+    CHECK(max_jump < 0.004f);    // ... fading in, not popping
+    // Enablement survives a quality change (which rebinds), and turning off fades back to rest.
+    sim.set_quality(tissue::Quality::High);
+    CHECK(sim.region_enabled("abdomen"));
+    sim.set_region_enabled("abdomen", false);
+    for (int f = 0; f <= 30; ++f) {
+        skin(b, walk(2.0f + float(f) / 60.0f), pos, nrm);
+        sim.step(f == 0 ? 0.0f : 1.0f / 60.0f, pos, nrm);
+    }
+    float after = 0;
+    for (const std::uint32_t v : solo)
+        after = std::max(after, len(sim.offsets()[v]));
+    CHECK(after == 0.0f);
+}

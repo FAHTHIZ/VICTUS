@@ -460,6 +460,12 @@ tissue depth, frequency, damping, inertia, gravity sag, maximum offset and handl
 stylised characters can opt in to different motion. `set_quality(Off/Low/Medium/High)` and
 `set_significance(0..1)` scale or fade it per character.
 
+Regions can be limited and switched (ADR-0742). `mask belly` in a region multiplies its coverage by a
+named per-vertex mask passed to `Simulator(body, profile, masks)`. Masks are text (`tissue::to_text` /
+`parse_mask`) or built with `tissue::sphere_mask(body, name, centre, radius, feather)`. A region whose
+mask is missing binds nothing (`stats().missing_masks`). `enabled 0` ships a region off for opt-in, and
+`sim.set_region_enabled("abdomen", true)` fades it in or out over about 0.25 s.
+
 Tissue does not sink into the rest of the body (ADR-0627). A profile names colliders, joint chains
 whose skinned skin is sampled each step, and each region lists the colliders it may touch:
 
@@ -645,9 +651,9 @@ local girths move only their limb; the bust projects two symmetric mounds and th
 extremes stay valid; presets and seeded Generate are valid and reproducible; `.gbody` round-trips
 every parameter; and generation and expressions stay inside their time budgets (skipped under
 sanitizers). `ExpressionEvaluator` (ADR-0624) matches `apply_expressions` within 2 µm and drives all 52
-channels in under 1 ms. Seven soft-tissue cases (ADR-0625, ADR-0627) cover rest stability, collision, gravity sag, impulse and decay,
+channels in under 1 ms. Eight soft-tissue cases (ADR-0625, ADR-0627, ADR-0742) cover rest stability, collision, gravity sag, impulse and decay,
 damping, frame-rate independence, determinism, teleports, seams, compression, identities, asymmetric
-bodies, transitions, profiles, quality tiers, significance and budgets. Six capture cases (ADR-0623) cover BVH and face-track import, retargeting
+bodies, transitions, profiles, quality tiers, significance, budgets, masks and per-region enablement. Six capture cases (ADR-0623) cover BVH and face-track import, retargeting
 and animation export.
 
 ## Limits

@@ -295,7 +295,7 @@ Design notes from the M3 survey (2026-12-22):
       (ADR-0627: named joint-chain colliders sampled from the skinned surface, handle and vertex
       contacts, smoothed contact patch; open: penetration skinning already creates, GPU, sharing
       with cloth/hair in practice.)
-- [ ] Support authorable region masks and per-character/per-region enablement; provide conservative defaults and explicit opt-in profiles. Do not assume every body region should simulate.
+- [x] (ADR-0742: `mask` / `enabled` profile keys, `tissue::Mask`, `sphere_mask`, `set_region_enabled` with a fade; the default abdomen now binds on MIMIC) Support authorable region masks and per-character/per-region enablement; provide conservative defaults and explicit opt-in profiles. Do not assume every body region should simulate.
 - [ ] Add quality tiers (off / low / medium / high), distance and significance-based throttling, stable LOD behavior, and hard per-character time/memory budgets. Measure on low-end CPU targets before enabling by default.
       (ADR-0625: tiers, significance fade, handle cap, time stats; open: distance policy, low-end numbers.)
 - [ ] Add tests for rest-pose stability, impulse response, damping, timestep variation, determinism, collision/penetration, identity extremes, asymmetric bodies, animation transitions, teleports, save/load of profiles, and budget enforcement.
@@ -687,3 +687,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: ADR-0741 (mimic-core): lip shapes' cavity rows are re-conformed over `jawOpen`'s open jaw, so
   jaw + lip-shape blends keep the mouth cavity out of the gums (214 -> 83 crossing triangles over five seeds;
   none left at full jaw outside `mouthClose`; new case).
+- 2026-12-24: ADR-0742 (mimic-core, M6 item ticked): soft-tissue regions take authored masks and per-region
+  enablement with a 0.25 s fade (disabled region exactly at rest; fade-in step under 0.5 mm). The default abdomen
+  region bound 0 vertices on MIMIC (belly skinned to Hips) and now binds 1,472. New tissue case.

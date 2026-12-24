@@ -45,7 +45,31 @@ struct Region {
     float mass{0.6f};                 // share of a bone speed change the tissue lags by, 0 .. 2
     std::uint32_t handles{6};         // springs at Medium quality (Low halves, High doubles)
     std::vector<std::string> collide; // Profile::colliders this region's tissue may not sink into
+    // ADR-0742: authorable masks and enablement. `mask` names a Mask passed to the Simulator; its
+    // per-vertex weight (0 .. 1) multiplies the region's coverage (a region whose mask is not
+    // passed binds nothing). A region with `enabled` false is bound but starts faded out, so a
+    // profile can ship opt-in regions that a character turns on with Simulator::set_region_enabled.
+    std::string mask;
+    bool enabled{true};
 };
+
+// A painted per-vertex weight on one body topology (vertex indices of the bound Body; MIMIC LODs
+// share vertices, so one mask serves every LOD). Unlisted vertices weigh 0. Text form:
+// "tissue_mask 1", "name <name>", then "v <index> <weight>" lines; '#' starts a comment.
+struct Mask {
+    std::string name;
+    std::vector<std::uint32_t> vertices; // ascending, unique
+    std::vector<float> weights;          // 0 .. 1, one per vertex
+};
+[[nodiscard]] std::string to_text(const Mask& mask);
+struct MaskResult {
+    std::optional<Mask> mask;
+    std::string error;
+};
+[[nodiscard]] MaskResult parse_mask(std::string_view text);
+// A mask from a rest-pose ball: weight 1 within `radius` of `centre`, easing to 0 over `feather`
+// metres beyond it (skin vertices only; every vertex when the body has no "skin" part).
+[[nodiscard]] Mask sphere_mask(const Body& body, std::string name, math::Vec3 centre, float radius, float feather);
 
 // A body collider: the skin over the bone chain `from` -> `to` (joint names), as this frame's
 // skinned surface (thinned samples with their normals), so it follows any pose, identity or
@@ -94,6 +118,8 @@ struct Stats {
     std::uint32_t over_budget{0}; // consecutive steps above Profile::budget_ms
     std::uint32_t colliders{0};   // colliders fitted to this body
     std::uint32_t contacts{0};    // vertices a collider pushed back in the last step()
+    std::uint32_t regions{0};     // profile regions bound to this body (some skin covered)
+    std::uint32_t missing_masks{0}; // regions skipped because their mask was not passed
     bool reset{false};            // the last step() reset (first step, reset() or a teleport)
 };
 
@@ -102,6 +128,8 @@ class Simulator {
     // Binds `profile` to `body` (any identity; joints are matched by name, unknown names are
     // ignored). About a millisecond for a MIMIC body; rebuild when the body changes.
     Simulator(const Body& body, const Profile& profile);
+    // With the masks the profile's regions name (looked up by Mask::name; copied).
+    Simulator(const Body& body, const Profile& profile, std::span<const Mask> masks);
 
     // Advances by `dt` seconds. `positions` (and `normals`, for the compression limit) are the
     // body's skinned vertices for this frame; tissue offsets are added to `positions` in place.
@@ -115,6 +143,11 @@ class Simulator {
     // stops simulating; 1 is full. Values in between scale the response.
     void set_significance(float s) noexcept;
     void set_quality(Quality q);
+    // Per-character enablement: turns a region (Region::name) on or off at run time; it fades over
+    // a quarter second like significance, and a region that has faded out is not simulated.
+    // Returns false when the profile has no bound region of that name.
+    bool set_region_enabled(std::string_view region, bool on) noexcept;
+    [[nodiscard]] bool region_enabled(std::string_view region) const noexcept;
 
     [[nodiscard]] const Stats& stats() const noexcept { return stats_; }
     [[nodiscard]] const Profile& profile() const noexcept { return profile_; }
@@ -134,6 +167,9 @@ class Simulator {
     struct RegionState {
         float omega, zeta, max_offset, compression, mass, sag;
         std::uint32_t colliders; // bit mask over colliders_
+        std::uint32_t profile_index; // into profile_.regions
+        bool on;                     // enabled now
+        float gain;                  // faded enablement, 0 .. 1
     };
     // A collider is the other limb's own skinned surface: skin vertices on its bone chain,
     // thinned to about one per 1.5 cm, hashed into a grid every step.
@@ -151,6 +187,7 @@ class Simulator {
 
     const Body* body_;
     Profile profile_;
+    std::vector<Mask> masks_;
     Quality quality_;
     std::vector<RegionState> regions_;
     std::vector<Handle> handles_;
