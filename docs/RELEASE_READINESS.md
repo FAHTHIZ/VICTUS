@@ -45,7 +45,7 @@ A release should either finish these or label them experimental in the Studio an
 |---|---|---|
 | Particles / VFX | Experimental | Every game uses particles. Needs to leave experimental first: 2D GPU emitters, live-particle-proportional cost, a Studio effect editor that previews without Play |
 | Terrain and foliage | Experimental | Production starter assets, EXR and non-square heightmap import, physical-GPU performance numbers |
-| Sequencer | Experimental | System clipboard, rotation curves in the curve editor, cutscene workflow tested end to end |
+| Sequencer | Experimental | System clipboard, cutscene workflow tested end to end (rotation curves done, ADR-0989) |
 | Networking (ENet) | Experimental | Runtime-spawned entities fully replicated, a test under real latency and loss, documented limits |
 | Project tests | Experimental | Per-case isolation so one native crash does not end the run |
 | Motion matching | Experimental | Turns and actions in the default database, root motion, mirroring |

@@ -143,6 +143,39 @@ template <class T, class Fn> bool with_curve(T& t, Editor::SeqChannel c, Fn&& fn
     return false;
 }
 
+// ---- rotation curves (ADR-0989): quaternion keys shown as pitch, yaw and roll in degrees ----
+
+float wrap_near(float deg, float ref) {
+    while (deg - ref > 180.0f) deg -= 360.0f;
+    while (deg - ref < -180.0f) deg += 360.0f;
+    return deg;
+}
+
+math::Vec3 euler_deg(const math::Quat& q, const math::Vec3* near = nullptr) {
+    const math::Vec3 e = math::to_euler(q);
+    math::Vec3 d{math::degrees(e.x), math::degrees(e.y), math::degrees(e.z)};
+    if (near) d = {wrap_near(d.x, near->x), wrap_near(d.y, near->y), wrap_near(d.z, near->z)};
+    return d;
+}
+
+math::Quat from_euler_deg(const math::Vec3& d) {
+    return math::Quat::euler(math::radians(d.x), math::radians(d.y), math::radians(d.z));
+}
+
+// Key angles unwrapped in key order, so a turn past 180 degrees reads as one continuous curve
+// instead of jumping to -180.
+std::vector<math::Vec3> rotation_curve(const std::vector<sequencer::Key<math::Quat>>& keys) {
+    std::vector<math::Vec3> out;
+    out.reserve(keys.size());
+    for (const auto& k : keys) out.push_back(out.empty() ? euler_deg(k.value) : euler_deg(k.value, &out.back()));
+    return out;
+}
+
+// Pitch is limited to +/-90 degrees: past that the Euler reading flips yaw and roll by 180.
+float rotation_angle(int component, float deg) { return component == 0 ? std::clamp(deg, -90.0f, 90.0f) : deg; }
+
+bool rotation_channel(const Track& t, Editor::SeqChannel c) { return t.type == TrackType::Transform && c == Editor::SeqChannel::Rotation; }
+
 template <class V> float& comp(V& v, int c) { return (&v.x)[c]; }
 template <class V> float comp(const V& v, int c) { return (&v.x)[c]; }
 
@@ -961,6 +994,7 @@ bool Editor::sequence_scale_selected(float factor, float pivot) {
 
 int Editor::sequence_key_components(SeqKey key) const {
     if (!sequence_key_time(key)) return 0;
+    if (rotation_channel(seq_doc_->tracks[static_cast<std::size_t>(key.track)], key.channel)) return 3;
     int n = 0;
     with_curve(seq_doc_->tracks[static_cast<std::size_t>(key.track)], key.channel, [&](const auto&, int c) { n = c; });
     return n;
@@ -968,6 +1002,8 @@ int Editor::sequence_key_components(SeqKey key) const {
 
 std::optional<float> Editor::sequence_key_value(SeqKey key, int component) const {
     if (component < 0 || component >= sequence_key_components(key)) return std::nullopt;
+    const Track& track = seq_doc_->tracks[static_cast<std::size_t>(key.track)];
+    if (rotation_channel(track, key.channel)) return comp(rotation_curve(track.rotation)[static_cast<std::size_t>(key.index)], component);
     float v = 0;
     with_curve(seq_doc_->tracks[static_cast<std::size_t>(key.track)], key.channel,
                [&](const auto& keys, int) { v = comp(keys[static_cast<std::size_t>(key.index)].value, component); });
@@ -976,6 +1012,10 @@ std::optional<float> Editor::sequence_key_value(SeqKey key, int component) const
 
 bool Editor::sequence_set_key_value(SeqKey key, int component, float value) {
     if (component < 0 || component >= sequence_key_components(key) || !std::isfinite(value)) return false;
+    if (rotation_channel(seq_doc_->tracks[static_cast<std::size_t>(key.track)], key.channel)) {
+        const float t = *sequence_key_time(key);
+        return sequence_move_curve_key(key, t, component, value).valid();
+    }
     edit_sequence([&](Sequence& sq) {
         with_curve(sq.tracks[static_cast<std::size_t>(key.track)], key.channel, [&](auto& keys, int) {
             comp(keys[static_cast<std::size_t>(key.index)].value, component) = value;
@@ -989,7 +1029,24 @@ Editor::SeqKey Editor::sequence_move_curve_key(SeqKey key, float time, int compo
         return {};
     int index = -1;
     edit_sequence([&](Sequence& sq) {
-        with_curve(sq.tracks[static_cast<std::size_t>(key.track)], key.channel, [&](auto& keys, int) {
+        Track& t = sq.tracks[static_cast<std::size_t>(key.track)];
+        if (rotation_channel(t, key.channel)) {
+            // Edit the angle in the unwrapped space the curve shows, then store it as a quaternion.
+            const auto i = static_cast<std::size_t>(key.index);
+            math::Vec3 deg = rotation_curve(t.rotation)[i];
+            comp(deg, component) = rotation_angle(component, value);
+            auto k = t.rotation[i];
+            k.value = from_euler_deg(deg);
+            t.rotation.erase(t.rotation.begin() + static_cast<std::ptrdiff_t>(i));
+            k.time = std::max(time, 0.0f);
+            for (const auto& o : t.rotation)
+                if (std::abs(o.time - k.time) <= kSameTime) k.time = o.time + 2 * kSameTime;
+            const auto it = std::upper_bound(t.rotation.begin(), t.rotation.end(), k.time,
+                                             [](float x, const auto& o) { return x < o.time; });
+            index = static_cast<int>(t.rotation.insert(it, k) - t.rotation.begin());
+            return;
+        }
+        with_curve(t, key.channel, [&](auto& keys, int) {
             index = apply_move(keys, static_cast<std::size_t>(key.index), time, component, value);
         });
     });
@@ -1012,7 +1069,7 @@ bool Editor::sequence_set_key_interp(SeqKey key, Interp interp) {
 }
 
 bool Editor::sequence_set_key_tangent(SeqKey key, Tangent tangent) {
-    if (sequence_key_components(key) == 0) return false;
+    if (sequence_key_components(key) == 0 || key.channel == SeqChannel::Rotation) return false; // quaternion slopes are automatic
     edit_sequence([&](Sequence& sq) {
         with_curve(sq.tracks[static_cast<std::size_t>(key.track)], key.channel,
                    [&](auto& keys, int) { apply_tangent(keys, static_cast<std::size_t>(key.index), tangent); });
@@ -1021,7 +1078,8 @@ bool Editor::sequence_set_key_tangent(SeqKey key, Tangent tangent) {
 }
 
 bool Editor::sequence_set_key_slope(SeqKey key, int component, SeqSide side, float slope, bool break_tangent) {
-    if (component < 0 || component >= sequence_key_components(key) || !std::isfinite(slope)) return false;
+    if (component < 0 || component >= sequence_key_components(key) || !std::isfinite(slope) || key.channel == SeqChannel::Rotation)
+        return false;
     edit_sequence([&](Sequence& sq) {
         with_curve(sq.tracks[static_cast<std::size_t>(key.track)], key.channel, [&](auto& keys, int) {
             apply_slope(keys, static_cast<std::size_t>(key.index), component, side, slope, break_tangent);
@@ -1033,6 +1091,24 @@ bool Editor::sequence_set_key_slope(SeqKey key, int component, SeqSide side, flo
 Editor::SeqKey Editor::sequence_insert_curve_key(int track, SeqChannel channel, float time) {
     if (!seq_doc_ || track < 0 || track >= static_cast<int>(seq_doc_->tracks.size()) || !std::isfinite(time)) return {};
     const Track& tr = seq_doc_->tracks[static_cast<std::size_t>(track)];
+    if (rotation_channel(tr, channel)) {
+        if (tr.rotation.empty()) return sequence_record_transform(track, time);
+        const float t = std::max(time, 0.0f);
+        int index = -1;
+        edit_sequence([&](Sequence& sq) {
+            auto& keys = sq.tracks[static_cast<std::size_t>(track)].rotation;
+            sequencer::Key<math::Quat> k;
+            k.time = t;
+            k.value = *sequencer::sample(keys, t);
+            k.interp = keys.front().interp;
+            for (const auto& o : keys)
+                if (o.time <= t + kSameTime) k.interp = o.interp;
+            index = insert_key(keys, k);
+        });
+        seq_selected_ = {track, channel, index};
+        seq_track_selected_ = track;
+        return seq_selected_;
+    }
     bool curve = false;
     bool empty = false;
     with_curve(tr, channel, [&](const auto& keys, int) {
@@ -1899,6 +1975,8 @@ void Editor::draw_sequence_curves(float height) {
         for (int c = 0; c < 3; ++c)
             curves.push_back({SeqChannel::Position, c, kAxis[c], std::format("Position.{}", "xyz"[c]), c});
         for (int c = 0; c < 3; ++c)
+            curves.push_back({SeqChannel::Rotation, c, kAxis[c], std::format("Rotation.{}", "xyz"[c]), 4 + c});
+        for (int c = 0; c < 3; ++c)
             curves.push_back({SeqChannel::Scale, c, kAxis[c], std::format("Scale.{}", "xyz"[c]), 8 + c});
     } else {
         const int n = std::clamp<int>(tr.channels, 1, 4);
@@ -1942,7 +2020,7 @@ void Editor::draw_sequence_curves(float height) {
     ImGui::SameLine();
     ImGui::TextDisabled("Drag keys or tangent handles (Alt breaks), double-click adds a key, right-click for modes, "
                         "wheel zooms values (Shift: time), middle-drag pans.%s",
-                        tr.type == TrackType::Transform ? " Rotation keys are edited in the timeline." : "");
+                        tr.type == TrackType::Transform ? " Rotation is in degrees (pitch, yaw, roll) with automatic tangents." : "");
 
     // Key data with an in-progress drag applied, so the curve follows the mouse.
     auto keys_of = [&](SeqChannel ch, auto&& fn) {
@@ -1962,6 +2040,51 @@ void Editor::draw_sequence_curves(float height) {
         });
     };
 
+    // Rotation keys with an in-progress drag applied, and their unwrapped angles (degrees).
+    struct RotationView {
+        std::vector<sequencer::Key<math::Quat>> keys;
+        std::vector<math::Vec3> deg;
+        std::vector<int> index; // stored key index of each entry (the dragged key may reorder)
+    };
+    auto rotation_view = [&]() {
+        RotationView r;
+        if (tr.type != TrackType::Transform) return r;
+        r.keys = tr.rotation;
+        r.deg = rotation_curve(tr.rotation);
+        for (int i = 0; i < static_cast<int>(r.keys.size()); ++i) r.index.push_back(i);
+        if (seq_curve_drag_ && seq_curve_drag_->moved && seq_curve_drag_->handle == 0 && seq_curve_drag_->key.track == ti &&
+            seq_curve_drag_->key.channel == SeqChannel::Rotation && seq_curve_drag_->key.index < static_cast<int>(r.keys.size())) {
+            const auto& d = *seq_curve_drag_;
+            const auto i = static_cast<std::size_t>(d.key.index);
+            comp(r.deg[i], d.component) = rotation_angle(d.component, d.value);
+            r.keys[i].value = from_euler_deg(r.deg[i]);
+            r.keys[i].time = d.time;
+            std::vector<std::size_t> order(r.keys.size());
+            for (std::size_t k = 0; k < order.size(); ++k) order[k] = k;
+            std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return r.keys[a].time < r.keys[b].time; });
+            RotationView sorted;
+            for (const std::size_t k : order) {
+                sorted.keys.push_back(r.keys[k]);
+                sorted.deg.push_back(r.deg[k]);
+                sorted.index.push_back(r.index[k]);
+            }
+            r = std::move(sorted);
+        }
+        return r;
+    };
+    // Angles along the rotation curve, unwrapped from sample to sample starting at the first key.
+    auto rotation_samples = [&](const RotationView& r, float t0, float t1, int n) {
+        std::vector<math::Vec3> out;
+        if (r.keys.empty()) return out;
+        math::Vec3 ref = r.deg.front();
+        for (int i = 0; i <= n; ++i) {
+            const float t = t0 + (t1 - t0) * static_cast<float>(i) / static_cast<float>(n);
+            ref = euler_deg(*sequencer::sample(r.keys, t), &ref);
+            out.push_back(ref);
+        }
+        return out;
+    };
+
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     // The canvas fills what is left of the child and never extends past it: keys drawn in the
     // clipped part could not be hovered or dragged (a short docked Sequencer left a 40 px canvas
@@ -1976,6 +2099,15 @@ void Editor::draw_sequence_curves(float height) {
         float lo = 1e30f, hi = -1e30f;
         for (const Curve& c : curves) {
             if (!visible(c)) continue;
+            if (c.channel == SeqChannel::Rotation) {
+                const RotationView r = rotation_view();
+                if (r.keys.empty()) continue;
+                for (const math::Vec3& v : rotation_samples(r, r.keys.front().time, r.keys.back().time, 200)) {
+                    lo = std::min(lo, comp(v, c.component));
+                    hi = std::max(hi, comp(v, c.component));
+                }
+                continue;
+            }
             keys_of(c.channel, [&](const auto& keys) {
                 if (keys.empty()) return;
                 const float a = keys.front().time, b = keys.back().time;
@@ -2062,6 +2194,40 @@ void Editor::draw_sequence_curves(float height) {
     } nearest;
     for (const Curve& c : curves) {
         if (!visible(c)) continue;
+        if (c.channel == SeqChannel::Rotation) { // sampled slerp path; keys without tangent handles
+            const RotationView r = rotation_view();
+            if (r.keys.empty()) continue;
+            const ImU32 col = c.color;
+            const ImU32 dim = (col & 0x00ffffffu) | 0x60000000u;
+            const int n = std::max(2, static_cast<int>((p1.x - p0.x) / 2.0f));
+            const std::vector<math::Vec3> vals = rotation_samples(r, xt(p0.x), xt(p1.x), n);
+            std::vector<ImVec2> pts, active;
+            const float a = tx(r.keys.front().time), b = tx(r.keys.back().time);
+            for (int i = 0; i <= n; ++i) {
+                const ImVec2 p(p0.x + (p1.x - p0.x) * static_cast<float>(i) / static_cast<float>(n), vy(comp(vals[static_cast<std::size_t>(i)], c.component)));
+                pts.push_back(p);
+                if (p.x >= a && p.x <= b) active.push_back(p);
+            }
+            dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), dim, 1.0f);
+            if (active.size() > 1) dl->AddPolyline(active.data(), static_cast<int>(active.size()), col, 2.0f);
+            if (hovered) {
+                const float u = std::clamp((mouse.x - p0.x) / std::max(p1.x - p0.x, 1.0f), 0.0f, 1.0f);
+                const float d = std::abs(pts[static_cast<std::size_t>(std::lround(u * static_cast<float>(n)))].y - mouse.y);
+                if (d < nearest.dist) nearest = {c.channel, d};
+            }
+            for (std::size_t k = 0; k < r.keys.size(); ++k) {
+                const ImVec2 p(tx(r.keys[k].time), vy(comp(r.deg[k], c.component)));
+                const SeqKey id{ti, c.channel, r.index[k]};
+                const bool sel = seq_selected_ == id && seq_curve_component_ == c.component;
+                const float rad = sel ? 4.5f : 3.5f;
+                dl->AddRectFilled(ImVec2(p.x - rad, p.y - rad), ImVec2(p.x + rad, p.y + rad), sel ? IM_COL32(255, 230, 120, 255) : col);
+                if (hovered) {
+                    const float d = std::abs(mouse.x - p.x) + std::abs(mouse.y - p.y);
+                    if (d < 9.0f && d <= hit.dist) hit = {id, c.component, 0, d};
+                }
+            }
+            continue;
+        }
         keys_of(c.channel, [&](const auto& keys) {
             if (keys.empty()) return;
             const ImU32 col = c.color;
@@ -2179,7 +2345,10 @@ void Editor::draw_sequence_curves(float height) {
         if (sequence_key_components(key) > 0) {
             Interp interp = Interp::Linear;
             Tangent tangent = Tangent::Auto;
-            with_curve(doc.tracks[static_cast<std::size_t>(key.track)], key.channel, [&](const auto& keys, int) {
+            const Track& kt = doc.tracks[static_cast<std::size_t>(key.track)];
+            const bool rotation = rotation_channel(kt, key.channel);
+            if (rotation) interp = kt.rotation[static_cast<std::size_t>(key.index)].interp;
+            with_curve(kt, key.channel, [&](const auto& keys, int) {
                 interp = keys[static_cast<std::size_t>(key.index)].interp;
                 tangent = keys[static_cast<std::size_t>(key.index)].tangent;
             });
@@ -2188,11 +2357,13 @@ void Editor::draw_sequence_curves(float height) {
                 if (ImGui::MenuItem(kInterps[i], nullptr, static_cast<int>(interp) == i))
                     sequence_set_key_interp(key, static_cast<Interp>(i));
             ImGui::Separator();
-            ImGui::TextDisabled("Tangent");
-            for (int i = 0; i < 4; ++i)
-                if (ImGui::MenuItem(kTangentNames[i], nullptr, static_cast<int>(tangent) == i))
-                    sequence_set_key_tangent(key, static_cast<Tangent>(i));
-            ImGui::Separator();
+            if (!rotation) {
+                ImGui::TextDisabled("Tangent");
+                for (int i = 0; i < 4; ++i)
+                    if (ImGui::MenuItem(kTangentNames[i], nullptr, static_cast<int>(tangent) == i))
+                        sequence_set_key_tangent(key, static_cast<Tangent>(i));
+                ImGui::Separator();
+            }
             if (ImGui::MenuItem("Delete Key", "Del")) sequence_delete_key(key, false);
         }
         ImGui::EndPopup();

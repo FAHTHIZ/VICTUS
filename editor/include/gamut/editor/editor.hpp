@@ -1129,9 +1129,11 @@ public:
     // `all_channels` is false (curve editor).
     bool sequence_delete_key(SeqKey key, bool all_channels = true);
     [[nodiscard]] std::optional<float> sequence_key_time(SeqKey key) const;
-    // ---- curve editing (ADR-0190): position/scale and property keys; rotation is timeline-only ----
-    // Number of float components a curve key has (3 for position/scale, the property arity, 0
-    // for keys without curves).
+    // ---- curve editing (ADR-0190): position/scale, rotation (ADR-0989) and property keys ----
+    // Number of float components a curve key has (3 for position/scale, 3 for rotation as pitch,
+    // yaw and roll in degrees, the property arity, 0 for keys without curves). Rotation values are
+    // unwrapped in key order (a turn past 180 degrees continues to 190, not -170); rotation keys
+    // have no tangent handles (quaternion slopes are automatic), so tangent and slope edits refuse them.
     [[nodiscard]] int sequence_key_components(SeqKey key) const;
     [[nodiscard]] std::optional<float> sequence_key_value(SeqKey key, int component) const;
     // Sets one component of a key's value (one undo step).
@@ -1153,6 +1155,13 @@ public:
     void set_sequence_curves_view(bool on) noexcept {
         if (on && !seq_curves_) seq_curve_frame_ = true;
         seq_curves_ = on;
+    }
+    // Rotation curves (degrees) start hidden: on a shared value axis they would flatten position
+    // and scale curves (metres, factors). The curve view's Rotation.x/y/z toggles show them.
+    [[nodiscard]] bool sequence_rotation_curves_visible() const noexcept { return (seq_curve_hidden_ & 0x70u) != 0x70u; }
+    void set_sequence_rotation_curves_visible(bool on) noexcept {
+        seq_curve_hidden_ = on ? seq_curve_hidden_ & ~0x70u : seq_curve_hidden_ | 0x70u;
+        seq_curve_frame_ = true;
     }
     // Screen position of a curve key in the last drawn curve view (tests, tooling).
     [[nodiscard]] std::optional<math::Vec2> sequence_curve_key_screen(SeqKey key, int component) const;
@@ -3433,7 +3442,7 @@ private:
     bool seq_curves_{false};
     float seq_curve_lo_{-1.0f}, seq_curve_hi_{1.0f}; // visible value range
     float seq_curve_t0_{0.0f};                        // time at the left edge
-    std::uint32_t seq_curve_hidden_{0};               // bit per curve (channel * 4 + component)
+    std::uint32_t seq_curve_hidden_{0x70u};           // bit per curve (channel * 4 + component); rotation hidden
     math::Vec4 seq_curve_canvas_{0, 0, 0, 0};          // last canvas: x, y, width, height
     bool seq_curve_frame_{true};                      // frame the selected track on the next draw
     int seq_curve_component_{0};                      // component of seq_selected_ being edited

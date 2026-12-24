@@ -4038,13 +4038,15 @@ TEST_CASE("editor: the sequencer curve editor edits tangents and property tracks
     CHECK(ed.editing_sequence()->tracks[0].values.size() == 3);
     CHECK(*ed.sequence_key_value(ins, 0) == doctest::Approx(before));
 
-    // Transform curves: position keys are curve keys, rotations are not.
+    // Transform curves: position keys are curve keys; rotation keys are curves in degrees with
+    // automatic tangents (ADR-0989).
     const int tt = ed.sequence_add_track(TrackType::Transform, "Lamp");
     const auto pk = ed.sequence_record_transform(tt, 0);
     REQUIRE(pk.valid());
     CHECK(ed.sequence_key_components(pk) == 3);
-    CHECK(ed.sequence_key_components({tt, SeqChannel::Rotation, 0}) == 0);
+    CHECK(ed.sequence_key_components({tt, SeqChannel::Rotation, 0}) == 3);
     CHECK_FALSE(ed.sequence_set_key_tangent({tt, SeqChannel::Rotation, 0}, Tangent::Flat));
+    CHECK_FALSE(ed.sequence_set_key_slope({tt, SeqChannel::Rotation, 0}, 1, SeqSide::Out, 1.0f));
     CHECK(ed.sequence_set_key_interp({tt, SeqChannel::Rotation, 0}, Interp::Bezier));
     const auto pk2 = ed.sequence_insert_curve_key(tt, SeqChannel::Position, 1.0f);
     REQUIRE(pk2.valid());
@@ -4052,6 +4054,35 @@ TEST_CASE("editor: the sequencer curve editor edits tangents and property tracks
     CHECK(ed.editing_sequence()->tracks[2].rotation.size() == 1); // only that channel
     CHECK(ed.sequence_delete_key(pk2, false));
     CHECK(ed.editing_sequence()->tracks[2].position.size() == 1);
+
+    // Rotation keys: yaw edits store a quaternion; a turn past 180 degrees stays continuous.
+    {
+        const editor::Editor::SeqKey r0{tt, SeqChannel::Rotation, 0};
+        CHECK(*ed.sequence_key_value(r0, 1) == doctest::Approx(0).epsilon(1e-4));
+        const auto r1 = ed.sequence_insert_curve_key(tt, SeqChannel::Rotation, 1.0f);
+        REQUIRE(r1.valid());
+        CHECK(ed.editing_sequence()->tracks[2].rotation.size() == 2);
+        CHECK(ed.editing_sequence()->tracks[2].position.size() == 1); // only that channel
+        REQUIRE(ed.sequence_set_key_value(r1, 1, 120.0f));
+        const auto r2 = ed.sequence_insert_curve_key(tt, SeqChannel::Rotation, 2.0f);
+        REQUIRE(r2.valid());
+        REQUIRE(ed.sequence_set_key_value(r2, 1, 220.0f)); // stored as -140, shown as 220
+        CHECK(*ed.sequence_key_value(r1, 1) == doctest::Approx(120).epsilon(1e-3));
+        CHECK(*ed.sequence_key_value(r2, 1) == doctest::Approx(220).epsilon(1e-3));
+        const math::Quat q = ed.editing_sequence()->tracks[2].rotation[2].value;
+        const math::Quat want = math::Quat::euler(0, math::radians(220.0f), 0);
+        CHECK(std::abs(q.x * want.x + q.y * want.y + q.z * want.z + q.w * want.w) == doctest::Approx(1).epsilon(1e-4));
+        // Moving a rotation key in time keeps its angle, and undo restores it.
+        const auto moved_r = ed.sequence_move_curve_key(r2, 2.5f, 1, 200.0f);
+        REQUIRE(moved_r.valid());
+        CHECK(*ed.sequence_key_time(moved_r) == doctest::Approx(2.5));
+        CHECK(*ed.sequence_key_value(moved_r, 1) == doctest::Approx(200).epsilon(1e-3));
+        REQUIRE(ed.sequence_undo());
+        CHECK(*ed.sequence_key_value(r2, 1) == doctest::Approx(220).epsilon(1e-3));
+        REQUIRE(ed.sequence_delete_key(r2, false));
+        REQUIRE(ed.sequence_delete_key(r1, false));
+        CHECK(ed.editing_sequence()->tracks[2].rotation.size() == 1);
+    }
 
     // The panel draws the curve view for property and transform tracks.
     REQUIRE(ed.sequence_set_key_value(pk, 0, 2.0f)); // separate the x, y and z curves
@@ -4081,6 +4112,37 @@ TEST_CASE("editor: the sequencer curve editor edits tangents and property tracks
         CHECK(*ed.sequence_key_time(key) == doctest::Approx(0));
         REQUIRE(ed.sequence_undo());
         CHECK(*ed.sequence_key_value(key, 1) == doctest::Approx(y0));
+        io.AddMousePosEvent(-1000, -1000);
+        h.frames(1);
+    }
+    // Rotation curves are drawn and their keys drag in the curve view like the others.
+    {
+        const editor::Editor::SeqKey rk{tt, SeqChannel::Rotation, 0};
+        REQUIRE(ed.sequence_set_key_value(rk, 0, 30.0f)); // pitch apart from the other curves
+        // Rotation curves start hidden (degrees would flatten the position curves); show them.
+        // Dragging pitch past 90 degrees stops there (beyond it the Euler reading flips).
+        CHECK_FALSE(ed.sequence_rotation_curves_visible());
+        ed.set_sequence_rotation_curves_visible(true);
+        CHECK(ed.sequence_rotation_curves_visible());
+        h.frames(3);
+        const auto at = ed.sequence_curve_key_screen(rk, 0);
+        REQUIRE(at);
+        const float p0v = *ed.sequence_key_value(rk, 0);
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(at->x, at->y);
+        h.frames(1);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        h.frames(1);
+        for (int i = 1; i <= 4; ++i) {
+            io.AddMousePosEvent(at->x, at->y - 8.0f * static_cast<float>(i));
+            h.frames(1);
+        }
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        h.frames(2);
+        CHECK(*ed.sequence_key_value(rk, 0) > p0v + 1e-3f);
+        CHECK(*ed.sequence_key_value(rk, 0) <= 90.0f + 1e-3f);
+        REQUIRE(ed.sequence_undo());
+        CHECK(*ed.sequence_key_value(rk, 0) == doctest::Approx(p0v).epsilon(1e-3));
         io.AddMousePosEvent(-1000, -1000);
         h.frames(1);
     }

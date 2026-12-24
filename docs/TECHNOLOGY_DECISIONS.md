@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0989: Rotation curves in the Sequencer curve editor
+
+**Status:** Accepted
+
+**Context:** The curve editor (ADR-0190) edited position, scale and property curves, but rotation keys were timeline-only: animators could not see or shape how a camera or prop turns over time. Rotation keys are quaternions sampled with slerp/squad, which have no per-component value or tangent a curve editor can drag.
+
+**Decision:** Transform tracks show Rotation.x/y/z curves as pitch, yaw and roll in degrees. Key angles are unwrapped in key order (a turn past 180 degrees reads 190, not -170), and the drawn path samples the real quaternion interpolation and unwraps sample by sample, so the curve shows what plays. Dragging or typing an angle converts back to a quaternion; pitch is clamped to +/-90 degrees because past it the Euler reading flips yaw and roll. Rotation keys have no tangent handles (tangent and slope edits refuse them) since quaternion slopes are automatic; interpolation modes still apply. Rotation curves start hidden behind their toggles, because degrees on the shared value axis would flatten position and scale curves; `Editor::set_sequence_rotation_curves_visible` shows them.
+
+**Consequences:** Rotation timing and angles can be edited in the curve view with undo. Near +/-90 degrees pitch the Euler reading is ill-conditioned (gimbal), so yaw and roll may jump there; such keys are better edited in the viewport. Tests cover degree reading, unwrapping past 180, moving keys in time, insertion that keeps the curve, refusing tangent edits, and a real mouse drag clamped at 90 degrees.
+
 ### ADR-0988: Anti-aliased strands: exact pixel coverage and order-independent blending
 
 **Status:** Accepted (2026-12-24).

@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Sequencer rotation curves (ADR-0989): the curve editor shows rotation keys as pitch, yaw and roll in degrees (unwrapped past 180) that can be dragged, typed and inserted; tangents stay automatic and the curves are behind the Rotation toggles.
 - MIMIC wardrobe cut overrides (ADR-0771): `wear` lines take `hem`, `sleeve`, `neck`, `plunge`, `open`, `at`, `width`, `offset` and `gloss`, and five new garments (`jacket`, `crop_top`, `belt`, `strap`, fingerless `gloves`) dress cropped, open, plunging and strapped outfits; belts and straps can be worn more than once.
 - Groom anti-aliasing (ADR-0988): strand hair computes each pixel's exact fibre coverage and blends partly covered strands order-independently over the scene, so thin and distant hair is smooth and stable without dither noise or TAA; `RenderSettings::strand_blend` controls it.
 - MIMIC wardrobe (ADR-0770): `mimic::dress` fits garments cut from the body's own surface (13 garments, 8 fabrics, 5 outfit presets) that follow every pose; `.gbody` recipes dress a character with `wear` and `outfit` lines, covered skin is hidden and fabric exports with glTF sheen.
