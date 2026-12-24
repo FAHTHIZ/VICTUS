@@ -269,7 +269,7 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
         }
         for (const auto& n : notes)
             sink.add(Severity::Warning, Category::Dialogue, r.path, std::format("{}: line {}: {}", r.path, n.line, n.message),
-                     n.message.find("#id=") != std::string::npos ? "Give each different line its own #id (ADR-0415)."
+                     n.message.find("#id=") != std::string::npos ? "Give each different line its own #id."
                                                                  : "Jump to the section with -> name, or remove it.")
                 .asset = r.uuid;
         // `#id=key` lines must exist in the string tables (reported with the other keys below)

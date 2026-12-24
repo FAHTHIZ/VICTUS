@@ -338,7 +338,7 @@ void Editor::draw_version_control_panel() {
             vcs_message_is_error_ = true;
         }
     }
-    kit::tooltip("Registers `gamut merge` for this clone so two people's edits to one scene merge object by object (ADR-0578). "
+    kit::tooltip("Registers `gamut merge` for this clone so two people's edits to one scene merge object by object. "
                  "Each clone runs this once.");
     ImGui::SameLine();
     if (ImGui::Button("Add CI Workflow")) {
@@ -355,7 +355,7 @@ void Editor::draw_version_control_panel() {
         (void)vcs_refresh();
     }
     kit::tooltip("Writes .github/workflows/gamut.yml: GitHub Actions builds Gamut, then imports, checks, simulates, replays recorded "
-                 "sessions and exports the game on every push (ADR-0604). For GitLab, run `gamut ci <project> --provider gitlab`.");
+                 "sessions and exports the game on every push. For GitLab, run `gamut ci <project> --provider gitlab`.");
     message();
     ImGui::Separator();
 
