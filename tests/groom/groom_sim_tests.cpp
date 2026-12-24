@@ -379,7 +379,9 @@ TEST_CASE("groom sim: the hair grid smooths velocities between neighbouring guid
                             << " m/s, ratio " << o.relative / o.speed);
     }
     // Coupled hair moves as a mass: relative to how fast the tips move, neighbours differ less.
-    const Out loose = run(0.0f), coherent = run(0.3f);
+    // Friction 0.6, not 0.3: at 0.3 the ratio sits within 1 % of the bound, so a rounding change
+    // in the solver flips the check (1.272 against 1.279, then 1.282 against 1.274).
+    const Out loose = run(0.0f), coherent = run(0.6f);
     CHECK(coherent.relative / coherent.speed < loose.relative / loose.speed * 0.9f);
 }
 

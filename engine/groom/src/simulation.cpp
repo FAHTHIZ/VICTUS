@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace gamut::groom {
 namespace {
@@ -27,6 +28,16 @@ Quat between(Vec3 a, Vec3 b) noexcept {
     }
     const Vec3 c = math::cross(a, b);
     return math::normalize(Quat{c.x, c.y, c.z, 1.0f + d});
+}
+
+// between(a, b).rotate(v) without building the quaternion (Rodrigues, with k = a x b, |k| = sin):
+// v cos + k x v + k (k . v) / (1 + cos).
+Vec3 rotate_between(Vec3 a, Vec3 b, Vec3 v) noexcept {
+    const float d = math::dot(a, b);
+    if (d > 0.999999f) return v;
+    if (d < -0.999999f) return between(a, b).rotate(v);
+    const Vec3 k = math::cross(a, b);
+    return v * d + math::cross(k, v) + k * (math::dot(k, v) / (1.0f + d));
 }
 
 Vec3 unit(Vec3 v) noexcept {
@@ -229,21 +240,34 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
             q[j] = p[j];
             p[j] = p[j] + v + s.gravity * (h * h);
         }
+        // The attached rest pose and rest segments do not change during the iterations.
+        thread_local std::vector<Vec3> rest_scratch;
+        rest_scratch.resize(std::size_t(per_) * 3);
+        Vec3* rest_at = rest_scratch.data();      // place(to, r[j])
+        Vec3* seg_rest = rest_at + per_;          // rest segment j-1 -> j, attached, scaled
+        Vec3* seg_dir = seg_rest + per_;          // its direction
+        for (std::uint32_t j = 0; j < per_; ++j) {
+            rest_at[j] = place(to, r[j]);
+            if (j > 0) {
+                seg_rest[j] = to.rotation.rotate(r[j] - r[j - 1]) * to.scale;
+                seg_dir[j] = unit(seg_rest[j]);
+            }
+        }
+        const Vec3 root_dir = per_ > 1 ? unit(to.rotation.rotate(r[1] - r[0])) : Vec3{0, 1, 0};
         for (std::uint32_t it = 0; it < iters; ++it) {
             // Shape: global pull to the attached rest pose (stronger at the root) and local pull of
             // each segment toward its rest bend relative to its parent segment.
-            Vec3 parent_rest = unit(to.rotation.rotate(r[1] - r[0]));
+            Vec3 parent_rest = root_dir;
             Vec3 parent_now = parent_rest;
             for (std::uint32_t j = 1; j < per_; ++j) {
                 const float u = static_cast<float>(j) / last;
                 const float gj = gs * (1.0f + (s.global_tip - 1.0f) * u);
-                if (gj > 0) p[j] = p[j] + (place(to, r[j]) - p[j]) * gj;
-                const Vec3 seg_rest = to.rotation.rotate(r[j] - r[j - 1]) * to.scale;
+                if (gj > 0) p[j] = p[j] + (rest_at[j] - p[j]) * gj;
                 if (ls > 0) {
-                    const Vec3 target = p[j - 1] + between(parent_rest, parent_now).rotate(seg_rest);
+                    const Vec3 target = p[j - 1] + rotate_between(parent_rest, parent_now, seg_rest[j]);
                     p[j] = p[j] + (target - p[j]) * (j == 1 ? std::max(ls, 0.9f) : ls);
                 }
-                parent_rest = unit(seg_rest);
+                parent_rest = seg_dir[j];
                 parent_now = unit(p[j] - p[j - 1]);
             }
             // Inextensibility (follow-the-leader from the root) with collisions resolved point by point,

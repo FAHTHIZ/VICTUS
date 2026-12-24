@@ -44,3 +44,7 @@ gamut_configure_target(gamut_bench_navigation)
 add_executable(gamut_bench_schedule schedule_bench.cpp bench_harness.cpp)
 target_link_libraries(gamut_bench_schedule PRIVATE GAMUT::Particles GAMUT::Audio GAMUT::Gameplay)
 gamut_configure_target(gamut_bench_schedule)
+
+add_executable(gamut_bench_groom groom_bench.cpp bench_harness.cpp)
+target_link_libraries(gamut_bench_groom PRIVATE GAMUT::Groom)
+gamut_configure_target(gamut_bench_groom)

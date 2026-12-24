@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: Apache-2.0
+// Groom benchmarks: the default component groom (scalp, eyebrows, eyelashes on the
+// procedural head). "groom/sim_step" is one GuideSim::step of the scalp layer at 60 Hz with the
+// head sphere, items are guide points; "groom/deform_full" rebuilds every render strand at full
+// LOD, items are strand points; "groom/deform_lod50" keeps half the strands and 6 segments.
+// "_1thread" runs serially, "_jobs" on the job system.
+#include "bench_harness.hpp"
+
+#include "gamut/core/jobs.hpp"
+#include "gamut/groom/component.hpp"
+#include "gamut/groom/simulation.hpp"
+
+#include <cmath>
+#include <string>
+
+using namespace gamut;
+
+int main(int argc, char** argv) {
+    bench::Harness h(bench::parse_options(argc, argv));
+    jobs::JobSystem workers(0);
+    groom::GroomComponent c;
+    c.regions = "scalp";
+    const groom::Groom g = groom::build_component_groom(c);
+    if (g.layers.empty()) return 2;
+    const groom::Layer& layer = g.layers[0];
+    const groom::Sphere head{{0, 0, 0}, c.head_radius};
+    for (const bool threaded : {false, true}) {
+        const std::string suffix = threaded ? "_jobs" : "_1thread";
+        jobs::JobSystem* js = threaded ? &workers : nullptr;
+        if (h.selected("groom/sim_step" + suffix)) {
+            groom::GuideSim sim;
+            sim.reset(layer, groom::Attachment{});
+            groom::SimSettings s;
+            float t = 0;
+            // The head sways so the simulation never comes to rest.
+            const auto step = [&] {
+                t += 1.0f / 60;
+                const groom::Attachment at{{0.05f * std::sin(t * 3.0f), 0, 0}, math::Quat::axis_angle({0, 1, 0}, 0.3f * std::sin(t * 2.0f)), 1.0f};
+                sim.step(1.0f / 60, at, s, std::span(&head, 1), {}, js);
+            };
+            for (int i = 0; i < 60; ++i) step();
+            h.run("groom/sim_step" + suffix, sim.positions().size(), step);
+        }
+        const std::vector<math::Vec3> guides = groom::guide_points(layer);
+        groom::StrandBuffer out;
+        for (const auto& [name, lod] : {std::pair{std::string("deform_full"), groom::Lod{}}, std::pair{std::string("deform_lod50"), groom::Lod{0.5f, 6}}}) {
+            if (!h.selected("groom/" + name + suffix)) continue;
+            groom::deform_strands(layer, guides, lod, out, js);
+            h.run("groom/" + name + suffix, out.points.size(), [&] { groom::deform_strands(layer, guides, lod, out, js); });
+        }
+    }
+    if (h.selected("groom/cook_scalp")) {
+        std::uint64_t strands = layer.strands.size();
+        h.run("groom/cook_scalp", strands, [&] { (void)groom::build_component_groom(c); });
+    }
+    return h.finish();
+}

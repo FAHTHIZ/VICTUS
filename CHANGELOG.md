@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Groom benchmarks: `gamut_bench_groom` measures the guide simulation step, full and reduced strand deform and the cook on the default scalp; the simulation step is about 9 % faster (the attached rest pose is computed once per substep and the local-shape rotation is applied without a quaternion).
 - Groom roots follow morph targets (ADR-0991): grooms on a character mesh apply the mesh's blend shapes to the root vertices before skinning, with the same weights the mesh draws with, so beards, moustaches and brows move with expressions. Only the vertices the roots read are morphed.
 - Sequencer keys on the system clipboard (ADR-0990): copied keys can be pasted into another Studio or a later session, and copied as text into bug reports.
 - MIMIC performance: the rest-contact pass sorts each grid cell on the thread that sweeps it and balances threads by sweep work, and the lip seal finds its candidate pairs by a sort-and-sweep and only retests pairs whose vertices moved; `mimic::generate` output is bit-identical and about 2 ms faster.
