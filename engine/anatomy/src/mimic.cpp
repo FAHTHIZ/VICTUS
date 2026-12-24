@@ -3068,13 +3068,14 @@ std::vector<std::array<std::uint32_t, 2>> intersecting_pairs(const Asset& A, con
             for (int z = b.c0[2]; z <= b.c1[2]; ++z)
                 for (int x = b.c0[0]; x <= b.c1[0]; ++x) entry[fill[id(x, y, z)]++] = i;
     }
-    // Sort each cell by the boxes' low x, so the sweep below stops at the first box past a.hi.x.
-    for (std::size_t c = 0; c + 1 < start.size(); ++c)
-        if (start[c + 1] - start[c] > 1)
-            std::sort(entry.begin() + start[c], entry.begin() + start[c + 1], [&](std::uint32_t p, std::uint32_t q) { return box[p].lo.x < box[q].lo.x; });
     // Narrow phase over y slabs of cells, one thread per slab range; results concatenate in slab
     // order, so the pair list is identical to a serial sweep.
     const auto sweep = [&](int ya, int yb, std::vector<std::array<std::uint32_t, 2>>& out) {
+        // Sort each cell by the boxes' low x, so the sweep stops at the first box past a.hi.x (cells
+        // are independent, so each thread sorts its own slab).
+        for (std::size_t c = id(0, ya, 0); c < id(0, yb, 0); ++c)
+            if (start[c + 1] - start[c] > 1)
+                std::sort(entry.begin() + start[c], entry.begin() + start[c + 1], [&](std::uint32_t p, std::uint32_t q) { return box[p].lo.x < box[q].lo.x; });
         for (int y = ya; y < yb; ++y)
             for (int z = 0; z < nz; ++z)
                 for (int x = 0; x < nx; ++x) {
@@ -3103,9 +3104,13 @@ std::vector<std::array<std::uint32_t, 2>> intersecting_pairs(const Asset& A, con
         sweep(0, ny, out);
         return out;
     }
-    // Balance the slabs by entry count.
+    // Balance the slabs by sweep work: a cell of n entries costs about n squared.
     std::vector<std::size_t> row(std::size_t(ny) + 1, 0);
-    for (int y = 0; y < ny; ++y) row[std::size_t(y) + 1] = start[id(0, y, 0) + std::size_t(nz) * std::size_t(nx)] - start[id(0, y, 0)];
+    for (int y = 0; y < ny; ++y)
+        for (std::size_t c = id(0, y, 0); c < id(0, y + 1, 0); ++c) {
+            const std::size_t n = start[c + 1] - start[c];
+            row[std::size_t(y) + 1] += n * n;
+        }
     for (int y = 0; y < ny; ++y) row[std::size_t(y) + 1] += row[std::size_t(y)];
     const unsigned parts = std::min<unsigned>(hw, unsigned(ny));
     std::vector<int> cut(parts + 1, ny);

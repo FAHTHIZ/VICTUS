@@ -616,23 +616,38 @@ void seal_lips(Body& body, const MouthRim& R, const std::vector<std::uint32_t>& 
             const auto t = tri_at(std::uint32_t(i));
             bx[i] = {math::min(t[0], math::min(t[1], t[2])) - Vec3{5e-4f, 5e-4f, 5e-4f}, math::max(t[0], math::max(t[1], t[2])) + Vec3{5e-4f, 5e-4f, 5e-4f}};
         }
-        for (std::size_t i = 0; i < tris.size(); ++i)
-            for (std::size_t j = i + 1; j < tris.size(); ++j) {
-                const auto& A0 = bx[i];
+        // Sweep along x over the boxes sorted by their low x (the same pairs as testing all of them;
+        // only the set matters below, not its order).
+        std::vector<std::uint32_t> order(tris.size());
+        for (std::uint32_t i = 0; i < std::uint32_t(tris.size()); ++i) order[i] = i;
+        std::ranges::sort(order, [&](std::uint32_t a, std::uint32_t b) { return bx[a][0].x < bx[b][0].x || (bx[a][0].x == bx[b][0].x && a < b); });
+        for (std::size_t oi = 0; oi < order.size(); ++oi) {
+            const std::uint32_t i = order[oi];
+            const auto& A0 = bx[i];
+            for (std::size_t oj = oi + 1; oj < order.size(); ++oj) {
+                const std::uint32_t j = order[oj];
                 const auto& B0 = bx[j];
-                if (A0[1].x < B0[0].x || B0[1].x < A0[0].x || A0[1].y < B0[0].y || B0[1].y < A0[0].y || A0[1].z < B0[0].z || B0[1].z < A0[0].z) continue;
+                if (B0[0].x > A0[1].x) break;
+                if (A0[1].y < B0[0].y || B0[1].y < A0[0].y || A0[1].z < B0[0].z || B0[1].z < A0[0].z) continue;
                 bool share = false;
                 for (const std::uint32_t u : tris[i])
                     share |= u == tris[j][0] || u == tris[j][1] || u == tris[j][2];
-                if (!share) cand.push_back({std::uint32_t(i), std::uint32_t(j)});
+                if (!share) cand.push_back({std::min(i, j), std::max(i, j)});
             }
+        }
     };
+    // A pair's test result only changes when one of its six vertices moved: between refreshes
+    // only those pairs are retested (the same answers as retesting all of them).
+    std::vector<char> hit, dirty(count, 1);
+    const auto touched = [&](std::uint32_t i) { return dirty[tris[i][0]] || dirty[tris[i][1]] || dirty[tris[i][2]]; };
     for (int it = 0; it < 60; ++it) {
-        if (it % 4 == 0) refresh();
+        if (it % 4 == 0) refresh(), hit.assign(cand.size(), 2);
         std::vector<char> bad(count, 0);
         bool any = false;
-        for (const auto& [i, j] : cand) {
-            if (!tri_tri(tri_at(i), tri_at(j))) continue;
+        for (std::size_t c = 0; c < cand.size(); ++c) {
+            const auto [i, j] = cand[c];
+            if (hit[c] == 2 || touched(i) || touched(j)) hit[c] = tri_tri(tri_at(i), tri_at(j)) ? 1 : 0;
+            if (!hit[c]) continue;
             any = true;
             for (const std::uint32_t u : tris[i]) bad[u] = 1;
             for (const std::uint32_t u : tris[j]) bad[u] = 1;
@@ -651,6 +666,7 @@ void seal_lips(Body& body, const MouthRim& R, const std::vector<std::uint32_t>& 
             next[w] = wp[w] * 0.5f + c * (0.5f / float(adj[w].size()));
         }
         wp = std::move(next);
+        dirty = std::move(move);
     }
     for (const std::uint32_t v : zone) body.positions[v] = wp[wid[v]];
     for (const std::uint32_t v : R.rim) body.positions[v] = wp[wid[v]];
