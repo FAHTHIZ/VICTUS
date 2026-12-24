@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC skin and lip detail (ADR-0667, ADR-0668, ADR-0669, ADR-0695): fuller upper and lower lip range with lower, wider Cupid's bow peaks; pores as an even scatter of small pits that widen instead of aliasing at low texel density; darker, wetter lid margins and caruncle; and regional limb skin (darker, rougher elbows, knees and knuckles, paler palms and soles).
 - Run on Android Device (ADR-0980): File > Run on Android Device... opens a window that exports the game for phones, builds the debug APK with Gradle, installs it with adb, starts it and streams its log (level colours, engine-only and text filters); engine warnings and errors from the phone also reach the Console. Install and Run Last Build skips the build, Stop force-stops the game, and unauthorized or offline phones say what to do. adb and Gradle are found from ANDROID_HOME, PATH and platforms/android, or set in Preferences.
 - MIMIC chest facet smoothing (ADR-0724): the refined chest no longer keeps MHR's 15-36 mm template facets, which shaded as ridges and creases across the lower poles; a fixed Taubin smoothing over the front chest before the bust (about 0.8 ms), and `nonormal=1` in `mimic_look`.
 - MIMIC per-side face shapes (ADR-0723): `Params::face_side` / `face_side.<name>` in `.gbody` shapes the left and right halves of the face apart (eye height, tilt, nose, mouth corners, cheekbones and every other face shape), like `girth_side`.
