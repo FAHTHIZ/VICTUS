@@ -643,6 +643,8 @@ mimic_look out.pnm relic=nova pose=relic corr=0 bg=city light=portrait
 
 The outfit is made of shells cut from the skin along smooth hems and skinned like the body. They are not cloth.
 
+`light=portrait` renders a soft key-light shadow map (the fringe, glasses, bust, top and jacket cast shadows); `shadow=0` turns it off, `shadow=1` turns it on for other rigs, and `keydir=x,y,z` points the key elsewhere. Only the key is shadowed. The fill and rims are not.
+
 ## Forefoot transfer bake (ADR-0647)
 
 The toes take a per-vertex displacement baked from the MakeHuman CC0 base mesh

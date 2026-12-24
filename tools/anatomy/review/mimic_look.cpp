@@ -108,6 +108,8 @@ int main(int argc, char** argv) {
     mimic::SkinLook look;
     mimic::BakeOptions opt;
     float roll = 0;
+    float keydir[3] = {0, 0, 0}; // keydir=x,y,z overrides the rig's key direction (towards the light)
+    int shadow = -1; // key-light shadow map: -1 = on for light=portrait, 0 off, 1 on
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, exposure = 1;
     std::string recipe_path;
     std::string relic, bg, light_rig, exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc, asym;
@@ -145,6 +147,8 @@ int main(int argc, char** argv) {
         else if (k == "pitch") pitch = f;
         else if (k == "roll") roll = f; // camera roll about the view axis, degrees (ADR-0670 photo matching)
         else if (k == "dist") dist = f;
+        else if (k == "keydir") std::sscanf(v.c_str(), "%f,%f,%f", &keydir[0], &keydir[1], &keydir[2]);
+        else if (k == "shadow") shadow = int(f); // 0 or 1: soft key-light shadows (default on for light=portrait)
         else if (k == "exposure")
             exposure = f;
         else if (k == "expr") exprs = v;
@@ -422,7 +426,7 @@ int main(int argc, char** argv) {
     Vec3 key_rad{2.6f, 2.5f, 2.35f}, fill_rad{0.55f, 0.6f, 0.7f}, rim_rad{0.9f, 0.9f, 1.0f};
     float ambient = 0.12f;
     if (light_rig == "portrait") { // night portrait: soft warm-neutral key from camera left-above, cool rims behind
-        key = math::normalize(Vec3{-0.45f, 0.5f, 0.75f}), key_rad = Vec3{1.75f, 1.62f, 1.5f};
+        key = math::normalize(Vec3{-0.25f, 0.6f, 0.76f}), key_rad = Vec3{1.75f, 1.62f, 1.5f}; // high and near the camera, as in the Nova photo
         fill = math::normalize(Vec3{0.7f, 0.0f, 0.6f}), fill_rad = Vec3{0.30f, 0.36f, 0.50f};
         rim = math::normalize(Vec3{0.75f, 0.35f, -0.6f}), rim_rad = Vec3{1.4f, 1.6f, 2.1f};
         ambient = 0.07f;
@@ -432,6 +436,84 @@ int main(int argc, char** argv) {
         fill = math::normalize(Vec3{0.6f, 0.1f, -0.6f}), fill_rad = Vec3{0.35f, 0.4f, 0.5f};
         rim = math::normalize(Vec3{0.3f, 0.4f, 0.9f});
     }
+    const auto hidden = [&](const BodyPart& part) {
+        for (std::size_t a = 1; a < hide.size();) {
+            const std::size_t b = hide.find(',', a);
+            if (b > a && part.name.starts_with(hide.substr(a, b - a))) return true;
+            a = b + 1;
+        }
+        return false;
+    };
+    // Key-light shadow map: an orthographic depth map along the key direction over every opaque,
+    // shown part (hair cards alpha-tested), sampled with a normal offset and a wide PCF kernel, so
+    // the bust, fringe, chin and jacket cast soft shadows as in a softbox portrait. Only the key
+    // light is shadowed; the fill and rims stay unshadowed, as bounce light would be.
+    if (keydir[0] != 0 || keydir[1] != 0 || keydir[2] != 0) key = math::normalize(Vec3{keydir[0], keydir[1], keydir[2]});
+    if (shadow < 0) shadow = light_rig == "portrait" ? 1 : 0;
+    constexpr int kSM = 2048;
+    std::vector<float> smap;
+    Vec3 lx{}, ly{};
+    float sm_x0 = 0, sm_y0 = 0, sm_scale = 1;
+    if (shadow > 0) {
+        lx = math::normalize(math::cross(Vec3{0, 1, 0}, key));
+        ly = math::cross(key, lx);
+        float bx0 = 1e9f, bx1 = -1e9f, by0 = 1e9f, by1 = -1e9f;
+        for (const Vec3& q : body.positions) {
+            const float a = math::dot(q, lx), b = math::dot(q, ly);
+            bx0 = std::min(bx0, a), bx1 = std::max(bx1, a), by0 = std::min(by0, b), by1 = std::max(by1, b);
+        }
+        sm_x0 = bx0 - 0.01f, sm_y0 = by0 - 0.01f;
+        sm_scale = float(kSM - 1) / std::max(bx1 - bx0, by1 - by0 + 0.0f) * 0.98f;
+        smap.assign(std::size_t(kSM) * kSM, -1e9f);
+        for (const BodyPart& part : body.parts) {
+            if (part.base_color[3] < 1.0f || hidden(part)) continue;
+            const Tex tc{part.alpha_cutoff > 0 && part.base_color_texture >= 0 ? &body.textures[std::size_t(part.base_color_texture)] : nullptr};
+            for (std::uint32_t t = 0; t + 2 < part.index_count; t += 3) {
+                const std::uint32_t id[3] = {body.indices[part.first_index + t], body.indices[part.first_index + t + 1], body.indices[part.first_index + t + 2]};
+                float sx[3], sy[3], sd[3];
+                for (int k = 0; k < 3; ++k) {
+                    const Vec3& q = body.positions[id[k]];
+                    sx[k] = (math::dot(q, lx) - sm_x0) * sm_scale, sy[k] = (math::dot(q, ly) - sm_y0) * sm_scale, sd[k] = math::dot(q, key);
+                }
+                const float area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
+                if (std::abs(area) < 1e-9f) continue;
+                const int x0 = std::max(0, int(std::min({sx[0], sx[1], sx[2]}))), x1 = std::min(kSM - 1, int(std::max({sx[0], sx[1], sx[2]})) + 1);
+                const int y0 = std::max(0, int(std::min({sy[0], sy[1], sy[2]}))), y1 = std::min(kSM - 1, int(std::max({sy[0], sy[1], sy[2]})) + 1);
+                for (int y = y0; y <= y1; ++y)
+                    for (int x = x0; x <= x1; ++x) {
+                        const float px = float(x) + 0.5f, py = float(y) + 0.5f;
+                        const float b0 = ((sx[1] - px) * (sy[2] - py) - (sx[2] - px) * (sy[1] - py)) / area;
+                        const float b1 = ((sx[2] - px) * (sy[0] - py) - (sx[0] - px) * (sy[2] - py)) / area;
+                        const float b2 = 1 - b0 - b1;
+                        if (b0 < 0 || b1 < 0 || b2 < 0) continue;
+                        const float d = sd[0] * b0 + sd[1] * b1 + sd[2] * b2;
+                        float& m = smap[std::size_t(y) * kSM + std::size_t(x)];
+                        if (d <= m) continue;
+                        if (tc.t) {
+                            const float u = body.uvs[id[0]][0] * b0 + body.uvs[id[1]][0] * b1 + body.uvs[id[2]][0] * b2;
+                            const float v = body.uvs[id[0]][1] * b0 + body.uvs[id[1]][1] * b1 + body.uvs[id[2]][1] * b2;
+                            if (tc.at(u, v)[3] < part.alpha_cutoff) continue;
+                        }
+                        m = d;
+                    }
+            }
+        }
+    }
+    // Fraction of the key light reaching p (normal n): 7x7 taps two texels apart (about a 1.2 cm
+    // penumbra on a standing body), 3 mm normal offset and 4 mm depth bias against acne.
+    const auto key_vis = [&](Vec3 p, Vec3 n) {
+        if (smap.empty()) return 1.0f;
+        const Vec3 q = p + n * 0.003f;
+        const float cx = (math::dot(q, lx) - sm_x0) * sm_scale, cy = (math::dot(q, ly) - sm_y0) * sm_scale, d = math::dot(q, key) + 0.004f;
+        int lit = 0, all = 0;
+        for (int j = -3; j <= 3; ++j)
+            for (int i = -3; i <= 3; ++i) {
+                const int x = int(cx) + 2 * i, y = int(cy) + 2 * j;
+                ++all;
+                if (x < 0 || y < 0 || x >= kSM || y >= kSM || smap[std::size_t(y) * kSM + std::size_t(x)] <= d) ++lit;
+            }
+        return float(lit) / float(all);
+    };
     const auto project = [&](Vec3 p, float& sx, float& sy, float& z) {
         const Vec3 r = p - eye;
         z = math::dot(r, fwd);
@@ -444,15 +526,7 @@ int main(int argc, char** argv) {
     for (const BodyPart& part : body.parts) {
         const float alpha = part.base_color[3];
         if ((pass == 0) != (alpha >= 1.0f)) continue;
-        if (!hide.empty()) {
-            bool skip = false;
-            for (std::size_t a = 1; a < hide.size();) {
-                const std::size_t b = hide.find(',', a);
-                if (b > a && part.name.starts_with(hide.substr(a, b - a))) skip = true;
-                a = b + 1;
-            }
-            if (skip) continue;
-        }
+        if (hidden(part)) continue;
         const Tex tc{part.base_color_texture >= 0 ? &body.textures[std::size_t(part.base_color_texture)] : nullptr};
         const Tex tn{part.normal_texture >= 0 ? &body.textures[std::size_t(part.normal_texture)] : nullptr};
         const Tex to{part.orm_texture >= 0 ? &body.textures[std::size_t(part.orm_texture)] : nullptr};
@@ -547,7 +621,8 @@ int main(int argc, char** argv) {
                             hc = hc + Vec3{rad.x * (alb.x * diff + (s1 + s2 * alb.x * 2.0f) * vis), rad.y * (alb.y * diff + (s1 + s2 * alb.y * 2.0f) * vis),
                                            rad.z * (alb.z * diff + (s1 + s2 * alb.z * 2.0f) * vis)};
                         };
-                        kk(key, key_rad);
+                        const float ks = key_vis(p, n);
+                        kk(key, key_rad * ks);
                         kk(fill, fill_rad);
                         kk(rim, rim_rad);
                         // Roots and inner layers sit in the hair's own shadow.
@@ -591,7 +666,7 @@ int main(int argc, char** argv) {
                         }
                         return r;
                     };
-                    c = light(key, key_rad) + light(fill, fill_rad) + light(rim, rim_rad);
+                    c = light(key, key_rad * key_vis(p, n)) + light(fill, fill_rad) + light(rim, rim_rad);
                     c = c + alb * (ambient * (1 - metal)) * ao;
                     if (metal > 0) { // studio environment reflected by metal: soft sky, dark floor, a bright strip
                         const Vec3 R = n * (2 * math::dot(n, V)) - V;
