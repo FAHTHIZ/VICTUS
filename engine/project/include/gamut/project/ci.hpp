@@ -18,7 +18,7 @@ enum class CiProvider : std::uint8_t { GitHub, GitLab };
 
 struct CiOptions {
     CiProvider provider{CiProvider::GitHub};
-    std::string engine_repo{"https://github.com/FAHTHIZ/gamut.git"};
+    std::string engine_repo{"https://github.com/FenXtD/gamut.git"};
     std::string engine_ref{"main"}; // a commit, tag or branch; a commit makes builds repeatable
     std::string project_dir{"."};   // the project folder relative to the repository root
     std::string artifact{"game"};   // export folder and artifact name

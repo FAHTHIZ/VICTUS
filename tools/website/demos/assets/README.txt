@@ -2,7 +2,7 @@ Gamut starter pack
 ===================
 
 The pictures, sounds and script used in the Gamut video courses
-(https://fahthiz.github.io/gamut/learn/videos.html).
+(https://fenxtd.github.io/gamut/learn/videos.html).
 
 Pictures: player, slime, coin, spikes, spring, flag, sign, heart, cloud, sky, round (PNG)
 Sounds:   jump.wav, coin.wav, music.wav
@@ -13,4 +13,4 @@ Pictures go to the textures folder, sounds to audio, scripts to scripts.
 
 These files come from the Gamut engine's No-Code Platformer template and are
 released under the same licence as Gamut, Apache-2.0
-(https://github.com/FAHTHIZ/gamut/blob/main/LICENSE). Use them in any game.
+(https://github.com/FenXtD/gamut/blob/main/LICENSE). Use them in any game.

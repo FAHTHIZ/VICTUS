@@ -6087,7 +6087,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 - Animation is authored procedurally in Python on the Mannequin M skeleton (`humanoid.py` reads the rig from `gamut_mannequin_m.glb`): keyed joint rotations with eased curves, two-bone IK for hand and foot targets (door handles, ladder rungs, floor contacts), a gait generator for cycles, and a floor guard that lifts the hips when a free foot, knee, toe, hand or elbow would go below the floor. The clips are reviewed on stick-figure contact sheets (`--sheets`) and checked by `gamut_asset_tests` after retargeting onto Mannequin M.
 - 302 clips ship in five packs (interaction and doors 62, reactions 78, combat 58, locomotion 57, emotes 47). Each pack is one GLB: the 60-joint Gamut rig with its 8 sockets, a skinned 11k-triangle \"Gamut Puppet\" (three materials) so the file previews on its own, and the clips as glTF animations. Rotation channels that stay at rest are left out. Clip metadata (seconds, loop, layer, tags, description, root motion speed, contact frames) is stored in `extras.gamut.clips`. Cycles are in place with their speed in `rootMotion`; one-shot moves (vaults, rolls, knockdowns) translate the hips.
 - Previews are Cycles renders of five posed puppets per pack (`blender_preview.py`, Blender 5.0, 96 samples), optimised with Pillow. A rebuild without Blender keeps the committed previews. `build_library.py --check` rebuilds in memory and fails when a GLB differs from the committed one.
-- A built-in `gamut` provider (`make_gamut`, listed first) reads the catalogue from `https://raw.githubusercontent.com/FAHTHIZ/gamut/main/library/` and installs the listed files, which the installer checks against their md5. Clip names are searchable. `AssetType::Animation` (\"animation\") is added; the Studio shows it as \"Animations\".
+- A built-in `gamut` provider (`make_gamut`, listed first) reads the catalogue from `https://raw.githubusercontent.com/FenXtD/gamut/main/library/` and installs the listed files, which the installer checks against their md5. Clip names are searchable. `AssetType::Animation` (\"animation\") is added; the Studio shows it as \"Animations\".
 - The C++ engine is unchanged: the packs are plain glTF and play through `AnimatorComponent::clip_source` retargeting (ADR-0075).
 
 **Consequences:**
@@ -6296,7 +6296,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 - `website/` is a static site (plain HTML, CSS and a small script; no build step or framework): a home page, six lessons (install, Studio tour, first 2D game, first 3D game, hybrid 2.5D game, shipping) and a docs index that links to the Markdown guides on GitHub.
 - Every picture is a real screenshot of the Studio or a template running, taken with `gamut_editor --screenshot` on Mesa lavapipe and stored as WebP with an 800-pixel copy for phones.
 - `tools/website/build_pages.py` writes the pages from one place so headers, navigation and footers stay the same. `tools/lint/check_website.py` checks local links and images, alt text and links into the repository.
-- `.github/workflows/pages.yml` runs the checker and publishes `website/` to https://fahthiz.github.io/gamut/ when it changes on main.
+- `.github/workflows/pages.yml` runs the checker and publishes `website/` to https://fenxtd.github.io/gamut/ when it changes on main.
 
 **Consequences:**
 - Screenshots must be retaken when the Studio changes how it looks.

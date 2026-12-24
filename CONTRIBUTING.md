@@ -14,7 +14,7 @@ Good changes are small vertical slices: the runtime part, serialisation, the Stu
 access, tests and docs, together in one go.
 
 Not sure where to start? Docs fixes are always welcome, and so are bug reports with steps that
-reproduce the problem. Questions go to [Discussions](https://github.com/FAHTHIZ/gamut/discussions).
+reproduce the problem. Questions go to [Discussions](https://github.com/FenXtD/gamut/discussions).
 
 ## Setup
 

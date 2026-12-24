@@ -78,7 +78,7 @@ Gamut ships no provider content. Studio's Asset Store and `gamut library` downlo
 
 | Provider | Access | Licence of installable content | Obligations Gamut follows |
 |---|---|---|---|
-| Poly Haven | Public API `https://api.polyhaven.com` | CC0 1.0 (https://polyhaven.com/license) | API ToS (https://github.com/Poly-Haven/Public-API/blob/master/ToS.md): unique User-Agent `Gamut-Studio/<version> (+https://github.com/FAHTHIZ/gamut)`, visible "Powered by Poly Haven" credit in the store, no implied endorsement; results cached in the user data dir |
+| Poly Haven | Public API `https://api.polyhaven.com` | CC0 1.0 (https://polyhaven.com/license) | API ToS (https://github.com/Poly-Haven/Public-API/blob/master/ToS.md): unique User-Agent `Gamut-Studio/<version> (+https://github.com/FenXtD/gamut)`, visible "Powered by Poly Haven" credit in the store, no implied endorsement; results cached in the user data dir |
 | ambientCG | Public API v2 `https://ambientcg.com/api/v2/full_json` | CC0 1.0 (https://docs.ambientcg.com/license/) | Credit shown in the store and CREDITS.md (not required) |
 | Kenney | Website listing only | CC0 1.0 (https://kenney.nl/support) | Downloads stay on kenney.nl (donation dialog, signed links); Studio opens the page and imports the ZIP the user downloaded |
 | Smithsonian Open Access 3D | 3D API `https://3d-api.si.edu` | CC0 1.0 Open Access (https://3d-api.si.edu/api-docs/, https://www.si.edu/openaccess/faq) | Trademarks, logos and privacy/publicity rights are not covered; the note is in LICENSE.txt. Humanorigins.si.edu's own (non-commercial) downloads are not used |

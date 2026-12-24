@@ -9,7 +9,7 @@ Every Gamut rendering result so far comes from Mesa's software renderers (lavapi
 ## One command on a Linux GPU machine
 
 ```bash
-git clone https://github.com/FAHTHIZ/gamut && cd gamut
+git clone https://github.com/FenXtD/gamut && cd gamut
 tools/hardware/run_validation.sh
 ```
 
