@@ -242,8 +242,12 @@ Design notes from the M3 survey (2026-12-22):
 - [x] All 72 MHR FACS shapes available; full ARKit 52 set (including eyeLook via eye joints plus
       lid-follow shapes, and tongueOut) mapped from them; documented mapping table (ADR-0617;
       mapping in `kRecipes`, `mimic::arkit_recipe`; eye-look/tongue case in `mimic_tests.cpp`).
-- [ ] Face rig contract documented (names, ranges, neutral, axes); `Expression`, `Eyes` and lip sync
-      drive the MIMIC face in the existing face-channel resolver with no code changes outside MIMIC.
+- [x] Face rig contract documented (names, ranges, neutral, axes); `Expression`, `Eyes` and lip sync
+      drive the MIMIC face in the existing face-channel resolver. Evidence (ADR-0730): docs/MIMIC.md
+      "Face rig contract"; `gamut_mimic_face_rig_tests` (5 cases). One change outside MIMIC was
+      needed: LipSync matched only `_L`/`_R` sided names, so ten ARKit mouth shapes stayed at 0;
+      it now also matches `Left`/`Right`. Open: Eyes does not write `eyeLook*` lid follow; Expression's
+      `nasolabialDeepen` and `mouthPlatysma` have no MIMIC shape.
 - [x] Regional face shape controls (deferred here from M2): 15 symmetric, landmark-anchored
       sculpts for nose, cheeks, jaw, chin, lips and brow, in the Creator, `.gbody` and CLI
       (ADR-0629; "face shapes sculpt their feature" in `mimic_tests.cpp`). Eye spacing, height,
@@ -662,3 +666,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: ADR-0722 lower-back relief smoothing (removes the V and ridge over the sacrum).
 - 2026-12-24: ADR-0723 per-side face shapes (`Params::face_side`; foundation D11 face part fixed, Creator sliders open).
 - 2026-12-24: ADR-0724 chest facet smoothing (refined chest off MHR's template facets; the lower-pole ridges and creases are gone).
+- 2026-12-24: Session mimic-face-rig (task `128e40ae`) claims ADR-0730 to ADR-0739. ADR-0730 face rig
+  contract: Expression, Eyes and LipSync tested on a generated body; LipSync now matches ARKit `Left`/`Right`
+  mouth names (ten shapes had stayed at 0).

@@ -602,6 +602,11 @@ gamut_add_test(gamut_anatomy_tests
     DEPS GAMUT::Anatomy
     LABELS anatomy)
 target_compile_definitions(gamut_anatomy_tests PRIVATE GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+# MIMIC face rig contract (M4, ADR-0730): the engine's face layers drive a generated body.
+gamut_add_test(gamut_mimic_face_rig_tests
+    SOURCES anatomy/mimic_face_rig_tests.cpp
+    DEPS GAMUT::Anatomy GAMUT::Animation
+    LABELS anatomy)
 # MIMIC export round trip (M8) through the engine's own glTF importer.
 if(TARGET GAMUT::Assets)
     gamut_add_test(gamut_mimic_export_tests

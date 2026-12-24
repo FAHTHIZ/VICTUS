@@ -419,6 +419,30 @@ captured faces, lip sync and previews. It evaluates all 52 ARKit channels in abo
 core, or 0.5 ms with `ev.evaluate(weights, &job_system)`. Results are within 2 µm of
 `apply_expressions`, and `ev.touched()` lists the vertices that can change.
 
+### Face rig contract (ADR-0730)
+
+What the engine's face layers (Expression, Eyes, LipSync; ADR-0362..0364) and any other driver
+can rely on, for every MIMIC body:
+
+| Part | Contract |
+|---|---|
+| Morph targets | The 52 ARKit names of `anatomy::expression_names()` on the skin mesh (GLB `extras.targetNames`), ARKit spelling: `eyeBlinkLeft`, `mouthSmileRight`, `jawOpen`, `tongueOut`. Left means the character's left (+X). Pose correctives follow as `corrective_<pose>`. |
+| Range and neutral | Weights 0..1; 0 is the neutral face. Shapes add linearly (`apply_expressions`, `ExpressionEvaluator`). |
+| Joints | `Head`, `Neck`, `Jaw`, `Eye.L`, `Eye.R` of the 60-joint starter layout. The body faces +Z with +Y up; joint rest rotations are the starter layout's. |
+| Gaze | Turn `Eye.L` / `Eye.R`: the sclera, iris, pupil and cornea are skinned to them. `eyeLook*` shapes also turn the eyeball and add lid follow; use one or the other, not both. |
+| Jaw | `jawOpen` lowers the jaw, lower teeth, gums and tongue inside the shape. Do not also rotate `Jaw`: set `LipSyncComponent::jaw_bone` to `""` on MIMIC characters. |
+| Lids and mouth | Morph weights only. |
+
+What each layer drives on MIMIC (`gamut_mimic_face_rig_tests`):
+
+- Expression: every channel except `nasolabialDeepen` and `mouthPlatysma`, which have no ARKit
+  shape and are dropped. Change the emotion with `set_emotion`.
+- Eyes: `eyeBlink*` and `eyeWide*`, and the eye, head and neck joints. It does not write
+  `eyeLook*`, so the lids do not follow a gaze it drives.
+- LipSync: `jawOpen`, `mouthClose`, `mouthFunnel`, `mouthPucker`, both rolls, `tongueOut` and
+  the sided smile, stretch, upper-up, lower-down and press shapes (the ARKit `Left`/`Right`
+  names since ADR-0730; before, only `_L`/`_R` names matched and these ten stayed at 0).
+
 ## Soft tissue
 
 `tissue::Simulator sim(body, tissue::default_profile());` (ADR-0625, `gamut/anatomy/tissue.hpp`)

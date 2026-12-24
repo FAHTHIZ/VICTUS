@@ -86,17 +86,19 @@ const std::array<MouthWeights, kVisemeCount> kVisemeShapes{
     shape({{MS::JawOpen, 0.2f}, {MS::Pucker, 0.75f}, {MS::Funnel, 0.35f}}),                                     // ou
 };
 
+// Sided shapes answer to both conventions: "_L"/"_R" (Ready Player Me, VRM) and ARKit's
+// "Left"/"Right" (Apple ARKit, MIMIC, ADR-0730).
 constexpr std::string_view kJaw[] = {"jawOpen"};
 constexpr std::string_view kClose[] = {"mouthClose"};
 constexpr std::string_view kFunnel[] = {"mouthFunnel"};
 constexpr std::string_view kPucker[] = {"mouthPucker"};
-constexpr std::string_view kStretch[] = {"mouthStretch_L", "mouthStretch_R", "mouthStretch"};
-constexpr std::string_view kSmile[] = {"mouthSmile_L", "mouthSmile_R", "mouthSmile"};
+constexpr std::string_view kStretch[] = {"mouthStretch_L", "mouthStretch_R", "mouthStretchLeft", "mouthStretchRight", "mouthStretch"};
+constexpr std::string_view kSmile[] = {"mouthSmile_L", "mouthSmile_R", "mouthSmileLeft", "mouthSmileRight", "mouthSmile"};
 constexpr std::string_view kRollLower[] = {"mouthRollLower"};
 constexpr std::string_view kRollUpper[] = {"mouthRollUpper"};
-constexpr std::string_view kUpperUp[] = {"mouthUpperUp_L", "mouthUpperUp_R", "mouthUpperUp"};
-constexpr std::string_view kLowerDown[] = {"mouthLowerDown_L", "mouthLowerDown_R", "mouthLowerDown"};
-constexpr std::string_view kPress[] = {"mouthPress_L", "mouthPress_R", "mouthPress"};
+constexpr std::string_view kUpperUp[] = {"mouthUpperUp_L", "mouthUpperUp_R", "mouthUpperUpLeft", "mouthUpperUpRight", "mouthUpperUp"};
+constexpr std::string_view kLowerDown[] = {"mouthLowerDown_L", "mouthLowerDown_R", "mouthLowerDownLeft", "mouthLowerDownRight", "mouthLowerDown"};
+constexpr std::string_view kPress[] = {"mouthPress_L", "mouthPress_R", "mouthPressLeft", "mouthPressRight", "mouthPress"};
 constexpr std::string_view kTongue[] = {"tongueOut"};
 constexpr std::array<std::span<const std::string_view>, kMouthShapeCount> kShapeTargets{
     kJaw, kClose, kFunnel, kPucker, kStretch, kSmile, kRollLower, kRollUpper, kUpperUp, kLowerDown, kPress, kTongue};
