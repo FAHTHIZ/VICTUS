@@ -16,6 +16,8 @@ class JobSystem;
 
 namespace gamut::groom {
 
+struct DistanceField;
+
 struct Capsule {
     math::Vec3 a, b;
     float radius{0};
@@ -93,6 +95,14 @@ public:
     // remaining sag in groom-space metres.
     float settle_rest(const SimSettings& settings, std::uint32_t rounds = 6, jobs::JobSystem* jobs = nullptr);
 
+    // Head distance field collider (ADR-0992): `field` (in its own space, kept alive by the caller)
+    // is placed in the world by `to_world` for the next step; the step moves it from where the
+    // previous step left it, as the roots. nullptr removes it. Call every frame the head moves.
+    void set_field(const DistanceField* field, const Attachment& to_world = {}) noexcept {
+        if (field != field_) field_has_from_ = false;
+        field_ = field, field_to_ = to_world;
+    }
+
     // World-space guide points, guide-major (feed to deform_strands).
     [[nodiscard]] std::span<const math::Vec3> positions() const noexcept { return pos_; }
     [[nodiscard]] std::uint32_t guide_count() const noexcept { return guides_; }
@@ -120,6 +130,17 @@ private:
     std::vector<float> grid_;        // interact scratch, per node: weight, momentum xyz
     std::vector<std::uint32_t> cell_; // interact scratch, per point: base grid node
     std::vector<float> wts_;         // interact scratch, per point: 8 trilinear weights
+    const DistanceField* field_{nullptr};
+    // Per point: where (field space) and what the field was last sampled, so a point that cannot
+    // have reached the margin since skips the sample. d starts at -inf (sample first).
+    struct FieldCache {
+        math::Vec3 at;
+        float d{-1e30f};
+    };
+    std::vector<FieldCache> fcache_;
+    const DistanceField* fcache_field_{nullptr};
+    Attachment field_from_, field_to_;
+    bool field_has_from_{false};
     float time_{0};
     bool has_at_{false};
     SimStats stats_{};

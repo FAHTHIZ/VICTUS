@@ -6,6 +6,7 @@
 #include "gamut/ecs/world.hpp"
 #include "gamut/groom/binding.hpp"
 #include "gamut/groom/component.hpp"
+#include "gamut/groom/field.hpp"
 #include "gamut/groom/simulation.hpp"
 #include "gamut/render/gpu_context.hpp"
 #include "gamut/render/mesh.hpp"
@@ -93,6 +94,8 @@ private:
         std::vector<math::Vec3> deformed;     // per selection vertex, world space (needed ones only)
         std::vector<math::Mat4> joints;       // this frame's skin matrices
         groom::Sphere rest_head;              // fitted to the selection, mesh space
+        groom::DistanceField field;           // of the selection, mesh space (ADR-0992); hair collides with it
+        groom::Attachment field_at;           // this frame: mesh space -> world, from the head joint
         std::vector<GroomBodyCapsule> body;   // neck, chest, shoulders: long hair rests on them
         std::int32_t head_joint{-1};          // skin joint index of bind_joint, -1 = entity transform
         groom::SurfaceMorphs morphs;          // the mesh's morph targets on the needed vertices (ADR-0991)

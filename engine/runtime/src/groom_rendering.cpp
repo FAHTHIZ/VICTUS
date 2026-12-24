@@ -315,6 +315,9 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                         for (const std::uint32_t v : ms->selection.source_vertices) ms->skin.push_back(md.skin[v]);
                     }
                     inst.groom = groom::build_surface_groom(c, ms->selection.surface, c.face_forward, &ms->rest_head);
+                    // The head's shape for collisions: brow, ears and a flat back of the skull,
+                    // which the fitted sphere cannot follow (ADR-0992).
+                    ms->field = groom::build_distance_field(ms->selection.surface);
                     if (ms->skinned) fit_body_capsules(md, in_tree, inst.groom, ms->rest_head, ms->body);
                     inst.layers.resize(inst.groom.layers.size());
                     for (std::size_t i = 0; i < inst.groom.layers.size(); ++i) {
@@ -411,6 +414,12 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                 const Mat4& head_m = skinned && ms->head_joint >= 0 && static_cast<std::size_t>(ms->head_joint) < ms->joints.size()
                                          ? ms->joints[static_cast<std::size_t>(ms->head_joint)]
                                          : wt.matrix;
+                {
+                    Vec3 hp, hs;
+                    math::Quat hr;
+                    decompose(head_m, hp, hr, hs);
+                    ms->field_at = {hp, hr, (hs.x + hs.y + hs.z) / 3.0f};
+                }
                 head_centre = head_m.transform_point(ms->rest_head.centre);
                 head_radius = ms->rest_head.radius * s;
                 for (LayerState& ls : inst.layers) groom::bound_roots(ls.binding, ms->deformed, s, ls.roots);
@@ -446,10 +455,14 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                     inst.mesh ? std::span<const groom::Attachment>(ls.roots) : std::span<const groom::Attachment>(&at, 1);
                 if (step) {
                     const groom::SimSettings ss = layer_settings(ls);
+                    // A mesh head collides with its distance field; the fitted sphere would
+                    // hold hair off its flat parts. The procedural head is that sphere.
+                    const bool field = inst.mesh && !inst.mesh->field.empty();
+                    if (field) ls.sim.set_field(&inst.mesh->field, inst.mesh->field_at);
                     if (dt <= 0.0f || ss.kinematic)
                         ls.sim.snap(roots);
                     else
-                        ls.sim.step(dt, roots, ss, std::span(&head, 1), body, jobs);
+                        ls.sim.step(dt, roots, ss, field ? std::span<const groom::Sphere>{} : std::span(&head, 1), body, jobs);
                     stats.groom_guides += ls.sim.guide_count();
                 }
                 const groom::Lod lod = groom::select_lod(px * detail, c.quality, layer.style.segments);

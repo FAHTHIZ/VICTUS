@@ -36,13 +36,15 @@ Strands are stored shuffled so any prefix is spread evenly over the surface. `Lo
 | `global_stiffness`, `global_tip` | pull toward the styled pose, fading to the tip |
 | `local_stiffness` | how strongly each segment keeps its styled bend |
 | `length_damping` | DFTL correction that removes the follow-the-leader jitter |
-| `collision_margin`, `friction` | contact with head spheres and body capsules |
+| `collision_margin`, `friction` | contact with head spheres, body capsules and the head distance field |
 | `substeps`, `iterations` | quality versus cost |
 | `kinematic` | follow the styled pose exactly (lashes, brows, far LOD) |
 | `follow`, `follow_angular`, `follow_linear` | share of the head's motion carried to the whole guide each substep (velocity shock propagation, ADR-0981); above the speed thresholds it ramps to 1 so whips and dashes stay on the head |
 | `hair_friction`, `grid_cell` | grid hair-hair friction: motion across the strand pulled toward the local average, so the groom moves as a mass (ADR-0981) |
 
 `settle_rest(settings)` (ADR-0981) makes the grown pose the equilibrium under gravity (sag-free styling): it solves for the shape targets, not the lengths, so the hair still swings. The runtime runs it for each simulated layer when a groom is built. On a skinned mesh the runtime also fits up to 8 body capsules (neck, chest, shoulders, upper arms) to the skin joints near the groom and passes them to `step` each frame.
+
+Head collisions on a mesh groom use a signed distance field of the head selection (ADR-0992): `build_distance_field(surface)` once, then `sim.set_field(&field, head_to_world)` before each step. The field follows the head's shape (long axis, flat back, brow, ears) where a fitted sphere either lets hair sink in or holds it off; an open selection (cut at the neck) does not push hair hanging below the cut. Each point remembers its last sample and skips the field while it provably stays clear of the margin, so the field costs about 0.2 ms per step on the default scalp.
 
 ## Rendering
 

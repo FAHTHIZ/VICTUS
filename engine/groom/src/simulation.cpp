@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/groom/simulation.hpp"
+#include "gamut/groom/field.hpp"
 
 #include "gamut/core/jobs.hpp"
 
@@ -49,9 +50,60 @@ Attachment blend(const Attachment& a, const Attachment& b, float t) noexcept {
     return {a.position + (b.position - a.position) * t, math::slerp(a.rotation, b.rotation, t), a.scale + (b.scale - a.scale) * t};
 }
 
+// Bound on how fast the trilinear interpolant of a distance field changes per unit moved: each
+// partial derivative interpolates finite differences of at most 1, so |grad| <= sqrt(3).
+constexpr float kFieldLipschitz = 1.7321f;
+
+// A distance field placed in the world for one substep: world = position + rotation * (local * scale).
+struct FieldRef {
+    const DistanceField* field{nullptr};
+    Vec3 position;
+    math::Quat rotation, inverse;
+    float scale{1}, inv_scale{1};
+    // Box of the field in its own space, grown by the largest margin a caller uses (local units).
+    Vec3 lo, hi;
+
+    [[nodiscard]] Vec3 local(Vec3 p) const noexcept { return inverse.rotate(p - position) * inv_scale; }
+    // Whether `p` (world) is inside the field's box grown by its margin: outside it cannot be
+    // within the margin of the surface.
+    [[nodiscard]] bool covers(Vec3 l) const noexcept {
+        return l.x >= lo.x && l.y >= lo.y && l.z >= lo.z && l.x <= hi.x && l.y <= hi.y && l.z <= hi.z;
+    }
+};
+
+FieldRef place_field(const DistanceField* f, const Attachment& at, float margin) noexcept {
+    FieldRef r;
+    if (!f || f->empty()) return r;
+    r.field = f;
+    r.position = at.position;
+    r.rotation = math::normalize(at.rotation);
+    r.inverse = r.rotation.conjugate();
+    r.scale = at.scale > 1e-6f ? at.scale : 1.0f;
+    r.inv_scale = 1.0f / r.scale;
+    const Vec3 grow{margin * r.inv_scale + 1e-6f};
+    r.lo = f->lo() - grow, r.hi = f->hi() + grow;
+    return r;
+}
+
+// Pushes `p` out of the field to `margin` above its surface; returns the push.
+Vec3 collide_field(Vec3& p, float margin, const FieldRef& f) noexcept {
+    if (!f.field) return {};
+    const Vec3 l = f.local(p);
+    if (!f.covers(l)) return {};
+    Vec3 g;
+    const float d = f.field->sample(l, &g) * f.scale;
+    if (d >= margin) return {};
+    const float gl = math::length(g);
+    if (!(gl > 1e-12f)) return {};
+    const Vec3 push = f.rotation.rotate(g * (1.0f / gl)) * (margin - d);
+    p = p + push;
+    return push;
+}
+
 // Pushes `p` out of the colliders; returns the push (zero when free).
-Vec3 collide(Vec3& p, float margin, std::span<const Sphere> spheres, std::span<const Capsule> capsules) noexcept {
-    Vec3 push{};
+Vec3 collide(Vec3& p, float margin, std::span<const Sphere> spheres, std::span<const Capsule> capsules,
+             const FieldRef& field = {}) noexcept {
+    Vec3 push = collide_field(p, margin, field);
     for (const Sphere& s : spheres) {
         const Vec3 d = p - s.centre;
         const float r = s.radius + margin, l2 = math::dot(d, d);
@@ -180,7 +232,11 @@ void integrate_row(float* GAMUT_R px, float* GAMUT_R py, float* GAMUT_R pz, floa
 #undef GAMUT_R
 
 // Whether `p` is inside any collider (margin 0): collide() would push it.
-bool near_collider(Vec3 p, std::span<const Sphere> spheres, std::span<const Capsule> capsules) noexcept {
+bool near_collider(Vec3 p, std::span<const Sphere> spheres, std::span<const Capsule> capsules, const FieldRef& field) noexcept {
+    if (field.field) {
+        const Vec3 l = field.local(p);
+        if (field.covers(l) && field.field->sample(l) < 0) return true;
+    }
     for (const Sphere& s : spheres) {
         const Vec3 d = p - s.centre;
         if (math::dot(d, d) < s.radius * s.radius) return true;
@@ -231,6 +287,8 @@ void GuideSim::snap(std::span<const Attachment> roots) {
         for (std::uint32_t j = 0; j < per_; ++j) pos_[g * per_ + j] = place(to_of(g), rest_[g * per_ + j]);
     prev_ = pos_;
     has_at_ = true;
+    field_has_from_ = false;
+    fcache_.assign(pos_.size(), FieldCache{});
     stats_ = {};
     stats_.guides = guides_;
     stats_.points = static_cast<std::uint32_t>(pos_.size());
@@ -266,6 +324,8 @@ void GuideSim::step(float dt, std::span<const Attachment> roots, const SimSettin
     interact(dt, s, jobs);
     from_ = at_;
     at_.assign(roots.begin(), roots.end());
+    if (!field_has_from_) field_from_ = field_to_;
+    if (fcache_.size() != pos_.size() || fcache_field_ != field_) fcache_.assign(pos_.size(), FieldCache{}), fcache_field_ = field_;
     auto run = [&](std::size_t g0, std::size_t g1) {
         for (std::uint32_t k = 0; k < n; ++k)
             substep(h, static_cast<float>(k) / static_cast<float>(n), static_cast<float>(k + 1) / static_cast<float>(n), time_ + h * static_cast<float>(k + 1), s, spheres,
@@ -276,18 +336,27 @@ void GuideSim::step(float dt, std::span<const Attachment> roots, const SimSettin
     else
         run(0, guides_);
     time_ += dt;
+    field_from_ = field_to_, field_has_from_ = field_ != nullptr;
 
     stats_ = {};
     stats_.guides = guides_;
     stats_.points = static_cast<std::uint32_t>(pos_.size());
+    const FieldRef field_end = place_field(field_, field_to_, 0.0f);
     for (std::uint32_t g = 0; g < guides_; ++g)
         for (std::uint32_t j = 1; j < per_; ++j) {
             const std::size_t i = std::size_t(g) * per_ + j;
             const float r = rest_len_[i] * to_of(g).scale;
             if (r > 0) stats_.max_stretch = std::max(stats_.max_stretch, std::abs(len(pos_[i] - pos_[i - 1]) / r - 1.0f));
-            if (!near_collider(pos_[i], spheres, capsules)) continue;
+            if (field_end.field) { // the cached bound as in the substep, at margin 0
+                const FieldCache& fc = fcache_[i];
+                const Vec3 fl = field_end.local(pos_[i]);
+                if ((fc.d - kFieldLipschitz * len(fl - fc.at)) * field_end.scale > 0 &&
+                    !near_collider(pos_[i], spheres, capsules, FieldRef{}))
+                    continue;
+            }
+            if (!near_collider(pos_[i], spheres, capsules, field_end)) continue;
             Vec3 p = pos_[i];
-            const Vec3 push = collide(p, 0.0f, spheres, capsules);
+            const Vec3 push = collide(p, 0.0f, spheres, capsules, field_end);
             stats_.max_penetration = std::max(stats_.max_penetration, len(push));
         }
 }
@@ -310,7 +379,8 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
     const float ang_thr = s.follow_angular > 0 ? s.follow_angular : 1e30f;
     const float lin_thr = s.follow_linear > 0 ? s.follow_linear : 1e30f;
     const Vec3 gh2 = s.gravity * (h * h);
-    const bool collide_any = !spheres.empty() || !capsules.empty();
+    const FieldRef field = place_field(field_, blend(field_from_, field_to_, alpha), margin);
+    const bool collide_any = !spheres.empty() || !capsules.empty() || field.field != nullptr;
     // Guides are independent: blocks of kLanes guides are stepped together in structure-of-arrays
     // form (index j * kLanes + lane) so the per-point work vectorises across guides. Every lane runs
     // the same instructions whatever block it is in, and padding lanes are ignored, so serial and
@@ -469,20 +539,33 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
                         hit[l] |= static_cast<std::int32_t>(cx * cx + cy * cy + cz * cz < r2 * 1.0001f + 1e-12f);
                     }
                 }
+                if (field.field)
+                    for (std::size_t l = 0; l < lanes; ++l) {
+                        if (hit[l] != 0) continue;
+                        const std::size_t k = o + l;
+                        const Vec3 fl = field.local({px[k], py[k], pz[k]});
+                        if (!field.covers(fl)) continue;
+                        // The trilinear field changes by at most sqrt(3) times the distance moved,
+                        // so a point that stays clear of the margin since its last sample skips it.
+                        FieldCache& fc = fcache_[(b0 + l) * per_ + j];
+                        if ((fc.d - kFieldLipschitz * len(fl - fc.at)) * field.scale >= margin) continue;
+                        fc.at = fl, fc.d = field.field->sample(fl);
+                        hit[l] = static_cast<std::int32_t>(fc.d * field.scale < margin);
+                    }
                 for (std::size_t l = 0; l < lanes; ++l) {
                     if (hit[l] == 0) continue;
                     const std::size_t k = o + l;
                     Vec3 pj{px[k], py[k], pz[k]};
                     const Vec3 before{bx[l], by[l], bz[l]};
                     const Vec3 parent{px[op + l], py[op + l], pz[op + l]};
-                    const Vec3 push = collide(pj, margin, spheres, capsules);
+                    const Vec3 push = collide(pj, margin, spheres, capsules, field);
                     if (math::dot(push, push) > 0) {
                         // Alternate length and contact a few times so the point slides along the
                         // body to where both hold, then settle contact last: a draped strand may
                         // stretch a fraction of a millimetre rather than sink into the body.
                         for (int n = 0; n < 4; ++n) {
                             pj = parent + unit(pj - parent) * seg[k];
-                            const Vec3 again = collide(pj, margin, spheres, capsules);
+                            const Vec3 again = collide(pj, margin, spheres, capsules, field);
                             if (math::dot(again, again) <= 1e-14f) break;
                         }
                         if (fric > 0) {

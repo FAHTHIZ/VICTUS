@@ -3,11 +3,13 @@
 // procedural head). "groom/sim_step" is one GuideSim::step of the scalp layer at 60 Hz with the
 // head sphere, items are guide points; "groom/deform_full" rebuilds every render strand at full
 // LOD, items are strand points; "groom/deform_lod50" keeps half the strands and 6 segments.
-// "_1thread" runs serially, "_jobs" on the job system.
+// "groom/sim_step_field" is the same step colliding with the head's distance field instead of the
+// sphere. "_1thread" runs serially, "_jobs" on the job system.
 #include "bench_harness.hpp"
 
 #include "gamut/core/jobs.hpp"
 #include "gamut/groom/component.hpp"
+#include "gamut/groom/field.hpp"
 #include "gamut/groom/simulation.hpp"
 
 #include <cmath>
@@ -24,10 +26,13 @@ int main(int argc, char** argv) {
     if (g.layers.empty()) return 2;
     const groom::Layer& layer = g.layers[0];
     const groom::Sphere head{{0, 0, 0}, c.head_radius};
+    const groom::DistanceField field = groom::build_distance_field(groom::make_head_surface(c.head_radius));
     for (const bool threaded : {false, true}) {
         const std::string suffix = threaded ? "_jobs" : "_1thread";
         jobs::JobSystem* js = threaded ? &workers : nullptr;
-        if (h.selected("groom/sim_step" + suffix)) {
+        for (const bool use_field : {false, true}) {
+            const std::string name = std::string("groom/sim_step") + (use_field ? "_field" : "") + suffix;
+            if (!h.selected(name)) continue;
             groom::GuideSim sim;
             sim.reset(layer, groom::Attachment{});
             groom::SimSettings s;
@@ -36,10 +41,15 @@ int main(int argc, char** argv) {
             const auto step = [&] {
                 t += 1.0f / 60;
                 const groom::Attachment at{{0.05f * std::sin(t * 3.0f), 0, 0}, math::Quat::axis_angle({0, 1, 0}, 0.3f * std::sin(t * 2.0f)), 1.0f};
-                sim.step(1.0f / 60, at, s, std::span(&head, 1), {}, js);
+                if (use_field) {
+                    sim.set_field(&field, at);
+                    sim.step(1.0f / 60, at, s, {}, {}, js);
+                } else {
+                    sim.step(1.0f / 60, at, s, std::span(&head, 1), {}, js);
+                }
             };
             for (int i = 0; i < 60; ++i) step();
-            h.run("groom/sim_step" + suffix, sim.positions().size(), step);
+            h.run(name, sim.positions().size(), step);
         }
         const std::vector<math::Vec3> guides = groom::guide_points(layer);
         groom::StrandBuffer out;
