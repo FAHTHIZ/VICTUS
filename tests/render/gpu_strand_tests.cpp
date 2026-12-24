@@ -764,8 +764,8 @@ TEST_CASE("gpu strands: groom frame cost per pass at 1080p (ADR-0988)") {
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
     SceneRenderer& r = *sr.value();
-    constexpr std::uint32_t W = 1920, H = 1080;
-    auto target = test::make_target(W, H);
+    constexpr std::uint32_t kW = 1920, kH = 1080;
+    auto target = test::make_target(kW, kH);
     const Camera3D cam = Camera3D::look_at({0, 1.6f, 0.42f}, {0, 1.58f, 0});
     runtime::SceneViewSettings sv;
     struct Cost {
@@ -780,9 +780,10 @@ TEST_CASE("gpu strands: groom frame cost per pass at 1080p (ADR-0988)") {
         for (int f = 0; f < kWarm + kTimed; ++f) {
             const runtime::ExtractStats st = runtime::extract_scene(s, assets, r, sv, &cam);
             c.strands = st.groom_strands;
-            REQUIRE(dev.set_gpu_timing(f >= kWarm));
+            // set_gpu_timing returns whether timing is now on, so it is false for warm-up frames.
+            REQUIRE(dev.set_gpu_timing(f >= kWarm) == (f >= kWarm));
             auto cmd = dev.begin_commands();
-            REQUIRE(r.render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+            REQUIRE(r.render(cmd, target, kW, kH, rhi::Format::RGBA8_UNORM).ok());
             cmd.submit_and_wait();
             const auto timings = dev.take_gpu_timings();
             if (f < kWarm) continue;
