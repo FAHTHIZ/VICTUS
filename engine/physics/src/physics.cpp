@@ -17,6 +17,20 @@ namespace detail {
 
 detail::Pose world_pose(const scene::Scene& scene, Entity e) {
     Pose p;
+    // A root with a positive scale and a unit rotation is its own world pose: skip building the
+    // matrix and decomposing it back (most bodies; sync reads every collider each step).
+    if (scene.parent(e).is_null()) {
+        const scene::Transform* t = scene.world().get<scene::Transform>(e);
+        if (!t) return p;
+        const math::Quat& q = t->rotation;
+        const float qq = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+        if (t->scale.x > 0 && t->scale.y > 0 && t->scale.z > 0 && std::fabs(qq - 1.0f) < 1e-4f) {
+            p.position = t->position;
+            p.rotation = math::normalize(t->rotation);
+            p.scale = t->scale;
+            return p;
+        }
+    }
     math::decompose(scene.world_matrix(e), p.position, p.rotation, p.scale);
     p.rotation = math::normalize(p.rotation);
     return p;
