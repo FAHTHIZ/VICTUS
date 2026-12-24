@@ -193,7 +193,7 @@ Native plugins add C/C++ (or any C-ABI language) systems and functions without r
 
 ### Console variables
 
-Settings a console line can change are console variables. Launch a game with `+set name value` to override them, for example `gamut run mygame +set r.quality low +set game.time_scale 0.5` or `gamut_player +set r.render_scale 0.75`. The player knows `r.quality` (low, medium, high, ultra, auto), `r.render_scale` (0.25 to 2), `game.time_scale` (0 to 10, 0 freezes the game) and the `quit` command; unknown names are logged as warnings.
+Settings a console line can change are console variables. Launch a game with `+set name value` to override them, for example `gamut run mygame +set r.quality low +set game.time_scale 0.5` or `gamut_player +set r.render_scale 0.75`. The player knows `r.quality` (low, medium, high, ultra, auto), `r.render_scale` (0.25 to 2), `game.time_scale` (0 to 10, 0 freezes the game), `game.max_fps` (the frame cap; 0 follows the display), `r.show_fps` (1 draws frames per second and frame time in the corner), `audio.volume.master`, `.music`, `.sfx`, `.ui`, `.ambient` and `.voice` (0 to 4), the `screenshot [name]` command (saves the next frame, without the console, to the save folder's `screenshots` folder) and the `quit` command; unknown names are logged as warnings.
 
 Scripts use `cvar.get(name)` (a boolean, number or string; nil if unknown), `cvar.set(name, value)` (true, or nil and a message), `cvar.exec(line)` to run a console line, and `cvar.list(prefix?)` for `{name, help, value}` entries. `cvar.add(name, default, help?, {min=, max=, choices={...}, saved=true})` declares your own tunable, typed by its default, and returns its current value, so a `+set g.enemy_speed 6` given at launch beats the script's default:
 

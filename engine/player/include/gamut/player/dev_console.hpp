@@ -140,6 +140,17 @@ private:
 void draw_dev_console(ImDrawList* dl, DevConsole& console, float width, float height, float scale, double time,
                       float height_fraction = 0.45f);
 
+// Where the `screenshot [name]` console command writes (ADR-1003). An empty name picks the first
+// free screenshot_0001.png, screenshot_0002.png, ... in `dir`; a given name gets ".png" added
+// when it has no extension. Names with path separators, ".." or characters that are not
+// portable in file names are refused, so a console line cannot write outside `dir`.
+[[nodiscard]] Result<fs::Path> screenshot_path(const fs::Path& dir, std::string_view name);
+
+// The `r.show_fps` overlay text: frames per second and frame time, e.g. "60 fps  16.7 ms".
+[[nodiscard]] std::string fps_overlay_text(float fps, float frame_ms);
+// Draws that text in the top-right corner of a `width` wide frame, on a dark backing.
+void draw_fps_overlay(ImDrawList* dl, float fps, float frame_ms, float width, float scale);
+
 // Whether the console is available: "off" never, "development" in `gamut run` and Studio
 // projects but not exported games, "always" also in exports. Unknown words read as "development".
 [[nodiscard]] bool console_enabled(std::string_view setting, bool packaged) noexcept;

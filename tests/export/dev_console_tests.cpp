@@ -10,6 +10,7 @@
 
 #include <imgui.h>
 
+#include <cstdio>
 #include <filesystem>
 
 using namespace gamut;
@@ -305,4 +306,46 @@ TEST_CASE("dev console: enabled by the project setting, exports only with always
     CHECK(again->settings().developer_console == "always");
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
+}
+
+TEST_CASE("dev console: screenshot names stay inside the screenshot folder") {
+    const fs::Path dir = std::filesystem::temp_directory_path() / "gamut_screenshot_names";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    auto first = player::screenshot_path(dir, "");
+    REQUIRE(first);
+    CHECK(first->filename() == "screenshot_0001.png");
+    { std::FILE* f = std::fopen(first->string().c_str(), "wb"); REQUIRE(f); std::fclose(f); }
+    auto second = player::screenshot_path(dir, "");
+    REQUIRE(second);
+    CHECK(second->filename() == "screenshot_0002.png");
+    auto named = player::screenshot_path(dir, "boss fight");
+    REQUIRE(named);
+    CHECK(*named == dir / "boss fight.png");
+    auto jpg = player::screenshot_path(dir, "title.v2.png");
+    REQUIRE(jpg);
+    CHECK(jpg->filename() == "title.v2.png");
+    for (const char* bad : {"../escape", "a/b", "a\\b", "..", "C:x", "tab\there"})
+        CHECK_FALSE(player::screenshot_path(dir, bad));
+    CHECK_FALSE(player::screenshot_path(dir, std::string(200, 'a')));
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("dev console: the FPS overlay text and drawing") {
+    CHECK(player::fps_overlay_text(59.6f, 16.74f) == "60 fps  16.7 ms");
+    CHECK(player::fps_overlay_text(-1.0f, -2.0f) == "0 fps  0.0 ms");
+    ImGuiContext* ctx = ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = {640, 360};
+    io.DeltaTime = 1.0f / 60.0f;
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+    ImGui::NewFrame();
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    player::draw_fps_overlay(dl, 60.0f, 16.7f, 640, 1.0f);
+    CHECK(dl->VtxBuffer.Size > 40); // the backing and the glyphs
+    bool right = true;
+    for (const auto& v : dl->VtxBuffer) right = right && v.pos.x > 400 && v.pos.x <= 640;
+    CHECK(right); // in the top-right corner
+    ImGui::EndFrame();
+    ImGui::DestroyContext(ctx);
 }

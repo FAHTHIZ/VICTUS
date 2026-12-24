@@ -10,6 +10,7 @@
 #include <array>
 #include <cfloat>
 #include <cmath>
+#include <cstdio>
 #include <format>
 #include <filesystem>
 #include <system_error>
@@ -427,6 +428,51 @@ bool console_enabled(std::string_view setting, bool packaged) noexcept {
     if (setting == "off") return false;
     if (setting == "always") return true;
     return !packaged;
+}
+
+Result<fs::Path> screenshot_path(const fs::Path& dir, std::string_view name) {
+    if (name.empty()) {
+        for (int i = 1; i <= 9999; ++i) {
+            char buf[32];
+            std::snprintf(buf, sizeof buf, "screenshot_%04d.png", i);
+            std::error_code ec;
+            if (!std::filesystem::exists(dir / buf, ec)) return dir / buf;
+        }
+        return Error{ErrorCode::AlreadyExists, "screenshot: 9999 screenshots already exist; pass a name"};
+    }
+    if (name.size() > 120 || name == "." || name == ".." || name.find("..") != std::string_view::npos)
+        return Error{ErrorCode::InvalidArgument, std::format("screenshot: '{}' is not a usable file name", name)};
+    for (const char c : name) {
+        const auto u = static_cast<unsigned char>(c);
+        const bool ok = (u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z') || (u >= '0' && u <= '9') || c == '_' ||
+                        c == '-' || c == '.' || c == ' ';
+        if (!ok)
+            return Error{ErrorCode::InvalidArgument,
+                         std::format("screenshot: '{}' may only use letters, digits, space, '_', '-' and '.'", name)};
+    }
+    fs::Path file{std::string(name)};
+    if (!file.has_extension()) file += ".png";
+    return dir / file;
+}
+
+std::string fps_overlay_text(float fps, float frame_ms) {
+    return std::format("{:.0f} fps  {:.1f} ms", std::max(0.0f, fps), std::max(0.0f, frame_ms));
+}
+
+void draw_fps_overlay(ImDrawList* dl, float fps, float frame_ms, float width, float scale) {
+    if (!dl || width <= 0) return;
+    scale = std::clamp(scale, 0.5f, 4.0f);
+    const std::string text = fps_overlay_text(fps, frame_ms);
+    ImFont* font = ImGui::GetFont();
+    const float size = std::round(15.0f * scale);
+    const float pad = std::round(6.0f * scale);
+    const ImVec2 ext = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());
+    const ImVec2 lo{width - ext.x - pad * 3, pad};
+    dl->AddRectFilled(lo, {width - pad, lo.y + ext.y + pad * 2}, IM_COL32(12, 14, 18, 190), 3.0f * scale);
+    const ImU32 color = fps >= 55.0f ? IM_COL32(140, 230, 140, 255)
+                        : fps >= 28.0f ? IM_COL32(255, 205, 90, 255)
+                                       : IM_COL32(255, 110, 100, 255);
+    dl->AddText(font, size, {lo.x + pad, lo.y + pad}, color, text.c_str());
 }
 
 } // namespace gamut::player

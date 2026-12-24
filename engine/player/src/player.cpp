@@ -48,6 +48,7 @@
 #include <emscripten.h>
 #endif
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <chrono>
@@ -615,6 +616,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     std::uint32_t fw = 0, fh = 0;
     // Dear ImGui context that draws the developer console (ADR-1001), created when first opened.
     std::unique_ptr<ui::UiContext> console_ui;
+    bool overlay_failed = false;
     const double start = platform::Platform::seconds();
     double last = start;
     // Frame cap (interactive runs with a target frame rate): sleep the rest of each frame period
@@ -622,8 +624,10 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     // frames a second it cannot sustain, heat up and throttle; holding the target steadily is
     // what keeps a low-end GPU cool. Dynamic resolution is fed the frame's busy time (excluding
     // this sleep) so the cap does not read as a slow frame.
-    const bool frame_cap = target_fps > 0 && o.max_frames == 0 && o.replay.empty() && o.record.empty();
-    const double frame_period = frame_cap ? 1.0 / static_cast<double>(target_fps) : 0.0;
+    // game.max_fps (ADR-1003) changes the cap while the game runs.
+    const bool frame_cap_allowed = o.max_frames == 0 && o.replay.empty() && o.record.empty();
+    bool frame_cap = target_fps > 0 && frame_cap_allowed;
+    double frame_period = frame_cap ? 1.0 / static_cast<double>(target_fps) : 0.0;
     double frame_begin = start;
     float busy_ms = 0.0f;
     Status result;
@@ -780,9 +784,11 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     auto& cvars = cvar::global();
     struct CvarScope {
         cvar::Registry& r;
+        std::vector<std::string> names{"r.quality", "r.render_scale", "game.time_scale", "quit",
+                                       "game.max_fps", "r.show_fps", "screenshot"};
         ~CvarScope() {
             for (const auto& n : r.pending()) GAMUT_LOG_WARN("player", "+set {}: nothing declared this console variable", n);
-            for (const char* n : {"r.quality", "r.render_scale", "game.time_scale", "quit"}) r.remove(n);
+            for (const auto& n : names) r.remove(n);
         }
     } cvar_scope{cvars};
     bool cvar_quit = false;
@@ -808,6 +814,40 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         cvar_quit = true;
         return std::string("quitting");
     });
+    // Player tuning from the console or `+set` (ADR-1003): the frame cap, an FPS overlay, the
+    // audio bus volumes and screenshots.
+    if (cvars.add_int("game.max_fps", target_fps > 0 ? target_fps : 0,
+                      "frame rate cap for interactive runs (0 = the display's refresh rate)", 0, 1000)) {
+        cvars.on_change("game.max_fps", [&, frame_cap_allowed](const cvar::Var& var) {
+            const auto fps = var.get_int();
+            frame_cap = frame_cap_allowed && fps > 0;
+            frame_period = frame_cap ? 1.0 / static_cast<double>(fps) : 0.0;
+            frame_begin = platform::Platform::seconds();
+        });
+    }
+    const cvar::Var* show_fps = cvars.add_bool("r.show_fps", false, "draw frames per second in the corner").value_or(nullptr);
+    if (audio_engine) {
+        for (std::size_t i = 0; i < audio::kBusCount; ++i) {
+            const auto bus = static_cast<audio::Bus>(i);
+            std::string name = "audio.volume.";
+            for (const char c : audio::bus_name(bus)) name += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (!cvars.add_float(name, (*audio_engine)->bus_volume(bus), std::format("{} bus volume (1 = unchanged)", audio::bus_name(bus)), 0.0, 4.0))
+                continue;
+            cvar_scope.names.push_back(name);
+            cvars.on_change(name, [&audio_engine, bus](const cvar::Var& var) { (*audio_engine)->set_bus_volume(bus, var.get_float()); });
+        }
+    }
+    std::optional<fs::Path> screenshot_pending;
+    const fs::Path screenshot_dir = so.save_directory / "screenshots";
+    if (window && frame_cap_allowed) {
+        (void)cvars.add_command("screenshot", "save the next frame as a PNG: screenshot [name]",
+                                [&](std::span<const std::string> args) -> Result<std::string> {
+                                    auto shot = screenshot_path(screenshot_dir, args.empty() ? std::string_view{} : std::string_view{args[0]});
+                                    if (!shot) return std::move(shot).error();
+                                    screenshot_pending = *shot;
+                                    return std::format("saving {}", shot->string());
+                                });
+    }
     for (const auto& w : cvars.apply_args(o.cvar_args)) GAMUT_LOG_WARN("player", "{}", w);
     for (const auto& n : cvars.pending())
         GAMUT_LOG_INFO("player", "+set {}: no such variable yet; it applies when a script declares it (cvar.add)", n);
@@ -1094,21 +1134,28 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         last_view_passes = rendered->mode == runtime::ViewMode::ThreeD
                                ? static_cast<std::uint32_t>(view->renderer().graph_info().executed_passes.size())
                                : 0;
-        if (console && console->is_open()) {
+        // Overlays (the console, r.show_fps) are left out of a console screenshot's frame.
+        const bool draw_console = console && console->is_open() && !screenshot_pending;
+        const bool draw_fps = show_fps && show_fps->get_bool() && !screenshot_pending && window;
+        if ((draw_console || draw_fps) && !overlay_failed) {
             if (!console_ui) {
                 auto u = ui::UiContext::create(*gpu, rhi::Format::RGBA8_UNORM, nullptr, nullptr, {});
                 if (u) {
                     console_ui = std::move(u).value();
                 } else {
                     GAMUT_LOG_WARN("player", "developer console: {}", u.error().message);
-                    console.reset();
+                    overlay_failed = true;
                 }
             }
             if (console_ui) {
                 const float scale = std::max(1.0f, (*window)->display_scale());
                 console_ui->new_frame(dt, {static_cast<float>(fw), static_cast<float>(fh)});
-                draw_dev_console(ImGui::GetForegroundDrawList(), *console, static_cast<float>(fw), static_cast<float>(fh),
-                                 scale, platform::Platform::seconds());
+                if (draw_console)
+                    draw_dev_console(ImGui::GetForegroundDrawList(), *console, static_cast<float>(fw), static_cast<float>(fh),
+                                     scale, platform::Platform::seconds());
+                if (draw_fps)
+                    draw_fps_overlay(ImGui::GetForegroundDrawList(), gameplay::graphics_settings(scene).fps,
+                                     frame_cap ? busy_ms : dt * 1000.0f, static_cast<float>(fw), scale);
                 if (auto st = console_ui->render_to(cmd, frame, false); !st)
                     GAMUT_LOG_WARN("player", "developer console: {}", st.error().message);
             }
@@ -1131,7 +1178,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             video_audio.insert(video_audio.end(), audio_block.begin(), audio_block.end());
         }
         const bool video_frame = recording_video && report.frames % video_every == 0;
-        if (!last_frame && !capture && !video_frame) {
+        if (!last_frame && !capture && !video_frame && !screenshot_pending) {
             cmd.submit();
             continue;
         }
@@ -1143,6 +1190,15 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             for (std::size_t i = 3; i < img.pixels.size(); i += 4) img.pixels[i] = 255;
             return render::save_png(png, img);
         };
+        if (screenshot_pending) {
+            std::error_code dir_ec;
+            std::filesystem::create_directories(screenshot_pending->parent_path(), dir_ec);
+            if (auto st = save_frame(*screenshot_pending); st)
+                GAMUT_LOG_INFO("player", "screenshot saved to {}", screenshot_pending->string());
+            else
+                GAMUT_LOG_WARN("player", "screenshot: {}", st.error().message);
+            screenshot_pending.reset();
+        }
         if (video_frame) {
             if (!video_out) {
                 auto enc = VideoEncoder::open(o.video, static_cast<int>(fw), static_cast<int>(fh), static_cast<int>(o.video_fps));

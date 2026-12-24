@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1003: Player console variables for the frame cap, an FPS overlay, bus volumes and screenshots
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** The in-game console (ADR-1001) could change only `r.quality`, `r.render_scale` and `game.time_scale`. Testing a build also needs the frame rate in view, a different frame cap, a quieter music bus and a screenshot of the moment, and each of those meant a restart with other options or a script. Unreal (`stat fps`, `t.MaxFPS`, `HighResShot`), Source (`fps_max`, `screenshot`) and Godot's debug monitors offer these from the console.
+
+**Decision:** `player::run` adds `game.max_fps` (0 to 1000, starting at the project's target rate; 0 follows the display), `r.show_fps` (off by default; draws frames per second and frame time in the top-right corner through the console's Dear ImGui context), `audio.volume.<bus>` for the six buses (master, music, sfx, ui, ambient, voice; 0 to 4, starting at the engine's current volume, applied with `AudioEngine::set_bus_volume`) and a `screenshot [name]` command. The frame cap only applies to interactive runs, as before, so fixed-frame, recorded and replayed runs are unchanged. `screenshot` exists in windowed interactive runs; `player::screenshot_path` writes into the save directory's `screenshots` folder, picks the first free `screenshot_NNNN.png` when no name is given, adds `.png` when the name has none and refuses names with path separators, `..` or characters outside letters, digits, space, `_`, `-` and `.`. The frame that is saved leaves out the console and the FPS overlay. Everything is removed from the registry when `run` returns, as with the earlier variables.
+
+**Consequences:** A tester can check frame rate, try a 30 fps cap or mute music from the console or with `+set` at launch. Changing `game.max_fps` does not change dynamic resolution's frame-time target, which still follows the project setting. Game code that sets bus volumes itself (an options menu) does not update the `audio.volume.*` values shown by the console. Evidence: `gamut_export_tests` `dev console: screenshot names stay inside the screenshot folder` and `dev console: the FPS overlay text and drawing`; a 30-frame xvfb run of the platformer sample with `+set audio.volume.music 0.5` exits 0. The screenshot command and the overlay in a live window were not exercised by an automated test.
+
 ### ADR-0997: Kinematic groom steps ease into the rest pose
 
 **Status:** Accepted (2026-12-24).

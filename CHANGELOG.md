@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Player console variables (ADR-1003): `game.max_fps`, an `r.show_fps` overlay, `audio.volume.<bus>` for the six audio buses and a `screenshot [name]` command that saves the next frame without overlays into the save folder.
 - Build: Gamut targets with the same compile options share one precompiled standard-library header (3 for 92 targets) instead of each building its own 113 MB copy (about 10 GB and 5 CPU-minutes in a full Debug build), and `GAMUT_DEBUG_INFO` (`full`, `lines`, `none`) shrinks Debug build directories on small disks (docs/BUILDING.md).
 - Physics sync reads an unparented body's pose straight from its Transform instead of building and decomposing its world matrix: a resting 4 096-box scene steps in 0.38 ms instead of 0.59 ms (1 024 boxes: 0.14 to 0.086 ms, `physics3d/step_*_boxes_sleeping`).
 - MIMIC hair shine (ADR-0777): `hair.shine` (-1..1) makes scalp hair glossy (roughness down to 0.3) or dry; the face review tool takes `fov=` and `keyrgb=` for a long-lens, cool-key comparison with a portrait photo. The Nova recipe gets neutral skin warmth, lower and straighter dense brows, silver wire glasses and a shorter parted fringe with shine.
