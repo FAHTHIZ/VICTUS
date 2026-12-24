@@ -11,7 +11,10 @@
 #include "gamut/scene/scene.hpp"
 
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <map>
+#include <string>
 
 using namespace gamut;
 using namespace gamut::render;
@@ -576,4 +579,107 @@ TEST_CASE("gpu strands: the compute deform matches deform_strands (ADR-0982)") {
     }
     dev.destroy(*rb);
     dev.destroy(*ob);
+}
+
+// GPU cost of a full groom at 1080p (scalp, brows, lashes and beard filling the frame), per
+// render-graph pass from timestamp queries (ADR-0500). Needs a device with timestamps (the SDL
+// preview build); elsewhere it only reports that it was skipped. The numbers go to the log for
+// the hardware validation record; the checks only keep the hair passes from being missing.
+TEST_CASE("gpu strands: groom frame cost per pass at 1080p (ADR-0988)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    if (!dev.gpu_timing_supported()) {
+        MESSAGE("GPU timing unsupported here; groom frame cost not measured");
+        if (std::getenv("GAMUT_REQUIRE_GPU_TIMING")) FAIL("GAMUT_REQUIRE_GPU_TIMING set but timing is unsupported");
+        return;
+    }
+    struct Off {
+        rhi::Device& d;
+        ~Off() {
+            d.set_gpu_timing(false);
+            (void)d.take_gpu_timings();
+        }
+    } off{dev};
+    groom::register_components();
+    scene::Scene s;
+    const scene::Entity sun = s.create("Sun");
+    s.world().add<scene::LightComponent>(sun).intensity = 3.0f;
+    s.world().get<scene::Transform>(sun)->rotation = math::Quat::axis_angle({1, 0, 0}, -0.9f);
+    const scene::Entity head = s.create("Head");
+    s.world().get<scene::Transform>(head)->position = {0, 1.6f, 0};
+    auto& g = s.world().add<groom::GroomComponent>(head);
+    g.regions = "scalp, eyebrows, eyelashes, beard";
+    g.density_scale = 1.0f;
+    g.simulate = false;
+    const scene::Entity skull = s.create("Skull");
+    s.world().get<scene::Transform>(skull)->position = {0, 1.6f, 0};
+    s.world().get<scene::Transform>(skull)->scale = {0.19f, 0.21f, 0.22f};
+    s.world().add<scene::MeshRendererComponent>(skull).primitive = "sphere";
+    s.update_transforms();
+
+    runtime::GpuAssetCache assets(ctx, nullptr);
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    constexpr std::uint32_t W = 1920, H = 1080;
+    auto target = test::make_target(W, H);
+    const Camera3D cam = Camera3D::look_at({0, 1.6f, 0.42f}, {0, 1.58f, 0});
+    runtime::SceneViewSettings sv;
+    struct Cost {
+        double total{0};
+        std::map<std::string, double> passes;
+        std::uint32_t strands{0};
+    };
+    const auto measure = [&](const RenderSettings& rs) {
+        r.set_settings(rs);
+        Cost c;
+        constexpr int kWarm = 4, kTimed = 6;
+        for (int f = 0; f < kWarm + kTimed; ++f) {
+            const runtime::ExtractStats st = runtime::extract_scene(s, assets, r, sv, &cam);
+            c.strands = st.groom_strands;
+            REQUIRE(dev.set_gpu_timing(f >= kWarm));
+            auto cmd = dev.begin_commands();
+            REQUIRE(r.render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+            cmd.submit_and_wait();
+            const auto timings = dev.take_gpu_timings();
+            if (f < kWarm) continue;
+            for (const auto& t : timings) {
+                c.passes[t.label] += t.ms / kTimed;
+                c.total += t.ms / kTimed;
+            }
+        }
+        return c;
+    };
+    const auto hair_ms = [](const Cost& c) {
+        double ms = 0;
+        for (const auto& [name, t] : c.passes)
+            if (name.find("hair") != std::string::npos || name.find("strand") != std::string::npos) ms += t;
+        return ms;
+    };
+    const auto report = [&](const char* what, const Cost& c) {
+        std::string summary;
+        for (const auto& [name, t] : c.passes)
+            if (t >= 0.05) summary += name + "=" + std::to_string(t).substr(0, 5) + " ";
+        MESSAGE(what << ": " << c.strands << " strands, frame " << c.total << " ms, hair passes " << hair_ms(c) << " ms; " << summary);
+    };
+    RenderSettings rs = RenderSettings::preset(QualityTier::High);
+    rs.render_scale = 1.0f;
+    const Cost full = measure(rs);
+    report("High, blended strands and deep opacity map", full);
+    RenderSettings dither = rs;
+    dither.strand_blend = false;
+    const Cost d = measure(dither);
+    report("High, dithered strands", d);
+    RenderSettings cascades = rs;
+    cascades.hair_opacity_map = false;
+    const Cost cs = measure(cascades);
+    report("High, strands in the shadow cascades", cs);
+    MESSAGE("blending costs " << full.total - d.total << " ms, the deep opacity map " << full.total - cs.total << " ms");
+    CHECK(full.strands > 1000);
+    CHECK(full.passes.count("hair_resolve") == 1);
+    CHECK(full.passes.count("hair_resolve") + d.passes.count("hair_resolve") == 1);
+    CHECK(full.total > 0.0);
+    assets.clear();
+    dev.destroy(target);
 }

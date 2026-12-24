@@ -499,9 +499,15 @@ def workload_engine_test(ctx):
     if "Tesla" not in vk and "NVIDIA" not in vk:
         raise RuntimeError("Vulkan does not see the NVIDIA GPU: %s" % vk)
 
+    # params.sdl_preview=1 builds against the pinned SDL preview, whose timestamp queries give
+    # per-pass GPU times (ADR-0500); GAMUT_REQUIRE_GPU_TIMING then fails a run that cannot time.
+    preview = str(ctx.params.get("sdl_preview", "")).lower() in ("1", "true", "on", "yes")
+    if preview:
+        env["GAMUT_REQUIRE_GPU_TIMING"] = "1"
+    m["sdl_preview"] = preview
     rc, m["configure_seconds"] = _run_logged(
         ctx, "cmake -S %s -B %s -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_BUILD_TESTS=ON "
-             "-DGAMUT_BUILD_BENCHMARKS=OFF" % (src, build), log, 1800, env=env)
+             "-DGAMUT_BUILD_BENCHMARKS=OFF%s" % (src, build, " -DGAMUT_SDL_PREVIEW=ON" if preview else ""), log, 1800, env=env)
     if rc != 0:
         raise RuntimeError("configure failed (see engine_test.log)")
     rc, m["build_seconds"] = _run_logged(ctx, "cmake --build %s -j%d --target %s" % (build, jobs, targets), log,
