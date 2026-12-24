@@ -245,6 +245,12 @@ typedef struct GamutEditorV2 {
     /* Gizmo drawing, world space, colours 0..1. */
     void (*draw_line)(GamutDraw* draw, const float a[3], const float b[3], const float rgba[4]);
     void (*draw_circle)(GamutDraw* draw, const float center[3], const float normal[3], float radius, const float rgba[4]);
+    /* A draggable point (ADR-1071; check struct_size covers this field, older Studios lack it):
+     * `key` of the gizmo's component holds [x, y, z] in the entity's local space (missing: the
+     * origin). Studio draws a square at it; dragging it in the viewport moves it on the
+     * horizontal plane through it (Shift: facing the camera), writing `key` live, and the
+     * release is one undo step. rgba NULL: yellow. */
+    void (*handle_point)(GamutDraw* draw, const char* key, const float rgba[4]);
 } GamutEditorV2;
 
 /* ---- "gamut.ui.1" (API 1.3) ------------------------------------------------------------ */

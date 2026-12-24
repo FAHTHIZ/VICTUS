@@ -574,6 +574,24 @@ public:
     // Fills the gizmo lines plugins draw for the selected entities; returns the line count.
     std::size_t collect_plugin_gizmo_lines(scene::Scene& s);
     [[nodiscard]] const std::vector<physics::DebugLine>& plugin_gizmo_lines() const noexcept { return plugin_gizmo_scratch_; }
+    // Draggable plugin handles (ADR-1071): points that gamut.editor.2 gizmos expose with
+    // handle_point, collected with the gizmo lines. `local` is the key's value in entity space.
+    struct PluginHandle {
+        Uuid entity;
+        std::string component, key;
+        math::Vec3 local, world;
+        math::Vec4 color;
+    };
+    [[nodiscard]] const std::vector<PluginHandle>& plugin_handles() const noexcept { return plugin_handles_; }
+    // Viewport pointer API (tests, tools): press picks the handle under `pixel` (viewport pixels)
+    // and starts a drag on the horizontal plane through it (`vertical`: facing the camera); drag
+    // moves it, writing the key live; release records one undo step when it moved; cancel puts
+    // it back. press is false when no handle is under the pointer.
+    bool plugin_handle_press(math::Vec2 pixel, math::Vec2 size, bool vertical = false);
+    void plugin_handle_drag(math::Vec2 pixel, math::Vec2 size);
+    bool plugin_handle_release();
+    void plugin_handle_cancel();
+    [[nodiscard]] bool plugin_handle_dragging() const noexcept { return plugin_handle_drag_.has_value(); }
     // Writes "enabled" into the plugin's manifest and reloads.
     Status set_plugin_enabled(std::string_view name, bool enabled);
     // Creates plugins/<name> from the C template (plugin::scaffold) and rescans.
@@ -3874,6 +3892,16 @@ private:
         std::vector<EntityState> before;
     };
     std::optional<SplineDrag> spline_drag_;
+    struct PluginHandleDrag {
+        Uuid entity;
+        std::string component, key;
+        math::Vec3 original, grab;
+        spline_edit::Plane plane;
+        std::vector<EntityState> before;
+    };
+    std::optional<PluginHandleDrag> plugin_handle_drag_;
+    std::vector<PluginHandle> plugin_handles_;
+    bool plugin_handle_viewport(math::Vec2 origin, math::Vec2 size, bool usable);
     int spline_point_selected_{-1};
     // Handles the viewport pointer for spline points; true when it took the click.
     bool spline_point_viewport(math::Vec2 origin, math::Vec2 size, bool usable);
