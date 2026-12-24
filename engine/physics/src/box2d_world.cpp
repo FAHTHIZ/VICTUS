@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <cfloat>
 #include <cmath>
 #include <deque>
@@ -98,8 +99,11 @@ public:
             const bool outline = col.shape == Collider2DComponent::Shape::Polygon || col.shape == Collider2DComponent::Shape::Chain;
             const math::Vec3 scale = outline ? pose.scale : abs(pose.scale);
             const math::Vec2 p{pose.position.x, pose.position.y};
-            const float angle = z_angle(pose.rotation);
             auto it = bodies_.find(e.bits());
+            const float angle = it != bodies_.end() && std::memcmp(&it->second.synced_rotation, &pose.rotation,
+                                                                   sizeof(math::Quat)) == 0
+                                    ? it->second.synced_angle
+                                    : z_angle(pose.rotation);
             if (it != bodies_.end()) {
                 Entry& b = it->second;
                 const bool same = b.collider == col && b.has_rb == (rb != nullptr) && (!rb || b.rb == *rb) &&
@@ -147,6 +151,8 @@ public:
             }
             b.position = p;
             b.angle = angle;
+            b.synced_rotation = pose.rotation;
+            b.synced_angle = angle;
         };
         scene.world().each_archetype<Collider2DComponent>([&](ecs::Archetype& a) {
             if (a.column_data<CharacterController2DComponent>()) return; // the character owns its shape
@@ -408,6 +414,10 @@ private:
         math::Quat rotation3d;
         std::uint64_t seen{0};
         bool moving{false};
+        // The rotation sync last read from the Transform and z_angle() of it, bit for bit: a body
+        // whose rotation did not change skips the atan2 (ADR-1107).
+        math::Quat synced_rotation{0, 0, 0, 0};
+        float synced_angle{0};
     };
 
     const Entry* find(Entity e) const {

@@ -10385,3 +10385,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** The write-back uses `GetBodyInterfaceNoLock()`. It runs on the thread that called `Update`, after that call has returned, and no other thread creates, removes or moves Jolt bodies then, which is the case Jolt documents the no-lock interface for. The rest of the 3D world keeps the locking interface.
 
 **Consequences:** physics3d/step_4096_boxes_sleeping_1thread drops from 11.66M to 9.53M instructions over 5 steps (callgrind). Interleaved wall time: step_1024_boxes_sleeping_1thread 0.063 to 0.047 ms and step_4096_boxes_sleeping_1thread 0.285 to 0.250 ms, with the `_jobs` variants alike; awake steps are within noise. Physics tests pass unchanged. Code that later moves the write-back off the stepping thread, or overlaps it with body edits on another thread, must go back to the locking interface.
+
+### ADR-1107: 2D physics sync caches each body's Z angle
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** Every step, `Box2DWorld::sync` turns each collider's world rotation into a Z angle with `z_angle` (an `atan2f`) to detect gameplay moves. For a settled 2D pile, after ADR-1105, that call was 23% of the step. The stored `Entry::angle` cannot serve as a cache: the write-back sets it from Box2D and rebuilds `rotation3d` with `with_z_angle`, so `z_angle(rotation3d)` need not equal it bit for bit.
+
+**Decision:** Each body entry also keeps the exact rotation sync last read and the angle computed from it. When the new rotation is bitwise equal to that one, sync reuses the stored angle; otherwise it calls `z_angle` as before. Because `z_angle` is a pure function of those bits, every value sync computes, compares and stores is the same as before.
+
+**Consequences:** physics2d/step_4000_boxes_sleeping_1thread drops from 9.90M to 7.78M instructions over 5 steps (callgrind). Interleaved wall time: step_4000_boxes_sleeping_1thread 0.246 to 0.202 ms and step_1000_boxes_sleeping_1thread 0.055 to 0.042 ms, with the `_jobs` variants alike; awake steps are within noise. Each 2D body entry grows by 20 bytes. Physics tests pass unchanged.
