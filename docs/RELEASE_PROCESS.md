@@ -1,5 +1,8 @@
 # Release process
 
+> Author's note: No release has been cut yet, but the process is written and tested, so the first
+> one will be boring. Boring is the goal.
+
 How Gamut versions are numbered, what a release contains, and the exact steps to cut one. Tooling: `tools/release/release.py` (tested by `ctest -R gamut_release_tools`) and `.github/workflows/release.yml`. Related: [CHANGELOG.md](../CHANGELOG.md), [SECURITY.md](../SECURITY.md), [DIAGNOSTICS.md](DIAGNOSTICS.md).
 
 ## Versions and compatibility

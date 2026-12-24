@@ -1,5 +1,8 @@
 # MIMIC anatomical foundation: inspection record (Phase 1)
 
+> Author's note: An inspection record, written like one: what was checked, what passed and what is
+> still wrong. It is not a showcase, and none of the renders are cherry-picked.
+
 Status: inspection evidence delivered on 2026-12-23 (ADR-0641). **Phase 1 is not complete.** The
 defect log below lists open foundational defects (individual toes, landmark detail, natural
 asymmetry, texel density, pose contacts) that must be fixed or explicitly accepted before Phase 2 (the quality pass described in

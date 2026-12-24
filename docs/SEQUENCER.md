@@ -1,5 +1,8 @@
 # Timeline sequencer
 
+> Author's note: Cutscenes, opening doors, elevator rides and the dramatic camera pan before the
+> boss fight. If it happens on a timeline, it lives here.
+
 `engine/sequencer` (`GAMUT::Sequencer`, `gamut/sequencer/sequencer.hpp`) plays timelines
 (`.vseq` sequences) for cutscenes, scripted doors and lifts, intros and camera moves. The player,
 the CLI `simulate`/`run` commands, editor play sessions and in-editor clients all run a

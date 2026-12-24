@@ -1,5 +1,8 @@
 # Getting started with Gamut
 
+> Author's note: From an empty machine to a game you can send someone. If any command on this page
+> fails for you, that is a bug in the page, so please open an issue.
+
 This guide takes you from a clean machine to a running game, an open editor and an exported build. Every command here is exercised by CI or by the CLI smoke test (`gamut_cli_smoke`) on Linux; Windows and macOS build and run the non-GPU tests in CI (see [Platform support](PLATFORM_SUPPORT.md)).
 
 ## 1. Install the tools

@@ -1,5 +1,8 @@
 # Gamut Vegetation Library
 
+> Author's note: Three blockout meshes and three foliage cards. Modest, I know. They exist to test
+> the pipeline, not to win art awards.
+
 **Status: starter source assets committed; runtime integration is not yet complete.**
 
 This folder now contains a small, original CC0 starter set: three low-poly OBJ blockout meshes and three scalable SVG foliage cards. They are intentionally modest prototypes for validating import, pivot, material and representation workflows. They are not being presented as finished high-definition vegetation.

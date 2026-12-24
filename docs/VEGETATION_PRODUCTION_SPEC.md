@@ -1,5 +1,8 @@
 # Vegetation production specification
 
+> Author's note: This is the target, not the current state. It describes what a finished vegetation
+> pipeline has to do, so that nothing gets called finished early.
+
 This document expands the vegetation brief into a complete production checklist. It describes target behaviour; it does not imply that unimplemented runtime features already exist.
 
 ## Species and representation contract

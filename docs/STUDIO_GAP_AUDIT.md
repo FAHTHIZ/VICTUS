@@ -1,5 +1,8 @@
 # Studio and developer-tool gap audit (2026-12-20)
 
+> Author's note: A list of everything that annoys a team using Studio all day, ranked. Some items
+> are already fixed and keep their ADR number here as a receipt.
+
 A critical, top-to-bottom pass over Gamut Studio from the point of view of a team developing a game in it every day, often over a remote-desktop link (TeamViewer). Every finding below was checked against the code on `main` on the date above, not against older status pages. Items move to [ROADMAP.md](../ROADMAP.md) as they are scheduled; finished ones keep their ADR number here.
 
 Legend: **P0** blocks or badly slows daily work; **P1** expected by anyone coming from Unity, Godot or Unreal; **P2** polish.

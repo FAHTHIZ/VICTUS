@@ -1,5 +1,8 @@
 # MIMIC body review against reference systems
 
+> Author's note: This page compares MIMIC with the best human-body systems out there, and MIMIC
+> mostly loses. That is the point: you can't fix a gap you won't write down.
+
 A harsh, standing review of MIMIC's male and female bodies against the human-body systems artists
 compare it with (MetaHuman, Daz Genesis 8/9, Character Creator, MHR), and against anatomy references.
 It answers three questions: why MIMIC still looks worse, whether the vertex count is the cause, and

@@ -1,5 +1,8 @@
 # Native plugins
 
+> Author's note: Plugins let you add C or C++ to a game without rebuilding the engine. The ABI is
+> versioned, so a plugin you build today keeps loading after an engine update.
+
 Gamut loads native plugins: shared libraries (`.so`, `.dll`, `.dylib`) that add per-frame
 systems and functions to a game without rebuilding the engine. Luau scripts call plugin
 functions with `plugins.call`. The design and its reasons are in ADR-0078

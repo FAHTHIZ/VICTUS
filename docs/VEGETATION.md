@@ -1,5 +1,8 @@
 # Gamut Vegetation and environment system
 
+> Author's note: Trees are the gateway drug to open-world scope creep. This page separates what the
+> vegetation system does today from what it is planned to do.
+
 **Status: existing runtime scatter plus committed starter assets; the full species renderer and authoring workflow remain planned.** See [the production specification](VEGETATION_PRODUCTION_SPEC.md) for the complete asset, authoring, rendering, biome, wind, quality and validation requirements.
 
 ## Current implementation boundary

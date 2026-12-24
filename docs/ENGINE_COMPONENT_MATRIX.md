@@ -1,5 +1,9 @@
 # Engine component inventory and ownership matrix
 
+> Author's note: This is a read-only review of every engine component against its upstream
+> dependencies and other engines, done on 2026-12-19. Treat each row as a lead to check, not a
+> verdict.
+
 **Date:** 2026-12-19. **Repository state:** `main` at `0f245a04`. **Method:** three audits of the live tree (graphics and content; characters, simulation and media; foundation, authoring and delivery), each reading the implementation, public API, tests, CI and pinned dependencies and comparing them with upstream releases and other engines through primary sources (release notes, source, documentation). The audits were read-only: they ran no builds, tests or benchmarks, so claims marked unverified or [U] remain hypotheses until code, tests or captures confirm them (see [Contributing](../CONTRIBUTING.md) and [Engine ownership and component research](ENGINE_OWNERSHIP_AND_RESEARCH.md)).
 
 This is the first deliverable of the ownership programme. Update it as evidence arrives; do not treat a row as settled because it is written here.

@@ -1,5 +1,8 @@
 # Android
 
+> Author's note: The APK builds in CI every day. It has still never been installed on a real phone,
+> so read the device sections as "should work" until someone sends a frame-time capture.
+
 Gamut games run on Android arm64 phones and tablets (Android 9 / API 28 and newer; Vulkan 1.1, or OpenGL ES 3.0 without it).
 The Android app is a thin shell: SDL's `SDLActivity` owns the window, input, audio and lifecycle,
 and the whole engine plus the player run natively from `libmain.so`. The game itself is the same

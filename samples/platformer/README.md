@@ -1,5 +1,8 @@
 # Ruin Runner (Gamut sample)
 
+> Author's note: Three levels of ruins, beetles and suspiciously placed spikes. A headless test
+> plays all three to the end on every build, so the jumps are at least possible.
+
 A side-view 2D platformer built only from engine features. Run and jump through three levels of
 grassy ruins: hop over spikes and gaps, stomp the beetles, use the wooden planks you can jump up
 through, raise checkpoint flags and reach the golden banner at the end of each level.

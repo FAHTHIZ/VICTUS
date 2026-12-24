@@ -1,5 +1,8 @@
 # Dialogue
 
+> Author's note: If you can write a screenplay, you can write a Gamut conversation. No node graph
+> spaghetti required (though you can still make some if you miss it).
+
 Gamut conversations are written as screenplays in `.vdlg` text files (ADR-0350). The format is
 close to Yarn Spinner and Ink, so a writer can type a whole scene without a node editor.
 

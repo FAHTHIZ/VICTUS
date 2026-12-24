@@ -1,5 +1,8 @@
 # Gamut Roadmap
 
+> Author's note: This is the honest to-do list. If something you need is not here, it is either done
+> (check the changelog) or nobody has asked for it yet, so please ask.
+
 What is still missing, in priority order. Finished work is not listed: what each subsystem does today is in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md), what changed is in [CHANGELOG.md](CHANGELOG.md), and why is in the [decision records](docs/TECHNOLOGY_DECISIONS.md).
 
 Legend: **[~]** in progress · **[ ]** not started · **[!]** needs hardware or access only the maintainer has.

@@ -1,5 +1,8 @@
 # Brand
 
+> Author's note: The logo has a specific shape, specific colours and specific feelings about being
+> stretched. This page lists all three.
+
 This page describes the Gamut name, identity mark, colours and how to use them. The identity mark is the only brand character: Gamut has no mascot. Brand files are licensed with the repository (Apache-2.0). They live in [`assets/brand/`](../assets/brand/).
 
 <p align="center">
