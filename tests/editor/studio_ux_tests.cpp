@@ -3153,7 +3153,9 @@ TEST_CASE("studio plugins: editor plugins add undoable commands; Play loads play
     CHECK(sfs::is_directory(shadow));
     CHECK_FALSE(sfs::is_empty(shadow));
     CHECK(h.ed->editor_plugins()->status("tools")->library == built);
-    const plugin::PluginManager* before = h.ed->editor_plugins();
+    // Compare load generations, not manager addresses: the replacement manager is allocated
+    // right after the old one is freed and the allocator may return the same block (macOS did).
+    const std::uint64_t before = h.ed->editor_plugin_generation();
     CHECK_FALSE(h.ed->check_plugin_changes(100.0)); // nothing changed
     const auto stamp = sfs::last_write_time(built);
     sfs::copy_file(lib, built, sfs::copy_options::overwrite_existing);
@@ -3161,7 +3163,7 @@ TEST_CASE("studio plugins: editor plugins add undoable commands; Play loads play
     CHECK_FALSE(h.ed->check_plugin_changes(101.0)); // seen, still settling
     CHECK(h.ed->check_plugin_changes(102.0));
     REQUIRE(h.ed->editor_plugins() != nullptr);
-    CHECK(h.ed->editor_plugins() != before);
+    CHECK(h.ed->editor_plugin_generation() == before + 1);
     CHECK(h.ed->editor_plugins()->loaded_count() == 1);
     CHECK(h.ed->editor_plugins()->commands().size() == 5);
     CHECK_FALSE(h.ed->check_plugin_changes(103.0)); // reported once

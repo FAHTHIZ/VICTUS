@@ -547,6 +547,9 @@ public:
     void set_auto_reload_plugins(bool on) noexcept { auto_reload_plugins_ = on; }
     [[nodiscard]] bool auto_reload_plugins() const noexcept { return auto_reload_plugins_; }
     [[nodiscard]] plugin::PluginManager* editor_plugins() noexcept { return editor_plugins_.get(); }
+    // How many times the editor plugins have been (re)loaded this session. Use this, not the
+    // manager's address, to tell a reload happened: a new manager can reuse the freed block.
+    [[nodiscard]] std::uint64_t editor_plugin_generation() const noexcept { return editor_plugin_generation_; }
     [[nodiscard]] plugin::PluginManager* play_plugins() noexcept { return play_plugins_.get(); }
     [[nodiscard]] const std::vector<plugin::Manifest>& plugin_manifests() const noexcept { return plugin_manifests_; }
     // Plugin states from the last Play session (kept after Stop for the Plugins panel).
@@ -2646,6 +2649,7 @@ private:
     std::unique_ptr<runtime::AssetHotReloader> hot_reload_; // watches assets/ while a project is open
     std::unique_ptr<assets::ImportQueue> imports_;          // background imports (ADR-0189)
     std::unique_ptr<plugin::PluginManager> editor_plugins_; // "editor" target, while editing
+    std::uint64_t editor_plugin_generation_ = 0;             // bumped by every reload_plugins() load
     std::unique_ptr<plugin::PluginManager> play_plugins_;   // "player" target, during Play
     std::vector<plugin::Manifest> plugin_manifests_;
     std::vector<plugin::DiscoveryIssue> plugin_issues_;

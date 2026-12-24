@@ -84,6 +84,7 @@ void Editor::reload_plugins() {
     };
     options.extra_interface = [](std::string_view name) { return Editor::plugin_ui_interface(name); };
     editor_plugins_ = std::make_unique<plugin::PluginManager>(std::move(options));
+    ++editor_plugin_generation_;
     editor_plugins_->load(plugin_manifests_);
     for (const auto& st : editor_plugins_->statuses())
         if (st.state == plugin::State::Failed || st.state == plugin::State::Rejected || st.state == plugin::State::Skipped)
