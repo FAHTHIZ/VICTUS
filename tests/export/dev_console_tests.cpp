@@ -10,6 +10,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 
@@ -348,4 +349,75 @@ TEST_CASE("dev console: the FPS overlay text and drawing") {
     CHECK(right); // in the top-right corner
     ImGui::EndFrame();
     ImGui::DestroyContext(ctx);
+}
+
+TEST_CASE("dev console: scene names resolve by path, bare name or a unique part (ADR-1054)") {
+    const std::vector<std::string> scenes{"scenes/main.vscene", "scenes/forest.vscene", "scenes/levels/forest.vscene",
+                                          "scenes/levels/cave.vscene"};
+    CHECK(*player::resolve_scene_name(scenes, "scenes/main.vscene") == "scenes/main.vscene");
+    CHECK(*player::resolve_scene_name(scenes, "scenes/main") == "scenes/main.vscene");
+    CHECK(*player::resolve_scene_name(scenes, "MAIN") == "scenes/main.vscene");
+    CHECK(*player::resolve_scene_name(scenes, "cave") == "scenes/levels/cave.vscene");
+    const auto two = player::resolve_scene_name(scenes, "forest");
+    REQUIRE_FALSE(two.ok());
+    CHECK(two.error().message.find("matches 2 scenes") != std::string::npos);
+    CHECK(*player::resolve_scene_name(scenes, "levels/forest") == "scenes/levels/forest.vscene");
+    CHECK_FALSE(player::resolve_scene_name(scenes, "desert").ok());
+    CHECK_FALSE(player::resolve_scene_name(scenes, "").ok());
+}
+
+TEST_CASE("dev console: game commands load scenes, pause, set gravity and print stats (ADR-1054)") {
+    cvar::Registry reg;
+    std::string running = "scenes/main.vscene";
+    std::vector<std::string> loads;
+    math::Vec3 gravity{0, -9.81f, 0};
+    player::GameConsoleHooks hooks;
+    hooks.current_scene = [&] { return running; };
+    hooks.scenes = [] { return std::vector<std::string>{"scenes/main.vscene", "scenes/levels/cave.vscene"}; };
+    hooks.load_scene = [&](std::string p) -> Status {
+        loads.push_back(std::move(p));
+        return {};
+    };
+    hooks.gravity = [&] { return gravity; };
+    hooks.set_gravity = [&](math::Vec3 g) { gravity = g; };
+    hooks.stats = [] { return std::string("60 fps, frame 10, 3 entities"); };
+    const auto names = player::register_game_commands(reg, hooks);
+    for (const char* n : {"scene.current", "scene.list", "scene.load", "scene.reload", "game.paused", "physics.gravity", "stats"})
+        CHECK(std::find(names.begin(), names.end(), n) != names.end());
+
+    CHECK(*reg.execute("scene.current") == "scenes/main.vscene");
+    const auto list = reg.execute("scene.list");
+    REQUIRE(list.ok());
+    CHECK(list->find("scenes/main.vscene  (running)") != std::string::npos);
+    CHECK(list->find("cave") != std::string::npos);
+    CHECK(*reg.execute("scene.list cave") == "scenes/levels/cave.vscene");
+    CHECK(*reg.execute("scene.load cave") == "loading scenes/levels/cave.vscene");
+    CHECK_FALSE(reg.execute("scene.load").ok());
+    CHECK_FALSE(reg.execute("scene.load desert").ok());
+    REQUIRE(reg.execute("scene.reload").ok());
+    REQUIRE(loads.size() == 2);
+    CHECK(loads[0] == "scenes/levels/cave.vscene");
+    CHECK(loads[1] == "scenes/main.vscene");
+
+    REQUIRE(reg.find("game.paused"));
+    CHECK_FALSE(reg.find("game.paused")->get_bool());
+    REQUIRE(reg.execute("game.paused 1").ok());
+    CHECK(reg.find("game.paused")->get_bool());
+
+    CHECK(reg.execute("physics.gravity")->find("-9.81") != std::string::npos);
+    REQUIRE(reg.execute("physics.gravity -3").ok());
+    CHECK(gravity.y == doctest::Approx(-3.0f));
+    REQUIRE(reg.execute("physics.gravity 1 -2 0.5").ok());
+    CHECK(gravity.x == doctest::Approx(1.0f));
+    CHECK(gravity.z == doctest::Approx(0.5f));
+    CHECK_FALSE(reg.execute("physics.gravity 1 2").ok());
+    CHECK_FALSE(reg.execute("physics.gravity down").ok());
+    CHECK_FALSE(reg.execute("physics.gravity 1e9").ok());
+    CHECK(*reg.execute("stats") == "60 fps, frame 10, 3 entities");
+
+    // Empty hooks leave their commands out.
+    cvar::Registry bare;
+    const auto few = player::register_game_commands(bare, {});
+    CHECK(few == std::vector<std::string>{"game.paused"});
+    CHECK_FALSE(bare.has_command("scene.load"));
 }

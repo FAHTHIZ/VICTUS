@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- The in-game developer console has game commands: `scene.list`, `scene.load <name>`, `scene.reload`, `scene.current`, `game.paused`, `physics.gravity` and `stats` (ADR-1054).
 - Post-process volumes can be spheres: `shape` Sphere with a `radius` (scaled by the entity) applies inside it and fades over `blend_distance` outside (ADR-1053).
 - Animation clips can ping-pong: the clip list and Model Import Settings offer Ping-Pong next to Loop and Once, and Animators and single-clip controller states play forward then backward with markers firing both ways (ADR-1052).
 - Studio can delete a folder that still holds assets: after a confirmation listing what still uses them, the folder and everything in it (companion files included) move to the Trash as one entry that restores with the same IDs (ADR-1051).

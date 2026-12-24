@@ -848,6 +848,41 @@ Result<PlayerReport> run(const PlayerOptions& o) {
                                     return std::format("saving {}", shot->string());
                                 });
     }
+    // Game commands (ADR-1054): scenes, pause, gravity and stats from the console or `+set`.
+    std::optional<std::string> console_scene_load;
+    {
+        player::GameConsoleHooks hooks;
+        hooks.current_scene = [host = scripts->get()] { return host->current_scene(); };
+        hooks.scenes = [root = proj->root()] {
+            std::vector<std::string> out;
+            std::error_code scan_ec;
+            for (auto it = std::filesystem::recursive_directory_iterator(root, scan_ec);
+                 !scan_ec && it != std::filesystem::recursive_directory_iterator(); it.increment(scan_ec)) {
+                const std::string name = it->path().filename().string();
+                if (it->is_directory(scan_ec) && (name.starts_with('.') || name == "build" || name == "exports")) {
+                    it.disable_recursion_pending();
+                    continue;
+                }
+                if (out.size() < 4096 && it->is_regular_file(scan_ec) && it->path().extension() == project::kSceneExtension)
+                    out.push_back(std::filesystem::relative(it->path(), root, scan_ec).generic_string());
+            }
+            std::sort(out.begin(), out.end());
+            return out;
+        };
+        hooks.load_scene = [&console_scene_load](std::string next) -> Status {
+            console_scene_load = std::move(next); // between frames, like scene.load from a script
+            return {};
+        };
+        hooks.gravity = [w = physics_world->get()] { return w->gravity(); };
+        hooks.set_gravity = [w = physics_world->get()](math::Vec3 g) { w->set_gravity(g); };
+        hooks.stats = [&scene, &report] {
+            const auto& g = gameplay::graphics_settings(scene);
+            return std::format("{:.0f} fps, frame {}, {} entities, quality {} at {:.0f}% scale", g.fps, report.frames,
+                               scene.world().alive_count(), g.quality, g.render_scale * 100.0f);
+        };
+        for (auto& n : player::register_game_commands(cvars, std::move(hooks))) cvar_scope.names.push_back(std::move(n));
+    }
+    const cvar::Var* game_paused = cvars.find("game.paused");
     for (const auto& w : cvars.apply_args(o.cvar_args)) GAMUT_LOG_WARN("player", "{}", w);
     for (const auto& n : cvars.pending())
         GAMUT_LOG_INFO("player", "+set {}: no such variable yet; it applies when a script declares it (cvar.add)", n);
@@ -1001,7 +1036,16 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         }
         // game.time_scale scales game time after recording (a capture stores real frame times).
         if (time_scale && !replay) dt *= time_scale->get_float();
+        if (game_paused && game_paused->get_bool() && !replay) dt = 0.0f;
         if (cvar_quit) break;
+        if (console_scene_load) {
+            const std::string next = std::move(*console_scene_load);
+            console_scene_load.reset();
+            if (auto st = (*scripts)->load_scene(scene, next); !st)
+                GAMUT_LOG_WARN("player", "scene.load {}: {}", next, st.error().message);
+            else
+                GAMUT_LOG_INFO("player", "loaded {}", next);
+        }
         gameplay::set_mouse_look_suspended(scene, gameplay::mouse_capture_wanted(scene) && !mouse_captured);
         sim.tick(scene, dt);
         if (window) {

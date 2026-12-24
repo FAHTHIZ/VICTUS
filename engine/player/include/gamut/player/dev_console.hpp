@@ -12,9 +12,14 @@
 #include "gamut/core/fs.hpp"
 #include "gamut/core/log.hpp"
 
+#include "gamut/core/math.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
+#include <optional>
+#include <span>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -150,6 +155,26 @@ void draw_dev_console(ImDrawList* dl, DevConsole& console, float width, float he
 [[nodiscard]] std::string fps_overlay_text(float fps, float frame_ms);
 // Draws that text in the top-right corner of a `width` wide frame, on a dark backing.
 void draw_fps_overlay(ImDrawList* dl, float fps, float frame_ms, float width, float scale);
+
+// What the game commands (ADR-1054) act on; the player fills them in. Empty hooks leave their
+// commands out.
+struct GameConsoleHooks {
+    std::function<std::string()> current_scene;          // project-relative path of the running scene
+    std::function<std::vector<std::string>()> scenes;    // every scene in the project (project-relative)
+    std::function<Status(std::string path)> load_scene;  // switch to `path` between frames
+    std::function<math::Vec3()> gravity;                 // the physics world's 3D gravity
+    std::function<void(math::Vec3)> set_gravity;
+    std::function<std::string()> stats;                  // one or more lines about the running game
+};
+// Registers the game's console commands and variables (ADR-1054) and returns their names (the
+// player removes them when the run ends):
+//   scene.current, scene.list [filter], scene.load <scene>, scene.reload  (a scene by its path, its
+//     path without ".vscene" or a unique file name: "scene.load forest" finds "scenes/forest.vscene")
+//   game.paused (bool: freezes game time; the frame keeps drawing and the console keeps working)
+//   physics.gravity [x y z | y]   stats
+[[nodiscard]] std::vector<std::string> register_game_commands(cvar::Registry& registry, GameConsoleHooks hooks);
+// The scene `query` names among `scenes` (see scene.load), or an error listing close matches.
+[[nodiscard]] Result<std::string> resolve_scene_name(std::span<const std::string> scenes, std::string_view query);
 
 // Whether the console is available: "off" never, "development" in `gamut run` and Studio
 // projects but not exported games, "always" also in exports. Unknown words read as "development".

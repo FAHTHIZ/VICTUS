@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1054: Game commands in the developer console
+
+**Status:** Accepted (2026-12-24). Extends ADR-1001 and ADR-1003.
+
+**Context.** The in-game console could change quality, time scale, frame cap, volumes and take screenshots, but testing a level still meant editing the startup scene or adding a debug menu: Unreal's `open <map>`, Source's `map`/`restart` and Unity development builds' scene switchers have no equivalent. There was no way to freeze the game while inspecting a frame (time scale 0 does, but it is easy to lose the old value), to try a different gravity, or to read basic run statistics.
+
+**Decision.** `player::register_game_commands(registry, GameConsoleHooks)` registers, for each hook the player fills in: `scene.current`; `scene.list [filter]` (every `.vscene` under the project root, skipping dot folders, `build` and `exports`; the running one is marked); `scene.load <scene>`, resolved by `resolve_scene_name` (exact path, path without `.vscene`, a unique file name, or a unique part; ambiguous or unknown names list the candidates); `scene.reload`; `game.paused` (bool; the player zeroes the game's delta time, so rendering, the console and UI drawing continue); `physics.gravity [x y z | y]` (shows or sets the 3D physics world's gravity, values within ±1000); `stats` (frame rate, frame count, entities, quality tier and render scale). Scene loads are deferred to the next frame and go through `ScriptHost::load_scene`, the same path as a script's `scene.load`, so physics, audio, streaming and hosted sessions see a normal transition. The player removes the names when the run ends.
+
+**Consequences.** A tester can jump between levels, freeze a frame and tweak gravity from the console of any development build, and `+set game.paused 1` starts frozen. Not covered: scene params on `scene.load`, 2D gravity, network and debug-draw variables, and memory or GPU timings in `stats`. Evidence: `gamut_export_tests` "dev console: scene names resolve by path, bare name or a unique part (ADR-1054)" and "dev console: game commands load scenes, pause, set gravity and print stats (ADR-1054)"; the player wiring compiles with the `-Werror -Wshadow=local` dev preset but is not driven by an automated windowed run.
+
 ### ADR-1053: Sphere post-process volumes
 
 **Status:** Accepted (2026-12-24). Extends ADR-0418.

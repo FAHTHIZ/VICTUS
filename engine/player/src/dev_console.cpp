@@ -8,9 +8,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <format>
 #include <filesystem>
 #include <system_error>
@@ -428,6 +430,101 @@ bool console_enabled(std::string_view setting, bool packaged) noexcept {
     if (setting == "off") return false;
     if (setting == "always") return true;
     return !packaged;
+}
+
+Result<std::string> resolve_scene_name(std::span<const std::string> scenes, std::string_view query) {
+    constexpr std::string_view kExt = ".vscene";
+    if (query.empty()) return Error{ErrorCode::InvalidArgument, "name a scene (scene.list shows them)"};
+    const auto lower = [](std::string_view s) {
+        std::string out(s);
+        for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return out;
+    };
+    const std::string q = lower(query);
+    const std::string q_ext = q.ends_with(kExt) ? q : q + std::string(kExt);
+    // Exact path (with or without the extension), then a unique file name, then a unique substring.
+    for (const auto& s : scenes)
+        if (lower(s) == q || lower(s) == q_ext) return s;
+    std::vector<std::string> by_name, by_part;
+    for (const auto& s : scenes) {
+        const std::string l = lower(s);
+        const auto slash = l.rfind('/');
+        const std::string file = slash == std::string::npos ? l : l.substr(slash + 1);
+        if (file == q_ext) by_name.push_back(s);
+        if (l.find(q) != std::string::npos) by_part.push_back(s);
+    }
+    if (by_name.size() == 1) return by_name.front();
+    if (by_name.empty() && by_part.size() == 1) return by_part.front();
+    const auto& close = by_name.empty() ? by_part : by_name;
+    if (close.empty()) return Error{ErrorCode::NotFound, std::format("no scene matches '{}' (scene.list shows them)", query)};
+    std::string list;
+    for (std::size_t i = 0; i < close.size() && i < 6; ++i) list += (i ? ", " : "") + close[i];
+    if (close.size() > 6) list += std::format(" and {} more", close.size() - 6);
+    return Error{ErrorCode::InvalidArgument, std::format("'{}' matches {} scenes: {}", query, close.size(), list)};
+}
+
+std::vector<std::string> register_game_commands(cvar::Registry& registry, GameConsoleHooks hooks) {
+    std::vector<std::string> names;
+    const auto command = [&](std::string name, std::string help, cvar::Command fn) {
+        if (registry.add_command(name, std::move(help), std::move(fn)).ok()) names.push_back(std::move(name));
+    };
+    auto h = std::make_shared<GameConsoleHooks>(std::move(hooks));
+    if (h->current_scene)
+        command("scene.current", "print the running scene", [h](std::span<const std::string>) -> Result<std::string> {
+            const std::string s = h->current_scene();
+            return s.empty() ? std::string("no scene is running") : s;
+        });
+    if (h->scenes)
+        command("scene.list", "list the project's scenes: scene.list [filter]", [h](std::span<const std::string> args) -> Result<std::string> {
+            std::string out;
+            std::size_t n = 0;
+            const std::string current = h->current_scene ? h->current_scene() : std::string();
+            for (const auto& s : h->scenes()) {
+                if (!args.empty() && s.find(args[0]) == std::string::npos) continue;
+                out += (n++ ? "\n" : "") + s + (s == current ? "  (running)" : "");
+            }
+            return n ? out : std::string(args.empty() ? "the project has no scenes" : "no scene matches");
+        });
+    if (h->load_scene && h->scenes) {
+        command("scene.load", "switch to a scene: scene.load <path or name>", [h](std::span<const std::string> args) -> Result<std::string> {
+            if (args.empty()) return Error{ErrorCode::InvalidArgument, "usage: scene.load <scene> (scene.list shows them)"};
+            const auto scenes = h->scenes();
+            auto path = resolve_scene_name(scenes, args[0]);
+            if (!path) return std::move(path).error();
+            GAMUT_TRY_STATUS(h->load_scene(*path));
+            return "loading " + *path;
+        });
+        if (h->current_scene)
+            command("scene.reload", "restart the running scene", [h](std::span<const std::string>) -> Result<std::string> {
+                const std::string s = h->current_scene();
+                if (s.empty()) return Error{ErrorCode::InvalidArgument, "no scene is running"};
+                GAMUT_TRY_STATUS(h->load_scene(s));
+                return "reloading " + s;
+            });
+    }
+    if (registry.add_bool("game.paused", false, "freeze game time (the frame keeps drawing)")) names.emplace_back("game.paused");
+    if (h->gravity && h->set_gravity)
+        command("physics.gravity", "show or set gravity: physics.gravity [x y z | y]", [h](std::span<const std::string> args) -> Result<std::string> {
+            if (!args.empty()) {
+                if (args.size() != 1 && args.size() != 3)
+                    return Error{ErrorCode::InvalidArgument, "usage: physics.gravity [x y z] or physics.gravity <y>"};
+                float v[3] = {0, 0, 0};
+                for (std::size_t i = 0; i < args.size(); ++i) {
+                    char* end = nullptr;
+                    v[i] = std::strtof(args[i].c_str(), &end);
+                    if (end == args[i].c_str() || *end != '\0' || !std::isfinite(v[i]) || std::fabs(v[i]) > 1000.0f)
+                        return Error{ErrorCode::InvalidArgument, std::format("physics.gravity: '{}' is not a number from -1000 to 1000", args[i])};
+                }
+                h->set_gravity(args.size() == 1 ? math::Vec3{0, v[0], 0} : math::Vec3{v[0], v[1], v[2]});
+            }
+            const math::Vec3 g = h->gravity();
+            return std::format("gravity {:.3g} {:.3g} {:.3g} m/s2", g.x, g.y, g.z);
+        });
+    if (h->stats)
+        command("stats", "print frame rate, entities and memory of the running game", [h](std::span<const std::string>) -> Result<std::string> {
+            return h->stats();
+        });
+    return names;
 }
 
 Result<fs::Path> screenshot_path(const fs::Path& dir, std::string_view name) {
