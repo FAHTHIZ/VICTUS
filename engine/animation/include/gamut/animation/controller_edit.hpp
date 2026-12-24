@@ -74,6 +74,20 @@ inline constexpr math::Vec2 kGraphNodeSize{150.0f, 44.0f};
 [[nodiscard]] math::Vec2 any_state_position(const Controller& c);
 Status set_graph_position(Controller& c, std::int32_t state, math::Vec2 at); // state -1 = Any State
 
+// Copy and paste of states (ADR-0985). A clipboard holds copies of some states with their graph
+// positions and the transitions whose both ends are among them (indices into `states`). Pasting
+// appends the states under unique names ("Run" -> "Run 2"), offsets their positions, remaps the
+// transitions and returns the new state indices. It fails without changing the controller when a
+// pasted state or condition names a parameter the controller lacks, or when the limits on states
+// or transitions would be exceeded.
+struct StateClipboard {
+    std::vector<ControllerState> states;           // `graph` always set
+    std::vector<ControllerTransition> transitions; // from/to index `states`
+    [[nodiscard]] bool empty() const noexcept { return states.empty(); }
+};
+[[nodiscard]] StateClipboard copy_states(const Controller& c, const std::vector<std::int32_t>& states);
+Result<std::vector<std::int32_t>> paste_states(Controller& c, const StateClipboard& clip, math::Vec2 offset);
+
 // Clip markers (ADR-0579): named events fired when playback passes a point of a clip (ADR-0321).
 // They belong to the whole controller, so layers see them too. Positions are normalized (`at`,
 // 0..1) or seconds (`time`); set_marker keeps whichever form the marker uses.

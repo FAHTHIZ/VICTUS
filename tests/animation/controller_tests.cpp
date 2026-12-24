@@ -919,3 +919,63 @@ TEST_CASE("controller edit: clip markers add, move, rename, delete and round-tri
     auto doc = c.to_json();
     CHECK(doc["markers"].size() == 2);
 }
+
+TEST_CASE("controller edit: copy and paste states with the transitions among them (ADR-0985)") {
+    Controller c = editable();
+    // Jump and Fall with the Jump -> Fall transition; Locomotion -> Jump has one end outside.
+    const StateClipboard clip = copy_states(c, {1, 2, 2, 99});
+    REQUIRE(clip.states.size() == 2);
+    REQUIRE(clip.transitions.size() == 1);
+    CHECK(clip.transitions[0].from == 0);
+    CHECK(clip.transitions[0].to == 1);
+    for (const auto& st : clip.states) CHECK(st.graph.has_value());
+
+    const Vec2 jump_at = graph_position(c, 1);
+    auto pasted = paste_states(c, clip, {40, 40});
+    REQUIRE(pasted.ok());
+    REQUIRE(pasted->size() == 2);
+    CHECK(c.states.size() == 5);
+    CHECK(c.states[3].name == "Jump 2");
+    CHECK(c.states[4].name == "Fall 2");
+    CHECK(c.states[3].clip == "Jump");
+    CHECK_FALSE(c.states[3].loop);
+    CHECK(graph_position(c, 3).x == doctest::Approx(jump_at.x + 40));
+    CHECK(graph_position(c, 3).y == doctest::Approx(jump_at.y + 40));
+    CHECK(c.transitions.size() == 4);
+    CHECK(c.transitions.back().from == 3);
+    CHECK(c.transitions.back().to == 4);
+    CHECK(c.transitions.back().exit_time == doctest::Approx(0.9f));
+    round_trips(c);
+
+    // Pasting again names the next copies "Jump 3" and "Fall 3".
+    REQUIRE(paste_states(c, clip, {80, 80}).ok());
+    CHECK(c.find_state("Jump 3") == 5);
+
+    // Into a layer machine, through edit_machine, conditions resolve against its parameters.
+    const StateClipboard loco = copy_states(c, {0, 1});
+    REQUIRE(loco.transitions.size() == 1); // Locomotion -> Jump, on the "jump" trigger
+    const Status into_layer = edit_machine(c, 0, [&](Controller& m) -> Status {
+        auto r = paste_states(m, loco, {0, 120});
+        if (!r) return std::move(r).error();
+        return {};
+    });
+    REQUIRE_MESSAGE(into_layer.ok(), (into_layer.ok() ? std::string() : into_layer.error().message));
+    const Controller& layer = *c.layers[0].machine;
+    CHECK(layer.find_state("Locomotion") >= 0);
+    CHECK(layer.transitions.back().conditions.at(0).index == c.find_parameter("jump"));
+    round_trips(c);
+}
+
+TEST_CASE("controller edit: pasting refuses states whose parameters are missing, without changing anything") {
+    Controller c = editable();
+    const StateClipboard clip = copy_states(c, {0, 1}); // the blend space reads "speed"
+    auto other = Controller::parse(R"({ "version": 1, "states": [ { "name": "Idle", "clip": "Idle" } ] })", "other.vanim");
+    REQUIRE(other.ok());
+    Controller o = **other;
+    const auto before = json::stringify(o.to_json(), false);
+    auto r = paste_states(o, clip, {0, 0});
+    CHECK_FALSE(r.ok());
+    CHECK(r.error().message.find("speed") != std::string::npos);
+    CHECK(json::stringify(o.to_json(), false) == before);
+    CHECK_FALSE(paste_states(o, StateClipboard{}, {0, 0}).ok());
+}

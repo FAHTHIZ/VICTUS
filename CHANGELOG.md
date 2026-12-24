@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio controller editor (ADR-0985): copy, paste and duplicate states with Ctrl+C, Ctrl+V and Ctrl+D over the graph or from its context menu; the transitions between the copied states come along, names are made unique and a paste is one undo step.
 - Groom shading (ADR-0984): strand hair derives absorption from its colour, uses lobes fitted to the Chiang 2016 fibre model and adds dual-scattering multiple scattering, cutting azimuthal error from 27-65 % to 7-18 % and fixing grey-looking dark strands; `tools/groom/fit_hair_bsdf.py` regenerates and checks the fits.
 - Studio profiling from the command line (ADR-0983): `gamut_editor <project> --frames N --profile FILE` writes the frame profiler summary (frame-time percentiles and the costliest scopes) when the run ends, like `gamut run --profile`.
 - Groom GPU deform (ADR-0982): on devices with compute, render strands are interpolated from the simulated guides by a compute shader that writes the strand palette directly, so the CPU no longer rebuilds every strand each frame and only guide points are uploaded; devices without compute keep the CPU path.

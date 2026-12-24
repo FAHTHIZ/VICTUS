@@ -12,6 +12,7 @@
 #include "gamut/animation/ik.hpp"
 #include "gamut/animation/animation.hpp"
 #include "gamut/animation/controller.hpp"
+#include "gamut/animation/controller_edit.hpp"
 #include "gamut/animation/expression.hpp"
 #include "gamut/animation/eyes.hpp"
 #include "gamut/animation/lipsync.hpp"
@@ -775,6 +776,15 @@ public:
     void set_controller_graph_snap(bool on) noexcept { ctrl_graph_snap_ = on; }
     [[nodiscard]] bool controller_graph_snap() const noexcept { return ctrl_graph_snap_; }
     Status delete_controller_graph_selection();
+    // Copy and paste of states (ADR-0985): Ctrl+C copies the picked states with the transitions
+    // among them, Ctrl+V pastes them under the mouse (`at`, canvas units, is where the copied
+    // group's top-left lands; none = 40 units right and down of the originals), Ctrl+D does both.
+    // The clipboard lives in this Studio session and pastes into any controller or layer that has
+    // the parameters the states use. The pasted states become the selection.
+    Status copy_controller_graph_selection();
+    Status paste_controller_states(std::optional<math::Vec2> at = std::nullopt);
+    Status duplicate_controller_graph_selection();
+    [[nodiscard]] std::size_t controller_clipboard_states() const noexcept { return ctrl_clipboard_.states.size(); }
     // The base-layer state the graph shows as playing ("" when nothing previews or plays it).
     [[nodiscard]] const std::string& controller_graph_live_state() const noexcept { return ctrl_live_state_; }
     Status link_controller_states(std::int32_t from, std::int32_t to);
@@ -3506,6 +3516,7 @@ private:
     math::Vec2 ctrl_graph_menu_at_{0.0f, 0.0f};
     std::vector<math::Vec4> ctrl_graph_screen_; // [0] Any State, [i + 1] state i: x, y, w, h
     std::vector<std::int32_t> ctrl_graph_sel_;  // picked states, sorted (ADR-0961)
+    animation::StateClipboard ctrl_clipboard_; // copied states (ADR-0985)
     std::int32_t ctrl_graph_transition_{-1};    // picked transition, -1 none
     bool ctrl_graph_snap_{false};
     bool ctrl_graph_boxing_{false};             // a box selection is being dragged

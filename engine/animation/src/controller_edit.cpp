@@ -444,6 +444,76 @@ Status remove_marker(Controller& c, std::size_t marker) {
     return {};
 }
 
+StateClipboard copy_states(const Controller& c, const std::vector<std::int32_t>& states) {
+    StateClipboard out;
+    std::vector<std::int32_t> slot(c.states.size(), -1); // controller index -> clipboard index
+    for (const std::int32_t i : states) {
+        if (!valid_state(c, i) || slot[static_cast<std::size_t>(i)] >= 0) continue;
+        slot[static_cast<std::size_t>(i)] = static_cast<std::int32_t>(out.states.size());
+        ControllerState st = c.states[static_cast<std::size_t>(i)];
+        st.graph = graph_position(c, i);
+        out.states.push_back(std::move(st));
+    }
+    for (const ControllerTransition& t : c.transitions) {
+        if (!valid_state(c, t.from) || !valid_state(c, t.to)) continue; // any-state transitions stay
+        const std::int32_t a = slot[static_cast<std::size_t>(t.from)], b = slot[static_cast<std::size_t>(t.to)];
+        if (a < 0 || b < 0) continue;
+        ControllerTransition copy = t;
+        copy.from = a;
+        copy.to = b;
+        out.transitions.push_back(std::move(copy));
+    }
+    return out;
+}
+
+Result<std::vector<std::int32_t>> paste_states(Controller& c, const StateClipboard& clip, math::Vec2 offset) {
+    if (clip.empty()) return invalid("nothing to paste");
+    if (c.states.size() + clip.states.size() > Controller::kMaxStates)
+        return make_error(ErrorCode::LimitExceeded, "animation controller: too many states");
+    if (c.transitions.size() + clip.transitions.size() > Controller::kMaxTransitions)
+        return make_error(ErrorCode::LimitExceeded, "animation controller: too many transitions");
+    auto need = [&](const std::string& param, std::string_view state) -> Status {
+        if (param.empty() || c.find_parameter(param) >= 0) return {};
+        return invalid(std::format("state \"{}\" uses parameter \"{}\", which this controller does not have", state, param));
+    };
+    for (const ControllerState& st : clip.states) {
+        for (const std::string* p : {&st.param_x, &st.param_y, &st.speed_parameter})
+            if (Status s = need(*p, st.name); !s) return s.error();
+    }
+    for (const ControllerTransition& t : clip.transitions) {
+        if (t.from < 0 || t.to < 0 || static_cast<std::size_t>(t.from) >= clip.states.size() ||
+            static_cast<std::size_t>(t.to) >= clip.states.size())
+            return invalid("clipboard transition points outside the copied states");
+        for (const Condition& cond : t.conditions)
+            if (Status s = need(cond.parameter, clip.states[static_cast<std::size_t>(t.from)].name); !s) return s.error();
+    }
+    Controller next = c;
+    const auto base = static_cast<std::int32_t>(next.states.size());
+    std::vector<std::int32_t> added;
+    for (const ControllerState& st : clip.states) {
+        ControllerState copy = st;
+        copy.name = unique_state_name(next, st.name);
+        const math::Vec2 at = st.graph.value_or(math::Vec2{});
+        copy.graph = math::Vec2{std::round(at.x + offset.x), std::round(at.y + offset.y)};
+        added.push_back(static_cast<std::int32_t>(next.states.size()));
+        next.states.push_back(std::move(copy));
+    }
+    for (const ControllerTransition& t : clip.transitions) {
+        ControllerTransition copy = t;
+        copy.from = base + t.from;
+        copy.to = base + t.to;
+        for (Condition& cond : copy.conditions) cond.index = next.find_parameter(cond.parameter);
+        next.transitions.push_back(std::move(copy));
+    }
+    // A layer machine (edited through edit_machine) may hold empty states that only its layer
+    // accepts, so the pasted result is checked only when the machine was a valid controller before.
+    if (validate(c).ok()) {
+        if (Status st = validate(next); !st) return st.error();
+    }
+    c = std::move(next);
+    return added;
+}
+
 Status validate(const Controller& c) {
     auto r = Controller::from_json(c.to_json(), c.name);
     if (!r) return r.error();

@@ -766,6 +766,62 @@ Status Editor::delete_controller_graph_selection() {
     return st;
 }
 
+Status Editor::copy_controller_graph_selection() {
+    if (!ctrl_doc_) return make_error(ErrorCode::InvalidArgument, "no controller is open");
+    const Controller& whole = ctrl_doc_->c;
+    const Controller* m = &whole;
+    if (ctrl_layer_ >= 0) {
+        if (static_cast<std::size_t>(ctrl_layer_) >= whole.layers.size() || !whole.layers[static_cast<std::size_t>(ctrl_layer_)].machine)
+            return make_error(ErrorCode::InvalidArgument, "no such layer");
+        m = whole.layers[static_cast<std::size_t>(ctrl_layer_)].machine.get();
+    }
+    std::vector<std::int32_t> picked;
+    for (const std::int32_t i : ctrl_graph_sel_)
+        if (i >= 0) picked.push_back(i); // Any State is not a state
+    if (picked.empty() && ctrl_state_ >= 0 && static_cast<std::size_t>(ctrl_state_) < m->states.size()) picked.push_back(ctrl_state_);
+    if (picked.empty()) return make_error(ErrorCode::InvalidArgument, "no state is selected");
+    ctrl_clipboard_ = animation::copy_states(*m, picked);
+    ctrl_message_ = std::format("Copied {} state{}.", ctrl_clipboard_.states.size(), ctrl_clipboard_.states.size() == 1 ? "" : "s");
+    return {};
+}
+
+Status Editor::paste_controller_states(std::optional<math::Vec2> at) {
+    if (!ctrl_doc_) return make_error(ErrorCode::InvalidArgument, "no controller is open");
+    if (ctrl_clipboard_.empty()) return make_error(ErrorCode::InvalidArgument, "the state clipboard is empty");
+    math::Vec2 offset{40.0f, 40.0f};
+    if (at) {
+        math::Vec2 lo{1e30f, 1e30f};
+        for (const auto& st : ctrl_clipboard_.states) {
+            const math::Vec2 p = st.graph.value_or(math::Vec2{});
+            lo = {std::min(lo.x, p.x), std::min(lo.y, p.y)};
+        }
+        offset = {at->x - lo.x, at->y - lo.y};
+    }
+    const std::int32_t layer = ctrl_layer_;
+    std::vector<std::int32_t> added;
+    const Status st = edit_controller([&](Controller& x) {
+        return animation::edit_machine(x, layer, [&](Controller& m) -> Status {
+            auto r = animation::paste_states(m, ctrl_clipboard_, offset);
+            if (!r) return std::move(r).error();
+            added = std::move(r).value();
+            return {};
+        });
+    });
+    if (!st.ok()) {
+        ctrl_message_ = std::string(st.error().message);
+        return st;
+    }
+    set_controller_graph_selection(added);
+    if (!added.empty()) ctrl_state_ = added.front();
+    ctrl_message_ = std::format("Pasted {} state{}.", added.size(), added.size() == 1 ? "" : "s");
+    return {};
+}
+
+Status Editor::duplicate_controller_graph_selection() {
+    if (Status st = copy_controller_graph_selection(); !st.ok()) return st;
+    return paste_controller_states();
+}
+
 namespace {
 
 // Where the segment from the centre of `a` towards `towards` leaves the node rectangle.
@@ -887,6 +943,12 @@ void Editor::draw_controller_graph(const Controller& c, std::int32_t layer, bool
     if (hovered && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Delete, false) &&
         (ctrl_graph_transition_ >= 0 || !ctrl_graph_sel_.empty()))
         (void)delete_controller_graph_selection();
+    if (hovered && !io.WantTextInput && io.KeyCtrl && !io.KeyShift && !io.KeyAlt) {
+        if (ImGui::IsKeyPressed(ImGuiKey_C, false) && !ctrl_graph_sel_.empty()) (void)copy_controller_graph_selection();
+        if (ImGui::IsKeyPressed(ImGuiKey_D, false) && !ctrl_graph_sel_.empty()) (void)duplicate_controller_graph_selection();
+        if (ImGui::IsKeyPressed(ImGuiKey_V, false) && !ctrl_clipboard_.empty())
+            (void)paste_controller_states(math::Vec2{(io.MousePos.x - origin.x) / zoom, (io.MousePos.y - origin.y) / zoom});
+    }
     if (activated && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         if (ctrl_link_from_ != -2) {
             if (under >= 0) {
@@ -1098,6 +1160,14 @@ void Editor::draw_controller_graph(const Controller& c, std::int32_t layer, bool
                 if (ImGui::MenuItem("Make Default")) apply([&](Controller& x) { return animation::set_default_state(x, i); });
                 ImGui::EndDisabled();
                 ImGui::BeginDisabled(n <= 1);
+                if (ImGui::MenuItem(ctrl_graph_sel_.size() > 1 && picked(i) ? "Copy Selected States" : "Copy State", "Ctrl+C")) {
+                    if (!picked(i)) set_controller_graph_selection({i});
+                    (void)copy_controller_graph_selection();
+                }
+                if (ImGui::MenuItem(ctrl_graph_sel_.size() > 1 && picked(i) ? "Duplicate Selected States" : "Duplicate State", "Ctrl+D")) {
+                    if (!picked(i)) set_controller_graph_selection({i});
+                    (void)duplicate_controller_graph_selection();
+                }
                 if (ImGui::MenuItem(ctrl_graph_sel_.size() > 1 && picked(i) ? "Delete Selected States" : "Delete State", "Del")) {
                     if (!picked(i)) set_controller_graph_selection({i});
                     (void)delete_controller_graph_selection();
@@ -1117,6 +1187,9 @@ void Editor::draw_controller_graph(const Controller& c, std::int32_t layer, bool
                 });
                 if (added >= 0) ctrl_state_ = added;
             }
+            ImGui::BeginDisabled(ctrl_clipboard_.empty());
+            if (ImGui::MenuItem("Paste States Here", "Ctrl+V")) (void)paste_controller_states(ctrl_graph_menu_at_);
+            ImGui::EndDisabled();
             if (ImGui::MenuItem("Frame All", "F")) ctrl_graph_fit_ = true;
             ImGui::MenuItem("Snap to Grid", nullptr, &ctrl_graph_snap_);
         }

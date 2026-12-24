@@ -55,7 +55,7 @@ A release should either finish these or label them experimental in the Studio an
 | Studio GPU capture (RenderDoc), Run on Android Device | Experimental | Need one real run each |
 | Studio collaboration | Missing | Later; version control and merge cover teams for now |
 
-Subsystems marked Usable still carry long caveat lists in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md). The ones most likely to stop a typical game: the animation controller editor has no copy and paste of states; prefab overrides are per top-level field; 2D navigation is a grid only; the audio engine has one shared reverb.
+Subsystems marked Usable still carry long caveat lists in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md). The ones most likely to stop a typical game: prefab overrides are per top-level field; 2D navigation is a grid only; the audio engine has one shared reverb.
 
 ## Performance
 

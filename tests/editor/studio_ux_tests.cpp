@@ -5938,3 +5938,69 @@ TEST_CASE("studio android: Build and Run exports, builds, installs, starts and s
     sfs::remove_all(h.dir / "Phone Android", ec);
 }
 #endif
+
+TEST_CASE("studio controller graph: copy, paste and duplicate states (ADR-0985)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "CtrlCopy", "CtrlCopy", "3d").ok());
+    h.frames(2);
+    const scene::Entity robot = h.ed->edit_scene().find_by_name("Robot");
+    REQUIRE_FALSE(robot.is_null());
+    h.ed->apply_layout(editor::Layout::Animation);
+    h.ed->select(robot);
+    h.ed->show_animation_tab(true);
+    h.frames(3);
+    REQUIRE(h.ed->edited_controller() != nullptr);
+    REQUIRE(h.ed->edit_controller([](animation::Controller& c) -> Status {
+        auto a = animation::add_state(c, "Wave", "Idle");
+        auto b = animation::add_state(c, "Bow", "Idle");
+        if (!a || !b) return make_error(ErrorCode::InvalidArgument, "add_state");
+        auto t = animation::add_transition(c, *a, *b, 0.3f);
+        if (!t) return std::move(t).error();
+        return Status{};
+    }).ok());
+    const animation::Controller* c = h.ed->edited_controller();
+    const std::int32_t wave = c->find_state("Wave"), bow = c->find_state("Bow");
+    const std::size_t states = c->states.size(), transitions = c->transitions.size();
+
+    // Duplicate (Ctrl+D) copies both states and the transition between them, as one undo step.
+    h.ed->set_controller_graph_selection({-1, wave, bow}); // Any State is not copied
+    REQUIRE(h.ed->duplicate_controller_graph_selection().ok());
+    c = h.ed->edited_controller();
+    CHECK(c->states.size() == states + 2);
+    CHECK(c->transitions.size() == transitions + 1);
+    CHECK(c->find_state("Wave 2") >= 0);
+    CHECK(c->find_state("Bow 2") >= 0);
+    CHECK(h.ed->controller_graph_selection().size() == 2);
+    const math::Vec2 w0 = animation::graph_position(*c, wave), w2 = animation::graph_position(*c, c->find_state("Wave 2"));
+    CHECK(w2.x - w0.x == doctest::Approx(40.0f));
+    REQUIRE(h.ed->undo_controller_edit());
+    h.frames(1);
+    CHECK(h.ed->edited_controller()->states.size() == states);
+
+    // Copy, then Ctrl+V over the graph pastes at the mouse.
+    h.ed->set_controller_graph_selection({wave});
+    REQUIRE(h.ed->copy_controller_graph_selection().ok());
+    CHECK(h.ed->controller_clipboard_states() == 1);
+    h.frames(1);
+    const auto node = h.ed->controller_graph_node_screen(wave);
+    REQUIRE(node);
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddMousePosEvent(node->x + node->z * 0.5f, node->y + node->w + 24.0f);
+    h.frames(1);
+    io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    io.AddKeyEvent(ImGuiKey_LeftCtrl, true);
+    h.frames(1);
+    io.AddKeyEvent(ImGuiKey_V, true);
+    h.frames(1);
+    io.AddKeyEvent(ImGuiKey_V, false);
+    io.AddKeyEvent(ImGuiKey_LeftCtrl, false);
+    io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    h.frames(1);
+    CHECK(h.ed->edited_controller()->states.size() == states + 1);
+    CHECK(h.ed->edited_controller()->find_state("Wave 2") >= 0);
+    io.AddMousePosEvent(-1000, -1000);
+    h.frames(1);
+}

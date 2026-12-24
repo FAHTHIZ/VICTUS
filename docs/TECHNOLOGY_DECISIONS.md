@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0985: Copy, paste and duplicate states in the controller editor
+
+**Status:** Accepted
+
+**Context:** The Studio controller graph could select several states (ADR-0961) but not copy them, so building a second set of similar states (a crouch copy of locomotion, a layer that mirrors the base layer) meant re-entering every state and transition by hand. The release readiness audit listed this as one of the gaps most likely to stop a typical game.
+
+**Decision:** `animation::copy_states` copies the chosen states and only the transitions whose two ends are both in the set (any-state transitions stay behind, since they belong to the machine, not to a state). `animation::paste_states` appends them with unique names (`Jump` becomes `Jump 2`), shifts their graph positions by an offset, remaps the transitions and re-resolves condition and blend-space parameters by name; it refuses the whole paste, changing nothing, when a parameter the states read is missing. A valid controller is re-validated after the paste; layer machines, which may hold empty states, are not. In the Studio, Ctrl+C, Ctrl+V (at the mouse) and Ctrl+D (offset by 40 units) over the graph, and the graph context menu, copy, paste and duplicate; each paste is one undo step and selects the new states. The clipboard is held by the editor for the session and works across controllers and layers.
+
+**Consequences:** States can be reused across machines without retyping. The clipboard is not the system clipboard, so it does not survive a restart or move between Studio instances, and transitions into or out of the copied set are not carried.
+
 ### ADR-0984: Physically fitted strand hair shading
 
 **Status:** Accepted (2026-12-24).
