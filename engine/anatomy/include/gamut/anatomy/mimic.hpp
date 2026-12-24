@@ -228,8 +228,17 @@ struct ProportionInfo {
 // Level k keeps about skin_ratio[k] of the skin's triangles. Errors are measured, not estimated.
 struct LodOptions {
     std::vector<float> skin_ratio{0.5f, 0.25f, 0.12f, 0.05f}; // LOD 1, 2, 3, 4
+    // Expressions to keep within each level's error (ADR-0745): every collapse must also pass the
+    // distance gate with each shape that moves its neighbourhood at weight 1. Empty: rest pose only.
+    std::span<const Expression> shapes{};
 };
 void build_lods(Body& body, const LodOptions& options = {});
+// Per-expression switch error (ADR-0745): for each shape at weight 1, the farthest LOD 0 vertex the
+// shape moves from `level`'s surface in that expression (metres; the LODs share the morph targets,
+// so a collapsed edge can open up when a shape stretches it). Measured, as BodyLod::max_error is
+// at rest. Zeros for a level the body does not have.
+[[nodiscard]] std::vector<float> lod_expression_errors(const Body& body, std::span<const Expression> shapes,
+                                                       std::size_t level);
 
 // ---- Scalp hair (ADR-0622, ADR-0638) ---------------------------------------------------
 // Hair cards grown on this body's own scalp: a hairline mask from the body's landmarks, strands

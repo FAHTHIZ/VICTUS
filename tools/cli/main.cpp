@@ -846,7 +846,11 @@ int cmd_body(const std::vector<std::string>& a) {
     }
     if (p.has("lods")) {
         if (!mimic_model) return error("--lods needs --model mimic");
-        anatomy::mimic::build_lods(body);
+        // Keep the near levels within their error in every expression too (ADR-0745).
+        const std::vector<anatomy::Expression> shapes = anatomy::expressions(body);
+        anatomy::mimic::LodOptions lod_options;
+        lod_options.shapes = shapes;
+        anatomy::mimic::build_lods(body, lod_options);
     }
     for (const auto& issue : anatomy::validate(body)) std::fprintf(stderr, "warning: %s\n", issue.c_str());
     if (p.has("measure")) {

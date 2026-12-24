@@ -308,7 +308,8 @@ Design notes from the M3 survey (2026-12-22):
 - [x] At least three baked LODs; shared skeleton and expression names; LOD switch error documented.
       (ADR-0620: four levels, 34,880 / 19,342 / 7,766 / 3,196 triangles, 1.16 / 2.96 / 7.95 / 19.7 mm,
       shared vertices, skin and 52 targets, `MSFT_lod` with screen coverage; open: importer reads
-      `MSFT_lod`, interface request 5; per-expression error; more than four levels.)
+      `MSFT_lod`, interface request 5; more than four levels. ADR-0745: per-expression error measured
+      and gated for LOD 1-3, worst 0.81 / 1.89 / 4.54 mm; the editor bake still rest-only, request 9.)
 
 ### M8. Character Creator and export
 - [x] Creator: model switch (Mannequin / MIMIC Human), identity sliders, face, eyes, teeth, skin tone,
@@ -408,6 +409,9 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
    (ADR-0696) and blend WM1-WM3 / CM1-CM3 by region weight in the skin shader, with region weights
    from the ARKit morph weights through the listed drivers (`mimic::wrinkle_weights` is the
    reference). Until then the maps show only through `mimic::compose_wrinkles`.
+9. `editor/src/studio_character.cpp` (editor): the Creator's LOD bake calls `mimic::build_lods(body)`
+   at rest only. Passing the body's expressions (`LodOptions::shapes = expressions(body)`, ADR-0745)
+   keeps LOD 1-3 within their error in every expression, for about 0.5 s more per bake.
 
 ### Progress log
 - 2026-12-23: anatomical foundation inspection (ADR-0641, docs/MIMIC_FOUNDATION.md): inspector and
@@ -697,3 +701,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: ADR-0744 (mimic-core, M6 item ticked): soft-tissue review scenes (rest, walk, reversal, jump, face) under
   off / conservative / lively profiles with metrics and captures; dead stops and the jump flight reach the 12 mm cap,
   settling in 0.3 s (conservative). New case for the reversal and jump landing.
+- 2026-12-24: ADR-0745 (mimic-core, M7): per-expression LOD error measured (`lod_expression_errors`) and gated in the
+  simplifier for LOD 1-3 (`LodOptions::shapes`, used by `gamut body --lods`): worst expression error 4.71 -> 0.81 mm at
+  LOD1, 6.04 -> 1.89 at LOD2, 6.32 -> 4.54 at LOD3, same triangle counts. Interface request 9 (editor bake). New case.

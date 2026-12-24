@@ -148,7 +148,8 @@ float point_triangle(const Vec3& p, const Vec3& a, const Vec3& b, const Vec3& c)
 // original vertex may move from the surface at each level; returns one triangle list per target.
 std::vector<std::vector<std::uint32_t>> simplify(const Body& body, const std::vector<std::uint32_t>& tris,
                                                  const std::vector<std::size_t>& targets, const std::vector<float>& caps,
-                                                 const std::vector<char>& head) {
+                                                 const std::vector<char>& head, std::span<const Expression> shapes,
+                                                 const std::vector<char>& gated) {
     std::vector<std::vector<std::uint32_t>> out(targets.size());
     // Local vertex numbering.
     std::unordered_map<std::uint32_t, std::uint32_t> local;
@@ -164,6 +165,24 @@ std::vector<std::vector<std::uint32_t>> simplify(const Body& body, const std::ve
     const std::size_t nv = global.size();
     std::vector<Vec3> P(nv);
     for (std::size_t v = 0; v < nv; ++v) P[v] = body.positions[global[v]];
+    // Expressions that move this part (ADR-0745): each one's posed positions (local numbering) and,
+    // per vertex, the expressions that move it. A collapse must pass the distance gate in each.
+    std::vector<std::vector<Vec3>> posed;
+    std::vector<std::vector<std::uint16_t>> vpose(nv);
+    for (const Expression& e : shapes) {
+        std::vector<Vec3> q;
+        for (std::size_t i = 0; i < e.indices.size() && i < e.position_deltas.size(); ++i) {
+            const Vec3 d = e.position_deltas[i];
+            if (math::dot(d, d) < 1e-12f) continue;
+            const auto it = local.find(e.indices[i]);
+            if (it == local.end()) continue;
+            if (q.empty()) q = P;
+            q[it->second] = q[it->second] + d;
+            vpose[it->second].push_back(std::uint16_t(posed.size()));
+        }
+        if (!q.empty()) posed.push_back(std::move(q));
+        if (posed.size() >= 65535) break;
+    }
     // Adjacency, borders.
     std::vector<std::vector<std::uint32_t>> vt(nv);
     for (std::size_t t = 0; t < T.size(); ++t)
@@ -227,9 +246,12 @@ std::vector<std::vector<std::uint32_t>> simplify(const Body& body, const std::ve
     std::size_t level = 0;
     while (level < targets.size() && live <= targets[level]) snapshot(level++);
     std::vector<std::uint32_t> ring_u, ring_v;
-    std::vector<std::array<Vec3, 3>> fan;
-    std::vector<std::vector<std::uint32_t>> owned(nv); // original vertices merged into each live one
-    for (std::uint32_t v = 0; v < nv; ++v) owned[v] = {global[v]};
+    std::vector<std::array<std::uint32_t, 3>> fan;      // local vertices of the fan after the collapse
+    std::vector<std::vector<std::uint32_t>> owned(nv); // original (local) vertices merged into each live one
+    for (std::uint32_t v = 0; v < nv; ++v) owned[v] = {v};
+    std::vector<std::uint16_t> poses;
+    std::vector<std::uint32_t> pose_stamp(posed.size(), 0);
+    std::uint32_t pose_round = 0;
     while (level < targets.size()) {
         if (heap.empty()) { // nothing under this level's cap is left: keep it, relax the cap
             snapshot(level++);
@@ -296,24 +318,44 @@ std::vector<std::vector<std::uint32_t>> simplify(const Body& body, const std::ve
             if (dead[t]) continue;
             const auto& tr = T[t];
             if (tr[0] == v || tr[1] == v || tr[2] == v) continue;
-            fan.push_back({P[tr[0] == u ? v : tr[0]], P[tr[1] == u ? v : tr[1]], P[tr[2] == u ? v : tr[2]]});
+            fan.push_back({tr[0] == u ? v : tr[0], tr[1] == u ? v : tr[1], tr[2] == u ? v : tr[2]});
         }
         for (const std::uint32_t t : vt[v]) {
             if (dead[t]) continue;
             const auto& tr = T[t];
             if (tr[0] == u || tr[1] == u || tr[2] == u) continue;
-            fan.push_back({P[tr[0]], P[tr[1]], P[tr[2]]});
+            fan.push_back({tr[0], tr[1], tr[2]});
         }
-        const auto within = [&](std::uint32_t w) {
-            for (const std::uint32_t g : owned[w]) {
-                const Vec3& p = body.positions[g];
+        const auto within = [&](std::uint32_t w, const std::vector<Vec3>& X, const std::vector<Vec3>& orig) {
+            for (const std::uint32_t o : owned[w]) {
+                const Vec3& p = orig[o];
                 float best = 1e9f;
-                for (const auto& f : fan) best = std::min(best, point_triangle(p, f[0], f[1], f[2]));
+                for (const auto& f : fan) best = std::min(best, point_triangle(p, X[f[0]], X[f[1]], X[f[2]]));
                 if (best > limit) return false;
             }
             return true;
         };
-        if (!within(u) || !within(v)) continue;
+        if (!within(u, P, P) || !within(v, P, P)) continue;
+        // The same in every expression that moves a vertex of the fan or a merged original vertex.
+        if (!posed.empty() && level < gated.size() && gated[level]) {
+            ++pose_round;
+            poses.clear();
+            const auto gather = [&](std::uint32_t w) {
+                for (const std::uint16_t p : vpose[w])
+                    if (pose_stamp[p] != pose_round) pose_stamp[p] = pose_round, poses.push_back(p);
+            };
+            for (const auto& f : fan)
+                for (const std::uint32_t w : f) gather(w);
+            for (const std::uint32_t o : owned[u]) gather(o);
+            for (const std::uint32_t o : owned[v]) gather(o);
+            bool all = true;
+            for (const std::uint16_t p : poses)
+                if (!within(u, posed[p], posed[p]) || !within(v, posed[p], posed[p])) {
+                    all = false;
+                    break;
+                }
+            if (!all) continue;
+        }
         // Collapse u onto v.
         for (const std::uint32_t t : vt[u]) {
             if (dead[t]) continue;
@@ -347,8 +389,9 @@ std::vector<std::vector<std::uint32_t>> simplify(const Body& body, const std::ve
 
 // Largest distance from the vertices of `full` to the surface `lod` (uniform grid, 1 cm cells);
 // `face` gets the same over head vertices.
-void surface_error(const Body& body, const std::vector<std::uint32_t>& full, const std::vector<std::uint32_t>& lod,
-                   const std::vector<char>& head, float& all, float& face) {
+void surface_error(std::span<const Vec3> positions, const std::vector<std::uint32_t>& full,
+                   const std::vector<std::uint32_t>& lod, const std::vector<char>& head, float& all, float& face,
+                   const std::vector<char>* only = nullptr, const Vec3* box = nullptr) {
     if (lod.empty() || full.empty()) return;
     constexpr float kCell = 0.01f;
     std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> grid;
@@ -356,17 +399,19 @@ void surface_error(const Body& body, const std::vector<std::uint32_t>& full, con
         return (std::uint64_t(std::uint32_t(x + (1 << 20))) << 42) ^ (std::uint64_t(std::uint32_t(y + (1 << 20))) << 21) ^ std::uint64_t(std::uint32_t(z + (1 << 20)));
     };
     for (std::size_t t = 0; t + 2 < lod.size(); t += 3) {
-        Vec3 lo = body.positions[lod[t]], hi = lo;
-        for (int k = 1; k < 3; ++k) lo = math::min(lo, body.positions[lod[t + std::size_t(k)]]), hi = math::max(hi, body.positions[lod[t + std::size_t(k)]]);
+        Vec3 lo = positions[lod[t]], hi = lo;
+        for (int k = 1; k < 3; ++k) lo = math::min(lo, positions[lod[t + std::size_t(k)]]), hi = math::max(hi, positions[lod[t + std::size_t(k)]]);
+        if (box && (hi.x < box[0].x || hi.y < box[0].y || hi.z < box[0].z || lo.x > box[1].x || lo.y > box[1].y || lo.z > box[1].z))
+            continue; // outside the measured region (and its 4 cm search radius)
         for (int x = int(std::floor(lo.x / kCell)); x <= int(std::floor(hi.x / kCell)); ++x)
             for (int y = int(std::floor(lo.y / kCell)); y <= int(std::floor(hi.y / kCell)); ++y)
                 for (int z = int(std::floor(lo.z / kCell)); z <= int(std::floor(hi.z / kCell)); ++z) grid[cell(x, y, z)].push_back(std::uint32_t(t));
     }
-    std::vector<char> seen(body.positions.size(), 0);
+    std::vector<char> seen(positions.size(), 0);
     for (const std::uint32_t v : full) {
-        if (seen[v]) continue;
+        if (seen[v] || (only && !(*only)[v])) continue;
         seen[v] = 1;
-        const Vec3 p = body.positions[v];
+        const Vec3 p = positions[v];
         const int cx = int(std::floor(p.x / kCell)), cy = int(std::floor(p.y / kCell)), cz = int(std::floor(p.z / kCell));
         float best = 1e9f;
         for (int r = 1; r <= 4 && best > float(r - 1) * kCell; ++r) {
@@ -376,7 +421,7 @@ void surface_error(const Body& body, const std::vector<std::uint32_t>& full, con
                         const auto it = grid.find(cell(x, y, z));
                         if (it == grid.end()) continue;
                         for (const std::uint32_t t : it->second)
-                            best = std::min(best, point_triangle(p, body.positions[lod[t]], body.positions[lod[t + 1]], body.positions[lod[t + 2]]));
+                            best = std::min(best, point_triangle(p, positions[lod[t]], positions[lod[t + 1]], positions[lod[t + 2]]));
                     }
             if (best <= float(r) * kCell) break;
         }
@@ -459,8 +504,12 @@ void build_lods(Body& body, const LodOptions& options) {
         }
         if (!targets.empty()) {
             std::vector<float> caps;
-            for (const std::size_t k : which) caps.push_back(kCap[k] * std::max(body.height_m, 0.5f) / 1.75f);
-            auto res = simplify(body, tris, targets, caps, head);
+            std::vector<char> gated; // expression gate on LOD 1-3; LOD 4 (under 7 % of the screen) at rest only
+            for (const std::size_t k : which) {
+                caps.push_back(kCap[k] * std::max(body.height_m, 0.5f) / 1.75f);
+                gated.push_back(k + 1 < std::size_t(kLevels) ? 1 : 0);
+            }
+            auto res = simplify(body, tris, targets, caps, head, options.shapes, gated);
             for (std::size_t i = 0; i < which.size(); ++i) per_part[pi][which[i]] = std::move(res[i]);
         }
     }
@@ -475,7 +524,7 @@ void build_lods(Body& body, const LodOptions& options) {
             if (!t.empty() && t.size() < part.index_count && part.name != "eye_lashes" && part.name != "eye_brows") {
                 const std::vector<std::uint32_t> full(body.indices.begin() + std::ptrdiff_t(part.first_index),
                                                       body.indices.begin() + std::ptrdiff_t(part.first_index + part.index_count));
-                surface_error(body, full, t, head, l.max_error, l.face_error);
+                surface_error(body.positions, full, t, head, l.max_error, l.face_error);
             }
         }
         // Switch when this level's error spans under 2 px of a 1080-pixel-high view: the body's
@@ -487,6 +536,48 @@ void build_lods(Body& body, const LodOptions& options) {
         l.screen_coverage = std::min(l.screen_coverage, kDefault[std::min<std::size_t>(k, std::size(kDefault) - 1)]);
         if (k > 0) l.screen_coverage = std::min(l.screen_coverage, body.lods[k - 1].screen_coverage);
     }
+}
+
+std::vector<float> lod_expression_errors(const Body& body, std::span<const Expression> shapes, std::size_t level) {
+    std::vector<float> out(shapes.size(), 0.0f);
+    if (level >= body.lods.size()) return out;
+    const BodyLod& l = body.lods[level];
+    const std::vector<char> head(body.positions.size(), 1); // every measured vertex counts
+    std::vector<Vec3> posed = body.positions;
+    std::vector<char> moved(body.positions.size(), 0);
+    for (std::size_t s = 0; s < shapes.size(); ++s) {
+        const Expression& e = shapes[s];
+        // The shape at weight 1; only the vertices it moves are measured (the rest keep the rest-pose
+        // error, LOD::max_error).
+        for (std::size_t i = 0; i < e.indices.size() && i < e.position_deltas.size(); ++i) {
+            const Vec3 d = e.position_deltas[i];
+            if (math::dot(d, d) < 1e-12f) continue;
+            posed[e.indices[i]] = body.positions[e.indices[i]] + d;
+            moved[e.indices[i]] = 1;
+        }
+        Vec3 box[2] = {Vec3{1e9f, 1e9f, 1e9f}, Vec3{-1e9f, -1e9f, -1e9f}};
+        for (const std::uint32_t v : e.indices)
+            if (moved[v]) box[0] = math::min(box[0], posed[v]), box[1] = math::max(box[1], posed[v]);
+        box[0] = box[0] - Vec3{0.05f, 0.05f, 0.05f};
+        box[1] = box[1] + Vec3{0.05f, 0.05f, 0.05f};
+        float all = 0, face = 0;
+        for (std::size_t pi = 0; pi < body.parts.size(); ++pi) {
+            const BodyPart& part = body.parts[pi];
+            const std::uint32_t first = l.parts[pi][0], count = l.parts[pi][1];
+            if (count == 0 || count >= part.index_count || part.name == "eye_lashes" || part.name == "eye_brows") continue;
+            const std::vector<std::uint32_t> full(body.indices.begin() + std::ptrdiff_t(part.first_index),
+                                                  body.indices.begin() + std::ptrdiff_t(part.first_index + part.index_count));
+            const std::vector<std::uint32_t> t(l.indices.begin() + std::ptrdiff_t(first),
+                                               l.indices.begin() + std::ptrdiff_t(first + count));
+            surface_error(posed, full, t, head, all, face, &moved, box);
+        }
+        out[s] = all;
+        for (const std::uint32_t v : e.indices) {
+            posed[v] = body.positions[v];
+            moved[v] = 0;
+        }
+    }
+    return out;
 }
 
 } // namespace gamut::anatomy::mimic

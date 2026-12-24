@@ -4587,3 +4587,53 @@ TEST_CASE("MIMIC: lip shapes over an open jaw keep the cavity out of the gums (A
         CHECK(shapes > 15);
     }
 }
+
+TEST_CASE("MIMIC: near LODs stay within their error in every expression (ADR-0745)") {
+    const Body base = mimic::generate();
+    const std::vector<Expression> shapes = expressions(base);
+    const auto worst = [&](const Body& b, std::size_t level) {
+        const std::vector<float> e = mimic::lod_expression_errors(b, shapes, level);
+        REQUIRE(e.size() == shapes.size());
+        std::size_t at = 0;
+        for (std::size_t i = 1; i < e.size(); ++i)
+            if (e[i] > e[at]) at = i;
+        return std::pair<float, std::string_view>{e[at], shapes[at].name};
+    };
+    // Rest-only LODs (the default): expressions stretch collapsed edges well past the rest error.
+    Body rest = base;
+    mimic::build_lods(rest);
+    REQUIRE(rest.lods.size() == 4);
+    const auto [r1, r1n] = worst(rest, 0);
+    // With the shapes, every collapse of LOD 1-3 also passes its distance gate in each expression.
+    Body gated = base;
+    mimic::LodOptions options;
+    options.shapes = shapes;
+    mimic::build_lods(gated, options);
+    REQUIRE(gated.lods.size() == 4);
+    float g[3];
+    for (std::size_t l = 0; l < 3; ++l) {
+        CAPTURE(l);
+        const auto [e, n] = worst(gated, l);
+        g[l] = e;
+        MESSAGE("LOD" << l + 1 << ": worst expression " << n << " " << e * 1000 << " mm (rest error "
+                      << gated.lods[l].max_error * 1000 << " mm, face " << gated.lods[l].face_error * 1000
+                      << " mm), triangles " << gated.lods[l].indices.size() << " vs " << rest.lods[l].indices.size());
+        // Same budgets as the rest-only bake (within 2 %).
+        CHECK(gated.lods[l].indices.size() <= rest.lods[l].indices.size() * 102 / 100);
+    }
+    MESSAGE("rest-only LOD1: worst expression " << r1n << " " << r1 * 1000 << " mm");
+    CHECK(r1 > 0.002f);  // the gap this closes
+    CHECK(g[0] < 0.001f); // LOD1: about the face's rest error
+    CHECK(g[1] < 0.0025f);
+    CHECK(g[2] < 0.0055f);
+    CHECK(g[0] < 0.3f * r1);
+    // The rest-pose error bounds of the existing LOD case still hold.
+    CHECK(gated.lods[0].max_error < 0.0015f);
+    CHECK(gated.lods[0].face_error < 0.001f);
+    CHECK(gated.lods[1].max_error < 0.004f);
+    CHECK(gated.lods[2].max_error < 0.012f);
+    CHECK(gated.lods[3].max_error < 0.03f);
+    // A level the body does not have reports zeros.
+    const std::vector<float> none = mimic::lod_expression_errors(gated, shapes, 9);
+    CHECK(std::all_of(none.begin(), none.end(), [](float x) { return x == 0.0f; }));
+}

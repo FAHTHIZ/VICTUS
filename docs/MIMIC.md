@@ -541,6 +541,21 @@ as the optional `MSFT_lod` extension with suggested screen coverage; from the co
 | LOD3 | 7,766 | 7.95 mm | 3.24 mm | 15 % (no lashes, brows, tear line) |
 | LOD4 | 3,196 | 19.7 mm | 8.8 mm | 7 % (no cornea, teeth, gums, tongue) |
 
+The errors above are at rest. The levels share LOD 0's morph targets, so a shape can stretch a
+collapsed edge: on a rest-only bake, LOD1 reaches 4.7 mm in `tongueOut`. Pass the expressions to keep
+LOD 1-3 within their error in every shape (ADR-0745); `gamut body --lods` does this:
+
+```cpp
+const auto shapes = expressions(body);
+mimic::LodOptions options;
+options.shapes = shapes;
+mimic::build_lods(body, options);
+auto worst = mimic::lod_expression_errors(body, shapes, 0); // per shape, metres
+```
+
+The worst expression error is then 0.81 mm at LOD1, 1.89 mm at LOD2 and 4.54 mm at LOD3, with the same
+triangle counts.
+
 Building takes about 2 s on a 2-core machine, so it is opt-in. Gamut's importer does not read
 `MSFT_lod` yet and builds its own LODs for imported files.
 
