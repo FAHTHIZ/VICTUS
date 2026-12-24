@@ -5,8 +5,8 @@ Gamut Anatomy mannequin generator (ADR-0600) and produces the same `anatomy::Bod
 poses, measurements, validation, face expressions, GLB export and the starter clips work on it
 unchanged. The plan, acceptance criteria and progress are in [MIMIC_ROADMAP.md](MIMIC_ROADMAP.md).
 
-The name MIMIC is the owner's existing name for Gamut's digital-human work (see
-[TECHNOLOGY_REGISTRY.md](TECHNOLOGY_REGISTRY.md)); no expansion has been established.
+MIMIC is the name Gamut's digital-human work has had from the start (see
+[TECHNOLOGY_REGISTRY.md](TECHNOLOGY_REGISTRY.md)). It doesn't stand for anything yet. Suggestions welcome.
 
 ## What it is
 

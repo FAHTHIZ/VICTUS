@@ -497,7 +497,7 @@ Verification assumes Linux, no physical GPU, lavapipe available, 2 CPU cores. "B
 **Workstream:** engine/core, ecs, platform, runtime, player, scene, project, script (Luau), graph, plugin, library (Asset Store), gameui, editor/ (Gamut Studio), apps/, platforms/android, tools/ (cli, release, deps, crash, setup, vscode-gamut), CI (.github/workflows), packaging/export, samples, docs/onboarding, website.
 
 **Date of research:** 2026-12-19 (all URLs accessed 2026-12-19 unless stated).
-**Repository state inspected:** `main` at `0f245a047ba026299921bd3f4a0ebd6b161830cd` (2026-12-19 10:52 +06), read-only. No builds or tests were run by this agent; every "tested" claim below is from reading test sources, CMake test registrations and CI run metadata, not from local execution.
+**Repository state inspected:** `main` at `0f245a047ba026299921bd3f4a0ebd6b161830cd` (2026-12-19 10:52 +06), read-only. No builds or tests were run for this review; every "tested" claim below is from reading test sources, CMake test registrations and CI run metadata, not from local execution.
 **Method:** web search and primary sources, plus read-only `rg`, `git log`, `gh api`/`gh run` queries against public GitHub data, and `curl` to api.osv.dev.
 
 Legend: **[V]** verified from code, CI or an upstream primary source at the time of writing; **[U]** unverified (stated by docs only, or inferred); test counts are `TEST_CASE` occurrences (doctest subcases not counted).
@@ -724,7 +724,7 @@ The maturity column quotes KNOWN_LIMITATIONS.md (baseline 2026-11-22, `203dbfd`)
 
 #### 2.16 CI
 - **Coverage [V]:** a good matrix: Linux, Windows and macOS in Debug and Release; ASan/UBSan and TSan; headless; clang-tidy; Android; a shader regeneration check.
-- **P0 [V]:** `main` red since at least 2026-12-18 (run 50335298432 failed); 33 of the last 40 runs cancelled by `cancel-in-progress` on rapid pushes. Agents are committing faster than CI can finish (runs take 1h16m–2h7m).
+- **P0 [V]:** `main` red since at least 2026-12-18 (run 50335298432 failed); 33 of the last 40 runs cancelled by `cancel-in-progress` on rapid pushes. Commits land faster than CI can finish (runs take 1h16m–2h7m).
   - Recommendation: a merge queue, or a "do not push to main while CI is red" rule; `cancel-in-progress` only on non-main refs (already the case for main [V: line 16]); a fast smoke lane.
 - **Windows GPU [V]:** every Windows GPU suite is skipped because runners have no Vulkan ICD. mesa-dist-win ships lavapipe for Windows (latest 26.3.2, 2026-12-18 [V via GitHub API]). Installing it on the Windows runner and setting `VK_DRIVER_FILES` (or the older `VK_ICD_FILENAMES`) would run the GPU suites on Windows for the first time [U: needs a prototype]. That moves Windows rendering from "never executed" to "executed on a software rasteriser", the same evidence level as Linux today.
 - **macOS [V]:** the GPU job runs on a paravirtualised GPU, and a particle test failed there on 2026-12-19. Thresholds may need per-backend tuning, as already done for lavapipe.
@@ -906,5 +906,5 @@ All dates are from the GitHub Releases API on 2026-12-19.
 - Whether zstd CVE-2026-124851 affects Gamut's one-shot decompression paths is not established; the upgrade is recommended anyway.
 - Dear ImGui Test Engine licence applicability to Gamut forks needs owner/legal review.
 - The latest AGP version and SDL3's display-scale API exact name were not verified.
-- No test, build, benchmark or device run was performed by this agent.
+- No test, build, benchmark or device run was performed for this review.
 

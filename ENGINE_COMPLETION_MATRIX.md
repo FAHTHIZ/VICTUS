@@ -84,7 +84,7 @@ Ordered by the priorities of the completion mission: foundations and security fi
 | 9 | Net secure handshake: spec-conformant Noise or vetted library, after specialist review | - | Interop test vectors from the Noise specification pass | Done (ADR-0467): noise-c Noise NX handshake and CipherStates; the cacophony vector test and 39/39 net cases (1,379 assertions) pass locally. Open: specialist review of the unreliable-key step |
 | 10 | Physical hardware runs (Windows GPU PC, Apple Silicon, Android phone) | 1, 4, 5 | `tools/hardware/run_validation.sh` results folder per device in `docs/HARDWARE_VALIDATION.md` | Blocked: needs maintainer hardware |
 
-## Session log (evidence for each completed item)
+## Change log (evidence for each completed item)
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|

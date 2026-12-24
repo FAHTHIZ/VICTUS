@@ -1,6 +1,6 @@
 # Naming
 
-The engine is called **Gamut**. The owner chose the name and the identity mark together; both are defined by the logo sheet, [`docs/branding/GAMUT-LOGO-SHEET.png`](branding/GAMUT-LOGO-SHEET.png).
+The engine is called **Gamut**. The name and the identity mark were chosen together; both are defined by the logo sheet, [`docs/branding/GAMUT-LOGO-SHEET.png`](branding/GAMUT-LOGO-SHEET.png).
 
 - Running text: Gamut. Headers, titles and the wordmark: GAMUT. Identifiers, the CLI, package and file names: `gamut` (lowercase), and `GAMUT_` for macros and CMake options.
 - The editor is Gamut Studio. Exported games may show the "Made with Gamut" card (`assets/brand/game-splash.svg`).

@@ -3814,7 +3814,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-20).
 
-**Context.** The owner wants Gamut to use free remote GPUs (Kaggle's 2× Tesla T4 first, Google Colab next) for expensive, self-contained work: AI texture upscaling, GPU probes, batch renders and benchmarks. The engine must keep working without any remote service, credentials must never reach files or logs, no paid service may be enabled, original assets must not be altered, and results produced on a fallback must not be passed off as GPU results.
+**Context.** Gamut should be able to use free remote GPUs (Kaggle's 2× Tesla T4 first, Google Colab next) for expensive, self-contained work: AI texture upscaling, GPU probes, batch renders and benchmarks. The engine must keep working without any remote service, credentials must never reach files or logs, no paid service may be enabled, original assets must not be altered, and results produced on a fallback must not be passed off as GPU results.
 
 **Decision.**
 - New headless layer-1 module `engine/compute` (depends on Core only, plus vendored Monocypher for BLAKE2b and stb for images). It defines `JobSpec`/`Job`, a persistent `JobStore` (one directory per job, atomic `job.json`), a `Provider` interface with honest `Capabilities` (unknown stays unknown, e.g. Vulkan until probed), and a `Scheduler` with priorities, per-provider concurrency limits, recoverable/non-recoverable errors, exponential backoff, runtime limits, restart resume, output hash verification and optional local fallback recorded in `metrics.fallback`.
@@ -3822,7 +3822,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - `LocalProvider` runs built-in C++ workloads (`probe`, bicubic `texture.upscale`, `image.compare` SSIM/PSNR). `KaggleProvider` turns a job into a private script kernel (worker + manifest + inputs embedded, 24 MB cap) through the `www.kaggle.com/api/v1` Kernels RPC API, with a session timeout that bounds GPU cost. Busy/quota replies map to `Pending` (requeue, no attempt spent).
 - One Python worker (`tools/compute/worker/gamut_worker.py`, protocol 1) is shared by every remote provider; model weights are pinned by URL and BLAKE2b. AI upscaling runs only on colour textures and is rejected below a consistency SSIM.
 - HTTPS goes through the system `curl` with headers in a private temporary config file, never argv. A `gamut-compute` CLI ships with the headless tools.
-- Colab: no provider until the owner completes a one-time Google consent; the design and the official MCP surface are recorded in docs/REMOTE_COMPUTE.md.
+- Colab: no provider until a one-time Google consent is completed; the design and the official MCP surface are recorded in docs/REMOTE_COMPUTE.md.
 
 **Evidence.** `gamut_compute_tests` (8 cases, 287 assertions; fake transports, plus the Python worker probe run locally). Live 2026-12-20: Kaggle authenticated through `gamut-compute providers --refresh` (2× T4 15,360 MB, 2 sessions, 29.4 GPU h left); a GPU probe was correctly held queued while both account GPU slots were in use by the owner's notebooks. Worker Real-ESRGAN x4plus on this 2-core CPU: 320×180 → 1280×720 in 13.3 s, consistency SSIM 0.958; a synthetic stripe pattern was rejected (SSIM 0.792).
 
@@ -3832,7 +3832,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-20).
 
-**Context.** The owner asked whether Gamut should move from C++ to Rust, C# or another language, and gave full authority to decide. On `main` today the engine, Studio and tools are about 283,000 lines of C++ (`engine/`, `editor/`, `tools/`), with about 89,000 lines of tests. Every major dependency is C or C++: SDL3, Jolt, Box2D, Luau, Recast, glslang, SPIRV-Cross, ENet, noise-c, meshoptimizer, ufbx, zstd and miniaudio. ADR-0001 chose C++20, and the scripting decision (Luau over Lua 5.4, LuaJIT, C#/.NET and WebAssembly) is recorded in the scripting ADR above.
+**Context.** Every few weeks someone asks whether Gamut should move from C++ to Rust, C# or another language, so the question deserves a written answer. On `main` today the engine, Studio and tools are about 283,000 lines of C++ (`engine/`, `editor/`, `tools/`), with about 89,000 lines of tests. Every major dependency is C or C++: SDL3, Jolt, Box2D, Luau, Recast, glslang, SPIRV-Cross, ENet, noise-c, meshoptimizer, ufbx, zstd and miniaudio. ADR-0001 chose C++20, and the scripting decision (Luau over Lua 5.4, LuaJIT, C#/.NET and WebAssembly) is recorded in the scripting ADR above.
 
 **Options.**
 - **Rewrite in Rust.** This would bring memory safety by construction. But rewriting 283k lines plus their tests is a multi-year effort that stops feature work, and it re-opens every verified behaviour. Each C/C++ dependency would need bindings, so the unsafe boundary would cover most of the engine anyway. Editor UI and SDL_GPU interop would lose their current direct APIs.
@@ -5594,7 +5594,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Status:** Accepted (2026-12-18).
 
-**Context:** 3D Vix (ADR-0341) had no example that played it in the engine, and the sample projects were all full games. The owner asked for a small starter that puts Vix on a ground plane with a camera and light, loops `Idle_Hover` through an animation controller and switches to `Wave` and `Celebrate`. The no-code Trigger's Animate action (ADR-0288) can play a clip on another object, but only when a player touches the trigger, so it needs a player character that this scene does not have. The website said "every picture on this site is a real capture", which a preview of Vix rendered offline would contradict.
+**Context:** 3D Vix (ADR-0341) had no example that played it in the engine, and the sample projects were all full games. Vix needed a small starter that puts it on a ground plane with a camera and light, loops `Idle_Hover` through an animation controller and switches to `Wave` and `Celebrate`. The no-code Trigger's Animate action (ADR-0288) can play a clip on another object, but only when a player touches the trigger, so it needs a player character that this scene does not have. The website said "every picture on this site is a real capture", which a preview of Vix rendered offline would contradict.
 
 **Decision:**
 - `samples/hello_vix` is a plain project with no new engine code: one scene (camera, sun, environment, ground plane, Vix with an `Animator` and a `Script`, and a HUD), the controller `assets/anim/vix.vanim` and a short Luau script. The controller's default state `Idle` loops `Idle_Hover`; any-state transitions on the `wave` and `celebrate` triggers cross-fade into the one-shot `Wave` and `Celebrate` states, which go back to `Idle` at `exit_time` 1. The script fires the triggers from the `wave` (1, W) and `celebrate` (2, C) input actions and shows the controller's state on the HUD.
@@ -5612,7 +5612,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Status:** Accepted (2026-12-18).
 
-**Context:** Vix existed only as 2D SVG (ADR-0340). The owner asked for Vix as a real 3D, animated asset that the engine ships, following the Gamut Library conventions (ADR-0279, ADR-0283): CC0, generated by a script in `tools/library`, metadata in `extras.gamut` and `catalogue.json`, a preview PNG. The props are modelled with Blender, which is not available on the build machine or in CI, and Vix is a soft, curved character rather than a hard-surface prop.
+**Context:** Vix existed only as 2D SVG (ADR-0340). Vix should be a real 3D, animated asset that the engine ships, following the Gamut Library conventions (ADR-0279, ADR-0283): CC0, generated by a script in `tools/library`, metadata in `extras.gamut` and `catalogue.json`, a preview PNG. The props are modelled with Blender, which is not available on the build machine or in CI, and Vix is a soft, curved character rather than a hard-surface prop.
 
 **Decision:**
 - `tools/library/vix_model.py` builds Vix with numpy and writes `library/characters/gamut_vix.glb` with the deterministic glTF writer the animation packs use (`tools/characters/gltf.py`). No Blender, no other dependencies. The shell is the 2D outline from `tools/brand/vix.py` turned on a lathe, and the fins are the mark's polygons extruded with a chamfer, so the 3D and 2D Vix cannot drift apart.
@@ -5641,7 +5641,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Status:** Accepted (2026-12-18).
 
-**Context:** The owner asked whether Gamut is a good name and for a finished identity: a mascot on the level of Godot's robot and a logo on par with Unreal and Unity. The mark and wordmark existed ([Brand](BRAND.md)), but Vix used its own colours, had one pose and no small version, and there were no lockups, splash or README artwork. "Gamut" is also a registered HP mark for gaming computers, and in Canada HP's registration includes game software.
+**Context:** Two open questions: is Gamut a good name, and what would a finished identity look like? The target was a mascot on the level of Godot's robot and a logo on par with Unreal and Unity. The mark and wordmark existed ([Brand](BRAND.md)), but Vix used its own colours, had one pose and no small version, and there were no lockups, splash or README artwork. "Gamut" is also a registered HP mark for gaming computers, and in Canada HP's registration includes game software.
 
 **Decision:**
 - Keep the name Gamut, and write "Gamut Engine" wherever the name stands alone (repository description, website title, store pages, package names). [Naming](NAMING.md) compares about 220 engine names, scores Gamut and checks 14 alternatives; none was clearly better. If the owner renames, do it before the first tagged release, to a coined V-name (Vixel fits best) after a lawyer's clearance search, so the mark and Vix survive.
@@ -7283,7 +7283,7 @@ by short hairs; the shell normals flatten the shading of loose strands that leav
 
 Status: Accepted (2026-12-23). Extends ADR-0622 (scalp hair cards) and ADR-0637.
 
-Context. Scalp hair had four fixed styles and one length slider. The owner's baseline image
+Context. Scalp hair had four fixed styles and one length slider. The MIMIC baseline image
 (docs/MIMIC_BASELINE.md) and the MetaHuman Creator both expose a groom as a set of continuous
 controls (length per region, parting, sweep, volume, curl, hairline) plus facial hair. MIMIC had no
 beard or moustache at all (only painted stubble, ADR-0628), and the hair tint was a single colour
@@ -9232,7 +9232,7 @@ Source builds pass `platforms/android` to Studio; release archives search beside
 
 **Status:** Accepted (2026-12-24). Extends ADR-0061 (frame profiler) and ADR-0127 (device classes).
 
-**Context:** CI builds an Android APK, but nobody had run one on a phone, and the engine had no frame-time numbers from mobile hardware. The owner offered a low-end phone (Infinix Hot 10s: Helio G85, Mali-G52 MC2) as the first device. It has no USB debugging session or log access from the build machine, so the result must be readable on the screen.
+**Context:** CI builds an Android APK, but nobody had run one on a phone, and the engine had no frame-time numbers from mobile hardware. The first device available was a low-end phone (Infinix Hot 10s: Helio G85, Mali-G52 MC2). It has no USB debugging session or log access from the build machine, so the result must be readable on the screen.
 
 **Decision:**
 - A Gradle property `gamut.benchmarkFrames=N` writes `assets/gamut_benchmark.txt` holding N. It is only an asset, so the benchmark APK uses the same native libraries as the game APK.
@@ -9351,7 +9351,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0902: Web export (WebAssembly player on WebGL 2)
 
-**Status:** Accepted (2026-12-23). Builds on ADR-0144 (OpenGL ES 3.0 back end). Session engine-studio-ux.
+**Status:** Accepted (2026-12-23). Builds on ADR-0144 (OpenGL ES 3.0 back end).
 
 **Context:** Gamut exported only a desktop folder for the machine it ran on. Construct, GameMaker, Godot and Unity all let a beginner share a game as a link, and itch.io game jams are mostly played in the browser (docs/ENGINE_CRITIQUE.md, gap 2). The GLES back end already targets OpenGL ES 3.0, which is what WebGL 2 is, and SDL3, Luau, Jolt, Box2D, miniaudio and the other dependencies build with Emscripten.
 
@@ -9371,7 +9371,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0670: MIMIC photo face fit
 
-**Status:** Accepted (2026-12-23). Extends ADR-0610 (MIMIC Human), ADR-0629 (face shapes) and ADR-0636 (eye size). Session mimic-relics.
+**Status:** Accepted (2026-12-23). Extends ADR-0610 (MIMIC Human), ADR-0629 (face shapes) and ADR-0636 (eye size).
 
 **Context:** Matching a character to a reference picture (the Nova relic) by hand-tuning 45 identity components and 20 face shapes gave faces that were visibly off and could not say by how much. MetaHuman's Mesh to MetaHuman, FaceBuilder and the 3DMM literature (BFM, FLAME/DECA) all fit a parametric head to 2D facial landmarks first, then refine appearance.
 
@@ -9390,7 +9390,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0671: MIMIC makeup
 
-**Status:** Accepted (2026-12-23). Extends ADR-0613 (skin maps) and ADR-0614 (lashes). Session mimic-relics.
+**Status:** Accepted (2026-12-23). Extends ADR-0613 (skin maps) and ADR-0614 (lashes).
 
 **Context:** The Nova reference wears winged liner, dark mascara, a soft lid shadow, coral lipstick and blush. MIMIC could paint bare skin only, and its lashes were thin ribbons that read pale under a key light. MetaHuman Creator, Character Creator and the Sims all treat makeup as a layer of amounts and colours over the skin, separate from identity.
 
@@ -9409,7 +9409,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0672: Swept bangs and tucked hair
 
-**Status:** Accepted (2026-12-23). Extends ADR-0638 (parametric groom). Session mimic-relics.
+**Status:** Accepted (2026-12-23). Extends ADR-0638 (parametric groom).
 
 **Context:** A forward sweep (ADR-0638) combed bangs straight forward with a slight spread from the midline, so they parted in the middle and showed a strip of forehead. Nova's bob has bangs swept to her right, longer over that eye, and is tucked behind her left ear.
 
@@ -9423,7 +9423,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0673: MIMIC accessories (glasses, earrings, choker, chain necklace)
 
-**Status:** Accepted (2026-12-23). Session mimic-relics.
+**Status:** Accepted (2026-12-23).
 
 **Context:** Nova wears thin metal-frame glasses, a drop earring on her left ear, a leather choker with a square ring, and a fine chain with a V pendant. MIMIC had no worn objects other than hair. Glasses and jewellery are not clothing: they are rigid, small, and have to clear one specific face, so generic meshes do not fit. Character Creator and MetaHuman both fit them per head.
 
@@ -9455,7 +9455,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0674: MIMIC relics (Nova) and field-clipped garment shells
 
-**Status:** Accepted (2026-12-23). Session mimic-relics.
+**Status:** Accepted (2026-12-23).
 
 **Context:** A relic is a finished MIMIC character for the Gamut Library, built only from MIMIC itself. The first one, Nova, is matched to a reference picture: a black glossy bob, glasses and jewellery, a cropped leather jacket over a halter top with a strap harness, low-rise leather pants, fingerless gloves, and a portrait pose with the right hand at the temple. MIMIC had no clothing on `main` (the general wardrobe, ADR-0660..0669, is parked on `wip/mimic-wardrobe`), so the outfit is relic-local, as agreed in the roadmap.
 
@@ -9483,7 +9483,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0675: Nova jacket front: edge line, notched lapels, back-only collar
 
-**Status:** Accepted (2026-12-23). Session mimic-relics.
+**Status:** Accepted (2026-12-23).
 
 **Context:** The first Nova jacket (ADR-0674) cut its opening with a box test on |x| and z. Around the neck the box left thin vertical slivers of leather beside the halter straps, the collar wrapped the front of the throat, and the open front had no lapels, so it read as a bolero rather than the reference's moto jacket.
 
@@ -9502,7 +9502,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0676: Groom clumping and a denser strand atlas
 
-**Status:** Accepted (2026-12-23). Session mimic-relics (the owner asked this session for hair work; see the roadmap's Coordination section).
+**Status:** Accepted (2026-12-23).
 
 **Context:** MIMIC scalp hair (ADR-0622, ADR-0637, ADR-0638) grows each card on its own, so neighbouring cards hang parallel and a cut reads as one smeared sheet, not as locks. Production grooming tools (Maya XGen, Ornatrix, Houdini's hair clump SOP, Unreal's groom pipeline) all add a clumping stage: strands near a clump guide are drawn toward it along their length, most at the tip. The strand atlas also had about 0.6 strands per texel column, so the alpha test left pinholes and fringes read as dotted.
 
@@ -9520,7 +9520,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0677: Nova face fitted to the reference by landmarks
 
-**Status:** Accepted (2026-12-23). Session mimic-relics.
+**Status:** Accepted (2026-12-23).
 
 **Context:** Nova's face controls (ADR-0674) were set by eye. The reference's head is turned and tilted, and the preview camera looked at the head from the wrong side, so judging by eye was unreliable.
 
@@ -9537,7 +9537,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0678: Wispy cut ends and Nova pose, jacket and hair refinements
 
-**Status:** Accepted (2026-12-24). Session mimic-relics.
+**Status:** Accepted (2026-12-24).
 
 **Context:** Compared with the reference, Nova's bangs were an opaque sheet with a blunt, speckled cut across the eyes. Her bob was too thin at the sides and flat on the crown, the hand did not reach the glasses temple, the jacket front stood off the halter straps, and the leather looked pebbly. Hair-card guides from production (Epic's MetaHuman hair-card generator, Hexar Studios' real-time hair guide) taper card tips to about 30 % and build fringes from separate clumps and wisps instead of a single sheet.
 
@@ -9559,7 +9559,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0679: Eye opening face control
 
-**Status:** Accepted (2026-12-24). Session mimic-relics.
+**Status:** Accepted (2026-12-24).
 
 **Context:** The Nova face fit (ADR-0677) found the reference's eye opening about 7 % larger than MIMIC could make it. `eye_size` (ADR-0636) scales the whole eye region and the eyeball together, so it cannot open the lids without also making the eyeball bigger. Character creators (MetaHuman Creator, Character Creator 4, the Sims-style "eye opening" slider) treat the lid aperture as a separate control.
 
@@ -9576,9 +9576,9 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0665: "Leading man" and "Leading woman" presets, designed on gray clay
 
-**Status:** Accepted (2026-12-24). Session mimic-anatomy.
+**Status:** Accepted (2026-12-24).
 
-**Context:** The owner's review: the male presets look odd rather than handsome, and every MIMIC preset only moves sliders, so each male face is the MHR scan average (broad, soft, heavy-lidded) and `average_male` has the population's pot belly and narrow shoulders. The base body has to be convincing on its own, before hair and clothes, so the review was done on untextured gray clay (`mimic_look clay=1`).
+**Context:** Review verdict: the male presets look odd rather than handsome, and every MIMIC preset only moves sliders, so each male face is the MHR scan average (broad, soft, heavy-lidded) and `average_male` has the population's pot belly and narrow shoulders. The base body has to be convincing on its own, before hair and clothes, so the review was done on untextured gray clay (`mimic_look clay=1`).
 
 **Decision:**
 - A new preset, `leading_male` ("Leading man", 183 cm): body sliders for a lean athletic V-shape (frame 0.7, fullness -0.5, muscle 0.7, chest +6 cm, waist -6 cm, shoulder width +3 cm, belly -0.7, upper arm +2, thigh +3, calf +1, neck +2, face character 1) plus designed raw head identity (13 of head00-head19) and 19 face shapes. Presets may now set raw head identity and face shapes (`with_face()` in `mimic_creator.cpp`); existing presets are unchanged.
@@ -9598,7 +9598,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0666: Upper-lid crease in the skin bake
 
-**Status:** Accepted (2026-12-24). Session mimic-anatomy.
+**Status:** Accepted (2026-12-24).
 
 **Context:** Close-up renders of the leading presets showed a smooth, unbroken upper lid from lash line to brow; on real faces the levator aponeurosis inserts into the lid skin and forms the supratarsal crease, with the fold of skin above it. Its absence made the eyes read as a doll's. The face controls do not cover the lid fold and the mesh is too coarse there (a few mm per edge) to carry a 1 mm groove.
 
@@ -9612,7 +9612,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0667: Fuller lip range and a softer Cupid's bow
 
-**Status:** Accepted (2026-12-24). Session mimic-anatomy.
+**Status:** Accepted (2026-12-24).
 
 **Context:** At `upper_lip` +1 the leading man's upper lip still read as a thin, downward-facing sliver: the control pushed hardest 5 mm above the lip line, near the vermilion border, which tilts the vermilion to face down rather than everting it. The painted Cupid's bow peaks looked like two sharp points.
 
@@ -9624,7 +9624,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0668: Pores as an even scatter of small pits
 
-**Status:** Accepted (2026-12-24). Session mimic-anatomy.
+**Status:** Accepted (2026-12-24).
 
 **Context:** At 4096² close-ups the skin's "pores" were sparse dark blotches 0.4-1 mm across (the upper tail of a 0.6 mm noise), which read as dirt or freckles rather than pores. Facial pores are small openings (roughly 0.05-0.25 mm) spread fairly evenly about half a millimetre apart, larger on the nose and cheeks. Production heads get this from 8K maps or a tiling micro-normal (see Epic's [photorealistic character notes](https://dev.epicgames.com/documentation/unreal-engine/photorealistic-character?application_version=4.27)).
 
@@ -9636,7 +9636,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0669: Wet, darker lid margins and caruncle
 
-**Status:** Accepted (2026-12-24). Session mimic-anatomy.
+**Status:** Accepted (2026-12-24).
 
 **Context:** In eye close-ups the lower lid margin read as a pale lilac band and the caruncle as a white bead. Clay renders showed the band is the `eye_socket` part (the lid margin and conjunctiva, a flat colour), not skin; its light pink base (0.72, 0.42, 0.40) at roughness 0.3 turned whitish under the key and cool fill. The caruncle's 0.22 roughness gave it a large white highlight.
 
@@ -9656,7 +9656,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0696: MIMIC animated wrinkle maps
 
-- Status: accepted (2026-12-24). Session mimic-pipeline.
+- Status: accepted (2026-12-24).
 - Context: MetaHuman faces show expression wrinkles (forehead lines, frown furrows, crow's feet, bunny lines, lip lines, chin dimpling) through animated maps: three alternative head normal maps (WM1-WM3) and blood-flow colour maps (CM1-CM3) that the head material blends in per region from region masks, with RigLogic computing the region weights from the rig controls ([Epic: MetaHuman tips and tricks](https://forums.unrealengine.com/t/metahuman-tips-tricks/717924); [RigLogic whitepaper](https://cdn2.unrealengine.com/rig-logic-whitepaper-v2-5c9f23f7e210.pdf), animated maps as shader multipliers; [Polyhammer: Character DNA terminology](https://docs.polyhammer.com/blender-addons/character-dna/0.15.1/terminology), mask channels selecting WM1/WM2/WM3; [MHBridge API reference](https://github.com/seagullforge/MHBridge-Docs/blob/main/Documentation/09-api-reference.md), wrinkle maps only on the top LODs). MIMIC's skin maps were static, and KNOWN_LIMITATIONS said "there are no wrinkle maps". No MetaHuman maps, masks or code are used here.
 - Decision:
   - `mimic::bake_wrinkles(body, options)` (`mimic_wrinkles.cpp`), or `BakeOptions::wrinkles`, adds ten textures next to the skin maps: `SkinNormalWM1..3`, `SkinColorCM1..3` (same size as the skin maps) and `WrinkleMask0..3` (sixteen region masks, four per RGBA texture), recorded in `Body::wrinkles`.
@@ -9672,7 +9672,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0697: MIMIC skin creases, veins and moles
 
-- Status: accepted (2026-12-24). Session mimic-pipeline.
+- Status: accepted (2026-12-24).
 - Context: a full-body scan (and MetaHuman's body textures) shows the fine detail the mesh cannot carry: palm lines, finger and wrist flexion creases, loose skin wrinkling over the knuckles, elbow and knee, the inner-elbow and back-of-knee folds, neck lines, superficial veins and moles. MIMIC's body skin had pores and the landmark relief of ADR-0645/0654/0662 but none of these, and KNOWN_LIMITATIONS said "no other tendons or veins". Everything here is procedural; no scan or MetaHuman data is used.
 - Decision:
   - `mimic_creases.cpp` places the detail from the body's own joints (`skin_creases`): per side the shoulder, elbow, wrist, hip, knee, ankle and toe, the olecranon direction, a palm frame (wrist to middle MCP, index to pinky MCP, palm normal) and each finger's MCP, PIP and DIP joints; the neck and jaw joints for the neck lines. Distances are in body millimetres (`Landmarks::mm`).
@@ -9686,7 +9686,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0698: MIMIC limb muscle definition
 
-- Status: accepted (2026-12-24). Session mimic-pipeline.
+- Status: accepted (2026-12-24).
 - Context: renders of the athletic and bodybuilder presets showed arms and legs as smooth tubes: the shoulder had no deltoid cap, the upper arm no biceps/triceps split, the thigh no vastus lateralis or sartorius line, the calf no gastrocnemius heads. Body scans (and MetaHuman's body meshes) carry these forms. The landmark set (ADR-0645, ADR-0654) covered bony points and the torso, not the limb bellies. Everything here is procedural; no scan or MetaHuman data is used.
 - Decision:
   - `mimic_muscles.cpp` (`apply_muscles`) places 31 bellies and grooves on four bones per side (upper arm, forearm, thigh, shin). Each entry has a span along the bone (0 at the proximal joint, 1 at the distal one), a peak, a start and end angle around the bone (0 front, +90 outer, 180 back) and an angular width; its height is a smooth along-bone profile times a Gaussian around the bone, pushed along the vertex normal.
@@ -9700,7 +9700,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0699: MIMIC back muscles
 
-- Status: accepted (2026-12-24). Session mimic-pipeline.
+- Status: accepted (2026-12-24).
 - Context: after ADR-0698 the limbs carry muscle, but the back had only the spinal furrow, erector spinae and scapula landmarks (ADR-0645, ADR-0655): no trapezius slope, no teres major bulge at the back of the armpit and no latissimus wing, so the upper back read flat under a raking light. No scan or MetaHuman data is used.
 - Decision:
   - Seven more back-view landmark capsules in `kFeatures` (`mimic_body_detail.cpp`), mirrored per side: upper trapezius (5.2 to 2.8 mm, neck to acromion) and infraspinatus on the scapula (3.2 to 2.8 mm) on the Neck joint; lower trapezius beside the spine (3.4 to 3.0 mm), teres major from the inferior angle towards the arm (4.0 to 3.6 mm), the latissimus dorsi down the side of the back (6.0 to 5.4 mm, then 5.4 to 1.6 mm below, 20-22 mm cross-sections) and a shallow groove along its medial edge on the Chest joint. They use the existing gates (shoulder and trunk weights), the landmark slider and the torso-fat fade.
@@ -9712,7 +9712,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0720: MIMIC skin age
 
-- Status: accepted (2026-12-24). Session mimic-pipeline (claims ADR-0720 to ADR-0729).
+- Status: accepted (2026-12-24).
 - Context: every MIMIC character had young skin; the known limitations listed "no age-driven static wrinkling". Scanned characters of older people show permanent forehead and frown lines, crow's feet and nasolabial folds even at rest, plus pigment changes. No scan or MetaHuman data is used.
 - Decision:
   - `SkinLook::age` (0..1, `look.age` in the look text, default 0 and omitted from it). At 0 the bake is byte-identical to before.
@@ -9724,7 +9724,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0721: MIMIC longer crow's feet and stronger lid lines
 
-- Status: accepted (2026-12-24). Session mimic-pipeline.
+- Status: accepted (2026-12-24).
 - Context: ADR-0696 listed crow's feet as short and lid lines as weak; with skin age (ADR-0720) holding them partly in at rest, the shortfall showed on every older face. On real faces the lateral canthal lines reach 25-35 mm from the corner of the eye.
 - Decision: the crow's-feet zone (`zone()` in `mimic_wrinkles.cpp`) now fades between 26 and 36 mm from the lateral canthus (was 18 to 27) and spans 22 mm below to 16 mm above it (was 18 and 14); the squint-compression spread runs 22 smoothing passes (was 14) so the mask reaches the larger zone; crow's-feet depth is 0.55 mm (was 0.48) and closed-lid line depth 0.16 mm (was 0.10).
 - Consequences: longer fans at the temples when squinting and in aged skin; the mask centroids keep their order and symmetry. The wrinkle bake takes a few milliseconds more.
@@ -9733,7 +9733,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0722: MIMIC lower-back relief smoothing
 
-- Status: accepted (2026-12-24). Session mimic-pipeline.
+- Status: accepted (2026-12-24).
 - Context: under a raking back light the lower back showed a hard-edged V and a horizontal ridge above the buttocks. MHR's skin there has concentric rings of triangles around the sacrum with 1-2 cm edges outside them, and landmark relief narrower than that (the sacral dimples, erector spinae ends, spinal furrow, 9-15 mm sigma) is sampled per vertex, so its displacement jumps across single triangles and their edges show. Widening the two features alone changed little.
 - Decision: after `apply_body_detail`, `smooth_coarse_relief` (`mimic.cpp`) blends the landmark displacement of each vertex with its one-ring neighbours' for three passes, by up to half, where the mean edge to its neighbours is over 8 mm (full at 16 mm), the skin faces backwards (normal z below -0.2, full at -0.6) and the vertex lies between 15 cm below the Hips joint and 6 cm below the Chest joint (clear of the chest tape: up to the Chest joint the far-from-mean measurement solve missed its chest pin by 0.32 cm). Limb muscles (ADR-0698) are applied afterwards and are not smoothed.
 - Consequences: the V is gone and the ridge is much weaker; the front of the torso (ASIS, tendinous intersections), the face, hands, neck and scalp are unchanged. A first version without the facing and height limits flattened the ASIS and the abdominal intersections and moved Nova's hair, so all three limits are needed.
@@ -9742,7 +9742,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0723: MIMIC per-side face shapes
 
-- Status: accepted (2026-12-24). Session mimic-pipeline.
+- Status: accepted (2026-12-24).
 - Context: the 25 face shapes (ADR-0629, ADR-0631, ADR-0636, ADR-0679, ADR-0686) were symmetric; only the seeded natural-asymmetry pattern (ADR-0648) could make the sides differ, and nobody could set it. Real faces, and fits to photographs or scans, need one eye higher, a wider mouth corner or a fuller cheek on one side; MetaHuman Creator offers per-side sculpting. Foundation item D11 asked for this.
 - Decision: `Params::face_side` (FaceShape order, each clamped to -0.5 .. 0.5), like `girth_side`: the face's left half (+x) uses `face + face_side` and the right half `face - face_side`, through the same two-pass path natural asymmetry already uses (both halves generated, blended across a band half the eye spacing wide at the facial midline, each eye joint from its own side). It adds to the asymmetry pattern. `face_side.<name>` lines in `.gbody` (omitted when zero), the CLI's design import copies them, and `mimic_look` takes `faceside=name:value,...`.
 - Consequences: any face shape can now be set per side; with every value at zero the body is byte-identical to before. A sided face costs a second face pass (a few milliseconds), as natural asymmetry did.
@@ -9751,7 +9751,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0724: MIMIC chest facet smoothing
 
-- Status: accepted (2026-12-24). Session mimic-pipeline.
+- Status: accepted (2026-12-24).
 - Context: a full-body review of average_female showed creases and a ridge across the lower half of each breast, in the clay render as well as with skin. Turning off, one at a time, the bust's surface-distance gate, its normal mask, the rest-contact pass, the landmarks and the normal map left them in place. The cause is refine_torso (ADR-0687): every new chest position is an edge midpoint, and the MHR identity and proportion shapes are linear, so the refined chest still lies exactly on MHR's 15-36 mm template facets. The midpoints carry flat-facet normals, and once the bust curves the surface the old edges shade as ridges.
 - Decision: `smooth_chest_facets` runs after the identity, proportions and hand scale and before the girths, bust, belly and landmarks: 16 Taubin pairs (λ 0.5, μ −0.53, uniform one-ring average) over the front chest, 4-31 cm below the Neck joint (3 cm fades), within 15 cm of the midline (3 cm fade), in front of the Spine joint (3 cm fade). The band, the weights and the one rings are set once on the template at asset load (`Asset::chest_ids`, `chest_w`, `chest_ring*`), so the smoothing is the same linear operator on every body; a first version that set the band from each body's joints was no better for the measurement solve and cost 1.3 ms instead of 0.8 ms. `mimic_look` gains `nonormal=1` (skip the normal maps) to judge the mesh alone.
 - Consequences: the lower poles read as smooth volumes; the median vertex-normal deviation from the neighbours' mean over the front chest (away from the nipples) drops from 2.45 to 1.91 degrees on average_female, 2.62 to 1.76 on heavy_female and 1.44 to 0.82 on average_male. The male chest's template facets go too. `generate()` costs about 0.8 ms more. Two measurement-slider side effects that sat at their 15 % bounds move over them (shoulder width −4 cm on the upper arm 0.600 to 0.606 cm; torso length −5 cm on the chest 0.742 to 0.777 cm, and length sliders do not hold girths), so that test's bound is 16 %.
@@ -9760,7 +9760,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0730: MIMIC face rig contract with the engine's face layers
 
-- Status: accepted (2026-12-24). Session mimic-face-rig (Perplexity Computer task `128e40ae`; claims ADR-0730 to ADR-0739).
+- Status: accepted (2026-12-24).
 - Context: M4 asked for a documented face rig contract and for `Expression`, `Eyes` and LipSync (ADR-0362..0364) to drive the MIMIC face without MIMIC-specific code in those layers. Nothing tested it. A new test that builds a scene from a generated body (its 60 joints as nodes, its exported `targetNames` as the face mesh's targets) and runs each layer found that LipSync never moved ten of MIMIC's mouth shapes: its sided targets were listed only as `mouthSmile_L`/`_R` (Ready Player Me, VRM) and unsided `mouthSmile`, while MIMIC, like Apple ARKit, names them `mouthSmileLeft`/`Right`. Smile, stretch, upper-lip raise, lower-lip drop and press stayed at 0 on every line; only the jaw, close, funnel, pucker, rolls and tongue moved. Expression and Eyes already accepted the `Left`/`Right` forms.
 - Decision: LipSync's sided mouth targets also answer to the ARKit `Left`/`Right` names (`kShapeTargets` in `lipsync.cpp`; additive, the `_L`/`_R` and unsided names keep working). The contract (docs/MIMIC.md, "Face rig contract") is: the 52 ARKit names of `anatomy::expression_names()` on the skin mesh, weights 0..1, neutral 0, the character's left at +X; joints `Head`, `Neck`, `Jaw`, `Eye.L`, `Eye.R` of the starter layout; gaze through the eye joints (the eyeballs are skinned to them), lids and mouth through morph weights. MIMIC's `jawOpen` already lowers the jaw, lower teeth and tongue in the shape (ADR-0612), so a LipSync on a MIMIC character sets `jaw_bone` to `""`; otherwise the jaw opens twice.
 - Consequences: lip sync on MIMIC (and on any ARKit-named face, such as an iPhone Live Link capture rig) now spreads, smiles and presses the lips as its visemes ask. Expression's two non-ARKit channels (`nasolabialDeepen`, `mouthPlatysma`) find no MIMIC target and are dropped, and Eyes turns the eye joints but does not write MIMIC's `eyeLook*` lid-follow shapes, so the lids do not follow the gaze when the Eyes layer drives it (they do when a capture or clip sets `eyeLook*`).
@@ -9768,7 +9768,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0731: MIMIC per-limb cross-sections at deep flexion
 
-- Status: accepted (2026-12-24). Session mimic-face-rig.
+- Status: accepted (2026-12-24).
 - Context: M6 asked for a per-limb cross-section check at 120 degrees of elbow and knee flexion; only whole-body volume was measured (ADR-0621). A probe on 2026-12-23 cut planes through every vertex near the joint and found the opposite segment in the cut past 90 degrees, so the numbers were noise (it reported the correctives over-filling the forearm by 37 %).
 - Decision: a section counts only skin triangles whose mean skin weight on the segment's joints (forearm: `LowerArm` and `LowerArmTwist`; upper arm: `UpperArm` and its twist; calf: `LowerLeg`; thigh: `UpperLeg` and its twist) is at least one half and whose centroid is within 12 cm of the bone axis. The plane is perpendicular to the posed bone, 6 and 10 cm below the joint and 6 cm above it. The test bends one joint at a time with `pose_from_turns` and compares rest, plain linear blend skinning and `mimic::skin_corrected`. No shape change.
 - Consequences: measured on the mean body, average_female, heavy_female and athletic_male at 120 degrees. LBS: forearm 0.88-0.91 of rest at 6 cm, upper arm 0.93-0.97, calf 0.89-0.91, thigh above the knee 0.60-0.70 (the candy-wrapper collapse). Corrected: thigh 1.07-1.12, calf 1.07-1.18, forearm 1.06-1.22, upper arm 1.20-1.28. The correctives are MHR's scan-trained network, matched bit for bit by the bake, so the bulging of the biceps and of the backs of the forearm and calf is MHR's response to flexion, not a bake error; it is recorded, not tuned.
@@ -9777,7 +9777,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0732: MIMIC buttock form (cleft rounding, underside and fold)
 
-- Status: accepted (2026-12-24). Session mimic-face-rig.
+- Status: accepted (2026-12-24).
 - Context: a review of average_female and average_male from behind (textured and clay) showed the two buttocks as one smooth mass: the intergluteal cleft and the gluteal fold of ADR-0654/0655 (5-7 mm capsules) and the rounding of ADR-0656 (up to 9 mm) did not read at full-body distance. Measured on MHR's surface, the skin across the back of the pelvis falls in a straight V about 10 cm wide to the midline (2 cm out, 8 cm below the Hips joint, it sits at 0.62-0.82 of the cleft's depth), and down each cheek the buttock is furthest back at the Hips joint's height and slopes forward in a straight or slightly hollow ramp (-2.8 to +0.8 mm off the chord from 6 to 12 cm below the joint), with no rounded underside. Character Creator 4 and MetaHuman bodies show convex cheeks meeting in a narrow crease and a rounded underside folding into the thigh.
 - Decision: `apply_glutes` runs after the belly pass and before the landmarks, per side, on back-facing skin behind the Hips joint away from the arms, scaled with the hip joints' spacing and the torso's length. (1) Rounding: in 1 cm bins from 4 cm above to 15 cm below the Hips joint it measures the cheek's crown (the most posterior point 0.2-0.6 hip spacings out) and the cleft floor (the midline), and pulls skin medial to the crown back onto an ellipse from the crown to the floor, only backwards, so the cleft keeps its floor and the cheeks stay convex up to it. (2) Projection: the cheek rises from the iliac crest to a peak 5.5 cm above the gluteal fold line of ADR-0654 and rounds under (an ellipse quadrant) to the fold; the top of the thigh just under the fold moves up to 4 mm forward, so the fold reads as an undercut. The peak is 18 mm on the feminine form and 12 mm on the masculine one (`SkinDetail::form`). A new `SkinDetail::glutes` (`.gbody` `detail.glutes`, -1 .. 1, neutral 0) scales the projection 0.4 .. 1.6 times and the rounding 0.5 .. 1 times. `SolveOptions::max_iterations` goes from 10 to 16: the hip tape now responds a little differently to identity, and the seven-pin solve in the tests needs 12 iterations.
 - Consequences: every MIMIC body changes behind the pelvis (front skin does not move); the cleft and the fold read in renders from behind and three-quarter view on both sexes. No slider was added (the Creator layout stays as is); the control is reached through `.gbody` and `SkinDetail`. The mesh's first ring off the midline is 1.5-1.7 cm out, so the crease itself is one edge wide; a narrower slit needs refinement there.
@@ -9786,7 +9786,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0733: MIMIC ear controls
 
-- Status: accepted (2026-12-24). Session mimic-face-rig.
+- Status: accepted (2026-12-24).
 - Context: the face shapes (ADR-0629 onward) refine the nose, cheeks, jaw, mouth, brow and eyes but not the ears, which MetaHuman Creator and Character Creator 4 both expose (size, and how far the ear stands off the head). Ear size and protrusion vary between people and are exaggerated in stylised characters, and MHR's identity components move them only together with the whole head.
 - Decision: two face shapes in a new "Ears" group, `ear_size` and `ear_protrusion` (`FaceShape::EarSize`, `FaceShape::EarProtrusion`, -1 .. 1, `face.<name>` in `.gbody`). `apply_ears` runs after each face pass (symmetric and per side) on each ear, found as an ellipse in the side view centred 28 mm below and 82 mm behind the eye (38 by 30 mm; full weight within 0.85 of it, none past 1.15) and gated to skin more than 66 mm out from the midline (blending over 8 mm), all in face millimetres (eye spacing / 63). Size scales the ear by 1 + 0.15 k about its root, 20 mm in front of the centre and 70 mm out. Positive protrusion turns the ear by 15 k degrees about a vertical axis through the root, so the helix swings out; negative protrusion pulls the shell's lateral offset in towards the head (by up to half, fading in over the back 30 mm), so the ear lies flatter without passing through the scalp. The photo fit and the asymmetry pattern still use only the shapes before `NoseSize`, so neither changes.
 - Consequences: `kFaceShapeCount` goes from 25 to 27; the Creator shows the "Ears" slider group automatically; designs without the lines are unchanged. Hair placed over the ears does not refit to their new size.
@@ -9795,7 +9795,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0734: MIMIC upper-lid fold (monolid, epicanthus, deep-set lids)
 
-- Status: accepted (2026-12-24). Session mimic-face-rig.
+- Status: accepted (2026-12-24).
 - Context: the eye shapes (ADR-0631, ADR-0636, ADR-0679) move, scale and open the eye but cannot change the upper lid's own form, which is one of the clearest differences between faces: East Asian lids are often full (more preaponeurotic and subcutaneous fat, a low or absent crease, the skin above the tarsal plate hanging over it) with an epicanthic fold over the inner canthus, while deep-set lids have a hollow sulcus under the brow and a high crease. MetaHuman Creator and Character Creator 4 expose this as eyelid regions or presets. MIMIC's lid crease is a fixed line baked into the skin maps (ADR-0666), and the mesh's lid between the margin and the brow has a shallow hollow at the crease on every face.
 - Decision: a face shape `lid_fold` (`FaceShape::LidFold`, -1 .. 1, `face.lid_fold` and `face_side.lid_fold` in `.gbody`, its own "Eyelids" group in the Creator). `apply_lid_fold` runs after the eye region on each eye, in face millimetres (eye spacing / 63) about the eye joint, on head-weighted skin in front of the eyeball. Above the upper lid margin (modelled as 2.2 mm above the joint at mid-lid, falling to the canthi 13 mm either side) a (1 - r^2)^2 field peaking 8 mm above the margin, gone below 1.5 mm and above 14.5 mm, and widest at mid-lid, moves the skin forward by 2.6 mm at +1 and 1.6 mm down (the fold hangs over the crease), or back by 2.4 mm at -1 (a hollow sulcus). At + values, a wide gentle field medial of the inner canthus (centred 16 mm medial and 1 mm up, 9 by 8 mm) carries the skin up to 1.4 mm laterally, 1 mm forward and 0.6 mm down over the canthus, fading off the lid margin, where the canthus's small triangles would turn under a steeper shear. The lid fit and conformance that follow keep the margins on the eyeball. `Body::lid_fold` records the value per eye (`face + face_side` on the left, `face - face_side` on the right), and the skin bake's lid crease follows it: at + it sits lower (up to 45 %) and fades, gone at +1 (a monolid); at - it sits up to 25 % higher and is up to 1.5 times deeper.
 - Consequences: `kFaceShapeCount` goes from 27 to 28; designs without the line are unchanged; the photo fit and the asymmetry pattern still use only the shapes before `NoseSize`. The face-shape test treats the "Eyelids" group as an eye shape (its skin is within 18 mm of the eye joint) and allows the margin's sliver triangles to re-lay, as for `eye_open`.
@@ -9804,8 +9804,8 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0735: MIMIC face micro controls (nose, mouth and face detail)
 
-- Status: accepted (2026-12-24). Session mimic-face-rig.
-- Context: the owner asked for micro controls fine enough to build any face, from any ancestry to an exaggerated anime face. MIMIC had 28 face shapes; Character Creator 4's head morphs (Reallusion's morph slider list: nostril width, nose tip height, nose bump, mouth height, corner of the mouth, upper lip groove depth, cheek sink, chin cleft, temples size, double chin and more), MetaHuman Creator's regional sculpting and the creators of Black Desert and Dragon's Dogma 2 (per-feature length, width and depth on the nose, mouth, cheeks and jaw) all reach features MIMIC could not change on their own.
+- Status: accepted (2026-12-24).
+- Context: MIMIC needs micro controls fine enough to build any face, from any ancestry to an exaggerated anime face. MIMIC had 28 face shapes; Character Creator 4's head morphs (Reallusion's morph slider list: nostril width, nose tip height, nose bump, mouth height, corner of the mouth, upper lip groove depth, cheek sink, chin cleft, temples size, double chin and more), MetaHuman Creator's regional sculpting and the creators of Black Desert and Dragon's Dogma 2 (per-feature length, width and depth on the nose, mouth, cheeks and jaw) all reach features MIMIC could not change on their own.
 - Decision: ten face shapes, appended after `lid_fold` (`kFaceShapeCount` 38), in three new Creator groups. Each is a (1 - r^2)^2 field on a landmark of this face (the nose tip, the mouth rim, the chin, the malar point, the eyes), in face millimetres, inside `apply_face` with its other shapes. Nose detail: `nostril_flare` (the alar base 2.4 mm out per side), `nose_tip` (the tip 2.6 mm up and 0.6 mm back, rotating it; - turns it down), `nose_hump` (a dorsal hump 3 mm forward midway between the eyes and the tip). Mouth detail: `mouth_corners` (corners 2 mm up, over a field wide enough that the commissure's thin triangles do not turn), `mouth_height` (the mouth 3 mm up), `philtrum` (the groove 1 mm deeper). Face detail: `cheek_hollow` (the submalar skin 3 mm in along the head's radial direction, below and inside the cheekbone), `chin_cleft` (a 1.2 mm vertical groove), `temples` (2.8 mm out), `double_chin` (under-chin fullness 3 mm down and 1.2 mm forward, inside the jaw mask). The photo fit and the asymmetry pattern still use only the shapes before `NoseSize`.
 - Consequences: designs without the lines are unchanged; the Creator lists the groups automatically. The teeth, lashes, brows and mouth interior are fitted after the face shapes and follow.
 - Evidence: the face-shape test in `tests/anatomy/mimic_tests.cpp` covers all ten at -1 and +1 (the documented peak within 0.75-1.3 times, left-right symmetry, no flipped skin triangle, still joints, eyes and back of the head, every mesh valid). Three-quarter and profile renders on average_male read the nose tip, nostrils, hump, mouth corners and height, and cheek hollows; the cleft and philtrum are millimetre-scale, as in life.
@@ -9813,7 +9813,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0740: MIMIC tongueOut parts the closed lips
 
-- Status: accepted (2026-12-24). Session mimic-core (Perplexity Computer task `cfa754f7`; claims ADR-0740 to ADR-0749).
+- Status: accepted (2026-12-24).
 - Context: `tongueOut` (ADR-0617) slides the procedural tongue forward over the lower incisors, but the lips only moved with MHR's own tongue FACS shape. With the jaw closed, as captured ARKit tracks and the engine's Expression layer often send it, the tongue tip went through the lip seal: on four bodies (seeds 0, 3, 7, 19) 36 to 48 skin and cavity triangles crossed the tongue at `tongueOut` 1 and `jawOpen` 0, and the render showed a pink sliver cut through closed lips. Known limitation since ADR-0612. Real lips are soft and part around a protruding tongue; ARKit's reference for the shape shows the lips apart.
 - Decision: `mimic_tongue_out` ends with a lip-parting pass in `mimic_mouth.cpp`. The moved tongue is rasterised into a head-local height field (0.5 mm cells over x and z holding its lowest and highest y). Mouth skin and cavity vertices are labelled upper or lower lip by the nearest rim margin over the surface (Dijkstra from the rim's upper and lower margins; on a closed mouth the margins touch and overlap in height, so height alone mislabelled a vertex at the corner and flipped a triangle). Every vertex inside a tongue column, dilated 2.5 mm sideways and 1 mm vertically, needs a vertical push out of it: upper lip up over the tongue, lower lip down under it. Pushes spread over 7 mm (smoothstep falloff, largest push wins) on the same lip, so the lips open in a soft curve, and the moved points are kept clear of the teeth (`conform_teeth`). The rows add to `tongueOut`'s own; the mouth interior's signature now takes the mouth rim.
 - Alternatives considered: adding `jawDrop` to the `tongueOut` recipe (as some ARKit rigs do) would double the opening whenever a track also sends `jawOpen`, which captured faces almost always do. A combination corrective (`tongueOut` x `jawOpen`) needs a second evaluation path that the GLB morph-target contract does not have.
@@ -9823,7 +9823,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0741: MIMIC lip shapes keep the mouth cavity clear of the gums over an open jaw
 
-- Status: accepted (2026-12-24). Session mimic-core (Perplexity Computer task `cfa754f7`, range ADR-0740 to ADR-0749).
+- Status: accepted (2026-12-24).
 - Context: the mouth interior (ADR-0612) conforms each expression's cavity-lining (`mouth_bag`) rows to the teeth at that expression alone. Lip shapes are conformed with the jaw closed, and the runtime adds `jawOpen` linearly, so the summed bag ring could cross the gums. A triangle-crossing probe of skin and cavity against teeth and gums, for every `mouth*` shape at `jawOpen` 0, 0.5 and 1 on seeds 0, 3, 7, 19 and 23, counted 214 crossings: all of them cavity lining against the gums (mostly the upper gum at the mouth corners for `mouthLeft`, `mouthRight`, `mouthPucker` and `mouthFunnel` at full jaw). No lip skin triangle crossed the teeth or gums. The crossings are hidden behind the gums in `mimic_look` renders, but they show through on thinner gums and in any wireframe or collision check.
 - Decision: after the per-expression pass, `mimic_bag_over_open_jaw` takes `jawOpen`'s rigid jaw motion and, for every other non-jaw shape, re-conforms each of its bag vertices in the `jawOpen` + shape pose. The push is moved into the shape's delta and the result is conformed again with the jaw closed, so the shape alone still clears the teeth. Two rounds settle the corners. Only bag rows the shape already moves are touched; no rows are added.
 - Alternatives considered: a combination corrective (`jawOpen` x lip shape) would be exact, but the GLB morph-target contract and the engine have no combination shapes (the corrective drivers of ADR-0220 follow joint angles only). Conforming every shape with the jaw half open would trade the closed-jaw result for the open one.
@@ -9833,7 +9833,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0742: MIMIC soft tissue takes authored region masks and per-region enablement
 
-- Status: accepted (2026-12-24). Session mimic-core (Perplexity Computer task `cfa754f7`, range ADR-0740 to ADR-0749).
+- Status: accepted (2026-12-24).
 - Context: soft-tissue regions (ADR-0625) bind skin only by joint weight and tissue depth, and every region in a profile always simulates. The M6 roadmap asks for authorable region masks and per-character and per-region enablement, with conservative defaults, and says not to assume every region should simulate. While testing this, the default `abdomen` region (joints `Spine`, `min_weight` 0.35) turned out to bind no vertices on MIMIC bodies: MIMIC skins the belly mostly to `Hips` (about 0.56 at the navel, `Spine` 0.31, `Chest` 0.13) and `Spine` never exceeds about 0.35. Only the pelvis region moved the belly.
 - Decision:
   - A region can name a mask (`mask <name>`), and a region can ship turned off (`enabled 0`). Both keys are written only when they are set, so existing profile text, including the default profile, is unchanged.
@@ -9847,7 +9847,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0743: MIMIC soft tissue fades by projected size with hysteresis, and an opt-in hard time budget
 
-- Status: accepted (2026-12-24). Session mimic-core (Perplexity Computer task `cfa754f7`, range ADR-0740 to ADR-0749).
+- Status: accepted (2026-12-24).
 - Context: M6 asks for distance and significance throttling, stable LOD behaviour and hard per-character budgets. ADR-0625 gave quality tiers, a caller-set significance with a quarter-second fade, a handle cap and a budget that was only reported (`Stats::over_budget`). There was no distance policy, and nothing acted on a blown budget. The groom LOD (ADR-0995) already drives detail from the projected head height, so a pixel-size policy matches the engine's convention.
 - Decision:
   - `tissue::projected_pixels(height, distance, vertical_fov, viewport_height)` gives a character's on-screen height. `Simulator::set_view_pixels(px)` maps it through the profile's `view_pixels <off> <full>` to a view significance: full above `full`, a smoothstep fade between, and stopped (not simulated, offsets exactly zero) below `off`. It multiplies the caller's `set_significance`, through the existing fade.
@@ -9862,17 +9862,17 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0744: MIMIC soft-tissue review scenes and captures
 
-- Status: accepted (2026-12-24). Session mimic-core (Perplexity Computer task `cfa754f7`, range ADR-0740 to ADR-0749).
+- Status: accepted (2026-12-24).
 - Context: M6 asks for visual regression scenes: the same character at rest, during locomotion, through abrupt direction changes, jumps and landings, and in facial motion, under several profiles, with measured frame cost and without claiming realism from one still. The tissue tests (ADR-0625, ADR-0627) cover walking, stops, arm raises and contact numerically, but had no reversal or jump scene and no captures.
 - Decision: a review tool, `tools/anatomy/review/mimic_tissue.cpp` (like the other review tools, not built by CMake), runs five scenes at 60 fps (rest; walk with a dead stop; a 2.5 m/s dead reversal; a 0.3 m hop and landing; a 3 Hz head shake with a 4 Hz jaw chatter) under three profiles (off, the conservative default, and an opt-in "lively" one: frequencies × 0.7, damping × 0.6, max offset × 1.6). It writes `metrics.csv`/`metrics.md` (peak, its time, settle time after the motion, mean and worst step cost, contacts), a side-view heat sheet at each scene's peak frame (`heat.ppm`), and per-scene peak curves (`curves.ppm`). A new test case keeps the reversal and the jump in CI: they stay finite, under the profile's largest `max_offset`, and under 5 % of their peak 0.6 s after the motion.
-- Alternatives considered: pixel-diff golden images would break with every unrelated shading or mesh change in other sessions' work, so CI keeps numeric bounds and the captures stay a review artefact. Engine-renderer captures would need a GPU, which the sandbox lacks.
+- Alternatives considered: pixel-diff golden images would break with every unrelated shading or mesh change elsewhere in the engine, so CI keeps numeric bounds and the captures stay a review artefact. Engine-renderer captures would need a GPU, which the sandbox lacks.
 - Consequences: reviewers can regenerate the sheets for any seed or preset (`seed=N`, `preset=ID`) in about 6 s.
 - Evidence (mean body, 2-core sandbox, `docs/images/mimic/tissue_scenes_heat.png` and `tissue_scenes_curves.png`): rest 0 mm under every profile. Walk 11.4 mm conservative / 19.2 mm lively at the stop, settling 0.32 / 0.77 s after it. Reversal 12.0 / 19.2 mm, settling 0.30 / 0.73 s. Jump 12.0 / 19.2 mm, settling 0.32 / 0.75 s after landing. Face (jowls only) 1.3 / 3.2 mm. Step cost 0.20-0.35 ms mean and 0.66 ms worst; off costs 0. New case `Tissue: an abrupt reversal and a jump landing stay bounded and settle (ADR-0744)`: peak 12 mm against a 12 mm cap, about 0.02 mm 0.6 s after the motion.
 - Limits: the captures show what the default profiles do, not whether the motion is realistic. Dead stops, the reversal and the whole airborne phase of the jump reach the region caps (`max_offset`): through the flight the tissue lags the 1 g fall at the cap, which reads as a hold rather than a float. The heat sheet is a side view of the skin only (no hair or clothes). There is no pixel-diff regression.
 
 ### ADR-0745: MIMIC near LODs stay within their error in every expression
 
-- Status: accepted (2026-12-24). Session mimic-core (Perplexity Computer task `cfa754f7`, range ADR-0740 to ADR-0749).
+- Status: accepted (2026-12-24).
 - Context: the baked LODs (ADR-0620) share LOD 0's vertices and morph targets. Their error and switch coverage are measured in the rest pose only, and M7 lists per-expression error as open. A new measurement, `mimic::lod_expression_errors`, finds the farthest LOD 0 vertex each shape moves from the level's surface with that shape at weight 1. On the mean body, the rest-only bake's LOD1 face error is 0.41 mm, but `tongueOut` reaches 4.71 mm, `mouthRight` 3.46 mm and `browOuterUpLeft` 2.69 mm (median 0.90 mm over the 52 shapes). LOD2 reaches 6.04 mm and LOD3 6.32 mm (`eyeLookDownRight`). Collapses that are flat at rest open up when a shape stretches them, which shows at the lips, lids and brows exactly where the face is watched.
 - Decision: `LodOptions::shapes` takes the expressions. For LOD 1-3, the quadric simplifier's local Hausdorff gate (every merged original vertex within the level's cap of the new fan) must also hold in each expression that moves a vertex of the fan or a merged vertex: the gate is evaluated on that shape's posed positions. The collapse order (rest-pose quadrics) and the triangle budgets are unchanged. LOD 4 (below 7 % of the screen) stays rest-only. `gamut body --model mimic --lods` passes the body's expressions. With no shapes, `build_lods` behaves as before.
 - Alternatives considered: summing posed quadrics (Mohr and Gleicher's deformation-sensitive decimation) would reorder collapses toward deformation but bounds nothing. The gate gives a measured bound for the same budget, and posed quadrics can be added later. Raising the head weight would keep more face triangles in every pose and give up budget. Lowering the switch coverage by the expression error would hide the problem rather than fix it.
@@ -9882,7 +9882,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0680: Cleavage control and Nova's push-up top
 
-**Status:** Accepted (2026-12-24). Session mimic-relics.
+**Status:** Accepted (2026-12-24).
 
 **Context:** The reference's halter top is a push-up: the bust sits higher and closer together, so the V neckline opens onto two rounded inner curves with a cleft between them. MIMIC's bust (ADR-0644) has the body's natural spacing (nipples about 19 cm apart), and ptosis (ADR-0657) only moves volume between the upper and lower poles, so Nova's top covered flat sternum skin. Character creators (Character Creator 4's "breast cleavage", MetaHuman's garment-driven compression) separate this from bust size.
 
@@ -9898,7 +9898,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0681: Head size control
 
-**Status:** Accepted (2026-12-24). Session mimic-relics.
+**Status:** Accepted (2026-12-24).
 
 **Context:** Compared at the photo's scale, the Nova reference's head is larger than life: her shoulders are about 1.7 head-heights wide against MIMIC's 2.15, as is common in stylised and game characters. MHR's identity space keeps natural head-to-body ratios, and the older Gamut mannequin's `head_size` (ADR-0600) does not apply to MIMIC.
 
@@ -9917,7 +9917,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0682: Bust height control
 
-**Status:** Accepted (2026-12-24). Session mimic-relics.
+**Status:** Accepted (2026-12-24).
 
 **Context:** In the Nova reference the bust sits high: the distance from the chin to the underbust is short, the shape a supportive halter top gives. MIMIC's mound is centred on the scan's nipple site (ADR-0646). Ptosis (ADR-0657) reshapes the lower pole and cleavage (ADR-0680) moves the tissue inwards, but neither moves the whole breast and its inframammary fold up.
 
@@ -9929,7 +9929,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0683: Likeness tuner for finished designs
 
-**Status:** Accepted (2026-12-24). Session mimic-relics.
+**Status:** Accepted (2026-12-24).
 
 **Context:** `photo_fit` (ADR-0670) fits the face to photo landmarks on a bare, neutral head. A finished relic is seen with hair over the brow, glasses, makeup, a turned head and portrait lighting, and the landmarks a detector finds on that render drift from the fit. Hand-tuning 21 face shapes against the likeness score is slow.
 
@@ -9939,7 +9939,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0684: Hair grown for a display pose
 
-**Status:** Accepted (2026-12-24). Session mimic-relics.
+**Status:** Accepted (2026-12-24).
 
 **Context:** Scalp hair cards are skinned rigidly to Head and blend to Neck and Chest below the neck (ADR-0622). Nova's display pose tilts the neck 4 degrees and the head 9 degrees to the side, then turns the head 14 degrees. Hair grown hanging straight down in the rest pose leans with the head once posed, and where the weights blend to the chest the strands shear sideways. The ends at her left stuck out almost horizontally.
 
@@ -9953,7 +9953,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0685: Breast as a volume, not a cone
 
-**Status:** Accepted (2026-12-24). Amends ADR-0644, ADR-0680 and ADR-0682. Session mimic-nova-rebuild; see MIMIC_NOVA_REBUILD.md (removed with the relic, ADR-0688).
+**Status:** Accepted (2026-12-24). Amends ADR-0644, ADR-0680 and ADR-0682.
 
 **Context:** In a clay render of Nova (outfit and hair hidden) the breasts were pointed cones on a flat chest. Three things caused it. The upper pole profile of ADR-0644, (1 - r)^1.6 (1 + 1.6 r), is a straight slope that held only about 0.55 of the apex projection 5 cm above it (computed from the formula). The cleavage (ADR-0680) and bust-height (ADR-0682) fields peaked at the mound's centre, so they lifted the apex by up to 2.5 cm and pushed it forward 1 cm more than the edges: the mound was drawn out into a point. And the footprint was fixed, so a larger bust grew only in projection.
 
@@ -9967,7 +9967,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 ### ADR-0686: Face stylization controls
 
-**Status:** Accepted (2026-12-24). Extends ADR-0629 (face shapes) and ADR-0631 (eye region). Session mimic-nova-rebuild; see MIMIC_NOVA_REBUILD.md (removed with the relic, ADR-0688).
+**Status:** Accepted (2026-12-24). Extends ADR-0629 (face shapes) and ADR-0631 (eye region).
 
 **Context:** Nova's reference is a stylized face: a small nose, large eyes, a short lower face and a V jaw that runs straight to a narrow chin. The existing face shapes are anatomical offsets of a few millimetres each (nose width moves the alae by about 3 mm at its limit), so no recipe could reach that face; the old Nova recipe pushed nose width and length the wrong way and stayed broad and heavy.
 
@@ -9994,7 +9994,7 @@ Both jaw fields fade to nothing 15 cm below the eyes and 36 mm behind the head j
 
 **Status:** Accepted (2026-12-24). Supersedes ADR-0674 (relics) and the Nova parts of ADR-0675, ADR-0677, ADR-0678, ADR-0680, ADR-0681, ADR-0683 and ADR-0684; their generic controls stay.
 
-**Context:** The owner judged the Nova relic far from the reference portrait in face, body and clothing, and asked for it to be removed and for the work to restart from the MIMIC body: the face first, to a one-to-one replica of the reference, with the body, outfit and pose after that and the T-pose until then. The relic code (`mimic_relics.cpp`: the embedded recipe, the garment shells, leather maps, display pose) and its library builder were Nova-specific; the generic controls it drove (face shapes, makeup, accessories, groom controls, head size, cleavage, bust height, hair grown under a given down vector) are used by any design.
+**Context:** Side by side with the reference portrait, the Nova relic was far off in face, body and clothing, so it was removed and the work restarted from the MIMIC body: the face first, to a one-to-one replica of the reference, with the body, outfit and pose after that and the T-pose until then. The relic code (`mimic_relics.cpp`: the embedded recipe, the garment shells, leather maps, display pose) and its library builder were Nova-specific; the generic controls it drove (face shapes, makeup, accessories, groom controls, head size, cleavage, bust height, hair grown under a given down vector) are used by any design.
 
 **Decision:** Remove `mimic::relics`, `relic_recipe`, `add_relic_outfit`, `make_relic` and `relic_pose`, `engine/anatomy/src/mimic_relics.cpp`, its tests, `tools/anatomy/relics/make_relic.cpp` and `tools/library/build_relics.py`. Keep every generic control, `pose_from_turns` and the `hair_down` overload of `generate`. `mimic_look recipe=FILE` now renders any full `.gbody` (design and look lines) as `generate` makes it, which is what `likeness_tune.py` drives. The ADR-0687 chest test moves from Nova to the average female preset at full bust (breast edges p95 10.9 mm, longest 21.2 mm). The rebuild log moves to [MIMIC_FACE_REPLICA](MIMIC_FACE_REPLICA.md).
 
@@ -10059,7 +10059,7 @@ alpha still draw them opaque, as they already did for the lenses.
 
 ### ADR-0950: Draco bitstreams with metadata are refused
 
-**Status:** Accepted (2026-12-23). Amends ADR-0801 (Draco glTF decoding). Session engine-studio-ux-2.
+**Status:** Accepted (2026-12-23). Amends ADR-0801 (Draco glTF decoding).
 
 **Context:** The dependency gate (`gamut_deps.py osv`) failed on every `main` push after Draco 1.5.9 was added: OSV lists five OSS-Fuzz reports (OSV-2020-778, -800, -824, -828, OSV-2021-1082), use-after-free and wild reads, all in Draco's metadata decoder (`draco::Metadata::AddEntry`, `AddSubMetadata` and the attribute-metadata map). None has an upstream fix. Draco decodes metadata only when the header's flags carry `METADATA_FLAG_MASK` (0x8000). The glTF `KHR_draco_mesh_compression` extension never uses Draco metadata: names and extras live in the glTF JSON.
 
@@ -10342,7 +10342,7 @@ alpha still draw them opaque, as they already did for the lenses.
 
 ### ADR-0790: External genitalia and perineum on MIMIC (opt-in, adults only)
 
-**Status:** Accepted (2026-12-24). Session mimic-anatomy claims ADR-0790 to ADR-0799.
+**Status:** Accepted (2026-12-24).
 
 **Context:** Foundation defect D9 recorded the groin as a smooth, non-explicit surface: MHR's LOD 1 scan template has 15-50 mm edges along the midline, with a V groove at the crotch floor and no labia, cleft, clitoral hood or anal verge. Daz Genesis 8/9 and Character Creator ship anatomical genitalia as optional add-ons; MetaHuman ships none. Medical, forensic, art-reference and adult-rated productions need the anatomy; most others need it to stay off. Published adult dimensions give the targets: labia majora about 80 mm long (Kreklau 2018, n=657: [BJOG](https://onlinelibrary.wiley.com/doi/full/10.1111/1471-0528.15387)), labia minora 42 ± 16 mm long and 13 ± 8 mm wide, clitoral glans 4.6 mm wide, clitoris-urethra 22.6 mm, introitus 27.9 mm, perineum 21-31 mm (Kreklau 2018; Lloyd 2005, n=50: [BJOG](https://obgyn.onlinelibrary.wiley.com/doi/full/10.1111/j.1471-0528.2004.00517.x)); the genital skin is darker than the surrounding skin in 41 of 50 women (Lloyd 2005).
 

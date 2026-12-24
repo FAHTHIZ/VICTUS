@@ -13,7 +13,7 @@ This page describes the Gamut name, identity mark, colours and how to use them. 
 
 The mark is an abstract, faceted glass hexagonal cube with a luminous amber core: amber ribbons fold over each other around a dark central cavity, and the cube's glass facets catch the light around them. It contains no letters, initials or glyphs: the mark is a signature, not a letter. It is the sole identity mark for Gamut.
 
-The owner-supplied logo sheet, [`docs/branding/GAMUT-LOGO-SHEET.png`](branding/GAMUT-LOGO-SHEET.png) (1536 x 1024), is the single source of truth. The mark is never redrawn or approximated: [`tools/brand/identity_mark.py`](../tools/brand/identity_mark.py) cuts every variant pixel for pixel from the sheet, then only resamples, pads to a square with clear space, or removes the background into an alpha channel. All other files that show the mark (logos, icons, favicons, the Studio start screen, the README hero, the website) embed those exact pixels.
+The original logo sheet, [`docs/branding/GAMUT-LOGO-SHEET.png`](branding/GAMUT-LOGO-SHEET.png) (1536 x 1024), is the single source of truth. The mark is never redrawn or approximated: [`tools/brand/identity_mark.py`](../tools/brand/identity_mark.py) cuts every variant pixel for pixel from the sheet, then only resamples, pads to a square with clear space, or removes the background into an alpha channel. All other files that show the mark (logos, icons, favicons, the Studio start screen, the README hero, the website) embed those exact pixels.
 
 <p align="center">
   <img src="../assets/brand/identity/gamut_identitymark_1024.png" alt="The Gamut identity mark on black" width="260">

@@ -1,53 +1,59 @@
-# Gamut VAST — Virtualized Geometry
+# Gamut VAST: virtualised geometry
 
-**Status:** Provisional technology name, approved for use as the working name.
-**Underlying architecture:** ADR-0610, “Virtualised geometry, part 1: cluster hierarchy and per-view cut.”
-**Scope:** Gamut-owned virtualized geometry and its rendering pipeline.
+> Author's note: yes, it is an acronym, and yes, I picked the words after the letters. VAST stands
+> for Virtualized Adaptive Surface Technology. If you need it to mean "Very Annoying Seam
+> Testing" during a debugging session, nobody will stop you.
 
-## Name
+VAST is the name for Gamut's virtualised geometry: meshes split into clusters, arranged in a
+hierarchy, with each view picking the level of detail it needs cluster by cluster instead of mesh by
+mesh. The goal is dense environments with a controlled geometric error and no visible popping or
+cracks.
 
-**Gamut VAST** means **Virtualized Adaptive Surface Technology**.
+Code and serialised data keep the precise identifier `virtual_geometry`. VAST is the name used in
+docs, Studio labels, demos and release notes. There is no plan to rename code or file formats to
+match the acronym.
 
-Use **VAST** as the technology/product-facing name in documentation, Studio labels, demos and future release notes. Use the existing internal identifier virtual_geometry or other precise identifiers where they fit C++ naming conventions. Do not perform a broad mechanical rename of code, serialized data, assets or public APIs merely to make the acronym appear everywhere.
+## Where it stands
 
-VAST is intended to make very dense geometry practical across large and detailed environments by selecting geometric detail at cluster granularity for each view. Its long-term ambition is scalable, high-detail environment rendering with controlled geometric error, robust transitions and efficient GPU execution.
+The decision records are the source of truth:
 
-## Relationship to the existing implementation
+| ADR | What it added |
+|---|---|
+| ADR-0700 | Cluster hierarchy, error propagation and a per-view cut on the CPU |
+| ADR-0701 | The scene renderer draws the cluster cut |
+| ADR-0702 | Clusters are cooked with imported models (`virtual_geometry` import setting, off by default) |
+| ADR-0704 | Frustum and cone culling for the camera passes |
 
-ADR-0610 is the technical source of truth for the current first milestone. It describes a cluster hierarchy, simplification/error propagation, per-view cuts, crack-prevention constraints, culling, validation and serialization.
+What it does not do yet, from [Known limitations](KNOWN_LIMITATIONS.md): the cut is a linear CPU
+scan over every cluster (about 0.3 to 0.8 ms for 30,000 clusters on two cores), not a GPU pass with
+hierarchical culling. Shadows and planar reflections draw the unculled cut. Skinned and morphing
+meshes are refused, simplification near complex vertices can fold a triangle pair, and it has only
+been validated on lavapipe.
 
-The ADR explicitly records that its first implementation is a data structure and CPU-side cut—not yet a complete GPU-rendered virtual geometry system. Preserve that distinction in all documentation and claims. Do not describe VAST as feature-complete, Nanite-equivalent, GPU-driven, production-ready or hardware-validated until the relevant implementation and evidence actually exist.
+So please don't call it Nanite-equivalent, GPU-driven or production ready. "Nanite-style" is fine as
+a comparison that helps people picture it.
 
-Continue incrementally from the existing renderer and pinned meshoptimizer dependency. Do not rewrite working renderer infrastructure or replace existing mesh LOD paths prematurely. Existing LODs remain valid fallbacks and may coexist with VAST during rollout.
+## Next steps
 
-## Engineering direction
+Each stage gets measured before the next one starts:
 
-The implementation roadmap should proceed through measured, reviewable stages:
+1. Geometry build and hierarchy: cluster data, boundary rules, simplification constraints,
+   conservative bounds and a monotonic error. Tested against degenerate, thin, disconnected and
+   high-curvature meshes.
+2. Per-view cut: projected screen-space error and conservative visibility, with independent views
+   that share no traversal state.
+3. Crack-free transitions: a written invariant for why neighbouring clusters at different
+   resolutions stay watertight, with tests at group boundaries and UV and normal seams. Eyeballing
+   it does not count.
+4. Asset pipeline: versioned, validated, cached and incrementally rebuilt cluster data, with a
+   fallback for old assets.
+5. GPU selection and hierarchical culling, compared against the CPU cost measured today.
+6. Streaming and residency: page residency, priorities, memory budgets and asynchronous upload that
+   cooperates with world streaming.
+7. Validation on real GPUs and real scenes: visual error, cracks, build and selection time, memory
+   and streaming stalls.
 
-1. **Geometry build and hierarchy:** Define cluster data, adjacency/boundary rules, simplification constraints, conservative bounds and monotonic geometric error. Validate degenerate, thin, disconnected and high-curvature geometry.
-2. **Per-view cut:** Select clusters using projected screen-space error and conservative visibility tests. Support independent views/cameras without shared traversal state.
-3. **Crack-free guarantees:** State the exact invariant that makes mixed-resolution neighboring clusters watertight. Test all hierarchy transitions, group boundaries, UV/normal seams and difficult topology; do not rely on visual inspection alone.
-4. **Asset pipeline:** Cook, version, serialize, validate, cache and incrementally rebuild cluster data. Define fallback behavior for old assets and unsupported meshes.
-5. **Renderer integration:** First connect the cut to the existing indirect-draw path, then evaluate GPU/compute selection and hierarchical culling against measured CPU and GPU costs.
-6. **Streaming and residency:** Define page/cluster residency, prioritization, missing-data fallback, memory budgets, asynchronous upload and interaction with world streaming.
-7. **Production validation:** Measure visual error, cracks, cluster count, build time, selection time, CPU/GPU time, memory, streaming stalls and triangle throughput on real target GPUs and representative environments.
+Deforming geometry stays on the regular LOD path until there is a deformation-aware error and
+bounds scheme that has been tested. Existing mesh LODs remain a valid fallback throughout.
 
-Keep skinned, morphing or otherwise deforming geometry on supported fallback paths until a correct deformation-aware error/bounds strategy is designed and validated.
-
-## Naming and claims
-
-- The canonical name is **Gamut VAST**; spell it exactly this way.
-- The expansion is **Virtualized Adaptive Surface Technology**.
-- “Nanite-style” may be used as an explanatory comparison, not as a claim of equivalence or compatibility.
-- Keep implementation status, platform support and benchmark claims tied to current tests and hardware evidence.
-- Record substantial architectural changes in the Technology Decisions document and update the component matrix, known limitations and roadmap as evidence changes.
-
-## Relationship to A.R.C. and other Gamut technologies
-
-Gamut already has a separately named in-house technology/system referred to by the owner as **A.R.C.** Treat it as an existing Gamut name: inspect the current repository, code, documentation and decision records to establish its exact spelling, expansion, purpose, ownership and maturity. Preserve its identity. Do not invent an expansion, rename it, merge it into VAST or imply that VAST replaces it.
-
-Maintain a small, accurate registry of Gamut's first-party named technologies as their identities are verified. Each entry should state its purpose, owner/module, public-facing name, implementation status and evidence. Keep distinct technologies distinct; connect them only where an actual technical integration exists.
-
-## Agent instruction
-
-The engine-wide session should pick up this naming decision when it next syncs the repository. Continue the existing engine-wide research/audit before committing to broad implementation changes. Treat this file as naming and direction guidance, not permission to skip architecture review, rewrite systems or claim unfinished capabilities.
+Other named Gamut technologies are listed in the [technology registry](TECHNOLOGY_REGISTRY.md).

@@ -1,9 +1,9 @@
 # MIMIC visual baseline
 
-Status: acceptance target set by the owner on 2026-12-23. Not met.
+Status: acceptance target set on 2026-12-23. Not met.
 
-The owner gave this image as the bar for MIMIC: "If my engine's MIMIC system can produce exact
-results like this, or better than this, then we're chilling." Every MIMIC session works toward it.
+This image is the bar for MIMIC. The original brief, word for word: "If my engine's MIMIC system can
+produce exact results like this, or better than this, then we're chilling." We are not chilling yet.
 A row below is ticked only with a render made by Gamut (the review tool or the engine renderer)
 committed next to this file.
 

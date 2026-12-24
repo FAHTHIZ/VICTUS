@@ -62,7 +62,7 @@ almond eyes with a smoky lid, full short lower face, tapered jaw, glasses, black
 
 ## Full replica (face, hair, outfit, pose)
 
-The owner asked (2026-12-24) for Nova to be finished as a whole: the face recipe plus hair, the
+On 2026-12-24 the goal changed to finishing Nova as a whole: the face recipe plus hair, the
 leather outfit and the hand-at-the-glasses pose, all as a `.gbody` recipe on generic controls.
 
 Recipe: `tools/anatomy/fit/nova.gbody`. Render:

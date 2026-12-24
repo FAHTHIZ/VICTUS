@@ -1,6 +1,6 @@
 # Gamut Studio 2: front-end redesign
 
-Status: in progress (started 2026-12-19). ADR-0450 to ADR-0459 are reserved for this work so it does not collide with ADR numbers used by parallel work on `main`.
+Status: in progress (started 2026-12-19). ADR-0450 to ADR-0459 are reserved for this work.
 
 This document records the research behind the Studio redesign, the design it produced, and how each part maps onto engine systems. It is the reference for anyone changing the Studio shell, panels or widget kit.
 

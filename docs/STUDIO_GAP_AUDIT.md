@@ -82,7 +82,7 @@ Each piece lands with tests, docs (ADR, CHANGELOG, KNOWN_LIMITATIONS) and a push
 
 ## Comparison with Unity, Unreal and Godot
 
-Second pass (2026-12-20, branch `agent/research`): what Gamut Studio lacks compared with Unity 6, Unreal Engine 5 and Godot 4, for beginners (everyday essentials) and for teams (profiling, debugging, animation, rendering, terrain, pipeline, platform, version control, localization, accessibility). Every Gamut cell was checked with `rg` against the code in this branch (based on `main` at `5817821c`); status docs were used only as pointers. Nothing was built or run.
+Second pass (2026-12-20): what Gamut Studio lacks compared with Unity 6, Unreal Engine 5 and Godot 4, for beginners (everyday essentials) and for teams (profiling, debugging, animation, rendering, terrain, pipeline, platform, version control, localization, accessibility). Every Gamut cell was checked with `rg` against the code in this branch (based on `main` at `5817821c`); status docs were used only as pointers. Nothing was built or run.
 
 How to read the tables:
 
