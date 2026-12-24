@@ -174,3 +174,30 @@ TEST_CASE("MIMIC groom: bangs fall to the chosen side and a tuck clears the fron
     CHECK(in_front_of_ear(tucked, 1) * 10 < in_front_of_ear(plain, 1) * 6); // short temple wisps stay
     CHECK(in_front_of_ear(tucked, -1) > in_front_of_ear(plain, -1) * 3 / 4);
 }
+
+TEST_CASE("MIMIC strand bundles: hair.strands splits outer cards into a hair_strands part and round-trips (ADR-0780)") {
+    const Body base = mimic::generate();
+    const auto grow = [&](float strands) {
+        Body b = base;
+        mimic::HairOptions h;
+        h.style = mimic::HairStyle::Bob;
+        h.shape.strands = strands;
+        REQUIRE(mimic::add_hair(b, h));
+        return b;
+    };
+    const Body cards = grow(0.0f), strands = grow(1.0f);
+    CHECK(part(cards, "hair_strands") == nullptr);
+    const BodyPart* sp = part(strands, "hair_strands");
+    REQUIRE(sp != nullptr);
+    CHECK(sp->index_count > 0);
+    CHECK(part(strands, "hair_scalp") != nullptr); // inner layer stays cards
+    MESSAGE("vertices: cards " << cards.positions.size() << ", strands " << strands.positions.size());
+    CHECK(strands.positions.size() < cards.positions.size() * 12);
+    mimic::Look l;
+    l.hair_style = mimic::HairStyle::Bob;
+    l.hair.strands = 0.7f;
+    const mimic::LookResult r = mimic::parse_look(mimic::write_look(l));
+    CHECK(r.warnings.empty());
+    CHECK(r.look.hair.strands == doctest::Approx(0.7f));
+    CHECK(mimic::parse_look(mimic::write_look(mimic::Look{})).look.hair.strands == 0.0f);
+}

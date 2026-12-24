@@ -120,3 +120,7 @@ Research for the outfit and materials:
 - 2026-12-24: Face pass 3 (recipe only): `eye_open 1`, `look.iris 0.05 0.035 0.028`. Long-lens
   RMS eyes 2.48 to 2.12, nose 2.38 to 1.67, oval 3.74 to 2.72 (lips 0.85 to 1.31). Remaining: lips
   sit slightly off, the brow tails high, streaky crown cards, nose wide at the alae.
+- 2026-12-24: ADR-0779 review renderer: screen-space skin SSS (d'Eon six-Gaussian profile), dual
+  GGX lobes, studio reflections on leather and glasses. ADR-0780 strand bundles: `hair.strands 1`
+  turns the outer cards into thin ribbons; the fringe and outline now break into strands. Remaining:
+  the crown silhouette is still too tall and spiky, gaze is down and away, lighting is not low-key.

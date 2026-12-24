@@ -9991,3 +9991,23 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** (1) `SkinLook::sheen` (0..1, `.gbody` key `look.sheen`, default 0 = unchanged) blends the skin roughness map towards 0.30 on the T-zone, the nose and new cheekbone-top masks (14 mm Gaussians 10 mm above and in front of the cheek points), and halfway towards 0.48 across the rest of the face. Colour and normals do not change. (2) The face review tool adds a broad reflection of a softbox around the key light to skin: Schlick Fresnel times `dot(R, key)^(2 + 30 g^2)` times `g^2`, where `g = 1 - roughness`.
 
 **Consequences:** Any recipe can ask for dewy or oily skin and get highlights where faces carry them; the default bake is byte-identical. The softbox is a review-tool approximation, not an engine light: in-engine highlights depend on the scene's lights and probes. Test: `mimic_age_tests.cpp` (the head's roughness drops, the torso's does not, colour is unchanged, and the key round-trips).
+
+### ADR-0779: Review-renderer skin subsurface, dual specular lobes and studio reflections
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** Next to the Nova reference, the face review renders (`tools/anatomy/review/mimic_look.cpp`) read as a lit mannequin: diffuse light stopped at every pore and crease, the skin specular was one lobe, and only skin reflected anything beyond point lights. Production digital humans (Unreal's Subsurface Profile model, USC ICT's Digital Ira, normalized-diffusion skin with GGX) use screen-space diffusion with a measured multi-Gaussian profile, two specular lobes and image-based reflections.
+
+**Decision:** (1) Separable, depth-aware screen-space subsurface scattering on skin pixels: irradiance and albedo go to their own buffers, the irradiance is blurred horizontally then vertically with the six-Gaussian d'Eon and Luebke skin profile (per channel, 17 taps, 8 mm reach in world units), taps across depth jumps larger than 1 cm are rejected, and albedo is applied half before and half after the blur (square root each). `sss=0` turns it off. (2) Skin specular is two GGX lobes at 0.75× and 1.3× roughness, mixed 0.85/0.15. (3) Every dielectric gets a broad reflection of a studio environment (key softbox, rim strip, dim sky) with Schlick F0 0.028 and lobe width from roughness (`envspec=0` off); this replaces ADR-0778's skin-only softbox.
+
+**Consequences:** Skin shading softens across the lids, nose and lips the way the photo does, and leather, glasses and hair pick up studio highlights. This is a review-tool approximation, not the engine renderer (which has its own SSS, ADR-0233/ADR-0587). Render time rises by about 10 %. No engine output changes.
+
+### ADR-0780: Strand-bundle hair
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** MIMIC scalp hair is layered cards (ADR-0622, ADR-0638). On Nova's soft black bob the cards read as a spiky helmet with flat, streaky shading, while the photo shows thin see-through strands at the fringe and outline. Real-time grooms (hair cards in Blender and Unreal Groom) mix a dense inner card layer with individual strands or thin strand clumps outside.
+
+**Decision:** `HairShape::strands` (0..1, `.gbody` key `hair.strands`, Creator control "Strand bundles", default 0 = unchanged). When it is above zero, the innermost card layer stays as cards (`hair_scalp`) for coverage, and every outer-layer card is replaced by thin ribbons in a new `hair_strands` part: `clamp(width / 0.5 mm × strands, 2, 40)` per card, at least 8 segments each, spread across the card's tapering width with depth jitter, staggered lengths (wispy cut ends) and a random roll. Each ribbon is 0.24 mm half-width at the root and 0.05 mm at the tip, pushed 0.6 mm off the skin by the body SDF, skinned like the card it came from, and shaded by an opaque 128×64 "HairStrands" texture with roughness from `hair.shine`.
+
+**Consequences:** The outline and fringe break up into strands and the hair mass softens; Nova uses `hair.strands 1`. The vertex count grows about 9× for a bob (about 0.1 M to 0.93 M vertices), so the setting is for hero characters, not crowds; there is no LOD or dynamics for strands, and they are ribbons, not curves for the engine's strand renderer (ADR-0984). Test: `mimic_makeup_tests.cpp` (the part appears only when asked, inner cards stay, and the key round-trips).

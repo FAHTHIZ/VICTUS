@@ -641,6 +641,7 @@ std::span<const HairControlInfo> hair_controls() noexcept {
         {"roots", "Dark roots", "Colour", 0.0f, 1.0f, 0.0f, &HairShape::roots},
         {"tips", "Tips (darker / lighter)", "Colour", -1.0f, 1.0f, 0.0f, &HairShape::tips},
         {"shine", "Shine (matte / glossy)", "Colour", -1.0f, 1.0f, 0.0f, &HairShape::shine}, // ADR-0777
+        {"strands", "Strand bundles", "Texture", 0.0f, 1.0f, 0.0f, &HairShape::strands},      // ADR-0780
     };
     return k;
 }
@@ -1108,7 +1109,18 @@ bool add_hair(Body& body, const HairOptions& options) {
     part.alpha_cutoff = 0.35f;
     const float neck_y = body.joints[std::size_t(neck)].world_position.y, chest_y = body.joints[std::size_t(chest)].world_position.y;
     const float head_y = body.joints[std::size_t(head)].world_position.y;
+    const float strand_amt = std::clamp(g.strands, 0.0f, 1.0f);
+    const auto weights_at = [&](Vec3 P, std::array<std::uint8_t, 4>& j, std::array<float, 4>& wt) {
+        j = {std::uint8_t(head), std::uint8_t(neck), std::uint8_t(chest), 0};
+        const float below = smooth(neck_y + 0.25f * (head_y - neck_y), neck_y - 0.02f, P.y);
+        const float chest_w = smooth(neck_y - 0.02f, chest_y + 0.05f, P.y);
+        wt = {1.0f - below, below * (1.0f - chest_w), below * chest_w, 0};
+        for (int q = 0; q < 4; ++q)
+            if (wt[std::size_t(q)] <= 0.0f) wt[std::size_t(q)] = 0.0f, j[std::size_t(q)] = 0;
+        if (wt[0] <= 0.0f) std::swap(j[0], j[2]), std::swap(wt[0], wt[2]);
+    };
     for (const Card& c : cards) {
+        if (strand_amt > 0 && c.layer > 0) continue; // drawn as strand bundles below (ADR-0780)
         const auto first = std::uint32_t(body.positions.size());
         const int seg = int(c.p.size()) - 1;
         const float u0 = (float(c.variant) + 0.04f) / float(kVariants), u1 = (float(c.variant) + 0.96f) / float(kVariants);
@@ -1165,7 +1177,105 @@ bool add_hair(Body& body, const HairOptions& options) {
     al.grey = g.grey, al.roots = g.roots, al.tips = g.tips, al.wave = 0.5f * curl, al.frizz = g.frizz;
     body.textures.push_back({"HairCards", ts, ts, bake_atlas(ts, options.seed, al)});
     part.base_color_texture = int(body.textures.size() - 1);
+    const float part_rough = part.roughness;
     body.parts.push_back(std::move(part));
+    if (strand_amt > 0) {
+        // Strand bundles (ADR-0780). Each outer card becomes several thin ribbons spread across
+        // its width and a little through its thickness, following the card's own (clumped,
+        // collided) spine, so the styled shape is kept while the mass breaks into strands:
+        // separate highlights, see-through cut ends and tips of staggered length. Ribbons are
+        // 0.24 mm at the root tapering to 0.05 mm (a few fibres each; real hair is 0.05-0.1 mm)
+        // and turned about the strand by a random angle so no view sees them all edge-on.
+        BodyPart sp;
+        sp.name = "hair_strands";
+        sp.first_index = std::uint32_t(body.indices.size());
+        sp.base_color = {1.0f, 1.0f, 1.0f, 1.0f};
+        sp.roughness = part_rough;
+        sp.double_sided = true;
+        std::uint32_t ss = 0x57A9Du + options.seed * 977u;
+        const auto at_t = [](const Card& c, float t) {
+            const float f = std::clamp(t, 0.0f, 1.0f) * float(c.p.size() - 1);
+            const std::size_t i = std::min(std::size_t(f), c.p.size() - 2);
+            const float a = f - float(i);
+            return std::pair{c.p[i] + (c.p[i + 1] - c.p[i]) * a, c.side[i] + (c.side[i + 1] - c.side[i]) * a};
+        };
+        for (const Card& c : cards) {
+            if (c.layer == 0) continue;
+            const int ns = std::clamp(int(std::lround(c.width / (0.5f * mm) * strand_amt)), 2, 40);
+            const int seg = std::max(8, int(c.p.size()) - 1);
+            for (int s = 0; s < ns; ++s) {
+                const float lat = (float(s) + frand(ss)) / float(ns) - 0.5f; // -0.5 .. 0.5 across the card
+                const float depth = (frand(ss) - 0.5f) * (1.0f + 1.5f * float(c.layer)) * mm;
+                // Cut ends stagger strongly (wispy ends, ADR-0678); free ends a little.
+                const float lf = c.cut ? 1.0f - (0.15f + 0.45f * g.wisp) * frand(ss) * frand(ss) : 1.0f - 0.12f * frand(ss);
+                const float ang = 6.2832f * frand(ss);
+                const float wav = (frand(ss) - 0.5f) * 0.8f * mm, wph = 6.2832f * frand(ss), wfr = 2.0f + 3.0f * frand(ss);
+                const float u = frand(ss);
+                const auto first = std::uint32_t(body.positions.size());
+                for (int i = 0; i <= seg; ++i) {
+                    const float t = float(i) / float(seg) * lf;
+                    const auto [P0, B0] = at_t(c, t);
+                    const Vec3 B = unit_or(B0, Vec3{1, 0, 0});
+                    const auto [Pn, Bn] = at_t(c, std::min(1.0f, t + 0.02f));
+                    (void)Bn;
+                    const Vec3 tng = unit_or(Pn - P0, c.dir);
+                    Vec3 out = unit_or(math::cross(B, tng), Vec3{0, 1, 0});
+                    if (math::dot(out, sdf.grad(P0)) < 0) out = out * -1.0f;
+                    // The card's taper (clumped locks narrow to a point) carries over to the spread.
+                    const float spread = c.width * (1.0f - 0.45f * t * t * t) * (1.0f - 0.6f * clump * t * t);
+                    const float off = std::sin(t * wfr * 6.2832f + wph) * wav * t;
+                    Vec3 P = P0 + B * (lat * spread + off) + out * (depth * (0.4f + 0.6f * t));
+                    const float dd = sdf.sample(P);
+                    if (dd < 0.6f * mm) P = P + sdf.grad(P) * (0.6f * mm - dd);
+                    // Ribbon side: the card's side turned about the strand.
+                    const Vec3 side = unit_or(B * std::cos(ang) + out * std::sin(ang), B);
+                    const float hw = (0.12f - 0.095f * smooth(0.2f, 1.0f, t / std::max(lf, 1e-3f))) * mm;
+                    Vec3 n = unit_or(math::cross(side, tng), out);
+                    if (math::dot(n, sdf.grad(P)) < 0) n = n * -1.0f;
+                    n = unit_or(n * 0.4f + sdf.grad(P) * 0.6f, n);
+                    std::array<std::uint8_t, 4> j{};
+                    std::array<float, 4> wt{};
+                    weights_at(P, j, wt);
+                    for (int k = 0; k < 2; ++k) {
+                        body.positions.push_back(P + side * (k == 0 ? -hw : hw));
+                        body.normals.push_back(n);
+                        body.uvs.push_back({u, t});
+                        body.skin_joints.push_back(j);
+                        body.skin_weights.push_back(wt);
+                    }
+                }
+                for (int i = 0; i < seg; ++i) {
+                    const std::uint32_t a = first + std::uint32_t(2 * i), b = a + 1, c2 = a + 2, d = a + 3;
+                    body.indices.insert(body.indices.end(), {a, b, c2, b, d, c2});
+                }
+            }
+        }
+        sp.index_count = std::uint32_t(body.indices.size()) - sp.first_index;
+        // Strand colour: one column per strand (u), root (v 0) to tip (v 1); opaque.
+        constexpr std::uint32_t kSW = 128, kSH = 64;
+        std::vector<std::uint8_t> tex(std::size_t(kSW * kSH * 4));
+        std::uint32_t cs2 = 0xC0105u + options.seed;
+        const auto srgb = [](float l) {
+            l = std::clamp(l, 0.0f, 1.0f);
+            return std::uint8_t(std::lround(255.0f * (l <= 0.0031308f ? 12.92f * l : 1.055f * std::pow(l, 1 / 2.4f) - 0.055f)));
+        };
+        for (std::uint32_t x = 0; x < kSW; ++x) {
+            const float bright = 0.75f + 0.5f * frand(cs2);
+            const bool grey = frand(cs2) < std::pow(g.grey, 2.2f);
+            for (std::uint32_t y = 0; y < kSH; ++y) {
+                const float v = (float(y) + 0.5f) / float(kSH);
+                Vec3 col = al.color * bright;
+                if (grey) col = Vec3{0.62f, 0.6f, 0.56f};
+                col = col * (1.0f - 0.5f * g.roots * smooth(0.25f, 0.0f, v));
+                col = col * (1.0f + (g.tips > 0 ? 1.5f : 0.6f) * g.tips * smooth(0.5f, 1.0f, v));
+                const std::size_t o = (std::size_t(y) * kSW + x) * 4;
+                tex[o] = srgb(col.x), tex[o + 1] = srgb(col.y), tex[o + 2] = srgb(col.z), tex[o + 3] = 255;
+            }
+        }
+        body.textures.push_back({"HairStrands", kSW, kSH, std::move(tex)});
+        sp.base_color_texture = int(body.textures.size() - 1);
+        body.parts.push_back(std::move(sp));
+    }
     return true;
 }
 

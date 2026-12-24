@@ -160,6 +160,10 @@ struct HairShape {
     float roots{0.0f}; // 0 .. 1: darker roots
     float tips{0.0f};  // -1 darker .. 1 lighter (sun-bleached) ends
     float shine{0.0f}; // -1 matte .. 1 glossy: the hair part's roughness, 0.6 at 0 (ADR-0777)
+    // 0 .. 1: strand bundles (ADR-0780). Above 0 the outer card layers are replaced by thin tapered
+    // strand ribbons that follow each card (a `hair_strands` part); the innermost layer stays as
+    // cards for coverage. The value scales the strands per card (1: about one per 0.5 mm of card).
+    float strands{0.0f};
     [[nodiscard]] HairShape clamped() const noexcept;
     [[nodiscard]] bool operator==(const HairShape&) const noexcept = default;
 };

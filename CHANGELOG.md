@@ -6,6 +6,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC strand-bundle hair (ADR-0780): `hair.strands` (0..1) replaces outer hair cards with thin skinned strand ribbons in a `hair_strands` part for a soft, see-through outline; Nova uses 1.
+- MIMIC review renderer (ADR-0779): screen-space skin subsurface scattering with the six-Gaussian skin profile, dual-lobe skin specular and studio reflections on all dielectrics in `mimic_look`.
 - MIMIC skin sheen (ADR-0778): `look.sheen` (0..1) makes the T-zone, nose tip and cheekbone tops glossier for oily or dewy skin without changing colour; the face review tool reflects a softbox around the key light on skin. Nova uses 0.6.
 - Player console variables (ADR-1003): `game.max_fps`, an `r.show_fps` overlay, `audio.volume.<bus>` for the six audio buses and a `screenshot [name]` command that saves the next frame without overlays into the save folder.
 - Build: Gamut targets with the same compile options share one precompiled standard-library header (3 for 92 targets) instead of each building its own 113 MB copy (about 10 GB and 5 CPU-minutes in a full Debug build), and `GAMUT_DEBUG_INFO` (`full`, `lines`, `none`) shrinks Debug build directories on small disks (docs/BUILDING.md).

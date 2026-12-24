@@ -130,6 +130,8 @@ int main(int argc, char** argv) {
     float keydir[3] = {0, 0, 0}; // keydir=x,y,z overrides the rig's key direction (towards the light)
     float fov_deg = 24.0f; // fov=DEG: vertical field of view (a long portrait lens is about 10)
     float keyrgb[3] = {-1, -1, -1}; // keyrgb=r,g,b overrides the rig's key radiance (linear)
+    float sss = 1.0f;     // sss=S: skin scattering width scale (0 off; ADR-0779)
+    float envspec = 1.0f; // envspec=E: studio reflections on dielectrics (0 off; ADR-0779)
     int shadow = -1; // key-light shadow map: -1 = on for light=portrait, 0 off, 1 on
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, target_dz = 0, exposure = 1;
     std::string recipe_path;
@@ -168,6 +170,8 @@ int main(int argc, char** argv) {
             look.stubble = f;
         else if (k == "flush") look.flush = f;
         else if (k == "sheen") look.sheen = f;
+        else if (k == "sss") sss = f;
+        else if (k == "envspec") envspec = f;
         else if (k == "size") opt.skin_size = std::uint32_t(f);
         else if (k == "yaw") yaw = f;
         else if (k == "pitch") pitch = f;
@@ -489,6 +493,14 @@ int main(int argc, char** argv) {
     for (int y = 0; y < H; ++y)
         for (int x = 0; x < W; ++x) col[std::size_t(y * W + x)] = Vec3{0.10f, 0.105f, 0.11f} * (1.0f - 0.5f * float(y) / float(H));
     if (bg == "city") city_backdrop(col, W, H);
+    // Skin subsurface scattering (ADR-0779): skin pixels keep their diffuse light apart, divided by
+    // the square root of the albedo, blurred after the raster with the measured six-Gaussian skin
+    // profile (d'Eon & Luebke 2007) as a separable, depth-aware screen-space filter (Jimenez 2015),
+    // then multiplied back by the square root of the albedo: half pre-, half post-scatter texturing.
+    std::vector<Vec3> sss_irr, sss_alb;
+    std::vector<float> sss_z;
+    std::vector<std::uint8_t> sss_mask;
+    if (sss > 0) sss_irr.assign(std::size_t(W * H), Vec3{}), sss_alb = sss_irr, sss_z.assign(std::size_t(W * H), 0), sss_mask.assign(std::size_t(W * H), 0);
     Vec3 key = math::normalize(Vec3{0.55f, 0.55f, 0.65f}), fill = math::normalize(Vec3{-0.7f, 0.1f, 0.5f}),
          rim = math::normalize(Vec3{-0.3f, 0.4f, -0.9f});
     Vec3 key_rad{2.6f, 2.5f, 2.35f}, fill_rad{0.55f, 0.6f, 0.7f}, rim_rad{0.9f, 0.9f, 1.0f};
@@ -726,6 +738,7 @@ int main(int argc, char** argv) {
                         // Roots and inner layers sit in the hair's own shadow.
                         const float occl = 0.8f + 0.2f * std::clamp(v * 8.0f, 0.0f, 1.0f);
                         zb = z;
+                        if (!sss_mask.empty()) sss_mask[std::size_t(y * W + x)] = 0;
                         col[std::size_t(y * W + x)] = (hc + alb * 0.10f) * occl;
                         continue;
                     }
@@ -745,10 +758,16 @@ int main(int argc, char** argv) {
                         r = r * (1 - metal);
                         if (nl > 0) {
                             const Vec3 Hh = math::normalize(L + V);
-                            const float a = std::max(0.02f, rough * rough), a2 = a * a;
                             const float nh = std::max(0.0f, math::dot(n, Hh)), nv = std::max(1e-3f, math::dot(n, V));
-                            const float dd = nh * nh * (a2 - 1) + 1;
-                            const float D = a2 / (3.14159f * dd * dd);
+                            const auto ggx = [&](float rr) {
+                                const float aa = std::max(0.02f, rr * rr), aa2 = aa * aa;
+                                const float d0 = nh * nh * (aa2 - 1) + 1;
+                                return aa2 / (3.14159f * d0 * d0);
+                            };
+                            // Skin: two lobes (0.75x and 1.3x the map's roughness, mixed 0.85 : 0.15),
+                            // as Unreal's dual specular for MetaHumans (ADR-0779).
+                            const float D = skin ? 0.85f * ggx(rough * 0.75f) + 0.15f * ggx(std::min(1.0f, rough * 1.3f)) : ggx(rough);
+                            const float a = std::max(0.02f, rough * rough);
                             const float k = a * 0.5f;
                             const float G = nl / (nl * (1 - k) + k) * nv / (nv * (1 - k) + k);
                             const float fw = std::pow(1 - std::max(0.0f, math::dot(Hh, V)), 5.0f);
@@ -771,24 +790,89 @@ int main(int argc, char** argv) {
                         const float env = 0.10f + 0.55f * std::clamp(R.y * 0.5f + 0.5f, 0.0f, 1.0f) + 2.2f * std::pow(std::max(0.0f, math::dot(R, math::normalize(Vec3{0.6f, 0.5f, 0.6f}))), 24.0f);
                         c = c + alb * (env * metal);
                     }
-                    if (skin && metal == 0) { // softbox around the key: a broad, rough-dependent reflection (ADR-0778)
+                    if (metal == 0 && envspec > 0) { // studio reflections for dielectrics (ADR-0778, ADR-0779)
+                        // A softbox around the key, a cool strip light along the rim and a faint sky,
+                        // each a lobe whose width follows the roughness; Schlick Fresnel at F0 0.028.
                         const Vec3 R = n * (2 * math::dot(n, V)) - V;
                         const float nv = std::max(0.0f, math::dot(n, V));
                         const float F = 0.028f + 0.972f * std::pow(1 - nv, 5.0f);
-                        const float g = std::clamp(1.0f - rough, 0.0f, 1.0f);
-                        const float lobe = std::pow(std::max(0.0f, math::dot(R, key)), 2.0f + 30.0f * g * g);
-                        spec_sum = spec_sum + key_rad * (key_vis(p, n) * F * lobe * g * g * 1.6f);
+                        const float g = std::clamp(1.0f - rough, 0.0f, 1.0f), g2 = g * g;
+                        const float ex = 2.0f + 30.0f * g2;
+                        const float lk = std::pow(std::max(0.0f, math::dot(R, key)), ex) * key_vis(p, n);
+                        const float lr = std::pow(std::max(0.0f, math::dot(R, rim)), ex * 0.6f);
+                        const float sky = 0.04f * std::clamp(R.y * 0.5f + 0.5f, 0.0f, 1.0f);
+                        spec_sum = spec_sum + (key_rad * lk * 1.6f + rim_rad * lr * 0.9f + Vec3{sky, sky, sky}) * (F * g2 * envspec);
                     }
                     c = c * ao + spec_sum * ao;
+                    const std::size_t pi = std::size_t(y * W + x);
                     if (pass == 1) {
-                        Vec3& dst = col[std::size_t(y * W + x)];
+                        Vec3& dst = col[pi];
                         dst = dst * (1 - alpha) + (c - spec_sum * ao) * alpha + spec_sum * ao;
+                        if (!sss_mask.empty() && sss_mask[pi]) sss_irr[pi] = sss_irr[pi] * (1 - alpha);
                         continue;
                     }
                     zb = z;
-                    col[std::size_t(y * W + x)] = c;
+                    if (!sss_mask.empty()) {
+                        sss_mask[pi] = 0;
+                        if (skin && !clay) { // keep the diffuse light apart for the scattering blur
+                            const Vec3 dif = c - spec_sum * ao;
+                            const Vec3 sa{std::sqrt(std::max(alb.x, 1e-4f)), std::sqrt(std::max(alb.y, 1e-4f)), std::sqrt(std::max(alb.z, 1e-4f))};
+                            sss_irr[pi] = Vec3{dif.x / sa.x, dif.y / sa.y, dif.z / sa.z};
+                            sss_alb[pi] = sa, sss_z[pi] = z, sss_mask[pi] = 1;
+                            c = spec_sum * ao;
+                        }
+                    }
+                    col[pi] = c;
                 }
         }
+    }
+    if (!sss_mask.empty()) {
+        // d'Eon & Luebke 2007 skin: variances (mm^2) and RGB weights of six Gaussians.
+        static constexpr float var[6] = {0.0064f, 0.0484f, 0.187f, 0.567f, 1.99f, 7.41f};
+        static constexpr float wt[6][3] = {{0.233f, 0.455f, 0.649f}, {0.100f, 0.336f, 0.344f}, {0.118f, 0.198f, 0.0f},
+                                           {0.113f, 0.007f, 0.007f}, {0.358f, 0.004f, 0.0f}, {0.078f, 0.0f, 0.0f}};
+        constexpr int kTaps = 17;
+        constexpr float kReach = 8.0f; // mm, 3 sigma of the widest Gaussian
+        float off[kTaps];
+        Vec3 kw[kTaps];
+        for (int t = 0; t < kTaps; ++t) {
+            const float u = float(t - kTaps / 2) / float(kTaps / 2); // -1..1
+            off[t] = kReach * u * std::abs(u);                         // denser near the centre
+            const float du = kReach * 2.0f * std::abs(u) / float(kTaps / 2) + 1e-3f; // tap spacing (mm)
+            float r[3] = {0, 0, 0};
+            for (int g = 0; g < 6; ++g) {
+                const float e = std::exp(-off[t] * off[t] / (2 * var[g] * sss)) / std::sqrt(2 * 3.14159f * var[g] * sss);
+                for (int ch = 0; ch < 3; ++ch) r[ch] += wt[g][ch] * e * du;
+            }
+            kw[t] = Vec3{r[0], r[1], r[2]};
+        }
+        const float px_per_m = focal * float(H) * 0.5f; // pixels per metre at unit depth
+        for (int dir = 0; dir < 2; ++dir) {
+            std::vector<Vec3> outb = sss_irr;
+            for (int y = 0; y < H; ++y)
+                for (int x = 0; x < W; ++x) {
+                    const std::size_t pi = std::size_t(y * W + x);
+                    if (!sss_mask[pi]) continue;
+                    const float z0 = sss_z[pi], ppmm = px_per_m / z0 * 1e-3f; // pixels per mm here
+                    Vec3 acc{}, wsum{};
+                    for (int t = 0; t < kTaps; ++t) {
+                        const int d = int(std::lround(off[t] * ppmm));
+                        const int xx = dir == 0 ? x + d : x, yy = dir == 0 ? y : y + d;
+                        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+                        const std::size_t q = std::size_t(yy * W + xx);
+                        if (!sss_mask[q]) continue;
+                        const float dz = (sss_z[q] - z0) * 1e3f; // mm
+                        const float fall = std::exp(-dz * dz / 8.0f);
+                        const Vec3 w = kw[t] * fall;
+                        acc = acc + Vec3{sss_irr[q].x * w.x, sss_irr[q].y * w.y, sss_irr[q].z * w.z};
+                        wsum = wsum + w;
+                    }
+                    outb[pi] = Vec3{acc.x / std::max(wsum.x, 1e-6f), acc.y / std::max(wsum.y, 1e-6f), acc.z / std::max(wsum.z, 1e-6f)};
+                }
+            sss_irr.swap(outb);
+        }
+        for (std::size_t pi = 0; pi < sss_mask.size(); ++pi)
+            if (sss_mask[pi]) col[pi] = col[pi] + Vec3{sss_irr[pi].x * sss_alb[pi].x, sss_irr[pi].y * sss_alb[pi].y, sss_irr[pi].z * sss_alb[pi].z};
     }
     std::vector<std::uint8_t> rgb(std::size_t(OW * OH * 3));
     for (std::size_t i = 0; i < std::size_t(OW * OH); ++i) {
