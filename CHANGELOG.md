@@ -6,6 +6,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC Nova relic hair: no ear tuck, so the bob falls over the temples to the jaw like the reference instead of leaving a bare skin temple; face.* re-tuned for the new framing with likeness_tune (ADR-0683), 4.46% -> 3.52% at ss=1.
+
 - MIMIC Nova relic eyes: clearer glasses lenses (lens_color alpha 0.05 instead of a milky haze), denser/longer flatter brows, smokier lids and a lighter grey-brown iris, matching the reference eye crop; likeness 3.69% -> 3.67% (relic tuning under ADR-0684).
 
 ### Added
