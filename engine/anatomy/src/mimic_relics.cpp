@@ -878,8 +878,8 @@ slider.hips 3
 slider.upper_arm -7
 slider.forearm -16
 slider.wrist -1
-look.tone 0.3
-look.warmth 0.7
+look.tone 0.12
+look.warmth 0.4
 look.flush 0.3
 look.iris 0.03 0.02 0.016
 look.hair_color 0.01 0.009 0.01
