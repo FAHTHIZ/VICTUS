@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1064: Resolve merge conflicts in Studio Version Control
+
+**Status:** Accepted (2026-12-24). Extends ADR-0578, ADR-0580 and ADR-1100.
+
+**Context.** ADR-1100 let Studio merge branches, but a merge with conflicts only listed the files and sent the user to a text editor and a terminal (`git checkout --theirs`, `git add`). Unity Version Control, Unreal's source control window and GitHub Desktop all offer "use mine / use theirs" per file, which covers most binary-ish game files and most scene conflicts.
+
+**Decision.** `project::vcs_resolve_conflict(root, path, VcsResolve)` resolves one file of the merge in progress and stages it: Mine runs `git checkout --ours`, Theirs `git checkout --theirs` (when that side deleted the file, the file is removed with `git rm`), and AsIs stages the file as it is, refused while `vcs_conflict_marker_line` finds a `<<<<<<<`, `>>>>>>>` or, between them, `=======` line (a lone Markdown `=======` rule is not a marker). A deleted file under AsIs is staged as deleted. Files that are not in `vcs_conflicted_files` (`git diff --diff-filter=U`) are refused, as are paths with `..` or a leading `-`. Studio's merge bar gives each conflicted file Keep Mine, Take Theirs and Mark Resolved; resolving the open scene's file is refused while the scene has unsaved edits, and Mine and Theirs reopen it afterwards. The existing commit button then finishes the merge.
+
+**Consequences.** A whole merge can be finished without leaving Studio. Not covered: a side-by-side three-way view with per-change picking (scenes still get the field-level Gamut merge, whose report stays in the terminal or `--report` JSON), and picking a side per hunk of a text file. Evidence: `gamut_project_tests` "vcs: resolve merge conflicts by keeping mine, taking theirs or marking resolved (ADR-1064)" against a real git (four conflicts: mine, theirs, a hand fix refused with markers and accepted without them, and a delete on their side) and "vcs: conflict markers are found by line (ADR-1064)"; `gamut_editor_tests` "editor: Version Control pushes, switches and creates branches, shows history and restores a version (ADR-1050)" takes the branch's version of a conflicting scene, sees it reopen and commits the merge.
+
 ### ADR-1063: Sphere post-process volumes are outlined as spheres
 
 **Status:** Accepted (2026-12-24). Extends ADR-0418 and ADR-1053.

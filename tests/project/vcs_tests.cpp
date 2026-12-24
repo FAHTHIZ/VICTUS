@@ -513,3 +513,69 @@ TEST_CASE("vcs: merge branches, report and abort conflicts, delete branches agai
     std::error_code ec;
     sfs::remove_all(dir, ec);
 }
+
+TEST_CASE("vcs: conflict markers are found by line (ADR-1064)") {
+    CHECK(vcs_conflict_marker_line("a\nb\n") == 0);
+    CHECK(vcs_conflict_marker_line("a\n<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> tuning\n") == 2);
+    CHECK(vcs_conflict_marker_line("a\r\nb\r\n>>>>>>> other\r\n") == 3);
+    CHECK(vcs_conflict_marker_line("title\n=======\nunderlined\n") == 0); // a Markdown rule, not a marker
+    CHECK(vcs_conflict_marker_line("<<<<<<<<< not a marker\n") == 0);
+}
+
+TEST_CASE("vcs: resolve merge conflicts by keeping mine, taking theirs or marking resolved (ADR-1064)") {
+    if (!process::find_executable("git")) {
+        MESSAGE("git not on PATH; skipped");
+        return;
+    }
+    const sfs::path dir = fresh("resolve");
+    REQUIRE(vcs_init(dir, "/usr/bin/gamut"));
+    git_ok(dir, {"config", "user.name", "Gamut Test"});
+    git_ok(dir, {"config", "user.email", "test@example.invalid"});
+    git_ok(dir, {"config", "commit.gpgsign", "false"});
+    for (const char* f : {"a.luau", "b.luau", "c.luau", "d.luau"})
+        REQUIRE(fs::write_text_atomic(dir / f, std::string("return 1 -- ") + f + "\n"));
+    REQUIRE(fs::write_text_atomic(dir / "calm.luau", "return 0\n"));
+    REQUIRE(vcs_commit(dir, "First"));
+    auto st = vcs_status(dir);
+    REQUIRE(st);
+    const std::string main_branch = st->branch;
+    REQUIRE(vcs_create_branch(dir, "tuning"));
+    for (const char* f : {"a.luau", "b.luau", "c.luau"}) REQUIRE(fs::write_text_atomic(dir / f, std::string("return 2 -- ") + f + "\n"));
+    sfs::remove(dir / "d.luau");
+    REQUIRE(vcs_commit(dir, "Theirs"));
+    REQUIRE(vcs_switch_branch(dir, main_branch));
+    for (const char* f : {"a.luau", "b.luau", "c.luau", "d.luau"}) REQUIRE(fs::write_text_atomic(dir / f, std::string("return 3 -- ") + f + "\n"));
+    REQUIRE(vcs_commit(dir, "Mine"));
+
+    CHECK_FALSE(vcs_resolve_conflict(dir, "a.luau", VcsResolve::Mine)); // no merge yet
+    auto m = vcs_merge(dir, "tuning");
+    REQUIRE(m);
+    REQUIRE(m->conflicts.size() == 4);
+    auto listed = vcs_conflicted_files(dir);
+    REQUIRE(listed);
+    CHECK(listed->size() == 4);
+
+    CHECK_FALSE(vcs_resolve_conflict(dir, "calm.luau", VcsResolve::Mine)); // not conflicted
+    CHECK_FALSE(vcs_resolve_conflict(dir, "../a.luau", VcsResolve::Mine));
+    REQUIRE(vcs_resolve_conflict(dir, "a.luau", VcsResolve::Mine));
+    CHECK(*fs::read_text(dir / "a.luau") == "return 3 -- a.luau\n");
+    REQUIRE(vcs_resolve_conflict(dir, "b.luau", VcsResolve::Theirs));
+    CHECK(*fs::read_text(dir / "b.luau") == "return 2 -- b.luau\n");
+    {
+        auto marked = vcs_resolve_conflict(dir, "c.luau", VcsResolve::AsIs); // still has markers
+        REQUIRE_FALSE(marked);
+        CHECK(marked.error().message.find("line 1") != std::string::npos);
+    }
+    REQUIRE(fs::write_text_atomic(dir / "c.luau", "return 5 -- c.luau\n"));
+    REQUIRE(vcs_resolve_conflict(dir, "c.luau", VcsResolve::AsIs));
+    REQUIRE(vcs_resolve_conflict(dir, "d.luau", VcsResolve::Theirs)); // deleted on their side
+    CHECK_FALSE(sfs::exists(dir / "d.luau"));
+    CHECK_FALSE(vcs_resolve_conflict(dir, "a.luau", VcsResolve::Theirs)); // already resolved
+    listed = vcs_conflicted_files(dir);
+    REQUIRE(listed);
+    CHECK(listed->empty());
+    CHECK(vcs_merge_in_progress(dir));
+    REQUIRE(vcs_commit(dir, "Merge tuning"));
+    CHECK_FALSE(vcs_merge_in_progress(dir));
+    CHECK(*fs::read_text(dir / "c.luau") == "return 5 -- c.luau\n");
+}

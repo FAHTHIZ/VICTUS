@@ -148,6 +148,22 @@ struct VcsMergeResult {
 // `git merge --abort`: back to the state before the merge.
 [[nodiscard]] Status vcs_merge_abort(const fs::Path& root);
 
+// ---- resolve merge conflicts (ADR-1064) ---------------------------------------------------------
+
+enum class VcsResolve : std::uint8_t {
+    Mine,   // keep the current branch's version (`git checkout --ours`; deleted there: delete it)
+    Theirs, // take the merged branch's version (`git checkout --theirs`; deleted there: delete it)
+    AsIs,   // the file as it is now, edited by hand (refused while it still has conflict markers)
+};
+// Repository-relative files that still have conflicts (`git diff --diff-filter=U`).
+[[nodiscard]] Result<std::vector<std::string>> vcs_conflicted_files(const fs::Path& root);
+// The 1-based line of the first `<<<<<<<`, `=======` or `>>>>>>>` conflict marker line in
+// `text`, or 0 when there is none. `=======` counts only between the other two.
+[[nodiscard]] std::size_t vcs_conflict_marker_line(std::string_view text);
+// Resolves one conflicted file of the merge in progress and stages it; the merge finishes with
+// a commit once every file is resolved. Refuses files that are not conflicted.
+[[nodiscard]] Status vcs_resolve_conflict(const fs::Path& root, std::string_view repo_path, VcsResolve how);
+
 struct VcsCommit {
     std::string hash;  // full
     std::string short_hash;

@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio Version Control resolves merge conflicts per file with Keep Mine, Take Theirs and Mark Resolved (ADR-1064).
 - Studio outlines a selected sphere post-process volume as a sphere instead of its bounding cube (ADR-1063).
 - The developer console passes scene params (`scene.load cave spawn=door2 lives=3`), `scene.reload` keeps the running params, and `physics.gravity2d` sets 2D gravity (ADR-1062).
 - perf(physics): 2D physics sync skips the per-body atan2 when a collider's rotation did not change; a sleeping 4 000-box 2D step goes from 0.246 to 0.202 ms (ADR-1107).

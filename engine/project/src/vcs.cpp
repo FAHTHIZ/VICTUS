@@ -675,6 +675,91 @@ Status vcs_merge_abort(const fs::Path& root) {
     return {};
 }
 
+Result<std::vector<std::string>> vcs_conflicted_files(const fs::Path& root) {
+    auto u = run_git(root, {"diff", "--name-only", "--diff-filter=U"}, 30000);
+    if (!u) return std::move(u).error();
+    if (!u->ok()) return make_error(ErrorCode::IoError, "git diff failed: " + trim(u->output));
+    std::vector<std::string> out;
+    std::string_view rest = u->output;
+    while (!rest.empty()) {
+        const std::size_t nl = rest.find('\n');
+        std::string line = trim(std::string(rest.substr(0, nl)));
+        if (!line.empty() && std::find(out.begin(), out.end(), line) == out.end()) out.push_back(std::move(line));
+        if (nl == std::string_view::npos) break;
+        rest.remove_prefix(nl + 1);
+    }
+    return out;
+}
+
+std::size_t vcs_conflict_marker_line(std::string_view text) {
+    std::size_t line = 0;
+    bool open = false;
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        std::size_t nl = text.find('\n', pos);
+        if (nl == std::string_view::npos) nl = text.size();
+        std::string_view l = text.substr(pos, nl - pos);
+        ++line;
+        if (!l.empty() && l.back() == '\r') l.remove_suffix(1);
+        const auto marker = [&](std::string_view m) { return l.starts_with(m) && (l.size() == m.size() || l[m.size()] == ' '); };
+        if (marker("<<<<<<<")) {
+            open = true;
+            return line;
+        }
+        if (marker(">>>>>>>")) return line;
+        if (open && marker("=======")) return line;
+        pos = nl + 1;
+    }
+    return 0;
+}
+
+Status vcs_resolve_conflict(const fs::Path& root, std::string_view repo_path, VcsResolve how) {
+    const std::string p(repo_path);
+    if (p.empty() || p.starts_with("-") || p.find("..") != std::string::npos) return make_error(ErrorCode::InvalidArgument, "bad path: " + p);
+    if (!vcs_merge_in_progress(root)) return make_error(ErrorCode::InvalidArgument, "no merge is in progress");
+    auto conflicted = vcs_conflicted_files(root);
+    if (!conflicted) return std::move(conflicted).error();
+    if (std::find(conflicted->begin(), conflicted->end(), p) == conflicted->end())
+        return make_error(ErrorCode::NotFound, std::format("{} has no conflict to resolve", p));
+    auto top = run_git(root, {"rev-parse", "--show-toplevel"}, 10000);
+    if (!top) return std::move(top).error();
+    if (!top->ok()) return make_error(ErrorCode::InvalidArgument, "not inside a git repository");
+    const fs::Path repo = fs::Path(trim(top->output));
+    if (how == VcsResolve::AsIs) {
+        std::error_code ec;
+        if (std::filesystem::exists(repo / p, ec)) {
+            auto text = fs::read_text(repo / p);
+            if (!text) return std::move(text).error();
+            if (const std::size_t line = vcs_conflict_marker_line(*text))
+                return make_error(ErrorCode::InvalidArgument, std::format("{} still has a conflict marker on line {}; edit it out first", p, line));
+            auto add = run_git(repo, {"add", "--", p}, 30000);
+            if (!add) return std::move(add).error();
+            if (!add->ok()) return make_error(ErrorCode::IoError, "git add failed: " + trim(add->output));
+        } else {
+            auto rm = run_git(repo, {"rm", "--quiet", "--cached", "--", p}, 30000);
+            if (!rm) return std::move(rm).error();
+            if (!rm->ok()) return make_error(ErrorCode::IoError, "git rm failed: " + trim(rm->output));
+        }
+        return {};
+    }
+    const char* side = how == VcsResolve::Mine ? "--ours" : "--theirs";
+    auto co = run_git(repo, {"checkout", side, "--", p}, 30000);
+    if (!co) return std::move(co).error();
+    if (!co->ok()) {
+        // That side deleted the file: resolving to it deletes the file.
+        if (co->output.find("does not have") == std::string::npos)
+            return make_error(ErrorCode::IoError, "git checkout failed: " + trim(co->output));
+        auto rm = run_git(repo, {"rm", "--quiet", "-f", "--", p}, 30000);
+        if (!rm) return std::move(rm).error();
+        if (!rm->ok()) return make_error(ErrorCode::IoError, "git rm failed: " + trim(rm->output));
+        return {};
+    }
+    auto add = run_git(repo, {"add", "--", p}, 30000);
+    if (!add) return std::move(add).error();
+    if (!add->ok()) return make_error(ErrorCode::IoError, "git add failed: " + trim(add->output));
+    return {};
+}
+
 Result<VcsMergeResult> vcs_merge(const fs::Path& root, std::string_view name) {
     if (name.empty() || name.starts_with("-")) return make_error(ErrorCode::InvalidArgument, "bad branch name");
     if (!local_branch_exists(root, name)) return make_error(ErrorCode::NotFound, std::format("there is no local branch named {}", name));

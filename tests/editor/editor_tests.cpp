@@ -5513,6 +5513,19 @@ TEST_CASE("editor: Version Control pushes, switches and creates branches, shows 
         REQUIRE(ed.vcs_abort_merge().ok());
         CHECK_FALSE(ed.vcs_merging());
         CHECK_FALSE(ed.edit_scene().find_by_name("RenamedOnMain").is_null());
+        // ADR-1064: merge again and take the branch's version of the scene; it reopens with it.
+        auto again = ed.vcs_merge_branch("feature/rename");
+        REQUIRE(again);
+        REQUIRE_FALSE(again->conflicts.empty());
+        const std::string first = again->conflicts.front();
+        CHECK_FALSE(ed.vcs_resolve_conflict("no/such/file.vscene", project::VcsResolve::Theirs).ok());
+        for (const std::string& f : again->conflicts) REQUIRE(ed.vcs_resolve_conflict(f, project::VcsResolve::Theirs).ok());
+        CHECK(ed.vcs_merging());
+        CHECK(ed.vcs_merge_conflicts().empty());
+        CHECK_FALSE(ed.edit_scene().find_by_name("RenamedOnBranch").is_null());
+        h.frames(2); // "every conflict is resolved; commit to finish it"
+        REQUIRE(ed.vcs_commit("Merge feature/rename").ok());
+        CHECK_FALSE(ed.vcs_merging());
     }
     REQUIRE(ed.vcs_delete_branch("feature/rename", true).ok());
     ed.set_panel_open(editor::Panel::VersionControl, false);

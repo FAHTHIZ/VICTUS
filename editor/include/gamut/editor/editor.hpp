@@ -1942,6 +1942,9 @@ public:
     // conflicts a merge left, abort it, and delete local branches (unmerged ones only when forced).
     Result<project::VcsMergeResult> vcs_merge_branch(std::string_view name);
     Status vcs_abort_merge();
+    // ADR-1064: resolve one conflicted file of the merge (keep mine, take theirs, or mark the
+    // hand-edited file resolved); the open scene reopens when it was that file.
+    Status vcs_resolve_conflict(std::string_view repo_path, project::VcsResolve how);
     [[nodiscard]] bool vcs_merging() const noexcept { return vcs_merging_; }
     [[nodiscard]] const std::vector<std::string>& vcs_merge_conflicts() const noexcept { return vcs_merge_conflicts_; }
     Status vcs_delete_branch(std::string_view name, bool force = false);

@@ -384,6 +384,27 @@ Status Editor::vcs_abort_merge() {
     return vcs_refresh();
 }
 
+Status Editor::vcs_resolve_conflict(std::string_view repo_path, project::VcsResolve how) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop Play before resolving conflicts");
+    // The open scene would otherwise keep (and later save over) the version shown before.
+    const bool open_scene_file = !scene_path_.empty() && vcs_ && (vcs_->prefix + scene_path_) == repo_path;
+    if (open_scene_file && dirty())
+        return make_error(ErrorCode::InvalidArgument, "the open scene has unsaved edits; save or undo them first");
+    GAMUT_TRY_STATUS(project::vcs_resolve_conflict(project_->root(), repo_path, how));
+    if (open_scene_file && how != project::VcsResolve::AsIs) {
+        std::error_code ec;
+        if (auto p = project_->resolve(scene_path_); p && sfs::exists(*p, ec)) (void)open_scene(scene_path_);
+    }
+    vcs_message_ = std::format("{}: {}", repo_path,
+                               how == project::VcsResolve::Mine     ? "kept your version"
+                               : how == project::VcsResolve::Theirs ? "took the merged branch's version"
+                                                                    : "marked resolved");
+    vcs_message_is_error_ = false;
+    vcs_diffs_.clear();
+    return vcs_refresh();
+}
+
 Status Editor::vcs_delete_branch(std::string_view name, bool force) {
     if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
     GAMUT_TRY_STATUS(project::vcs_delete_branch(project_->root(), name, force));
@@ -484,7 +505,28 @@ void Editor::draw_version_control_panel() {
             ImGui::TextColored(tk::kWarning, "Merge in progress: %zu file%s with conflicts. Fix them, then commit.", vcs_merge_conflicts_.size(),
                                vcs_merge_conflicts_.size() == 1 ? "" : "s");
         ImGui::PopTextWrapPos();
-        for (const std::string& f : vcs_merge_conflicts_) ImGui::BulletText("%s", f.c_str());
+        // ADR-1064: resolve each file here instead of in a terminal.
+        std::optional<std::pair<std::string, project::VcsResolve>> resolve;
+        for (const std::string& f : vcs_merge_conflicts_) {
+            ImGui::PushID(f.c_str());
+            ImGui::BulletText("%s", f.c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Keep Mine")) resolve.emplace(f, project::VcsResolve::Mine);
+            kit::tooltip("Uses this branch's version of the file and throws away the other branch's changes to it");
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Take Theirs")) resolve.emplace(f, project::VcsResolve::Theirs);
+            kit::tooltip("Uses the merged branch's version of the file and throws away this branch's changes to it");
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Mark Resolved")) resolve.emplace(f, project::VcsResolve::AsIs);
+            kit::tooltip("Keeps the file as it is now, after you fixed it by hand (scenes and prefabs: as the Gamut "
+                         "merge wrote them, with your values where both changed)");
+            ImGui::PopID();
+        }
+        if (resolve)
+            if (Status s = vcs_resolve_conflict(resolve->first, resolve->second); !s) {
+                vcs_message_ = s.error().message;
+                vcs_message_is_error_ = true;
+            }
         if (ImGui::SmallButton("Abort Merge")) {
             if (Status s = vcs_abort_merge(); !s) {
                 vcs_message_ = s.error().message;
