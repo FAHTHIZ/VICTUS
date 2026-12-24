@@ -1161,17 +1161,31 @@ vec3 distance_fog(vec3 color) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Strand hair (ADR-0369, Gamut MIMIC Groom). A hair fibre is a rough dielectric cylinder; light
-// leaves it in three lobes (Marschner et al. 2003): R reflects off the cuticle (white, shifted
-// towards the root), TT passes through the fibre (coloured, strong when backlit) and TRT reflects
-// once inside (coloured, shifted towards the tip). Each lobe is a longitudinal Gaussian M around
-// the cuticle tilt times an azimuthal term N and an attenuation A; we use the closed-form fits of
-// the SIGGRAPH 2016 course notes "Physically Based Hair Shading in Unreal" (Karis) for N and A,
-// and its approximate multiple scattering: a wrapped, view-facing diffuse tinted by the colour
-// raised to the shadow depth, which is what keeps dense blond hair from looking like grey wire.
+// Strand hair (ADR-0369, ADR-0984, Gamut MIMIC Groom). A hair fibre is a rough dielectric
+// cylinder; light leaves it in three lobes (Marschner et al. 2003): R reflects off the cuticle
+// (white, shifted towards the root), TT passes through the fibre (coloured, strong when backlit)
+// and TRT reflects once inside (coloured, shifted towards the tip). Each lobe is a longitudinal
+// Gaussian M around the cuticle tilt times an azimuthal term N and an attenuation A.
+//
+// ADR-0984 replaces the Karis 2016 fits for TT and TRT with the Frostbite 2019 approach (Tafuri,
+// "Strand-based hair rendering in Frostbite"): the base colour is turned into an absorption
+// coefficient with Chiang et al. 2016's inversion (so the colour is the hair's multiple-scattered
+// albedo, not a tint), A_TT is the attenuation straight through the fibre (h = 0), A_TRT at
+// h = sqrt(3)/2, D_TT is a Gaussian around phi = pi whose amplitude and width are polynomial fits
+// to the integrated Chiang 2016 azimuthal lobe (tools/groom/fit_hair_bsdf.py, within 2.4 % RMS),
+// and D_TRT is Karis's lobe with Frostbite's roughness scale. Against a numerically integrated
+// Chiang reference the azimuthal response is within 7-18 % (Karis fits: 27-65 %).
+//
+// Multiple scattering is Zinke et al. 2008's dual scattering: the light's transmittance through
+// the hair in front (`shadow`) gives the mean number of fibres crossed (Poisson: -ln shadow), the
+// forward-scattered light that still arrives through them (average forward attenuation a_f per
+// fibre, widened longitudinally), and the local back-scattering of the hair cluster (A_b from a_f
+// and the backward attenuation a_b, its spread sigma_b). a_f, a_b and the spreads are fits to the
+// same reference. Density factors d_f = d_b = 0.7 x `scatter` (Zinke's value for human hair).
 // T is the strand direction; the ribbon normal only orients the fake normal.
 
 float hair_gauss(float b, float x) { return exp(-0.5 * x * x / (b * b)) / (2.50662827 * b); }
+vec3 hair_gauss3(vec3 b, float x) { return exp(-0.5 * x * x / (b * b)) / (2.50662827 * b); }
 // Dielectric Fresnel of the cuticle (index 1.55).
 float hair_fresnel(float c) {
     const float f0 = 0.04652;
@@ -1179,40 +1193,96 @@ float hair_fresnel(float c) {
     float m2 = m * m;
     return f0 + (1.0 - f0) * m2 * m2 * m;
 }
+// Chiang 2016: the absorption whose multiple-scattered albedo is `c`, for azimuthal roughness bn.
+vec3 hair_absorption(vec3 c, float bn) {
+    float d = 5.969 + bn * (-0.215 + bn * (2.532 + bn * (-10.73 + bn * (5.574 + bn * 0.245))));
+    vec3 l = log(clamp(c, vec3(1e-4), vec3(1.0))) / d;
+    return l * l;
+}
+// Polynomial in (cos theta_d, beta_n) for the TT azimuthal lobe (ADR-0984 fit).
+float hair_tt_fit(float c, float b, vec4 p0, vec4 p1, vec2 p2) {
+    return p0.x + b * (p0.y + b * (p0.z + b * p0.w)) + c * (p1.x + b * (p1.y + b * p1.z)) + c * c * (p1.w + b * p2.x) + c * c * c * p2.y;
+}
+// Modified Bessel I0 (Abramowitz and Stegun 9.8.1-2), for the TRT lobe's azimuthal mass.
+float hair_i0(float x) {
+    if (x < 3.75) {
+        float t = x / 3.75;
+        t *= t;
+        return 1.0 + t * (3.5156229 + t * (3.0899424 + t * (1.2067492 + t * (0.2659732 + t * (0.0360768 + t * 0.0045813)))));
+    }
+    float u = 3.75 / x;
+    return exp(x) * inversesqrt(x) *
+           (0.39894228 + u * (0.01328592 + u * (0.00225319 + u * (-0.00157565 + u * (0.00916281 + u * (-0.02057706 + u * (0.02635537 + u * (-0.01647633 + u * 0.00392377))))))));
+}
 
-// Single and approximate multiple scattering for one light (radiance scale 1). `shadow` is the
-// light's transmittance through the hair in front of the fragment (0..1).
+// Single and dual scattering for one light (radiance scale 1). `shadow` is the light's
+// transmittance through the hair in front of the fragment (0..1).
 vec3 hair_bsdf(vec3 T, vec3 V, vec3 L, vec3 albedo, float roughness, float tilt, float scatter, float shadow) {
     float sl = clamp(dot(T, L), -1.0, 1.0), sv = clamp(dot(T, V), -1.0, 1.0);
-    float cos_td = max(cos(0.5 * abs(asin(sv) - asin(sl))), 1e-3);
+    float td = 0.5 * (asin(sv) - asin(sl));
+    float cos_td = max(cos(td), 1e-3), sin_td = sin(td);
     vec3 lp = L - sl * T, vp = V - sv * T;
-    float cos_phi = dot(lp, vp) * inversesqrt(dot(lp, lp) * dot(vp, vp) + 1e-4);
+    float cos_phi = clamp(dot(lp, vp) * inversesqrt(dot(lp, lp) * dot(vp, vp) + 1e-4), -1.0, 1.0);
     float cos_half_phi = sqrt(clamp(0.5 + 0.5 * cos_phi, 0.0, 1.0));
     float b = max(roughness * roughness, 1.0 / 255.0);
+    // Azimuthal roughness: Chiang's beta whose R-lobe width (0.726 x + 0.812 x^2) equals b.
+    float bn = (-0.726 + sqrt(0.527076 + 3.248 * b)) / 1.624;
     float h_sum = sl + sv;
-    vec3 c = clamp(albedo, vec3(1e-4), vec3(1.0));
+    vec3 sigma_a = hair_absorption(albedo, bn);
+    const float eta = 1.55;
+    float cos_tt = sqrt(1.0 - sin_td * sin_td / (eta * eta));
     // R: Gaussian widened with the azimuth so the highlight does not cut off at grazing angles.
     float m_r = hair_gauss(b * max(1.41421356 * cos_half_phi, 0.2), h_sum + 2.0 * tilt);
-    float a_r = hair_fresnel(sqrt(clamp(0.5 + 0.5 * dot(V, L), 0.0, 1.0)));
-    vec3 color = vec3(m_r * 0.25 * cos_half_phi * a_r);
-    // TT
-    const float inv_eta = 1.0 / 1.55;
-    float h = cos_half_phi * (1.0 + inv_eta * (0.6 - 0.8 * cos_phi));
-    float f_tt = hair_fresnel(cos_td * sqrt(clamp(1.0 - h * h, 0.0, 1.0)));
-    vec3 t_tt = pow(c, vec3(0.5 * sqrt(clamp(1.0 - h * h * inv_eta * inv_eta, 0.0, 1.0)) / cos_td));
-    color += hair_gauss(0.5 * b, h_sum - tilt) * exp(-3.65 * cos_phi - 3.98) * (1.0 - f_tt) * (1.0 - f_tt) * t_tt;
-    // TRT
+    float n_r = 0.25 * cos_half_phi * hair_fresnel(sqrt(clamp(0.5 + 0.5 * dot(V, L), 0.0, 1.0)));
+    // TT, attenuated straight through the fibre centre.
+    float f_tt = hair_fresnel(cos_td);
+    vec3 a_tt = (1.0 - f_tt) * (1.0 - f_tt) * exp(-sigma_a * (2.0 / cos_tt));
+    float tt_amp = hair_tt_fit(cos_td, bn, vec4(0.2398, 0.2067, -0.5043, 0.1655), vec4(0.193, 0.1014, -0.1802, 0.2811), vec2(-0.3402, -0.0131));
+    float tt_k = max(hair_tt_fit(cos_td, bn, vec4(0.7302, 2.2436, -5.641, 2.5663), vec4(-0.0928, 0.7431, 0.4115, 2.2142), vec2(-3.7973, 0.5835)), 0.01);
+    float d_phi = acos(-cos_phi); // pi - |phi|
+    float d_tt = tt_amp * exp(-0.5 * d_phi * d_phi * tt_k);
+    // TRT at h = sqrt(3)/2.
+    float eta_p = sqrt(eta * eta - sin_td * sin_td) / cos_td;
+    float cos_gt = sqrt(clamp(1.0 - 0.75 / (eta_p * eta_p), 0.0, 1.0));
     float f_trt = hair_fresnel(cos_td * 0.5);
-    vec3 t_trt = pow(c, vec3(0.8 / cos_td));
-    color += hair_gauss(2.0 * b, h_sum - 3.0 * tilt) * exp(17.0 * cos_phi - 16.78) * (1.0 - f_trt) * (1.0 - f_trt) * f_trt * t_trt;
-    color *= shadow;
-    // Multiple scattering: light diffused through the volume, deeper (more tinted) in shadow.
-    vec3 fake_n = normalize(V - T * sv + vec3(0.0, 1e-5, 0.0));
-    float wrap = clamp((dot(fake_n, L) + 1.0) * 0.25, 0.0, 1.0);
-    float kajiya = 1.0 - abs(sl);
-    float lum = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
-    vec3 ms_tint = pow(clamp(c / lum, vec3(0.0), vec3(8.0)), vec3(1.0 - shadow));
-    color += sqrt(c) * (mix(wrap, kajiya, 0.33) / PI) * scatter * ms_tint * mix(0.25, 1.0, shadow);
+    vec3 t_trt = exp(-sigma_a * (2.0 * cos_gt / cos_tt));
+    vec3 a_trt = (1.0 - f_trt) * (1.0 - f_trt) * f_trt * t_trt * t_trt;
+    float sr = clamp(1.5 * (1.0 - bn), 0.0, 1.0);
+    float d_trt = sr * exp(sr * (17.0 * cos_phi - 16.78));
+    float m_tt = hair_gauss(0.5 * b, h_sum - tilt), m_trt = hair_gauss(2.0 * b, h_sum - 3.0 * tilt);
+    vec3 single = vec3(m_r * n_r) + m_tt * d_tt * a_tt + m_trt * d_trt * a_trt;
+    // Dual scattering (Zinke 2008), with fits for the average fibre attenuations and spreads.
+    vec3 t0 = exp(-2.0 * sigma_a);
+    float ct = sqrt(clamp(1.0 - sl * sl, 0.0, 1.0));
+    vec3 a_f = clamp(0.0488 + 0.3404 * t0 + 0.0499 * t0 * t0 + 0.5267 * t0 * ct + 0.0629 * (1.0 - ct), vec3(0.0), vec3(0.98));
+    vec3 a_b = clamp(0.0255 + 0.0596 * t0 + 0.0356 * t0 * b + 0.1357 * (1.0 - ct) + 0.1013 * (1.0 - ct) * t0, vec3(1e-3), vec3(0.9));
+    float beta_f = 0.6 * b;
+    vec3 beta_b = min(b * (1.1837 + 0.3434 * t0 - 0.451 * b), vec3(0.7));
+    float lambda = -log(max(shadow, 1e-4)); // mean fibres crossed towards the light
+    vec3 t_f = exp(-lambda * (1.0 - a_f));
+    float var_f = lambda * beta_f * beta_f;
+    vec3 af2 = a_f * a_f, one_af2 = 1.0 - af2;
+    vec3 a_back = a_b * af2 / one_af2 + a_b * a_b * a_b * af2 / (one_af2 * one_af2 * one_af2);
+    vec3 sigma_b = ((1.0 + 0.7 * af2) * a_b * sqrt(2.0 * beta_f * beta_f + beta_b * beta_b) + a_b * a_b * a_b * sqrt(2.0 * beta_f * beta_f + 3.0 * beta_b * beta_b)) /
+                   (a_b + a_b * a_b * a_b * (2.0 * beta_f + 3.0 * beta_b));
+    float d_f = clamp(0.7 * scatter, 0.0, 1.0), d_b = d_f;
+    float back_norm = 2.0 * ct / (PI * cos_td * cos_td);
+    vec3 f_back = a_back * hair_gauss3(sigma_b, h_sum) * back_norm;
+    vec3 color = shadow * (single + d_b * f_back);
+    // Light forward-scattered through the fibres in front: lobes widened by the accumulated
+    // spread, azimuth averaged over the front half-circle.
+    vec3 t_scatter = max(t_f - shadow, vec3(0.0));
+    if (max(t_scatter.r, max(t_scatter.g, t_scatter.b)) > 1e-4 && d_f > 0.0) {
+        float mass_r = hair_fresnel(cos_td);
+        vec3 mass_tt = tt_amp * sqrt(6.28318531 / tt_k) * a_tt;
+        vec3 mass_trt = sr * exp(-16.78 * sr) * 6.28318531 * hair_i0(17.0 * sr) * a_trt;
+        float w_front = 0.5 - 0.5 * cos_phi, w_back = 0.5 + 0.5 * cos_phi;
+        vec3 fs_g = (hair_gauss(sqrt(b * b + var_f), h_sum + 2.0 * tilt) * mass_r * w_back +
+                     hair_gauss(sqrt(0.25 * b * b + var_f), h_sum - tilt) * mass_tt * w_front +
+                     hair_gauss(sqrt(4.0 * b * b + var_f), h_sum - 3.0 * tilt) * mass_trt * w_back) / PI;
+        vec3 f_back_g = a_back * hair_gauss3(sqrt(sigma_b * sigma_b + var_f), h_sum) * back_norm;
+        color += t_scatter * d_f * (fs_g + PI * d_b * f_back_g);
+    }
     return color;
 }
 
@@ -1287,11 +1357,12 @@ vec3 hair_lighting(vec3 albedo, float roughness, float occlusion, vec3 V) {
             color += hair_bsdf(T, V, Ld, albedo, roughness, tilt, scatter, 1.0) * radiance;
         }
     }
-    // Ambient: the irradiance around the view-facing fake normal through the scattering colour,
-    // and a dim, broad environment reflection for the cuticle.
+    // Ambient: the irradiance around the view-facing fake normal through the hair's albedo (the
+    // base colour is the multiple-scattered albedo since ADR-0984; lifting it towards sqrt(c), as
+    // before, greyed dark hair), and a dim, broad environment reflection for the cuticle.
     float ao = (lighting.camera_pos.w > 0.5 ? texture(u_ao, gl_FragCoord.xy * lighting.screen.xy).r : 1.0) * occlusion;
     vec3 c = clamp(albedo, vec3(0.0), vec3(1.0));
-    vec3 ambient = irradiance * mix(c, sqrt(c), 0.5 * clamp(scatter, 0.0, 1.0)) * ao;
+    vec3 ambient = irradiance * c * ao;
     vec3 R = reflect(-V, fake_n);
     // Fresnel at the fibre's incidence in its normal plane (near-normal for hair seen side-on;
     // grazing only when looking along the strand).

@@ -8725,6 +8725,15 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0984: Physically fitted strand hair shading
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** Strand hair (ADR-0369) used the Karis 2016 real-time fits of the Marschner model with the base colour raised to a power as the transmission tint. Against a numerically integrated Chiang et al. 2016 fibre model (`tools/groom/hair_reference.py`), its azimuthal response was 27-65 % off in L1 (worst on dark hair), and it had no multiple scattering, so the ambient term lifted colour towards its square root and dark hair read grey. Production engines close this gap differently: Frostbite (2019, Dragon Age: The Veilguard) evaluates TT at the fibre centre with a Gaussian azimuthal LUT, scales TRT sharpness with roughness and adds dual scattering with deep opacity maps; RE Engine and Unreal derive absorption from colour or melanin and approximate multiple scattering.
+
+**Decision:** `hair_bsdf` inverts the base colour to an absorption coefficient (Chiang 2016) so the colour is the multiple-scattered albedo. R keeps the cuticle lobe; TT uses the attenuation at h = 0 and a Gaussian azimuthal lobe whose amplitude and inverse variance are cubic polynomials of cos(θd) and azimuthal roughness, fitted to the reference (worst RMS 2.4 % of peak); TRT uses attenuation at h = √3/2 with sharpness clamp(1.5 (1 - βn)). Multiple scattering is Zinke et al. 2008 dual scattering: the existing strand shadow factor becomes an optical depth λ = -ln(shadow), with fitted average forward and backward attenuations (a_f, a_b) and spreads (β_f, β_b) as closed-form functions of single-pass transmittance, inclination and roughness, and density factors 0.7 × `scatter`. The ambient term uses the albedo directly. `tools/groom/fit_hair_bsdf.py` holds the fits and a numpy mirror of the shader. Hair cards keep their anisotropic model (ADR-0232).
+
+**Consequences:** Azimuthal L1 error against the reference is 7-18 % across blond, brown and black hair at roughness 0.25-0.7; single scattering on a brown hair ball is within 5 % of the reference mean brightness; dark hair stays neutral and light hair gains forward-scattered glow under back light. Cost is a few more transcendental functions per strand fragment, measured only by the GPU strand tests so far. Self-shadowing still comes from the strand shadow factor rather than deep opacity maps, so the forward-scattered spread is approximate in thick grooms.
 ### ADR-0983: `gamut_editor --profile` writes the Studio's frame profile
 
 **Status:** Accepted (2026-12-24).

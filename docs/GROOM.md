@@ -94,6 +94,7 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Foundation: regions, growth, interpolation, LOD, `.vgroom` (ADR-0367) | done |
 | Guide simulation (ADR-0368) | done |
 | Strand rendering and hair shading (ADR-0369) | done |
+| Physically fitted strand shading: absorption from colour, fitted TT/TRT lobes, dual scattering (ADR-0984) | done |
 | Runtime: `Groom` scene component, head-joint attachment, per-frame sim, screen-size LOD, parallel deform, serialization (ADR-0370) | done |
 | Quality-tier budgets and solid strands without TAA (ADR-0371) | done |
 | Low tiers: guide-only and clump strands, card fallback | next |
@@ -103,7 +104,13 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Studio: in-panel preview, comb and cut brushes, live LOD readout | planned |
 | Head follow, grid hair friction, sag-free styling, body capsules (ADR-0981) | done |
 | Volume preservation (grid pressure solve) | next |
-| GPU interpolation from guides, release benchmarks per tier | planned |
+| GPU interpolation from guides (ADR-0982) | done |
+| Release benchmarks per tier on GPU hardware | planned |
+| Deep opacity maps for strand self-shadowing | planned |
+
+## Shading
+
+Strands use `hair_bsdf` in `pbr.frag` (ADR-0984), a real-time fit of the Chiang et al. 2016 fibre model. The base colour is treated as the hair's multiple-scattered albedo and inverted to an absorption coefficient, so dark hair absorbs instead of being tinted. R is the cuticle reflection; TT is evaluated at the fibre centre (Frostbite 2019) with a Gaussian azimuthal lobe whose height and width are polynomials of the half difference angle and azimuthal roughness; TRT uses a narrowing sharpness term. Multiple scattering follows Zinke et al. 2008 dual scattering, with the strand shadow factor converted to an optical depth for the forward-scattered spread and fitted average forward and backward attenuations. `tools/groom/fit_hair_bsdf.py` regenerates the fits (`fit`), compares the model with the numerically integrated reference in `hair_reference.py` (`check`) and renders a hair-ball comparison (`render out.png`). Azimuthal L1 error against the reference fell from 27-65 % (previous Karis 2016 fits) to 7-18 % across blond, brown and black hair at roughness 0.25-0.7.
 
 ## Format
 
