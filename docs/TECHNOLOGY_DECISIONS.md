@@ -9833,3 +9833,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** (1) In the garment Laplacian, a vertex on an open boundary with exactly two boundary neighbours is smoothed along that chain only, at rate 0.35, so cut edges become fair curves without shrinking the shell. (2) Leather (and other stiff fabrics) get an extra clearance `edge_clear` of up to 1.5 mm, fading over 3 rings in from an open edge. (3) The necklace's laid-out curve is only a start: it is relaxed for 400 position-based steps of gravity (0.2 mm per step, doubled at the pendant), six rounds of segment-length constraints on a closed loop 16 % shorter than the start, a bending pull towards the neighbours' midpoint and skin collision along the full normal; four light smoothing passes with a final clear follow.
 
 **Consequences:** Edges read as cut leather, the cup edges no longer show skin, and the chain hangs in a smooth V from the neck sides to the pendant at any `height_mm`. The chain's length now follows from the start curve and the 0.84 factor, so `drop_mm` acts only through the start; there is no link-level collision between the two strands.
+
+### ADR-0776: Belt and strap hardware: metal buckles and sliders
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** The Nova reference's black leather belts and shoulder straps read through their metal hardware: a square buckle with a prong on each belt (set off the centre front) and a rectangular slider on each strap. In the replica, black bands on a black halter vanished.
+
+**Decision:** Belts and straps take a `buckle <metres>` wear key (the frame height). A belt gets one frame with a centre bar and prong at x = `offset` (new meaning of `offset` for belts) on its front; straps get a slider on each strap 12 cm above their lowest point. Each piece is built from boxes on the nearest front-facing shell vertex: level across, upright, its normal half way between the shell normal and forward (rigid metal does not follow the bust slope), lifted by the tilt so no edge sinks into the leather, and skinned with that vertex's weights. They go into a `cloth_<garment>_buckle` part: metallic 1, roughness 0.22, grey.
+
+**Consequences:** One key gives belts and harnesses visible hardware that follows every pose. The frames are square-section boxes (no rounded corners); the belt does not pass through its buckle and there are no holes or a tongue end; a strap's slider does not slide. Test: `mimic_wardrobe_tests.cpp` (buckle at the offset and height, one slider per strap, round trip, nothing without the key).

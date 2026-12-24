@@ -93,3 +93,7 @@ Research for the outfit and materials:
   looping over the trapezius (`height_mm 60`). Crop top `neck 0.13 plunge 0.27`. Remaining, worst
   first: belts and straps vanish (no hardware); the jacket reads as a vest; fringe over the right
   eye; no sleeve patch; trousers out of frame.
+- 2026-12-24: ADR-0776 metal hardware: buckles off-centre on the two bust belts and the hip belt,
+  a slider on each shoulder strap; the trousers rise to `neck -0.06` with the hip belt at -0.085, and
+  the comparison frames down to the hips (`dist 2.1 ty -0.3`). Remaining: the jacket reads as a
+  vest; fringe over the right eye; no sleeve patch.

@@ -197,3 +197,45 @@ TEST_CASE("MIMIC wardrobe: a halter top leaves the shoulders and back bare and r
     CHECK(r.warnings.empty());
     CHECK(r.look.outfit == o);
 }
+
+TEST_CASE("MIMIC wardrobe: belts and straps carry metal buckles on the front (ADR-0776)") {
+    Body b = mimic::generate();
+    mimic::Outfit o;
+    o.texture_size = 0;
+    mimic::GarmentOptions belt;
+    belt.type = mimic::Garment::Belt;
+    belt.at = 0.4f, belt.width = 0.035f, belt.buckle = 0.04f, belt.offset = 0.06f;
+    mimic::GarmentOptions strap;
+    strap.type = mimic::Garment::Strap;
+    strap.at = 0.4f, strap.width = 0.022f, strap.buckle = 0.03f;
+    o.items = {belt, strap};
+    REQUIRE(mimic::dress(b, o));
+    const BodyPart* bb = part(b, "cloth_belt_buckle");
+    const BodyPart* sb = part(b, "cloth_strap_buckle");
+    REQUIRE(bb != nullptr);
+    REQUIRE(sb != nullptr);
+    CHECK(bb->metallic == doctest::Approx(1.0f));
+    float bx = 0, bz = 0, lo = 1e9f, hi = -1e9f;
+    for (std::uint32_t i = 0; i < bb->index_count; ++i) {
+        const math::Vec3 v = b.positions[b.indices[bb->first_index + i]];
+        bx += v.x, bz += v.z, lo = std::min(lo, v.y), hi = std::max(hi, v.y);
+    }
+    bx /= float(bb->index_count), bz /= float(bb->index_count);
+    CHECK(bx == doctest::Approx(0.06f).epsilon(0.5)); // at the offset, on the front
+    CHECK(bz > 0.05f);
+    CHECK(hi - lo == doctest::Approx(0.04f).epsilon(0.2));
+    int left = 0, right = 0; // one slider on each strap
+    for (std::uint32_t i = 0; i < sb->index_count; ++i) (b.positions[b.indices[sb->first_index + i]].x > 0 ? right : left)++;
+    CHECK(left == right);
+    CHECK(anatomy::validate(b).empty());
+    mimic::Look l;
+    l.outfit = o;
+    const std::string text = mimic::write_look(l);
+    CHECK(text.find(" buckle 0.0") != std::string::npos);
+    CHECK(mimic::parse_look(text).look.outfit == o);
+    // Without the key nothing is added.
+    Body c = mimic::generate();
+    o.items[0].buckle.reset(), o.items[1].buckle.reset();
+    REQUIRE(mimic::dress(c, o));
+    CHECK(part(c, "cloth_belt_buckle") == nullptr);
+}

@@ -129,11 +129,11 @@ makeup.blush 0.6
 # leather crop top, two belts under the bust, shoulder straps, fingerless gloves, low-rise
 # leather trousers with a belt.
 wear crop_top hem -0.36 neck 0.13 plunge 0.27 halter 0.028 gloss 0.55
-wear belt at 0.44 width 0.035 gloss 0.5
-wear belt at 0.385 width 0.035 gloss 0.5
-wear strap at 0.4 offset 0.075 width 0.022 gloss 0.5
-wear trousers fabric leather neck -0.12 gloss 0.5
-wear belt at -0.05 width 0.04 gloss 0.45
+wear belt at 0.44 width 0.035 gloss 0.5 buckle 0.04 offset 0.09
+wear belt at 0.385 width 0.035 gloss 0.5 buckle 0.04 offset 0.05
+wear strap at 0.4 offset 0.075 width 0.022 gloss 0.5 buckle 0.03
+wear trousers fabric leather neck -0.06 gloss 0.5
+wear belt at -0.085 width 0.04 gloss 0.45 buckle 0.05 offset 0.03
 wear gloves gloss 0.45
 wear jacket hem -0.15 open 0.11 plunge 0.28 collar 0.05 gloss 0.5
 outfit.textures 1024

@@ -339,11 +339,12 @@ struct GarmentOptions {
     std::optional<float> open;   // tops: half-width of an open front (jackets worn open)
     std::optional<float> at;     // belts: band centre; straps: lowest point (front and back)
     std::optional<float> width;  // belts and straps: band width; gloves: finger coverage
-    std::optional<float> offset; // straps: distance of each strap from the midline
+    std::optional<float> offset; // straps: distance of each strap from the midline; belts: buckle x
     std::optional<float> gloss;  // 0 (matte) .. 1 (patent): lowers the fabric's roughness
     std::optional<float> collar; // tops: collar stand + folded lapel width (m) along the neckline and open front
     std::optional<float> halter; // tops: halter strap width (m); the upper edge runs level round the body at the
                                  // neckline drop (bare shoulders and back) and two straps rise to the neck (ADR-0774)
+    std::optional<float> buckle; // belts: metal buckle height (m) on the centre front; straps: a slider on each (ADR-0776)
     [[nodiscard]] bool operator==(const GarmentOptions&) const noexcept = default;
 };
 struct Outfit {

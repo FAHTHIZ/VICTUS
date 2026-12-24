@@ -864,7 +864,7 @@ constexpr std::pair<std::string_view, std::optional<float> GarmentOptions::*> kC
     {"hem", &GarmentOptions::hem},       {"sleeve", &GarmentOptions::sleeve}, {"neck", &GarmentOptions::neck},
     {"plunge", &GarmentOptions::plunge}, {"open", &GarmentOptions::open},     {"at", &GarmentOptions::at},
     {"width", &GarmentOptions::width},   {"offset", &GarmentOptions::offset}, {"gloss", &GarmentOptions::gloss},
-    {"collar", &GarmentOptions::collar}, {"halter", &GarmentOptions::halter},
+    {"collar", &GarmentOptions::collar}, {"halter", &GarmentOptions::halter}, {"buckle", &GarmentOptions::buckle},
 };
 
 std::string write_outfit(const Outfit& outfit) {
@@ -1678,6 +1678,101 @@ bool dress(Body& body, const Outfit& outfit, DressStats* stats) {
         };
         push_part(part, idx_main, fabric);
         push_part(sole, idx_sole, Fabric::Rubber);
+        // Hardware (ADR-0776): a metal buckle frame with a prong bar on a belt's front (at `offset`), and a
+        // slider on each strap 12 cm above its lowest point. Each piece sits on the
+        // nearest shell vertex, oriented by its normal and the vertical, and copies its skin weights.
+        if (const float bk = o.buckle.value_or(0.0f); bk > 0 && (f.kind == Kind::Band || f.kind == Kind::Strap) && !m.v.empty()) {
+            std::vector<std::uint32_t> idx_hw;
+            const auto place = [&](float x_target, float y_target) {
+                std::uint32_t best = 0;
+                float score = -1e9f;
+                for (std::uint32_t v = 0; v < std::uint32_t(m.v.size()); ++v) {
+                    if (N[v].z < 0.3f) continue; // front-facing shell only
+                    const float sc = P[v].z - 2.0f * std::abs(P[v].x - x_target) - 2.0f * std::abs(P[v].y - y_target);
+                    if (sc > score) score = sc, best = v;
+                }
+                return best;
+            };
+            const auto add_frame = [&](std::uint32_t v, float half_w, float half_h, bool prong) {
+                // Rigid metal does not follow the bust slope: half way between the normal and forward.
+                const Vec3 n = unit_or(unit_or(N[v], Vec3{0, 0, 1}) + Vec3{0, 0, 1}, Vec3{0, 0, 1});
+                // Level across (no lean on the slope of the chest), upright in the shell's plane.
+                const Vec3 rt = unit_or(math::cross(Vec3{0, 1, 0}, n), Vec3{1, 0, 0});
+                const Vec3 up = math::cross(n, rt);
+                const float bar = std::max(0.0025f, 0.14f * half_h * 2.0f), depth = 0.0022f;
+                // Tilted off the surface, its far edge would sink into the shell: lift it by the tilt.
+                const Vec3 nv = unit_or(N[v], Vec3{0, 0, 1});
+                const float tilt = math::length(math::cross(n, nv));
+                const Vec3 c0 = P[v] + nv * (0.0015f + std::max(half_w, half_h) * tilt) + n * (0.5f * depth);
+                std::array<std::pair<float, std::uint8_t>, 4> top{};
+                for (std::size_t j = 0; j < kJ; ++j) {
+                    const float w = m.v[v].w[j];
+                    if (w <= top[3].first) continue;
+                    top[3] = {w, std::uint8_t(j)};
+                    std::sort(top.begin(), top.end(), [](auto a, auto b) { return a.first > b.first; });
+                }
+                float sum = 0;
+                for (const auto& [w, j] : top) sum += w;
+                std::array<std::uint8_t, 4> js{};
+                std::array<float, 4> ws{};
+                for (std::size_t q = 0; q < 4; ++q) {
+                    js[q] = top[q].first > 0 ? top[q].second : 0;
+                    ws[q] = sum > 0 ? top[q].first / sum : (q == 0 ? 1.0f : 0.0f);
+                }
+                // A box with bevel-free faces: centre, half extents along rt, up, n.
+                const auto box = [&](Vec3 c, float hx, float hy, float hz) {
+                    const Vec3 ax[3] = {rt, up, n};
+                    const float he[3] = {hx, hy, hz};
+                    for (int a = 0; a < 3; ++a)
+                        for (int sgn = -1; sgn <= 1; sgn += 2) {
+                            const Vec3 fn = ax[a] * float(sgn);
+                            const Vec3 u = ax[(a + 1) % 3] * he[(a + 1) % 3], w = ax[(a + 2) % 3] * he[(a + 2) % 3];
+                            const Vec3 fc = c + fn * he[a];
+                            const auto base = std::uint32_t(body.positions.size());
+                            const Vec3 q[4] = {fc - u - w, fc + u - w, fc + u + w, fc - u + w};
+                            for (int k = 0; k < 4; ++k) {
+                                body.positions.push_back(q[k]);
+                                body.normals.push_back(fn);
+                                body.uvs.push_back({float(k & 1), float(k >> 1)});
+                                body.skin_joints.push_back(js);
+                                body.skin_weights.push_back(ws);
+                            }
+                            if (sgn > 0) idx_hw.insert(idx_hw.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+                            else idx_hw.insert(idx_hw.end(), {base, base + 2, base + 1, base, base + 3, base + 2});
+                        }
+                };
+                const float hb = 0.5f * bar, hd = 0.5f * depth;
+                box(c0 + up * (half_h - hb), half_w, hb, hd);  // top
+                box(c0 - up * (half_h - hb), half_w, hb, hd);  // bottom
+                box(c0 + rt * (half_w - hb), hb, half_h - bar, hd); // sides
+                box(c0 - rt * (half_w - hb), hb, half_h - bar, hd);
+                if (prong) {
+                    box(c0 - rt * (0.25f * half_w), hb * 0.8f, half_h - bar, hd); // centre bar
+                    box(c0 + rt * (0.15f * half_w) + n * (0.6f * depth), 0.5f * half_w, 0.45f * hb, hd * 0.7f); // prong
+                }
+            };
+            if (f.kind == Kind::Band) {
+                const float hh = std::max(0.5f * f.band_w * 1.15f, 0.5f * bk);
+                add_frame(place(std::clamp(o.offset.value_or(0.0f), -0.3f, 0.3f), f.band_y), 0.85f * hh, hh, true);
+            } else {
+                const float hh = 0.5f * std::max(f.band_w * 1.3f, bk);
+                for (int sd = -1; sd <= 1; sd += 2) add_frame(place(float(sd) * f.strap_x, f.band_y + 0.12f), 0.5f * f.band_w * 1.35f, hh, false);
+            }
+            BodyPart hw = part;
+            hw.name = part.name + "_buckle";
+            hw.base_color = {0.62f, 0.62f, 0.64f, 1.0f};
+            hw.roughness = 0.22f;
+            hw.metallic = 1.0f;
+            hw.open = false;
+            hw.double_sided = true;
+            if (!idx_hw.empty()) {
+                hw.first_index = std::uint32_t(body.indices.size());
+                hw.index_count = std::uint32_t(idx_hw.size());
+                body.indices.insert(body.indices.end(), idx_hw.begin(), idx_hw.end());
+                body.parts.push_back(std::move(hw));
+                st.triangles += std::uint32_t(idx_hw.size() / 3);
+            }
+        }
         ++st.garments;
     }
     if (st.garments == 0) return false;
