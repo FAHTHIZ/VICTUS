@@ -1399,6 +1399,10 @@ public:
                                 std::uint32_t height, rhi::Format target_format);
 
     [[nodiscard]] const SceneStats& stats() const noexcept { return stats_; }
+    // The size the last render() drew the scene at (0 before the first). Unlike stats(), not
+    // cleared by begin(): extraction for the next frame can size its LOD and culling by it.
+    [[nodiscard]] std::uint32_t last_render_width() const noexcept { return facts_.render_width; }
+    [[nodiscard]] std::uint32_t last_render_height() const noexcept { return facts_.render_height; }
     // Which rendering features ran in the last render(), their output quality and why the others
     // did not (ADR-0103).
     [[nodiscard]] const RenderPathReport& path_report() const noexcept { return path_; }

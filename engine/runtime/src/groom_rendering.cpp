@@ -198,6 +198,22 @@ bool GroomCache::build_gpu(render::GpuContext& ctx, LayerState& ls, const groom:
     return true;
 }
 
+namespace {
+// Whether `box` can show in the frustum or shadow it (ADR-0996). The shadow test sweeps the box
+// along the sun direction: it is out only if both ends of the sweep are behind the same plane
+// of the frustum truncated at the sun's shadow distance (the half-space is convex, so the whole
+// sweep is then behind it). Hair behind the camera that shadows the view is kept.
+bool box_outside(const math::Frustum& f, Vec3 c, Vec3 e, Vec3 sweep) noexcept {
+    for (const auto& p : f.planes) {
+        const float r = e.x * std::fabs(p.x) + e.y * std::fabs(p.y) + e.z * std::fabs(p.z);
+        const float d0 = p.x * c.x + p.y * c.y + p.z * c.z + p.w;
+        const float d1 = d0 + p.x * sweep.x + p.y * sweep.y + p.z * sweep.z;
+        if (d0 < -r && d1 < -r) return true;
+    }
+    return false;
+}
+} // namespace
+
 void GroomCache::clear(render::GpuContext& ctx) {
     for (auto& [points, mesh] : chunk_meshes_) ctx.destroy(mesh);
     chunk_meshes_.clear();
@@ -206,7 +222,7 @@ void GroomCache::clear(render::GpuContext& ctx) {
 
 void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::SceneRenderer& renderer,
                          const render::Camera3D& camera, std::uint32_t render_height, jobs::JobSystem* jobs,
-                         ExtractStats& stats) {
+                         ExtractStats& stats, const render::DirectionalLight* sun) {
     ++calls_;
     render::GpuContext& ctx = assets.context();
     auto& w = scene.world();
@@ -220,6 +236,31 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
     const float detail = std::isfinite(rs.hair_detail) ? std::clamp(rs.hair_detail, 0.1f, 4.0f) : 1.0f;
     const float coverage_floor = rs.taa || renderer.stats().taa ? 0.0f : 1.0f;
     const auto now = std::chrono::steady_clock::now();
+    // View culling (ADR-0996): hair whose box neither shows in the view nor shadows it is still
+    // simulated but not rebuilt or drawn. Needs the frame's aspect (last frame's size; none yet:
+    // no culling).
+    const std::uint32_t last_w = renderer.last_render_width(), last_h = renderer.last_render_height();
+    const bool cull = last_w > 0 && last_h > 0;
+    math::Frustum view_frustum{}, shadow_frustum{};
+    Vec3 shadow_sweep{};
+    bool shadow_test = false;
+    if (cull) {
+        const float aspect = static_cast<float>(last_w) / static_cast<float>(last_h);
+        view_frustum = math::Frustum::from_matrix(camera.projection(aspect) * camera.view);
+        if (sun && sun->shadows && sun->intensity > 0 && length(sun->direction) > 1e-6f) {
+            render::Camera3D sc = camera;
+            sc.z_far = std::max(std::min(camera.z_far, std::max(sun->shadow_distance, 0.0f)), camera.z_near * 2.0f);
+            shadow_frustum = math::Frustum::from_matrix(sc.projection(aspect) * sc.view);
+            shadow_sweep = normalize(sun->direction) * 1.0e4f; // casters at any height above the view
+            shadow_test = true;
+        }
+    }
+    const auto in_view = [&](const Aabb& b) {
+        if (!cull || !b.valid()) return true;
+        const Vec3 c = b.center(), e = b.extents();
+        if (!box_outside(view_frustum, c, e, {})) return true;
+        return shadow_test && !box_outside(shadow_frustum, c, e, shadow_sweep);
+    };
     std::vector<groom::Capsule> body; // this groom's body colliders, world space
     w.each<groom::GroomComponent, scene::WorldTransform>(
         [&](scene::Entity e, const groom::GroomComponent& c, const scene::WorldTransform& wt) {
@@ -491,6 +532,29 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                     else
                         ls.sim.step(dt, roots, ss, field ? std::span<const groom::Sphere>{} : std::span(&head, 1), body, jobs);
                     stats.groom_guides += ls.sim.guide_count();
+                    ls.fresh = true;
+                }
+                // Culling (ADR-0996): the guide points padded by the farthest a strand point
+                // strays from its guides.
+                if (ls.reach < 0) {
+                    const groom::Style& st = layer.style;
+                    const float spread = std::max(st.curl_radius, 0.0f) + std::max(st.frizz, 0.0f) * st.length * 1.7321f;
+                    float off = 0;
+                    for (const groom::Strand& sd : layer.strands) off = std::max(off, length(sd.offset));
+                    // Widths grow up to 1 / sqrt(0.02) at the farthest strand LOD.
+                    ls.reach = off + spread + std::max(st.root_width, st.tip_width) * 8.0f + 0.002f;
+                }
+                {
+                    Aabb b;
+                    for (const Vec3& p : ls.sim.positions()) b.expand(p);
+                    if (b.valid()) {
+                        b.min = b.min - Vec3{ls.reach, ls.reach, ls.reach};
+                        b.max = b.max + Vec3{ls.reach, ls.reach, ls.reach};
+                    }
+                    if (!in_view(b)) {
+                        ls.skipped = true;
+                        continue;
+                    }
                 }
                 const groom::Lod lod = groom::select_lod(px * detail, c.quality, layer.style.segments);
                 render::Material m;
@@ -511,12 +575,10 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                     if (dp.strands == 0) continue;
                     const std::span<const Vec3> guides = ls.sim.positions();
                     const bool same_lod = g->lod.strands == lod.strands && g->lod.max_segments == lod.max_segments;
-                    if (step || !same_lod) {
-                        if (step) g->current ^= 1u;
+                    if (ls.fresh || ls.skipped || !same_lod) {
                         render::StrandDeform job;
                         job.records = g->records;
                         job.output = g->output;
-                        job.output_offset = g->current * g->region * 4;
                         job.guides = guides;
                         job.strands = dp.strands;
                         job.points = dp.points;
@@ -524,12 +586,24 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                         job.segments = dp.segments;
                         job.style0 = dp.style0;
                         job.style1 = dp.style1;
-                        if (!renderer.submit_strand_deform(job)) {
+                        // New guide positions go to the other region, keeping the previous one
+                        // for motion vectors. Back from culling, the previous region is stale:
+                        // write both, so the hair reappears without a motion streak.
+                        const int writes = ls.skipped ? 2 : 1;
+                        bool ok = true;
+                        for (int wi = 0; wi < writes && ok; ++wi) {
+                            if (ls.fresh || ls.skipped) g->current ^= 1u;
+                            job.output_offset = g->current * g->region * 4;
+                            ok = renderer.submit_strand_deform(job);
+                        }
+                        if (!ok) {
                             ls.gpu.reset();
                             ls.gpu_failed = true;
                             continue; // next frame deforms on the CPU
                         }
                         g->lod = lod;
+                        ls.fresh = false;
+                        ls.skipped = false;
                     }
                     const render::GpuMesh* mesh = chunk_mesh(ctx, dp.points);
                     if (!mesh) continue;
@@ -563,6 +637,8 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                     continue;
                 }
                 groom::deform_strands(layer, ls.sim.positions(), lod, ls.strands, jobs);
+                ls.fresh = false;
+                ls.skipped = false;
                 if (ls.strands.strands == 0) continue;
                 const std::uint32_t points = ls.strands.points_per_strand;
                 const std::uint32_t chunks = render::pack_strand_chunks(ls.strands.points, ls.strands.colors, points, ls.palette);

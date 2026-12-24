@@ -3480,7 +3480,8 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
     }
     // Strand grooms (ADR-0370); left out of reflection probe captures.
     if (!assets.capturing_probes())
-        assets.grooms().extract(scene, assets, renderer, camera, renderer.stats().render_height, assets.job_system(), stats);
+        assets.grooms().extract(scene, assets, renderer, camera, renderer.last_render_height(), assets.job_system(), stats,
+                                &sun);
     return stats;
 }
 

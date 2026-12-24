@@ -340,6 +340,7 @@ TEST_CASE("gpu strands: Groom components draw through scene extraction with dist
     g.density_scale = 1.0f;
     g.root_color = g.tip_color = {0.9f, 0.55f, 0.2f, 1.0f}; // ginger: easy to find against grey
     g.simulate = false;
+    g.quality = 720.0f / 128.0f; // strand LOD as in a 720-pixel-tall view (the shots are 128 px)
     // The head the groom sits on: a grey sphere just inside the groom's procedural surface.
     const scene::Entity skull = s.create("Skull");
     s.world().get<scene::Transform>(skull)->position = {0, 1.6f, 0};
@@ -432,6 +433,41 @@ TEST_CASE("gpu strands: Groom components draw through scene extraction with dist
     MESSAGE("far strands " << far_stats.groom_strands);
     CHECK(far_stats.groom_strands < near_stats.groom_strands / 4);
     CHECK(far_stats.groom_strands > 0);
+    // View culling (ADR-0996). Looking away from the head, with the sun going down and away
+    // from the view (-z), the hair can neither show nor shadow anything in view: not rebuilt.
+    {
+        const Camera3D away = Camera3D::look_at({0, 1.6f, 3.0f}, {0, 1.6f, 10.0f});
+        runtime::ExtractStats culled;
+        (void)shoot(away, "groom_culled", culled);
+        CHECK(culled.grooms == 1);
+        CHECK(culled.groom_strands == 0);
+        // A high sun travelling toward the view drops the head's shadow behind the camera: culled.
+        auto* sun_t = s.world().get<scene::Transform>(sun);
+        sun_t->rotation = math::Quat::axis_angle({0, 1, 0}, 3.14159265f) * math::Quat::axis_angle({1, 0, 0}, -0.9f);
+        s.update_transforms();
+        runtime::ExtractStats steep;
+        (void)shoot(away, "groom_steep", steep);
+        CHECK(steep.groom_strands == 0);
+        // A low sun travelling toward the view: the hair behind the camera may shadow it, kept.
+        sun_t->rotation = math::Quat::axis_angle({0, 1, 0}, 3.14159265f) * math::Quat::axis_angle({1, 0, 0}, -0.15f);
+        s.update_transforms();
+        runtime::ExtractStats shadowing;
+        (void)shoot(away, "groom_shadowing", shadowing);
+        CHECK(shadowing.groom_strands > 0);
+        // Without sun shadows it is culled again.
+        s.world().get<scene::LightComponent>(sun)->shadows = false;
+        runtime::ExtractStats unshadowed;
+        (void)shoot(away, "groom_unshadowed", unshadowed);
+        CHECK(unshadowed.groom_strands == 0);
+        s.world().get<scene::LightComponent>(sun)->shadows = true;
+        sun_t->rotation = math::Quat::axis_angle({1, 0, 0}, -0.9f);
+        s.update_transforms();
+        // Back in view the hair draws again.
+        runtime::ExtractStats back;
+        const auto again = shoot(Camera3D::look_at({0, 1.6f, 0.36f}, {0, 1.58f, 0}), "groom_back", back);
+        CHECK(back.groom_strands == shaved_stats.groom_strands);
+        CHECK(hair_pixels(again, GH / 8, GH / 2) > GW * 6);
+    }
     // Low tier (ADR-0371): fewer strands at the same distance, and without TAA the strands
     // draw solid instead of dithered, so the hair stays visible as clean pixels.
     {

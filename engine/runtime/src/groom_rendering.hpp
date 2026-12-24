@@ -22,6 +22,7 @@
 namespace gamut::render {
 class SceneRenderer;
 struct Camera3D;
+struct DirectionalLight;
 }
 namespace gamut::scene {
 class Scene;
@@ -57,7 +58,8 @@ class GroomCache {
 public:
     // Steps, deforms and submits every enabled Groom component of `scene` (after renderer.begin()).
     void extract(scene::Scene& scene, GpuAssetCache& assets, render::SceneRenderer& renderer, const render::Camera3D& camera,
-                 std::uint32_t render_height, jobs::JobSystem* jobs, ExtractStats& stats);
+                 std::uint32_t render_height, jobs::JobSystem* jobs, ExtractStats& stats,
+                 const render::DirectionalLight* sun = nullptr);
     // Releases the GPU chunk meshes and every groom (their next use rebuilds them).
     void clear(render::GpuContext& ctx);
     [[nodiscard]] std::size_t instance_count() const noexcept { return instances_.size(); }
@@ -88,6 +90,12 @@ private:
         groom::StrandBuffer strands;
         std::vector<math::Mat4> palette;
         std::vector<math::Aabb> guide_bounds; // GPU path: this frame's per-guide boxes
+        // View culling (ADR-0996): how far strand points (and their width) reach from the guide
+        // points, < 0 until computed; whether the guides moved since the strands were last built,
+        // and whether the last view skipped the layer (its previous palette region is stale).
+        float reach{-1.0f};
+        bool fresh{true};
+        bool skipped{false};
         groom::Binding binding;               // surface Mesh: roots bound to the head surface
         std::vector<groom::Attachment> roots; // surface Mesh: this frame's per-guide attachments
     };
