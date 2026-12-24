@@ -3,7 +3,6 @@
 
 #include <array>
 #include <chrono>
-#include <cstdio>
 #include <mutex>
 #include <random>
 
@@ -62,11 +61,22 @@ bool base64_decode(std::string_view in, std::vector<std::uint8_t>& out) {
 }
 
 std::string Uuid::to_string() const {
-    char buf[37];
-    std::snprintf(buf, sizeof buf, "%08x-%04x-%04x-%04x-%012llx", static_cast<unsigned>(hi >> 32),
-                  static_cast<unsigned>((hi >> 16) & 0xffff), static_cast<unsigned>(hi & 0xffff),
-                  static_cast<unsigned>(lo >> 48), static_cast<unsigned long long>(lo & 0xffffffffffffull));
-    return buf;
+    // 8-4-4-4-12 lower-case hex digits, most significant first (ADR-1101).
+    static constexpr char kDigits[] = "0123456789abcdef";
+    std::string out(36, '-');
+    char* p = out.data();
+    const auto put = [](char* dst, std::uint64_t v, int count) {
+        for (int i = count - 1; i >= 0; --i) {
+            dst[i] = kDigits[v & 0xFu];
+            v >>= 4;
+        }
+    };
+    put(p, hi >> 32, 8);
+    put(p + 9, hi >> 16, 4);
+    put(p + 14, hi, 4);
+    put(p + 19, lo >> 48, 4);
+    put(p + 24, lo, 12);
+    return out;
 }
 
 namespace {

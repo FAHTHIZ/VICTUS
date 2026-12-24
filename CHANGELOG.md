@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Saving a scene formats UUIDs without `printf` and builds entity objects without per-key duplicate searches (ADR-1101): saving 10 000 entities takes 20.3 ms instead of 23.3 ms, with byte-identical output.
 - Studio Version Control merges a branch into the current one (conflicts listed, Abort Merge) and deletes branches, refusing unmerged ones unless forced (ADR-1100).
 - Scene entities are created with their `WorldTransform` instead of gaining it on the first transform update (ADR-1058): loading 10 000 entities takes 15.6 ms instead of 17.0 ms.
 - Failing project tests show in Studio's Problems panel and status-bar count, with Open test and Run, until a later run passes them (ADR-1057).

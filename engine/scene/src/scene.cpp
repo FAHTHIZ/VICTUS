@@ -701,13 +701,16 @@ void Scene::clear() {
 // ---- serialization ---------------------------------------------------------------------------
 
 Value Scene::save_entity(Entity e) const {
-    Value ev = Value::object();
-    if (!world_.alive(e)) return ev;
-    ev.set("uuid", uuid_value(uuid(e)));
-    if (const Name* nm = world_.get<Name>(e)) ev.set("name", nm->value);
-    if (const Entity p = parent(e); !p.is_null()) ev.set("parent", uuid_value(uuid(p)));
+    if (!world_.alive(e)) return Value::object();
+    // Built as vectors and wrapped once: the keys are known to be distinct, so the linear
+    // duplicate search of Value::set is not needed (ADR-1101).
+    json::Object fields;
+    fields.reserve(4);
+    fields.emplace_back("uuid", uuid_value(uuid(e)));
+    if (const Name* nm = world_.get<Name>(e)) fields.emplace_back("name", nm->value);
+    if (const Entity p = parent(e); !p.is_null()) fields.emplace_back("parent", uuid_value(uuid(p)));
     const auto& registry = SerializerRegistry::instance();
-    std::vector<std::pair<std::string, Value>> comps;
+    json::Object comps;
     for (const ecs::ComponentId id : world_.components_of(e)) {
         if (const ComponentSerializer* s = registry.by_id(id)) {
             Value data = s->save(world_.get_raw(e, id));
@@ -719,10 +722,15 @@ Value Scene::save_entity(Entity e) const {
         for (const auto& [k, v] : u->components) comps.emplace_back(k, v);
     }
     std::sort(comps.begin(), comps.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    Value cv = Value::object();
-    for (auto& [k, v] : comps) cv.set(k, std::move(v));
-    ev.set("components", std::move(cv));
-    return ev;
+    // A repeated name (an unknown component shadowing a registered one) keeps one entry, as set() did.
+    std::size_t out = 0;
+    for (std::size_t i = 0; i < comps.size(); ++i) {
+        if (out > 0 && comps[out - 1].first == comps[i].first) comps[out - 1].second = std::move(comps[i].second);
+        else if (out++ != i) comps[out - 1] = std::move(comps[i]);
+    }
+    comps.resize(out);
+    fields.emplace_back("components", Value(std::move(comps)));
+    return Value(std::move(fields));
 }
 
 Value Scene::save_subtree(Entity e) const {

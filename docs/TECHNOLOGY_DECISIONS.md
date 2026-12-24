@@ -10269,3 +10269,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** `Scene::create` includes a default (identity) `WorldTransform` in its `create_with` call (ADR-1007), so the first update writes the matrix in place.
 
 **Consequences:** Callgrind counts for `Scene::load` in `scene/load_10k` drop from 197.0 to 178.9 million instructions and the median from 17.0 ms to 15.6 ms (three interleaved runs of 15 repetitions on the 2-vCPU Xeon, Release). `get<WorldTransform>` on a newly created entity now returns an identity matrix instead of null until the first update; the full test suite passes (one expression test that seeds from random entity UUIDs fails intermittently with or without this change). Batching the components read by `load_components` into one archetype move was also measured: the benchmark scene has at most one extra component per entity, so it added 11 million instructions and was not kept.
+
+### ADR-1101: Scene saving without printf and per-key duplicate searches
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** `Scene::save` spent a third of its instructions formatting UUIDs: `Uuid::to_string` called `snprintf` with five conversions for every entity and parent reference. `save_entity` then built each entity and component object with `json::Value::set`, which searches the object for an existing key before appending and grows the object one entry at a time.
+
+**Decision:** `Uuid::to_string` writes the 8-4-4-4-12 lower-case hex digits directly into a 36-character string. `save_entity` collects the entity fields and the sorted components into `json::Object` vectors and wraps each once; the entity keys are distinct by construction, and repeated component names (an unknown component shadowing a registered one) keep one entry at the first position with the last value, as `set` did.
+
+**Consequences:** Callgrind counts for `Scene::save` in `scene/save_10k` drop from 156.5 to 104.2 million instructions and the median from 23.3 ms to 20.3 ms (three interleaved runs of 15 repetitions on the 2-vCPU Xeon, Release). A 2 000-entity scene with hierarchy, meshes and cameras saves to byte-identical JSON before and after, and a new test compares `to_string` with the `printf` format on 100 000 random UUIDs.

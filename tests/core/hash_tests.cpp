@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <set>
 #include <string>
 
@@ -140,4 +141,22 @@ TEST_CASE("uuid: parse matches the reference parser on mutated input") {
         }
     }
     CHECK(accepted > 50000);
+}
+
+TEST_CASE("uuid: to_string matches the printf format and round-trips") {
+    gamut::Random rng(99);
+    for (int n = 0; n < 100000; ++n) {
+        const std::uint64_t hi = (static_cast<std::uint64_t>(rng.next_u32()) << 32) | rng.next_u32();
+        const std::uint64_t lo = (static_cast<std::uint64_t>(rng.next_u32()) << 32) | rng.next_u32();
+        const gamut::Uuid u{n % 7 == 0 ? 0 : hi, n % 11 == 0 ? ~0ull : lo};
+        char buf[37];
+        std::snprintf(buf, sizeof buf, "%08x-%04x-%04x-%04x-%012llx", static_cast<unsigned>(u.hi >> 32),
+                      static_cast<unsigned>((u.hi >> 16) & 0xffff), static_cast<unsigned>(u.hi & 0xffff),
+                      static_cast<unsigned>(u.lo >> 48), static_cast<unsigned long long>(u.lo & 0xffffffffffffull));
+        const std::string s = u.to_string();
+        REQUIRE(s == buf);
+        gamut::Uuid back;
+        REQUIRE(gamut::Uuid::parse(s, back));
+        REQUIRE(back == u);
+    }
 }
