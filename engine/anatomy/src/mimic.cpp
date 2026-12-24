@@ -2773,16 +2773,46 @@ void apply_face(const Asset& A, const std::array<float, kFaceShapeCount>& face, 
             const float lateral = smooth((std::abs(ox) - 6.0f * mm) / (30.0f * mm));
             d.x -= k * 0.16f * ox * below * lateral * jaw_mask_at();
         }
+        // ADR-0735 micro controls (Character Creator 4 and MetaHuman have regional detail at this
+        // scale). Nose: the alar base flares out; the tip rotates up (+) or down; a dorsal hump
+        // rises on the middle of the bridge.
+        if (const float k = at(FaceShape::NostrilFlare); k != 0.0f)
+            d.x += k * sx * 2.4f * mm * sheet(q, cx + sx * 16.0f * mm, nose.y - 9.0f * mm, 9, 8, nose.z - 26.0f * mm, 8);
+        if (const float k = at(FaceShape::NoseTip); k != 0.0f)
+            d = d + Vec3{0, 2.6f * mm, -0.6f * mm} * (k * sheet(q, cx, nose.y - 3.0f * mm, 11, 10, nose.z - 14.0f * mm, 6));
+        if (const float k = at(FaceShape::NoseHump); k != 0.0f)
+            d.z += k * 3.0f * mm * sheet(q, cx, 0.5f * (nose.y + ec.y) - 2.0f * mm, 8, 10, nose.z - 30.0f * mm, 8);
+        // Mouth: the corners turn up (+) or down; the whole mouth moves up (+) or down; the
+        // philtrum's groove deepens (+) or fills.
+        if (const float k = at(FaceShape::MouthCorners); k != 0.0f)
+            d.y += k * 2.0f * mm * sheet(q, cx + sx * (mh + 2.0f) * mm, mouth.y, 15, 12, mouth.z - 22.0f * mm, 8);
+        if (const float k = at(FaceShape::MouthHeight); k != 0.0f)
+            d.y += k * 3.0f * mm * sheet(q, cx, mouth.y, mh + 12.0f, 16, mouth.z - 24.0f * mm, 10);
+        if (const float k = at(FaceShape::Philtrum); k != 0.0f)
+            d.z -= k * 1.0f * mm * sheet(q, cx, mouth.y + 9.0f * mm, 4.5f, 7, mouth.z - 12.0f * mm, 6);
+        // Cheek hollows under the cheekbones (+ sinks, - fills); a chin cleft; temples (+ fuller,
+        // - hollow); under-chin fullness (+, a double chin).
+        if (const float k = at(FaceShape::CheekHollow); k != 0.0f) {
+            const float b = sheet(q, cx + sx * 0.8f * std::abs(zyg[si].x - cx), zyg[si].y - 24.0f * mm, 17, 15,
+                                  zyg[si].z - 34.0f * mm, 10);
+            Vec3 n{ox, 0, q.z - head.z};
+            const float nl = len(n);
+            if (nl > 1e-6f) d = d - n * (k * 3.0f * mm * b / nl);
+        }
+        if (const float k = at(FaceShape::ChinCleft); k != 0.0f)
+            d.z -= k * 1.2f * mm * sheet(q, cx, chin.y - 2.0f * mm, 4.0f, 9, chin.z - 10.0f * mm, 5);
+        if (const float k = at(FaceShape::Temples); k != 0.0f) {
+            const Vec3 t{cx + sx * 58.0f * mm, ec.y + 14.0f * mm, ec.z - 22.0f * mm};
+            d.x += k * sx * 4.0f * mm * bump(q, t, {14, 22, 24});
+        }
+        if (const float k = at(FaceShape::DoubleChin); k != 0.0f) {
+            const Vec3 c{cx, chin.y - 24.0f * mm, chin.z - 34.0f * mm};
+            d = d + Vec3{0, -3.0f * mm, 1.2f * mm} * (k * bump(q, c, {30, 16, 22}) * jaw_mask_at());
+        }
         P[p] = q + d * g;
     }
 }
 
-// ADR-0631: eye-region controls. Each eye's region moves as one piece: a rigid core of 17 mm about
-// the eye joint (the eyeball, lids, lid margins and the socket), blending to nothing at 30 mm (the
-// nasal bridge, cheek and brow take up the change), gated by the head skin weight. Spacing moves
-// each eye out (+) along x, height up, depth back (+, a deeper set eye); tilt turns the region about
-// the eye's front axis so the lateral canthus rises (+). The eye joints move with their core,
-// so everything fitted to them afterwards follows. Values at +1: 3 mm (tilt: 3 mm peak, 1/6 rad).
 // ADR-0734: the upper-lid fold. +1 is a full upper lid (more preaponeurotic fat under the skin
 // between the lash line and the brow, so the lid's profile runs convex from the margin to the brow
 // and the skin above the tarsal plate hangs over the crease) with an epicanthic fold: the upper
@@ -2845,6 +2875,12 @@ void apply_lid_fold(const Asset& A, const std::array<float, kFaceShapeCount>& fa
     }
 }
 
+// ADR-0631: eye-region controls. Each eye's region moves as one piece: a rigid core of 17 mm about
+// the eye joint (the eyeball, lids, lid margins and the socket), blending to nothing at 30 mm (the
+// nasal bridge, cheek and brow take up the change), gated by the head skin weight. Spacing moves
+// each eye out (+) along x, height up, depth back (+, a deeper set eye); tilt turns the region about
+// the eye's front axis so the lateral canthus rises (+). The eye joints move with their core,
+// so everything fitted to them afterwards follows. Values at +1: 3 mm (tilt: 3 mm peak, 1/6 rad).
 void apply_eye_region(const Asset& A, const std::array<float, kFaceShapeCount>& face, std::vector<Vec3>& P,
                       std::array<Vec3, kLayoutJoints>& J) {
     const auto at = [&](FaceShape f) {

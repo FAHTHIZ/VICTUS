@@ -46,6 +46,16 @@ constexpr FaceShapeInfo kFaceShapes[kFaceShapeCount] = {
     {"ear_size", "Ear size", "Ears", 6.4f},
     {"ear_protrusion", "Ear protrusion", "Ears", 10.4f},
     {"lid_fold", "Lid fold", "Eyelids", 3.0f},
+    {"nostril_flare", "Nostril flare", "Nose detail", 2.4f},
+    {"nose_tip", "Nose tip rotation", "Nose detail", 2.6f},
+    {"nose_hump", "Nose hump", "Nose detail", 3.0f},
+    {"mouth_corners", "Mouth corners", "Mouth detail", 2.0f},
+    {"mouth_height", "Mouth height", "Mouth detail", 3.0f},
+    {"philtrum", "Philtrum depth", "Mouth detail", 1.0f},
+    {"cheek_hollow", "Cheek hollows", "Face detail", 3.0f},
+    {"chin_cleft", "Chin cleft", "Face detail", 1.2f},
+    {"temples", "Temples", "Face detail", 2.8f},
+    {"double_chin", "Under-chin fullness", "Face detail", 3.2f},
 };
 
 struct SliderValue {

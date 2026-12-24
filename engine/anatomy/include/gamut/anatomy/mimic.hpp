@@ -94,8 +94,22 @@ enum class FaceShape : std::uint8_t {
     // an epicanthic fold over the inner canthus (monolid and East Asian lids); - hollows it
     // (deep-set lids). The baked lid crease follows (Body::lid_fold).
     LidFold,
+    // ADR-0735: micro controls. Nose detail: NostrilFlare (alar base out), NoseTip (tip rotated
+    // up), NoseHump (dorsal hump). Mouth detail: MouthCorners (corners up), MouthHeight (mouth up),
+    // Philtrum (groove deeper). Face detail: CheekHollow (submalar hollows), ChinCleft, Temples
+    // (fuller), DoubleChin (under-chin fullness).
+    NostrilFlare,
+    NoseTip,
+    NoseHump,
+    MouthCorners,
+    MouthHeight,
+    Philtrum,
+    CheekHollow,
+    ChinCleft,
+    Temples,
+    DoubleChin,
 };
-inline constexpr std::size_t kFaceShapeCount = 28;
+inline constexpr std::size_t kFaceShapeCount = 38;
 struct FaceShapeInfo {
     std::string_view name;  // "nose_width", ...
     std::string_view label; // "Nose width", ...

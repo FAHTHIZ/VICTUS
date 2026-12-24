@@ -145,6 +145,9 @@ together:
 | Brow | `brow_ridge` (2.9 mm), `forehead` (4 mm) |
 | Eyes | `eye_spacing` (3 mm per eye), `eye_height` (3 mm), `eye_depth` (3 mm back), `eye_tilt` (canthal tilt, 1/6 rad, 3 mm peak), `eye_size` (8 % larger eyeball and eye region), `eye_open` (lid aperture: upper lid up 2.5 mm, lower lid down, eyeball unchanged; ADR-0679) |
 | Eyelids | `lid_fold` (+1: a full upper lid, 2.6 mm forward over the crease, with an epicanthic fold over the inner canthus and the baked crease gone, as in many East Asian faces; -1: a hollow, deep-set lid, 2.4 mm back, with a higher, deeper crease; ADR-0734) |
+| Nose detail | `nostril_flare` (2.4 mm per side), `nose_tip` (2.6 mm up, rotating the tip), `nose_hump` (3 mm; ADR-0735) |
+| Mouth detail | `mouth_corners` (2 mm up), `mouth_height` (3 mm up), `philtrum` (1 mm deeper; ADR-0735) |
+| Face detail | `cheek_hollow` (3 mm in), `chin_cleft` (1.2 mm), `temples` (2.8 mm out), `double_chin` (3.2 mm; ADR-0735) |
 | Ears | `ear_size` (15 % larger about the ear's root, 6.4 mm peak), `ear_protrusion` (+1 turns the ear 15 degrees off the head, -1 lays it flatter; about 10 mm peak; ADR-0733) |
 
 `p.face_side` (ADR-0723) sets the sides apart, as `girth_side` does for the limbs: the face's left

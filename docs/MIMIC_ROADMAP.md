@@ -678,3 +678,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   group (size about the ear's root, turn off or flatten against the head).
 - 2026-12-24: ADR-0734 upper-lid fold: `lid_fold` fills the upper lid over its crease with an
   epicanthic fold (+, monolid) or hollows it (-, deep-set); the baked crease follows.
+- 2026-12-24: ADR-0735 face micro controls: ten more face shapes after Character Creator 4's head
+  morphs (nostril flare, nose tip, hump, mouth corners and height, philtrum, cheek hollows, chin
+  cleft, temples, under-chin fullness); 38 in all.
