@@ -251,8 +251,8 @@ Design notes from the M3 survey (2026-12-22):
 - [x] Regional face shape controls (deferred here from M2): 15 symmetric, landmark-anchored
       sculpts for nose, cheeks, jaw, chin, lips and brow, in the Creator, `.gbody` and CLI
       (ADR-0629; "face shapes sculpt their feature" in `mimic_tests.cpp`). Eye spacing, height,
-      depth and tilt since ADR-0631 ("eye-region shapes"), eye size since ADR-0636. Lid fold, ear
-      and per-side face controls remain open.
+      depth and tilt since ADR-0631 ("eye-region shapes"), eye size since ADR-0636. Lid fold (ADR-0734), ears (ADR-0733)
+      and per-side face controls (ADR-0723) followed.
 - [x] Eyebrow groom (ADR-0630): density, thickness, arch and hair length for the strand brows and
       the painted brow under them, in the Creator, `.gbody` and CLI ("brow groom" case).
 - [x] Sparse expression evaluation of all 52 ARKit channels < 1 ms per frame on CPU (ADR-0624,
@@ -676,3 +676,5 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   with a rounded underside and fold, `detail.glutes` -1 .. 1.
 - 2026-12-24: ADR-0733 ear controls: `ear_size` and `ear_protrusion` face shapes in a new "Ears"
   group (size about the ear's root, turn off or flatten against the head).
+- 2026-12-24: ADR-0734 upper-lid fold: `lid_fold` fills the upper lid over its crease with an
+  epicanthic fold (+, monolid) or hollows it (-, deep-set); the baked crease follows.

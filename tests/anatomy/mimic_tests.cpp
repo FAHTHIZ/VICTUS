@@ -1266,7 +1266,8 @@ TEST_CASE("MIMIC: face shapes sculpt their feature, symmetrically, and leave the
             const Body b = mimic::generate(p);
             INFO(fs[f].name << " at " << k);
             // The eye-region shapes (ADR-0631) move the eye joints and are checked separately.
-            const bool eyes = fs[f].group == "Eyes" || fs[f].name == "eye_scale"; // ADR-0686 scales the eyeballs
+            const bool eyes = fs[f].group == "Eyes" || fs[f].group == "Eyelids" || // ADR-0734 shapes the lid skin
+                              fs[f].name == "eye_scale"; // ADR-0686 scales the eyeballs
             CHECK(validate(b).empty());
             REQUIRE(b.positions.size() == base.positions.size());
             for (std::size_t j = 0; j < b.joints.size(); ++j)
@@ -1307,7 +1308,9 @@ TEST_CASE("MIMIC: face shapes sculpt their feature, symmetrically, and leave the
                 const float l0 = std::sqrt(math::dot(n0, n0)), l1 = std::sqrt(math::dot(n1, n1));
                 // eye_open (ADR-0679) re-lays the lid margins on the eyeball, which turns the few
                 // sliver triangles of the margin (under 0.1 mm², ADR-0651); larger ones must not turn.
-                if (f == std::size_t(mimic::FaceShape::EyeOpen) && 0.5f * l0 < 1e-7f * scale * scale) continue;
+                if ((f == std::size_t(mimic::FaceShape::EyeOpen) || f == std::size_t(mimic::FaceShape::LidFold)) &&
+                    0.5f * l0 < 1e-7f * scale * scale)
+                    continue;
                 if (l0 > 1e-12f && (l1 < 1e-12f || math::dot(n0, n1) / (l0 * l1) < 0.5f)) ++flipped;
             }
             CHECK(flipped == 0);

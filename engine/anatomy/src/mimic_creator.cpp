@@ -45,6 +45,7 @@ constexpr FaceShapeInfo kFaceShapes[kFaceShapeCount] = {
     {"eye_scale", "Eye scale", "Stylize", 3.4f},
     {"ear_size", "Ear size", "Ears", 6.4f},
     {"ear_protrusion", "Ear protrusion", "Ears", 10.4f},
+    {"lid_fold", "Lid fold", "Eyelids", 3.0f},
 };
 
 struct SliderValue {

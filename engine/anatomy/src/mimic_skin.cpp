@@ -125,6 +125,7 @@ struct Landmarks {
     std::vector<Vec3> rim;                      // the lip line (mouth bag rim)
     std::vector<std::array<Vec3, 2>> rim_edges; // its edges: lip distances are to these segments
     BrowShape brows;       // the groom, so the painted under-tone matches the strands (ADR-0630)
+    std::array<float, 2> lid_fold{}; // ADR-0734, per eye
     // Lid-opening rims (ADR-0671 liner): per eye, the upper and lower arcs as segments, and the
     // medial and lateral canthi. Empty when the body has no eye rig.
     struct Rim {
@@ -212,6 +213,7 @@ bool find_landmarks(const Body& b, Landmarks& L) {
     const BodyPart* bag = find_part(b, "mouth_bag");
     if (!sclera || !bag || b.parts.empty()) return false;
     L.brows = b.brows;
+    L.lid_fold = b.lid_fold;
     Vec3 sum[2]{};
     int n[2]{};
     for (std::uint32_t i = 0; i < sclera->index_count; ++i) {
@@ -408,8 +410,12 @@ public:
             const float du = arc_distance(R.arc[0], p, at);
             if (p.y < at.y) continue;
             const float u = std::clamp(0.8f * t + 0.05f, 0.0f, 1.0f);
-            const float H = 2.5f + 3.5f * std::sin(3.14159265f * u); // mm above the lash line
-            const float ends = smooth(-0.05f, 0.12f, t) * smooth(1.08f, 0.85f, t);
+            // ADR-0734: a full lid (+) hangs over the crease, so it shows lower and fainter and is
+            // gone at +1 (a monolid); a hollow lid (-) shows it higher and deeper.
+            const float lf = std::clamp(L_.lid_fold[std::size_t(k)], -1.0f, 1.0f);
+            const float H = (2.5f + 3.5f * std::sin(3.14159265f * u)) * (lf > 0 ? 1.0f - 0.45f * lf : 1.0f - 0.25f * lf);
+            const float ends = smooth(-0.05f, 0.12f, t) * smooth(1.08f, 0.85f, t) *
+                               (lf > 0 ? 1.0f - lf : 1.0f - 0.5f * lf);
             const float g = std::exp(-std::pow((du - H) / 1.2f, 2.0f)) * ends;
             const float fold = std::exp(-std::pow((du - H - 1.6f) / 1.4f, 2.0f)) * ends;
             groove = std::max(groove, g);

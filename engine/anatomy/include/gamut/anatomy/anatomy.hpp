@@ -260,6 +260,9 @@ struct Body {
     float height_m{0};
     float model_scale{1.0f}; // uniform scale applied to the base model's units (MIMIC height fit)
     float head_scale{1.0f};  // MIMIC head size (ADR-0681): the head's scale about the Head joint
+    // MIMIC upper-lid fold per side (ADR-0734; 0 = the body's left, -1 .. 1): the skin bake lowers
+    // and fades the lid crease under a full lid (+) and deepens it on a hollow one (-).
+    std::array<float, 2> lid_fold{0.0f, 0.0f};
     GenerateStats stats;
 };
 

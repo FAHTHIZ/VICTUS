@@ -2783,6 +2783,68 @@ void apply_face(const Asset& A, const std::array<float, kFaceShapeCount>& face, 
 // each eye out (+) along x, height up, depth back (+, a deeper set eye); tilt turns the region about
 // the eye's front axis so the lateral canthus rises (+). The eye joints move with their core,
 // so everything fitted to them afterwards follows. Values at +1: 3 mm (tilt: 3 mm peak, 1/6 rad).
+// ADR-0734: the upper-lid fold. +1 is a full upper lid (more preaponeurotic fat under the skin
+// between the lash line and the brow, so the lid's profile runs convex from the margin to the brow
+// and the skin above the tarsal plate hangs over the crease) with an epicanthic fold: the upper
+// lid's skin carried down and laterally over the medial canthus. -1 is a deep-set, hollow upper
+// lid (the sulcus under the brow sinks). In face millimetres about each eye joint, after the eye
+// region moves; the lid fit and conformance later keep the margins on the eyeball.
+void apply_lid_fold(const Asset& A, const std::array<float, kFaceShapeCount>& face, std::vector<Vec3>& P,
+                    const std::array<Vec3, kLayoutJoints>& J) {
+    const float raw = face[std::size_t(FaceShape::LidFold)];
+    const float k = std::isfinite(raw) ? std::clamp(raw, -1.0f, 1.0f) : 0.0f;
+    if (k == 0.0f) return;
+    const auto smooth = [](float x) {
+        x = std::clamp(x, 0.0f, 1.0f);
+        return x * x * (3.0f - 2.0f * x);
+    };
+    const auto bump = [](float x) { // (1 - x^2)^2 on |x| < 1
+        const float a = 1.0f - x * x;
+        return a > 0.0f ? a * a : 0.0f;
+    };
+    const int jl = layout_index("Eye.L"), jr = layout_index("Eye.R"), jh = layout_index("Head");
+    const Vec3 eye[2] = {J[std::size_t(jl)], J[std::size_t(jr)]};
+    const float cx = 0.5f * (eye[0].x + eye[1].x);
+    const float mm = std::max(std::abs(eye[0].x - eye[1].x), 0.03f) / 63.0f;
+    const float kf = std::max(k, 0.0f);
+    for (std::uint32_t p = 0; p < A.np; ++p) {
+        float head = 0;
+        for (std::size_t s4 = 0; s4 < 4; ++s4)
+            if (int(A.joints[p][s4]) == jh) head += A.weights[p][s4];
+        const float hw = smooth(head / 0.8f);
+        if (hw <= 0.0f) continue;
+        const Vec3 q = P[p];
+        const std::size_t s = q.x >= cx ? 0 : 1;
+        const float sx = s == 0 ? 1.0f : -1.0f;
+        // x lateral (+) / medial (-), y up, z forward, from the eye joint.
+        const float x = sx * (q.x - eye[s].x) / mm, y = (q.y - eye[s].y) / mm, z = (q.z - eye[s].z) / mm;
+        if (z < 6.0f || std::abs(x) > 24.0f || y < -8.0f || y > 26.0f) continue;
+        // The upper lid margin's height across the opening (about 2 mm above the joint at the
+        // middle, falling to the canthi 13 mm either side); skin above it, up to the brow.
+        const float margin = 2.2f - 4.5f * (x / 13.0f) * (x / 13.0f);
+        const float h = y - margin;
+        Vec3 d{0, 0, 0};
+        // Fullness: forward over the sulcus (peak 7.5 mm above the margin, gone at 2.5 mm and at
+        // 15 mm), widest at mid-lid; at +1 also 1 mm down, so the fold hangs over the crease.
+        const float across = bump(x / 19.0f);
+        const float lid = h > 1.5f ? bump((h - 8.0f) / 6.5f) * smooth((h - 1.5f) / 2.5f) : 0.0f;
+        d.z += (k > 0.0f ? 2.6f : 2.4f) * k * lid * across;
+        d.y -= 1.6f * kf * lid * across;
+        // Epicanthus (+ only): skin medial of the inner canthus (x -12, y -2.5) and above it
+        // moves laterally and forward, so the upper lid's skin sweeps down over the canthus. The
+        // field is wide and gentle (its slope stays under 0.25) and fades off the lid margin,
+        // where the canthus's small triangles would turn under a steeper shear.
+        if (kf > 0.0f) {
+            const float ex = (x + 16.0f) / 9.0f, ey = (y - 1.0f) / 8.0f;
+            const float web = bump(std::sqrt(ex * ex + ey * ey)) * smooth((h + 1.0f) / 3.0f);
+            d.x += sx * 1.4f * kf * web;
+            d.z += 1.0f * kf * web;
+            d.y -= 0.6f * kf * web;
+        }
+        P[p] = q + d * (mm * hw);
+    }
+}
+
 void apply_eye_region(const Asset& A, const std::array<float, kFaceShapeCount>& face, std::vector<Vec3>& P,
                       std::array<Vec3, kLayoutJoints>& J) {
     const auto at = [&](FaceShape f) {
@@ -3309,6 +3371,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
         apply_face(A, params.face, P, J);
         apply_ears(A, params.face, P, J);
         apply_eye_region(A, params.face, P, J);
+        apply_lid_fold(A, params.face, P, J);
     } else {
         // ADR-0648: each half of the face takes its own face shapes (the symmetric value plus or
         // minus half the pattern's difference, plus or minus face_side, ADR-0723), blended across a
@@ -3328,9 +3391,11 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
         apply_face(A, fl, PL, JL);
         apply_ears(A, fl, PL, JL);
         apply_eye_region(A, fl, PL, JL);
+        apply_lid_fold(A, fl, PL, JL);
         apply_face(A, fr, PR, JR);
         apply_ears(A, fr, PR, JR);
         apply_eye_region(A, fr, PR, JR);
+        apply_lid_fold(A, fr, PR, JR);
         P = std::move(PR);
         for (std::uint32_t p = 0; p < A.np; ++p) {
             const Vec3 d = PL[p] - P[p];
@@ -3537,6 +3602,10 @@ Body generate(const Params& params) {
         detail::mimic_add_eye_adnexa(body, L);
         body.brows = params.brows.clamped();
         detail::mimic_add_brows(body);
+        const auto fold = [&](float v) { return std::isfinite(v) ? std::clamp(v, -1.0f, 1.0f) : 0.0f; };
+        const float lf = fold(params.face[std::size_t(FaceShape::LidFold)]),
+                    ls = fold(params.face_side[std::size_t(FaceShape::LidFold)]);
+        body.lid_fold = {std::clamp(lf + ls, -1.0f, 1.0f), std::clamp(lf - ls, -1.0f, 1.0f)};
     }
     apply_head_size(body, params.head_size);
     body.stats.vertices = std::uint32_t(body.positions.size());

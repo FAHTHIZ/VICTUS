@@ -90,8 +90,12 @@ enum class FaceShape : std::uint8_t {
     // (+, prominent ears) or pins it back, halving its offset from the skull at the back (-).
     EarSize,
     EarProtrusion,
+    // ADR-0734: the upper-lid fold. + fills the upper lid so its skin hangs over the crease, with
+    // an epicanthic fold over the inner canthus (monolid and East Asian lids); - hollows it
+    // (deep-set lids). The baked lid crease follows (Body::lid_fold).
+    LidFold,
 };
-inline constexpr std::size_t kFaceShapeCount = 27;
+inline constexpr std::size_t kFaceShapeCount = 28;
 struct FaceShapeInfo {
     std::string_view name;  // "nose_width", ...
     std::string_view label; // "Nose width", ...
