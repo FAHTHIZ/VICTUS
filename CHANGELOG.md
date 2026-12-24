@@ -17,6 +17,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - MIMIC Nova relic eyes: clearer glasses lenses (lens_color alpha 0.05 instead of a milky haze), denser/longer flatter brows, smokier lids and a lighter grey-brown iris, matching the reference eye crop; likeness 3.69% -> 3.67% (relic tuning under ADR-0684).
 
 ### Added
+- Groom skin binding (ADR-0974): set a Groom's Surface to Mesh and its hair grows on the character's own skinned mesh around the bind joint (Head by default); every guide root rides its triangle, so beards follow the jaw and scalp hair follows the head instead of a single procedural sphere.
 - ConstantForce component (ADR-0973): pushes its rigid body steadily every physics step, in world or local axes, optionally as an acceleration so every mass speeds up alike (thrusters, balloons, downforce).
 - Android benchmark APK (ADR-0972): CI also builds "Gamut Benchmark", which runs 1800 frames on the phone and then shows its CPU and GPU frame times, quality tier and device class on screen. Gradle builds take `-Pgamut.benchmarkFrames=N`.
 - Terrain stamp brush (ADR-0971): Terrain Tools > Stamp places a whole landform in one click (Mountain, Hill, Crater, Mesa, Volcano, Dune, or any greyscale heightmap image), with height, rotation and a variation seed. Shift-click digs the shape in. Luau: `terrain.brush(x, z, { mode = "stamp", shape = "crater" })`.

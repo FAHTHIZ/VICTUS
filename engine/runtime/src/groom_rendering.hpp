@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Groom components drawn as strands (ADR-0370). Private to the runtime module.
+// Groom components drawn as strands (ADR-0370), grown on a procedural head or on the entity's own
+// skinned mesh with skin-bound roots (ADR-0974). Private to the runtime module.
 #pragma once
 #include "gamut/core/hash.hpp"
+#include "gamut/ecs/world.hpp"
+#include "gamut/groom/binding.hpp"
 #include "gamut/groom/component.hpp"
 #include "gamut/groom/simulation.hpp"
 #include "gamut/render/gpu_context.hpp"
+#include "gamut/render/mesh.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -26,11 +30,18 @@ class JobSystem;
 namespace gamut::runtime {
 
 struct ExtractStats;
+class GpuAssetCache;
+struct GpuModel;
+
+// Defined in scene_rendering.cpp: per-joint bind-space-to-world skin matrices of a skinned mesh
+// entity (the GPU palette before its inverse-model factor).
+bool groom_skin_matrices(scene::Scene& scene, ecs::Entity entity, const Uuid& model_uuid, const GpuModel& model,
+                         std::uint32_t skin_index, const Uuid& skeleton, std::vector<math::Mat4>& out);
 
 class GroomCache {
 public:
     // Steps, deforms and submits every enabled Groom component of `scene` (after renderer.begin()).
-    void extract(scene::Scene& scene, render::GpuContext& ctx, render::SceneRenderer& renderer, const render::Camera3D& camera,
+    void extract(scene::Scene& scene, GpuAssetCache& assets, render::SceneRenderer& renderer, const render::Camera3D& camera,
                  std::uint32_t render_height, jobs::JobSystem* jobs, ExtractStats& stats);
     // Releases the GPU chunk meshes and every groom (their next use rebuilds them).
     void clear(render::GpuContext& ctx);
@@ -42,13 +53,32 @@ private:
         groom::SimSettings settings;
         groom::StrandBuffer strands;
         std::vector<math::Mat4> palette;
+        groom::Binding binding;               // surface Mesh: roots bound to the head surface
+        std::vector<groom::Attachment> roots; // surface Mesh: this frame's per-guide attachments
+    };
+    // Surface Mesh (ADR-0974): the part of the mesh the groom grew on, in mesh space.
+    struct MeshSurface {
+        Uuid model;
+        std::uint32_t mesh_index{0};
+        groom::SurfaceSelection selection;
+        std::vector<render::SkinVertex> skin; // per selection vertex (empty: rigid mesh)
+        std::vector<std::uint32_t> needed;    // selection vertices any binding reads
+        std::vector<math::Vec3> deformed;     // per selection vertex, world space (needed ones only)
+        std::vector<math::Mat4> joints;       // this frame's skin matrices
+        groom::Sphere rest_head;              // fitted to the selection, mesh space
+        std::int32_t head_joint{-1};          // skin joint index of bind_joint, -1 = entity transform
+        bool skinned{false};
     };
     struct Instance {
         groom::GroomComponent key;
         groom::Groom groom;
         std::vector<LayerState> layers;
+        std::unique_ptr<MeshSurface> mesh;
         std::chrono::steady_clock::time_point last_step{};
         bool stepped{false};
+        bool failed{false}; // the mesh surface could not be built for `key` (warned once)
+        Uuid tried_model;   // surface Mesh: the model and mesh the surface was last built from
+        std::uint32_t tried_index{0};
         std::uint64_t seen{0};
     };
     const render::GpuMesh* chunk_mesh(render::GpuContext& ctx, std::uint32_t points);

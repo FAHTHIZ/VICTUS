@@ -610,7 +610,7 @@ gamut_add_test(gamut_human_tests
 target_compile_definitions(gamut_human_tests PRIVATE GAMUT_MAKEHUMAN_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman")
 
 gamut_add_test(gamut_groom_tests
-    SOURCES groom/groom_tests.cpp groom/groom_sim_tests.cpp groom/groom_component_tests.cpp
+    SOURCES groom/groom_tests.cpp groom/groom_sim_tests.cpp groom/groom_binding_tests.cpp groom/groom_component_tests.cpp
     DEPS GAMUT::Groom GAMUT::Scene GAMUT::Core
     LABELS groom)
 

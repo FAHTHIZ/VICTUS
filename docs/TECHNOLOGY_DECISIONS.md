@@ -8725,6 +8725,20 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0974: Groom skin binding
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** The Groom component (ADR-0370) grew every region on a procedural sphere head and moved all guides with one transform, the head joint. Hair therefore never sat on the character's own scalp, and beards, sideburns and body hair could not follow the jaw or neck. Unreal binds each groom root to a triangle of the skeletal mesh ("Groom Binding", rigid or RBF interpolation: https://dev.epicgames.com/documentation/unreal-engine/setting-up-bindings-for-grooms-in-unreal-engine?lang=en-US), and TressFX 5 uses triangle-based skinning, where each root follows the triangle it grows from (https://gpuopen.com/download/TressFX5.0_DeveloperGuide.pdf). Unity's demo-team hair package and TressFX-Godot use the same root-on-triangle idea.
+
+**Decision:**
+- `GroomComponent::surface` = `head` (old behaviour, default) or `mesh`. In mesh mode the groom grows on the triangles of the entity's own `MeshRenderer` that are skinned to `bind_joint` (default `Head`) and its children, where their summed weight is at least `bind_weight`. `face_forward` says which way the face looks in the mesh's bind space, so the region masks still find the scalp, jaw and brows.
+- `groom::select_surface` cuts that sub-surface out. `groom::bind_layer` stores, for every guide, its triangle, barycentric position and the guide's root frame relative to the triangle's frame (first edge and normal), falling back to the nearest triangle if a stored triangle no longer exists. `bound_roots` turns the deformed triangles into one rigid attachment per guide.
+- `GuideSim` takes one attachment per guide (`reset`, `snap`, `step` with spans). The old single-attachment calls forward to it, so head-mode grooms and existing tests are unchanged.
+- At run time the needed vertices are skinned on the CPU with linear blend skinning from the same joint matrices the GPU uses. The geometry is read from the asset database once, because GPU models drop their CPU copy after upload. The head collider is a sphere fitted to the surface and moved with the bind joint.
+
+**Consequences:** Hair grows on and follows a character's real mesh, including jaw motion for beards. Limits: roots use linear blend skinning even when the mesh uses dual quaternions; morph targets and expressions do not move roots; the first use loads the mesh geometry synchronously; the collider is one sphere; a triangle frame from its first edge can twist under strong shear; there is no RBF interpolation between bound points. Tests: `groom_binding_tests.cpp` (surface selection, rest reproduction, rigid motion, local deformation, stale triangle rebind, per-guide simulation). The runtime mesh path (asset geometry, CPU skinning, extraction) has no GPU test with a skinned model yet. Studio's Hair panel gets a "Grows on" choice with Bind joint and Bind weight.
+
 ### ADR-0973: ConstantForce component
 
 **Status:** Accepted (2026-12-24).

@@ -71,7 +71,9 @@ Vec3 collide(Vec3& p, float margin, std::span<const Sphere> spheres, std::span<c
 
 } // namespace
 
-void GuideSim::reset(const Layer& layer, const Attachment& at) {
+void GuideSim::reset(const Layer& layer, const Attachment& at) { reset(layer, std::span<const Attachment>(&at, 1)); }
+
+void GuideSim::reset(const Layer& layer, std::span<const Attachment> roots) {
     guides_ = static_cast<std::uint32_t>(layer.guides.size());
     per_ = guides_ ? static_cast<std::uint32_t>(layer.guides[0].points.size()) : 0;
     rest_.clear();
@@ -88,14 +90,19 @@ void GuideSim::reset(const Layer& layer, const Attachment& at) {
     }
     fix_.assign(rest_.size(), Vec3{});
     time_ = 0;
-    snap(at);
+    snap(roots);
 }
 
-void GuideSim::snap(const Attachment& at) {
+void GuideSim::snap(const Attachment& at) { snap(std::span<const Attachment>(&at, 1)); }
+
+void GuideSim::snap(std::span<const Attachment> roots) {
+    at_.assign(roots.begin(), roots.end());
+    if (at_.empty() || (at_.size() != 1 && at_.size() != guides_)) at_.assign(1, Attachment{});
+    from_ = at_;
     pos_.resize(rest_.size());
-    for (std::size_t i = 0; i < rest_.size(); ++i) pos_[i] = place(at, rest_[i]);
+    for (std::size_t g = 0; g < guides_; ++g)
+        for (std::uint32_t j = 0; j < per_; ++j) pos_[g * per_ + j] = place(to_of(g), rest_[g * per_ + j]);
     prev_ = pos_;
-    at_ = at;
     has_at_ = true;
     stats_ = {};
     stats_.guides = guides_;
@@ -104,29 +111,43 @@ void GuideSim::snap(const Attachment& at) {
 
 void GuideSim::step(float dt, const Attachment& at, const SimSettings& s, std::span<const Sphere> spheres,
                     std::span<const Capsule> capsules, jobs::JobSystem* jobs) {
+    step(dt, std::span<const Attachment>(&at, 1), s, spheres, capsules, jobs);
+}
+
+void GuideSim::step(float dt, std::span<const Attachment> roots, const SimSettings& s, std::span<const Sphere> spheres,
+                    std::span<const Capsule> capsules, jobs::JobSystem* jobs) {
     if (guides_ == 0) return;
-    if (!has_at_ || s.kinematic || !(dt > 0) || len(at.position - at_.position) > s.teleport_distance) {
-        const bool teleport = has_at_ && !s.kinematic && dt > 0;
-        snap(at);
+    const bool valid = !roots.empty() && (roots.size() == 1 || roots.size() == guides_);
+    // Teleport test on the largest root jump (a per-guide binding moves every root separately).
+    float jump = 0;
+    if (has_at_ && valid) {
+        if (roots.size() == at_.size()) {
+            for (std::size_t i = 0; i < roots.size(); ++i) jump = std::max(jump, len(roots[i].position - at_[i].position));
+        } else {
+            jump = s.teleport_distance * 2.0f; // the attachment layout changed: start again
+        }
+    }
+    if (!valid || !has_at_ || s.kinematic || !(dt > 0) || jump > s.teleport_distance) {
+        const bool teleport = has_at_ && valid && !s.kinematic && dt > 0 && jump > s.teleport_distance;
+        if (valid) snap(roots);
         stats_.reset = teleport;
         return;
     }
     dt = std::min(dt, 1.0f / 15.0f); // a hitch is simulated as a slower frame, not a huge step
     const std::uint32_t n = std::max(s.substeps, 1u);
     const float h = dt / static_cast<float>(n);
-    const Attachment from = at_;
+    from_ = at_;
+    at_.assign(roots.begin(), roots.end());
     auto run = [&](std::size_t g0, std::size_t g1) {
         for (std::uint32_t k = 0; k < n; ++k)
-            substep(h, blend(from, at, static_cast<float>(k + 1) / static_cast<float>(n)),
-                    blend(from, at, static_cast<float>(k + 1) / static_cast<float>(n)), time_ + h * static_cast<float>(k + 1), s,
-                    spheres, capsules, g0, g1);
+            substep(h, static_cast<float>(k + 1) / static_cast<float>(n), time_ + h * static_cast<float>(k + 1), s, spheres,
+                    capsules, g0, g1);
     };
     if (jobs && guides_ >= 128)
         jobs->parallel_for(0, guides_, 64, run);
     else
         run(0, guides_);
     time_ += dt;
-    at_ = at;
 
     stats_ = {};
     stats_.guides = guides_;
@@ -134,7 +155,7 @@ void GuideSim::step(float dt, const Attachment& at, const SimSettings& s, std::s
     for (std::uint32_t g = 0; g < guides_; ++g)
         for (std::uint32_t j = 1; j < per_; ++j) {
             const std::size_t i = std::size_t(g) * per_ + j;
-            const float r = rest_len_[i] * at.scale;
+            const float r = rest_len_[i] * to_of(g).scale;
             if (r > 0) stats_.max_stretch = std::max(stats_.max_stretch, std::abs(len(pos_[i] - pos_[i - 1]) / r - 1.0f));
             Vec3 p = pos_[i];
             const Vec3 push = collide(p, 0.0f, spheres, capsules);
@@ -142,8 +163,8 @@ void GuideSim::step(float dt, const Attachment& at, const SimSettings& s, std::s
         }
 }
 
-void GuideSim::substep(float h, const Attachment&, const Attachment& to, float t, const SimSettings& s,
-                       std::span<const Sphere> spheres, std::span<const Capsule> capsules, std::size_t g0, std::size_t g1) {
+void GuideSim::substep(float h, float alpha, float t, const SimSettings& s, std::span<const Sphere> spheres,
+                       std::span<const Capsule> capsules, std::size_t g0, std::size_t g1) {
     const float keep = std::exp(-std::max(s.damping, 0.0f) * h);
     const float drag = 1.0f - std::exp(-std::max(s.drag, 0.0f) * h);
     const float vmax = s.max_speed * h;
@@ -152,7 +173,10 @@ void GuideSim::substep(float h, const Attachment&, const Attachment& to, float t
     const bool windy = math::dot(s.wind, s.wind) > 0;
     const std::uint32_t iters = std::max(s.iterations, 1u);
     const float last = static_cast<float>(std::max(per_, 2u) - 1);
+    const bool shared = at_.size() == 1;
+    const Attachment shared_to = shared ? blend(from_of(0), to_of(0), alpha) : Attachment{};
     for (std::size_t g = g0; g < g1; ++g) {
+        const Attachment to = shared ? shared_to : blend(from_of(g), to_of(g), alpha);
         Vec3* p = pos_.data() + g * per_;
         Vec3* q = prev_.data() + g * per_;
         const Vec3* r = rest_.data() + g * per_;

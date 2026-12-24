@@ -64,6 +64,14 @@ public:
     void step(float dt, const Attachment& at, const SimSettings& settings, std::span<const Sphere> spheres = {},
               std::span<const Capsule> capsules = {}, jobs::JobSystem* jobs = nullptr);
 
+    // Per-guide attachments (ADR-0974): `roots` holds one Attachment per guide (bound_roots of a
+    // skin binding), so each guide follows the skin under its root rather than one transform. A
+    // single entry applies to every guide, as the overloads above.
+    void reset(const Layer& layer, std::span<const Attachment> roots);
+    void snap(std::span<const Attachment> roots);
+    void step(float dt, std::span<const Attachment> roots, const SimSettings& settings, std::span<const Sphere> spheres = {},
+              std::span<const Capsule> capsules = {}, jobs::JobSystem* jobs = nullptr);
+
     // World-space guide points, guide-major (feed to deform_strands).
     [[nodiscard]] std::span<const math::Vec3> positions() const noexcept { return pos_; }
     [[nodiscard]] std::uint32_t guide_count() const noexcept { return guides_; }
@@ -72,8 +80,10 @@ public:
     [[nodiscard]] bool empty() const noexcept { return guides_ == 0; }
 
 private:
-    void substep(float h, const Attachment& from, const Attachment& to, float t0, const SimSettings& s,
-                 std::span<const Sphere> spheres, std::span<const Capsule> capsules, std::size_t g0, std::size_t g1);
+    void substep(float h, float alpha, float t, const SimSettings& s, std::span<const Sphere> spheres,
+                 std::span<const Capsule> capsules, std::size_t g0, std::size_t g1);
+    [[nodiscard]] const Attachment& from_of(std::size_t g) const noexcept { return from_[from_.size() == 1 ? 0 : g]; }
+    [[nodiscard]] const Attachment& to_of(std::size_t g) const noexcept { return at_[at_.size() == 1 ? 0 : g]; }
 
     std::uint32_t guides_{0}, per_{0};
     std::vector<math::Vec3> rest_;   // groom space
@@ -81,7 +91,8 @@ private:
     std::vector<float> phase_;       // per guide wind phase
     std::vector<math::Vec3> pos_, prev_;
     std::vector<math::Vec3> fix_;    // per point length correction scratch (DFTL)
-    Attachment at_{};
+    std::vector<Attachment> at_;   // current attachments (one, or one per guide)
+    std::vector<Attachment> from_; // attachments at the start of the step being taken
     float time_{0};
     bool has_at_{false};
     SimStats stats_{};

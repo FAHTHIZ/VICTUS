@@ -66,6 +66,9 @@ ADR-0370. Add **Groom** (category Character) to an entity; for a character, add 
 |---|---|
 | `regions` | comma-separated: scalp, eyebrows, eyelashes, moustache, beard, sideburns, body |
 | `seed` | changes the random growth |
+| `surface` | `head`: grow on a procedural head sphere; `mesh`: grow on this entity's skinned mesh (ADR-0974) |
+| `bind_joint`, `bind_weight` | mesh mode: grow on triangles skinned to this joint and its children with at least this weight |
+| `face_forward` | mesh mode: the face direction in the mesh's bind space, used by the region masks |
 | `head_radius` | size of the procedural head the groom grows on (metres) |
 | `length_scale`, `density_scale`, `width_scale` | scale every region's preset |
 | `root_color`, `tip_color` | override the preset colours when alpha is above 0 |
@@ -75,6 +78,10 @@ ADR-0370. Add **Groom** (category Character) to an entity; for a character, add 
 | `roughness`, `shift`, `scatter` | hair shading |
 
 Masks come from `region_mask(surface, region, head_sphere, forward)` until heads carry painted masks. The LOD keeps every strand while the head is 600 px or more tall and falls with the square of its size below that (`select_lod`).
+
+## Skin binding
+
+ADR-0974. With `surface = mesh`, put the Groom on the entity that has the character's skinned `MeshRenderer` (not on the head joint). The runtime selects the triangles skinned to `bind_joint` and its children, grows the regions on them, and binds each guide root to its triangle with barycentric coordinates and a rest frame. Every frame it skins those vertices on the CPU and moves each root with its triangle, so a beard follows the jaw and scalp hair follows the head. A mesh without a skin uses the entity transform. If the mesh, joint or geometry cannot be found, the groom is skipped with one warning.
 
 ## Implementation plan
 
@@ -87,6 +94,7 @@ Masks come from `region_mask(surface, region, head_sphere, forward)` until heads
 | Quality-tier budgets and solid strands without TAA (ADR-0371) | done |
 | Low tiers: guide-only and clump strands, card fallback | next |
 | All-region proof on a head: scalp, brows, lashes, moustache, beard, sideburns, body | planned |
+| Skin binding: grow on the character mesh, roots follow skinned triangles (ADR-0974) | done |
 | Studio Hair panel: looks, regions, colours, shape, sim and shading controls, per-region cost and warnings (ADR-0568) | done |
 | Studio: in-panel preview, comb and cut brushes, live LOD readout | planned |
 | GPU interpolation from guides, release benchmarks per tier | planned |

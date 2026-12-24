@@ -2029,6 +2029,32 @@ const std::vector<Entity>& skeleton_nodes(Scene& scene, Entity root, const Uuid&
 
 } // namespace
 
+// Skin matrices of a skinned mesh entity for CPU work on its vertices (strand roots, ADR-0974):
+// joint j maps bind-space (mesh-space) positions to world space, exactly as the GPU palette of
+// draw_renderer does before its inverse-model factor. Unbound joints keep the entity's transform.
+bool groom_skin_matrices(Scene& scene, Entity entity, const Uuid& model_uuid, const GpuModel& model, std::uint32_t skin_index,
+                         const Uuid& skeleton, std::vector<math::Mat4>& out) {
+    auto& w = scene.world();
+    if (skin_index >= model.cpu.skins.size()) return false;
+    const auto* wt = w.get<WorldTransform>(entity);
+    const Entity root = scene.find(skeleton);
+    if (!wt || root == Entity{}) return false;
+    const assets::ModelSkin& skin = model.cpu.skins[skin_index];
+    const auto& nodes = skeleton_nodes(scene, root, model_uuid, model);
+    const auto* body = w.get<animation::BodySkinComponent>(root);
+    out.resize(skin.joints.size());
+    for (std::size_t j = 0; j < skin.joints.size(); ++j) {
+        const std::uint32_t node = skin.joints[j];
+        const Entity je = node < nodes.size() ? nodes[node] : Entity{};
+        const auto* jw = je != Entity{} ? w.get<WorldTransform>(je) : nullptr;
+        math::Mat4 m = jw ? jw->matrix * skin.inverse_bind[j] : wt->matrix;
+        if (jw && body && node < body->skin.size() && node < body->joints.size() && body->joints[node] == je)
+            m = jw->matrix * body->skin[node] * skin.inverse_bind[j];
+        out[j] = m;
+    }
+    return true;
+}
+
 namespace {
 // Captures stale probes (within the per-frame budget) and hands every captured probe to the
 // renderer. Captures see the scene without probes (one reflection bounce).
@@ -3355,8 +3381,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
     }
     // Strand grooms (ADR-0370); left out of reflection probe captures.
     if (!assets.capturing_probes())
-        assets.grooms().extract(scene, assets.context(), renderer, camera, renderer.stats().render_height,
-                                assets.job_system(), stats);
+        assets.grooms().extract(scene, assets, renderer, camera, renderer.stats().render_height, assets.job_system(), stats);
     return stats;
 }
 

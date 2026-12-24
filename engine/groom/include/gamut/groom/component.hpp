@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Groom scene component (ADR-0370): a strand groom grown on a head-shaped surface at the
-// entity, rendered and simulated by the runtime. Put it on a character's head joint entity.
+// Groom scene component (ADR-0370): a strand groom rendered and simulated by the runtime. It grows
+// either on a procedural head at the entity (put it on a character's head joint entity), or, with
+// `surface = Mesh` (ADR-0974), on the entity's own skinned mesh: the triangles skinned to
+// `bind_joint` and its children, with every root bound to its triangle so the hair follows the
+// skin (jaw, brows, neck) instead of one head transform.
 #pragma once
 #include "gamut/core/math.hpp"
 #include "gamut/groom/groom.hpp"
@@ -11,12 +14,18 @@
 
 namespace gamut::groom {
 
+enum class GroomSurface : std::uint8_t { Head, Mesh };
+
 struct GroomComponent {
     bool enabled{true};
+    GroomSurface surface{GroomSurface::Head};
     // Comma-separated regions: scalp, eyebrows, eyelashes, moustache, beard, sideburns, body.
     std::string regions{"scalp, eyebrows, eyelashes"};
     std::uint32_t seed{1};
-    float head_radius{0.11f};    // metres, of the procedural head the groom grows on
+    float head_radius{0.11f};    // metres, of the procedural head the groom grows on (surface Head)
+    std::string bind_joint{"Head"}; // surface Mesh: grow on triangles skinned to this joint (and its children)
+    float bind_weight{0.5f};     // surface Mesh: least skin weight on that joint for a triangle to grow hair
+    math::Vec3 face_forward{0, 0, 1}; // surface Mesh: the way the face looks in mesh space (glTF faces +Z)
     float length_scale{1.0f};    // scales every region's length
     float density_scale{1.0f};   // scales strands per cm^2 (and so the strand count)
     float width_scale{1.0f};
@@ -43,6 +52,12 @@ void register_components();
 // Builds the groom the component describes, grown on make_head_surface(head_radius) with
 // region_mask() per region. Deterministic for a given component.
 [[nodiscard]] Groom build_component_groom(const GroomComponent& c);
+
+// The same on a given surface (ADR-0974), for example the head of a character mesh picked with
+// select_surface: region masks come from a sphere fitted to the surface and `forward` (the way
+// the face looks), and the presets scale with that sphere's radius. Each layer's guides carry
+// their triangle on `surface`, ready for bind_layer. `head` receives the fitted sphere.
+[[nodiscard]] Groom build_surface_groom(const GroomComponent& c, const Surface& surface, math::Vec3 forward, Sphere* head = nullptr);
 
 // Level of detail for a groom whose head covers `pixels` of screen height (ADR-0370): the
 // strand fraction falls with the square of the size (constant coverage per pixel) and the

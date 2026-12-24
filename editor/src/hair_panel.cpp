@@ -364,10 +364,29 @@ void Editor::draw_hair_panel() {
           "Hair Thickness");
     track(ImGui::SliderFloat(kit::prop("Curl"), &c.curl, 0.0f, 20.0f, c.curl > 0 ? "%.1f mm" : "straight"), "Hair Curl");
     kit::tooltip("Curl radius. Brows and lashes stay straight.");
-    float head_cm = c.head_radius * 100.0f;
-    ch = ImGui::SliderFloat(kit::prop("Head size"), &head_cm, 2.0f, 40.0f, "%.1f cm radius");
-    if (ch) c.head_radius = head_cm / 100.0f;
-    track(ch, "Hair Head Size");
+    int surface = c.surface == groom::GroomSurface::Mesh ? 1 : 0;
+    ch = ImGui::Combo(kit::prop("Grows on"), &surface, "Procedural head\0Character mesh\0");
+    if (ch) {
+        c.surface = surface == 1 ? groom::GroomSurface::Mesh : groom::GroomSurface::Head;
+        (void)set_hair(e, c, "Hair Surface");
+    }
+    kit::tooltip("Character mesh: grow on this entity's skinned mesh around the bind joint, and follow its skin");
+    if (c.surface == groom::GroomSurface::Mesh) {
+        char joint[64]{};
+        c.bind_joint.copy(joint, sizeof(joint) - 1);
+        ch = ImGui::InputText(kit::prop("Bind joint"), joint, sizeof(joint), ImGuiInputTextFlags_EnterReturnsTrue);
+        if (ch) {
+            c.bind_joint = joint;
+            (void)set_hair(e, c, "Hair Bind Joint");
+        }
+        kit::tooltip("Hair grows on triangles skinned to this joint and its children");
+        track(ImGui::SliderFloat(kit::prop("Bind weight"), &c.bind_weight, 0.05f, 1.0f, "%.2f"), "Hair Bind Weight");
+    } else {
+        float head_cm = c.head_radius * 100.0f;
+        ch = ImGui::SliderFloat(kit::prop("Head size"), &head_cm, 2.0f, 40.0f, "%.1f cm radius");
+        if (ch) c.head_radius = head_cm / 100.0f;
+        track(ch, "Hair Head Size");
+    }
     int seed = static_cast<int>(c.seed);
     ch = ImGui::InputInt(kit::prop("Variation"), &seed);
     if (ch) c.seed = static_cast<std::uint32_t>(std::max(seed, 0));

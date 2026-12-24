@@ -10,16 +10,24 @@
 
 namespace gamut::groom {
 
+using namespace math;
+
 void register_components() {
     static std::once_flag once;
     std::call_once(once, [] {
         using G = GroomComponent;
         scene::Schema<G>("Groom", "Character")
             .field(&G::enabled, "enabled")
+            .enumeration(&G::surface, "surface", {"head", "mesh"},
+                         {.tooltip = "head: a procedural head at this entity; mesh: this entity's skinned mesh, following its skin"})
             .field(&G::regions, "regions",
                    {.tooltip = "Comma-separated: scalp, eyebrows, eyelashes, moustache, beard, sideburns, body"})
             .field(&G::seed, "seed", {.tooltip = "Changes the random growth"})
             .field(&G::head_radius, "head_radius", {.min = 0.02f, .max = 1, .speed = 0.001f, .tooltip = "Metres"})
+            .field(&G::bind_joint, "bind_joint", {.tooltip = "Surface mesh: grow on triangles skinned to this joint and its children"})
+            .field(&G::bind_weight, "bind_weight",
+                   {.min = 0.05f, .max = 1, .speed = 0.01f, .tooltip = "Surface mesh: least skin weight on the joint"})
+            .field(&G::face_forward, "face_forward", {.speed = 0.01f, .tooltip = "Surface mesh: the way the face looks, mesh space"})
             .field(&G::length_scale, "length_scale", {.min = 0.05f, .max = 10, .speed = 0.01f})
             .field(&G::density_scale, "density_scale", {.min = 0.01f, .max = 4, .speed = 0.01f})
             .field(&G::width_scale, "width_scale", {.min = 0.1f, .max = 10, .speed = 0.01f})
@@ -57,18 +65,16 @@ std::vector<Region> parse_regions(std::string_view list) {
     return out;
 }
 
-Groom build_component_groom(const GroomComponent& c) {
+namespace {
+
+Groom grow_regions(const GroomComponent& c, Surface& surface, const Sphere& sphere, Vec3 forward, float size) {
     Groom g;
     g.name = "groom";
-    const float radius = std::clamp(std::isfinite(c.head_radius) ? c.head_radius : 0.11f, 0.02f, 1.0f);
-    Surface head = make_head_surface(radius);
-    const Sphere sphere{{0, 0, 0}, radius};
     const auto finite_pos = [](float v, float fallback) { return std::isfinite(v) && v > 0 ? v : fallback; };
     std::uint32_t index = 0;
     for (const Region r : parse_regions(c.regions)) {
         Style st = region_style(r);
         // Presets are authored for an adult head (~0.11 m); keep proportions on other sizes.
-        const float size = radius / 0.11f;
         st.length *= finite_pos(c.length_scale, 1.0f) * size;
         st.guide_spacing *= size;
         st.density *= finite_pos(c.density_scale, 1.0f);
@@ -80,8 +86,8 @@ Groom build_component_groom(const GroomComponent& c) {
             st.curl_radius = c.curl * 0.001f;
             if (st.curl_frequency <= 0) st.curl_frequency = 1.0f / std::max(8.0f * st.curl_radius, 0.004f);
         }
-        head.mask = region_mask(head, r, sphere);
-        auto layer = grow_layer(head, r, st, c.seed * 977u + index++, std::string(region_name(r)));
+        surface.mask = region_mask(surface, r, sphere, forward);
+        auto layer = grow_layer(surface, r, st, c.seed * 977u + index++, std::string(region_name(r)));
         if (!layer) {
             GAMUT_LOG_WARN("groom", "groom region {}: {}", region_name(r), layer.error().message);
             continue;
@@ -89,7 +95,27 @@ Groom build_component_groom(const GroomComponent& c) {
         if (layer->strands.empty()) continue;
         g.layers.push_back(std::move(*layer));
     }
+    surface.mask.clear();
     return g;
+}
+
+} // namespace
+
+Groom build_component_groom(const GroomComponent& c) {
+    const float radius = std::clamp(std::isfinite(c.head_radius) ? c.head_radius : 0.11f, 0.02f, 1.0f);
+    Surface head = make_head_surface(radius);
+    const Sphere sphere{{0, 0, 0}, radius};
+    return grow_regions(c, head, sphere, {0, 0, 1}, radius / 0.11f);
+}
+
+Groom build_surface_groom(const GroomComponent& c, const Surface& surface, Vec3 forward, Sphere* head) {
+    Surface s = surface;
+    const Sphere sphere = fit_sphere(s.positions);
+    if (head) *head = sphere;
+    if (!(sphere.radius > 0) || !std::isfinite(sphere.radius)) return {};
+    const float fl = length(forward);
+    const Vec3 fwd = fl > 1e-6f && std::isfinite(fl) ? forward * (1.0f / fl) : Vec3{0, 0, 1};
+    return grow_regions(c, s, sphere, fwd, std::clamp(sphere.radius / 0.11f, 0.25f, 4.0f));
 }
 
 Lod select_lod(float pixels, float quality, std::uint32_t full_segments) {
