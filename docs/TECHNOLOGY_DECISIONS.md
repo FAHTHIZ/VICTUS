@@ -9128,6 +9128,18 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Evidence:** Mouth close-ups of both leading presets ([lips_2026-12-24.jpg](images/mimic/lips_2026-12-24.jpg)); the full anatomy suite passes (114 cases), including the lip-teeth clearance tests.
 
+### ADR-0668: Pores as an even scatter of small pits
+
+**Status:** Accepted (2026-12-24). Session mimic-anatomy.
+
+**Context:** At 4096² close-ups the skin's "pores" were sparse dark blotches 0.4-1 mm across (the upper tail of a 0.6 mm noise), which read as dirt or freckles rather than pores. Facial pores are small openings (roughly 0.05-0.25 mm) spread fairly evenly about half a millimetre apart, larger on the nose and cheeks. Production heads get this from 8K maps or a tiling micro-normal (see Epic's [photorealistic character notes](https://dev.epicgames.com/documentation/unreal-engine/photorealistic-character?application_version=4.27)).
+
+**Decision:** `SkinShader::relief` places one pit per jittered 0.5 mm cell (nearest of 8 cells, hashed per seed), 0.09 mm radius varied ±35 % by a slow noise. Where a pit is narrower than 0.6 of the texel footprint it is widened and made shallower by the area ratio, so its average darkening is kept and it does not alias. Pores fade in from 0.5 mm per texel down to 0.25 mm (the face at 4096²); at 2048² they are off, as before.
+
+**Consequences:** At 4096² the bake takes about 15 s instead of 11 s on the 2-core sandbox; 2048² is unchanged (3.8-4.0 s). Pores are still a little wider than real ones at 4096² (one or two texels), and there is no separate tiling detail map in the export.
+
+**Evidence:** Eye-region close-up of `leading_male` ([pores_2026-12-24.jpg](images/mimic/pores_2026-12-24.jpg)) and portrait renders of both leading presets; skin, texture, bake and makeup tests pass (21 cases).
+
 ### ADR-0680: Cleavage control and Nova's push-up top
 
 **Status:** Accepted (2026-12-24). Session mimic-relics.

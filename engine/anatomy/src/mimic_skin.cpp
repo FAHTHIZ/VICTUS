@@ -291,8 +291,34 @@ public:
     Relief relief(Vec3 p, float footprint) const {
         const float q = 1.0f / L_.mm; // to millimetres
         const Vec3 pm = p * q;
-        const float fp = smooth(2.0f, 4.0f, 0.8f / (footprint * q)), fl = smooth(2.0f, 4.0f, 2.4f / (footprint * q));
-        const float pore = fp * smooth(0.35f, 0.75f, n_(pm * (1 / 0.6f)));
+        const float fp = smooth(2.0f, 4.0f, 1.0f / (footprint * q)), fl = smooth(2.0f, 4.0f, 2.4f / (footprint * q));
+        // Pores: a dense, even scatter of small pits (one per jittered 0.5 mm cell, 0.09 mm
+        // radius, larger and deeper where a slow noise says so, as on the nose and cheeks), not
+        // sparse blobs. A pit narrower than the texel footprint is widened and made shallower in
+        // proportion, so its average darkening stays the same and it does not alias.
+        float pore = 0;
+        if (fp > 0) {
+            const float fmm = footprint * q;
+            const float vary = 1.0f + 0.35f * n_(pm * (1 / 8.0f) + Vec3{9, 4, 61});
+            const float r = 0.09f * vary, re = std::max(r, 0.6f * fmm);
+            constexpr float kSpacing = 0.5f;
+            const Vec3 sc = pm * (1 / kSpacing);
+            const float bx = std::floor(sc.x - 0.5f), by = std::floor(sc.y - 0.5f), bz = std::floor(sc.z - 0.5f);
+            float best = 1e9f;
+            for (int i = 0; i < 8; ++i) {
+                const float cx = bx + float(i & 1), cy = by + float((i >> 1) & 1), cz = bz + float(i >> 2);
+                std::uint32_t hsh = std::uint32_t(int(cx)) * 73856093u ^ std::uint32_t(int(cy)) * 19349663u ^
+                                    std::uint32_t(int(cz)) * 83492791u ^ std::uint32_t(look_.seed);
+                const auto rnd = [&hsh] {
+                    hsh ^= hsh >> 16, hsh *= 0x7FEB352Du, hsh ^= hsh >> 15, hsh *= 0x846CA68Bu, hsh ^= hsh >> 16;
+                    return 0.15f + 0.7f * float(hsh & 0xFFFFu) / 65535.0f;
+                };
+                const float jx = rnd(), jy = rnd(), jz = rnd();
+                const Vec3 d = (sc - Vec3{cx + jx, cy + jy, cz + jz}) * kSpacing;
+                best = std::min(best, math::dot(d, d));
+            }
+            pore = fp * (r * r) / (re * re) * std::exp(-best / (re * re)) * vary;
+        }
         const float lines = fl * (std::abs(n_(pm * (1 / 2.4f) + Vec3{41, 7, 3})) - 0.25f);
         const float undul = n_.fbm(pm * (1 / 9.0f) + Vec3{5, 91, 23}, 2);
         // Lip furrows: vertical grooves across the vermilion (1 to 2 mm apart, about 6 mm long),

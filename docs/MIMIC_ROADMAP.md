@@ -417,6 +417,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: mimic-anatomy: the `leading_male` and `leading_female` presets (ADR-0665): an athletic V-shape and a toned hourglass and a designed face from a photo fit tuned on gray clay; `mimic_look clay=1`; `photo_fit gbody=`.
 - 2026-12-24: mimic-anatomy: upper-lid crease baked into the skin normal, albedo and cavity maps (ADR-0666).
 - 2026-12-24: mimic-anatomy: fuller lip range that everts the upper vermilion, softer painted Cupid's bow (ADR-0667).
+- 2026-12-24: mimic-anatomy: pores as an even scatter of small pits at 4096² instead of sparse blotches (ADR-0668).
 
 - 2026-12-22: audit, research and this roadmap.
 - 2026-12-22: CI repair in anatomy (unused `M` in `anatomy.cpp`, explicit widening casts, the
