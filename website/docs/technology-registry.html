@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Technology registry · Gamut documentation</title>
+<meta name="description" content="Named Gamut technologies and their status">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Technology registry · Gamut documentation">
+<meta property="og:description" content="Named Gamut technologies and their status">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/gamut-mark.svg" alt="" width="34" height="34">Gamut <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/gamut">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="technology-registry">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a><a href="unreal-editor-parity.html" data-doc="unreal-editor-parity">Unreal editor parity</a><a href="engine-critique.html" data-doc="engine-critique">Engine critique</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="script-reference.html" data-doc="script-reference">Luau script reference</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">Gamut Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="web.html" data-doc="web">Web</a><a href="remote-compute.html" data-doc="remote-compute">Remote compute</a><a href="release-readiness.html" data-doc="release-readiness">Release readiness</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="vast.html" data-doc="vast">VAST</a><a href="technology-registry.html" data-doc="technology-registry">Technology registry</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/gamut/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/gamut/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>Technology registry</h1>
+      <p>Named Gamut technologies and their status.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/gamut/blob/main/docs/TECHNOLOGY_REGISTRY.md">View the source on GitHub</a></div>
+    </header>
+    
+<blockquote>
+<p>Author's note: every engine eventually starts naming its subsystems in capital letters. This page
+exists so that we at least know which of ours are real, which are half-built, and which are a
+name I liked on a Tuesday.</p>
+</blockquote>
+<p>This is the list of Gamut's first-party named technologies. Being listed here says nothing about
+maturity. Check the status column and the evidence behind it.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Meaning</th>
+<th>Scope</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gamut VAST</td>
+<td>Virtualized Adaptive Surface Technology</td>
+<td>Virtualised geometry: cluster hierarchy, per-view detail selection, crack-free transitions, later GPU selection and streaming</td>
+<td>Adopted. The renderer draws a CPU-selected cluster cut (ADR-0700 to ADR-0702, ADR-0704). GPU selection and hardware validation are still to come. See <a href="vast.html">VAST</a>.</td>
+</tr>
+<tr>
+<td>A.R.C.</td>
+<td>Not defined yet</td>
+<td>A physics research track. Its first stage is articulated ragdolls on Jolt (ADR-0091)</td>
+<td>Existing name. The full scope and the expansion still need to be written down. Until then, don't treat A.R.C. as only the ragdoll work.</td>
+</tr>
+<tr>
+<td>MIMIC</td>
+<td>Not defined yet</td>
+<td>Digital humans: the MakeHuman-based generator in <code>engine/human</code> (ADR-0423, ADR-0425, ADR-0584) and MIMIC Human, the scan-derived base model in <code>engine/anatomy</code> (ADR-0610)</td>
+<td>Existing name. M1 is implemented and tested (<code>tests/anatomy/mimic_tests.cpp</code>, <code>tools/anatomy/verify_mimic_mhr.py</code>). Not production ready; see the <a href="https://github.com/FAHTHIZ/gamut/blob/main/docs/MIMIC_ROADMAP.md">MIMIC roadmap</a>.</td>
+</tr>
+<tr>
+<td>Gamut GI</td>
+<td>Global Illumination</td>
+<td>A possible umbrella for baked lightmaps, probes, screen-space diffuse GI (ADR-0564) and any future world-space solution</td>
+<td>Proposed. These techniques have very different limits, so the name should not suggest one finished GI system.</td>
+</tr>
+<tr>
+<td>Gamut FUSION</td>
+<td>None</td>
+<td>A possible layer that coordinates geometry, visibility, lighting and streaming, if research shows one is needed</td>
+<td>Exploratory. No implementation and no accepted ADR. It may well be retired.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="rules-for-names">Rules for names</h2>
+<ul>
+<li>Keep names that already appear in accepted ADRs. Don't make up expansions for them.</li>
+<li>A new name is a proposal until its scope and implementation are agreed.</li>
+<li>Keep internal module and API identifiers precise. Renaming code, file formats or public APIs to
+match a brand needs a versioned migration and a real reason.</li>
+<li>Every change to this table cites the implementation, ADR, tests, benchmarks or hardware run that
+supports it.</li>
+</ul>
+<p>Status words: adopted (the name is approved, the work may be unfinished), existing (the name is in
+the records but its scope still needs writing down), proposed (a candidate only), and validated (only
+with named tests, benchmarks and hardware).</p>
+
+    <nav class="pager" aria-label="Next and previous"><a href="vast.html"><span>Previous</span>VAST</a><a class="next" href="engine-ownership-and-research.html"><span>Next</span>Engine ownership</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#rules-for-names">Rules for names</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/gamut">Source code</a>
+      <a href="https://github.com/FAHTHIZ/gamut/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>
