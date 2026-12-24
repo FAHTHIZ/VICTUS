@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC per-side face shapes (ADR-0723): `Params::face_side` / `face_side.<name>` in `.gbody` shapes the left and right halves of the face apart (eye height, tilt, nose, mouth corners, cheekbones and every other face shape), like `girth_side`.
 - MIMIC lower-back smoothing (ADR-0722): landmark relief on the coarse back-facing skin between the hips and the chest is blended with its neighbours, which removes a hard V and a ridge over the sacrum under raking light.
 - MIMIC longer crow's feet and stronger lid lines (ADR-0721): the crow's-feet zone reaches about 34 mm from the eye corner and the closed-lid lines are 60 % deeper.
 - MIMIC skin age (ADR-0720): `SkinLook::age` / `look.age` (0..1) adds permanent forehead, frown, crow's-feet, smile and lip lines from the body's own wrinkle maps, deeper creases, coarser pores, age spots on the face and hands and a sallower, more mottled colour.

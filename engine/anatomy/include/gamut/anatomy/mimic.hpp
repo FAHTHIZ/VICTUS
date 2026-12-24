@@ -137,6 +137,10 @@ struct Params {
     std::array<float, kGirthCount> girth_side{};
     // Face shapes (FaceShape order), each clamped to -1 .. 1.
     std::array<float, kFaceShapeCount> face{};
+    // Per-side face shapes (ADR-0723), like girth_side: the face's left half (+x) uses
+    // face + face_side and its right half face - face_side, blended across the midline; each
+    // clamped to -0.5 .. 0.5. Eye-region shapes move each eye joint on its own side.
+    std::array<float, kFaceShapeCount> face_side{};
     // Strand eyebrow groom (ADR-0630); also shapes the painted brow under-tone.
     BrowShape brows;
     // Nipples, areolae, navel and landmark strength (ADR-0646).
@@ -441,7 +445,7 @@ struct Preset {
 [[nodiscard]] Design random(std::uint64_t seed, float spread = 1.0f);
 
 // .gbody text, sharing the mannequin's "id value" lines: a "model mimic" line, then
-// "height", "identity.<name>", "proportion.<name>", "girth.<name>", "girth_side.<name>", "face.<name>",
+// "height", "identity.<name>", "proportion.<name>", "girth.<name>", "girth_side.<name>", "face.<name>", "face_side.<name>" (ADR-0723),
 // "brow.<name>" (non-default values only), "detail.<name>", "belly" (ADR-0650), "head_size" (ADR-0681), "asymmetry", "asymmetry_seed" and
 // "slider.<name>", with
 // '#' comments; zero values are omitted and floats round-trip exactly.

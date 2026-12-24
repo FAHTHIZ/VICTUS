@@ -657,3 +657,4 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: Session mimic-pipeline claims ADR-0720 to ADR-0729. ADR-0720 skin age (permanent lines, spots, sallower colour; texture only).
 - 2026-12-24: ADR-0721 longer crow's feet and stronger lid lines.
 - 2026-12-24: ADR-0722 lower-back relief smoothing (removes the V and ridge over the sacrum).
+- 2026-12-24: ADR-0723 per-side face shapes (`Params::face_side`; foundation D11 face part fixed, Creator sliders open).

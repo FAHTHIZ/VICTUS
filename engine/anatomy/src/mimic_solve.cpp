@@ -681,6 +681,7 @@ Params from_sliders(const Sliders& sliders, const Params& base) {
     for (float& c : p.identity) c = std::clamp(c, -5.0f, 5.0f);
     for (float& g : p.girth) g = std::clamp(g, -0.3f, 0.5f);
     for (float& g : p.girth_side) g = std::clamp(g, -0.2f, 0.2f);
+    for (float& f : p.face_side) f = std::isfinite(f) ? std::clamp(f, -0.5f, 0.5f) : 0.0f;
     const auto list = proportions();
     for (std::size_t i = 0; i < kProportionCount; ++i) p.proportions[i] = std::clamp(p.proportions[i], list[i].min, list[i].max);
     return p;

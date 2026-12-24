@@ -9298,6 +9298,15 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 - Evidence: `MIMIC landmarks: relief on the coarse lower back is smooth across triangles (ADR-0722)` (athletic_male, 1794 back edges over 10 mm: the 98th percentile of relief change per edge length drops from 0.37 to 0.18; limit 0.25). Before/after clay renders of average_male and athletic_male: docs/images/mimic/lower_back_smoothing_2026-12-24.jpg.
 - Limits: a faint line remains where the base mesh's rings meet its rows (it is there with landmarks off too, so it comes from the topology, not the relief); the smoothing also softens the sacral dimples slightly; no retopology.
 
+### ADR-0723: MIMIC per-side face shapes
+
+- Status: accepted (2026-12-24). Session mimic-pipeline.
+- Context: the 25 face shapes (ADR-0629, ADR-0631, ADR-0636, ADR-0679, ADR-0686) were symmetric; only the seeded natural-asymmetry pattern (ADR-0648) could make the sides differ, and nobody could set it. Real faces, and fits to photographs or scans, need one eye higher, a wider mouth corner or a fuller cheek on one side; MetaHuman Creator offers per-side sculpting. Foundation item D11 asked for this.
+- Decision: `Params::face_side` (FaceShape order, each clamped to -0.5 .. 0.5), like `girth_side`: the face's left half (+x) uses `face + face_side` and the right half `face - face_side`, through the same two-pass path natural asymmetry already uses (both halves generated, blended across a band half the eye spacing wide at the facial midline, each eye joint from its own side). It adds to the asymmetry pattern. `face_side.<name>` lines in `.gbody` (omitted when zero), the CLI's design import copies them, and `mimic_look` takes `faceside=name:value,...`.
+- Consequences: any face shape can now be set per side; with every value at zero the body is byte-identical to before. A sided face costs a second face pass (a few milliseconds), as natural asymmetry did.
+- Evidence: `MIMIC face_side: zero is symmetric; a side value shapes each half (ADR-0723)` (eye_height 0.5 puts the left eye 3.05 mm above the right; nose_width 0.5 moves the left ala out and the right one in by 2.0 mm; clamped; mirrored by the negative value) and `MIMIC face_side: round-trips through .gbody text and adds to natural asymmetry`. Before/after of average_female with five sided shapes: docs/images/mimic/face_side_2026-12-24.jpg.
+- Limits: the eyeball's size is shared (EyeSize and EyeScale per side scale only the eye region and lids); the Character Creator has no per-side face sliders yet; the band blend can soften a sided shape whose peak sits on the midline (nose tip, chin) to half.
+
 ### ADR-0680: Cleavage control and Nova's push-up top
 
 **Status:** Accepted (2026-12-24). Session mimic-relics.

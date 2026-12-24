@@ -136,6 +136,12 @@ together:
 | Brow | `brow_ridge` (2.9 mm), `forehead` (4 mm) |
 | Eyes | `eye_spacing` (3 mm per eye), `eye_height` (3 mm), `eye_depth` (3 mm back), `eye_tilt` (canthal tilt, 1/6 rad, 3 mm peak), `eye_size` (8 % larger eyeball and eye region), `eye_open` (lid aperture: upper lid up 2.5 mm, lower lid down, eyeball unchanged; ADR-0679) |
 
+`p.face_side` (ADR-0723) sets the sides apart, as `girth_side` does for the limbs: the face's left
+half (+x) takes `face + face_side` and its right half `face - face_side`, each -0.5 .. 0.5, blended
+across the midline (`face_side.<name>` in `.gbody`, `faceside=name:v,...` in `mimic_look`). The
+eye-region shapes move each eye joint on its own side; the eyeball's size stays shared.
+Comparison: docs/images/mimic/face_side_2026-12-24.jpg.
+
 Each control is a smooth \((1-r^2)^2\) bump centred on a landmark found on this face (nose tip,
 mouth rim, chin, cheekbones, jaw angles, brow) and scaled by its eye spacing; frontal features use an
 ellipse in the face plane gated by depth so the field follows the surface. The eye sockets, the back

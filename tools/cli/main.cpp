@@ -668,6 +668,8 @@ int cmd_body(const std::vector<std::string>& a) {
                 if (f.raw.girth_side[i] != 0.0f) design.raw.girth_side[i] = f.raw.girth_side[i];
             for (std::size_t i = 0; i < f.raw.face.size(); ++i)
                 if (f.raw.face[i] != 0.0f) design.raw.face[i] = f.raw.face[i];
+            for (std::size_t i = 0; i < f.raw.face_side.size(); ++i)
+                if (f.raw.face_side[i] != 0.0f) design.raw.face_side[i] = f.raw.face_side[i];
             for (const auto& bc : anatomy::mimic::brow_controls())
                 if (f.raw.brows.*bc.field != bc.neutral) design.raw.brows.*bc.field = f.raw.brows.*bc.field;
             for (std::size_t i = 0; i < f.sliders.value.size(); ++i)

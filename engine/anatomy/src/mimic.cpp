@@ -3037,18 +3037,26 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
     const std::array<float, 2> softness =
         apply_landmarks(A, sd.landmarks, std::clamp(0.5f + 0.5f * sd.form, 0.0f, 1.0f), sd.muscle, P, J, &landmark_fade, &before_bust);
     const Body::NippleMarks nipples = apply_micro(A, sd, softness, P, J);
-    if (!asym.any) {
+    std::array<float, kFaceShapeCount> face_side{};
+    bool sided = false;
+    for (std::size_t i = 0; i < kFaceShapeCount; ++i) {
+        const float s = params.face_side[i];
+        face_side[i] = std::isfinite(s) ? std::clamp(s, -0.5f, 0.5f) : 0.0f;
+        sided = sided || face_side[i] != 0.0f;
+    }
+    if (!asym.any && !sided) {
         apply_face(A, params.face, P, J);
         apply_eye_region(A, params.face, P, J);
     } else {
         // ADR-0648: each half of the face takes its own face shapes (the symmetric value plus or
-        // minus half the pattern's difference), blended across a band at the facial midline. Each
-        // eye joint comes from its own side, so the eyes, lids and sockets fitted later follow.
+        // minus half the pattern's difference, plus or minus face_side, ADR-0723), blended across a
+        // band at the facial midline. Each eye joint comes from its own side, so the eyes, lids
+        // and sockets fitted later follow.
         std::array<float, kFaceShapeCount> fl{}, fr{};
         for (std::size_t i = 0; i < kFaceShapeCount; ++i) {
             const float v = std::isfinite(params.face[i]) ? std::clamp(params.face[i], -1.0f, 1.0f) : 0.0f;
-            fl[i] = v + 0.5f * asym.face[i];
-            fr[i] = v - 0.5f * asym.face[i];
+            fl[i] = v + 0.5f * asym.face[i] + face_side[i];
+            fr[i] = v - 0.5f * asym.face[i] - face_side[i];
         }
         const int jl = layout_index("Eye.L"), jr = layout_index("Eye.R");
         const float cx = 0.5f * (J[std::size_t(jl)].x + J[std::size_t(jr)].x);

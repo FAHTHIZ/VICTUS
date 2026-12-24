@@ -112,7 +112,7 @@ int main(int argc, char** argv) {
     int shadow = -1; // key-light shadow map: -1 = on for light=portrait, 0 off, 1 on
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, target_dz = 0, exposure = 1;
     std::string recipe_path;
-    std::string bg, light_rig, exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc, asym;
+    std::string bg, light_rig, exprs, maps, hide, pose_id, hair_style, preset_id, faces, faceside, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc, asym;
     float hair_len = 1.0f, hair_density = 1.0f;
     std::uint32_t hair_seed = 0; // 0: seed + 1
     std::array<float, 3> hair_rgb{-1, -1, -1};
@@ -180,6 +180,8 @@ int main(int argc, char** argv) {
         else if (k == "tz") target_dz = f;
         else if (k == "face")
             faces = v; // name:value,... (mimic::face_shapes(), ADR-0629)
+        else if (k == "faceside")
+            faceside = v; // name:value,... per-side face shapes (Params::face_side, ADR-0723)
         else if (k == "brows")
             brows = v; // name:value,... (mimic::brow_controls(), ADR-0630)
         else if (k == "id")
@@ -248,6 +250,15 @@ int main(int argc, char** argv) {
         const int fi = mimic::face_shape_index(kv.substr(0, c));
         if (fi < 0) return std::fprintf(stderr, "unknown face shape %s\n", kv.c_str()), 2;
         d.raw.face[std::size_t(fi)] = c == std::string::npos ? 1.0f : std::strtof(kv.c_str() + c + 1, nullptr);
+        at = comma + 1;
+    }
+    for (std::size_t at = 0; at < faceside.size();) {
+        const std::size_t comma = std::min(faceside.find(',', at), faceside.size());
+        const std::string kv = faceside.substr(at, comma - at);
+        const auto c = kv.find(':');
+        const int fi = mimic::face_shape_index(kv.substr(0, c));
+        if (fi < 0 || c == std::string::npos) return std::fprintf(stderr, "bad face side %s\n", kv.c_str()), 2;
+        d.raw.face_side[std::size_t(fi)] = std::strtof(kv.c_str() + c + 1, nullptr);
         at = comma + 1;
     }
     for (std::size_t at = 0; at < brows.size();) {
