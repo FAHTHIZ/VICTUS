@@ -3673,15 +3673,15 @@ bool rest_tri_tri(const std::array<math::Vec3, 3>& a, const std::array<math::Vec
     return false;
 }
 
-// Intersecting pairs of skin triangles that share no (welded) vertex.
+// Intersecting pairs of skin triangles that share no (welded) vertex. Vertices weld by distance
+// (10 um), not by rounding to a 10 um grid: two copies of a seam vertex a float ulp apart can round
+// to different cells, and their touching triangles then counted as crossing on some machines.
 std::size_t rest_skin_intersections(const Body& body) {
     const BodyPart& skin = body.parts[0];
-    std::map<std::array<long, 3>, std::uint32_t> weld;
-    std::vector<std::uint32_t> id(body.positions.size());
-    for (std::size_t v = 0; v < body.positions.size(); ++v) {
-        const math::Vec3 p = body.positions[v];
-        id[v] = weld.try_emplace({std::lround(p.x * 1e5), std::lround(p.y * 1e5), std::lround(p.z * 1e5)}, std::uint32_t(weld.size())).first->second;
-    }
+    const auto same_point = [&](std::uint32_t a, std::uint32_t b) {
+        const math::Vec3 d = body.positions[a] - body.positions[b];
+        return math::dot(d, d) < 1e-10f;
+    };
     std::map<std::array<int, 3>, std::vector<std::uint32_t>> grid;
     const auto cell = [](float v) { return int(std::floor(v / 0.02f)); };
     for (std::uint32_t t = skin.first_index; t < skin.first_index + skin.index_count; t += 3) {
@@ -3698,7 +3698,7 @@ std::size_t rest_skin_intersections(const Body& body) {
                 const std::uint32_t a = list[i], b = list[j];
                 bool share = false;
                 for (std::uint32_t u = 0; u < 3; ++u)
-                    for (std::uint32_t w = 0; w < 3; ++w) share |= id[body.indices[a + u]] == id[body.indices[b + w]];
+                    for (std::uint32_t w = 0; w < 3; ++w) share |= same_point(body.indices[a + u], body.indices[b + w]);
                 if (share) continue;
                 const std::array<math::Vec3, 3> A{body.positions[body.indices[a]], body.positions[body.indices[a + 1]], body.positions[body.indices[a + 2]]};
                 const std::array<math::Vec3, 3> B{body.positions[body.indices[b]], body.positions[body.indices[b + 1]], body.positions[body.indices[b + 2]]};
