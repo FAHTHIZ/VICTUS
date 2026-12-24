@@ -194,6 +194,25 @@ published adult averages (labia majora about 80 mm, labia minora about 42 mm lon
 on are built on a refined-groin variant of the template (62,798 vertices instead of 55,745), so
 their topology differs from the same body with it off; bodies without it are unchanged.
 
+### Render subdivision (ADR-0791)
+
+`subdivide(body, levels, &stencil)` turns the 25-40 mm cage into a smooth render mesh, as the
+SubD levels of Character Creator and Daz Genesis do. Level 1 quadruples the skin, eye sockets and mouth
+cavity (150,553 vertices, about 0.1 s) and level 2 quadruples them again (527,435 vertices, about
+0.4 s). Eyes, teeth, lashes, brows and hair are unchanged. The smoothing keeps the body's measurements (girths within
+0.5 cm) and keeps lip and eyelid rims sharp. Cage vertex k stays vertex k, so LODs and landmarks still apply.
+Do everything else first (bake, hair, dress, LODs, expressions), then subdivide, and carry shapes
+across:
+
+```cpp
+Subdivision st;
+Body hi = subdivide(body, 1, &st);
+auto shapes = subdivide_expressions(st, expressions(body)); // 52 ARKit shapes on `hi`
+auto off = st.apply(cage_offsets);                          // e.g. pose_correctives output
+```
+
+`expressions`, `facs` and `pose_correctives` return nothing for a subdivided body.
+
 ### Sliders, presets and Generate
 
 `mimic::Sliders` holds 33 creator sliders (`mimic::sliders()` lists name, label, group, unit and
@@ -733,6 +752,9 @@ and animation export.
 - Without `--textures`, exported MIMIC GLBs have no textures, so character-check reports two
   warnings for each of the twelve materials; with it, the skin, eye and mouth materials are
   textured, and the socket, pupil, cornea and the parts without normal maps still warn.
+- Render subdivision (ADR-0791) smooths only what the cage has: it adds no forefoot or landmark
+  detail, has no semi-sharp creases or adaptive levels, and template-indexed calls (expressions,
+  correctives) must run on the cage and be mapped across with the stencil.
 - The genitals (ADR-0790) are one parametric layout with seven controls, not scan data. There is no
   pubic hair, no internal anatomy and no male genitalia, they do not respond to pose, and there is no
   Creator card or CLI flag yet (`.gbody` and the C++ API only).

@@ -994,7 +994,7 @@ std::vector<Vec3> welded_positions(const Body& body) {
 
 bool compatible(const Body& body) {
     const Asset& A = asset_of(body);
-    return body.model == Model::Mimic && body.positions.size() >= A.nr && body.normals.size() == body.positions.size();
+    return body.model == Model::Mimic && body.subdivision == 0 && body.positions.size() >= A.nr && body.normals.size() == body.positions.size();
 }
 
 // ---------------------------------------------------------------------------------------------

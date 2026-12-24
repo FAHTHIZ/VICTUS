@@ -872,9 +872,12 @@ std::vector<std::string> validate(const Body& body) {
     const bool templ = nv == tmpl().vertices && body.indices == tmpl().indices;
     std::vector<std::uint32_t> order(nv), weld(nv);
     for (std::uint32_t v = 0; v < nv; ++v) order[v] = v;
+    // Subdivided bodies (ADR-0791) have edges shorter than the 10 um weld grid; their seam copies
+    // coincide exactly, so they weld by exact position.
+    const float grid = body.subdivision ? 1e9f : 1e5f;
     auto key = [&](std::uint32_t v) {
         const Vec3 p = body.positions[v];
-        return std::array<long, 3>{std::lround(p.x * 1e5f), std::lround(p.y * 1e5f), std::lround(p.z * 1e5f)};
+        return std::array<long, 3>{std::lround(double(p.x) * grid), std::lround(double(p.y) * grid), std::lround(double(p.z) * grid)};
     };
     std::sort(order.begin(), order.end(), [&](auto a, auto b) { return key(a) < key(b); });
     for (std::size_t i = 0; i < order.size(); ++i)

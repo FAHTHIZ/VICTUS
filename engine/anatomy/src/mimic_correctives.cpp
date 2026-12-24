@@ -200,7 +200,7 @@ void position_offsets(const Body& body, const Pose& pose, std::vector<Vec3>& out
 bool pose_correctives(const Body& body, const Pose& pose, std::vector<Vec3>& offsets) {
     offsets.assign(body.positions.size(), Vec3{});
     const detail::MimicTopology topo = detail::mimic_topology(body.genitals.ok);
-    if (body.model != Model::Mimic || body.joints.size() != std::size_t(kJoints) ||
+    if (body.model != Model::Mimic || body.subdivision != 0 || body.joints.size() != std::size_t(kJoints) ||
         pose.rotation.size() != body.joints.size() || body.positions.size() < topo.map.size())
         return false;
     std::vector<Vec3> po;

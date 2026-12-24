@@ -283,6 +283,10 @@ struct Body {
     // MIMIC upper-lid fold per side (ADR-0734; 0 = the body's left, -1 .. 1): the skin bake lowers
     // and fades the lid crease under a full lid (+) and deepens it on a hollow one (-).
     std::array<float, 2> lid_fold{0.0f, 0.0f};
+    // Render subdivision levels applied by subdivide() (ADR-0791); 0 = the generated cage. MIMIC's
+    // template-indexed calls (expressions, facs, pose_correctives) refuse subdivided bodies: build
+    // them on the cage and carry them across with Subdivision::apply / subdivide_expressions.
+    std::uint8_t subdivision{0};
     GenerateStats stats;
 };
 
@@ -428,6 +432,34 @@ private:
     std::vector<std::uint32_t> touched_, start_;
     std::vector<math::Vec3> positions_, normals_;
 };
+
+// Render subdivision (ADR-0791): Loop subdivision of the skin and every part welded to it (eye
+// sockets, mouth cavity), like the SubD levels of Character Creator 5 and Daz Genesis. Each level
+// splits every triangle of those parts into four and smooths the surface (Loop's rules, with
+// cubic boundary rules on open edges); other parts (eyes, teeth, lashes, hair, garments) keep
+// their triangles. Vertex k of the input stays vertex k of the output (moved by the smoothing), so
+// Body::lods, the nipple marks and other per-vertex records stay valid; new edge vertices are
+// appended. UVs are interpolated linearly across each edge (seams stay where they were) and skin
+// weights are blended from the same stencil (the four largest kept). Every new vertex is a fixed
+// linear combination of old ones, recorded in Subdivision, so blend shapes and pose-corrective
+// offsets made for the cage map onto the subdivided body exactly.
+struct SubdivisionLevel {
+    std::uint32_t from_vertices{0};          // vertices before this level
+    std::vector<std::uint32_t> start;        // per output vertex: its row in src / weight
+    std::vector<std::uint32_t> src;          // input vertices
+    std::vector<float> weight;               // matching weights (sum 1 per row)
+};
+struct Subdivision {
+    std::vector<SubdivisionLevel> levels;
+    // Per-vertex data of the cage (positions, offsets) carried through every level.
+    [[nodiscard]] std::vector<math::Vec3> apply(std::span<const math::Vec3> cage) const;
+    [[nodiscard]] std::uint32_t vertices() const noexcept;
+};
+// `levels` 0 .. 2 (clamped; level 2 of a MIMIC body has about 0.53 million vertices). Bake textures,
+// grow hair and add LODs on the cage first; the result keeps them.
+[[nodiscard]] Body subdivide(const Body& body, int levels, Subdivision* stencil = nullptr);
+// Blend shapes of the cage (expressions(), mimic::facs()) carried onto the subdivided body.
+[[nodiscard]] std::vector<Expression> subdivide_expressions(const Subdivision& stencil, std::span<const Expression> shapes);
 
 // Named mixes of the shapes for previews and tests ("smile", "surprise" ...).
 struct ExpressionPreset {

@@ -714,3 +714,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   0.6-10 mm edges, with pigment and mucosa in the skin bake. Only bodies with the detail use the refined
   template variant (62,798 vertices); default bodies, budgets and soft tissue are unchanged. New `mimic genitals:` cases
   (off unchanged, clamping and `.gbody`, form and symmetry, height gate, variant rigs and correctives).
+- 2026-12-24: ADR-0791 (foundation D8 partly fixed): render subdivision. `subdivide()` applies Loop subdivision to the skin,
+  eye sockets and mouth cavity: levels 1-2, creased part seams, rows pre-sharpened so the measurements hold, and a
+  linear stencil (`Subdivision::apply`, `subdivide_expressions`) for shapes and correctives. New `subdivide:` cases.
