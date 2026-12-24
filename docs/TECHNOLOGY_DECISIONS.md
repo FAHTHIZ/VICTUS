@@ -8116,6 +8116,34 @@ raking light, back of the hand). Limits: only seen once textures are baked (the 
 256-pixel preview hardly shows them); the slips are a fixed pattern that does not follow arm
 raising; the tendons do not move with finger flexion; no dorsal hand veins yet.
 
+### ADR-0663: Lip-corner sliver relaxation (rejected)
+
+Status: rejected (2026-12-24). Foundation D10 leaves 28-30 sliver triangles (min angle under 5
+degrees) at the two mouth corners of every preset: the ADR-0641 lip seal clamps the vertices near
+the seam onto their own side of the seam line, and its untangle pass crumples the commissure into
+needles (edges down to 0.02 mm) and caps.
+
+Tried: after the untangle, the vertices of triangles thinner than 7 degrees within 6 mm of the
+opening move over the surface, each trying the tangential umbrella step and 8 tangent directions,
+keeping the seam clamp and rejecting moves that cross a triangle within 2.5 mm, tilt a triangle
+more than 45 degrees from a smoothed normal, or bring two vertices within 0.03 mm (the validator
+welds at 0.01 mm). Variants: an all-at-once umbrella step (its first step always made the corner
+intersect), Gauss-Seidel in index order, Jacobi with undo, and Gauss-Seidel in a mirror-symmetric
+order.
+
+Evidence: the best variant took the mouth to 0 slivers on the presets but folded 4-6 corner
+triangles against their shading normal and turned 3-10 sub-0.2 mm² triangles over in the face-shape
+variants (they settle differently per body). With the tilt and weld guards it was fold-free and
+valid, but left 2-6 mouth slivers per preset (mean body 6), cost 2-3.5 ms per body (generation
+49.6-52.5 ms against the 50 ms budget on the 2-core sandbox, 46 ms before) and moved the photo-fit
+landmark error over its limit (0.00251 against 0.0025). The slivers that remain are fans whose three
+vertices all lie on the seam line: the seal fixes their height, the tangent plane is their plane, so
+no surface move opens them.
+
+Decision: not committed. The slivers stay at sub-millimetre size inside the closed commissure and
+are not visible at the inspection renders. The next attempt should change the commissure topology
+so the seal has no rows to stack (the remedy column of D10), not relax the result.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
