@@ -759,6 +759,7 @@ void Editor::draw_workspace(float) {
     draw_script_debugger();
     draw_script_editor(); // also during Play and while stopped at a breakpoint
     poll_gpu_captures(); // report files RenderDoc wrote (ADR-0979)
+    draw_android_device(); // also advances a running device build (ADR-0980)
     draw_status_bar();
     if (focus_panel_ >= 0) {
         // The window exists from the frame after it opens; try until it does (a few frames at most).
@@ -806,6 +807,9 @@ void Editor::draw_menu_bar() {
         ImGui::Separator();
         if (ImGui::MenuItem("Export Game...", nullptr, false, editing && project_.has_value() && !exporting()))
             open_export_dialog();
+        if (ImGui::MenuItem("Run on Android Device...", nullptr, false, project_.has_value()))
+            show_panel(Panel::AndroidDevice);
+        kit::tooltip("Build the game for a phone connected over USB, install it, start it and read its log (ADR-0980)");
         ImGui::Separator();
         if (ImGui::MenuItem("Close Project")) {
             if (dirty() || modified_script_count() > 0) pending_action_ = Pending::CloseProject;

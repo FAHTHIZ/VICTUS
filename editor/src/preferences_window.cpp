@@ -119,6 +119,18 @@ void Editor::draw_preferences() {
         ImGui::TextColored(tk::kTextMuted, "%s", gpu_capture_available() ? "connected" : "not loaded");
         kit::tooltip(gpu_capture_status().c_str());
     }
+    row("Android adb", "adb used by File > Run on Android Device. Empty: ANDROID_HOME/platform-tools, then PATH (ADR-0980)");
+    {
+        std::string adb = android_adb_override_;
+        ImGui::InputTextWithHint("##adb", "automatic", &adb);
+        if (ImGui::IsItemDeactivatedAfterEdit()) set_android_tool_overrides(adb, android_gradle_override_);
+    }
+    row("Gradle", "Gradle used to build the APK. Empty: gradlew in platforms/android, then gradle on PATH");
+    {
+        std::string gradle = android_gradle_override_;
+        ImGui::InputTextWithHint("##gradle", "automatic", &gradle);
+        if (ImGui::IsItemDeactivatedAfterEdit()) set_android_tool_overrides(android_adb_override_, gradle);
+    }
 
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
     draw_shortcut_preferences();

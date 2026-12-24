@@ -181,6 +181,11 @@ int main(int argc, char** argv) {
 #endif
         eo.samples_dir = editor::find_samples_dir(fs::executable_dir(), env ? env : "", source_samples);
     }
+#ifdef GAMUT_SOURCE_ANDROID_DIR
+    // A source build knows its Gradle project; release archives search beside bin/ (ADR-0980).
+    if (std::error_code aec; std::filesystem::is_regular_file(fs::Path(GAMUT_SOURCE_ANDROID_DIR) / "build.gradle", aec))
+        eo.android_project = GAMUT_SOURCE_ANDROID_DIR;
+#endif
     auto ed_r = editor::Editor::create(*gpu.value(), *ui.value(), plat.value().get(), window.value().get(), eo);
     if (!ed_r) return fail_startup("editor", ed_r.error());
     auto& ed = *ed_r.value();

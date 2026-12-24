@@ -104,6 +104,8 @@ const char* window_id(Panel p) noexcept {
         return "Test Runner";
     case Panel::ScriptEditor:
         return "Script Editor";
+    case Panel::AndroidDevice:
+        return "Android Device";
     case Panel::Count:
         break;
     }
@@ -180,6 +182,8 @@ const char* panel_hint(Panel p) noexcept {
         return "Every render pass of the last frame, the textures it reads and writes, and what a pass drew";
     case Panel::VersionControl:
         return "Changed files, what changed in each scene, commit and pull (git), and scene merging";
+    case Panel::AndroidDevice:
+        return "Build, install and start the game on a phone over USB, and read its log while it runs";
     case Panel::ScriptEditor:
         return "Edit scripts and shaders inside Studio: errors while you type, autocomplete for the engine API, breakpoints and hot reload on save";
     case Panel::TestRunner:
@@ -347,6 +351,8 @@ bool* Editor::panel_flag(Panel p) noexcept {
         return &show_test_runner_;
     case Panel::ScriptEditor:
         return &show_script_editor_;
+    case Panel::AndroidDevice:
+        return &show_android_device_;
     default:
         return nullptr;
     }
@@ -544,7 +550,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
         dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
         dock_all({Panel::Animation, Panel::Sequencer, Panel::Profiler, Panel::FrameDebugger, Panel::Network, Panel::AiDebugger, Panel::ScriptDebugger,
-                  Panel::AudioMixer, Panel::Systems},
+                  Panel::AudioMixer, Panel::Systems, Panel::AndroidDevice},
                  left_bottom);
         break;
     }
@@ -560,7 +566,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
             right);
         dock_all({Panel::Animation, Panel::Assets, Panel::Console, Panel::Problems, Panel::ImportQueue}, bottom);
         dock_all({Panel::Sequencer, Panel::Profiler, Panel::FrameDebugger, Panel::Network, Panel::AiDebugger, Panel::ScriptDebugger, Panel::AudioMixer,
-                  Panel::World, Panel::Systems},
+                  Panel::World, Panel::Systems, Panel::AndroidDevice},
                  bottom_right);
         dock(Panel::Place, left);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
@@ -660,7 +666,7 @@ void Editor::draw_window_menu() {
         item(p);
     ImGui::Separator();
     ImGui::TextDisabled("Debug");
-    for (Panel p : {Panel::Systems, Panel::TestRunner, Panel::Profiler, Panel::FrameDebugger, Panel::Network, Panel::AiDebugger, Panel::Navigation, Panel::Physics})
+    for (Panel p : {Panel::Systems, Panel::TestRunner, Panel::Profiler, Panel::FrameDebugger, Panel::AndroidDevice, Panel::Network, Panel::AiDebugger, Panel::Navigation, Panel::Physics})
         item(p);
     if (ImGui::MenuItem("Capture GPU Frame (RenderDoc)", nullptr, false, gpu_capture_available()))
         if (auto st = capture_gpu_frame(); !st) notify("GPU capture: " + st.error().message, true);

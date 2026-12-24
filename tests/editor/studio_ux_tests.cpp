@@ -33,6 +33,7 @@
 #include <cmath>
 #include <cstring>
 #include <optional>
+#include <thread>
 #include <fstream>
 #include <filesystem>
 #include <format>
@@ -5816,3 +5817,122 @@ TEST_CASE("studio debugging: one-click RenderDoc capture from the Frame Debugger
     h.frames(2); // the Frame Debugger draws its RenderDoc bar with a connected capture
     h.ed->set_gpu_capture(nullptr);
 }
+
+#if !defined(_WIN32)
+TEST_CASE("studio android: Build and Run exports, builds, installs, starts and streams the device log (ADR-0980)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    // Stand-in adb and gradlew: shell scripts that record their arguments and answer like the
+    // real tools (no phone or Android SDK on CI).
+    const sfs::path tools = sfs::temp_directory_path() / ("gamut_android_" + Uuid::generate().to_string().substr(0, 8));
+    sfs::create_directories(tools / "android");
+    const sfs::path calls = tools / "calls.txt";
+    {
+        std::ofstream adb(tools / "adb");
+        adb << "#!/bin/sh\necho \"adb $*\" >> '" << calls.string() << "'\n"
+            << "case \"$*\" in\n"
+            << "  'devices -l') printf 'List of devices attached\\nR58M123  device usb:1-1 model:Pixel_7\\nEMU  unauthorized\\n' ;;\n"
+            << "  *' install -r '*) echo 'Performing Streamed Install'; echo 'Success' ;;\n"
+            << "  *' am start '*) echo 'Starting: Intent { cmp=x }'; echo 'Status: ok' ;;\n"
+            << "  *' pidof '*) echo 4242 ;;\n"
+            << "  *' logcat '*) echo '--------- beginning of main';"
+               " echo '12-24 10:11:12.345  4242  4260 I Gamut   : player: scene loaded';"
+               " echo '12-24 10:11:12.346  4242  4260 W Gamut   : [script] door.luau:3: careful';"
+               " echo '12-24 10:11:12.347  4242  4261 D SDL     : surface ready'; sleep 30 ;;\n"
+            << "esac\n";
+        std::ofstream gradle(tools / "android" / "gradlew");
+        gradle << "#!/bin/sh\necho \"gradle $*\" >> '" << calls.string() << "'\n"
+               << "mkdir -p \"$(dirname \"$0\")/app/build/outputs/apk/debug\"\n"
+               << "echo apk > \"$(dirname \"$0\")/app/build/outputs/apk/debug/app-debug.apk\"\n"
+               << "echo 'BUILD SUCCESSFUL in 1s'\n";
+        std::ofstream(tools / "android" / "build.gradle") << "// stand-in\n";
+    }
+    sfs::permissions(tools / "adb", sfs::perms::owner_all, sfs::perm_options::add);
+    sfs::permissions(tools / "android" / "gradlew", sfs::perms::owner_all, sfs::perm_options::add);
+
+    Studio h;
+    REQUIRE(h.init({}, false, [&](editor::EditorOptions& o) { o.android_project = tools / "android"; }));
+    const sfs::path proj = h.dir / "Phone";
+    REQUIRE(h.ed->create_project(proj, "Phone Game", "2d").ok());
+    h.frames(2);
+
+    // Without adb the window says what to install.
+    h.ed->set_android_tool_overrides("", "");
+    if (!h.ed->android_tools().can_install()) CHECK_FALSE(h.ed->android_tools().problems().empty());
+    h.ed->set_android_tool_overrides((tools / "adb").string(), "");
+    const auto t = h.ed->android_tools();
+    REQUIRE(t.can_build());
+    CHECK(t.gradle == (tools / "android" / "gradlew").string());
+
+    REQUIRE(h.ed->refresh_android_devices());
+    REQUIRE(h.ed->android_devices().size() == 2);
+    CHECK(h.ed->android_device() == "R58M123"); // the ready one is picked
+    CHECK(h.ed->android_application_id() == "dev.gamut.phonegame");
+    CHECK_FALSE(h.ed->set_android_application_id("not an id"));
+    REQUIRE(h.ed->set_android_application_id("com.example.phone"));
+    h.ed->set_android_device("EMU");
+    auto unauthorized = h.ed->run_on_android();
+    CHECK(unauthorized.error().message.find("Allow USB debugging") != std::string::npos);
+    h.ed->set_android_device("R58M123");
+    CHECK(h.ed->run_on_android(false).error().code == ErrorCode::NotFound); // nothing built yet
+
+    h.ed->show_panel(editor::Panel::AndroidDevice);
+    REQUIRE(h.ed->run_on_android());
+    CHECK(h.ed->android_phase() == editor::Editor::AndroidPhase::Exporting);
+    for (int i = 0; i < 2000 && h.ed->android_phase() != editor::Editor::AndroidPhase::Running &&
+                    h.ed->android_phase() != editor::Editor::AndroidPhase::Failed;
+         ++i) {
+        h.frames(1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    INFO(h.ed->android_error());
+    REQUIRE(h.ed->android_phase() == editor::Editor::AndroidPhase::Running);
+    CHECK(sfs::is_regular_file(h.dir / "Phone Android" / "export.json"));
+    for (int i = 0; i < 400 && h.ed->android_log().size() < 3; ++i) {
+        h.frames(1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    REQUIRE(h.ed->android_log().size() == 3);
+    CHECK(h.ed->android_log()[1].level == editor::android::LogLevel::Warn);
+    CHECK(h.ed->android_log()[1].message == "[script] door.luau:3: careful");
+    CHECK(h.ed->android_log()[2].tag == "SDL");
+    CHECK(std::string(h.ed->continuous_frame_reason() ? h.ed->continuous_frame_reason() : "") == "Android device run");
+
+    h.ed->stop_android_run(true);
+    CHECK(h.ed->android_phase() == editor::Editor::AndroidPhase::Idle);
+    auto log = fs::read_text(calls);
+    REQUIRE(log);
+    const std::string& c = *log;
+    const auto at = [&](std::string_view s) { return c.find(s); };
+    CHECK(at("gradle -p") != std::string::npos);
+    CHECK(at("-Pgamut.applicationId=com.example.phone") != std::string::npos);
+    CHECK(at("-Pgamut.appName=Phone Game") != std::string::npos);
+    CHECK(at("adb -s R58M123 install -r") > at("gradle -p"));
+    CHECK(at("am start -S -W -n com.example.phone/dev.gamut.player.GamutActivity") > at("install -r"));
+    CHECK(at("logcat -v threadtime --pid=4242") != std::string::npos);
+    CHECK(at("am force-stop com.example.phone") > at("logcat"));
+    // The id is kept with the project.
+    auto saved = fs::read_text(proj / ".gamut" / "android_run.json");
+    REQUIRE(saved);
+    CHECK(saved->find("com.example.phone") != std::string::npos);
+
+    // Install and Run Last Build skips export and Gradle.
+    sfs::remove(calls);
+    REQUIRE(h.ed->run_on_android(false));
+    for (int i = 0; i < 1000 && h.ed->android_phase() != editor::Editor::AndroidPhase::Running &&
+                    h.ed->android_phase() != editor::Editor::AndroidPhase::Failed;
+         ++i) {
+        h.frames(1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(h.ed->android_phase() == editor::Editor::AndroidPhase::Running);
+    h.ed->stop_android_run(true);
+    log = fs::read_text(calls);
+    REQUIRE(log);
+    CHECK(log->find("gradle") == std::string::npos);
+    CHECK(log->find("install -r") != std::string::npos);
+    h.ed->set_android_tool_overrides("", "");
+    std::error_code ec;
+    sfs::remove_all(tools, ec);
+    sfs::remove_all(h.dir / "Phone Android", ec);
+}
+#endif

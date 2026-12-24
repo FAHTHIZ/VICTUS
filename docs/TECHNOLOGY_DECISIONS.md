@@ -8725,6 +8725,23 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0980: Run on Android Device: one-click export, APK, install, start and device log
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** Studio gap audit P2 (P1) and D3 (P2). Getting a game onto a phone took three manual commands (`gamut export --target android`, `gradle assembleDebug` with four properties, `adb install`), then a fourth to start it and a fifth (`adb logcat -s Gamut`) to see what it logged. Studio's Export dialog only wrote the pack and pointed at docs/ANDROID.md. Unity's Build and Run with Android Logcat, Unreal's Launch button and Godot's one-click deploy ([Godot docs](https://docs.godotengine.org/en/stable/tutorials/export/one-click_deploy.html)) all do this from one button and show the device log in the editor.
+
+**Decision:** A new Android Device window (File > Run on Android Device..., Window > Debug) drives the existing tools as child processes, polled once per frame so Studio never blocks. The steps are: export an Android pack (ASTC, ADR-0149) to `<project> Android` next to the project folder; run Gradle `assembleDebug` on `platforms/android` with `gamut.game`, `gamut.applicationId` and `gamut.appName`; `adb -s <serial> install -r`; `adb shell am start -S -W -n <id>/dev.gamut.player.GamutActivity`; `adb shell pidof -s <id>`, retried for up to 5 s; then `adb logcat -v threadtime --pid=<pid>`. Device log lines are parsed (time, pid, tid, level, tag, message) and shown with level colours, an "Engine only" filter (tag `Gamut`), a minimum level, a text filter and follow. Engine warnings and errors from the phone are also logged to the Console under the `device` category. "Install and Run Last Build" skips export and Gradle, and Stop kills the log and force-stops the app. The pure parts live in `editor/include/gamut/editor/android_run.hpp`:
+- `adb devices -l` parsing, with advice for unauthorized, offline and no-permission phones;
+- logcat parsing;
+- application ids derived from the project name and validated against Android's package rules;
+- tool lookup: preference overrides, `ANDROID_HOME` / `ANDROID_SDK_ROOT` `platform-tools/adb`, `PATH`, `gradlew` in the project, then `gradle`;
+- the argument list of every step.
+
+Source builds pass `platforms/android` to Studio; release archives search beside `bin/` or read `GAMUT_ANDROID_PROJECT`. The application id, launcher name and last device are kept in `<project>/.gamut/android_run.json`.
+
+**Consequences:** A phone with USB debugging goes from the project to a running game, with its log, in one click. adb's lack of an exit code on install failure is handled by checking for "Success". The first Gradle build compiles the whole engine with the NDK, which takes tens of minutes. Studio shows Gradle's output live, but there is no progress bar. Only debug-signed APKs are built; release signing still needs the Gradle configuration from docs/ANDROID.md. One device is targeted at a time. Wireless debugging works only when adb is already paired (`adb pair` / `adb connect`). The tests use stand-in `adb` and `gradlew` scripts, so the pipeline has still never run against a real phone. That matches the Android player itself, which has never been run on a device (docs/KNOWN_LIMITATIONS.md).
+
 ### ADR-0979: One-click GPU frame capture with RenderDoc
 
 **Status:** Accepted (2026-12-24).

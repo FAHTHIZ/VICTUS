@@ -146,6 +146,7 @@ Editor::Editor(render::GpuContext& gpu, ui::UiContext& ui, platform::Platform* p
 
 Editor::~Editor() {
     finish_startup(); // a normal quit is a finished start
+    stop_android_run(false); // kill adb logcat rather than wait for it
     if (check_future_.valid()) check_future_.wait();
     if (export_future_.valid()) export_future_.wait();
     if (bundle_future_.valid()) bundle_future_.wait();
@@ -297,6 +298,8 @@ void Editor::close_project() {
     problems_error_.clear();
     stop();
     script_editor_.reset(); // Script Editor tabs belong to this project (ADR-0978)
+    stop_android_run(false); // the device log follows this project's game (ADR-0980)
+    android_.reset();
     string_columns_.clear(); // String Tables (ADR-0562): history belongs to this project's files
     string_keys_.clear();
     string_undo_.clear();

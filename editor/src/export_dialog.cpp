@@ -278,7 +278,8 @@ void Editor::draw_export_dialog() {
     ImGui::EndDisabled();
     if (export_target_ == "android") {
         ImGui::TextColored(tk::kTextMuted, "Writes game/game.vpak with ASTC textures (up to 1024 px) for phones. Build the APK from "
-                                           "platforms/android with this pack as its game folder; see docs/ANDROID.md.");
+                                           "platforms/android with this pack as its game folder (docs/ANDROID.md), or use File > Run on "
+                                           "Android Device to build, install and start it in one click.");
     } else if (export_web) {
         ImGui::TextColored(tk::kTextMuted, "Builds a folder for any web host: zip it and upload it to itch.io as an HTML "
                                            "game, or put it on your own site. Players need a browser with WebGL 2 "

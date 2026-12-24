@@ -42,6 +42,7 @@
 #include "gamut/editor/bt_document.hpp"
 #include "gamut/editor/code_editor.hpp"
 #include "gamut/platform/gpu_capture.hpp"
+#include "gamut/editor/android_run.hpp"
 #include "gamut/assets/references.hpp"
 #include "gamut/editor/gizmo.hpp"
 #include "gamut/editor/spline_edit.hpp"
@@ -102,6 +103,7 @@ struct EditorOptions {
     float autosave_seconds{30.0f}; // unsaved scene edits are autosaved this often; 0 disables
     fs::Path samples_dir;          // sample projects for the launcher's Samples page; empty = none
     fs::Path player_executable;    // what Export Game ships; empty = gamut_player next to the editor
+    fs::Path android_project;      // platforms/android for Run on Android Device; empty = searched beside bin/ (ADR-0980)
     fs::Path diagnostics_dir;      // crash reports and session logs; empty = crash::default_directory()
     bool previous_session_crashed{false}; // show "closed unexpectedly last time" (crash::Session)
     // Studio preferences (interface size, Getting Started progress). Empty: studio_preferences.json
@@ -281,6 +283,7 @@ enum class Panel : std::uint8_t {
     FrameDebugger,  // ADR-0581
     TestRunner,     // ADR-0850
     ScriptEditor,   // ADR-0978
+    AndroidDevice,  // ADR-0980
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -2275,6 +2278,36 @@ public:
     // (1-based, 0 = keep). NotFound outside the project, InvalidArgument for binary files.
     Status edit_in_studio(std::string_view file, int line = 0, int column = 0);
 
+    // ---- Run on Android Device (ADR-0980) ------------------------------------------------------
+    // Export (Android pack) -> Gradle assembleDebug -> adb install -> am start -> the game's
+    // logcat in the Android Device window (engine warnings and errors also reach the Console).
+    // Every step is a child process polled once per frame, so Studio stays responsive.
+    enum class AndroidPhase : std::uint8_t { Idle, Exporting, Building, Installing, Starting, Attaching, Running, Failed };
+    [[nodiscard]] static const char* android_phase_name(AndroidPhase phase) noexcept;
+    [[nodiscard]] android::Tools android_tools() const;
+    // adb devices -l (waits up to 5 s for adb). Picks the first ready device when none is chosen.
+    Status refresh_android_devices();
+    [[nodiscard]] const std::vector<android::Device>& android_devices() const;
+    [[nodiscard]] const std::string& android_device() const;
+    void set_android_device(std::string serial);
+    // Application id and launcher name; saved in <project>/.gamut/android_run.json.
+    [[nodiscard]] std::string android_application_id() const;
+    Status set_android_application_id(std::string id);
+    // rebuild false: install and start the APK from the last build (no export, no Gradle).
+    Status run_on_android(bool rebuild = true);
+    // Stops the pipeline or the log; `stop_app` also force-stops the game on the phone.
+    void stop_android_run(bool stop_app = true);
+    [[nodiscard]] AndroidPhase android_phase() const;
+    [[nodiscard]] bool android_busy() const;
+    [[nodiscard]] const std::string& android_error() const;
+    [[nodiscard]] const std::vector<std::string>& android_output() const; // tool output of the steps
+    [[nodiscard]] const std::vector<android::LogLine>& android_log() const;
+    void clear_android_log();
+    // adb and gradle paths that win over the search (Preferences; saved).
+    void set_android_tool_overrides(std::string adb, std::string gradle);
+    // Advances the pipeline; Studio calls it every frame (tests may call it directly).
+    void poll_android_run();
+
     // ---- GPU frame capture through RenderDoc (ADR-0979) -------------------------------------
     // main.cpp connects RenderDoc before the GPU device exists and hands it over; tests pass a
     // GpuCapture over a fake API table. Null or unavailable: the buttons explain why.
@@ -2831,6 +2864,12 @@ private:
     std::uint32_t gpu_capture_wait_{0}; // frames left to wait for a requested capture
     void poll_gpu_captures();
     void draw_gpu_capture_bar();
+    bool show_android_device_{false};
+    struct AndroidRunState;
+    AndroidRunState& android_state() const;
+    mutable std::shared_ptr<AndroidRunState> android_;
+    std::string android_adb_override_, android_gradle_override_;
+    void draw_android_device();
     void draw_frame_debugger();
     std::string frame_debug_pass_, frame_debug_resource_, frame_debug_filter_;
     std::optional<render::CompiledGraphInfo> frame_debug_frozen_;

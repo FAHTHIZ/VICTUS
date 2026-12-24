@@ -15,6 +15,10 @@ and the whole engine plus the player run natively from `libmain.so`. The game it
 | Android SDK | platform 36, Build Tools 36.0.0, CMake 3.31.6 | `sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.31.6"` |
 | NDK | r29 (29.0.14206865) | `sdkmanager "ndk;29.0.14206865"` |
 
+## Run from Studio
+
+File > Run on Android Device... does the three steps below in one click (ADR-0980): pick the phone (USB debugging on; press Refresh), check the app id, and press Build and Run. Studio exports the pack to `<project> Android` next to the project folder, runs Gradle on `platforms/android`, installs the APK, starts it and shows the game's log in the Device Log tab (engine warnings and errors also go to the Console). Install and Run Last Build reinstalls without rebuilding. Studio finds adb in `$ANDROID_HOME/platform-tools` or on `PATH`, and Gradle as `platforms/android/gradlew` or `gradle` on `PATH`; both can be set in Edit > Preferences > Debugging. A Studio from a release archive needs `GAMUT_ANDROID_PROJECT` pointing at a checkout's `platforms/android`. An "unauthorized" phone needs you to accept the USB debugging prompt on its screen; on Linux, "no permissions" means a missing udev rule for the phone.
+
 ## Building an APK
 
 ```sh
