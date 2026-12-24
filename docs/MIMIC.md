@@ -96,8 +96,8 @@ so does the feminine side of `frame` (−1 reaches the clamp). The female preset
 4.0-4.6 cm in front of the sternum (ADR-0646), inside the published 4.3 ± 1.1 cm for young women
 ([female_chest.jpg](images/mimic/foundation/female_chest.jpg)). Generation with a bust takes about 1.5 ms instead of 0.7 ms.
 
-MIMIC is one body. The presets are saved slider positions (`leading_male` also stores a designed head
-identity and face shapes, ADR-0665, [comparison](images/mimic/leading_male_clay_2026-12-24.jpg)), and every slider reshapes the same mesh,
+MIMIC is one body. The presets are saved slider positions (`leading_male` and `leading_female` also store a designed head
+identity and face shapes, ADR-0665, comparisons: [man](images/mimic/leading_male_clay_2026-12-24.jpg), [woman](images/mimic/leading_female_clay_2026-12-24.jpg)), and every slider reshapes the same mesh,
 so detail is checked across slider settings rather than built per body. Surface landmarks
 (ADR-0645, `mimic_body_detail.cpp`) add what the scan average smooths away: the jugular notch,
 sternocleidomastoid, clavicles and the fossae above and below them, the spinal furrow, C7, erector

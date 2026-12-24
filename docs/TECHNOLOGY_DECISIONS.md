@@ -9042,7 +9042,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Evidence:** `MIMIC (ADR-0679)` test: at +1 the upper lid skin above each pupil rises and the lower lid falls (the reverse at -1), symmetric to 0.25 mm. The eye joints do not move, and skin 35 mm from the eyes stays put. The shared face-shape test passes, with its peak and symmetry checks and no turned triangles except the margin's slivers under 0.1 mm² (ADR-0651), which it skips for this shape only.
 
-### ADR-0665: The "Leading man" preset, designed on gray clay
+### ADR-0665: "Leading man" and "Leading woman" presets, designed on gray clay
 
 **Status:** Accepted (2026-12-24). Session mimic-anatomy.
 
@@ -9051,13 +9051,15 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 **Decision:**
 - A new preset, `leading_male` ("Leading man", 183 cm): body sliders for a lean athletic V-shape (frame 0.7, fullness -0.5, muscle 0.7, chest +6 cm, waist -6 cm, shoulder width +3 cm, belly -0.7, upper arm +2, thigh +3, calf +1, neck +2, face character 1) plus designed raw head identity (13 of head00-head19) and 19 face shapes. Presets may now set raw head identity and face shapes (`with_face()` in `mimic_creator.cpp`); existing presets are unchanged.
 - How the face was made: a front portrait of a non-existent man was generated as a reference, its MediaPipe landmarks were fitted with the photo fit (ADR-0670) starting from a hand-made lean head, then tuned by eye on clay renders (front, three-quarter, side): smaller, leaner head (head00 -1.5, head01 -1.5), hollower cheeks with high cheekbones, narrower nose, fuller lips, larger and more open eyes, a projecting chin. The sliders' own head and face contribution was subtracted so the preset reproduces the tuned result. No scan, photo of a real person or third-party mesh is used.
+- A matching `leading_female` ("Leading woman", 170 cm) made the same way from a second generated reference: frame -0.7, fullness -0.3, muscle 0.3, face character -0.8, belly -0.8, waist -5 cm, seat 0.2, bust -0.5, neck +3 cm, with a softer, fuller-cheeked face (narrow nose, full lips, slight canthal tilt, narrow jaw and chin). Comparison: [leading_female_clay_2026-12-24.jpg](images/mimic/leading_female_clay_2026-12-24.jpg).
 - `photo_fit` accepts `gbody=START.gbody` as its start (and prior), and `mimic_look` has `clay=1` (uniform 0.42 gray skin albedo) for shape review.
 
 **Consequences:**
-- The Creator lists 15 presets; the leading man measures chest 102.5 cm, waist 73.0 cm, shoulders 40.9 cm (average male 113.0 / 98.9 / 38.4).
+- The Creator lists 16 presets; the leading woman's waist is under 0.72 of her hips (average female about 0.78); the leading man measures chest 102.5 cm, waist 73.0 cm, shoulders 40.9 cm (average male 113.0 / 98.9 / 38.4).
 - "Handsome" is a judgement: the clay comparison is in [leading_male_clay_2026-12-24.jpg](images/mimic/leading_male_clay_2026-12-24.jpg). The face is still limited by the symmetric face controls (several at their ±1 limits: nose width, cheekbones, lips, eye size) and the scan's soft lid fold; the buzz-cut hair cards still read speckled (ADR-0638).
 
-**Evidence:** `MIMIC (ADR-0665)` test: the preset validates, chest > 1.3x waist, waist more than 15 cm under and shoulders more than 1.5 cm over `average_male`, designed head identity and face shapes within range, and a `.gbody` round trip keeps the design. The anatomy suite passes (111 cases).
+**Evidence:** `MIMIC (ADR-0665)` test: the preset validates, chest > 1.3x waist, waist more than 15 cm under and shoulders more than 1.5 cm over `average_male`, designed head identity and face shapes within range, and a `.gbody` round trip keeps the design; the leading woman's test checks waist-to-hip below 0.72, waist 10 cm under `average_female`, neck over 29 cm. The anatomy suite passes.
+
 ### ADR-0680: Cleavage control and Nova's push-up top
 
 **Status:** Accepted (2026-12-24). Session mimic-relics.

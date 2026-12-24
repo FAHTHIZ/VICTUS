@@ -1789,6 +1789,23 @@ TEST_CASE("MIMIC (ADR-0665): the leading man preset is a lean V-shape with a des
     CHECK(mimic::parse_text(mimic::write_text(lead->design)).design == lead->design);
 }
 
+TEST_CASE("MIMIC (ADR-0665): the leading woman preset is a toned hourglass with a designed face") {
+    const mimic::Preset* lead = mimic::find_preset("leading_female");
+    REQUIRE(lead != nullptr);
+    const Body b = mimic::generate(lead->design.resolve());
+    CHECK(validate(b).empty());
+    const Measurements m = measure(b);
+    const Measurements avg = measure(mimic::generate(mimic::find_preset("average_female")->design.resolve()));
+    CHECK(m.waist_cm < 0.72f * m.hips_cm); // average_female is about 0.78
+    CHECK(m.waist_cm < avg.waist_cm - 10.0f);
+    CHECK(m.neck_cm > 29.0f);
+    float head = 0;
+    for (std::size_t i = 20; i < 40; ++i) head += std::fabs(lead->design.raw.identity[i]);
+    CHECK(head > 1.5f);
+    for (const float f : lead->design.raw.face) CHECK(std::fabs(f) <= 1.0f);
+    CHECK(mimic::parse_text(mimic::write_text(lead->design)).design == lead->design);
+}
+
 TEST_CASE("MIMIC: presets and seeded Generate give valid, distinct bodies") {
     const auto list = mimic::presets();
     REQUIRE(list.size() >= 10);
