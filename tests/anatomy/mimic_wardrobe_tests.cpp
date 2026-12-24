@@ -117,3 +117,45 @@ TEST_CASE("MIMIC wardrobe: cut overrides and the jacket, crop top, belt, strap a
     CHECK(r.warnings.empty());
     CHECK(r.look.outfit == o);
 }
+
+TEST_CASE("MIMIC wardrobe: a collar folds the neckline back into lapels lying on the garment (ADR-0773)") {
+    const auto dressed = [](float collar, mimic::DressStats& st) {
+        Body b = mimic::generate();
+        mimic::Outfit o;
+        o.texture_size = 0;
+        o.items.push_back({});
+        mimic::GarmentOptions& jk = o.items.back();
+        jk.type = mimic::Garment::Jacket;
+        jk.open = 0.08f, jk.plunge = 0.4f, jk.hem = -0.1f;
+        if (collar > 0) jk.collar = collar;
+        REQUIRE(mimic::dress(b, o, &st));
+        return b;
+    };
+    mimic::DressStats plain, lapel;
+    const Body a = dressed(0, plain);
+    const Body b = dressed(0.07f, lapel);
+    CHECK(plain.collar_edges == 0);
+    CHECK(lapel.collar_edges > 20);
+    CHECK(part(b, "cloth_jacket")->index_count > part(a, "cloth_jacket")->index_count);
+    // The lapels stay on the garment: no new vertex strays far from the plain jacket's bounds.
+    const auto bounds = [](const Body& body) {
+        const BodyPart* p = part(body, "cloth_jacket");
+        math::Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+        for (std::uint32_t i = 0; i < p->index_count; ++i) {
+            const math::Vec3 v = body.positions[body.indices[p->first_index + i]];
+            lo = math::min(lo, v), hi = math::max(hi, v);
+        }
+        return std::pair{lo, hi};
+    };
+    const auto [alo, ahi] = bounds(a);
+    const auto [blo, bhi] = bounds(b);
+    CHECK(bhi.y < ahi.y + 0.03f);
+    CHECK(bhi.z < ahi.z + 0.02f);
+    CHECK(blo.x > alo.x - 0.02f);
+    CHECK(anatomy::validate(b).empty());
+    mimic::Look l;
+    l.outfit.items.push_back({});
+    l.outfit.items.back().type = mimic::Garment::Jacket;
+    l.outfit.items.back().collar = 0.07f;
+    CHECK(mimic::parse_look(mimic::write_look(l)).look.outfit == l.outfit);
+}

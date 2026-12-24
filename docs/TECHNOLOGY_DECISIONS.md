@@ -9759,3 +9759,13 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** A recipe can pose a character from any preset without code, and the same IK serves future tools (props in hands, feet on steps). Reaches do not avoid the body (a target behind the head can pass the arm through it), the hand keeps the forearm's orientation unless turned, and the GLB export still writes presets only as `display_pose`.
 
+### ADR-0773: Garment collars and folded lapels
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** ADR-0771 cut a jacket's neckline and open front as a bare edge in the shell, so an open leather jacket (the Nova replica) read as a cardigan: no standing collar round the neck and no lapels folded back over the chest. The cut edge also zigzags across the shell's triangles.
+
+**Decision:** Tops take a `collar <metres>` wear key. Along the shell's open edges above the lapel break (the bottom of the V: neckline minus `neck` and `plunge`), excluding the hem and sleeve ends, the edge chain gets a frame (base point, outward in-surface direction, normal, band width) smoothed along the chain for 12 rounds, so the collar ignores the cut's zigzag. From the edge a short stand (35 % of the width, at most 2 cm) rises, then a separate sheet with reversed winding folds back and lies on the garment as a band `collar` wide, narrowing to nothing over the 10 cm above the break; its rows are pushed 3 mm out of the garment shell. The added vertices copy the skin weights of their edge vertex, so the collar follows every pose. `DressStats::collar_edges` counts the edges collared.
+
+**Consequences:** One recipe key gives jackets, coats and shirts a collar and lapels. The lapel has no notch, a constant fold line and no thickness at its outer edge; it lies flat on the shell rather than rolling.
+

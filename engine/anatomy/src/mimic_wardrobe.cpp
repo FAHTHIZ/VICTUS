@@ -348,7 +348,7 @@ struct Fit {
     float hem_y{0}, sleeve{0}, neck_drop{0}, waist_y{0}, front_dip{0};
     std::array<float, 2> sleeve_s{}, top_y{};
     std::array<float, 2> leg_hem_y{};
-    float plunge{0}, open{-1}, band_y{0}, band_w{0}, strap_x{0}, cuff_s{0};
+    float plunge{0}, open{-1}, band_y{0}, band_w{0}, strap_x{0}, cuff_s{0}, collar{0};
 };
 
 Fit fit_for(Garment g, const GarmentOptions& o, const Landmarks& L) {
@@ -368,6 +368,7 @@ Fit fit_for(Garment g, const GarmentOptions& o, const Landmarks& L) {
         f.neck_drop = c.neck * U;
         f.plunge = std::clamp(o.plunge.value_or(0.0f), 0.0f, 0.8f) * U;
         f.open = o.open ? std::clamp(*o.open, 0.0f, 0.25f) : -1.0f;
+        f.collar = std::clamp(o.collar.value_or(0.0f), 0.0f, 0.15f);
         break;
     case Kind::Band:
         f.band_y = L.hips_y + std::clamp(o.at.value_or(0.0f), -0.5f, 1.2f) * U;
@@ -847,6 +848,7 @@ constexpr std::pair<std::string_view, std::optional<float> GarmentOptions::*> kC
     {"hem", &GarmentOptions::hem},       {"sleeve", &GarmentOptions::sleeve}, {"neck", &GarmentOptions::neck},
     {"plunge", &GarmentOptions::plunge}, {"open", &GarmentOptions::open},     {"at", &GarmentOptions::at},
     {"width", &GarmentOptions::width},   {"offset", &GarmentOptions::offset}, {"gloss", &GarmentOptions::gloss},
+    {"collar", &GarmentOptions::collar},
 };
 
 std::string write_outfit(const Outfit& outfit) {
@@ -1287,6 +1289,128 @@ bool dress(Body& body, const Outfit& outfit, DressStats* stats) {
             nv = m.v.size();
             st.ground_mm = std::max(st.ground_mm, -floor_y * 1000.0f);
             // The sole line is no longer an opening.
+            edge_use.clear();
+            for (const GTri& t : m.t)
+                for (int e = 0; e < 3; ++e) {
+                    const std::uint32_t a = t.v[std::size_t(e)], b = t.v[std::size_t((e + 1) % 3)];
+                    ++edge_use[std::uint64_t(std::min(a, b)) << 32 | std::max(a, b)];
+                }
+            std::fill(boundary.begin(), boundary.end(), 0);
+            for (const auto& [kk, cnt] : edge_use)
+                if (cnt == 1) boundary[std::size_t(kk >> 32)] = boundary[std::size_t(kk & 0xffffffffu)] = 1;
+        }
+        // Tops: a collar and lapels (ADR-0773). Along the neckline and the open front, above the
+        // lapel break (the bottom of the V), the edge rises in a short stand, then folds back and
+        // lies on the garment as a band `collar` metres wide (narrowing to nothing at the break).
+        // The folded band is its own sheet with reversed winding, so its visible side faces out,
+        // and it is pushed out of the garment it lies on.
+        if (cut.kind == Kind::Top && f.collar > 0.004f) {
+            const float k = L.U / 0.59f;
+            const float break_y = L.neck_y + 0.02f * k - f.neck_drop - f.plunge;
+            std::unordered_map<std::uint64_t, int> use;
+            for (const GTri& t : m.t)
+                for (int e = 0; e < 3; ++e) {
+                    const std::uint32_t a = t.v[std::size_t(e)], b = t.v[std::size_t((e + 1) % 3)];
+                    ++use[std::uint64_t(std::min(a, b)) << 32 | std::max(a, b)];
+                }
+            const auto edge_wanted = [&](std::uint32_t v) {
+                const Coords& c = m.v[v].c;
+                return std::max(c.w_arm[0], c.w_arm[1]) < 0.5f && c.y > f.hem_y + 0.03f * k && c.y > break_y - 0.01f * k;
+            };
+            struct DirEdge { std::uint32_t a, b; int label; };
+            std::vector<DirEdge> edges;
+            std::vector<Vec3> ring(nv, Vec3{});
+            std::vector<int> ring_n(nv, 0);
+            for (const GTri& t : m.t)
+                for (int e = 0; e < 3; ++e) {
+                    const std::uint32_t a = t.v[std::size_t(e)], b = t.v[std::size_t((e + 1) % 3)];
+                    ring[a] = ring[a] + P[b], ++ring_n[a];
+                    if (use[std::uint64_t(std::min(a, b)) << 32 | std::max(a, b)] != 1) continue;
+                    if (edge_wanted(a) && edge_wanted(b)) edges.push_back({a, b, t.label});
+                }
+            TriGrid shell(0.012f);
+            for (const GTri& t : m.t) shell.add(P[t.v[0]], P[t.v[1]], P[t.v[2]]);
+            const auto add_vertex = [&](const GVert& like, Vec3 p, Vec3 n) {
+                GVert g = like;
+                g.p = p, g.n = n;
+                m.v.push_back(g);
+                P.push_back(p), N0.push_back(n), lift.push_back(0), boundary.push_back(0);
+                return std::uint32_t(m.v.size() - 1);
+            };
+            constexpr int kRows = 5; // stand mid, stand top | fold copy, lapel 1/2, lapel 2/2... (kRows - 2 lapel rows)
+            std::unordered_map<std::uint32_t, std::array<std::uint32_t, kRows + 1>> rows;
+            const float gap = 0.003f * k;
+            // A per-vertex frame along the edge chain (base point, outward direction in the
+            // surface, normal, band width), smoothed along the chain: the cut edge zigzags across
+            // the triangles, and the collar must not.
+            std::unordered_map<std::uint32_t, std::uint32_t> slot;
+            std::vector<std::uint32_t> verts;
+            for (const DirEdge& e : edges)
+                for (const std::uint32_t v : {e.a, e.b})
+                    if (slot.emplace(v, std::uint32_t(verts.size())).second) verts.push_back(v);
+            const std::size_t ne = verts.size();
+            std::vector<std::vector<std::uint32_t>> nb(ne);
+            for (const DirEdge& e : edges) nb[slot[e.a]].push_back(slot[e.b]), nb[slot[e.b]].push_back(slot[e.a]);
+            std::vector<Vec3> B(ne), D(ne), Nn(ne);
+            std::vector<float> Wd(ne);
+            for (std::size_t i = 0; i < ne; ++i) {
+                const std::uint32_t v = verts[i];
+                const Vec3 n = unit_or(N0[v], Vec3{0, 0, 1});
+                Vec3 d = P[v] - ring[v] * (1.0f / float(std::max(ring_n[v], 1)));
+                B[i] = P[v], Nn[i] = n, D[i] = unit_or(d - n * math::dot(d, n), Vec3{0, 1, 0});
+                Wd[i] = f.collar * smooth01(break_y, break_y + 0.10f * k, m.v[v].c.y);
+            }
+            for (int it = 0; it < 12; ++it) {
+                std::vector<Vec3> B2 = B, D2 = D, N2 = Nn;
+                std::vector<float> W2 = Wd;
+                for (std::size_t i = 0; i < ne; ++i) {
+                    if (nb[i].empty()) continue;
+                    Vec3 b{}, d{}, n{};
+                    float w = 0;
+                    for (const std::uint32_t j : nb[i]) b = b + B[j], d = d + D[j], n = n + Nn[j], w += Wd[j];
+                    const float inv = 1.0f / float(nb[i].size());
+                    B2[i] = B[i] * 0.5f + b * (0.5f * inv), D2[i] = D[i] + d * inv, N2[i] = Nn[i] + n * inv;
+                    W2[i] = Wd[i] * 0.5f + w * (0.5f * inv);
+                }
+                B = B2, Wd = W2;
+                for (std::size_t i = 0; i < ne; ++i) {
+                    Nn[i] = unit_or(N2[i], Nn[i]);
+                    D[i] = unit_or(D2[i] - Nn[i] * math::dot(D2[i], Nn[i]), D[i]);
+                }
+            }
+            for (std::size_t i = 0; i < ne; ++i) {
+                const std::uint32_t v = verts[i];
+                const Vec3 n = Nn[i], d = D[i];
+                const float w = Wd[i];
+                const float stand = std::min(0.35f * w, 0.02f * k);
+                std::array<std::uint32_t, kRows + 1> r{};
+                r[0] = add_vertex(m.v[v], B[i] + d * (0.4f * stand) + n * (0.3f * gap), n);
+                const Vec3 top = B[i] + d * stand + n * (0.6f * gap);
+                r[1] = add_vertex(m.v[v], top, d);
+                r[2] = add_vertex(m.v[v], top + n * (0.4f * gap), d);
+                for (int j = 3; j <= kRows; ++j) {
+                    const float t = float(j - 2) / float(kRows - 2);
+                    Vec3 q = top + n * gap - d * (t * w);
+                    Vec3 nn{};
+                    const float sd = shell.side(q, &nn);
+                    if (sd < gap) q = q + nn * (gap - sd);
+                    r[std::size_t(j)] = add_vertex(m.v[v], q, n);
+                }
+                rows.emplace(v, r);
+            }
+            for (const DirEdge& e : edges) {
+                const auto& ra = rows.at(e.a);
+                const auto& rb = rows.at(e.b);
+                const auto quad = [&](std::uint32_t a0, std::uint32_t b0, std::uint32_t a1, std::uint32_t b1, bool flip) {
+                    if (!flip) m.t.push_back({{b0, a0, a1}, e.label}), m.t.push_back({{b0, a1, b1}, e.label});
+                    else m.t.push_back({{a0, b0, a1}, e.label}), m.t.push_back({{a1, b0, b1}, e.label});
+                };
+                quad(e.a, e.b, ra[0], rb[0], false);
+                quad(ra[0], rb[0], ra[1], rb[1], false);
+                for (int i = 2; i < kRows; ++i) quad(ra[std::size_t(i)], rb[std::size_t(i)], ra[std::size_t(i + 1)], rb[std::size_t(i + 1)], true);
+            }
+            nv = m.v.size();
+            st.collar_edges += std::uint32_t(edges.size());
             edge_use.clear();
             for (const GTri& t : m.t)
                 for (int e = 0; e < 3; ++e) {

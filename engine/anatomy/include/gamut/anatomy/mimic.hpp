@@ -341,6 +341,7 @@ struct GarmentOptions {
     std::optional<float> width;  // belts and straps: band width; gloves: finger coverage
     std::optional<float> offset; // straps: distance of each strap from the midline
     std::optional<float> gloss;  // 0 (matte) .. 1 (patent): lowers the fabric's roughness
+    std::optional<float> collar; // tops: collar stand + folded lapel width (m) along the neckline and open front
     [[nodiscard]] bool operator==(const GarmentOptions&) const noexcept = default;
 };
 struct Outfit {
@@ -364,6 +365,7 @@ struct DressStats {
                                    // (negative in the armpit and crotch folds, see `inside`)
     std::uint32_t checked{0};      // garment shell vertices measured
     std::uint32_t inside{0};       // of those, how many end inside the skin (in folds, ~0.1%)
+    std::uint32_t collar_edges{0}; // neckline edges given a collar and lapels (ADR-0773)
     float ground_mm{0};            // how far shoe soles reach below the floor (Y = 0)
     double ms{0};
 };
