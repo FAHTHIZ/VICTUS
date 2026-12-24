@@ -263,6 +263,7 @@ Status Editor::open_project(const fs::Path& path) {
     else check_project();
     load_breakpoints();
     load_play_settings(); // Play > Language and Time Scale (ADR-1059)
+    load_extra_viewports(); // Viewport 2-4 and Quad View (ADR-1065)
     update_title();
     return {};
 }
@@ -2361,6 +2362,7 @@ void Editor::apply_quality() {
     settings.texel_density_target = texel_density_target_;
     view_->renderer().set_settings(settings);
     view_->renderer().reset_adaptation();
+    ++render_settings_revision_; // extra viewports copy the new settings (ADR-1065)
 }
 
 void Editor::set_debug_view(render::DebugView view) {
@@ -2543,6 +2545,7 @@ Status Editor::render(rhi::CommandBuffer& cmd) {
     auto stats = view_->render(cmd, s, *cache_, viewport_tex_, w, h, opt);
     if (!stats) return std::move(stats).error();
     last_view_stats_ = *stats;
+    GAMUT_TRY_STATUS(render_extra_viewports(cmd)); // ADR-1065
     if (thumbnails_ && db_ && thumbnail_budget_ > 0) {
         GAMUT_PROFILE_SCOPE("editor.thumbnails");
         auto n = thumbnails_->render_pending(cmd, *cache_, *db_, thumbnail_budget_);

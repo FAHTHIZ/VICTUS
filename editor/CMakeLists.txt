@@ -61,6 +61,7 @@ add_library(gamut_editor_core STATIC
     src/script_debugger.cpp
     src/camera_bookmarks.cpp
     src/play_settings.cpp
+    src/extra_viewports.cpp
     src/material_preview.cpp
     src/scene_visibility.cpp
     src/string_tables_panel.cpp

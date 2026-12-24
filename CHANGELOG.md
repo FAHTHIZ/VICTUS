@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio has extra viewports: Window > Viewport 2-4 open more views of the scene, each with its own camera (perspective or a Top/Front/Side orthographic view), click to select and F to frame, and Window > Quad View splits the viewport into the main view plus Top, Front and Right; open views are remembered per project (ADR-1065).
 - Fixed: the Windows build of the GPU tests failed on a warning about a local `W`/`H` hiding the file's globals in the hair strand test.
 - Fixed: the hair strand GPU cost test required `set_gpu_timing(false)` to return true during warm-up frames, so it always failed where GPU timing is supported.
 - Fixed: the tree generator determinism test compared per-height sums with a relative tolerance that failed on Release builds by 0.004; it now uses the intended absolute tolerance.
