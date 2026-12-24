@@ -59,3 +59,31 @@ almond eyes with a smoky lid, full short lower face, tapered jaw, glasses, black
   linear albedo, so 0.6/0.2/0.2 displays as pink; 0.36/0.07/0.07 gives the photo's red. Nose pads now
   clear (ADR-0691). Still wrong, worst first: stringy wet-looking hair cards; purple cast shadow under
   the jaw; necklace chain kinks into a loop; skin lacks contour and specular; eyes too small.
+
+## Full replica (face, hair, outfit, pose)
+
+The owner asked (2026-12-24) for Nova to be finished as a whole: the face recipe plus hair, the
+leather outfit and the hand-at-the-glasses pose, all as a `.gbody` recipe on generic controls.
+
+Recipe: `tools/anatomy/fit/nova.gbody`. Render:
+`mimic_look out.ppm recipe=tools/anatomy/fit/nova.gbody bg=city light=portrait dist=1.75 ty=-0.22 exposure=0.85`
+
+Research for the outfit and materials:
+- Cropped moto jackets: notched lapel collar, snap or zip closures, paneled body, buckle strap at
+  the hem (e.g. https://shopakira.com/products/jourdan-studded-moto).
+- Smooth black top-grain leather: albedo about #1A1612, roughness 0.35 to 0.52, a clear-coat sheen,
+  fine isotropic grain normal at low strength (https://normalmap.ai/learn/leather-texture-seamless/);
+  glossy leather roughness 0.2 to 0.4 (https://create.roblox.com/docs/en-us/art/modeling/material-reference).
+- Bob with bangs as layered clumps: an inner shape layer, outer detail layers and thin wisps at the
+  hairline (https://yelzkizi.org/hair-cards-in-blender-game-ready-hair/).
+
+### Log
+
+- 2026-12-24: halter tops (ADR-0774) for the plunging leather top; first full recipe (halter, two
+  belts under the bust, shoulder straps, open cropped jacket with collar, gloves, leather trousers,
+  pose: relaxed, head rolled 8 and pitched 10 degrees, right index fingertip reached to the glasses'
+  hinge with the elbow down in front). Comparison: `docs/images/mimic/nova_full_2026-12-24.jpg`.
+  Worst first: the halter's V edge is ragged and reads torn; the necklace chain kinks under the
+  choker; belts and straps are black on black with no buckles, so they vanish; the fringe covers
+  the right eye in the tilted pose; the jacket reads as a vest (no visible lapels, no rim light on
+  the leather); no sleeve patch.
