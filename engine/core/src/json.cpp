@@ -2,6 +2,7 @@
 #include "gamut/core/json.hpp"
 #include "gamut/core/charconv.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstring>
@@ -504,91 +505,152 @@ private:
     std::size_t error_pos_{0};
 };
 
-void write_string(std::string& out, const std::string& s) {
-    out += '"';
-    const char* plain = s.data(); // start of the run of characters that need no escaping
-    const char* const end = s.data() + s.size();
-    for (const char* p = s.data(); p != end; ++p) {
-        p += plain_run(p, end);
-        if (p == end) break;
-        const char c = *p;
-        out.append(plain, p);
-        plain = p + 1;
-        switch (c) {
-        case '"': out += "\\\""; break;
-        case '\\': out += "\\\\"; break;
-        case '\n': out += "\\n"; break;
-        case '\r': out += "\\r"; break;
-        case '\t': out += "\\t"; break;
-        case '\b': out += "\\b"; break;
-        case '\f': out += "\\f"; break;
-        default:
-            out += std::format("\\u{:04x}", static_cast<unsigned>(static_cast<unsigned char>(c)));
-        }
+// Output buffer for stringify (ADR-1102): a std::string grown geometrically and filled through
+// a raw pointer, so each token is one bounds check and a store or memcpy instead of a
+// std::string append (and a strlen for literals).
+class Writer {
+public:
+    // Room for `k` more bytes at the returned pointer; commit them with advance().
+    char* room(std::size_t k) {
+        if (k > buf_.size() - n_) [[unlikely]] buf_.resize(std::max(buf_.size() * 2, n_ + k + 4096));
+        return buf_.data() + n_;
     }
-    out.append(plain, end);
-    out += '"';
+    void advance(std::size_t k) noexcept { n_ += k; }
+    void put(char c) {
+        *room(1) = c;
+        ++n_;
+    }
+    void put(const char* p, std::size_t k) {
+        std::memcpy(room(k), p, k);
+        n_ += k;
+    }
+    template <std::size_t N>
+    void lit(const char (&s)[N]) {
+        put(s, N - 1);
+    }
+    void newline(int level) {
+        const std::size_t k = 1 + static_cast<std::size_t>(level) * 2;
+        char* d = room(k);
+        d[0] = '\n';
+        std::memset(d + 1, ' ', k - 1);
+        n_ += k;
+    }
+    std::string finish() && {
+        buf_.resize(n_);
+        return std::move(buf_);
+    }
+
+private:
+    std::string buf_;
+    std::size_t n_{0};
+};
+
+void write_string(Writer& out, const std::string& s) {
+    const char* p = s.data();
+    const char* const end = p + s.size();
+    const std::size_t run = plain_run(p, end);
+    if (run == s.size()) [[likely]] { // nothing to escape: quote and copy in one step
+        char* d = out.room(s.size() + 2);
+        d[0] = '"';
+        if (!s.empty()) std::memcpy(d + 1, p, s.size());
+        d[s.size() + 1] = '"';
+        out.advance(s.size() + 2);
+        return;
+    }
+    out.put('"');
+    const char* plain = p; // start of the run of characters that need no escaping
+    p += run;              // first character that needs escaping
+    while (p != end) {
+        out.put(plain, static_cast<std::size_t>(p - plain));
+        switch (const char c = *p) {
+        case '"': out.lit("\\\""); break;
+        case '\\': out.lit("\\\\"); break;
+        case '\n': out.lit("\\n"); break;
+        case '\r': out.lit("\\r"); break;
+        case '\t': out.lit("\\t"); break;
+        case '\b': out.lit("\\b"); break;
+        case '\f': out.lit("\\f"); break;
+        default: {
+            static constexpr char kHex[] = "0123456789abcdef";
+            const auto u = static_cast<unsigned char>(c);
+            const char esc[6] = {'\\', 'u', '0', '0', kHex[u >> 4], kHex[u & 0xF]};
+            out.put(esc, 6);
+        }
+        }
+        plain = ++p;
+        p += plain_run(p, end);
+    }
+    out.put(plain, static_cast<std::size_t>(end - plain));
+    out.put('"');
 }
 
-void write_number(std::string& out, double d) {
+void write_number(Writer& out, double d) {
+    char* buf = out.room(64);
     if (std::floor(d) == d && std::fabs(d) < 9.007199254740992e15) {
-        char buf[24];
-        const auto res = std::to_chars(buf, buf + sizeof buf, static_cast<std::int64_t>(d));
-        out.append(buf, res.ptr);
+        const auto res = std::to_chars(buf, buf + 24, static_cast<std::int64_t>(d));
+        out.advance(static_cast<std::size_t>(res.ptr - buf));
     } else {
         // Shortest round-trip representation.
-        char buf[64];
-        const auto res = std::to_chars(buf, buf + sizeof buf, d);
-        out.append(buf, res.ptr);
+        const auto res = std::to_chars(buf, buf + 64, d);
+        out.advance(static_cast<std::size_t>(res.ptr - buf));
     }
 }
 
-void write_value(std::string& out, const Value& v, bool pretty, int indent) {
-    auto newline = [&](int level) {
-        if (!pretty) return;
-        out += '\n';
-        out.append(static_cast<std::size_t>(level) * 2, ' ');
-    };
+void write_value(Writer& out, const Value& v, bool pretty, int indent) {
     switch (v.type()) {
-    case Type::Null: out += "null"; break;
-    case Type::Bool: out += v.as_bool() ? "true" : "false"; break;
+    case Type::Null: out.lit("null"); break;
+    case Type::Bool:
+        if (v.as_bool()) out.lit("true");
+        else out.lit("false");
+        break;
     case Type::Number: write_number(out, v.as_number()); break;
     case Type::String: write_string(out, v.as_string()); break;
     case Type::Array: {
         const Array& arr = v.as_array();
         if (arr.empty()) {
-            out += "[]";
+            out.lit("[]");
             break;
         }
         // Short numeric arrays (vectors, colors, matrices) stay on one line.
         bool compact = arr.size() <= 16;
         for (const auto& e : arr) compact = compact && e.is_number();
-        out += '[';
-        for (std::size_t i = 0; i < arr.size(); ++i) {
-            if (i) out += compact && pretty ? ", " : ",";
-            if (!compact) newline(indent + 1);
-            write_value(out, arr[i], pretty, indent + 1);
+        out.put('[');
+        if (compact) {
+            for (std::size_t i = 0; i < arr.size(); ++i) {
+                if (i) {
+                    if (pretty) out.lit(", ");
+                    else out.put(',');
+                }
+                write_number(out, arr[i].as_number());
+            }
+        } else {
+            for (std::size_t i = 0; i < arr.size(); ++i) {
+                if (i) out.put(',');
+                if (pretty) out.newline(indent + 1);
+                write_value(out, arr[i], pretty, indent + 1);
+            }
+            if (pretty) out.newline(indent);
         }
-        if (!compact) newline(indent);
-        out += ']';
+        out.put(']');
         break;
     }
     case Type::Object: {
         const Object& obj = v.as_object();
         if (obj.empty()) {
-            out += "{}";
+            out.lit("{}");
             break;
         }
-        out += '{';
+        out.put('{');
         for (std::size_t i = 0; i < obj.size(); ++i) {
-            if (i) out += ',';
-            newline(indent + 1);
+            if (i) out.put(',');
+            if (pretty) out.newline(indent + 1);
             write_string(out, obj[i].first);
-            out += pretty ? ": " : ":";
+            if (pretty) out.lit(": ");
+            else out.put(':');
             write_value(out, obj[i].second, pretty, indent + 1);
         }
-        newline(indent);
-        out += '}';
+        if (pretty) out.newline(indent);
+        out.put('}');
         break;
     }
     }
@@ -599,10 +661,10 @@ void write_value(std::string& out, const Value& v, bool pretty, int indent) {
 Result<Value> parse(std::string_view text, const ParseLimits& limits) { return Parser(text, limits).run(); }
 
 std::string stringify(const Value& value, bool pretty) {
-    std::string out;
+    Writer out;
     write_value(out, value, pretty, 0);
-    if (pretty) out += '\n';
-    return out;
+    if (pretty) out.put('\n');
+    return std::move(out).finish();
 }
 
 std::function<Status(std::string_view)> document_validator(std::string format) {
