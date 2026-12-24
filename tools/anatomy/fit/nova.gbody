@@ -155,3 +155,4 @@ face.upper_lip 0.35
 face.mouth_width -0.25
 face.mouth_corners 0.3
 face.lid_fold 0.5
+look.sheen 0.6

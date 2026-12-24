@@ -9956,3 +9956,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** (1) `HairShape::shine` (-1..1, `.gbody` key `hair.shine`, default 0) sets the roughness of the scalp hair part: `0.6 - 0.3*shine` for positive values (0.3 at full shine), `0.6 - 0.25*shine` for negative ones (0.85, dry). Renderers read the part roughness; the review tool's two hair lobes are scaled by `(1 - roughness)/0.4`, clamped to 0.3..2. (2) `mimic_look` takes `fov=DEG` (vertical field of view, default 24) and `keyrgb=r,g,b` (key light radiance), so a face can be reviewed with a portrait lens (`fov=9 dist=2.0`) under a cool key matching the reference.
 
 **Consequences:** One generic control gives glossy or dry hair to any style; it changes only the hair part's roughness, so hair geometry and colour are untouched. The shine is still a lobe on cards, not a per-strand Marschner model, so the highlight is a series of streaks rather than a continuous band. Landmark scores from different cameras are not comparable; the replica log records the camera used.
+
+### ADR-0778: Skin sheen control and a softbox reflection in the face review
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** The Nova reference's skin has soft oily highlights on the forehead, nose bridge, nose tip and cheekbone tops under a large key light. The replica's skin was matte everywhere: the T-zone was only slightly smoother (roughness 0.5), there was no control for oiliness, and the review tool lit skin with point lights only, so a glossier surface showed a pinpoint at most.
+
+**Decision:** (1) `SkinLook::sheen` (0..1, `.gbody` key `look.sheen`, default 0 = unchanged) blends the skin roughness map towards 0.30 on the T-zone, the nose and new cheekbone-top masks (14 mm Gaussians 10 mm above and in front of the cheek points), and halfway towards 0.48 across the rest of the face. Colour and normals do not change. (2) The face review tool adds a broad reflection of a softbox around the key light to skin: Schlick Fresnel times `dot(R, key)^(2 + 30 g^2)` times `g^2`, where `g = 1 - roughness`.
+
+**Consequences:** Any recipe can ask for dewy or oily skin and get highlights where faces carry them; the default bake is byte-identical. The softbox is a review-tool approximation, not an engine light: in-engine highlights depend on the scene's lights and probes. Test: `mimic_age_tests.cpp` (the head's roughness drops, the torso's does not, colour is unchanged, and the key round-trips).

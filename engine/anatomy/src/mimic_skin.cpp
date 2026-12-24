@@ -583,6 +583,11 @@ public:
 
         float rough = 0.62f + 0.06f * undul;
         rough = lerp(rough, 0.50f, f.tzone);    // forehead and nose: oilier
+        if (look_.sheen > 0) { // ADR-0778: oily highlights on the T-zone, nose tip and cheekbone tops
+            const float oily = std::max({f.tzone, f.nose, 0.7f * f.cheek_top});
+            rough = lerp(rough, 0.30f, clamp01(look_.sheen) * oily);
+            rough = lerp(rough, 0.48f, 0.5f * clamp01(look_.sheen) * f.face * (1.0f - oily));
+        }
         rough = lerp(rough, 0.38f, f.lip);      // moist lips
         rough = lerp(rough, 0.38f - 0.2f * clamp01(mk.gloss), clamp01(mk.lipstick + mk.gloss) * f.lip);
         rough = lerp(rough, 0.45f, liner);
@@ -597,7 +602,7 @@ public:
 
 private:
     struct Face {
-        float face{0}, lip{0}, cheek{0}, nose{0}, ear{0}, chin{0}, under_eye{0}, lid{0}, brow{0}, tzone{0};
+        float face{0}, lip{0}, cheek{0}, nose{0}, ear{0}, chin{0}, under_eye{0}, lid{0}, brow{0}, tzone{0}, cheek_top{0};
         float beard{0};    // jaw, chin, upper lip and sideburns (where a beard grows)
         float forehead{0}; // above the brows
         float socket{0};   // the orbit around the eye, wider than the lid and tear trough
@@ -616,6 +621,7 @@ private:
         f.face = front * smooth(ec.z - 40 * mm, ec.z - 15 * mm, p.z) * smooth(L_.mouth_mid.y - 45 * mm, L_.mouth_mid.y - 25 * mm, p.y);
         for (int k = 0; k < 2; ++k) {
             f.cheek = std::max(f.cheek, gauss(p - L_.cheek[k], 20 * mm) * front);
+            f.cheek_top = std::max(f.cheek_top, gauss(mul(p - L_.cheek[k] - Vec3{0, 10 * mm, 4 * mm}, Vec3{0.8f, 1.6f, 1.0f}), 14 * mm) * front);
             f.ear = std::max(f.ear, gauss(mul(p - L_.ear[k], Vec3{1.6f, 0.9f, 1.0f}), 26 * mm));
             const float side = k == 0 ? 1.0f : -1.0f;
             const Vec3 e = L_.eye[k];

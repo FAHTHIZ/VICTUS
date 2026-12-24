@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC skin sheen (ADR-0778): `look.sheen` (0..1) makes the T-zone, nose tip and cheekbone tops glossier for oily or dewy skin without changing colour; the face review tool reflects a softbox around the key light on skin. Nova uses 0.6.
 - Player console variables (ADR-1003): `game.max_fps`, an `r.show_fps` overlay, `audio.volume.<bus>` for the six audio buses and a `screenshot [name]` command that saves the next frame without overlays into the save folder.
 - Build: Gamut targets with the same compile options share one precompiled standard-library header (3 for 92 targets) instead of each building its own 113 MB copy (about 10 GB and 5 CPU-minutes in a full Debug build), and `GAMUT_DEBUG_INFO` (`full`, `lines`, `none`) shrinks Debug build directories on small disks (docs/BUILDING.md).
 - Physics sync reads an unparented body's pose straight from its Transform instead of building and decomposing its world matrix: a resting 4 096-box scene steps in 0.38 ms instead of 0.59 ms (1 024 boxes: 0.14 to 0.086 ms, `physics3d/step_*_boxes_sleeping`).

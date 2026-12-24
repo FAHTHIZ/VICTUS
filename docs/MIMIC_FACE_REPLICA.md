@@ -113,3 +113,7 @@ Research for the outfit and materials:
   `flush 0.15 blush 0.35`. Face reviews drop the recipe's `pose.*` lines (the head turn stacks on the
   review camera). Remaining: nose tip soft with no highlight; matte skin with no T-zone sheen; brows
   still sit high at the tail; streaky crown cards.
+- 2026-12-24: ADR-0778 skin sheen: `look.sheen 0.6` puts soft highlights on the forehead, bridge,
+  nose tip and cheekbone tops (the review tool now reflects a softbox around the key on skin).
+  Remaining, worst first: the eyes are smaller and sleepier than the photo's large dark irises;
+  brows still sit high at the tails; streaky crown cards; the nose is wider at the alae.

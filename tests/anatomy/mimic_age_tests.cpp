@@ -86,3 +86,36 @@ TEST_CASE("MIMIC age: look.age round-trips through the look text") {
     CHECK(r.look.skin.age == doctest::Approx(0.6f));
     CHECK(mimic::write_look(mimic::Look{}).find("look.age") == std::string::npos);
 }
+
+TEST_CASE("MIMIC skin sheen: look.sheen lowers face roughness, not the torso's, and round-trips (ADR-0778)") {
+    const auto rough_mean = [](const Body& b, const std::vector<std::size_t>& vs) {
+        const Texture& t = b.textures[b.parts[0].orm_texture];
+        const int S = int(t.width);
+        double sum = 0;
+        for (std::size_t v : vs) {
+            const int x = std::clamp(int(b.uvs[v][0] * float(S)), 0, S - 1), y = std::clamp(int(b.uvs[v][1] * float(S)), 0, S - 1);
+            sum += t.rgba[(std::size_t(y) * std::size_t(S) + std::size_t(x)) * 4 + 1];
+        }
+        return vs.empty() ? 0.0 : sum / double(vs.size());
+    };
+    Baked dry{mimic::generate({})}, oily{mimic::generate({})};
+    mimic::BakeOptions o;
+    o.skin_size = 1024;
+    mimic::SkinLook look;
+    REQUIRE(mimic::bake_materials(dry.body, look, o));
+    look.sheen = 1.0f;
+    REQUIRE(mimic::bake_materials(oily.body, look, o));
+    const auto head = verts(dry.body, {"Head"});
+    const auto torso = verts(dry.body, {"Chest", "Spine"});
+    const double dh = rough_mean(dry.body, head) - rough_mean(oily.body, head);
+    const double dt = rough_mean(dry.body, torso) - rough_mean(oily.body, torso);
+    MESSAGE("roughness drop head ", dh, " torso ", dt);
+    CHECK(dh > 2.0);
+    CHECK(std::abs(dt) < 0.5);
+    CHECK(dry.color().rgba == oily.color().rgba); // roughness only
+    mimic::Look l;
+    l.skin.sheen = 0.6f;
+    const mimic::LookResult r = mimic::parse_look(mimic::write_look(l));
+    CHECK(r.warnings.empty());
+    CHECK(r.look.skin.sheen == doctest::Approx(0.6f));
+}

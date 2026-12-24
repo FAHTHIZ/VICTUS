@@ -167,6 +167,7 @@ int main(int argc, char** argv) {
         else if (k == "stubble")
             look.stubble = f;
         else if (k == "flush") look.flush = f;
+        else if (k == "sheen") look.sheen = f;
         else if (k == "size") opt.skin_size = std::uint32_t(f);
         else if (k == "yaw") yaw = f;
         else if (k == "pitch") pitch = f;
@@ -769,6 +770,14 @@ int main(int argc, char** argv) {
                         const Vec3 R = n * (2 * math::dot(n, V)) - V;
                         const float env = 0.10f + 0.55f * std::clamp(R.y * 0.5f + 0.5f, 0.0f, 1.0f) + 2.2f * std::pow(std::max(0.0f, math::dot(R, math::normalize(Vec3{0.6f, 0.5f, 0.6f}))), 24.0f);
                         c = c + alb * (env * metal);
+                    }
+                    if (skin && metal == 0) { // softbox around the key: a broad, rough-dependent reflection (ADR-0778)
+                        const Vec3 R = n * (2 * math::dot(n, V)) - V;
+                        const float nv = std::max(0.0f, math::dot(n, V));
+                        const float F = 0.028f + 0.972f * std::pow(1 - nv, 5.0f);
+                        const float g = std::clamp(1.0f - rough, 0.0f, 1.0f);
+                        const float lobe = std::pow(std::max(0.0f, math::dot(R, key)), 2.0f + 30.0f * g * g);
+                        spec_sum = spec_sum + key_rad * (key_vis(p, n) * F * lobe * g * g * 1.6f);
                     }
                     c = c * ao + spec_sum * ao;
                     if (pass == 1) {

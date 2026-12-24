@@ -631,6 +631,10 @@ struct SkinLook {
     // coarser pores and crepey fine lines, age spots on the face and the backs of the hands, and a
     // sallower, more mottled colour. Texture only: the face and body shape do not sag.
     float age{0.0f};
+    // ADR-0778: skin oiliness, 0 (default, unchanged) .. 1: the T-zone, nose and cheekbone tops get
+    // glossier (roughness towards 0.3) and the rest of the face a little, so a portrait key light
+    // draws highlights on the forehead, bridge, nose tip and cheekbones. Roughness only.
+    float sheen{0.0f};
     std::array<float, 3> hair_color{0.09f, 0.06f, 0.045f}; // linear RGB (brows)
     std::array<float, 3> iris_color{0.25f, 0.14f, 0.06f};  // linear RGB (stroma)
     std::uint64_t seed{1};
