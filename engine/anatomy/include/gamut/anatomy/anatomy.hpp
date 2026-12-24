@@ -118,6 +118,8 @@ struct BrowShape {
     float thickness{1.0f}; // brow height across the arc (0.5 .. 1.4)
     float arch{0.0f};      // -1 flat .. 0 natural .. 1 high arch (peak lift 1 .. 7 mm)
     float length{1.0f};    // hair length (0.6 .. 1.5)
+    float height{0.0f};    // -1 .. 1: the whole brow 5 mm lower .. 5 mm higher over the eye (ADR-0690)
+    float tail{0.0f};      // -1 .. 1: the tail 3 mm higher (straighter) .. 3 mm lower (droop) (ADR-0690)
     [[nodiscard]] BrowShape clamped() const noexcept;
     [[nodiscard]] bool operator==(const BrowShape&) const noexcept = default;
 };

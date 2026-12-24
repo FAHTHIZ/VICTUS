@@ -2541,7 +2541,7 @@ TEST_CASE("MIMIC: the mouth cavity stays behind the chin when face shapes thin t
     }
 }
 
-TEST_CASE("MIMIC: the brow groom sets hair count, arch, thickness and length and leaves the skin alone") {
+TEST_CASE("MIMIC: the brow groom sets hair count, arch, thickness, length, height and tail and leaves the skin alone") {
     struct Stats {
         std::size_t hairs{0}, first{0};
         float peak{0}, spread{0}, length{0};
@@ -2613,6 +2613,21 @@ TEST_CASE("MIMIC: the brow groom sets hair count, arch, thickness and length and
     CHECK(s2.hairs == 260);
     CHECK(s2.peak < s0.peak - 1.0f);
     CHECK(s2.length < s0.length * 0.8f);
+    // ADR-0690: height lowers the whole brow (-1 = 5 mm down), tail lowers the lateral end.
+    mimic::Params lo;
+    lo.brows.height = -1.0f;
+    const Stats s3 = stats(mimic::generate(lo));
+    CHECK(s3.hairs == s0.hairs);
+    CHECK(s3.peak < s0.peak - 3.0f);
+    CHECK(s3.peak > s0.peak - 7.0f);
+    mimic::Params droop;
+    droop.brows.tail = 1.0f;
+    CHECK(stats(mimic::generate(droop)).peak < s0.peak - 0.5f); // mid-arc roots drop with the tail
+    CHECK(BrowShape{1, 1, 0, 1, 5.0f, -5.0f}.clamped() == BrowShape{1, 1, 0, 1, 1.0f, -1.0f});
+    mimic::Design hd;
+    hd.raw.brows.height = -0.5f;
+    CHECK(mimic::write_text(hd).find("brow.height -0.5") != std::string::npos);
+    CHECK(mimic::parse_text(mimic::write_text(hd)).design.raw.brows == hd.raw.brows);
     // Clamping and the design text.
     mimic::Params wild, tame;
     wild.brows = {9.0f, -3.0f, 4.0f, 0.0f};

@@ -170,8 +170,9 @@ female presets carry -0.5.
 ### Brows
 
 `p.brows` (a `BrowShape`, ADR-0630) grooms the strand eyebrows: `density` (0.2 .. 1.6 times 650
-hairs per brow), `thickness` (0.5 .. 1.4), `arch` (-1 flat .. 1 high; 4 mm rise at 0) and `length`
-(0.6 .. 1.5 times the hair length). The painted brow under the strands follows the same arc. In
+hairs per brow), `thickness` (0.5 .. 1.4), `arch` (-1 flat .. 1 high; 4 mm rise at 0), `length`
+(0.6 .. 1.5 times the hair length), `height` (-1 .. 1: the whole brow 5 mm lower .. higher, ADR-0690)
+and `tail` (-1 .. 1: the lateral end 3 mm higher .. lower). The painted brow under the strands follows the same arc. In
 `.gbody` it is `brow.<name>`, in the Creator the Brows card, and on the command line
 `gamut body --model mimic --brows density=0.6,arch=0.5`.
 

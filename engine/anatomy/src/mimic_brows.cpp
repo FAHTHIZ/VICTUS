@@ -206,17 +206,19 @@ BrowShape BrowShape::clamped() const noexcept {
         return std::isfinite(v) ? std::clamp(v, lo, hi) : def;
     };
     return {c(density, 0.2f, 1.6f, 1.0f), c(thickness, 0.5f, 1.4f, 1.0f), c(arch, -1.0f, 1.0f, 0.0f),
-            c(length, 0.6f, 1.5f, 1.0f)};
+            c(length, 0.6f, 1.5f, 1.0f), c(height, -1.0f, 1.0f, 0.0f), c(tail, -1.0f, 1.0f, 0.0f)};
 }
 } // namespace gamut::anatomy
 
 namespace gamut::anatomy::detail {
 
 // The ADR-0616 arc (medial head 17 mm inside the eye centre to a tail 24 mm outside): the arch
-// scales the rise (4 mm by default, 1 .. 7 mm), the thickness scales the half-height.
+// scales the rise (4 mm by default, 1 .. 7 mm), the thickness scales the half-height. ADR-0690:
+// height moves the whole arc (+-5 mm) and tail tilts it about the head (+-3 mm at the tail).
 float brow_spine(float t, const BrowShape& shape) {
-    const float rise = 4.0f * (1.0f + 0.75f * shape.clamped().arch);
-    return 15.0f + rise * std::sin(3.14159f * std::pow(t, 0.8f)) - 2.0f * t;
+    const BrowShape b = shape.clamped();
+    const float rise = 4.0f * (1.0f + 0.75f * b.arch);
+    return 15.0f + 5.0f * b.height + rise * std::sin(3.14159f * std::pow(t, 0.8f)) - (2.0f + 3.0f * b.tail) * t;
 }
 float brow_half_thickness(float t, const BrowShape& shape) {
     return (4.5f + (1.6f - 4.5f) * t) * shape.clamped().thickness;

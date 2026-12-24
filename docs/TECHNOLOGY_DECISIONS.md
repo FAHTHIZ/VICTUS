@@ -9480,6 +9480,25 @@ the GLB and still load; `gamut new --character mannequin_f` now fails with "mann
 One less 2.9 MB GLB is embedded in every binary. Tests that compared the two mannequins now check the
 one starter character.
 
+### ADR-0690: Brow height and tail drop
+
+**Status:** Accepted (2026-12-24)
+
+**Context:** The face replica of docs/images/mimic/baseline_reference.jpg needs low, nearly straight
+brows close to the upper lid. The brow groom (ADR-0630) had density, thickness, arch and length but
+no way to move the brow: every MIMIC brow sat on the same arc, 15 mm above the eye centre, which read
+as surprised on the replica.
+
+**Decision:** `BrowShape` gains `height` (-1 .. 1, the whole arc 5 mm lower .. higher) and `tail`
+(-1 .. 1, the lateral end 3 mm higher .. lower, a tilt about the medial head). Both act in
+`brow_spine`, which the hair strands and the painted brow under-tone share, so hair and skin stay
+together. Neutral 0 keeps the ADR-0616 arc exactly; `mimic::random` does not vary them, so existing
+seeds keep their brows. `.gbody` lines are `brow.height` and `brow.tail`; the Creator's Brows card
+lists them through `brow_controls()`.
+
+**Consequences:** At height -1 the mid-arc roots sit 3 .. 7 mm lower (test). Strong negative heights
+can put brow hairs on the upper lid fold; the range stops at 5 mm for that reason.
+
 ### ADR-0950: Draco bitstreams with metadata are refused
 
 **Status:** Accepted (2026-12-23). Amends ADR-0801 (Draco glTF decoding). Session engine-studio-ux-2.

@@ -159,6 +159,8 @@ constexpr BrowControlInfo kBrowControls[] = {
     {"thickness", "Thickness", 0.5f, 1.4f, 1.0f, &BrowShape::thickness},
     {"arch", "Arch", -1.0f, 1.0f, 0.0f, &BrowShape::arch},
     {"length", "Hair length", 0.6f, 1.5f, 1.0f, &BrowShape::length},
+    {"height", "Height", -1.0f, 1.0f, 0.0f, &BrowShape::height}, // ADR-0690
+    {"tail", "Tail drop", -1.0f, 1.0f, 0.0f, &BrowShape::tail},
 };
 } // namespace
 std::span<const BrowControlInfo> brow_controls() noexcept { return kBrowControls; }
