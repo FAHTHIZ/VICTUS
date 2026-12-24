@@ -5,8 +5,8 @@ What has actually been executed on each platform, as of 2026-11-22 (rows checked
 | | Linux x64 | Windows x64 | macOS arm64 | Android arm64 | iOS / Web / consoles |
 |---|---|---|---|---|---|
 | Compiler | GCC 13+ (CI: Ubuntu 24.04 GCC 13, local GCC 15.2), Clang 18+ | MSVC 2022 `/W4 /WX` | Apple Clang (CI `macos-latest`) | NDK 29.0 Clang (CI) | — |
-| Engine, editor, CLI, player build | CI Debug + Release, local | CI Debug + Release | CI Debug + Release | Player only (`libgamut_player.so`), CI | Not started |
-| Non-GPU test suites | CI + local, all pass | CI, all pass | CI, all pass | Not run (no emulator lane) | — |
+| Engine, editor, CLI, player build | CI Debug + Release, local | CI Debug + Release; **failing since 2026-12-22**: MSVC 14.52 (VS 18) `CL.exe` crashes (access violation, MSB6006) while generating code for `gamut_physics_tests`, see KNOWN_LIMITATIONS.md | CI Debug + Release | Player only (`libgamut_player.so`), CI | Not started |
+| Non-GPU test suites | CI + local, all pass | Not run since 2026-12-22 (the build fails first); passed before | CI, all pass | Not run (no emulator lane) | — |
 | GPU test suites (rendered output pixel-probed) | Vulkan via lavapipe, CI + local; the whole GPU suite also runs on the OpenGL ES 3.0 backend (Mesa llvmpipe through EGL, compute tests skipped) plus a GLES player smoke run | Vulkan on Mesa lavapipe (mesa-dist-win 26.3.2) in a CI step added 2026-12-19 (ADR-0471, informational; results pending); D3D12 on WARP, informational | Metal on CI's Apple GPU (paravirtualised), pass | Not run | — |
 | Sanitizers | ASan + UBSan, TSan on non-GPU suites (CI, local) | — | — | — | — |
 | Graphics backend | Vulkan; OpenGL ES 3.0 fallback (ADR-0144) | Vulkan by default; Direct3D 12 with `GAMUT_GPU_DRIVER=direct3d12` or, with `GAMUT_GPU_D3D12_FALLBACK=1`, when no Vulkan driver exists (ADR-0466, ADR-0483: the first WARP runs crashed in the first draw test; precompiled shaders only, so no terrain, eye or custom surface shading yet; CI runs it on WARP, informational) | Metal | Vulkan, with an OpenGL ES 3.0 fallback when Vulkan is missing (ADR-0144); no compute on GLES | — |
