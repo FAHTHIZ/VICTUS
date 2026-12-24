@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC wardrobe (ADR-0770): `mimic::dress` fits garments cut from the body's own surface (13 garments, 8 fabrics, 5 outfit presets) that follow every pose; `.gbody` recipes dress a character with `wear` and `outfit` lines, covered skin is hidden and fabric exports with glTF sheen.
 - Particles (ADR-0987): built-in smoke and flame flipbooks, chosen with the emitter's new Builtin Texture setting; the ready-made fire, torch, smoke, steam, explosion and impact dust effects use them instead of the plain soft disc.
 - Groom shadows (ADR-0986): strand hair casts sun shadows through a deep opacity map fitted to the hair, so light fades through the hair volume, the hair's multiple scattering gets a real fibre count and skin under hair gets soft, translucent shadows instead of hard patches; `RenderSettings::hair_opacity_map` and `hair_opacity_resolution` control it.
 - Studio controller editor (ADR-0985): copy, paste and duplicate states with Ctrl+C, Ctrl+V and Ctrl+D over the graph or from its context menu; the transitions between the copied states come along, names are made unique and a paste is one undo step.

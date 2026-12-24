@@ -282,6 +282,88 @@ bool add_hair(Body& body, const HairOptions& options = {});
 // body.hair's hairline, recession and crown.
 [[nodiscard]] std::vector<float> scalp_mask(const Body& body);
 
+// ---- Wardrobe (ADR-0770) ----------------------------------------------------------------
+// Clothing made for THIS body, the way MetaHuman Creator resizes an outfit to any body: each
+// garment is a pattern of cut lines defined on the body's own landmarks (neck, shoulders, hip
+// joints, knees, ankles) and limb axes, so it fits every identity, height and girth without
+// authoring per size. The garment surface is the covered skin cut cleanly along those lines
+// (exact iso-line hems, not triangle steps), offset by the fabric's ease, inflated across
+// concavities the way cloth bridges them (navel, spine, between the breasts, under the
+// buttocks), pushed outside the skin and every garment worn under it, then given a thickness
+// (a turned-back hem facing and rim). Skin weights come from the skin under each garment
+// vertex, so garments follow every starter clip and pose. Each fabric has procedural, tiling
+// colour, normal and ORM maps (knit, weave, twill, fleece, rib, leather, rubber) mapped with
+// cylindrical UVs whose seams sit where real garments have them (side seam, underarm, inseam).
+// Skin that a garment covers well inside its hems is moved to a hidden "skin_hidden" part (not
+// drawn or exported), as MetaHuman's body hidden-face map does, so it cannot poke through.
+// Garments are rest-pose fitted shells: no drape simulation yet (skirts and dresses need it).
+enum class Garment : std::uint8_t {
+    Briefs, Socks, AnkleSocks, Leggings,
+    Tank, TShirt, LongSleeve, Sweatshirt,
+    Shorts, Trousers, Jeans,
+    Sneakers, Boots,
+};
+inline constexpr std::size_t kGarmentCount = 13;
+enum class Fabric : std::uint8_t { Jersey, Cotton, Denim, Fleece, Rib, Leather, Rubber, Canvas };
+inline constexpr std::size_t kFabricCount = 8;
+struct GarmentInfo {
+    std::string_view name;  // "t_shirt", ...
+    std::string_view label; // "T-shirt", ...
+    std::string_view slot;  // "under", "legs", "feet", "top", "bottom", "shoes"
+    Fabric fabric{Fabric::Cotton};
+    std::array<float, 3> color{0.5f, 0.5f, 0.5f}; // default dye, linear RGB
+    int layer{0};          // worn order: lower layers go on first, higher ones over them
+    float ease_mm{3};      // distance from the skin
+    float thickness_mm{1}; // fabric thickness (hem facing and rim)
+    float drape_mm{10};    // how far the fabric may bridge out across concavities
+};
+[[nodiscard]] std::span<const GarmentInfo> garments() noexcept;
+[[nodiscard]] int garment_index(std::string_view name) noexcept; // -1 if unknown
+// "jersey", "cotton", "denim", "fleece", "rib", "leather", "rubber", "canvas".
+[[nodiscard]] std::span<const std::string_view> fabric_names() noexcept;
+
+struct GarmentOptions {
+    Garment type{Garment::TShirt};
+    std::array<float, 3> color{-1, -1, -1}; // linear RGB; negative = the garment's default
+    int fabric{-1};                         // Fabric index; -1 = the garment's default
+    float fit{1.0f};                        // ease and drape scale, 0.5 (snug) .. 2 (loose)
+    float length{1.0f};                     // sleeve / leg / hem length scale, 0.5 .. 1.5
+    [[nodiscard]] bool operator==(const GarmentOptions&) const noexcept = default;
+};
+struct Outfit {
+    std::vector<GarmentOptions> items;
+    bool hide_skin{true};            // move covered skin to the hidden "skin_hidden" part
+    std::uint32_t texture_size{512}; // fabric tile maps (power of two, 0 = flat colours)
+    [[nodiscard]] bool operator==(const Outfit&) const noexcept = default;
+};
+// Named outfits: "casual" (T-shirt, jeans, socks, sneakers), "athletic", "winter", "office",
+// "base" (briefs and a tank).
+struct OutfitPreset {
+    std::string_view id, label;
+};
+[[nodiscard]] std::span<const OutfitPreset> outfit_presets() noexcept;
+[[nodiscard]] Outfit outfit_preset(std::string_view id); // empty for an unknown id
+struct DressStats {
+    std::uint32_t garments{0};
+    std::uint32_t triangles{0};    // garment triangles added
+    std::uint32_t hidden_skin{0};  // skin triangles moved to "skin_hidden"
+    float min_clearance_mm{0};     // smallest garment-vertex distance outside the skin at rest
+                                   // (negative in the armpit and crotch folds, see `inside`)
+    std::uint32_t checked{0};      // garment shell vertices measured
+    std::uint32_t inside{0};       // of those, how many end inside the skin (in folds, ~0.1%)
+    float ground_mm{0};            // how far shoe soles reach below the floor (Y = 0)
+    double ms{0};
+};
+// Adds one "cloth_<name>" part per garment (shoes add "cloth_<name>_sole"), their fabric maps and
+// (hide_skin) the "skin_hidden" part. Call before build_lods(). Returns false (body unchanged)
+// for non-MIMIC bodies, an empty outfit or a body that is already dressed.
+bool dress(Body& body, const Outfit& outfit, DressStats* stats = nullptr);
+// The .gbody text of an outfit ("wear" lines, then "outfit.*" lines that differ from Outfit{}),
+// and one line's parse: key "wear" with fields {garment, then name/value groups} or "outfit"
+// {preset}, "outfit.hide_skin" {0|1}, "outfit.textures" {N}. Returns an empty string or the warning.
+[[nodiscard]] std::string write_outfit(const Outfit& outfit);
+[[nodiscard]] std::string parse_outfit_line(Outfit& outfit, std::string_view key, std::span<const std::string_view> fields);
+
 // ---- Facial hair (ADR-0638) --------------------------------------------------------------
 // Short hair cards on the beard area the skin painter uses for stubble (jaw, chin, upper lip and
 // sideburns), combed down and out over the skin and bound to the skin under each root, so they
@@ -603,6 +685,8 @@ bool compose_wrinkles(const Body& body, std::span<const float> region_weights, T
 //   hair.style side_part   hair.length 1   hair.density 1   hair.seed 1
 //   hair.<control> (hair_controls(): hair.curl 0.5, hair.part -0.3, ...; ADR-0638)
 //   beard.style full   beard.<control> (beard_controls(): beard.length 1.5, ...)
+//   wear t_shirt [color r g b] [fabric jersey] [fit 1] [length 1]   (one line per garment, ADR-0770)
+//   outfit <preset>   outfit.hide_skin 0   outfit.textures 512
 // Hair colour is look.hair_color (brows, scalp and beard share it).
 // ---- Accessories (ADR-0673) -------------------------------------------------------------
 // Jewellery and eyewear built from the body they are worn on and laid against its skin with a
@@ -681,6 +765,7 @@ struct Look {
     BeardStyle beard_style{BeardStyle::None};             // "beard.style"
     BeardShape beard;                                     // "beard.<control>"
     Accessories accessories;                              // "accessory.<name>" (ADR-0673)
+    Outfit outfit;                                        // clothing: "wear" lines (ADR-0770); empty = none
     std::uint32_t texture_size{0};                        // skin maps; 0 = flat colours, else 256 .. 8192
     std::array<float, 3> flat_color{0.80f, 0.66f, 0.56f}; // linear skin colour without textures
     [[nodiscard]] bool operator==(const Look&) const noexcept = default;

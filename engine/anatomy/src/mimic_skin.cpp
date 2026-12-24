@@ -13,6 +13,7 @@
 #include "mimic_internal.hpp"
 
 #include <algorithm>
+#include <unordered_map>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -1390,13 +1391,31 @@ bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options
     if (!find_landmarks(body, L)) return false;
     const Maps m = bake_skin(body, L, look, options.skin_size);
     // Hair-card atlases (ADR-0622) belong to add_hair(); keep them and re-point their parts.
+    // Garment fabric maps (ADR-0770) belong to dress(); keep them too (colour, normal and ORM).
     std::vector<Texture> keep;
-    std::vector<std::pair<BodyPart*, int>> keep_parts;
-    for (BodyPart& p : body.parts)
-        if (p.name.starts_with("hair_") && p.base_color_texture >= 0 && std::size_t(p.base_color_texture) < body.textures.size()) {
-            keep_parts.emplace_back(&p, int(keep.size()));
-            keep.push_back(body.textures[std::size_t(p.base_color_texture)]);
+    struct Kept {
+        BodyPart* part;
+        std::array<int, 3> tex; // into `keep`, -1 = none
+        std::array<float, 4> color;
+    };
+    std::vector<Kept> keep_parts;
+    std::unordered_map<int, int> kept_index; // old texture index -> index into keep
+    for (BodyPart& p : body.parts) {
+        if (!p.name.starts_with("hair_") && !p.name.starts_with("cloth_")) continue;
+        Kept k{&p, {-1, -1, -1}, p.base_color};
+        const int slots[3] = {p.base_color_texture, p.normal_texture, p.orm_texture};
+        for (int s = 0; s < 3; ++s) {
+            const int t = slots[s];
+            if (t < 0 || std::size_t(t) >= body.textures.size()) continue;
+            auto it = kept_index.find(t);
+            if (it == kept_index.end()) {
+                it = kept_index.emplace(t, int(keep.size())).first;
+                keep.push_back(body.textures[std::size_t(t)]);
+            }
+            k.tex[std::size_t(s)] = it->second;
         }
+        keep_parts.push_back(k);
+    }
     body.textures.clear();
     body.wrinkles = {};
     const auto add = [&](std::string name, std::uint32_t size, std::vector<std::uint8_t> rgba) {
@@ -1439,7 +1458,21 @@ bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options
             p.base_color = {1, 1, 1, 1};
         }
     }
-    for (auto& [p, k] : keep_parts) p->base_color_texture = add(keep[std::size_t(k)].name, keep[std::size_t(k)].width, std::move(keep[std::size_t(k)].rgba));
+    std::vector<int> placed(keep.size(), -1);
+    for (Kept& k : keep_parts) {
+        int* slots[3] = {&k.part->base_color_texture, &k.part->normal_texture, &k.part->orm_texture};
+        for (int s = 0; s < 3; ++s) {
+            const int t = k.tex[std::size_t(s)];
+            if (t < 0) continue;
+            if (placed[std::size_t(t)] < 0) {
+                Texture& x = keep[std::size_t(t)];
+                body.textures.push_back(std::move(x));
+                placed[std::size_t(t)] = int(body.textures.size() - 1);
+            }
+            *slots[s] = placed[std::size_t(t)];
+        }
+        if (k.part->name.starts_with("cloth_")) k.part->base_color = k.color; // the dye, not the hair colour
+    }
     // Age (ADR-0720): permanent lines are the body's own expression wrinkles held partly in, composed
     // into the base normal map (normals only: the blood-flow colour belongs to the live expression).
     if (look.age > 0.0f) {

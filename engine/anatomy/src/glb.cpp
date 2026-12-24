@@ -184,8 +184,15 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     // Material ranges: the skin first, then any parts (MIMIC eyes); one primitive each.
     std::vector<BodyPart> parts = body.parts;
     if (parts.empty()) parts.push_back({"skin", 0, std::uint32_t(body.indices.size())});
+    // Skin under clothing (ADR-0770) stays in the Body but is not exported.
+    for (BodyPart& part : parts)
+        if (part.hidden) part.index_count = 0;
     std::vector<int> part_ia;
     for (const BodyPart& part : parts) {
+        if (part.index_count == 0) {
+            part_ia.push_back(-1);
+            continue;
+        }
         const std::size_t first = std::min<std::size_t>(part.first_index, body.indices.size());
         const std::size_t count = std::min<std::size_t>(part.index_count, body.indices.size() - first);
         if (wide) {
@@ -646,11 +653,24 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     // MIMIC material profiles (ADR-0619) as the glTF extensions Gamut's importer reads: diffuse
     // transmission (light through skin, teeth and mouth tissue, imported as subsurface) and
     // clearcoat (the wet film on the cornea, tear line, caruncle, teeth and tongue). Factors only.
-    bool used_coat = false, used_transmission = false, used_aniso = false;
+    bool used_coat = false, used_transmission = false, used_aniso = false, used_sheen = false;
     const auto profile = [&](std::string_view part_name, Value& mat) {
         if (body.model != Model::Mimic) return;
         // Scalp hair cards (ADR-0622): strands run along the card's v, a quarter turn from the
         // UV tangent, so the highlight stretches across them as on real hair.
+        // Garments (ADR-0770): cloth sheen (KHR_materials_sheen), the soft rim light of fibres
+        // standing off the surface; leather and rubber parts have none.
+        if (part_name.starts_with("cloth_")) {
+            if (part_name.ends_with("_sole") || part_name.find("leather") != std::string_view::npos) return;
+            Value sh = Value::object();
+            sh.set("sheenColorFactor", vec({0.35f, 0.35f, 0.35f}));
+            sh.set("sheenRoughnessFactor", 0.55);
+            Value ext = Value::object();
+            ext.set("KHR_materials_sheen", std::move(sh));
+            mat.set("extensions", std::move(ext));
+            used_sheen = true;
+            return;
+        }
         if (part_name == "hair_scalp") {
             Value an = Value::object();
             an.set("anisotropyStrength", 0.8);
@@ -779,13 +799,14 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         mats.push(std::move(mat));
     }
     doc.set("materials", std::move(mats));
-    if (used_coat || used_transmission || used_aniso ||
+    if (used_coat || used_transmission || used_aniso || used_sheen ||
         !body.lods.empty()) { // optional: viewers without them fall back
         Value used = Value::array();
         if (!body.lods.empty()) used.push("MSFT_lod");
         if (used_coat) used.push("KHR_materials_clearcoat");
         if (used_transmission) used.push("KHR_materials_diffuse_transmission");
         if (used_aniso) used.push("KHR_materials_anisotropy");
+        if (used_sheen) used.push("KHR_materials_sheen");
         doc.set("extensionsUsed", std::move(used));
     }
     if (!body.textures.empty()) {

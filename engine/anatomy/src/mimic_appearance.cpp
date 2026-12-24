@@ -110,6 +110,7 @@ std::string write_look(const Look& l) {
     for (const BeardControlInfo& c : beard_controls())
         if (l.beard.*c.field != d.beard.*c.field) out += std::format("beard.{} {}\n", c.name, number(l.beard.*c.field));
     out += write_accessories(l.accessories);
+    out += write_outfit(l.outfit); // ADR-0770
     return out;
 }
 
@@ -208,7 +209,7 @@ LookResult parse_look(std::string_view text) {
         if (const std::size_t hash = line.find('#'); hash != std::string_view::npos) line = line.substr(0, hash);
         line = trim(line);
         if (!line.starts_with("look.") && !line.starts_with("hair.") && !line.starts_with("beard.") && !line.starts_with("makeup.") &&
-            !line.starts_with("accessory."))
+            !line.starts_with("accessory.") && !line.starts_with("wear ") && !line.starts_with("outfit"))
             continue;
         r.any = true;
         const auto f = fields(line);
@@ -324,6 +325,9 @@ LookResult parse_look(std::string_view text) {
             const auto it = std::find_if(mc.begin(), mc.end(), [&](const MakeupControlInfo& c) { return c.name == key.substr(7); });
             if (it == mc.end()) warn(std::format("unknown look '{}'", key));
             else one(l.skin.makeup.*it->field, it->min, it->max);
+        } else if (key == "wear" || key.starts_with("outfit")) { // ADR-0770
+            std::vector<std::string_view> rest(f.begin() + 1, f.end());
+            if (const std::string e = parse_outfit_line(l.outfit, key, rest); !e.empty()) warn(e);
         } else
             warn(std::format("unknown look '{}'", key));
     }
@@ -355,6 +359,11 @@ Body generate(const Design& design, const Look& look, bool textures,
         (void)add_beard(body, b);
     }
     (void)apply_mascara(body, look.skin.makeup.mascara); // ADR-0671
+    if (!look.outfit.items.empty()) { // ADR-0770: garments before the jewellery laid over them
+        Outfit o = look.outfit;
+        if (!textures) o.texture_size = 0;
+        (void)dress(body, o);
+    }
     (void)add_accessories(body, look.accessories);      // ADR-0673
     if (textures && look.texture_size >= 256) {
         BakeOptions o;
@@ -429,7 +438,7 @@ std::vector<std::uint32_t> preview_indices(const Body& body, bool masked) {
     std::vector<std::uint32_t> out;
     out.reserve(body.indices.size());
     for (const BodyPart& p : body.parts) {
-        if (p.base_color[3] < 1.0f) continue;
+        if (p.hidden || p.base_color[3] < 1.0f) continue;
         if (p.alpha_cutoff > 0 && !masked) continue;
         const std::uint32_t end =
             std::min<std::uint32_t>(p.first_index + p.index_count, std::uint32_t(body.indices.size()));

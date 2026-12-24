@@ -46,6 +46,25 @@ float s2l(std::uint8_t c) {
     return x <= 0.04045f ? x / 12.92f : std::pow((x + 0.055f) / 1.055f, 2.4f);
 }
 
+// Box-filtered mip chain of a texture (level 0 = itself), so tiling fabric maps do not alias.
+std::vector<Texture> mip_chain(const Texture& t) {
+    std::vector<Texture> c{t};
+    while (c.back().width > 1 && c.back().height > 1) {
+        const Texture& a = c.back();
+        Texture b{a.name, a.width / 2, a.height / 2, {}};
+        b.rgba.resize(std::size_t(b.width) * b.height * 4);
+        for (std::uint32_t y = 0; y < b.height; ++y)
+            for (std::uint32_t x = 0; x < b.width; ++x)
+                for (int k = 0; k < 4; ++k) {
+                    int sum = 0;
+                    for (int q = 0; q < 4; ++q) sum += a.rgba[((std::size_t(2 * y + (q >> 1))) * a.width + 2 * x + (q & 1)) * 4 + std::size_t(k)];
+                    b.rgba[(std::size_t(y) * b.width + x) * 4 + std::size_t(k)] = std::uint8_t((sum + 2) / 4);
+                }
+        c.push_back(std::move(b));
+    }
+    return c;
+}
+
 struct Tex {
     const Texture* t{nullptr};
     // Bilinear sample, returns 4 channels (raw 0..1).
@@ -503,7 +522,7 @@ int main(int argc, char** argv) {
         sm_scale = float(kSM - 1) / std::max(bx1 - bx0, by1 - by0 + 0.0f) * 0.98f;
         smap.assign(std::size_t(kSM) * kSM, -1e9f);
         for (const BodyPart& part : body.parts) {
-            if (part.base_color[3] < 1.0f || hidden(part)) continue;
+            if (part.base_color[3] < 1.0f || hidden(part) || part.hidden) continue;
             const Tex tc{part.alpha_cutoff > 0 && part.base_color_texture >= 0 ? &body.textures[std::size_t(part.base_color_texture)] : nullptr};
             for (std::uint32_t t = 0; t + 2 < part.index_count; t += 3) {
                 const std::uint32_t id[3] = {body.indices[part.first_index + t], body.indices[part.first_index + t + 1], body.indices[part.first_index + t + 2]};
@@ -559,14 +578,26 @@ int main(int argc, char** argv) {
     };
     // Opaque parts first, then translucent ones (cornea, tear line) blended over them without
     // writing depth: their diffuse is weighted by alpha, their specular is added in full.
+    std::unordered_map<int, std::vector<Texture>> mips;
     for (int pass = 0; pass < 2; ++pass)
     for (const BodyPart& part : body.parts) {
         const float alpha = part.base_color[3];
         if ((pass == 0) != (alpha >= 1.0f)) continue;
-        if (hidden(part)) continue;
-        const Tex tc{part.base_color_texture >= 0 ? &body.textures[std::size_t(part.base_color_texture)] : nullptr};
-        const Tex tn{part.normal_texture >= 0 ? &body.textures[std::size_t(part.normal_texture)] : nullptr};
-        const Tex to{part.orm_texture >= 0 ? &body.textures[std::size_t(part.orm_texture)] : nullptr};
+        if (hidden(part) || part.hidden) continue; // part.hidden: skin under clothing (ADR-0770)
+        const bool cloth = part.name.starts_with("cloth_");
+        // Fabric maps tile many times across a garment: sample them from a mip level chosen per
+        // triangle by its texel-to-pixel ratio.
+        std::array<const std::vector<Texture>*, 3> chain{};
+        const int slot[3] = {part.base_color_texture, part.normal_texture, part.orm_texture};
+        for (int k = 0; k < 3; ++k)
+            if (cloth && slot[k] >= 0) {
+                auto it = mips.find(slot[k]);
+                if (it == mips.end()) it = mips.emplace(slot[k], mip_chain(body.textures[std::size_t(slot[k])])).first;
+                chain[std::size_t(k)] = &it->second;
+            }
+        Tex tc{part.base_color_texture >= 0 ? &body.textures[std::size_t(part.base_color_texture)] : nullptr};
+        Tex tn{part.normal_texture >= 0 ? &body.textures[std::size_t(part.normal_texture)] : nullptr};
+        Tex to{part.orm_texture >= 0 ? &body.textures[std::size_t(part.orm_texture)] : nullptr};
         const bool skin = part.name == "skin";
         const float metal = part.metallic;
         const bool hair = part.name.starts_with("hair_");
@@ -601,6 +632,16 @@ int main(int argc, char** argv) {
             const float det = du1 * dv2 - du2 * dv1;
             const Vec3 dPdu = std::abs(det) > 1e-12f ? (e1 * dv2 - e2 * dv1) / det : Vec3{1, 0, 0};
             const Vec3 dPdv = std::abs(det) > 1e-12f ? (e2 * du1 - e1 * du2) / det : Vec3{0, 1, 0};
+            if (cloth) {
+                Tex* tt[3] = {&tc, &tn, &to};
+                for (int k = 0; k < 3; ++k) {
+                    if (!chain[std::size_t(k)]) continue;
+                    const auto& ch = *chain[std::size_t(k)];
+                    const float texels = std::abs(det) * float(ch[0].width) * float(ch[0].height);
+                    const int lv = std::clamp(int(std::floor(0.5f * std::log2(std::max(texels / std::abs(area), 1.0f)) + 0.5f)), 0, int(ch.size()) - 1);
+                    tt[k]->t = &ch[std::size_t(lv)];
+                }
+            }
             const int x0 = std::max(0, int(std::min({sx[0], sx[1], sx[2]}))), x1 = std::min(W - 1, int(std::max({sx[0], sx[1], sx[2]})) + 1);
             const int y0 = std::max(0, int(std::min({sy[0], sy[1], sy[2]}))), y1 = std::min(H - 1, int(std::max({sy[0], sy[1], sy[2]})) + 1);
             for (int y = y0; y <= y1; ++y)
