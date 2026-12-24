@@ -171,8 +171,8 @@ bool Editor::go_to_problem(const Diagnostic& d) {
         // The line comes from the compiler message ("scripts/player.luau:12: ...").
         SourceLocation loc;
         const bool at = parse_source_location(d.message, loc) && fs::Path(loc.file).filename() == fs::Path(d.path).filename();
-        if (auto st = open_in_code_editor(d.path, at ? loc.line : 0, at ? loc.column : 0); st.ok()) return true;
-        else notify("Open in Code Editor: " + st.error().message, true);
+        if (auto st = open_script(d.path, at ? loc.line : 0, at ? loc.column : 0); st.ok()) return true;
+        else notify("Open script: " + st.error().message, true);
     }
     if (!d.path.empty() && platform_) {
         platform_->set_clipboard(d.path);

@@ -205,7 +205,7 @@ void Editor::draw_asset_folders(const std::vector<std::string>& folders) {
             if (ImGui::MenuItem("New Folder Inside...")) begin_new_folder(folder);
             if (ImGui::MenuItem("New Script Here")) {
                 if (auto id = create_script(folder + "/"); !id) notify("cannot create script: " + id.error().message, true);
-                else if (const auto* rec = db_ ? db_->find(*id) : nullptr) (void)open_in_code_editor(rec->path);
+                else if (const auto* rec = db_ ? db_->find(*id) : nullptr) (void)open_script(rec->path);
             }
             if (ImGui::MenuItem("Show in Folder"))
                 if (auto st = show_in_file_manager("assets/" + folder); !st) notify(st.error().message, true);

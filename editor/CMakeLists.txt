@@ -5,6 +5,8 @@ add_library(gamut_editor_core STATIC
     src/redraw.cpp
     src/code_editor.cpp
     src/code_editor_actions.cpp
+    src/script_editor_panel.cpp
+    src/gpu_capture_panel.cpp
     src/editor.cpp
     src/panels.cpp
     src/network_panel.cpp
@@ -124,7 +126,15 @@ add_custom_command(OUTPUT ${_out}
     VERBATIM)
 set_source_files_properties(${_out} PROPERTIES OBJECT_DEPENDS ${_gamut_brand_mark})
 target_sources(gamut_editor_core PRIVATE ${_out})
+# ImGuiColorTextEdit (MIT, third_party/imgui_color_text_edit) for the Script Editor
+# (ADR-0978): third-party code, built without Gamut warning flags.
+set(GAMUT_TEXT_EDIT_DIR ${PROJECT_SOURCE_DIR}/third_party/imgui_color_text_edit)
+add_library(gamut_text_edit STATIC ${GAMUT_TEXT_EDIT_DIR}/TextEditor.cpp)
+target_include_directories(gamut_text_edit SYSTEM PUBLIC ${GAMUT_TEXT_EDIT_DIR})
+target_link_libraries(gamut_text_edit PUBLIC gamut_imgui)
+set_target_properties(gamut_text_edit PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(gamut_editor_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(gamut_editor_core PRIVATE gamut_text_edit)
 target_link_libraries(gamut_editor_core PUBLIC GAMUT::Scene GAMUT::Project GAMUT::Runtime GAMUT::Ui GAMUT::Gameplay GAMUT::Player GAMUT::Script GAMUT::Physics GAMUT::Audio GAMUT::Net GAMUT::Tilemap GAMUT::Library GAMUT::Anatomy)
 gamut_configure_target(gamut_editor_core)
 # Nearly every Studio file includes editor.hpp, and parsing it (the Editor class instantiates

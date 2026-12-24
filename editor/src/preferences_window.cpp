@@ -97,10 +97,28 @@ void Editor::draw_preferences() {
 
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
     kit::heading("Scripts");
+    row("Open scripts in", "Studio's Script Editor (errors while typing, engine autocomplete, breakpoints), or the external code editor below");
+    {
+        int mode = studio_script_editor_ ? 0 : 1;
+        static constexpr const char* kModes[] = {"Script Editor (in Studio)", "External code editor"};
+        if (ImGui::Combo("##scriptmode", &mode, kModes, 2)) set_studio_script_editor(mode == 0);
+    }
     row("Code editor", "Command that opens a file, e.g. kate {file} or code -g {file}:{line}:{column}. Empty: VS Code, VSCodium, Zed or the system default");
     std::string cmd = code_editor_command_;
     ImGui::InputTextWithHint("##codeeditor", "automatic", &cmd);
     if (ImGui::IsItemDeactivatedAfterEdit()) set_code_editor_command(cmd);
+
+    ImGui::Dummy(ImVec2(0, tk::kSpace3));
+    kit::heading("Debugging");
+    row("GPU capture", "Load RenderDoc (installed separately from renderdoc.org) when Studio starts, so Window > Capture GPU Frame "
+                       "records every draw call of a frame. Takes effect after a restart (ADR-0979)");
+    {
+        bool rd = load_renderdoc_;
+        if (ImGui::Checkbox("Load RenderDoc when Studio starts", &rd)) set_load_renderdoc_at_startup(rd);
+        ImGui::SameLine();
+        ImGui::TextColored(tk::kTextMuted, "%s", gpu_capture_available() ? "connected" : "not loaded");
+        kit::tooltip(gpu_capture_status().c_str());
+    }
 
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
     draw_shortcut_preferences();

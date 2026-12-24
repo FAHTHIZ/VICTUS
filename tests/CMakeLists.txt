@@ -30,8 +30,10 @@ if(GAMUT_WITH_GRAPHICS)
 gamut_add_test(gamut_platform_tests
     SOURCES
         platform/input_state_tests.cpp
+        platform/gpu_capture_tests.cpp
     DEPS GAMUT::Platform
     LABELS platform)
+target_include_directories(gamut_platform_tests SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/renderdoc)
 endif()
 
 gamut_add_test(gamut_ecs_tests
@@ -74,9 +76,11 @@ gamut_add_test(gamut_script_tests
         script/localization_tests.cpp
         script/cvar_script_tests.cpp
         script/behaviour_tests.cpp
+        script/analysis_tests.cpp
     DEPS GAMUT::Script GAMUT::Animation GAMUT::Tilemap
     LABELS script)
-target_compile_definitions(gamut_script_tests PRIVATE GAMUT_SCRIPT_API_DIR="${PROJECT_SOURCE_DIR}/engine/script/api")
+target_compile_definitions(gamut_script_tests PRIVATE GAMUT_SCRIPT_API_DIR="${PROJECT_SOURCE_DIR}/engine/script/api"
+    GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 if(GAMUT_WITH_GRAPHICS)
 gamut_add_test(gamut_project_tests
@@ -282,6 +286,7 @@ if(GAMUT_PCH) # the editor suites include editor.hpp in every file (see editor/C
     target_precompile_headers(gamut_editor_tests PRIVATE
         "$<$<COMPILE_LANGUAGE:CXX>:${PROJECT_SOURCE_DIR}/editor/include/gamut/editor/editor.hpp>")
 endif()
+target_include_directories(gamut_editor_tests SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/renderdoc) # ADR-0979 fake API table
 target_compile_definitions(gamut_editor_tests PRIVATE GAMUT_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"
     GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 # One process per source-file group, so the two long groups run in parallel under ctest -j2 and each

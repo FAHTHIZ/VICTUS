@@ -41,6 +41,7 @@
 #include "gamut/editor/asset_store.hpp"
 #include "gamut/editor/bt_document.hpp"
 #include "gamut/editor/code_editor.hpp"
+#include "gamut/platform/gpu_capture.hpp"
 #include "gamut/assets/references.hpp"
 #include "gamut/editor/gizmo.hpp"
 #include "gamut/editor/spline_edit.hpp"
@@ -69,6 +70,7 @@
 #include "gamut/scene/reflect.hpp"
 #include "gamut/graph/graph.hpp"
 #include "gamut/script/script.hpp"
+#include "gamut/script/analysis.hpp"
 #include "gamut/ui/ui.hpp"
 
 #include <algorithm>
@@ -278,6 +280,7 @@ enum class Panel : std::uint8_t {
     VersionControl, // ADR-0580
     FrameDebugger,  // ADR-0581
     TestRunner,     // ADR-0850
+    ScriptEditor,   // ADR-0978
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -2263,6 +2266,68 @@ public:
     Status open_in_code_editor(std::string_view file, int line = 0, int column = 0);
     // Opens a "file.luau:12" location found in a Console or Problems message.
     bool open_source_location(std::string_view message);
+    // ---- Studio Script Editor (ADR-0978) ----
+    // Scripts and other text files edited inside Studio: tabs, syntax colouring (Luau, GLSL,
+    // JSON, Markdown), every syntax error and Gamut-aware warnings while typing
+    // (script::analyze_script), autocomplete from the live script API, find and replace,
+    // go to line or symbol, and saving that hot-reloads the script, also during Play.
+    // Opens `file` (assets-relative, project-relative or absolute) in a tab at `line`/`column`
+    // (1-based, 0 = keep). NotFound outside the project, InvalidArgument for binary files.
+    Status edit_in_studio(std::string_view file, int line = 0, int column = 0);
+
+    // ---- GPU frame capture through RenderDoc (ADR-0979) -------------------------------------
+    // main.cpp connects RenderDoc before the GPU device exists and hands it over; tests pass a
+    // GpuCapture over a fake API table. Null or unavailable: the buttons explain why.
+    void set_gpu_capture(std::shared_ptr<platform::GpuCapture> capture);
+    [[nodiscard]] const platform::GpuCapture* gpu_capture() const noexcept { return gpu_capture_.get(); }
+    [[nodiscard]] bool gpu_capture_available() const noexcept { return gpu_capture_ && gpu_capture_->available(); }
+    [[nodiscard]] std::string gpu_capture_status() const;
+    // Captures the next `frames` frames into gpu_capture_dir(); the Console reports each file.
+    Status capture_gpu_frame(std::uint32_t frames = 1);
+    [[nodiscard]] std::vector<platform::GpuCaptureFile> gpu_captures() const;
+    // Opens a capture (default: the newest) in RenderDoc's replay UI.
+    Status open_gpu_capture(const std::string& path = {});
+    // <project>/.gamut/captures, or the user data folder with no project.
+    [[nodiscard]] fs::Path gpu_capture_dir() const;
+    // "Load RenderDoc when Studio starts": takes effect on the next start (RenderDoc must hook
+    // the GPU device as it is created). Saved in the Studio preferences as "renderdoc".
+    [[nodiscard]] bool load_renderdoc_at_startup() const noexcept { return load_renderdoc_; }
+    void set_load_renderdoc_at_startup(bool on);
+    // Reads that preference from a preferences file before any Editor exists.
+    [[nodiscard]] static bool renderdoc_preference(const fs::Path& preferences_file);
+    // What Studio does with "open this script" (Console, Problems, Test Runner, Assets): the
+    // Script Editor when the preference is on and the file is text, else open_in_code_editor.
+    Status open_script(std::string_view file, int line = 0, int column = 0);
+    [[nodiscard]] bool studio_script_editor() const noexcept { return studio_script_editor_; }
+    void set_studio_script_editor(bool on); // saved with the preferences ("script_editor")
+    // True for files the Script Editor can edit (text formats such as .luau, .glsl, .json, .md).
+    [[nodiscard]] static bool script_editor_supports(std::string_view file) noexcept;
+    // Open tabs in tab order: assets-relative for files under assets/ ("scripts/player.luau",
+    // the key breakpoints use), else project-relative. The other calls take these keys.
+    [[nodiscard]] std::vector<std::string> open_scripts() const;
+    [[nodiscard]] std::string active_script() const;
+    [[nodiscard]] bool script_modified(std::string_view file) const;
+    [[nodiscard]] std::size_t modified_script_count() const;
+    [[nodiscard]] std::string script_text(std::string_view file) const;
+    // Replaces the text of an open tab as an undoable edit (tests and tools; typing does the same).
+    Status set_script_text(std::string_view file, std::string_view text);
+    // Writes the tab to disk (empty: the active tab); the asset database refreshes, so a
+    // running game hot-reloads it.
+    Status save_script(std::string_view file = {});
+    Status save_all_scripts();
+    // Closes a tab; InvalidArgument when it has unsaved edits unless `discard`.
+    Status close_script(std::string_view file, bool discard = false);
+    // Throws away edits and reads the file again.
+    Status revert_script(std::string_view file);
+    // Diagnostics and outline of an open tab, as of its current text.
+    [[nodiscard]] script::ScriptAnalysis script_analysis(std::string_view file) const;
+    // 1-based caret line and column of an open tab ({0, 0} when not open).
+    [[nodiscard]] std::pair<int, int> script_cursor(std::string_view file) const;
+    // True when the file on disk changed since the tab read or saved it. Unmodified tabs
+    // reload by themselves; modified ones show a bar offering Reload or Keep Mine.
+    [[nodiscard]] bool script_changed_on_disk(std::string_view file) const;
+    // Checks open tabs against the disk now (Studio does this about once a second).
+    void poll_script_files();
     // Opens the folder holding `file` (or the folder itself) in the system file manager.
     Status show_in_file_manager(std::string_view file);
     // Absolute path of a project file given relative to the project, to assets/ or absolute;
@@ -2759,6 +2824,13 @@ private:
     void draw_version_control_panel();
     bool show_frame_debugger_{false};
     bool show_test_runner_{false};
+    bool show_script_editor_{false};
+    std::shared_ptr<platform::GpuCapture> gpu_capture_;
+    bool load_renderdoc_{false};
+    std::size_t gpu_captures_reported_{0};
+    std::uint32_t gpu_capture_wait_{0}; // frames left to wait for a requested capture
+    void poll_gpu_captures();
+    void draw_gpu_capture_bar();
     void draw_frame_debugger();
     std::string frame_debug_pass_, frame_debug_resource_, frame_debug_filter_;
     std::optional<render::CompiledGraphInfo> frame_debug_frozen_;
@@ -3260,6 +3332,14 @@ private:
     std::unique_ptr<process::ChildProcess> video_process_;
     // Test Runner (test_runner_panel.cpp)
     void draw_test_runner();
+    // Script Editor (script_editor_panel.cpp, ADR-0978). The state holds ImGuiColorTextEdit
+    // instances, so it stays out of this header.
+    void draw_script_editor();
+    struct ScriptEditorState;
+    ScriptEditorState& script_editor_state() const;
+    mutable std::shared_ptr<ScriptEditorState> script_editor_;
+    bool studio_script_editor_{true};
+    bool script_editor_focused_{false};
     std::unique_ptr<process::ChildProcess> test_process_;
     std::vector<project::TestCaseResult> test_results_;
     std::vector<std::string> test_output_;

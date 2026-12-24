@@ -2,6 +2,7 @@
 gamut_add_module(script
     SOURCES
         src/script.cpp
+        src/analysis.cpp
         src/api.cpp
         src/script_lua.cpp
         src/debugger.cpp
@@ -20,4 +21,4 @@ gamut_add_module(script
         src/behaviours.cpp
         src/test_harness.cpp
     DEPS GAMUT::Graph GAMUT::Scene GAMUT::Gameplay GAMUT::Physics GAMUT::Audio GAMUT::Animation GAMUT::Particles GAMUT::Gameui GAMUT::Navigation GAMUT::Ai GAMUT::Sequencer GAMUT::Net GAMUT::Tilemap GAMUT::Terrain GAMUT::World GAMUT::Traffic
-    PRIVATE_DEPS Luau.VM Luau.Compiler)
+    PRIVATE_DEPS Luau.VM Luau.Compiler Luau.Ast)

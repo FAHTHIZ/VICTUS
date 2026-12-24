@@ -93,6 +93,8 @@ void Editor::draw_frame_debugger() {
         ImGui::End();
         return;
     }
+    draw_gpu_capture_bar(); // RenderDoc, for per-draw detail (ADR-0979)
+    ImGui::Separator();
     const render::CompiledGraphInfo& g = frame_graph();
     ImGui::PushTextWrapPos(0);
     if (g.passes.empty()) {

@@ -102,6 +102,8 @@ const char* window_id(Panel p) noexcept {
         return "Frame Debugger";
     case Panel::TestRunner:
         return "Test Runner";
+    case Panel::ScriptEditor:
+        return "Script Editor";
     case Panel::Count:
         break;
     }
@@ -178,6 +180,8 @@ const char* panel_hint(Panel p) noexcept {
         return "Every render pass of the last frame, the textures it reads and writes, and what a pass drew";
     case Panel::VersionControl:
         return "Changed files, what changed in each scene, commit and pull (git), and scene merging";
+    case Panel::ScriptEditor:
+        return "Edit scripts and shaders inside Studio: errors while you type, autocomplete for the engine API, breakpoints and hot reload on save";
     case Panel::TestRunner:
         return "Run the project's tests (Luau test cases and recorded sessions) and jump to failures";
     case Panel::Gameplay:
@@ -341,6 +345,8 @@ bool* Editor::panel_flag(Panel p) noexcept {
         return &show_frame_debugger_;
     case Panel::TestRunner:
         return &show_test_runner_;
+    case Panel::ScriptEditor:
+        return &show_script_editor_;
     default:
         return nullptr;
     }
@@ -523,7 +529,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                   Panel::Profiler, Panel::Network, Panel::ScriptDebugger, Panel::AudioMixer, Panel::World, Panel::Systems, Panel::StringTables},
                  bottom);
         dock_all({Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::VersionControl, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face}, right);
-        dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
+        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
         break;
     }
     case Layout::LevelDesign: {
@@ -536,7 +542,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
             {Panel::Inspector, Panel::TerrainTools, Panel::TilePalette, Panel::MaterialEditor, Panel::InputActions},
             right);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
-        dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
+        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
         dock_all({Panel::Animation, Panel::Sequencer, Panel::Profiler, Panel::FrameDebugger, Panel::Network, Panel::AiDebugger, Panel::ScriptDebugger,
                   Panel::AudioMixer, Panel::Systems},
                  left_bottom);
@@ -558,7 +564,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                  bottom_right);
         dock(Panel::Place, left);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
-        dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
+        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
         break;
     }
     case Layout::Scripting: {
@@ -576,7 +582,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                  bottom);
         dock(Panel::Place, left_bottom);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
-        dock_all({Panel::GraphEditor, Panel::Viewport, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
+        dock_all({Panel::ScriptEditor, Panel::GraphEditor, Panel::Viewport, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
         break;
     }
     case Layout::Debugging: {
@@ -594,7 +600,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all({Panel::Profiler, Panel::Systems}, bottom_right);
         dock(Panel::Place, left);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
-        dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
+        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
         break;
     }
     case Layout::Art:
@@ -621,7 +627,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                   Panel::Network, Panel::ScriptDebugger, Panel::Systems},
                  bottom);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::VersionControl}, right);
-        dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
+        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
         break;
     }
     }
@@ -648,7 +654,7 @@ void Editor::draw_window_menu() {
     item(Panel::ImportQueue);
     ImGui::Separator();
     ImGui::TextDisabled("Tools");
-    for (Panel p : {Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face, Panel::AudioMixer, Panel::World, Panel::Animation, Panel::Sequencer,
+    for (Panel p : {Panel::ScriptEditor, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face, Panel::AudioMixer, Panel::World, Panel::Animation, Panel::Sequencer,
                     Panel::GraphEditor, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::MaterialEditor, Panel::TilePalette,
                     Panel::TerrainTools, Panel::InputActions, Panel::Gameplay, Panel::StringTables, Panel::Plugins, Panel::ProjectSettings, Panel::History, Panel::VersionControl})
         item(p);
@@ -656,6 +662,9 @@ void Editor::draw_window_menu() {
     ImGui::TextDisabled("Debug");
     for (Panel p : {Panel::Systems, Panel::TestRunner, Panel::Profiler, Panel::FrameDebugger, Panel::Network, Panel::AiDebugger, Panel::Navigation, Panel::Physics})
         item(p);
+    if (ImGui::MenuItem("Capture GPU Frame (RenderDoc)", nullptr, false, gpu_capture_available()))
+        if (auto st = capture_gpu_frame(); !st) notify("GPU capture: " + st.error().message, true);
+    kit::tooltip(gpu_capture_available() ? "Record the next frame with RenderDoc (ADR-0979)" : gpu_capture_status().c_str());
     ImGui::Separator();
     ImGui::TextDisabled("Learn");
     for (Panel p : {Panel::GettingStarted, Panel::Help})

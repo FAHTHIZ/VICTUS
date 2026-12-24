@@ -83,8 +83,8 @@ Status Editor::open_in_code_editor(std::string_view file, int line, int column) 
 bool Editor::open_source_location(std::string_view message) {
     SourceLocation loc;
     if (!parse_source_location(message, loc)) return false;
-    if (auto st = open_in_code_editor(loc.file, loc.line, loc.column); !st) {
-        notify("Open in Code Editor: " + st.error().message, true);
+    if (auto st = open_script(loc.file, loc.line, loc.column); !st) {
+        notify("Open script: " + st.error().message, true);
         return false;
     }
     return true;

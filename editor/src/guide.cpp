@@ -316,6 +316,8 @@ void Editor::load_preferences() {
         if (exp == experience_name(static_cast<Experience>(i))) experience_ = static_cast<Experience>(i);
     if (const std::string r = (*doc)["redraw"].as_string_or(""); !r.empty()) (void)parse_redraw_mode(r.c_str(), redraw_mode_);
     code_editor_command_ = (*doc)["code_editor"].as_string_or("");
+    studio_script_editor_ = (*doc)["script_editor"].as_string_or("studio") != "external";
+    load_renderdoc_ = (*doc)["renderdoc"].as_bool(false);
     shortcuts_.from_json((*doc)["shortcuts"]);
     if (const std::string gv = (*doc)["game_view"].as_string_or(""); !gv.empty())
         for (std::size_t i = 0; i < std::size(kGameViewSizes); ++i)
@@ -381,6 +383,8 @@ void Editor::save_preferences() const {
     doc.set("experience", experience_name(experience_));
     doc.set("redraw", redraw_mode_name(redraw_mode_));
     if (!code_editor_command_.empty()) doc.set("code_editor", code_editor_command_);
+    if (!studio_script_editor_) doc.set("script_editor", "external");
+    if (load_renderdoc_) doc.set("renderdoc", true);
     if (json::Value sc = shortcuts_.to_json(); sc.size() > 0) doc.set("shortcuts", std::move(sc));
     if (game_view_size_ != 0) doc.set("game_view", kGameViewSizes[game_view_size_].name);
     if (autosave_preference_set_) doc.set("autosave_seconds", static_cast<double>(autosave_seconds_));
@@ -935,6 +939,7 @@ const char* Editor::continuous_frame_reason() const {
     if (effect_preview_system_ && !effect_preview_emitters_.empty() && !effect_preview_paused_) return "effect preview";
     if (anim_backup_.has_value() && !anim_preview_paused_) return "animation preview";
     if (seq_playing_) return "sequencer";
+    if (gpu_capture_wait_ > 0) return "GPU capture"; // RenderDoc records a presented frame (ADR-0979)
     if (imports_ && imports_->progress().busy()) return "importing";
     if (checking_project() || baking_lighting() || exporting() || creating_bundle() || video_exporting()) return "background task";
     if (asset_store_ && asset_store_->installing()) return "asset store install";

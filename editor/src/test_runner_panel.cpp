@@ -212,9 +212,9 @@ std::vector<project::TestFile> Editor::test_files() const {
 }
 
 Status Editor::open_test_result(const project::TestCaseResult& r) {
-    if (!r.location.empty()) return open_in_code_editor(r.location, r.line);
+    if (!r.location.empty()) return open_script(r.location, r.line);
     if (r.file.ends_with(".vcapture")) return make_error(ErrorCode::InvalidArgument, "recorded sessions have no source line to open");
-    return open_in_code_editor(r.file);
+    return open_script(r.file);
 }
 
 Result<std::string> Editor::create_test_file(std::string_view name) {
@@ -275,7 +275,7 @@ void Editor::draw_test_runner() {
     if (kit::icon_text_button("New Test File", kit::Icon::Plus, false, !running)) {
         if (auto f = create_test_file()) {
             notify("Created " + *f);
-            (void)open_in_code_editor(*f, 10);
+            (void)open_script(*f, 10);
         } else {
             notify(f.error().message, true);
         }
@@ -306,10 +306,10 @@ void Editor::draw_test_runner() {
                 ImGui::PushID(f.path.c_str());
                 if (ImGui::Selectable(f.path.c_str(), false, ImGuiSelectableFlags_AllowDoubleClick) &&
                     ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && f.kind == project::TestFileKind::Script)
-                    (void)open_in_code_editor(f.path);
+                    (void)open_script(f.path);
                 if (ImGui::BeginPopupContextItem()) {
                     if (ImGui::MenuItem("Run This File")) (void)start_tests(TestRunRequest{.files = {f.path}});
-                    if (f.kind == project::TestFileKind::Script && ImGui::MenuItem("Open in Code Editor")) (void)open_in_code_editor(f.path);
+                    if (f.kind == project::TestFileKind::Script && ImGui::MenuItem("Edit Script")) (void)open_script(f.path);
                     ImGui::EndPopup();
                 }
                 ImGui::PopID();

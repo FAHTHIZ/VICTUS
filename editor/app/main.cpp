@@ -101,6 +101,7 @@ int main(int argc, char** argv) {
         .option("record", "write every frame as raw RGBA8 to this file or fifo (fixed 60 fps clock)")
         .option("record-every", "with --record: keep one frame in N (2 = 30 fps)", "1")
         .flag("play", "enter play mode after opening")
+        .flag("renderdoc", "load RenderDoc for GPU frame capture (same as the preference; ADR-0979)")
         .flag("safe-mode", "open projects in safe mode: no startup scene, editor scripts, asset import, thumbnails, "
                            "automatic check, autosave restore or play mode");
     if (auto st = args.parse(argc, argv); !st) {
@@ -137,6 +138,16 @@ int main(int argc, char** argv) {
     if (!window) return fail_startup("window", window.error());
     if (auto st = player::apply_window_icon(*window.value(), player::default_icon_png()); !st)
         GAMUT_LOG_WARN("editor", "window icon: {}", st.error().message);
+    // RenderDoc hooks the graphics API as the device is created, so it is connected first
+    // (ADR-0979): already in the process when Studio was launched from RenderDoc, or loaded
+    // when the preference, --renderdoc or GAMUT_RENDERDOC=1 asks for it.
+    const char* rd_env = std::getenv("GAMUT_RENDERDOC");
+    const bool want_renderdoc = args.has("renderdoc") || (rd_env && std::string_view(rd_env) == "1") ||
+                                editor::Editor::renderdoc_preference(data_dir / "studio_preferences.json");
+    auto gpu_capture = std::make_shared<platform::GpuCapture>(platform::GpuCapture::connect(
+        want_renderdoc ? platform::GpuCaptureLoad::Load : platform::GpuCaptureLoad::AttachOnly));
+    if (gpu_capture->available()) GAMUT_LOG_INFO("editor", "GPU capture: {}", gpu_capture->status());
+    else if (want_renderdoc) GAMUT_LOG_WARN("editor", "GPU capture: {}", gpu_capture->status());
     auto device = rhi::Device::create({});
     if (!device) return fail_startup("gpu", device.error());
     auto& dev = *device.value();
@@ -173,6 +184,7 @@ int main(int argc, char** argv) {
     auto ed_r = editor::Editor::create(*gpu.value(), *ui.value(), plat.value().get(), window.value().get(), eo);
     if (!ed_r) return fail_startup("editor", ed_r.error());
     auto& ed = *ed_r.value();
+    ed.set_gpu_capture(gpu_capture);
     if (args.has("ui-scale")) ed.set_ui_scale(static_cast<float>(args.get_number("ui-scale", 1.15)));
     if (args.has("page")) {
         const std::string page = args.get("page");

@@ -76,6 +76,23 @@ void Editor::register_console_vars() {
         if (auto st = save_scene(); !st.ok()) return st.error();
         return std::string("saved");
     });
+    add("gpu_capture", "Capture the next N frames with RenderDoc (default 1); gpu_capture open shows the newest",
+        [this](std::span<const std::string> a) -> Result<std::string> {
+            if (!a.empty() && a[0] == "open") {
+                if (auto st = open_gpu_capture(); !st) return st.error();
+                return std::string("opening RenderDoc");
+            }
+            std::uint32_t frames = 1;
+            if (!a.empty()) {
+                try {
+                    frames = static_cast<std::uint32_t>(std::stoul(a[0]));
+                } catch (...) {
+                    return make_error(ErrorCode::InvalidArgument, "usage: gpu_capture [frames 1-10 | open]");
+                }
+            }
+            if (auto st = capture_gpu_frame(frames); !st) return st.error();
+            return std::format("capturing {} frame{} into {}", frames, frames == 1 ? "" : "s", gpu_capture_dir().string());
+        });
     add("stats", "Rendering numbers of the last frame", [this](std::span<const std::string>) -> Result<std::string> {
         if (!project_) return std::string("no project open");
         const auto& rs = render_stats();

@@ -757,6 +757,8 @@ void Editor::draw_workspace(float) {
     draw_asset_dialogs();
     ImGui::EndDisabled();
     draw_script_debugger();
+    draw_script_editor(); // also during Play and while stopped at a breakpoint
+    poll_gpu_captures(); // report files RenderDoc wrote (ADR-0979)
     draw_status_bar();
     if (focus_panel_ >= 0) {
         // The window exists from the frame after it opens; try until it does (a few frames at most).
@@ -806,7 +808,7 @@ void Editor::draw_menu_bar() {
             open_export_dialog();
         ImGui::Separator();
         if (ImGui::MenuItem("Close Project")) {
-            if (dirty()) pending_action_ = Pending::CloseProject;
+            if (dirty() || modified_script_count() > 0) pending_action_ = Pending::CloseProject;
             else close_project();
         }
         if (ImGui::MenuItem("Quit", "Alt+F4")) {
@@ -854,7 +856,7 @@ void Editor::draw_menu_bar() {
         if (ImGui::MenuItem("Preferences...", nullptr, show_preferences_)) open_preferences();
         ImGui::MenuItem("Input Actions...", nullptr, &show_input_actions_);
         if (ImGui::MenuItem("Code Editor...")) show_code_editor_pref_ = true;
-        kit::tooltip("Which program opens scripts (Open in Code Editor, errors in the Console and Problems)");
+        kit::tooltip("Whether scripts open in Studio's Script Editor or another program (errors in the Console and Problems too)");
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Entity")) {
@@ -878,7 +880,7 @@ void Editor::draw_menu_bar() {
                               "Cheap at runtime on every device; re-bake after moving them.");
         if (ImGui::MenuItem("New Script", nullptr, false, db_ != nullptr)) {
             if (auto id = create_script(); !id) notify("cannot create script: " + id.error().message, true);
-            else if (const auto* rec = db_->find(*id)) (void)open_in_code_editor(rec->path);
+            else if (const auto* rec = db_->find(*id)) (void)open_script(rec->path);
         }
         kit::tooltip("A Luau behaviour with start and update, in the current folder, opened in your code editor");
         if (ImGui::MenuItem("New Material", nullptr, false, db_ != nullptr)) new_material_for_selection();
@@ -2853,7 +2855,7 @@ void Editor::draw_asset_item(const assets::AssetRecord& r) {
         } else if (r.kind == assets::AssetKind::Script) {
             const Entity e = selected();
             if (e.is_null()) {
-                if (auto st = open_in_code_editor(r.path); !st.ok()) notify(st.error().message, true);
+                if (auto st = open_script(r.path); !st.ok()) notify(st.error().message, true);
             } else {
                 auto before = capture(active_scene(), {active_scene().uuid(e)});
                 auto& w = active_scene().world();
@@ -3410,8 +3412,11 @@ void Editor::draw_modals() {
     draw_recovery_modal();
     if (pending_action_ != Pending::None && !ImGui::IsPopupOpen("Unsaved Changes")) ImGui::OpenPopup("Unsaved Changes");
     if (ImGui::BeginPopupModal("Unsaved Changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text("Save changes to %s before %s?", scene_path_.empty() ? "the untitled scene" : scene_path_.c_str(),
-                    pending_action_ == Pending::Quit ? "quitting" : "closing");
+        const std::size_t scripts = modified_script_count();
+        const std::string what = !dirty() && scripts > 0 ? std::format("{} script{}", scripts, scripts == 1 ? "" : "s")
+                                 : scripts > 0 ? std::format("{} and {} script{}", scene_path_.empty() ? "the untitled scene" : scene_path_, scripts, scripts == 1 ? "" : "s")
+                                               : (scene_path_.empty() ? std::string("the untitled scene") : scene_path_);
+        ImGui::Text("Save changes to %s before %s?", what.c_str(), pending_action_ == Pending::Quit ? "quitting" : "closing");
         ImGui::Spacing();
         const auto finish = [&] {
             const Pending a = pending_action_;
@@ -3429,8 +3434,13 @@ void Editor::draw_modals() {
             }
         };
         if (ImGui::Button("Save", ImVec2(110, 0))) {
-            if (scene_path_.empty()) (void)save_scene_as("scenes/untitled");
-            if (auto st = save_scene(); !st.ok()) notify(st.error().message, true);
+            Status st;
+            if (dirty()) {
+                if (scene_path_.empty()) (void)save_scene_as("scenes/untitled");
+                st = save_scene();
+            }
+            if (st.ok()) st = save_all_scripts();
+            if (!st.ok()) notify(st.error().message, true);
             else finish();
         }
         ImGui::SameLine();
@@ -3465,6 +3475,10 @@ void Editor::draw_modals() {
         code_editor_edit_ = code_editor_command_;
     }
     if (ImGui::BeginPopupModal("Code Editor", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        bool studio = studio_script_editor_;
+        if (ImGui::Checkbox("Open scripts in Studio's Script Editor", &studio)) set_studio_script_editor(studio);
+        kit::tooltip("Off: scripts, Console errors and Problems open in the program below");
+        ImGui::Spacing();
         ImGui::TextUnformatted("Command that opens a script (leave empty to find one for you):");
         ImGui::SetNextItemWidth(460);
         const bool enter = ImGui::InputTextWithHint("##cmd", "code -g {file}:{line}:{column}", &code_editor_edit_,
@@ -3513,7 +3527,7 @@ void Editor::handle_shortcuts() {
     }
     // While the game has the keyboard, editor shortcuts other than Play/Stop stay out of its way.
     if (!editing && viewport_focused_) return;
-    if (graph_focused_ || bt_focused_) return; // these editors handle their own save, undo and delete
+    if (graph_focused_ || bt_focused_ || script_editor_focused_) return; // these editors handle their own save, undo and delete
     // The Material Editor and String Tables have their own undo (ADR-0514, ADR-0562).
     const bool material_keys = material_focused_ || string_tables_focused_;
     if (editing && shortcut_pressed(ShortcutAction::Save)) {

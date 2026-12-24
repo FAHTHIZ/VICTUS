@@ -276,6 +276,8 @@ void Editor::draw_asset_context_items(const assets::AssetRecord& r) {
     ImGui::Separator();
     const bool text_file = (r.kind == assets::AssetKind::Script && !r.path.ends_with(".vgraph")) ||
                            (r.kind == assets::AssetKind::Shader && !r.path.ends_with(".vmatgraph"));
+    if (text_file && ImGui::MenuItem("Edit Script"))
+        if (auto st = edit_in_studio(r.path); !st) notify(st.error().message, true);
     if (text_file && ImGui::MenuItem("Open in Code Editor"))
         if (auto st = open_in_code_editor(r.path); !st) notify(st.error().message, true);
     if (ImGui::MenuItem("Show in Folder"))

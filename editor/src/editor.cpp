@@ -296,6 +296,7 @@ void Editor::close_project() {
     problems_.reset();
     problems_error_.clear();
     stop();
+    script_editor_.reset(); // Script Editor tabs belong to this project (ADR-0978)
     string_columns_.clear(); // String Tables (ADR-0562): history belongs to this project's files
     string_keys_.clear();
     string_undo_.clear();
@@ -2093,7 +2094,7 @@ void Editor::stop() {
 }
 
 bool Editor::request_quit() {
-    if (!dirty() || !project_) {
+    if ((!dirty() && modified_script_count() == 0) || !project_) {
         quit_confirmed_ = true;
         return true;
     }

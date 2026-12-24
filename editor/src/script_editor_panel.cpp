@@ -1,0 +1,720 @@
+// SPDX-License-Identifier: Apache-2.0
+// Studio Script Editor (ADR-0978): scripts and other text files edited inside Studio, built
+// on ImGuiColorTextEdit (third_party/imgui_color_text_edit, MIT). Tabs, Luau/GLSL/JSON/Markdown
+// colouring, every syntax error and Gamut-aware warnings while typing (script::analyze_script),
+// autocomplete from the live script API, find and replace, go to line or symbol, breakpoints
+// in the gutter (shared with the Script Debugger) and saving that hot-reloads the script.
+#include "gamut/editor/editor.hpp"
+#include "widgets.hpp"
+
+#include "gamut/core/fs.hpp"
+#include "gamut/script/api.hpp"
+
+#include <imgui.h>
+#include <imgui_stdlib.h>
+
+#include "TextEditor.h"
+#include "languages/TextEditorLua.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <filesystem>
+#include <format>
+#include <string>
+#include <vector>
+
+namespace gamut::editor {
+
+namespace tk = ui::tokens;
+namespace sfs = std::filesystem;
+
+namespace {
+
+double now_seconds() {
+    using clock = std::chrono::steady_clock;
+    return std::chrono::duration<double>(clock::now().time_since_epoch()).count();
+}
+
+std::string lower_ext(std::string_view file) {
+    std::string e = fs::Path(std::string(file)).extension().string();
+    for (char& c : e) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return e;
+}
+
+bool is_luau(std::string_view file) {
+    const std::string e = lower_ext(file);
+    return e == ".luau" || e == ".lua";
+}
+
+// Luau: the Lua definition plus Luau's keywords and the libraries scripts can use.
+TextEditor::Language* luau_language() {
+    static TextEditor::Language language = [] {
+        TextEditor::Language l = *TextEditorLua::getDefinition();
+        l.name.clear(); // completed by the registry
+        l.extensions.clear();
+        l.preprocessorMarker2Index.clear();
+        l.preprocessorIndex2Marker.clear();
+        l.preprocessorStart2End.clear();
+        l.codeblockMarker2Id.clear();
+        l.codeblockStart2End.clear();
+        for (const auto k : script::luau_keywords()) l.keywords.insert(std::string(k));
+        l.keywords.erase("goto"); // not a Luau keyword
+        for (const auto g : script::luau_builtin_globals()) l.identifiers.insert(std::string(g));
+        if (auto doc = script::describe_api()) {
+            if (auto symbols = script::api_symbols(*doc)) {
+                for (const std::string& s : *symbols) {
+                    if (s.find_first_of(".:") != std::string::npos && !s.starts_with("Entity") && !s.starts_with("Bridge") &&
+                        !s.starts_with("callback")) {
+                        l.identifiers.insert(s.substr(0, s.find('.')));
+                    } else if (s.find_first_of(".:") == std::string::npos) {
+                        l.identifiers.insert(s);
+                    }
+                }
+            }
+        }
+        l.keywordBlocks.emplace_back("then", "end");
+        return l;
+    }();
+    return &language;
+}
+
+const TextEditor::Language* language_for(std::string_view file) {
+    static bool registered = false;
+    if (!registered) {
+        (void)TextEditor::LookupLanguage("Lua"); // registers the built-in languages first
+        TextEditor::RegisterLanguage("Luau", luau_language, {".luau"});
+        registered = true;
+    }
+    if (is_luau(file)) return TextEditor::LookupLanguage("Luau");
+    const std::string e = lower_ext(file);
+    if (e == ".vshader" || e == ".glsl" || e == ".vert" || e == ".frag" || e == ".comp") return TextEditor::LookupLanguage("GLSL");
+    return TextEditor::LookupLanguageByExtension(e);
+}
+
+ImU32 col(const ImVec4& c, float alpha = 1.0f) { return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, c.w * alpha)); }
+
+constexpr const char* kKindLabel[] = {"keyword", "function", "method", "property", "library", "callback", "name"};
+
+} // namespace
+
+struct Editor::ScriptEditorState {
+    struct Tab {
+        std::string key;     // assets-relative when under assets/, else project-relative
+        fs::Path path;       // absolute
+        TextEditor editor;
+        std::string saved_text;
+        std::size_t seen_undo{0};
+        bool modified{false};
+        bool luau{false};
+        sfs::file_time_type disk_time{};
+        bool disk_changed{false};
+        script::ScriptAnalysis analysis;
+        bool analysis_stale{true};
+        double edited_at{0};
+        int go_line{0}, go_column{0};
+        bool focus{false};
+    };
+    std::vector<std::unique_ptr<Tab>> tabs;
+    int active{-1};
+    int select{-1}; // tab to bring to front next frame
+    std::set<std::string> api;
+    bool api_loaded{false};
+    TextEditor::AutoCompleteConfig autocomplete;
+    double next_poll{0};
+    std::string goto_text, symbol_filter;
+    bool open_goto{false}, open_symbols{false};
+    std::string confirm_close; // key of a modified tab waiting for Save / Don't Save
+    bool show_problems{true};
+
+    const std::set<std::string>& script_api() {
+        if (!api_loaded) {
+            api_loaded = true;
+            if (auto doc = script::describe_api())
+                if (auto s = script::api_symbols(*doc)) api = std::move(*s);
+        }
+        return api;
+    }
+    Tab* find(std::string_view key) {
+        for (auto& t : tabs)
+            if (t->key == key) return t.get();
+        return nullptr;
+    }
+    int index_of(const Tab* tab) const {
+        for (std::size_t i = 0; i < tabs.size(); ++i)
+            if (tabs[i].get() == tab) return static_cast<int>(i);
+        return -1;
+    }
+    // Brings dirty/undo state up to date after the text may have changed.
+    void sync(Tab& t) {
+        const std::size_t undo = t.editor.GetUndoIndex();
+        if (undo == t.seen_undo) return;
+        t.seen_undo = undo;
+        t.modified = t.editor.GetText() != t.saved_text;
+        t.analysis_stale = true;
+        t.edited_at = now_seconds();
+    }
+    void analyse(Tab& t) {
+        if (!t.analysis_stale) return;
+        t.analysis_stale = false;
+        t.editor.ClearMarkers();
+        t.editor.ClearSquiggles();
+        if (!t.luau) {
+            t.analysis = {};
+            return;
+        }
+        t.analysis = script::analyze_script(t.editor.GetText(), script_api());
+        for (const script::ScriptDiagnostic& d : t.analysis.diagnostics) {
+            const bool err = d.severity == script::DiagnosticSeverity::Error;
+            const ImVec4 c = err ? tk::kDanger : tk::kWarning;
+            const std::size_t line = static_cast<std::size_t>(std::max(1, d.line) - 1);
+            t.editor.AddMarker(line, col(c, 0.55f), col(c, 0.10f), d.message, d.message);
+            const std::size_t start = static_cast<std::size_t>(std::max(1, d.column) - 1);
+            const std::size_t end = d.end_column > d.column ? static_cast<std::size_t>(d.end_column - 1) : start + 1;
+            t.editor.AddSquiggle(TextEditor::DocPos(line, start), TextEditor::DocPos(line, end), err ? 0 : 1, col(c), d.message);
+        }
+    }
+};
+
+Editor::ScriptEditorState& Editor::script_editor_state() const {
+    if (!script_editor_) script_editor_ = std::make_shared<ScriptEditorState>();
+    return *script_editor_;
+}
+
+bool Editor::script_editor_supports(std::string_view file) noexcept {
+    static constexpr std::string_view kText[] = {".luau", ".lua",  ".vshader", ".glsl", ".vert", ".frag", ".comp", ".json", ".md",
+                                                 ".txt",  ".csv",  ".cfg",     ".ini",  ".toml", ".yaml", ".yml",  ".xml",  ".vproject"};
+    const std::string e = lower_ext(file);
+    return std::ranges::find(kText, std::string_view(e)) != std::end(kText);
+}
+
+void Editor::set_studio_script_editor(bool on) {
+    if (on == studio_script_editor_) return;
+    studio_script_editor_ = on;
+    save_preferences();
+}
+
+Status Editor::open_script(std::string_view file, int line, int column) {
+    if (studio_script_editor_ && script_editor_supports(file) && !resolve_project_file(file).empty())
+        return edit_in_studio(file, line, column);
+    return open_in_code_editor(file, line, column);
+}
+
+Status Editor::edit_in_studio(std::string_view file, int line, int column) {
+    const fs::Path path = resolve_project_file(file);
+    if (path.empty()) return make_error(ErrorCode::NotFound, std::format("{} is not a file in this project", file));
+    if (!script_editor_supports(path.string()))
+        return make_error(ErrorCode::InvalidArgument, std::format("{} is not a text file the Script Editor can edit", file));
+    std::string key;
+    if (db_) {
+        const auto rel = path.lexically_relative(db_->assets_dir());
+        if (!rel.empty() && *rel.begin() != "..") key = rel.generic_string();
+    }
+    if (key.empty() && project_) key = path.lexically_relative(project_->root()).generic_string();
+    if (key.empty()) key = path.generic_string();
+
+    ScriptEditorState& st = script_editor_state();
+    ScriptEditorState::Tab* tab = st.find(key);
+    if (!tab) {
+        auto text = fs::read_text(path, 16u << 20);
+        if (!text) return std::move(text).error();
+        auto t = std::make_unique<ScriptEditorState::Tab>();
+        t->key = key;
+        t->path = path;
+        t->luau = is_luau(key);
+        t->editor.SetLanguage(language_for(key));
+        t->editor.SetPalette(TextEditor::GetDarkPalette());
+        t->editor.SetTabSize(4);
+        t->editor.SetInsertSpacesOnTabs(true);
+        t->editor.SetShowMatchingBrackets(true);
+        t->editor.SetCompletePairedGlyphs(true);
+        t->editor.SetLineFoldingEnabled(true);
+        t->editor.SetShowScrollbarMiniMapEnabled(true);
+        t->editor.SetText(*text);
+        t->saved_text = t->editor.GetText();
+        t->seen_undo = t->editor.GetUndoIndex();
+        std::error_code ec;
+        t->disk_time = sfs::last_write_time(path, ec);
+        if (t->luau) {
+            st.autocomplete.triggerCodePoints = ".:";
+            st.autocomplete.callback = [this](TextEditor::AutoCompleteState& s) {
+                ScriptEditorState& es = script_editor_state();
+                if (es.active < 0 || es.active >= static_cast<int>(es.tabs.size())) return;
+                ScriptEditorState::Tab& at = *es.tabs[static_cast<std::size_t>(es.active)];
+                const std::string line_text = at.editor.GetLineText(s.searchTermEnd.line);
+                const std::string before = line_text.substr(0, std::min(line_text.size(), static_cast<std::size_t>(s.searchTermEnd.index)));
+                s.suggestions.clear();
+                s.labels.clear();
+                for (const script::Completion& c : script::complete_script(at.editor.GetText(), before, es.script_api(), 30)) {
+                    s.suggestions.push_back(c.text);
+                    s.labels.push_back(std::format("{:<22} {}", c.text, kKindLabel[static_cast<int>(c.kind)]));
+                }
+            };
+            t->editor.SetAutoCompleteConfig(&st.autocomplete);
+            // Breakpoints in the gutter, shared with the Script Debugger.
+            t->editor.SetLineDecorator(2, [this, k = key](TextEditor::Decorator& d) {
+                const int bp_line = static_cast<int>(d.line) + 1;
+                bool set = false;
+                if (auto it = breakpoints_.find(k); it != breakpoints_.end())
+                    set = std::ranges::any_of(it->second, [&](const script::SourceBreakpoint& b) { return b.line == bp_line; });
+                const ImVec2 p = ImGui::GetCursorScreenPos();
+                if (ImGui::InvisibleButton("##bp", ImVec2(d.width, d.height))) (void)toggle_breakpoint(k, bp_line);
+                const bool hovered = ImGui::IsItemHovered();
+                if (set || hovered) {
+                    const float r = d.height * 0.3f;
+                    ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + d.width * 0.5f, p.y + d.height * 0.5f), r,
+                                                                col(tk::kDanger, set ? 1.0f : 0.35f));
+                }
+                if (hovered) kit::tooltip(set ? "Remove breakpoint" : "Add breakpoint (stops the game here during Play)");
+            });
+        }
+        st.tabs.push_back(std::move(t));
+        tab = st.tabs.back().get();
+    }
+    if (line > 0) {
+        tab->go_line = line;
+        tab->go_column = std::max(column, 1);
+        tab->editor.SetCursor(TextEditor::DocPos(static_cast<std::size_t>(line - 1), static_cast<std::size_t>(tab->go_column - 1)));
+        tab->editor.ScrollToLine(static_cast<std::size_t>(line - 1));
+    }
+    tab->focus = true;
+    st.active = st.index_of(tab);
+    st.select = st.active;
+    show_script_editor_ = true;
+    return {};
+}
+
+std::vector<std::string> Editor::open_scripts() const {
+    std::vector<std::string> out;
+    if (!script_editor_) return out;
+    for (const auto& t : script_editor_->tabs) out.push_back(t->key);
+    return out;
+}
+
+std::string Editor::active_script() const {
+    if (!script_editor_) return {};
+    const auto& st = *script_editor_;
+    return st.active >= 0 && st.active < static_cast<int>(st.tabs.size()) ? st.tabs[static_cast<std::size_t>(st.active)]->key : std::string();
+}
+
+bool Editor::script_modified(std::string_view file) const {
+    if (!script_editor_) return false;
+    auto* t = script_editor_->find(file);
+    if (!t) return false;
+    script_editor_->sync(*t);
+    return t->modified;
+}
+
+std::size_t Editor::modified_script_count() const {
+    if (!script_editor_) return 0;
+    std::size_t n = 0;
+    for (auto& t : script_editor_->tabs) {
+        script_editor_->sync(*t);
+        n += t->modified ? 1 : 0;
+    }
+    return n;
+}
+
+std::string Editor::script_text(std::string_view file) const {
+    if (!script_editor_) return {};
+    auto* t = script_editor_->find(file);
+    return t ? t->editor.GetText() : std::string();
+}
+
+Status Editor::set_script_text(std::string_view file, std::string_view text) {
+    ScriptEditorState& st = script_editor_state();
+    auto* t = st.find(file);
+    if (!t) return make_error(ErrorCode::NotFound, std::format("{} is not open in the Script Editor", file));
+    t->editor.ReplaceAllText(text);
+    st.sync(*t);
+    t->analysis_stale = true;
+    return {};
+}
+
+Status Editor::save_script(std::string_view file) {
+    ScriptEditorState& st = script_editor_state();
+    ScriptEditorState::Tab* t = nullptr;
+    if (file.empty()) {
+        if (st.active >= 0 && st.active < static_cast<int>(st.tabs.size())) t = st.tabs[static_cast<std::size_t>(st.active)].get();
+    } else {
+        t = st.find(file);
+    }
+    if (!t) return make_error(ErrorCode::NotFound, "no such script tab");
+    const std::string text = t->editor.GetText();
+    GAMUT_TRY_STATUS(fs::write_atomic(t->path, std::span(reinterpret_cast<const std::uint8_t*>(text.data()), text.size())));
+    t->saved_text = text;
+    t->seen_undo = t->editor.GetUndoIndex();
+    t->modified = false;
+    t->disk_changed = false;
+    std::error_code ec;
+    t->disk_time = sfs::last_write_time(t->path, ec);
+    if (db_) (void)db_->refresh(); // the running game and the asset browser see the new text
+    if (t->luau) {
+        st.analyse(*t);
+        if (const std::size_t errors = t->analysis.error_count())
+            notify(std::format("Saved {} with {} syntax error{}; it will not run until fixed", t->key, errors, errors == 1 ? "" : "s"), true);
+    }
+    return {};
+}
+
+Status Editor::save_all_scripts() {
+    if (!script_editor_) return {};
+    for (auto& t : script_editor_->tabs) {
+        script_editor_->sync(*t);
+        if (t->modified) GAMUT_TRY_STATUS(save_script(t->key));
+    }
+    return {};
+}
+
+Status Editor::close_script(std::string_view file, bool discard) {
+    if (!script_editor_) return make_error(ErrorCode::NotFound, "no such script tab");
+    ScriptEditorState& st = *script_editor_;
+    auto* t = st.find(file);
+    if (!t) return make_error(ErrorCode::NotFound, std::format("{} is not open", file));
+    st.sync(*t);
+    if (t->modified && !discard)
+        return make_error(ErrorCode::InvalidArgument, std::format("{} has unsaved changes", file));
+    const int i = st.index_of(t);
+    st.tabs.erase(st.tabs.begin() + i);
+    if (st.active >= static_cast<int>(st.tabs.size())) st.active = static_cast<int>(st.tabs.size()) - 1;
+    st.select = st.active;
+    return {};
+}
+
+Status Editor::revert_script(std::string_view file) {
+    ScriptEditorState& st = script_editor_state();
+    auto* t = st.find(file);
+    if (!t) return make_error(ErrorCode::NotFound, std::format("{} is not open", file));
+    auto text = fs::read_text(t->path, 16u << 20);
+    if (!text) return std::move(text).error();
+    t->editor.SetText(*text);
+    t->saved_text = t->editor.GetText();
+    t->seen_undo = t->editor.GetUndoIndex();
+    t->modified = false;
+    t->disk_changed = false;
+    t->analysis_stale = true;
+    std::error_code ec;
+    t->disk_time = sfs::last_write_time(t->path, ec);
+    return {};
+}
+
+script::ScriptAnalysis Editor::script_analysis(std::string_view file) const {
+    if (!script_editor_) return {};
+    auto* t = script_editor_->find(file);
+    if (!t) return {};
+    script_editor_->sync(*t);
+    script_editor_->analyse(*t);
+    return t->analysis;
+}
+
+std::pair<int, int> Editor::script_cursor(std::string_view file) const {
+    if (!script_editor_) return {0, 0};
+    auto* t = script_editor_->find(file);
+    if (!t) return {0, 0};
+    const auto p = t->editor.GetMainCursorPosition();
+    return {static_cast<int>(p.line) + 1, static_cast<int>(p.index) + 1};
+}
+
+bool Editor::script_changed_on_disk(std::string_view file) const {
+    if (!script_editor_) return false;
+    auto* t = script_editor_->find(file);
+    return t && t->disk_changed;
+}
+
+void Editor::poll_script_files() {
+    if (!script_editor_) return;
+    ScriptEditorState& st = *script_editor_;
+    for (auto& t : st.tabs) {
+        std::error_code ec;
+        const auto time = sfs::last_write_time(t->path, ec);
+        if (ec || time == t->disk_time) continue;
+        auto text = fs::read_text(t->path, 16u << 20);
+        if (!text) continue;
+        if (*text == t->saved_text) {
+            t->disk_time = time;
+            continue;
+        }
+        st.sync(*t);
+        if (!t->modified) {
+            (void)revert_script(t->key); // nothing to lose: follow the file
+        } else {
+            t->disk_changed = true;
+            t->disk_time = time; // ask once per external change
+        }
+    }
+}
+
+void Editor::draw_script_editor() {
+    script_editor_focused_ = false;
+    if (!show_script_editor_) return;
+    ImGui::SetNextWindowSize(ImVec2(820, 560), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin(panel_title(Panel::ScriptEditor), &show_script_editor_, ImGuiWindowFlags_MenuBar)) {
+        ImGui::End();
+        return;
+    }
+    ScriptEditorState& st = script_editor_state();
+    script_editor_focused_ = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    if (const double now = now_seconds(); now >= st.next_poll) {
+        st.next_poll = now + 1.0;
+        poll_script_files();
+    }
+    ScriptEditorState::Tab* cur =
+        st.active >= 0 && st.active < static_cast<int>(st.tabs.size()) ? st.tabs[static_cast<std::size_t>(st.active)].get() : nullptr;
+
+    // Menu bar: file actions, edit, navigation.
+    if (ImGui::BeginMenuBar()) {
+        if (ImGui::BeginMenu("File")) {
+            if (ImGui::MenuItem("New Script...")) {
+                if (auto id = create_script(); id) {
+                    if (const auto* rec = db_ ? db_->find(*id) : nullptr) (void)edit_in_studio(rec->path);
+                } else {
+                    notify(id.error().message, true);
+                }
+            }
+            if (ImGui::MenuItem("Save", "Ctrl+S", false, cur != nullptr))
+                if (auto s = save_script(); !s) notify(s.error().message, true);
+            if (ImGui::MenuItem("Save All", "Ctrl+Shift+S", false, modified_script_count() > 0))
+                if (auto s = save_all_scripts(); !s) notify(s.error().message, true);
+            if (ImGui::MenuItem("Revert to Saved", nullptr, false, cur && cur->modified)) (void)revert_script(cur->key);
+            ImGui::Separator();
+            if (ImGui::MenuItem("Open in External Editor", nullptr, false, cur != nullptr)) {
+                const auto [l, c] = script_cursor(cur->key);
+                if (auto s = open_in_code_editor(cur->path.string(), l, c); !s) notify(s.error().message, true);
+            }
+            if (ImGui::MenuItem("Show in Folder", nullptr, false, cur != nullptr)) (void)show_in_file_manager(cur->path.string());
+            if (ImGui::MenuItem("Close Tab", "Ctrl+W", false, cur != nullptr)) st.confirm_close = cur->key;
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Edit", cur != nullptr)) {
+            TextEditor& e = cur->editor;
+            if (ImGui::MenuItem("Undo", "Ctrl+Z", false, e.CanUndo())) e.Undo();
+            if (ImGui::MenuItem("Redo", "Ctrl+Y", false, e.CanRedo())) e.Redo();
+            ImGui::Separator();
+            if (ImGui::MenuItem("Cut", "Ctrl+X")) e.Cut();
+            if (ImGui::MenuItem("Copy", "Ctrl+C")) e.Copy();
+            if (ImGui::MenuItem("Paste", "Ctrl+V")) e.Paste();
+            if (ImGui::MenuItem("Select All", "Ctrl+A")) e.SelectAll();
+            ImGui::Separator();
+            if (ImGui::MenuItem("Find / Replace", "Ctrl+F")) e.OpenFindReplaceWindow();
+            if (ImGui::MenuItem("Select Next Occurrence", "Ctrl+D")) e.AddNextOccurrence();
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Go", cur != nullptr)) {
+            if (ImGui::MenuItem("Go to Line...", "Ctrl+G")) st.open_goto = true;
+            if (ImGui::MenuItem("Go to Symbol...", "Ctrl+Shift+O", false, cur && cur->luau)) st.open_symbols = true;
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("View", cur != nullptr)) {
+            TextEditor& e = cur->editor;
+            bool v = e.IsShowWhitespacesEnabled();
+            if (ImGui::MenuItem("Whitespace", nullptr, &v)) e.SetShowWhitespacesEnabled(v);
+            v = e.IsWordWrapEnabled();
+            if (ImGui::MenuItem("Word Wrap", nullptr, &v)) e.SetWordWrapEnabled(v);
+            v = e.IsShowMiniMapEnabled();
+            if (ImGui::MenuItem("Minimap", nullptr, &v)) e.SetShowMiniMapEnabled(v);
+            ImGui::MenuItem("Problems List", nullptr, &st.show_problems);
+            ImGui::EndMenu();
+        }
+        ImGui::EndMenuBar();
+    }
+
+    if (st.tabs.empty()) {
+        ImGui::Dummy(ImVec2(0, tk::kSpace3));
+        ImGui::TextColored(tk::kTextMuted, "No file open. Double-click a script in Assets, choose Edit Script, or:");
+        if (kit::icon_text_button("New Script", kit::Icon::Plus, true)) {
+            if (auto id = create_script(); id) {
+                if (const auto* rec = db_ ? db_->find(*id) : nullptr) (void)edit_in_studio(rec->path);
+            } else {
+                notify(id.error().message, true);
+            }
+        }
+        ImGui::End();
+        return;
+    }
+
+    // Keys while this window has focus (Studio's own Ctrl+S saves the scene elsewhere).
+    if (script_editor_focused_ && cur) {
+        const ImGuiIO& io = ImGui::GetIO();
+        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
+            if (io.KeyShift) {
+                if (auto s = save_all_scripts(); !s) notify(s.error().message, true);
+            } else if (auto s = save_script(); !s) {
+                notify(s.error().message, true);
+            }
+        }
+        if (io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_G, false)) st.open_goto = true;
+        if (io.KeyCtrl && io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_O, false) && cur->luau) st.open_symbols = true;
+        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_W, false)) st.confirm_close = cur->key;
+    }
+
+    // Tabs.
+    if (ImGui::BeginTabBar("##scripttabs", ImGuiTabBarFlags_Reorderable | ImGuiTabBarFlags_FittingPolicyScroll |
+                                               ImGuiTabBarFlags_AutoSelectNewTabs)) {
+        for (std::size_t i = 0; i < st.tabs.size(); ++i) {
+            ScriptEditorState::Tab& t = *st.tabs[i];
+            st.sync(t);
+            bool open = true;
+            ImGuiTabItemFlags flags = t.modified ? ImGuiTabItemFlags_UnsavedDocument : 0;
+            if (st.select == static_cast<int>(i)) flags |= ImGuiTabItemFlags_SetSelected;
+            const std::string label = std::format("{}###{}", fs::Path(t.key).filename().string(), t.key);
+            if (ImGui::BeginTabItem(label.c_str(), &open, flags)) {
+                st.active = static_cast<int>(i);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::IsItemHovered()) kit::tooltip(t.key.c_str());
+            if (!open) st.confirm_close = t.key;
+        }
+        ImGui::EndTabBar();
+    }
+    st.select = -1;
+    cur = st.active >= 0 && st.active < static_cast<int>(st.tabs.size()) ? st.tabs[static_cast<std::size_t>(st.active)].get() : nullptr;
+    if (!cur) {
+        ImGui::End();
+        return;
+    }
+
+    if (cur->disk_changed) {
+        ImGui::PushStyleColor(ImGuiCol_Text, tk::kWarning);
+        ImGui::TextUnformatted("This file changed on disk while you were editing it.");
+        ImGui::PopStyleColor();
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Reload")) (void)revert_script(cur->key);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Keep Mine")) cur->disk_changed = false;
+    }
+
+    // Re-check the script shortly after typing stops.
+    if (cur->analysis_stale && now_seconds() - cur->edited_at > 0.3) st.analyse(*cur);
+
+    const float status_h = ImGui::GetFrameHeightWithSpacing();
+    const std::size_t problems = cur->analysis.diagnostics.size();
+    const float list_h = st.show_problems && problems > 0 ? std::min(6.0f, static_cast<float>(problems)) * ImGui::GetTextLineHeightWithSpacing() + 8.0f : 0.0f;
+    if (cur->focus) {
+        cur->editor.SetFocus();
+        cur->focus = false;
+    }
+    cur->editor.Render("##text", ImVec2(0, -(status_h + list_h)));
+    st.sync(*cur);
+
+    // Problems of this file.
+    if (list_h > 0 && ImGui::BeginChild("##problems", ImVec2(0, list_h), ImGuiChildFlags_Borders)) {
+        for (const script::ScriptDiagnostic& d : cur->analysis.diagnostics) {
+            const bool err = d.severity == script::DiagnosticSeverity::Error;
+            ImGui::PushStyleColor(ImGuiCol_Text, err ? tk::kDanger : tk::kWarning);
+            const std::string row = std::format("{}  {}:{}  {}", err ? "error" : "warning", d.line, d.column, d.message);
+            if (ImGui::Selectable(row.c_str())) {
+                cur->editor.SetCursor(TextEditor::DocPos(static_cast<std::size_t>(d.line - 1), static_cast<std::size_t>(d.column - 1)));
+                cur->editor.ScrollToLine(static_cast<std::size_t>(d.line - 1));
+                cur->editor.SetFocus();
+            }
+            ImGui::PopStyleColor();
+        }
+    }
+    if (list_h > 0) ImGui::EndChild();
+
+    // Status bar.
+    {
+        const auto p = cur->editor.GetMainCursorPosition();
+        ImGui::TextColored(tk::kTextMuted, "Ln %d, Col %d   %s   %s", static_cast<int>(p.line) + 1, static_cast<int>(p.index) + 1,
+                           cur->editor.GetLanguageName().c_str(), cur->modified ? "modified" : "saved");
+        if (cur->luau) {
+            ImGui::SameLine();
+            const std::size_t e = cur->analysis.error_count(), w = cur->analysis.warning_count();
+            if (e) ImGui::TextColored(tk::kDanger, "  %zu error%s", e, e == 1 ? "" : "s");
+            else ImGui::TextColored(tk::kTextMuted, "  no errors");
+            if (w) {
+                ImGui::SameLine();
+                ImGui::TextColored(tk::kWarning, " %zu warning%s", w, w == 1 ? "" : "s");
+            }
+        }
+        if (play_state_ != PlayState::Editing) {
+            ImGui::SameLine();
+            ImGui::TextColored(tk::kAccent, "   Save to hot-reload in the running game");
+        }
+    }
+
+    // Go to line.
+    if (st.open_goto) {
+        ImGui::OpenPopup("Go to Line");
+        st.open_goto = false;
+        st.goto_text.clear();
+    }
+    if (ImGui::BeginPopup("Go to Line")) {
+        ImGui::Text("Line (1-%zu):", cur->editor.GetLineCount());
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        if (ImGui::InputText("##line", &st.goto_text, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CharsDecimal)) {
+            const int line = std::atoi(st.goto_text.c_str());
+            if (line > 0) {
+                cur->editor.SetCursor(TextEditor::DocPos(static_cast<std::size_t>(line - 1), 0));
+                cur->editor.ScrollToLine(static_cast<std::size_t>(line - 1));
+                cur->editor.SetFocus();
+            }
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    // Go to symbol.
+    if (st.open_symbols) {
+        ImGui::OpenPopup("Go to Symbol");
+        st.open_symbols = false;
+        st.symbol_filter.clear();
+        cur->analysis_stale = true;
+        st.analyse(*cur);
+    }
+    if (ImGui::BeginPopup("Go to Symbol")) {
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        const bool enter = ImGui::InputTextWithHint("##sym", "function or field", &st.symbol_filter, ImGuiInputTextFlags_EnterReturnsTrue);
+        int shown = 0;
+        for (const script::ScriptSymbol& s : cur->analysis.symbols) {
+            if (!st.symbol_filter.empty()) {
+                std::string a = s.name, b = st.symbol_filter;
+                for (char& c : a) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                for (char& c : b) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (a.find(b) == std::string::npos) continue;
+            }
+            const std::string row = std::format("{}{}  :{}", s.function ? "fn " : "   ", s.name, s.line);
+            if (ImGui::Selectable(row.c_str()) || (enter && shown == 0)) {
+                cur->editor.SetCursor(TextEditor::DocPos(static_cast<std::size_t>(s.line - 1), 0));
+                cur->editor.ScrollToLine(static_cast<std::size_t>(s.line - 1));
+                cur->editor.SetFocus();
+                ImGui::CloseCurrentPopup();
+            }
+            ++shown;
+        }
+        if (shown == 0) ImGui::TextDisabled("No matching function or field");
+        ImGui::EndPopup();
+    }
+    // Closing a modified tab.
+    if (!st.confirm_close.empty()) {
+        if (!script_modified(st.confirm_close)) {
+            (void)close_script(st.confirm_close);
+            st.confirm_close.clear();
+        } else if (!ImGui::IsPopupOpen("Unsaved Script")) {
+            ImGui::OpenPopup("Unsaved Script");
+        }
+    }
+    if (ImGui::BeginPopupModal("Unsaved Script", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::Text("Save changes to %s before closing it?", st.confirm_close.c_str());
+        if (ImGui::Button("Save", ImVec2(110, 0))) {
+            if (auto s = save_script(st.confirm_close); !s) notify(s.error().message, true);
+            else (void)close_script(st.confirm_close);
+            st.confirm_close.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Don't Save", ImVec2(110, 0))) {
+            (void)close_script(st.confirm_close, true);
+            st.confirm_close.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(110, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            st.confirm_close.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::End();
+}
+
+} // namespace gamut::editor

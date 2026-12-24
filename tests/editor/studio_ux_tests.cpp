@@ -9,6 +9,7 @@
 #include "gamut/core/log.hpp"
 #include "gamut/editor/demo_script.hpp"
 #include "gamut/editor/editor.hpp"
+#include "renderdoc_app.h"
 #include "gamut/assets/shipped_textures.hpp"
 #include "gamut/gameplay/framework.hpp"
 #include "gamut/core/fs.hpp"
@@ -302,7 +303,9 @@ TEST_CASE("studio scripts: New Script, Open in Code Editor and error jumps (ADR-
     CHECK_FALSE(h.ed->open_in_code_editor("../../etc/passwd").ok());
     CHECK(h.ed->resolve_project_file("gamut.project") == (proj / "gamut.project").lexically_normal());
 
-    // A Console line or a compile error opens at its line.
+    // A Console line or a compile error opens at its line (in the external editor when the
+    // Script Editor preference is off; ADR-0978 covers the in-Studio route).
+    h.ed->set_studio_script_editor(false);
     CHECK(h.ed->open_source_location("[script] gameplay/door.luau:12: attempt to call a nil value"));
     REQUIRE(launched.size() == 2);
     CHECK(launched[1][2] == "12");
@@ -5619,4 +5622,197 @@ TEST_CASE("studio: orthographic views, camera speed and pilot behave like Unreal
     h.ed->undo();
     CHECK(h.ed->edit_scene().world().get<scene::Transform>(h.ed->edit_scene().find(s.uuid(lamp)))->position.x ==
           doctest::Approx(0.0f));
+}
+
+TEST_CASE("studio scripts: the in-Studio Script Editor edits, checks, saves and hot-reloads (ADR-0978)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    const sfs::path proj = h.dir / "Edit";
+    REQUIRE(h.ed->create_project(proj, "Edit", "3d").ok());
+    h.frames(2);
+    int external = 0;
+    h.ed->set_code_editor_launcher([&](const std::vector<std::string>&, const fs::Path&) {
+        ++external;
+        return Status{};
+    });
+    CHECK(std::string_view(editor::panel_title(editor::Panel::ScriptEditor)) == "Script Editor");
+    CHECK(editor::Editor::script_editor_supports("scripts/a.luau"));
+    CHECK(editor::Editor::script_editor_supports("shaders/x.vshader"));
+    CHECK_FALSE(editor::Editor::script_editor_supports("models/hero.glb"));
+
+    auto made = h.ed->create_script("gameplay/door");
+    REQUIRE(made);
+    // A Console line opens in the Script Editor at its line (the default preference).
+    REQUIRE(h.ed->studio_script_editor());
+    CHECK(h.ed->open_source_location("[script] gameplay/door.luau:6: attempt to call a nil value"));
+    CHECK(external == 0);
+    REQUIRE(h.ed->open_scripts() == std::vector<std::string>{"gameplay/door.luau"});
+    CHECK(h.ed->active_script() == "gameplay/door.luau");
+    CHECK(h.ed->panel_open(editor::Panel::ScriptEditor));
+    CHECK(h.ed->script_cursor("gameplay/door.luau").first == 6);
+    CHECK_FALSE(h.ed->script_modified("gameplay/door.luau"));
+    CHECK(h.ed->script_analysis("gameplay/door.luau").diagnostics.empty());
+    h.frames(2); // draws the editor with its tab
+
+    // Typing a mistake: errors and warnings appear before saving.
+    const std::string broken = "local Door = {}\nfunction Door:updtae(dt)\n    local e = scene.fnd(\"Key\"\n    return e\nend\nreturn Door\n";
+    REQUIRE(h.ed->set_script_text("gameplay/door.luau", broken).ok());
+    CHECK(h.ed->script_modified("gameplay/door.luau"));
+    CHECK(h.ed->modified_script_count() == 1);
+    auto a = h.ed->script_analysis("gameplay/door.luau");
+    CHECK(a.error_count() >= 1);
+    const std::string fixed = "local Door = {}\nfunction Door:updtae(dt)\n    local e = scene.fnd(\"Key\")\n    return e, dt\nend\nreturn Door\n";
+    REQUIRE(h.ed->set_script_text("gameplay/door.luau", fixed).ok());
+    a = h.ed->script_analysis("gameplay/door.luau");
+    CHECK(a.error_count() == 0);
+    CHECK(a.warning_count() == 2); // updtae, scene.fnd
+    h.frames(2);
+
+    // Closing with edits is refused; saving writes the file and clears the mark.
+    CHECK_FALSE(h.ed->close_script("gameplay/door.luau").ok());
+    REQUIRE(h.ed->save_script("gameplay/door.luau").ok());
+    CHECK_FALSE(h.ed->script_modified("gameplay/door.luau"));
+    CHECK(*fs::read_text(proj / "assets/gameplay/door.luau") == fixed);
+
+    // A change on disk follows into an unmodified tab; with edits, the tab asks.
+    {
+        std::ofstream f(proj / "assets/gameplay/door.luau", std::ios::binary | std::ios::trunc);
+        f << "return {}\n";
+    }
+    sfs::last_write_time(proj / "assets/gameplay/door.luau", sfs::file_time_type::clock::now() + std::chrono::seconds(2));
+    h.ed->poll_script_files();
+    CHECK(h.ed->script_text("gameplay/door.luau") == "return {}\n");
+    REQUIRE(h.ed->set_script_text("gameplay/door.luau", "return { mine = true }\n").ok());
+    {
+        std::ofstream f(proj / "assets/gameplay/door.luau", std::ios::binary | std::ios::trunc);
+        f << "return { theirs = true }\n";
+    }
+    sfs::last_write_time(proj / "assets/gameplay/door.luau", sfs::file_time_type::clock::now() + std::chrono::seconds(4));
+    h.ed->poll_script_files();
+    CHECK(h.ed->script_changed_on_disk("gameplay/door.luau"));
+    CHECK(h.ed->script_text("gameplay/door.luau") == "return { mine = true }\n");
+    h.frames(1); // the reload bar
+    REQUIRE(h.ed->revert_script("gameplay/door.luau").ok());
+    CHECK(h.ed->script_text("gameplay/door.luau") == "return { theirs = true }\n");
+    CHECK_FALSE(h.ed->script_changed_on_disk("gameplay/door.luau"));
+
+    // Quit asks while a script has unsaved edits.
+    REQUIRE(h.ed->set_script_text("gameplay/door.luau", "return 1\n").ok());
+    CHECK_FALSE(h.ed->request_quit());
+    REQUIRE(h.ed->save_all_scripts().ok());
+    CHECK(h.ed->modified_script_count() == 0);
+
+    // Shaders open too; binary files and files outside the project do not.
+    CHECK_FALSE(h.ed->edit_in_studio("../../etc/passwd").ok());
+    REQUIRE(h.ed->close_script("gameplay/door.luau").ok());
+    CHECK(h.ed->open_scripts().empty());
+
+    // With the preference off, scripts go to the external editor.
+    h.ed->set_studio_script_editor(false);
+    REQUIRE(h.ed->open_script("gameplay/door.luau", 2).ok());
+    CHECK(external == 1);
+    CHECK(h.ed->open_scripts().empty());
+    h.ed->set_studio_script_editor(true);
+}
+
+namespace {
+// A stand-in for RenderDoc's API table: records what Studio asks for (ADR-0979).
+struct FakeRenderDoc {
+    int triggers = 0;
+    std::uint32_t multi = 0;
+    std::string path_template;
+    std::vector<std::string> files;
+    std::string opened;
+};
+FakeRenderDoc g_rd;
+void RENDERDOC_CC rd_version(int* a, int* b, int* c) { *a = 1, *b = 6, *c = 0; }
+void RENDERDOC_CC rd_trigger() { ++g_rd.triggers; }
+void RENDERDOC_CC rd_multi(uint32_t n) { g_rd.multi = n; }
+void RENDERDOC_CC rd_set_template(const char* t) { g_rd.path_template = t; }
+const char* RENDERDOC_CC rd_get_template() { return g_rd.path_template.c_str(); }
+uint32_t RENDERDOC_CC rd_count() { return static_cast<uint32_t>(g_rd.files.size()); }
+uint32_t RENDERDOC_CC rd_capture(uint32_t i, char* name, uint32_t* len, uint64_t* when) {
+    if (i >= g_rd.files.size()) return 0;
+    if (len) *len = static_cast<uint32_t>(g_rd.files[i].size() + 1);
+    if (name) std::memcpy(name, g_rd.files[i].c_str(), g_rd.files[i].size() + 1);
+    if (when) *when = 0;
+    return 1;
+}
+uint32_t RENDERDOC_CC rd_connected() { return 0; }
+uint32_t RENDERDOC_CC rd_launch(uint32_t, const char* cmd) {
+    g_rd.opened = cmd ? cmd : "";
+    return 1;
+}
+void RENDERDOC_CC rd_mask(uint32_t, uint32_t) {}
+} // namespace
+
+TEST_CASE("studio debugging: one-click RenderDoc capture from the Frame Debugger and the Console (ADR-0979)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    const sfs::path proj = h.dir / "Capture";
+    REQUIRE(h.ed->create_project(proj, "Capture Test", "3d").ok());
+    h.frames(2);
+
+    // Without RenderDoc: the buttons and the command explain how to get it.
+    h.ed->set_gpu_capture(nullptr);
+    CHECK_FALSE(h.ed->gpu_capture_available());
+    CHECK(h.ed->gpu_capture_status().find("Load RenderDoc") != std::string::npos);
+    CHECK(h.ed->capture_gpu_frame().error().code == ErrorCode::Unsupported);
+    CHECK_FALSE(h.ed->run_console_line("gpu_capture"));
+    h.ed->show_panel(editor::Panel::FrameDebugger);
+    h.frames(2);
+
+    // The preference is saved and read back before an Editor exists (main.cpp does that).
+    CHECK_FALSE(editor::Editor::renderdoc_preference(h.ed->preferences_file()));
+    h.ed->set_load_renderdoc_at_startup(true);
+    CHECK(editor::Editor::renderdoc_preference(h.ed->preferences_file()));
+    h.ed->set_load_renderdoc_at_startup(false);
+    CHECK_FALSE(editor::Editor::renderdoc_preference(h.ed->preferences_file()));
+
+    g_rd = FakeRenderDoc{};
+    RENDERDOC_API_1_6_0 table{};
+    table.GetAPIVersion = rd_version;
+    table.TriggerCapture = rd_trigger;
+    table.TriggerMultiFrameCapture = rd_multi;
+    table.SetCaptureFilePathTemplate = rd_set_template;
+    table.GetCaptureFilePathTemplate = rd_get_template;
+    table.GetNumCaptures = rd_count;
+    table.GetCapture = rd_capture;
+    table.IsTargetControlConnected = rd_connected;
+    table.LaunchReplayUI = rd_launch;
+    table.MaskOverlayBits = rd_mask;
+    h.ed->set_gpu_capture(std::make_shared<platform::GpuCapture>(platform::GpuCapture::from_api_table(&table)));
+    REQUIRE(h.ed->gpu_capture_available());
+    CHECK(h.ed->open_gpu_capture().error().code == ErrorCode::NotFound);
+
+    // Capture: files go to <project>/.gamut/captures/<project name>, and Studio keeps drawing
+    // until RenderDoc reports the file.
+    REQUIRE(h.ed->capture_gpu_frame());
+    CHECK(g_rd.triggers == 1);
+    CHECK(sfs::is_directory(proj / ".gamut" / "captures"));
+    CHECK(g_rd.path_template == (proj / ".gamut" / "captures" / "Capture_Test").string());
+    CHECK(std::string(h.ed->continuous_frame_reason() ? h.ed->continuous_frame_reason() : "") == "GPU capture");
+    g_rd.files.push_back(g_rd.path_template + "_frame42.rdc");
+    h.frames(2);
+    {
+        const char* why = h.ed->continuous_frame_reason(); // other work (an open panel) may keep drawing
+        CHECK(std::string(why ? why : "") != "GPU capture");
+    }
+    REQUIRE(h.ed->gpu_captures().size() == 1);
+    REQUIRE(h.ed->open_gpu_capture());
+    CHECK(g_rd.opened == "\"" + g_rd.files[0] + "\"");
+
+    // The Console command takes a frame count, or "open".
+    auto r = h.ed->run_console_line("gpu_capture 3");
+    REQUIRE(r);
+    CHECK(g_rd.multi == 3u);
+    CHECK(r->find("3 frames") != std::string::npos);
+    CHECK_FALSE(h.ed->run_console_line("gpu_capture lots"));
+    g_rd.opened.clear();
+    REQUIRE(h.ed->run_console_line("gpu_capture open"));
+    CHECK_FALSE(g_rd.opened.empty());
+    h.frames(2); // the Frame Debugger draws its RenderDoc bar with a connected capture
+    h.ed->set_gpu_capture(nullptr);
 }
