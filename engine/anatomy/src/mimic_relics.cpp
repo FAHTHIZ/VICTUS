@@ -897,7 +897,7 @@ makeup.lip_color 0.45 0.1 0.09
 look.textures 2048
 hair.style bob
 hair.density 2
-hair.fringe 1.1
+hair.fringe 0.9
 hair.sides 1.6
 hair.layers 0.55
 hair.part 0
