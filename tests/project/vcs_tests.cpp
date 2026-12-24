@@ -410,3 +410,106 @@ TEST_CASE("vcs: push, branches, history, restore and line diffs against a real g
     sfs::remove_all(remote, ec);
     sfs::remove_all(other, ec);
 }
+
+TEST_CASE("vcs: merge branches, report and abort conflicts, delete branches against a real git (ADR-1058)") {
+    if (!process::find_executable("git")) {
+        MESSAGE("git not on PATH; skipped");
+        return;
+    }
+    const sfs::path dir = fresh("merge");
+    REQUIRE(vcs_init(dir, "/usr/bin/gamut"));
+    git_ok(dir, {"config", "user.name", "Gamut Test"});
+    git_ok(dir, {"config", "user.email", "test@example.invalid"});
+    git_ok(dir, {"config", "commit.gpgsign", "false"});
+    REQUIRE(fs::write_text_atomic(dir / "game.luau", "local speed = 4\nreturn speed\n"));
+    REQUIRE(vcs_commit(dir, "First"));
+    auto st = vcs_status(dir);
+    REQUIRE(st);
+    const std::string main_branch = st->branch;
+    REQUIRE_FALSE(main_branch.empty());
+
+    // A feature branch with one more file: merging it into main fast-forwards.
+    REQUIRE(vcs_create_branch(dir, "feature/hud"));
+    REQUIRE(fs::write_text_atomic(dir / "hud.luau", "return {}\n"));
+    REQUIRE(vcs_commit(dir, "HUD"));
+    REQUIRE(vcs_switch_branch(dir, main_branch));
+    CHECK_FALSE(vcs_merge(dir, main_branch)); // not into itself
+    CHECK_FALSE(vcs_merge(dir, "no-such-branch"));
+    auto ff = vcs_merge(dir, "feature/hud");
+    REQUIRE(ff);
+    CHECK(ff->fast_forward);
+    CHECK(ff->conflicts.empty());
+    CHECK_FALSE(ff->commit.empty());
+    CHECK(sfs::exists(dir / "hud.luau"));
+    auto again = vcs_merge(dir, "feature/hud");
+    REQUIRE(again);
+    CHECK(again->up_to_date);
+
+    // Merged: a plain delete works; the current branch cannot be deleted.
+    CHECK_FALSE(vcs_delete_branch(dir, main_branch));
+    REQUIRE(vcs_delete_branch(dir, "feature/hud"));
+    CHECK_FALSE(vcs_delete_branch(dir, "feature/hud")); // gone
+
+    // Uncommitted tracked changes refuse a merge.
+    REQUIRE(vcs_create_branch(dir, "tuning"));
+    REQUIRE(fs::write_text_atomic(dir / "game.luau", "local speed = 9\nreturn speed\n"));
+    REQUIRE(vcs_commit(dir, "Faster"));
+    REQUIRE(vcs_switch_branch(dir, main_branch));
+    REQUIRE(fs::write_text_atomic(dir / "game.luau", "local speed = 2\nreturn speed\n"));
+    {
+        auto dirty = vcs_merge(dir, "tuning");
+        REQUIRE_FALSE(dirty);
+        CHECK(dirty.error().message.find("commit or discard") != std::string::npos);
+    }
+    REQUIRE(vcs_commit(dir, "Slower"));
+
+    // An unmerged branch needs a forced delete.
+    {
+        auto keep = vcs_delete_branch(dir, "tuning");
+        REQUIRE_FALSE(keep);
+        CHECK(keep.error().code == ErrorCode::Unsupported);
+    }
+
+    // Both changed the same line: the merge stops with the conflict listed; abort restores main.
+    auto clash = vcs_merge(dir, "tuning");
+    REQUIRE(clash);
+    REQUIRE(clash->conflicts.size() == 1);
+    CHECK(clash->conflicts[0] == "game.luau");
+    CHECK(vcs_merge_in_progress(dir));
+    CHECK_FALSE(vcs_merge(dir, "tuning")); // one at a time
+    {
+        auto during = vcs_status(dir);
+        REQUIRE(during);
+        const VcsFile* f = find(*during, "game.luau");
+        REQUIRE(f);
+        CHECK(f->change == VcsChange::Conflicted);
+    }
+    REQUIRE(vcs_merge_abort(dir));
+    CHECK_FALSE(vcs_merge_in_progress(dir));
+    CHECK_FALSE(vcs_merge_abort(dir));
+    {
+        auto text = fs::read_text(dir / "game.luau");
+        REQUIRE(text);
+        CHECK(*text == "local speed = 2\nreturn speed\n");
+    }
+
+    // Resolving and committing finishes a merge; then the branch deletes without force.
+    REQUIRE(vcs_merge(dir, "tuning"));
+    REQUIRE(fs::write_text_atomic(dir / "game.luau", "local speed = 5\nreturn speed\n"));
+    REQUIRE(vcs_commit(dir, "Merge tuning"));
+    CHECK_FALSE(vcs_merge_in_progress(dir));
+    REQUIRE(vcs_delete_branch(dir, "tuning"));
+
+    // A forced delete drops an unmerged branch.
+    REQUIRE(vcs_create_branch(dir, "spike"));
+    REQUIRE(fs::write_text_atomic(dir / "spike.luau", "return 1\n"));
+    REQUIRE(vcs_commit(dir, "Spike"));
+    REQUIRE(vcs_switch_branch(dir, main_branch));
+    REQUIRE_FALSE(vcs_delete_branch(dir, "spike"));
+    REQUIRE(vcs_delete_branch(dir, "spike", true));
+    auto branches = vcs_branches(dir);
+    REQUIRE(branches);
+    CHECK(branches->size() == 1);
+    std::error_code ec;
+    sfs::remove_all(dir, ec);
+}

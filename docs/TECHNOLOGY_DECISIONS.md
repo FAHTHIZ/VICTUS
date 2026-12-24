@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1058: Merge and delete branches in Studio Version Control
+
+**Status:** Accepted (2026-12-24). Extends ADR-0580 and ADR-1050.
+
+**Context.** Studio could create and switch branches (ADR-1050) but not bring a finished branch back or remove it, so the usual feature-branch loop (branch, work, merge into main, delete) still sent people to a terminal. Unity's Plastic SCM window, Unreal's revision control and every Git GUI merge and delete branches.
+
+**Decision.** `project::vcs_merge(root, branch)` runs `git merge --no-edit` (scenes and prefabs go through the Gamut merge driver when installed), refusing a merge into itself, an unknown branch, a merge already in progress and uncommitted tracked changes. It returns up-to-date, fast-forward, the new short hash, or the conflicted files (`git diff --diff-filter=U`) with the merge left in progress; `vcs_merge_in_progress` checks `MERGE_HEAD` and `vcs_merge_abort` runs `git merge --abort`. `vcs_delete_branch(root, name, force)` refuses the current branch and, without force, a branch whose commits are not merged (Unsupported, naming the current branch), so nothing is lost by accident. In Studio, right-clicking a branch in the branch list offers Merge into the current branch, Delete Branch and Force Delete; merges are refused with unsaved scene edits or during Play, a pull or a push, and reopen the open scene. While a merge waits, the panel shows a bar with the conflicted files and Abort Merge; committing finishes the merge as usual.
+
+**Consequences.** The feature-branch loop works without leaving Studio. Not covered: a three-way conflict view (conflicts are fixed in a text editor or by the merge driver's markers), renaming branches, merging remote-only branches, and rebase. Merges run on the UI thread. Evidence: `gamut_project_tests` "vcs: merge branches, report and abort conflicts, delete branches against a real git (ADR-1058)" (fast-forward, up to date, dirty refusal, unmerged delete refusal, conflict list and status, abort, resolve and commit, forced delete); the Studio wiring is compiled with the `-Werror -Wshadow=local` dev preset and drawn by the existing Version Control editor test.
+
 ### ADR-1057: Failing project tests in the Problems panel
 
 **Status:** Accepted (2026-12-24). Extends ADR-0850.

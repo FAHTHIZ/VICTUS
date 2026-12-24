@@ -628,6 +628,93 @@ Status vcs_switch_branch(const fs::Path& root, std::string_view name) {
     return {};
 }
 
+namespace {
+
+Result<std::size_t> tracked_changes(const fs::Path& root) {
+    auto st = vcs_status(root);
+    if (!st) return std::move(st).error();
+    return static_cast<std::size_t>(
+        std::count_if(st->files.begin(), st->files.end(), [](const VcsFile& f) { return f.change != VcsChange::Untracked; }));
+}
+
+bool local_branch_exists(const fs::Path& root, std::string_view name) {
+    auto r = run_git(root, {"show-ref", "--verify", "--quiet", "refs/heads/" + std::string(name)}, 10000);
+    return r && r->ok();
+}
+
+} // namespace
+
+Status vcs_delete_branch(const fs::Path& root, std::string_view name, bool force) {
+    if (name.empty() || name.starts_with("-")) return make_error(ErrorCode::InvalidArgument, "bad branch name");
+    if (!local_branch_exists(root, name)) return make_error(ErrorCode::NotFound, std::format("there is no local branch named {}", name));
+    auto st = vcs_status(root);
+    if (!st) return std::move(st).error();
+    if (st->branch == name) return make_error(ErrorCode::InvalidArgument, "you cannot delete the branch you are on; switch to another one first");
+    auto r = run_git(root, {"branch", force ? "-D" : "-d", "--", std::string(name)}, 30000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) {
+        if (r->output.find("not fully merged") != std::string::npos)
+            return make_error(ErrorCode::Unsupported, std::format("{} has commits that are not in {}; merge it first, or force the delete "
+                                                                  "to throw those commits away",
+                                                                  name, st->branch.empty() ? std::string("this branch") : st->branch));
+        return make_error(ErrorCode::IoError, "could not delete the branch: " + trim(r->output));
+    }
+    return {};
+}
+
+bool vcs_merge_in_progress(const fs::Path& root) {
+    auto r = run_git(root, {"rev-parse", "-q", "--verify", "MERGE_HEAD"}, 10000);
+    return r && r->ok() && !trim(r->output).empty();
+}
+
+Status vcs_merge_abort(const fs::Path& root) {
+    if (!vcs_merge_in_progress(root)) return make_error(ErrorCode::InvalidArgument, "no merge is in progress");
+    auto r = run_git(root, {"merge", "--abort"}, 60000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "could not abort the merge: " + trim(r->output));
+    return {};
+}
+
+Result<VcsMergeResult> vcs_merge(const fs::Path& root, std::string_view name) {
+    if (name.empty() || name.starts_with("-")) return make_error(ErrorCode::InvalidArgument, "bad branch name");
+    if (!local_branch_exists(root, name)) return make_error(ErrorCode::NotFound, std::format("there is no local branch named {}", name));
+    if (vcs_merge_in_progress(root)) return make_error(ErrorCode::InvalidArgument, "a merge is already in progress; resolve and commit it, or abort it");
+    auto st = vcs_status(root);
+    if (!st) return std::move(st).error();
+    if (st->branch == name) return make_error(ErrorCode::InvalidArgument, "a branch cannot be merged into itself");
+    auto changed = tracked_changes(root);
+    if (!changed) return std::move(changed).error();
+    if (*changed)
+        return make_error(ErrorCode::InvalidArgument, std::format("{} file{} changed since the last commit; commit or discard {} before merging",
+                                                                  *changed, *changed == 1 ? " has" : "s have", *changed == 1 ? "it" : "them"));
+    auto before = run_git(root, {"rev-parse", "HEAD"}, 10000);
+    if (!before) return std::move(before).error();
+    auto r = run_git(root, {"-c", "core.editor=true", "merge", "--no-edit", "--", std::string(name)}, 120000);
+    if (!r) return std::move(r).error();
+    VcsMergeResult out;
+    out.output = last_line(r->output);
+    if (!r->ok()) {
+        auto u = run_git(root, {"diff", "--name-only", "--diff-filter=U"}, 30000);
+        if (u && u->ok()) {
+            std::string_view rest = u->output;
+            while (!rest.empty()) {
+                const std::size_t nl = rest.find('\n');
+                std::string line = trim(std::string(rest.substr(0, nl)));
+                if (!line.empty()) out.conflicts.push_back(std::move(line));
+                if (nl == std::string_view::npos) break;
+                rest.remove_prefix(nl + 1);
+            }
+        }
+        if (out.conflicts.empty())
+            return make_error(ErrorCode::IoError, "git merge failed: " + (out.output.empty() ? std::string("no output") : out.output));
+        return out;
+    }
+    out.up_to_date = r->output.find("Already up to date") != std::string::npos;
+    out.fast_forward = r->output.find("Fast-forward") != std::string::npos;
+    if (auto h = run_git(root, {"rev-parse", "--short", "HEAD"}, 10000); h && h->ok()) out.commit = trim(h->output);
+    return out;
+}
+
 std::vector<VcsCommit> parse_git_log(std::string_view text) {
     std::vector<VcsCommit> out;
     std::size_t pos = 0;

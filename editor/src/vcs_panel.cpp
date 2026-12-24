@@ -143,6 +143,11 @@ Status Editor::vcs_refresh() {
         return std::move(st).error();
     }
     vcs_ = std::move(*st);
+    vcs_merging_ = vcs_->repository && project::vcs_merge_in_progress(project_->root());
+    vcs_merge_conflicts_.clear();
+    if (vcs_merging_)
+        for (const project::VcsFile& f : vcs_->files)
+            if (f.change == project::VcsChange::Conflicted) vcs_merge_conflicts_.push_back(f.path);
     return {};
 }
 
@@ -332,6 +337,61 @@ Status Editor::vcs_switch_branch(std::string_view name) {
     return vcs_refresh();
 }
 
+Result<project::VcsMergeResult> Editor::vcs_merge_branch(std::string_view name) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop Play before merging");
+    if (dirty()) return make_error(ErrorCode::InvalidArgument, "save or undo the scene's changes before merging");
+    if (vcs_pull_job_.valid() || vcs_push_job_.valid()) return make_error(ErrorCode::InvalidArgument, "wait for the pull or push to finish");
+    auto r = project::vcs_merge(project_->root(), name);
+    if (!r) return std::move(r).error();
+    const std::string current = vcs_ ? vcs_->branch : std::string();
+    if (!r->conflicts.empty()) {
+        vcs_message_ = std::format("Merging {} left {} conflict{}: fix {} and commit, or Abort Merge", name, r->conflicts.size(),
+                                   r->conflicts.size() == 1 ? "" : "s", r->conflicts.size() == 1 ? "it" : "them");
+        vcs_message_is_error_ = true;
+    } else if (r->up_to_date) {
+        vcs_message_ = std::format("{} has nothing new for {}", name, current.empty() ? std::string("this branch") : current);
+        vcs_message_is_error_ = false;
+    } else {
+        vcs_message_ = std::format("Merged {} into {} ({})", name, current.empty() ? std::string("this branch") : current, r->commit);
+        vcs_message_is_error_ = false;
+    }
+    // The merge may have changed the open scene's file, or written conflict markers into it.
+    if (!r->up_to_date) {
+        if (const std::string rel = scene_path_; !rel.empty()) {
+            auto p = project_->resolve(rel);
+            std::error_code ec;
+            if (p && sfs::exists(*p, ec)) {
+                if (Status st = open_scene(rel); !st) notify(std::format("Could not reopen {} after the merge: {}", rel, st.error().message), true);
+            }
+        }
+    }
+    (void)vcs_refresh();
+    return r;
+}
+
+Status Editor::vcs_abort_merge() {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop Play before aborting the merge");
+    GAMUT_TRY_STATUS(project::vcs_merge_abort(project_->root()));
+    if (const std::string rel = scene_path_; !rel.empty()) {
+        auto p = project_->resolve(rel);
+        std::error_code ec;
+        if (p && sfs::exists(*p, ec)) (void)open_scene(rel);
+    }
+    vcs_message_ = "Merge aborted; everything is as it was before it";
+    vcs_message_is_error_ = false;
+    return vcs_refresh();
+}
+
+Status Editor::vcs_delete_branch(std::string_view name, bool force) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    GAMUT_TRY_STATUS(project::vcs_delete_branch(project_->root(), name, force));
+    vcs_message_ = std::format("Deleted branch {}{}", name, force ? " and its unmerged commits" : "");
+    vcs_message_is_error_ = false;
+    return vcs_refresh();
+}
+
 Result<std::vector<project::VcsCommit>> Editor::vcs_history(std::string_view repo_path) {
     if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
     if (auto it = vcs_history_.find(std::string(repo_path)); it != vcs_history_.end()) return it->second;
@@ -413,6 +473,28 @@ void Editor::draw_version_control_panel() {
     }
     const project::VcsStatus& st = *vcs_;
 
+    // --- A merge waiting for its conflicts (ADR-1058) -------------------------------------------
+    if (vcs_merging_) {
+        kit::icon(kit::Icon::Warning, tk::kWarning);
+        ImGui::SameLine();
+        ImGui::PushTextWrapPos(0);
+        if (vcs_merge_conflicts_.empty())
+            ImGui::TextColored(tk::kWarning, "Merge in progress: every conflict is resolved; commit to finish it.");
+        else
+            ImGui::TextColored(tk::kWarning, "Merge in progress: %zu file%s with conflicts. Fix them, then commit.", vcs_merge_conflicts_.size(),
+                               vcs_merge_conflicts_.size() == 1 ? "" : "s");
+        ImGui::PopTextWrapPos();
+        for (const std::string& f : vcs_merge_conflicts_) ImGui::BulletText("%s", f.c_str());
+        if (ImGui::SmallButton("Abort Merge")) {
+            if (Status s = vcs_abort_merge(); !s) {
+                vcs_message_ = s.error().message;
+                vcs_message_is_error_ = true;
+            }
+        }
+        kit::tooltip("Throws the merge away and puts every file back as it was before it");
+        ImGui::Separator();
+    }
+
     // --- Branch, sync and set-up ---------------------------------------------------------------
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("Branch");
@@ -427,6 +509,29 @@ void Editor::draw_version_control_panel() {
                     vcs_message_ = s.error().message;
                     vcs_message_is_error_ = true;
                 }
+            }
+            if (!b.current && ImGui::BeginPopupContextItem()) { // ADR-1058
+                const std::string merge = std::format("Merge {} into {}", b.name, branch_label);
+                if (ImGui::MenuItem(merge.c_str(), nullptr, false, !vcs_merging_)) {
+                    if (auto m = vcs_merge_branch(b.name); !m) {
+                        vcs_message_ = m.error().message;
+                        vcs_message_is_error_ = true;
+                    }
+                }
+                ImGui::Separator();
+                if (ImGui::MenuItem("Delete Branch")) {
+                    if (Status s = vcs_delete_branch(b.name); !s) {
+                        vcs_message_ = s.error().message;
+                        vcs_message_is_error_ = true;
+                    }
+                }
+                if (ImGui::MenuItem("Force Delete (loses its unmerged commits)")) {
+                    if (Status s = vcs_delete_branch(b.name, true); !s) {
+                        vcs_message_ = s.error().message;
+                        vcs_message_is_error_ = true;
+                    }
+                }
+                ImGui::EndPopup();
             }
         }
         ImGui::Separator();
@@ -445,7 +550,7 @@ void Editor::draw_version_control_panel() {
         ImGui::EndCombo();
     }
     kit::tooltip("Switch branch (save the scene and commit or discard tracked changes first), or type a name to start a new branch "
-                 "from here; your uncommitted changes come with you.");
+                 "from here; your uncommitted changes come with you. Right-click another branch to merge or delete it.");
     ImGui::SameLine();
     if (!st.upstream.empty()) {
         ImGui::SameLine();

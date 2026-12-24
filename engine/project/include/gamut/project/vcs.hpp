@@ -125,6 +125,29 @@ struct VcsBranch {
 // changes (commit or discard first) so nothing is carried over or lost; untracked files are kept.
 [[nodiscard]] Status vcs_switch_branch(const fs::Path& root, std::string_view name);
 
+// ---- merge and delete branches (ADR-1058) -------------------------------------------------------
+
+// Deletes the local branch `name` (never the current one). Without `force` a branch whose
+// commits are not in the current branch is refused (Unsupported) so no work is lost; with it
+// the branch goes anyway (`git branch -D`). The remote branch is left alone.
+[[nodiscard]] Status vcs_delete_branch(const fs::Path& root, std::string_view name, bool force = false);
+
+struct VcsMergeResult {
+    bool up_to_date{false};   // nothing to merge
+    bool fast_forward{false}; // the current branch just moved ahead
+    std::string commit;       // short hash of the new HEAD (the merge commit, or the fast-forward target)
+    std::vector<std::string> conflicts; // repository-relative files left with conflicts; the merge stays in progress
+    std::string output;       // git's last line
+};
+// Merges the local branch `name` into the current one (`git merge --no-edit`; scenes go through
+// the Gamut merge driver when installed). Refuses while tracked files have uncommitted changes.
+// On conflicts the merge stays in progress: fix and commit, or vcs_merge_abort.
+[[nodiscard]] Result<VcsMergeResult> vcs_merge(const fs::Path& root, std::string_view name);
+// True while a merge waits for its conflicts to be resolved and committed.
+[[nodiscard]] bool vcs_merge_in_progress(const fs::Path& root);
+// `git merge --abort`: back to the state before the merge.
+[[nodiscard]] Status vcs_merge_abort(const fs::Path& root);
+
 struct VcsCommit {
     std::string hash;  // full
     std::string short_hash;

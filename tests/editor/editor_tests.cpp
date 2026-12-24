@@ -5373,6 +5373,37 @@ TEST_CASE("editor: Version Control pushes, switches and creates branches, shows 
     CHECK(ed.vcs()->upstream == "origin/feature/enemy");
     CHECK(git(remote, {"branch", "--list"}).find("feature/enemy") != std::string::npos);
     h.frames(2);
+
+    // ADR-1058: merge the branch into main (the enemy arrives in the open scene), then delete it.
+    REQUIRE(ed.vcs_switch_branch(main_branch).ok());
+    CHECK(ed.edit_scene().find_by_name("BranchEnemy").is_null());
+    CHECK_FALSE(ed.vcs_delete_branch(main_branch).ok()); // the current branch
+    auto merged = ed.vcs_merge_branch("feature/enemy");
+    REQUIRE(merged);
+    CHECK(merged->conflicts.empty());
+    CHECK_FALSE(ed.vcs_merging());
+    CHECK_FALSE(ed.edit_scene().find_by_name("BranchEnemy").is_null());
+    REQUIRE(ed.vcs_delete_branch("feature/enemy").ok());
+    CHECK(ed.vcs_branches().size() == 1);
+    h.frames(2);
+    // A conflicting merge stays in progress with its file listed until aborted.
+    REQUIRE(ed.vcs_create_branch("feature/rename").ok());
+    ed.rename(ed.edit_scene().find_by_name("BranchEnemy"), "RenamedOnBranch");
+    REQUIRE(ed.vcs_commit("Rename on the branch").ok());
+    REQUIRE(ed.vcs_switch_branch(main_branch).ok());
+    ed.rename(ed.edit_scene().find_by_name("BranchEnemy"), "RenamedOnMain");
+    REQUIRE(ed.vcs_commit("Rename on main").ok());
+    auto clash = ed.vcs_merge_branch("feature/rename");
+    REQUIRE(clash);
+    if (!clash->conflicts.empty()) { // the scene merge driver may resolve it by itself
+        CHECK(ed.vcs_merging());
+        CHECK(ed.vcs_merge_conflicts().size() == clash->conflicts.size());
+        h.frames(2); // the merge bar with Abort Merge
+        REQUIRE(ed.vcs_abort_merge().ok());
+        CHECK_FALSE(ed.vcs_merging());
+        CHECK_FALSE(ed.edit_scene().find_by_name("RenamedOnMain").is_null());
+    }
+    REQUIRE(ed.vcs_delete_branch("feature/rename", true).ok());
     ed.set_panel_open(editor::Panel::VersionControl, false);
     h.frames(1);
 }
