@@ -366,6 +366,24 @@ public:
         return h;
     }
 
+    // Lower lid margin: the last 1-2 mm of skin before the waterline is thin, wet and pinker
+    // (capillaries close under a thin epidermis), not the colour of the cheek.
+    float lower_margin(Vec3 p) const {
+        float m = 0;
+        const float mm = L_.mm;
+        for (int k = 0; k < 2; ++k) {
+            const Landmarks::Rim& R = L_.eye_rim[k];
+            if (!R.ok) continue;
+            const Vec3 mid = (R.medial + R.lateral) * 0.5f;
+            if (math::length(p - mid) > 22 * mm || p.y > mid.y + 2 * mm) continue;
+            Vec3 at, up_at;
+            const float dl = arc_distance(R.arc[1], p, at), du = arc_distance(R.arc[0], p, up_at);
+            if (du < dl) continue;
+            m = std::max(m, std::exp(-std::pow(dl / 1.6f, 2.0f)));
+        }
+        return m;
+    }
+
     Shade operator()(Vec3 p, Vec3 nrm, float footprint) const {
         const Vec3 pm = p * (1.0f / L_.mm);
         const Relief rf = relief(p, footprint);
@@ -403,6 +421,8 @@ public:
         c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.86f, 0.80f, 0.86f}, f.under_eye));
         // Upper eyelid: a touch darker and pinker.
         c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.93f, 0.85f, 0.85f}, f.lid));
+        const float lmargin = lower_margin(p);
+        c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.92f, 0.70f, 0.68f}, 0.7f * lmargin));
         // The lid crease: a soft, slightly pinker shadow line in the fold.
         float crease_g = 0;
         crease(p, crease_g);
@@ -458,6 +478,7 @@ public:
         rough = lerp(rough, 0.70f, brow);
         rough = lerp(rough, 0.66f, 0.8f * follicle);
         rough += 0.06f * pore;
+        rough = lerp(rough, 0.36f, 0.6f * lmargin);
         return {c, rf.height, std::clamp(rough, 0.2f, 0.95f), (1.0f - 0.25f * pore) * (1.0f - 0.35f * crease_g)};
     }
 

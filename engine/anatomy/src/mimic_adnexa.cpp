@@ -239,8 +239,8 @@ void mimic_add_eye_adnexa(Body& body, const LashRig& rig) {
     car.name = "eye_caruncle";
     car.first_index = std::uint32_t(body.indices.size());
     car.index_count = std::uint32_t(idx.size());
-    car.base_color = {0.80f, 0.45f, 0.44f, 1};
-    car.roughness = 0.22f;
+    car.base_color = {0.66f, 0.32f, 0.31f, 1};
+    car.roughness = 0.34f;
     car.double_sided = true;
     body.indices.insert(body.indices.end(), idx.begin(), idx.end());
     body.parts.push_back(std::move(car));

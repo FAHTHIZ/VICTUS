@@ -418,6 +418,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: mimic-anatomy: upper-lid crease baked into the skin normal, albedo and cavity maps (ADR-0666).
 - 2026-12-24: mimic-anatomy: fuller lip range that everts the upper vermilion, softer painted Cupid's bow (ADR-0667).
 - 2026-12-24: mimic-anatomy: pores as an even scatter of small pits at 4096² instead of sparse blotches (ADR-0668).
+- 2026-12-24: mimic-anatomy: darker, wetter lid margins and caruncle; the leading man's eyes opened and raised (ADR-0669, ADR-0665).
 
 - 2026-12-22: audit, research and this roadmap.
 - 2026-12-22: CI repair in anatomy (unused `M` in `anatomy.cpp`, explicit widening casts, the

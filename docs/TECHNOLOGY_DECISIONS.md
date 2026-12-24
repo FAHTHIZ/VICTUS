@@ -9142,6 +9142,18 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Evidence:** Eye-region close-up of `leading_male` ([pores_2026-12-24.jpg](images/mimic/pores_2026-12-24.jpg)) and portrait renders of both leading presets; skin, texture, bake and makeup tests pass (21 cases).
 
+### ADR-0669: Wet, darker lid margins and caruncle
+
+**Status:** Accepted (2026-12-24). Session mimic-anatomy.
+
+**Context:** In eye close-ups the lower lid margin read as a pale lilac band and the caruncle as a white bead. Clay renders showed the band is the `eye_socket` part (the lid margin and conjunctiva, a flat colour), not skin; its light pink base (0.72, 0.42, 0.40) at roughness 0.3 turned whitish under the key and cool fill. The caruncle's 0.22 roughness gave it a large white highlight.
+
+**Decision:** `eye_socket` is darker and redder (0.56, 0.29, 0.28; roughness 0.32), as wet conjunctiva; the caruncle is (0.66, 0.32, 0.31) at roughness 0.34. The skin bake also tints the last 1.6 mm of skin at the lower lid margin pinker (thin skin over capillaries) and slightly wetter.
+
+**Consequences:** The socket stays a flat colour (no texture or vessels); its brightness still follows the light, because the ledge faces up.
+
+**Evidence:** Before and after close-ups of `leading_male` ([eye_margin_2026-12-24.jpg](images/mimic/eye_margin_2026-12-24.jpg)) and a clay render that isolates the socket; the anatomy suite passes (115 cases).
+
 ### ADR-0680: Cleavage control and Nova's push-up top
 
 **Status:** Accepted (2026-12-24). Session mimic-relics.

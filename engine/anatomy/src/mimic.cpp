@@ -1448,7 +1448,7 @@ void add_eyes(Body& body, float eye_scale) {
     part("skin", {}, {1, 1, 1, 1}, 0.55f);
     body.parts[0].first_index = 0;
     body.parts[0].index_count = std::uint32_t(body.indices.size());
-    part("eye_socket", socket_idx, {0.72f, 0.42f, 0.40f, 1}, 0.3f);
+    part("eye_socket", socket_idx, {0.56f, 0.29f, 0.28f, 1}, 0.32f);
     part("eye_sclera", sclera, {0.86f, 0.83f, 0.78f, 1}, 0.25f);
     part("eye_iris", iris, {0.22f, 0.13f, 0.06f, 1}, 0.4f);
     part("eye_pupil", pupil, {0.01f, 0.01f, 0.01f, 1}, 0.3f);
