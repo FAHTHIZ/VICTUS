@@ -323,7 +323,7 @@ Result<Fracture> fracture_regions(std::vector<Region> regions, const math::Aabb&
     }
     if (seeds.empty()) seeds.push_back(first_centroid);
 
-    const std::size_t ns = seeds.size();
+    const std::size_t ns = std::max<std::size_t>(seeds.size(), 1); // never 0 (one seed is pushed above); explicit for the analyser
     std::vector<Poly> cells(ns * regions.size()); // [region * ns + seed]
     std::vector<std::uint32_t> order(ns);
     for (std::size_t i = 0; i < ns; ++i) {

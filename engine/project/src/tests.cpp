@@ -146,7 +146,12 @@ TestCaseResult run_script_case(const fs::Path&, const std::string& file, const s
         s.input().end_frame();
         s.after_tick();
         for (auto it = held.begin(); it != held.end();) { // presses last a fixed number of frames
-            if (it->frames_left > 0 && --it->frames_left == 0) {
+            bool release = false;
+            if (it->frames_left > 0) {
+                --it->frames_left;
+                release = it->frames_left == 0;
+            }
+            if (release) {
                 apply(s.input(), it->binding, it->text, false);
                 it = held.erase(it);
             } else {

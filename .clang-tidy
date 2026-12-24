@@ -26,6 +26,7 @@ Checks: >
   -bugprone-return-const-ref-from-parameter,
   -bugprone-tagged-union-member-count,
   -bugprone-incorrect-roundings,
+  -bugprone-misplaced-widening-cast,
   clang-analyzer-core.*,
   clang-analyzer-cplusplus.*,
   clang-analyzer-deadcode.DeadStores,
@@ -62,6 +63,9 @@ Checks: >
 #  tagged-union-member-count: JSON/Value variants carry the tag implicitly.
 #  incorrect-roundings: `x * 255 + 0.5` truncation is only applied to values clamped to [0, 1]
 #    (colour quantisation), where it rounds correctly; lround would change bit-exact outputs.
+#  misplaced-widening-cast: flags function-style index casts of small loop arithmetic such as
+#    `v[std::size_t(3 * i + j)]` (50 hits, all bounded by mesh sizes); it is the same overflow
+#    family as implicit-widening, which is off for the same reason.
 #  performance-inefficient-vector-operation (not enabled): its first full run flagged 12 cold
 #    setup loops (pipeline creation, editor commands) and no hot path; hot paths are measured
 #    by the benchmarks instead.

@@ -755,6 +755,7 @@ Result<void> decode_draco(DataGuard& guard) {
                     return fail(std::format("{} has an unsupported component count", da.name));
                 const std::uint64_t element = cgltf_calc_size(acc->type, acc->component_type);
                 std::uint64_t bytes = 0;
+                if (element == 0) return fail(std::format("{} has an unsupported component type", da.name));
                 if (!mul_ok(element, points, bytes) || bytes > kMaxDecodedViewBytes) return fail(std::format("{} is too large", da.name));
                 auto* out = static_cast<std::uint8_t*>(std::malloc(static_cast<std::size_t>(bytes)));
                 if (!out) return make_error(ErrorCode::OutOfMemory, "Draco attribute: out of memory");

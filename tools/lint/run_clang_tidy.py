@@ -50,6 +50,7 @@ HOST_PROXIES = {
 # Extra include folders for proxied files whose platform SDK headers are missing on hosts.
 PROXY_STUB_INCLUDES = {
     "apps/web/main.cpp": ["tools/lint/stubs"],  # <emscripten.h>
+    "tools/anatomy/review/mimic_rest_export.cpp": ["engine/anatomy/src"],  # "mimic_internal.hpp"
 }
 
 
