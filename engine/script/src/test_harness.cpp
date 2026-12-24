@@ -167,6 +167,44 @@ function Context:release(control: string)
     queue("release", control, 0)
 end
 
+-- Analog and pointer input (ADR-1056). An axis keeps its value until release() or axis(c, 0).
+function Context:axis(control: string, value: number)
+    if type(value) ~= "number" then
+        error("axis() needs a value from -1 to 1", 2)
+    end
+    queue("axis", control, 0)
+    H.state.input[#H.state.input].value = math.clamp(value, -1, 1)
+end
+
+local function pointer(op: string, x: any, y: any)
+    if type(x) ~= "number" or type(y) ~= "number" then
+        error(op .. "() needs two numbers (pixels)", 3)
+    end
+    table.insert(H.state.input, { op = op, x = x, y = y })
+end
+
+function Context:mouse_to(x: number, y: number)
+    pointer("mouse_to", x, y)
+end
+
+function Context:mouse_by(dx: number, dy: number)
+    pointer("mouse_by", dx, dy)
+end
+
+function Context:scroll(notches: number)
+    if type(notches) ~= "number" then
+        error("scroll() needs a number of wheel notches", 2)
+    end
+    table.insert(H.state.input, { op = "scroll", value = notches })
+end
+
+function Context:type(text: string)
+    if type(text) ~= "string" then
+        error("type() needs a string", 2)
+    end
+    table.insert(H.state.input, { op = "type", text = text })
+end
+
 function Context:log(...: any)
     local parts = {}
     for i = 1, select("#", ...) do

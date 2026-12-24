@@ -102,7 +102,7 @@ struct TestRunOptions {
     // Only these project-relative files (empty: everything discover_tests finds).
     std::vector<std::string> files;
     int default_timeout_frames{600};
-    float frame_seconds{1.0f / 60.0f};
+    float frame_seconds{1.0f / 60.0f}; // `gamut test --fps`; a file's T.fps overrides it (ADR-1056)
     bool stop_on_failure{false};
 };
 
@@ -123,6 +123,7 @@ struct TestCaseList {
     std::vector<std::string> cases;
     std::string scene;        // T.scene or empty
     int timeout_frames{0};    // T.timeout or 0
+    double fps{0};            // T.fps (frames per simulated second, 1..1000) or 0: the run's frame step (ADR-1056)
 };
 [[nodiscard]] Result<TestCaseList> list_test_cases(const fs::Path& project_root, const std::string& file,
                                                    const TestSessionFactory& factory);

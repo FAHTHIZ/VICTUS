@@ -328,6 +328,77 @@ return T
     }
 }
 
+TEST_CASE("tests: cases drive analog axes, the mouse, the wheel and typed text and set their frame rate (ADR-1056)") {
+    TempProject p;
+    write_game(p);
+    p.write("tests/pointer.test.luau", R"lua(local T = {}
+T.fps = 30
+
+function T:test_analog_and_pointer(t)
+    t:axis("Pad.LeftX", 0.35)
+    t:mouse_to(100, 50)
+    t:scroll(2)
+    t:type("hé")
+    t:wait(1)
+    t:near(input.gamepad_axis("LeftX"), 0.35, 1e-4, "analog stick")
+    t:equal(input.mouse_position(), vector.create(100, 50, 0), "mouse_to")
+    t:equal(input.mouse_delta(), vector.create(100, 50, 0), "first move")
+    t:equal(input.mouse_wheel(), 2, "wheel")
+    t:equal(input.text(), "hé", "typed")
+    t:mouse_by(5, -5)
+    t:wait(1)
+    t:equal(input.mouse_position(), vector.create(105, 45, 0), "mouse_by")
+    t:equal(input.mouse_delta(), vector.create(5, -5, 0), "relative move")
+    t:equal(input.mouse_wheel(), 0, "the wheel lasts one frame")
+    t:equal(input.text(), "", "text lasts one frame")
+    t:near(input.gamepad_axis("LeftX"), 0.35, 1e-4, "an axis stays")
+    t:release("Pad.LeftX")
+    t:wait(1)
+    t:equal(input.gamepad_axis("LeftX"), 0, "released")
+end
+
+function T:test_frame_rate(t)
+    local t0 = t.time
+    t:wait(30)
+    t:near(t.time - t0, 1.0, 1e-3, "30 frames at T.fps = 30 are one second")
+end
+
+function T:test_axis_needs_an_axis(t)
+    t:axis("Space", 1)
+    t:wait(2)
+end
+
+return T
+)lua");
+    auto run = run_tests(p.root, {}, mini_factory(p.root), {});
+    REQUIRE(run);
+    for (const char* name : {"test_analog_and_pointer", "test_frame_rate"}) {
+        const auto* r = find(*run, name);
+        REQUIRE(r);
+        CHECK_MESSAGE(r->status == TestStatus::Passed, name, ": ", r->message);
+    }
+    const auto* bad = find(*run, "test_axis_needs_an_axis");
+    REQUIRE(bad);
+    CHECK(bad->status == TestStatus::Failed);
+    CHECK(bad->message.find("not a gamepad axis") != std::string::npos);
+    // Without T.fps the run's step applies.
+    p.write("tests/pointer.test.luau", R"lua(local T = {}
+function T:test_default_rate(t)
+    local t0 = t.time
+    t:wait(30)
+    t:near(t.time - t0, 0.25, 1e-3, "30 frames at 120 fps")
+end
+return T
+)lua");
+    TestRunOptions o;
+    o.frame_seconds = 1.0f / 120.0f;
+    auto fast = run_tests(p.root, o, mini_factory(p.root), {});
+    REQUIRE(fast);
+    const auto* d = find(*fast, "test_default_rate");
+    REQUIRE(d);
+    CHECK_MESSAGE(d->status == TestStatus::Passed, d->message);
+}
+
 TEST_CASE("tests: recorded sessions replay as cases and fail where the game changed") {
     TempProject p;
     write_game(p);

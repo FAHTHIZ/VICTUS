@@ -534,6 +534,7 @@ Project tests (ADR-0850) check that the game still plays the way you meant after
 -- tests/player.test.luau
 local T = {}
 T.timeout = 600 -- frames a case may run (default 600, 10 seconds)
+T.fps = 60       -- simulated frames per second (default 60; try 30 or 144 for frame-rate bugs)
 
 function T:test_d_walks_right(t)
     local player = scene.find("Player")
@@ -555,7 +556,7 @@ end
 return T
 ```
 
-The test API (`t`) is listed in the [Script Reference](SCRIPT_REFERENCE.md#testing-your-game): `expect`, `equal`, `near`, `fail`, `skip`, `wait`, `wait_seconds`, `wait_until`, `press`, `hold`, `release` and `log`, plus optional `T:setup(t)` and `T:teardown(t)`. Controls use the same names as input bindings (`Space`, `D`, `Mouse.Left`, `Pad.South`, `Pad.LeftX+`). A case that calls `scene.load` keeps running in the new scene.
+The test API (`t`) is listed in the [Script Reference](SCRIPT_REFERENCE.md#testing-your-game): `expect`, `equal`, `near`, `fail`, `skip`, `wait`, `wait_seconds`, `wait_until`, `press`, `hold`, `release`, `axis` (analog sticks and triggers), `mouse_to`, `mouse_by`, `scroll`, `type` and `log`, plus optional `T:setup(t)` and `T:teardown(t)`. Controls use the same names as input bindings (`Space`, `D`, `Mouse.Left`, `Pad.South`, `Pad.LeftX+`). A case that calls `scene.load` keeps running in the new scene.
 
 Run them in Studio with Window > Test Runner (Run All, Run Failed, a filter, and New Test File for an example): results stream in as each case finishes, failures show their message and `t:log` lines, and double-clicking a failure opens its line in your code editor. Tests run the saved files, so Studio saves the open scene first; each run is a separate `gamut test` process, so a test that crashes or never ends cannot take Studio down (Stop ends it). From a terminal, `gamut test MyGame` prints PASS/FAIL per case with `file:line` and exits 1 when anything failed; `--filter player` (or `player.test.luau::test_space_jumps`) picks cases, `--file tests/a.test.luau,tests/run.vcapture` picks files, `--list` lists cases, `--junit results.xml` writes a report CI systems display, `--json` prints one result per line, `--stop-on-failure` stops at the first failure and `--seed N` changes the scripts' random seed (by default it is fixed so runs repeat).
 

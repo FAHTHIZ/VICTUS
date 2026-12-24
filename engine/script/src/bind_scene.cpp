@@ -193,6 +193,14 @@ int input_mouse_wheel(lua_State* L) {
     return 1;
 }
 
+// input.text() -> UTF-8 text typed this frame ("" when none), for custom name entry or chat (ADR-1056)
+int input_text(lua_State* L) {
+    const auto* in = host_of(L).input;
+    const std::string_view t = in ? in->text_input() : std::string_view{};
+    lua_pushlstring(L, t.data(), t.size());
+    return 1;
+}
+
 // input.touch_count() -> fingers currently on the screen
 int input_touch_count(lua_State* L) {
     const auto* in = host_of(L).input;

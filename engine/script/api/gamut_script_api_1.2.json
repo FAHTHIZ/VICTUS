@@ -94,6 +94,7 @@
       "pressed": "function",
       "rebind": "function",
       "released": "function",
+      "text": "function",
       "touch": "function",
       "touch_count": "function",
       "value": "function",
@@ -470,3 +471,4 @@
     "update"
   ]
 }
+

@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1056: Analog, pointer and text input and a frame rate for project tests
+
+**Status:** Accepted (2026-12-24). Extends ADR-0850.
+
+**Context.** Project tests could only press keys, mouse buttons and gamepad buttons and push a stick fully one way, all at a fixed 1/60 s step. Mouse look, drag-and-drop, aim assist, walk/run thresholds on a stick, scroll zoom and a name-entry box could not be tested, nor could code that misbehaves at 30 or 144 frames a second (the most common frame-rate bug). Unity's Input System test fixture sets any control value (sticks, pointer position and delta, text), and Unreal's automation tests drive the frame time.
+
+**Decision.** The harness context gains `t:axis(control, value)` (a gamepad axis set to an analog value in -1..1, held until `t:release` or `t:axis(control, 0)`; a non-axis control fails the case with a message), `t:mouse_to(x, y)` and `t:mouse_by(dx, dy)` (window pixels; `input.mouse_delta` sees the move on the next frame), `t:scroll(notches)` and `t:type(text)` (one frame, like real input). The runner applies them to the session's `ManualInput` after the frame, with the other queued input. A file's `T.fps` (1-1000) sets the step of its cases; `TestRunOptions::frame_seconds` and `gamut test --fps` set the default. Scripts get `input.text()`, the UTF-8 text typed this frame, so custom name entry can be written and tested; it is added to the 1.2 API snapshot in place (no release has shipped 1.2, as with ADR-0713).
+
+**Consequences.** Mouse look, stick thresholds, scrolling, typing and frame-rate independence can be checked in `gamut test` and the Studio Test Runner. Not covered: touch, more than one gamepad (everything goes to pad 0), a variable step within a run and pixel checks. Evidence: `gamut_project_tests` "tests: cases drive analog axes, the mouse, the wheel and typed text and set their frame rate (ADR-1056)"; `gamut_script_tests` "script api: the bindings match the frozen snapshots".
+
 ### ADR-1055: Trigger Show and Hide switch particle emitters and 3D text
 
 **Status:** Accepted (2026-12-24). Extends ADR-0394.

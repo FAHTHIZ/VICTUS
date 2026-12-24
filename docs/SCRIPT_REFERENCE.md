@@ -289,6 +289,7 @@ Keys are SDL key names (`"A"`, `"Space"`, `"Left"`). In a network session, input
 - `input.mouse_position() -> x, y`: window pixels.
 - `input.mouse_delta() -> dx, dy`: movement this frame.
 - `input.mouse_wheel() -> number`: wheel notches this frame (positive away from the user).
+- `input.text() -> string`: UTF-8 text typed this frame (`""` when none), for custom name entry or chat boxes (ADR-1056).
 - `input.capture_mouse(on = true)`: hides and locks the cursor for mouse look; Escape releases it.
 - `input.mouse_captured() -> boolean`
 - `input.touch_count() -> number`
@@ -577,6 +578,7 @@ Project tests (ADR-0850; how to run them is in the [User Guide](USER_GUIDE.md#te
 
 - `T.scene = "scenes/level1.vscene"`: the scene every case of the file starts in (default: the startup scene).
 - `T.timeout = 600`: frames a case may run before it fails with "timed out after N frames" (default 600, `gamut test --timeout`).
+- `T.fps = 30`: simulated frames per game second for the file's cases, 1-1000 (default 60, `gamut test --fps`), to test frame-rate dependent code (ADR-1056).
 - `T:setup(t)` / `T:teardown(t)`: run before and after each case (teardown also after a failure). `self` is a fresh table per case that reads through to `T`.
 
 The context `t`:
@@ -585,9 +587,11 @@ The context `t`:
 - `t:equal(actual, expected, message?)`: deep equality for tables (keys and values), exact for numbers, vectors and strings. The failure reads `message: expected <expected>, got <actual>`.
 - `t:near(actual, expected, tolerance = 1e-4, message?)`: numbers or vectors (per component) within the tolerance.
 - `t:fail(message?)`, `t:skip(reason?)`: end the case as failed or skipped.
-- `t:wait(frames = 1)`, `t:wait_seconds(seconds)`: let the game run (fixed 1/60 s frames).
+- `t:wait(frames = 1)`, `t:wait_seconds(seconds)`: let the game run (fixed frames of 1/`T.fps` s, 1/60 s by default).
 - `t:wait_until(fn, frames = T.timeout, message?)`: calls `fn` every frame until it returns a truthy value; fails after `frames` frames.
 - `t:press(control, frames = 1)`: holds a control for that many frames, then releases it. `t:hold(control)` and `t:release(control)` keep it down until released. Controls are binding names: `Space`, `A`, `Left`, `Mouse.Left`, `Pad.South`, `Pad.LeftX+` / `Pad.LeftX-`. Input changes take effect on the next frame.
+- `t:axis(control, value)`: sets a gamepad stick or trigger (`Pad.LeftX`, `Pad.RightY`, `Pad.LeftTrigger`) to an analog value from -1 to 1; it stays until `t:release(control)` or `t:axis(control, 0)` (ADR-1056).
+- `t:mouse_to(x, y)`, `t:mouse_by(dx, dy)`: move the mouse to a window position or by an offset in pixels, so `input.mouse_position()` and `input.mouse_delta()` see it; `t:scroll(notches)` turns the wheel and `t:type(text)` types UTF-8 text (`input.text()`, UI text fields) for one frame (ADR-1056).
 - `t:log(...)`: adds a line to the case's output (shown with failures, in the Test Runner and in JUnit `system-out`).
 - `t.frame`, `t.time`: frames and game seconds since the case started.
 

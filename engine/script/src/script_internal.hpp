@@ -689,6 +689,7 @@ int graphics_set_draw_world(lua_State* L);
 int graphics_draw_world(lua_State* L);
 int input_mouse_captured(lua_State* L);
 int input_mouse_wheel(lua_State* L);
+int input_text(lua_State* L);
 int input_touch_count(lua_State* L);
 int input_touch(lua_State* L);
 int input_axis(lua_State* L);

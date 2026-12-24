@@ -123,7 +123,7 @@ constexpr const char* kUsage =
     "  simulate <project> [--frames N] [--hold KEYS] [--save F]   run gameplay and scripts headless (no GPU)\n"
     "           [--record F.vcapture] [--replay F.vcapture]         ...record a session, or replay one and verify it\n"
     "           [--connect HOST[:PORT]]                           ...as a headless multiplayer client\n"
-    "  test <project> [--filter TEXT] [--file F,...] [--junit F.xml] [--json] [--list] [--stop-on-failure]  run tests/*.test.luau and *.vcapture\n"
+    "  test <project> [--filter TEXT] [--file F,...] [--fps N] [--junit F.xml] [--json] [--list] [--stop-on-failure]  run tests/*.test.luau and *.vcapture\n"
     "  profile-watch HOST[:PORT] [--seconds N] [--out F.json]   print the live frame report of `run --profile-port`\n"
     "  serve <project> [--port P] [--max-clients N] [--frames N]  host a multiplayer session (dedicated server)\n"
     "        [--password P] [--key FILE] [--insecure]              ...encrypted by default; prints its public key\n"
@@ -1626,6 +1626,7 @@ int cmd_test(const std::vector<std::string>& a) {
         .option("filter", "only cases whose file::name contains this text, e.g. player or jump.test.luau::test_double")
         .option("file", "comma-separated project-relative test files to run (default: all under tests/)")
         .option("timeout", "frames a case may run before it fails (a file's T.timeout overrides it)", "600")
+        .option("fps", "simulated frames per second, 1-1000 (a file's T.fps overrides it)", "60")
         .option("junit", "also write a JUnit XML report to this file (for CI test views)")
         .option("seed", "script random seed for every case (default: fixed, so runs repeat)", "0")
         .flag("json", "print one JSON object per result instead of text (the Studio Test Runner reads this)")
@@ -1658,6 +1659,7 @@ int cmd_test(const std::vector<std::string>& a) {
     o.filter = p.get("filter");
     o.files = split_list(p.get("file"));
     o.default_timeout_frames = std::max(1, static_cast<int>(p.get_number("timeout", 600)));
+    o.frame_seconds = 1.0f / static_cast<float>(std::clamp(p.get_number("fps", 60), 1.0, 1000.0));
     o.stop_on_failure = p.has("stop-on-failure");
     if (p.has("list")) {
         std::size_t n = 0;

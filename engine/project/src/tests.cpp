@@ -133,6 +133,8 @@ TestCaseResult run_script_case(const fs::Path&, const std::string& file, const s
     }
     TestSession& s = **made;
     const int timeout = list.timeout_frames > 0 ? list.timeout_frames : options.default_timeout_frames;
+    // A file's T.fps overrides the run's frame step (ADR-1056).
+    const float step = list.fps > 0 ? 1.0f / static_cast<float>(list.fps) : options.frame_seconds;
     attach_harness(s.scene(), file, name, timeout);
     std::vector<HeldControl> held;
     // The harness enforces the per-case frame limit; this guards against a harness that never
@@ -142,7 +144,7 @@ TestCaseResult run_script_case(const fs::Path&, const std::string& file, const s
     for (int frame = 0; frame < hard_limit && !done; ++frame) {
         if (s.scene().find_by_name(script::kTestHarnessEntity) == scene::kNullEntity)
             attach_harness(s.scene(), file, name, timeout); // a scene transition dropped it
-        s.simulation().tick(s.scene(), options.frame_seconds);
+        s.simulation().tick(s.scene(), step);
         s.input().end_frame();
         s.after_tick();
         for (auto it = held.begin(); it != held.end();) { // presses last a fixed number of frames
@@ -171,6 +173,21 @@ TestCaseResult run_script_case(const fs::Path&, const std::string& file, const s
         if (const auto* in = v.find("input"); in && in->is_array()) {
             for (const auto& q : in->as_array()) {
                 const std::string op = q["op"].as_string_or("");
+                // Pointer and text input (ADR-1056): they take effect on the next frame.
+                if (op == "mouse_to" || op == "mouse_by") {
+                    const math::Vec2 at{static_cast<float>(q["x"].as_number(0)), static_cast<float>(q["y"].as_number(0))};
+                    const math::Vec2 from = op == "mouse_by" ? s.input().mouse_position() : math::Vec2{};
+                    s.input().set_mouse_position({from.x + at.x, from.y + at.y});
+                    continue;
+                }
+                if (op == "scroll") {
+                    s.input().add_mouse_wheel(static_cast<float>(q["value"].as_number(0)));
+                    continue;
+                }
+                if (op == "type") {
+                    s.input().add_text(q["text"].as_string_or(""));
+                    continue;
+                }
                 const std::string control = q["control"].as_string_or("");
                 auto b = gameplay::parse_binding(control);
                 if (!b) {
@@ -182,6 +199,16 @@ TestCaseResult run_script_case(const fs::Path&, const std::string& file, const s
                 std::erase_if(held, [&](const HeldControl& h) { return h.text == control; });
                 if (op == "release") {
                     apply(s.input(), *b, control, false);
+                    continue;
+                }
+                if (op == "axis") {
+                    if (b->kind != gameplay::InputBinding::Kind::GamepadAxis) {
+                        r.status = TestStatus::Failed;
+                        r.message = std::format("axis(\"{}\"): not a gamepad axis (use Pad.LeftX, Pad.LeftY, Pad.RightX, Pad.RightY or a trigger)", control);
+                        done = true;
+                        break;
+                    }
+                    s.input().set_gamepad_axis(0, b->index, static_cast<float>(q["value"].as_number(0)));
                     continue;
                 }
                 apply(s.input(), *b, control, true);
@@ -346,7 +373,7 @@ local names = {{}}
 for k, v in T do
     if type(k) == "string" and type(v) == "function" and string.sub(k, 1, 5) == "test_" then table.insert(names, k) end
 end
-return {{ names = names, scene = if type(T.scene) == "string" then T.scene else "", timeout = tonumber(T.timeout) or 0 }}
+return {{ names = names, scene = if type(T.scene) == "string" then T.scene else "", timeout = tonumber(T.timeout) or 0, fps = tonumber(T.fps) or 0 }}
 )luau",
                                           file);
     auto v = s.host().eval(chunk, &s.scene(), "test_list");
@@ -362,6 +389,7 @@ return {{ names = names, scene = if type(T.scene) == "string" then T.scene else 
     source_order(out.cases, *source);
     out.scene = (*v)["scene"].as_string_or("");
     out.timeout_frames = static_cast<int>((*v)["timeout"].as_int(0));
+    if (const double fps = (*v)["fps"].as_number(0); fps > 0) out.fps = std::clamp(fps, 1.0, 1000.0);
     return out;
 }
 
