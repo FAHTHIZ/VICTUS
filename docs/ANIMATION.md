@@ -349,10 +349,22 @@ An `IKConstraint` component on the end of a chain (a hand, foot or head) bends i
 | `iterations`, `tolerance` | FABRIK limits |
 | `max_bend` | Chain: largest bend at each joint in degrees (a cone around the bone before it; the first bone around its animated direction). 180 = free. Stops tails and spines folding back on themselves; limited chains may miss a target outside the cones and converge more slowly (ADR-0161) |
 | `max_extension` | Two-bone reach fraction (0.999 avoids a locked straight knee) |
+| `max_twist`, `twist_share` | Two-bone with `match_rotation`: the end joint's twist about its bone is limited to `max_twist` degrees (180 = free), and `twist_share` of it is given to the middle bone so wrists do not candy-wrap. The IK rig uses 120 degrees and 0.5 on hands (ADR-0975) |
 
 Unreachable targets stretch the chain straight toward them. Chains are solved parents first, so a spine chain can feed an arm's two-bone constraint.
 
 Visual scripts: Set IK Target. Luau: `entity:set_ik_target(vector | entity | nil, weight?)` (nil disables) and `entity:ik_state()` → `{enabled, weight, solver, target, reached}`. The fields are also settable through `entity:set("IKConstraint", field, value)`.
+
+### Full-body IK
+
+A `FullBodyIK` component on the hips lets the body help the limbs (ADR-0975). Before the limbs solve, the hips move toward any hand target that is out of reach, by the distance the arm falls short (`hips_weight`, at most `max_hips_offset` metres). Leg constraints, limbs whose top joint is a direct child of the hips, keep their targets in reach when `pin_feet` is on, so the character crouches or leans instead of lifting a planted foot. Whatever the hips cannot close, the spine leans for (`spine_weight`, at most `max_spine_angle` degrees shared over the joints from the hips' child to the joint the arms hang from, skipping a clavicle). Add IK Rig puts one on the joint the hands and feet share. The motion is undone each frame before foot placement runs, so it never accumulates on rigs nothing re-animates.
+
+| Field | Meaning |
+| --- | --- |
+| `enabled`, `weight` | Off, or a 0..1 scale of all body motion |
+| `hips_weight`, `max_hips_offset` | Share of an arm's shortfall the hips close, and the most they move (m) |
+| `spine_weight`, `max_spine_angle` | Share of the remaining shortfall the spine lean closes, and its largest angle |
+| `pin_feet` | Planted feet limit the hips |
 
 ```lua
 -- Hand-made ground contact (for full foot placement use the FootPlacement component).

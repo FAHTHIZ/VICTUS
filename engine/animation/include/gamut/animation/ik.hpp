@@ -82,6 +82,44 @@ void rotations_from_positions(std::span<const math::Vec3> before, std::span<cons
 
 // ---- component -------------------------------------------------------------------------------
 
+// ---- full-body IK (ADR-0975) -----------------------------------------------------------------
+
+// A limb for `solve_body_offset`: the joint it hangs from (shoulder or hip), its target and its
+// reach (bone lengths times max_extension). `weight` 0 ignores it.
+struct BodyLimb {
+    math::Vec3 root;
+    math::Vec3 target;
+    float reach{1.0f};
+    float min_reach{0.0f};
+    float weight{1.0f};
+};
+struct BodyOffsetOptions {
+    float max_offset{0.35f};      // metres the body may move
+    std::uint32_t iterations{8};  // alternate reaching and support passes
+};
+// How far to move the body (every limb root rigidly) so `reach` limbs get their targets in reach
+// while each `support` limb (a planted foot) keeps its target within reach. Reaching limbs ask for
+// the distance they fall short, averaged by weight; supports then pull the body back onto the
+// sphere they can reach (supports win). Zero when everything is already in reach.
+[[nodiscard]] math::Vec3 solve_body_offset(std::span<const BodyLimb> reach, std::span<const BodyLimb> support,
+                                           const BodyOffsetOptions& options = {}) noexcept;
+
+// On the pelvis (hips) joint of a character with TwoBone IKConstraints on its hands and feet. Before
+// the limbs solve, the pelvis moves (and the spine leans) so a hand target out of reach can be
+// reached, the way Unity's Final IK body effector and Unreal's full-body IK let the hips help.
+// Limbs whose top joint is a direct child of the pelvis are legs: with `pin_feet` their targets
+// stay reachable, so the body crouches or leans instead of lifting a planted foot. Other limbs
+// under the pelvis are arms; the spine bends from the pelvis's child that holds them.
+struct FullBodyIkComponent {
+    bool enabled{true};
+    float weight{1.0f};          // 0 = no body motion
+    float hips_weight{1.0f};     // share of an arm's shortfall the hips move to close
+    float max_hips_offset{0.35f};// metres
+    float spine_weight{0.6f};    // share of the remaining shortfall the spine lean closes
+    float max_spine_angle{35.0f};// degrees, the whole spine
+    bool pin_feet{true};
+};
+
 enum class IkSolver : std::uint8_t { TwoBone, Chain, LookAt };
 
 // On the end joint of a chain. TwoBone moves the parent and grandparent (thigh-shin-foot,
@@ -107,6 +145,11 @@ struct IkConstraintComponent {
     // joints between keys interpolate linearly, before the first and after the last key hold.
     // Empty = `max_bend` everywhere. Example: {{0, 10}, {4, 60}} keeps a spine stiff at the base.
     std::vector<math::Vec2> joint_limits;
+    // TwoBone with match_rotation (ADR-0975): the end joint's twist about its bone, relative to the
+    // solved limb, is limited to `max_twist` degrees (180 = free), and `twist_share` of it is given
+    // to the middle bone (forearm, shin) so the wrist does not candy-wrap.
+    float max_twist{180.0f};
+    float twist_share{0.0f};
 };
 
 struct IkStats {
@@ -114,6 +157,7 @@ struct IkStats {
     std::uint32_t solved{0};      // ...that changed the pose
     std::uint32_t unreachable{0}; // TwoBone/Chain targets out of reach (clamped)
     std::uint32_t invalid{0};     // missing target, chain longer than the hierarchy, zero-length bones
+    std::uint32_t bodies{0};      // FullBodyIK pelvises that moved
 };
 
 // Registers IKConstraint (reflection: serialization, inspector, scripts). Idempotent; also
@@ -139,19 +183,22 @@ IkStats apply_ik(scene::Scene& scene);
 struct IkRigOptions {
     bool hands{true}, feet{true}, head{true};
     bool poles{true};
+    bool full_body{true}; // FullBodyIK on the joint the arms and legs share (the hips), ADR-0975
     float weight{1.0f};
 };
 struct IkRigReport {
     std::uint32_t constraints{0}; // IKConstraints added
     std::uint32_t targets{0};     // target and pole entities created
     std::uint32_t skipped{0};     // joints found that already had an IKConstraint
+    bool full_body{false};        // a FullBodyIK was added to the hips
 };
 inline constexpr std::string_view kIkRigGroupName = "IK Rig";
 IkRigReport make_humanoid_ik_rig(scene::Scene& scene, ecs::Entity root, const IkRigOptions& options = {});
 // The "IK Rig" child of `root`, or null.
 [[nodiscard]] ecs::Entity ik_rig_group(const scene::Scene& scene, ecs::Entity root);
 // Removes the rig: every IKConstraint under `root` whose target or pole is inside the group,
-// then the group. Constraints added by hand or by foot placement stay. Returns constraints removed.
+// then the group, and any FullBodyIK under `root`. Constraints added by hand or by foot placement
+// stay. Returns constraints removed.
 std::size_t remove_ik_rig(scene::Scene& scene, ecs::Entity root);
 
 // Debug lines for every enabled constraint: chain bones and a cross at the target.

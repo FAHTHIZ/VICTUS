@@ -151,6 +151,10 @@ IkRigReport make_humanoid_ik_rig(Scene& scene, Entity root, const IkRigOptions& 
         } else {
             ik.solver = IkSolver::TwoBone;
             ik.match_rotation = true;
+            if (f.kind == Kind::Hand) { // the forearm takes half the wrist's twist (ADR-0975)
+                ik.twist_share = 0.5f;
+                ik.max_twist = 120.0f;
+            }
             const Entity t = make_marker(scene, group, "IK Target " + bone, pos, rot);
             ik.target = scene.uuid(t);
             ++report.targets;
@@ -174,6 +178,27 @@ IkRigReport make_humanoid_ik_rig(Scene& scene, Entity root, const IkRigOptions& 
         world.add<IkConstraintComponent>(f.e, ik);
         ++report.constraints;
     }
+    // Full-body IK on the joint every limb hangs from (the hips): the lowest common ancestor of the
+    // limbs' top joints, when there is at least one hand and one foot.
+    if (options.full_body) {
+        std::vector<Entity> tops;
+        bool hand = false, foot = false;
+        for (const Found& f : found) {
+            if (f.kind == Kind::Head) continue;
+            hand = hand || f.kind == Kind::Hand;
+            foot = foot || f.kind == Kind::Foot;
+            tops.push_back(scene.parent(scene.parent(f.e)));
+        }
+        Entity hips = hand && foot ? scene.parent(tops.front()) : Entity{};
+        for (const Entity t : tops)
+            while (!hips.is_null() && hips != root && !scene.is_descendant(t, hips)) hips = scene.parent(hips);
+        if (!hips.is_null() && hips != root && scene.is_descendant(hips, root) && !world.has<FullBodyIkComponent>(hips)) {
+            FullBodyIkComponent body;
+            body.weight = std::clamp(options.weight, 0.0f, 1.0f);
+            world.add<FullBodyIkComponent>(hips, body);
+            report.full_body = true;
+        }
+    }
     scene.update_transforms();
     return report;
 }
@@ -195,6 +220,12 @@ std::size_t remove_ik_rig(Scene& scene, Entity root) {
             if (scene.world().get<detail::IkRuntime>(e)) scene.world().remove<detail::IkRuntime>(e);
             scene.world().remove<IkConstraintComponent>(e);
             ++removed;
+        }
+    detail::restore_body_ik(scene);
+    for (const Entity e : all)
+        if (scene.world().has<FullBodyIkComponent>(e)) {
+            if (scene.world().has<detail::BodyIkRuntime>(e)) scene.world().remove<detail::BodyIkRuntime>(e);
+            scene.world().remove<FullBodyIkComponent>(e);
         }
     scene.destroy(group);
     return removed;

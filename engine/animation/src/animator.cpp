@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/animation/animation.hpp"
+#include "ik_internal.hpp"
 #include "face_channels.hpp"
 #include "motion_matching_run.hpp"
 #include "gamut/animation/crowd.hpp"
@@ -1679,6 +1680,7 @@ void AnimationSystem::update(Scene& scene, float dt) {
     sync_body_skins(scene, work);
     // IK post-processes the pose every animator just wrote (and procedural rigs without one);
     // foot placement sets the foot targets first and tilts the feet after.
+    detail::restore_body_ik(scene); // before foot placement reads the pelvis it also moves
     stats_.feet = prepare_foot_placement(scene, impl_->settings.ground, dt);
     stats_.ik = apply_ik(scene);
     finish_foot_placement(scene);
@@ -1716,6 +1718,7 @@ bool AnimationSystem::update_entity(Scene& scene, Entity e, float dt) {
     stats_.motion_matching = {w.mm ? 1u : 0u, w.mm_searched ? 1u : 0u, w.mm_switched ? 1u : 0u};
     if (s->ctl.ctrl) stats_.controlled = 1;
     else if (!a->controller.empty()) stats_.controller_errors = 1;
+    detail::restore_body_ik(scene); // before foot placement reads the pelvis it also moves
     stats_.feet = prepare_foot_placement(scene, impl_->settings.ground, dt);
     stats_.ik = apply_ik(scene);
     finish_foot_placement(scene);

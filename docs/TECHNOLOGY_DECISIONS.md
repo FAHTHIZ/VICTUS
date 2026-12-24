@@ -8725,6 +8725,20 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0975: Full-body IK (hips and spine help the hands) and two-bone twist limits
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** Gamut's IK (ADR-0073, ADR-0487) bent each limb on its own. A hand target beyond arm's reach stretched the arm straight and stopped short, because the hips never moved, and with `match_rotation` the hand took the whole twist of its target, so wrists candy-wrapped and nothing limited them. Unreal's Full Body IK (https://dev.epicgames.com/documentation/en-us/unreal-engine/control-rig-full-body-ik-in-unreal-engine) and Final IK's body effector move the pelvis so effectors are reached, and Unreal's Two Bone IK and Animation Rigging distribute twist to roll bones. A full iterative solver (PBD or Jacobian over the whole skeleton) is a much larger change; the gap users hit is "hips do not help the hand".
+
+**Decision:**
+- `animation::solve_body_offset` (pure): reaching limbs ask for the distance they fall short, averaged by weight; supporting limbs (planted feet) then project the body back onto the sphere they can reach, iterated; the result is capped by `max_offset`.
+- `FullBodyIkComponent` on the hips. Before the limbs solve, `apply_ik` gathers the TwoBone constraints under it (legs: top joint is a direct child of the hips; arms: the rest), moves the hips by the solved offset times `weight * hips_weight`, then rotates the spine (the hips' child down to the joint the arms share, skipping a clavicle) toward what is still out of reach, limited to `max_spine_angle` and shared evenly over the joints. The written pelvis position and spine rotations are remembered and put back next frame if nothing re-animated them (`detail::restore_body_ik`, also called before foot placement, which moves the same pelvis).
+- TwoBone `max_twist` and `twist_share`: with `match_rotation`, the end joint's turn away from the solved limb is split into swing and twist about the end bone; the twist is clamped and `twist_share` of it is added to the middle bone. Defaults (180, 0) keep the old behaviour.
+- `make_humanoid_ik_rig` adds a FullBodyIK on the lowest common ancestor of the limbs (`IkRigOptions::full_body`, on by default) and gives hands `twist_share` 0.5 and `max_twist` 120; `remove_ik_rig` removes it. Studio's live posing and Keep Pose now restore and keep bone positions as well as rotations.
+
+**Consequences:** A character reaching for a far object steps its hips toward it and leans, with planted feet staying planted (test: a target 0.2 m beyond reach is reached exactly; with hips capped at 5 cm the spine leans 12.5 degrees). It is a single pass, not a whole-body optimiser: no balance or centre-of-mass term, the hand's rotation target does not pull the body, Chain and LookAt constraints do not take part, and the spine lean is a rigid shared rotation without per-joint limits. Tests: "ik: solve_body_offset...", "ik: FullBodyIK moves the hips and leans the spine...", "ik: two-bone twist is shared with the middle bone and limited".
+
 ### ADR-0974: Groom skin binding
 
 **Status:** Accepted (2026-12-24).

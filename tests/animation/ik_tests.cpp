@@ -567,3 +567,158 @@ TEST_CASE("ik: make_humanoid_ik_rig options and rigs without limbs") {
     CHECK(ik_rig_group(s, prop).is_null());
     CHECK(make_humanoid_ik_rig(s, scene::kNullEntity).constraints == 0);
 }
+
+// ---- full-body IK and twist (ADR-0975) -------------------------------------------------------
+
+TEST_CASE("ik: solve_body_offset moves the body to close a reach and keeps planted feet") {
+    // An arm 0.2 m short of its target straight ahead: the body steps 0.2 m toward it.
+    const BodyLimb arm{{0, 1.5f, 0}, {0, 1.5f, 1.0f}, 0.8f, 0.0f, 1.0f};
+    Vec3 d = solve_body_offset(std::span<const BodyLimb>(&arm, 1), {});
+    CHECK(near(d, Vec3{0, 0, 0.2f}, 1e-3f));
+    // Already in reach, or weight 0: no motion.
+    BodyLimb easy = arm;
+    easy.target = {0, 1.5f, 0.5f};
+    CHECK(near(solve_body_offset(std::span<const BodyLimb>(&easy, 1), {}), Vec3{}));
+    BodyLimb off = arm;
+    off.weight = 0;
+    CHECK(near(solve_body_offset(std::span<const BodyLimb>(&off, 1), {}), Vec3{}));
+    // Capped by max_offset.
+    d = solve_body_offset(std::span<const BodyLimb>(&arm, 1), {}, {.max_offset = 0.05f});
+    CHECK(near(math::length(d), 0.05f, 1e-4f));
+    // A planted leg whose hip is at full reach above the foot: the body can only swing on the
+    // leg's sphere, so it moves forward and down and the foot target stays in reach.
+    const BodyLimb leg{{0, 1.0f, 0}, {0, 0.1f, 0}, 0.9f, 0.0f, 1.0f};
+    d = solve_body_offset(std::span<const BodyLimb>(&arm, 1), std::span<const BodyLimb>(&leg, 1));
+    CHECK(d.z > 0.1f);
+    CHECK(d.y < 0.0f);
+    CHECK(math::length(leg.root + d - leg.target) <= leg.reach + 1e-4f);
+}
+
+namespace {
+// Pose a humanoid's hand target `ahead` metres in front of the shoulder at shoulder height and
+// return how far the hand ends from it.
+float reach_ahead(Humanoid& h, float ahead, bool full_body, Vec3* hips_moved = nullptr, float* foot_error = nullptr) {
+    Scene& s = h.scene;
+    IkRigOptions o;
+    o.head = false;
+    o.full_body = full_body;
+    const IkRigReport r = make_humanoid_ik_rig(s, h.root, o);
+    CHECK(r.full_body == full_body);
+    const Vec3 hips_before = world_pos(s, h.hips), foot_before = world_pos(s, h.foot);
+    const Entity target = s.find(s.world().get<IkConstraintComponent>(h.hand)->target);
+    const Vec3 goal = world_pos(s, h.upper_arm) + Vec3{0, 0, ahead};
+    s.world().get<Transform>(target)->position += goal - world_pos(s, target);
+    s.update_transforms();
+    for (int i = 0; i < 3; ++i) { // repeated solves of a procedural rig must not drift
+        (void)apply_ik(s);
+        s.update_transforms();
+    }
+    if (hips_moved) *hips_moved = world_pos(s, h.hips) - hips_before;
+    if (foot_error) *foot_error = math::length(world_pos(s, h.foot) - foot_before);
+    return math::length(world_pos(s, h.hand) - goal);
+}
+} // namespace
+
+TEST_CASE("ik: FullBodyIK moves the hips and leans the spine so a far hand target is reached") {
+    register_components();
+    Humanoid without;
+    const float short_by = reach_ahead(without, 0.8f, false);
+    Humanoid with;
+    Vec3 hips{};
+    float foot = 1;
+    const float error = reach_ahead(with, 0.8f, true, &hips, &foot);
+    MESSAGE("hand error without " << short_by << " m, with " << error << " m; hips moved " << hips.x << ", " << hips.y << ", " << hips.z
+                                  << "; foot moved " << foot);
+    CHECK(short_by > 0.19f);
+    CHECK(error < 0.02f);
+    CHECK(hips.z > 0.05f); // the hips step toward the target
+    CHECK(foot < 0.01f);   // the planted foot stays where it was
+    CHECK(with.scene.world().has<FullBodyIkComponent>(with.hips));
+
+    // With the hips held to 5 cm the spine leans for the rest (up to its angle limit).
+    {
+        Humanoid lean;
+        Scene& s = lean.scene;
+        (void)make_humanoid_ik_rig(s, lean.root);
+        s.world().get<FullBodyIkComponent>(lean.hips)->max_hips_offset = 0.05f;
+        const Entity target = s.find(s.world().get<IkConstraintComponent>(lean.hand)->target);
+        const Vec3 goal = world_pos(s, lean.upper_arm) + Vec3{0, 0, 0.8f};
+        s.world().get<Transform>(target)->position += goal - world_pos(s, target);
+        s.update_transforms();
+        (void)apply_ik(s);
+        s.update_transforms();
+        const float lean_error = math::length(world_pos(s, lean.hand) - goal);
+        const float spine_tilt = angle_between(world_dir(s, lean.spine, {0, 1, 0}), {0, 1, 0}) * 180.0f / kPi;
+        MESSAGE("capped hips: hand error " << lean_error << " m, spine lean " << spine_tilt << " deg");
+        CHECK(spine_tilt > 5.0f);
+        CHECK(spine_tilt < 35.5f);
+        CHECK(lean_error < short_by * 0.7f);
+        CHECK(math::length(world_pos(s, lean.hips) - Vec3{0, 1, 0}) <= 0.0501f);
+    }
+
+    // Weight 0 (or a reachable target) leaves the hips alone.
+    Humanoid easy;
+    Vec3 still{};
+    CHECK(reach_ahead(easy, 0.4f, true, &still) < 2e-3f);
+    CHECK(math::length(still) < 1e-4f);
+
+    // Removing the rig takes the FullBodyIK too and puts the hips back.
+    const Vec3 hips_rest = Vec3{0, 1, 0};
+    CHECK(remove_ik_rig(with.scene, with.root) == 2);
+    with.scene.update_transforms();
+    CHECK_FALSE(with.scene.world().has<FullBodyIkComponent>(with.hips));
+    CHECK(near(world_pos(with.scene, with.hips), hips_rest, 1e-5f));
+
+    // It saves and loads.
+    Humanoid saved;
+    (void)make_humanoid_ik_rig(saved.scene, saved.root);
+    saved.scene.world().get<FullBodyIkComponent>(saved.hips)->max_hips_offset = 0.2f;
+    Scene copy;
+    REQUIRE(copy.load(saved.scene.save()).ok());
+    const auto* body = copy.world().get<FullBodyIkComponent>(copy.find(saved.scene.uuid(saved.hips)));
+    REQUIRE(body != nullptr);
+    CHECK(body->max_hips_offset == doctest::Approx(0.2f));
+}
+
+TEST_CASE("ik: two-bone twist is shared with the middle bone and limited") {
+    const auto run = [](float max_twist, float share, float& mid_twist, float& end_twist) {
+        Scene s;
+        const Entity root = s.create("Arm");
+        const Entity upper = s.create("Upper", root);
+        const Entity lower = s.create("Lower", upper);
+        const Entity hand = s.create("Hand", lower);
+        s.world().get<Transform>(lower)->position = {0, -0.3f, 0.02f};
+        s.world().get<Transform>(hand)->position = {0, -0.3f, -0.02f};
+        s.update_transforms();
+        const Entity target = s.create("Target");
+        s.world().get<Transform>(target)->position = world_pos(s, hand);
+        s.world().get<Transform>(target)->rotation = Quat::axis_angle({0, 1, 0}, kPi / 2); // 90 deg about the forearm
+        s.update_transforms();
+        IkConstraintComponent ik;
+        ik.target = s.uuid(target);
+        ik.match_rotation = true;
+        ik.max_twist = max_twist;
+        ik.twist_share = share;
+        s.world().add<IkConstraintComponent>(hand, ik);
+        (void)apply_ik(s);
+        s.update_transforms();
+        // Twist of each bone about the vertical bone axis: where its local +X now points.
+        const auto yaw = [&](Entity e) {
+            const Vec3 x = world_dir(s, e, {1, 0, 0});
+            return std::atan2(-x.z, x.x);
+        };
+        mid_twist = yaw(lower) * 180.0f / kPi;
+        end_twist = yaw(hand) * 180.0f / kPi;
+    };
+    float mid = 0, end = 0;
+    run(180.0f, 0.0f, mid, end); // the old behaviour: the hand takes the full turn, the forearm none
+    CHECK(near(mid, 0.0f, 2.0f));
+    CHECK(near(end, 90.0f, 2.0f));
+    run(180.0f, 0.5f, mid, end);
+    MESSAGE("shared twist: forearm " << mid << " hand " << end);
+    CHECK(near(mid, 45.0f, 3.0f));
+    CHECK(near(end, 90.0f, 2.0f));
+    run(30.0f, 0.5f, mid, end);
+    CHECK(near(end, 30.0f, 3.0f));
+    CHECK(near(mid, 15.0f, 3.0f));
+}

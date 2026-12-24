@@ -94,7 +94,10 @@ void Editor::end_ik_posing(bool restore) {
     if (restore) {
         Scene& s = edit_scene();
         for (const auto& [id, t] : ik_pose_backup_)
-            if (auto* tr = s.find(id).is_null() ? nullptr : s.world().get<Transform>(s.find(id))) tr->rotation = t.rotation;
+            if (auto* tr = s.find(id).is_null() ? nullptr : s.world().get<Transform>(s.find(id))) {
+                tr->rotation = t.rotation;
+                tr->position = t.position; // FullBodyIK moves the hips (ADR-0975)
+            }
         s.update_transforms();
     }
     ik_pose_root_ = {};
@@ -106,16 +109,20 @@ bool Editor::keep_ik_pose() {
     if (root.is_null()) return false;
     Scene& s = edit_scene();
     std::vector<Uuid> ids;
-    std::vector<math::Quat> solved;
+    std::vector<Transform> solved;
     for (const auto& [id, t] : ik_pose_backup_) {
         const Entity e = s.find(id);
         if (e.is_null()) continue;
         ids.push_back(id);
-        solved.push_back(s.world().get<Transform>(e)->rotation);
+        solved.push_back(*s.world().get<Transform>(e));
     }
     end_ik_posing(true); // the authored pose, as the undo "before"
     auto before = capture(s, ids);
-    for (std::size_t i = 0; i < ids.size(); ++i) s.world().get<Transform>(s.find(ids[i]))->rotation = solved[i];
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        auto* t = s.world().get<Transform>(s.find(ids[i]));
+        t->rotation = solved[i].rotation;
+        t->position = solved[i].position;
+    }
     s.update_transforms();
     record_edit("Keep IK Pose", std::move(before));
     // Posing resumes from the kept pose next frame (the backup is taken again).
@@ -157,7 +164,11 @@ void Editor::update_ik_posing() {
     // Solve from the authored pose every frame (bones keep it until the solve), so moving a target
     // back returns the limb exactly and weights below 1 blend against the authored pose.
     for (const auto& [id, t] : ik_pose_backup_)
-        if (const Entity e = s.find(id); !e.is_null()) s.world().get<Transform>(e)->rotation = t.rotation;
+        if (const Entity e = s.find(id); !e.is_null()) {
+            auto* tr = s.world().get<Transform>(e);
+            tr->rotation = t.rotation;
+            tr->position = t.position;
+        }
     s.update_transforms();
     (void)animation::apply_ik(s);
     for (auto* c : paused) c->enabled = true;

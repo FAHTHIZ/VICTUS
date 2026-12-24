@@ -15,6 +15,17 @@ struct IkRuntime {
     std::vector<math::Quat> input, output;
 };
 
+// FullBodyIK runtime (ADR-0975): the pelvis position and spine rotations it read and wrote.
+struct BodyIkRuntime {
+    bool has_written{false};
+    math::Vec3 pelvis_input, pelvis_written;
+    std::vector<scene::Entity> spine;
+    std::vector<math::Quat> spine_input, spine_written;
+};
+// Undoes last frame's FullBodyIK motion on joints still holding it. apply_ik calls it first; the
+// animation system calls it before foot placement, which moves the same pelvis.
+void restore_body_ik(scene::Scene& scene);
+
 // Puts back the pose IK read last frame on joints still holding IK's output (nothing re-animated
 // them), so code running before apply_ik sees the animated pose, as apply_ik itself will.
 void restore_ik_input(scene::Scene& scene, scene::Entity end);
