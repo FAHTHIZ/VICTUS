@@ -10345,3 +10345,13 @@ alpha still draw them opaque, as they already did for the lenses.
 - `Subdivision` stores each level's rows (CSR). `apply()` carries any per-vertex cage data across, and `subdivide_expressions()` maps the 52 ARKit or FACS shapes onto the subdivided body. Template-indexed MIMIC calls (`expressions`, `facs`, `pose_correctives`) refuse subdivided bodies (`compatible()` is false), so they never return wrong indices.
 
 **Consequences:** On the average female, level 1 gives 150,553 vertices and 278,924 triangles in about 60-110 ms, and level 2 gives 527,435 vertices and 1,027,988 triangles in about 0.3-0.5 s on the 2-core CI box. Adjacent skin normals agree more than twice as well as on the cage. Subdivision is a final render or export step: bake textures, grow hair, dress and build LODs on the cage first. Pose correctives and soft tissue still run on the cage and must be carried across with `Subdivision::apply`. The glTF export of a subdivided body skips correctives and has no blend shapes unless the caller passes the mapped ones. Loop cannot add detail the cage lacks: the forefoot and landmark defects D1 and D2 remain, and finer creases still come from the normal maps. There are no semi-sharp creases and no adaptive (screen-space) levels.
+
+### ADR-1104: 3D physics sync resolves collider columns per archetype
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** `JoltWorld::sync` runs every step for every collider, including bodies that are asleep, and per body it looked up CharacterController, Destructible, RigidBody, Hierarchy and Transform through `World::get` (a record lookup and column search each). With a settled pile of 4 096 boxes that loop was most of the step: about 660 instructions per body.
+
+**Decision:** Iterate colliders with `World::each_archetype<ColliderComponent>` and resolve those optional columns once per archetype (archetypes with a CharacterController are skipped whole). `detail::world_pose` gains an overload taking the entity's Hierarchy and Transform directly; the per-body body creation, change detection and teleport logic is unchanged and iteration order is the same.
+
+**Consequences:** Sync drops from 81.6M to 53.6M instructions over the benchmark's 123k body syncs (callgrind, physics3d/step_4096_boxes_*). Interleaved wall time: physics3d/step_4096_boxes_sleeping_1thread 0.340 to 0.287 ms and step_1024_boxes_sleeping_1thread 0.076 to 0.063 ms; awake steps are dominated by the Jolt solver and unchanged. Physics tests pass unchanged.

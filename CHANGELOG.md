@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- perf(physics): 3D physics sync resolves optional collider components once per archetype; a sleeping 4 096-box step goes from 0.340 to 0.287 ms (ADR-1104).
 - The Material Editor shows the material on a sphere, cube, plane or cylinder under Studio, Daylight or Night lighting, turned by dragging (ADR-1060).
 - Studio remembers Play > Language and Play > Time Scale per project across restarts, in the local `.gamut/play_settings.json` (ADR-1059).
 - MIMIC render subdivision (ADR-0791): `subdivide(body, 1|2)` smooths the skin, eye sockets and mouth cavity with measurement-keeping Loop subdivision (150,553 vertices at level 1, 527,435 at level 2, girths within 0.5 cm, lip and eyelid rims kept sharp), and `Subdivision::apply` / `subdivide_expressions` carry blend shapes and corrective offsets onto the subdivided body.

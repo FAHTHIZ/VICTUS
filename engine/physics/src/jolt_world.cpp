@@ -370,11 +370,10 @@ public:
         ++generation_;
         auto& bi = system_->GetBodyInterface();
         std::size_t added = 0;
-        scene.world().each<ColliderComponent>([&](Entity e, ColliderComponent& col) {
-            if (scene.world().get<CharacterControllerComponent>(e)) return; // the character owns the shape
-            if (const auto* dc = scene.world().get<DestructibleComponent>(e); dc && dc->broken) return; // fragments replace it
-            const RigidBodyComponent* rb = scene.world().get<RigidBodyComponent>(e);
-            const Pose pose = world_pose(scene, e);
+        // Optional components are resolved once per archetype rather than looked up per body: with
+        // a settled pile this loop is most of a sleeping step (ADR-1104).
+        const auto sync_body = [&](Entity e, const ColliderComponent& col, const RigidBodyComponent* rb,
+                                   const Pose& pose) {
             // Mesh and convex shapes keep the sign so mirrored instances collide mirrored.
             const math::Vec3 scale = uses_mesh(col) ? pose.scale : abs(pose.scale);
             std::shared_ptr<const CollisionMesh> mesh;
@@ -421,6 +420,21 @@ public:
             }
             b.position = pose.position;
             b.rotation = pose.rotation;
+        };
+        scene.world().each_archetype<ColliderComponent>([&](ecs::Archetype& a) {
+            if (a.column_data<CharacterControllerComponent>()) return; // the character owns the shape
+            const ColliderComponent* colliders = a.column_data<ColliderComponent>();
+            const DestructibleComponent* destructibles = a.column_data<DestructibleComponent>();
+            const RigidBodyComponent* rbs = a.column_data<RigidBodyComponent>();
+            const scene::Hierarchy* hierarchy = a.column_data<scene::Hierarchy>();
+            const scene::Transform* transforms = a.column_data<scene::Transform>();
+            const Entity* entities = a.entities().data();
+            for (std::size_t r = 0, n = a.size(); r < n; ++r) {
+                if (destructibles && destructibles[r].broken) continue; // fragments replace it
+                const Pose pose = world_pose(scene, entities[r], hierarchy ? &hierarchy[r] : nullptr,
+                                             transforms ? &transforms[r] : nullptr);
+                sync_body(entities[r], colliders[r], rbs ? &rbs[r] : nullptr, pose);
+            }
         });
         // Entities that lost their collider or were destroyed.
         for (auto it = bodies_.begin(); it != bodies_.end();) {

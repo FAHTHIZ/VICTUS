@@ -21,6 +21,9 @@ struct Pose {
 // World-space pose of an entity computed from its Transform chain (not WorldTransform, which
 // may be a frame old while gameplay code is running).
 Pose world_pose(const scene::Scene& scene, Entity e);
+// Same, from the entity's own Hierarchy and Transform (null when it has none), for callers that
+// already hold its component columns.
+Pose world_pose(const scene::Scene& scene, Entity e, const scene::Hierarchy* hierarchy, const scene::Transform* t);
 // Writes a world-space position/rotation back into the entity's local Transform.
 void write_world_pose(scene::Scene& scene, Entity e, math::Vec3 position, math::Quat rotation);
 

@@ -16,11 +16,14 @@ namespace gamut::physics {
 namespace detail {
 
 detail::Pose world_pose(const scene::Scene& scene, Entity e) {
+    return world_pose(scene, e, scene.world().get<scene::Hierarchy>(e), scene.world().get<scene::Transform>(e));
+}
+
+detail::Pose world_pose(const scene::Scene& scene, Entity e, const scene::Hierarchy* hierarchy, const scene::Transform* t) {
     Pose p;
     // A root with a positive scale and a unit rotation is its own world pose: skip building the
     // matrix and decomposing it back (most bodies; sync reads every collider each step).
-    if (scene.parent(e).is_null()) {
-        const scene::Transform* t = scene.world().get<scene::Transform>(e);
+    if (!hierarchy || hierarchy->parent.is_null()) {
         if (!t) return p;
         const math::Quat& q = t->rotation;
         const float qq = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
