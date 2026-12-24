@@ -83,8 +83,11 @@ Object& Value::as_object() {
 
 const Value* Value::find(std::string_view key) const noexcept {
     if (!is_object()) return nullptr;
+    // Length first: std::string == string_view compares bytes before lengths, so a mismatch in
+    // length (the common case for object keys) would still call memcmp.
+    const std::size_t n = key.size();
     for (const auto& [k, v] : obj())
-        if (k == key) return &v;
+        if (k.size() == n && std::char_traits<char>::compare(k.data(), key.data(), n) == 0) return &v;
     return nullptr;
 }
 
@@ -96,7 +99,7 @@ const Value& Value::operator[](std::string_view key) const noexcept {
 Value& Value::set(std::string_view key, Value value) {
     Object& obj = as_object();
     for (auto& [k, v] : obj) {
-        if (k == key) {
+        if (k.size() == key.size() && std::char_traits<char>::compare(k.data(), key.data(), key.size()) == 0) {
             v = std::move(value);
             return v;
         }

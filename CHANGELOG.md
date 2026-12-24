@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- UUID parsing is table-driven and JSON object lookups compare key lengths first (ADR-1008): loading 10 000 scene entities takes 18.0 ms instead of 20.4 ms.
 - `World::create_with` creates an entity directly in the archetype of its components and `component_id<T>()` is cached per type (ADR-1007): scene loading of 10 000 entities takes 20.4 ms instead of 22.4 ms.
 - Job system queues are ring buffers that keep their capacity and idle polls skip empty queues without locking (ADR-1006): queuing a job no longer allocates (8 333 allocations per 100 000 jobs before) and submit-and-wait of 100 000 empty jobs takes 34.8 ms instead of 41.1 ms.
 - JSON parsing scans strings eight bytes at a time, builds escape-free strings once at their final size and converts short decimal numbers exactly without `from_chars` (ADR-1005): 16 % fewer instructions on a 16 MB document, with bit-identical results.

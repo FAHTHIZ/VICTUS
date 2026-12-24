@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/core/hash.hpp"
 
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <mutex>
@@ -68,27 +69,41 @@ std::string Uuid::to_string() const {
     return buf;
 }
 
+namespace {
+// Hex digit value for each byte, 0xFF for anything else.
+constexpr auto kHexDigit = [] {
+    std::array<std::uint8_t, 256> t{};
+    for (auto& v : t) v = 0xFF;
+    for (int c = '0'; c <= '9'; ++c) t[static_cast<std::size_t>(c)] = static_cast<std::uint8_t>(c - '0');
+    for (int c = 'a'; c <= 'f'; ++c) t[static_cast<std::size_t>(c)] = static_cast<std::uint8_t>(c - 'a' + 10);
+    for (int c = 'A'; c <= 'F'; ++c) t[static_cast<std::size_t>(c)] = static_cast<std::uint8_t>(c - 'A' + 10);
+    return t;
+}();
+
+// Accumulates `count` hex digits from `s` into `acc`; `bad` collects the 0xFF of any non-digit.
+inline void hex_run(const char* s, int count, std::uint64_t& acc, std::uint8_t& bad) noexcept {
+    for (int i = 0; i < count; ++i) {
+        const std::uint8_t d = kHexDigit[static_cast<unsigned char>(s[i])];
+        bad |= d;
+        acc = (acc << 4) | (d & 0xFu);
+    }
+}
+} // namespace
+
 bool Uuid::parse(std::string_view text, Uuid& out) noexcept {
     if (text.size() != 36) return false;
-    std::uint64_t parts[2]{0, 0};
-    int nibbles = 0;
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        const char c = text[i];
-        if (i == 8 || i == 13 || i == 18 || i == 23) {
-            if (c != '-') return false;
-            continue;
-        }
-        std::uint64_t v;
-        if (c >= '0' && c <= '9') v = static_cast<std::uint64_t>(c - '0');
-        else if (c >= 'a' && c <= 'f') v = static_cast<std::uint64_t>(c - 'a') + 10;
-        else if (c >= 'A' && c <= 'F') v = static_cast<std::uint64_t>(c - 'A') + 10;
-        else return false;
-        auto& p = parts[nibbles / 16];
-        p = (p << 4) | v;
-        ++nibbles;
-    }
-    out = Uuid{parts[0], parts[1]};
-    return nibbles == 32;
+    const char* s = text.data();
+    if (s[8] != '-' || s[13] != '-' || s[18] != '-' || s[23] != '-') return false;
+    std::uint64_t hi = 0, lo = 0;
+    std::uint8_t bad = 0; // digits are <= 0xF, so any bit above means a non-hex byte
+    hex_run(s, 8, hi, bad);
+    hex_run(s + 9, 4, hi, bad);
+    hex_run(s + 14, 4, hi, bad);
+    hex_run(s + 19, 4, lo, bad);
+    hex_run(s + 24, 12, lo, bad);
+    if (bad & 0xF0u) return false;
+    out = Uuid{hi, lo};
+    return true;
 }
 
 Uuid Uuid::generate() {

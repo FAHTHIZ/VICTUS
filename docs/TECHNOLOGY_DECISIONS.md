@@ -10110,3 +10110,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** `World::create_with(Ts&&...)` computes the signature of `{Ts...}`, finds its archetype once, allocates the entity record directly in it and placement-constructs each component from its argument. `component_id<T>()` caches the id in its own function-local static after the first registry lookup. `Scene::create` uses `create_with`.
 
 **Consequences:** `scene/load_10k` goes from a median of 22.4 ms to 20.4 ms and `scene/parse_load_10k` from 48.1 ms to 45.7 ms (three interleaved runs of 15 repetitions each on the 2-vCPU Xeon, Release). The resulting entity is indistinguishable from one built by sequential adds (same archetype, same structural version bump); a new ECS test covers construction, lifetimes, archetype sharing and slot reuse. Duplicate component types in one `create_with` call assert.
+
+### ADR-1008: Table-driven UUID parsing and length-first JSON key lookup
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** Loading a scene parses two UUIDs per entity (its own and its parent's) and looks up object keys by name for every field. `Uuid::parse` checked each of the 36 characters with a chain of range comparisons and a dash test, taking about 660 instructions per UUID. `json::Value::find` compared keys with `std::string == std::string_view`, which compares bytes before lengths, so every key of a different length still called `memcmp`.
+
+**Decision:** `Uuid::parse` checks the four dashes up front, then converts the five hex runs with a 256-entry digit table, ORing all table values together and rejecting the input once at the end if any byte was not a hex digit. `Value::find` and `Value::set` compare key lengths before bytes.
+
+**Consequences:** Callgrind counts for `Scene::load` in `scene/load_10k` drop from 213.7 to 197.0 million instructions; `Uuid::parse` goes from 26.6 to 10.5 million. The median of `scene/load_10k` is 18.0 ms (from 20.4 ms after ADR-1007 and 22.4 ms before it; three interleaved runs of 15 repetitions on the 2-vCPU Xeon, Release). A new test compares the parser against the original on 200 000 mutated UUIDs, upper- and lower-case, with invalid bytes and wrong lengths; accept/reject and values are identical.

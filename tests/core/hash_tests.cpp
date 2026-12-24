@@ -2,7 +2,10 @@
 #include "doctest.h"
 #include "gamut/core/hash.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <set>
+#include <string>
 
 using namespace gamut;
 
@@ -89,4 +92,52 @@ TEST_CASE("uuid: generate, format and parse") {
     Uuid out;
     CHECK_FALSE(Uuid::parse("not-a-uuid", out));
     CHECK_FALSE(Uuid::parse("zzzzzzzz-0000-0000-0000-000000000000", out));
+}
+
+namespace {
+// The original character-by-character parser, kept as a reference for the table-driven one.
+bool reference_parse(std::string_view text, gamut::Uuid& out) {
+    if (text.size() != 36) return false;
+    std::uint64_t parts[2]{0, 0};
+    int nibbles = 0;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (i == 8 || i == 13 || i == 18 || i == 23) {
+            if (c != '-') return false;
+            continue;
+        }
+        std::uint64_t v;
+        if (c >= '0' && c <= '9') v = static_cast<std::uint64_t>(c - '0');
+        else if (c >= 'a' && c <= 'f') v = static_cast<std::uint64_t>(c - 'a') + 10;
+        else if (c >= 'A' && c <= 'F') v = static_cast<std::uint64_t>(c - 'A') + 10;
+        else return false;
+        parts[nibbles / 16] = (parts[nibbles / 16] << 4) | v;
+        ++nibbles;
+    }
+    out = gamut::Uuid{parts[0], parts[1]};
+    return nibbles == 32;
+}
+} // namespace
+
+TEST_CASE("uuid: parse matches the reference parser on mutated input") {
+    gamut::Random rng(1234);
+    const char alphabet[] = "0123456789abcdefABCDEF-gG/:@`xZ \x80\xff";
+    int accepted = 0;
+    for (int n = 0; n < 200000; ++n) {
+        std::string s = gamut::Uuid::generate().to_string();
+        if (n % 3 == 0) std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        const int edits = static_cast<int>(rng.next_u32() % 3);
+        for (int k = 0; k < edits; ++k)
+            s[rng.next_u32() % s.size()] = alphabet[rng.next_u32() % (sizeof alphabet - 1)];
+        if (n % 97 == 0) s.pop_back();
+        gamut::Uuid a{7, 7}, b{7, 7};
+        const bool ra = gamut::Uuid::parse(s, a);
+        const bool rb = reference_parse(s, b);
+        REQUIRE(ra == rb);
+        if (ra) {
+            REQUIRE(a == b);
+            ++accepted;
+        }
+    }
+    CHECK(accepted > 50000);
 }
