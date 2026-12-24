@@ -2266,6 +2266,12 @@ function M:update()
     assert(terrain.brush(-10, 10, { mode = "erode", radius = 6 }) > 0, "erode the mound")
     assert(terrain.brush(10, -20, { mode = "terrace", radius = 6, step = 0.7 }) > 0, "terrace")
     assert(not pcall(terrain.brush, 0, 0, { mode = "terrace", step = 0 }), "step must be > 0")
+    local base = terrain.height(-5, -26)
+    assert(terrain.brush(-5, -26, { mode = "stamp", shape = "hill", radius = 5, height = 3, falloff = 0 }) > 0, "stamp") -- ADR-0971
+    local top = -1e9
+    for dx = -3, 3 do for dz = -3, 3 do top = math.max(top, terrain.height(-5 + dx, -26 + dz)) end end
+    assert(math.abs(top - (base + 3)) < 0.4, "stamped hill " .. tostring(top - base))
+    assert(not pcall(terrain.brush, 0, 0, { mode = "stamp", shape = "castle" }), "unknown stamp shape")
     assert(not pcall(terrain.brush, 0, 0, { mode = "flatten" }), "flatten needs height")
     assert(not pcall(terrain.brush, 0, 0, { layer = 4 }), "bad layer")
     assert(not pcall(terrain.brush, 0, 0, { radius = 0 }), "bad radius")

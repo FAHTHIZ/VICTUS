@@ -245,6 +245,18 @@ jobs:
         with:
           name: android-3d-template-debug-apk
           path: platforms/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Build the benchmark APK
+        # Same native libraries; a separate package that runs 1800 frames and shows its frame
+        # times on screen (ADR-0972), so it installs beside the game.
+        run: |
+          gradle -p platforms/android assembleDebug -Pgamut.game=$PWD/build-host/android3d-export \
+            -Pgamut.appName="Gamut Benchmark" -Pgamut.applicationId=dev.gamut.benchmark -Pgamut.benchmarkFrames=1800
+          unzip -l platforms/android/app/build/outputs/apk/debug/app-debug.apk | grep -q 'assets/gamut_benchmark.txt'
+      - name: Upload the benchmark APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-benchmark-debug-apk
+          path: platforms/android/app/build/outputs/apk/debug/app-debug.apk
 
   sdl-preview:
     # GPU pass timings (ADR-0500) need SDL 3.6 timestamp queries; release builds stay on the

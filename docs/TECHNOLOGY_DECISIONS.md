@@ -8725,6 +8725,35 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0972: Android benchmark APK
+
+**Status:** Accepted (2026-12-24). Extends ADR-0061 (frame profiler) and ADR-0127 (device classes).
+
+**Context:** CI builds an Android APK, but nobody had run one on a phone, and the engine had no frame-time numbers from mobile hardware. The owner offered a low-end phone (Infinix Hot 10s: Helio G85, Mali-G52 MC2) as the first device. It has no USB debugging session or log access from the build machine, so the result must be readable on the screen.
+
+**Decision:**
+- A Gradle property `gamut.benchmarkFrames=N` writes `assets/gamut_benchmark.txt` holding N. It is only an asset, so the benchmark APK uses the same native libraries as the game APK.
+- `apps/android/main.cpp` reads the file through SDL's asset I/O. When N > 0 it runs N fixed-step frames with quality `auto`, writes the profiler JSON to app storage (`benchmark.json`), and then shows a message box with frames, fps, CPU frame mean/p50/p95/p99/max, GPU frame time when timestamps exist, backend, tier, HDR format and the device-class reason. The tester takes a screenshot of it.
+- CI builds a second APK, `dev.gamut.benchmark` ("Gamut Benchmark", 1800 frames of the 3D template), and uploads it as `android-benchmark-debug-apk`. Its separate package name lets it install beside the game APK.
+
+**Consequences:** One install and one screenshot give a real-device baseline. Fixed-step frames are capped by vsync, so a phone that keeps up shows about 16.7 ms; GPU timestamps, when present, give the actual cost. The scene is the 3D template only, with no terrain or foliage yet. Results are read off a screenshot, with no upload.
+
+### ADR-0971: Terrain stamp brush
+
+**Status:** Accepted (2026-12-24). Extends ADR-0599 (noise, erode and terrace brushes) and ADR-0402 (heightmap import).
+
+**Context:** Unity Terrain Tools, Unreal's landscape and World Machine-style workflows place whole landforms in one click: a mountain, a crater, a mesa, from a preset or a heightmap image. Gamut's brushes could only build such a shape dab by dab. The gap audit row T2 left stamps missing.
+
+**Decision:**
+- `BrushMode::Stamp` adds a `StampShape` (a square grid of heights, sampled bilinearly, 0 outside). `Brush::stamp` holds it shared, `stamp_height` (metres at the shape's peak, negative digs) and `rotation` (degrees).
+- `make_stamp` builds six deterministic presets from a seed: Mountain (ridged noise), Hill, Crater (raised rim and a bowl below the ground), Mesa, Volcano and Dune. Each is normalised to a peak of 1 and fades to 0 at its border.
+- `stamp_from_heightmap` turns any decoded heightmap image (8/16-bit PNG or raw 16-bit) into a shape, black = ground and white = full height.
+- The shape covers the brush's square of side 2 x radius, turned by rotation. It is weighted by strength and the usual falloff and is not scaled by the frame's `amount`, so one dab places the whole shape.
+- Terrain Tools: a Stamp mode with Shape, Image..., Variation (seed), Height and Rotation. A click places the shape once per stroke (dragging does not smear copies), Shift-click digs it in, and each stamp is one "Stamp terrain" undo step.
+- Luau: `terrain.brush(x, z, { mode = "stamp", shape = "crater", height = -6, rotation = 30, seed = 2 })`.
+
+**Consequences:** Level blockouts get large landforms in one click and can reuse heightmaps from external tools. Shapes add heights; they do not blend by max or replace, and the shape is not previewed in the viewport before the click. Very large stamps on dense terrain cost one pass over the brush square.
+
 ### ADR-0970: TrailRenderer component
 
 **Status:** Accepted (2026-12-24). Extends ADR-0421 (LineRenderer) and ADR-0110 (particle trails).

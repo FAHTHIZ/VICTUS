@@ -109,6 +109,17 @@ def copyGame = tasks.register('gamutGameAssets', Sync) {
     }
     into(gameAssetsDir)
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    // Benchmark APKs (ADR-0972): the app runs this many frames, then shows and saves its frame
+    // times. Only an asset, so a benchmark build reuses the same native libraries.
+    def benchFrames = (project.findProperty('gamut.benchmarkFrames') ?: '0') as String
+    inputs.property('benchmarkFrames', benchFrames)
+    def outDir = gameAssetsDir
+    doLast {
+        if (benchFrames != '0') {
+            if (!(benchFrames ==~ /[0-9]{1,6}/)) throw new GradleException("gamut.benchmarkFrames: expected a frame count, got ${benchFrames}")
+            outDir.get().file('gamut_benchmark.txt').asFile.text = benchFrames
+        }
+    }
 }
 
 android {

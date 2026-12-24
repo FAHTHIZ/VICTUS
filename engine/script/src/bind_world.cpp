@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Script bindings: terrain.*, nav.*, ai.*, sequencer.* and the matching entity methods.
 #include "script_internal.hpp"
+#include <cctype>
+#include <memory>
+#include <optional>
 
 namespace gamut::script::detail {
 
@@ -90,9 +93,10 @@ float opt_field_number(lua_State* L, int t, const char* name, float fallback) {
 } // namespace
 
 // terrain.brush(x, z, { mode = "raise"|"lower"|"smooth"|"flatten"|"paint"|"plant"|"clear"|"hole"|"fill"|"noise"|"erode"|
-//     "terrace", radius = 4, strength = 1, falloff = 0.5, amount = 1, depth = m, height = m, layer = 0..3, scale = 8 (noise
+//     "terrace"|"stamp", radius = 4, strength = 1, falloff = 0.5, amount = 1, depth = m, height = m, layer = 0..3, scale = 8 (noise
 //     bump size, m), step = 2 (terrace step, m), seed = 1, channel = 0..8 (plant/clear: foliage density channel,
-//     ADR-0955), entity = e })
+//     ADR-0955), shape = "mountain"|"hill"|"crater"|"mesa"|"volcano"|"dune" and rotation = degrees (stamp, ADR-0971;
+//     height = metres at its peak), entity = e })
 // -> number of changed samples. Sculpts or paints the terrain under world (x, z) (or `entity`'s)
 // on a private copy (the asset and the Studio's level never change). `depth` (raise/lower) is
 // metres at the centre and replaces `amount`; `height` (flatten) is the world height to level to.
@@ -124,7 +128,8 @@ int terrain_brush(lua_State* L) {
             else if (m == "noise") b.mode = terrain::BrushMode::Noise;
             else if (m == "erode") b.mode = terrain::BrushMode::Erode;
             else if (m == "terrace") b.mode = terrain::BrushMode::Terrace;
-            else luaL_error(L, "terrain.brush: unknown mode '%s' (raise, lower, smooth, flatten, paint, plant, clear, hole, fill, noise, erode, terrace)", lua_tostring(L, -1));
+            else if (m == "stamp") b.mode = terrain::BrushMode::Stamp;
+            else luaL_error(L, "terrain.brush: unknown mode '%s' (raise, lower, smooth, flatten, paint, plant, clear, hole, fill, noise, erode, terrace, stamp)", lua_tostring(L, -1));
         }
         lua_pop(L, 1);
         b.radius = opt_field_number(L, 3, "radius", b.radius);
@@ -153,6 +158,24 @@ int terrain_brush(lua_State* L) {
         lua_getfield(L, 3, "entity");
         if (!lua_isnil(L, -1)) target = opt_terrain_entity(L, -1, s);
         lua_pop(L, 1);
+        if (b.mode == terrain::BrushMode::Stamp) { // ADR-0971
+            lua_getfield(L, 3, "shape");
+            const std::string_view shape = lua_isnil(L, -1) ? std::string_view("mountain") : std::string_view(luaL_checkstring(L, -1));
+            std::optional<terrain::StampPreset> preset;
+            for (std::uint32_t i = 0; i < terrain::kStampPresetCount; ++i) {
+                std::string name(terrain::stamp_preset_name(static_cast<terrain::StampPreset>(i)));
+                for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (name == shape) preset = static_cast<terrain::StampPreset>(i);
+            }
+            if (!preset) luaL_error(L, "terrain.brush: unknown stamp shape '%s' (mountain, hill, crater, mesa, volcano, dune)", lua_tostring(L, -1));
+            lua_pop(L, 1);
+            b.stamp = std::make_shared<const terrain::StampShape>(terrain::make_stamp(*preset, b.seed));
+            b.rotation = opt_field_number(L, 3, "rotation", 0.0f);
+            if (height) b.stamp_height = *height; // metres added at the stamp's peak (negative digs)
+            if (!std::isfinite(b.stamp_height) || !std::isfinite(b.rotation)) luaL_error(L, "terrain.brush: stamp height and rotation must be finite");
+            height.reset();
+            amount = 1.0f;
+        }
     }
     if (!(b.radius > 0.0f)) luaL_error(L, "terrain.brush: radius must be > 0");
     if (b.mode == terrain::BrushMode::Flatten && !height) luaL_error(L, "terrain.brush: flatten needs height (world metres)");

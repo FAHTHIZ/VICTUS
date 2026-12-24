@@ -945,6 +945,9 @@ public:
     Result<scene::Entity> create_terrain(std::string_view relative_path = {}, std::uint32_t resolution = 129);
     // Adds a "Foliage" child to `terrain` with a Foliage scatter on `layer` (-1: everywhere) and a
     // green sphere mesh renderer (undoable); swap the mesh for real grass/tree models.
+    // Uses a greyscale heightmap image (PNG or raw 16-bit) as the Stamp brush shape and selects
+    // the Stamp brush (ADR-0971).
+    Status load_terrain_stamp(const std::filesystem::path& image);
     Result<scene::Entity> add_foliage(scene::Entity terrain, std::int32_t layer = 0);
     // A Foliage layer whose species is a procedural tree built as one mesh (ADR-0962): branched
     // kind, sparse spacing and impostors past 60 m. One undo step.
@@ -3212,8 +3215,14 @@ private:
         math::Vec3 last{0, 0, 0}; // local
         terrain::SampleRect changed;
         terrain::Heightfield original; // heights and splat at the start of the stroke
+        bool stamped{false};           // Stamp places its shape once per click (ADR-0971)
     };
     terrain::Brush terrain_brush_;
+    // Stamp brush source (ADR-0971): a built-in preset, or an image when stamp_image_ is set.
+    int terrain_stamp_preset_{0};
+    std::uint32_t terrain_stamp_seed_{1};
+    std::string terrain_stamp_image_;
+    void ensure_terrain_stamp();
     TerrainStroke terrain_stroke_;
     bool terrain_tool_{false};
     bool show_terrain_tools_{true};

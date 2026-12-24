@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Terrain editing (ADR-0063): sculpt and paint brushes, region snapshots and ray queries.
+// Terrain editing (ADR-0063): sculpt and paint brushes, stamps (ADR-0971), region snapshots and
+// ray queries.
 #include "gamut/terrain/terrain.hpp"
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <memory>
+#include <numbers>
+#include <string_view>
 
 namespace gamut::terrain {
 
@@ -150,6 +154,88 @@ void erode_area(Heightfield& hf, math::Vec3 size, const Brush& b, SampleRect are
         }
 }
 
+
+float smooth01(float e0, float e1, float x) noexcept {
+    const float t = std::clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+// Fractal value noise in -1..1.
+float fbm(float x, float z, std::uint32_t seed, int octaves) noexcept {
+    float n = 0, amp = 1, freq = 1, norm = 0;
+    for (int o = 0; o < octaves; ++o) {
+        n += value_noise(x * freq, z * freq, seed + static_cast<std::uint32_t>(o) * 131u) * amp;
+        norm += amp;
+        amp *= 0.5f;
+        freq *= 2.03f;
+    }
+    return n / norm;
+}
+// Ridged noise in 0..1: sharp crests where the noise crosses zero.
+float ridged(float x, float z, std::uint32_t seed, int octaves) noexcept {
+    float n = 0, amp = 1, freq = 1, norm = 0;
+    for (int o = 0; o < octaves; ++o) {
+        const float r = 1.0f - std::abs(value_noise(x * freq, z * freq, seed + static_cast<std::uint32_t>(o) * 173u));
+        n += r * r * amp;
+        norm += amp;
+        amp *= 0.5f;
+        freq *= 2.1f;
+    }
+    return n / norm;
+}
+
+// One preset at stamp-local (x, z) in -1..1; values are later normalised to a peak of 1.
+float preset_height(StampPreset preset, float x, float z, std::uint32_t seed) noexcept {
+    const float r = std::sqrt(x * x + z * z);
+    const float angle = std::atan2(z, x);
+    const float edge = 1.0f - smooth01(0.8f, 1.0f, r); // every preset reaches 0 at the rim
+    switch (preset) {
+    case StampPreset::Mountain: {
+        // A noisy cone with ridged spurs running down from the summit.
+        const float rr = r * (1.0f + 0.18f * fbm(std::cos(angle) * 1.5f + 7.0f, std::sin(angle) * 1.5f, seed, 3));
+        const float cone = std::pow(std::max(0.0f, 1.0f - rr / 0.95f), 1.4f);
+        const float spurs = ridged(x * 2.6f, z * 2.6f, seed + 11u, 4);
+        return cone * (0.62f + 0.38f * spurs) * edge;
+    }
+    case StampPreset::Hill: {
+        const float bump = 0.5f + 0.5f * std::cos(std::numbers::pi_v<float> * std::min(r / 0.95f, 1.0f));
+        return bump * (0.92f + 0.08f * fbm(x * 3.0f, z * 3.0f, seed, 3)) * edge;
+    }
+    case StampPreset::Crater: {
+        // A raised rim around a bowl dug below the ground.
+        const float wobble = 0.03f * fbm(std::cos(angle) * 2.0f, std::sin(angle) * 2.0f, seed, 3);
+        const float d = r + wobble;
+        const float rim = std::exp(-((d - 0.62f) * (d - 0.62f)) / (2.0f * 0.09f * 0.09f));
+        const float bowl = d < 0.62f ? -0.75f * (1.0f - (d / 0.62f) * (d / 0.62f)) : 0.0f;
+        const float ejecta = d > 0.62f ? 0.12f * std::max(0.0f, 1.0f - (d - 0.62f) / 0.35f) * (0.6f + 0.4f * ridged(x * 5.0f, z * 5.0f, seed + 3u, 2)) : 0.0f;
+        return (rim + bowl + ejecta) * edge;
+    }
+    case StampPreset::Mesa: {
+        // A flat top with steep, eroded sides.
+        const float rr = r + 0.07f * fbm(std::cos(angle) * 2.5f, std::sin(angle) * 2.5f, seed, 4);
+        const float top = 1.0f - smooth01(0.48f, 0.62f, rr);
+        const float talus = 0.25f * (1.0f - smooth01(0.6f, 0.9f, rr));
+        return std::max(top * (0.97f + 0.03f * fbm(x * 6.0f, z * 6.0f, seed + 5u, 2)), talus) * edge;
+    }
+    case StampPreset::Volcano: {
+        const float rr = r * (1.0f + 0.1f * fbm(std::cos(angle) * 1.5f, std::sin(angle) * 1.5f, seed, 3));
+        const float cone = std::pow(std::max(0.0f, 1.0f - rr / 0.95f), 1.15f);
+        const float caldera = 1.0f - smooth01(0.08f, 0.2f, rr); // 1 inside the vent
+        const float gullies = 0.1f * ridged(std::cos(angle) * 6.0f, std::sin(angle) * 6.0f + rr * 2.0f, seed + 7u, 2);
+        return (cone * (0.92f + gullies) - caldera * 0.35f) * edge;
+    }
+    case StampPreset::Dune: {
+        // A crescent ridge across x: a long windward slope (-z) and a steep lee face (+z).
+        const float zz = z - 0.25f * (1.0f - x * x) + 0.05f * fbm(x * 2.0f, 3.0f, seed, 2);
+        const float crest = 0.35f;
+        const float profile = zz < crest ? std::pow(std::clamp((zz + 1.0f) / (crest + 1.0f), 0.0f, 1.0f), 1.6f)
+                                         : std::pow(std::clamp(1.0f - (zz - crest) / 0.4f, 0.0f, 1.0f), 0.6f);
+        const float across = 0.5f + 0.5f * std::cos(std::numbers::pi_v<float> * std::min(std::abs(x) / 0.95f, 1.0f));
+        return profile * across * edge;
+    }
+    }
+    return 0.0f;
+}
+
 } // namespace
 
 math::Mat4 rigid_matrix(const math::Mat4& world) noexcept {
@@ -190,6 +276,7 @@ std::string_view brush_mode_name(BrushMode mode) noexcept {
     case BrushMode::Noise: return "Noise";
     case BrushMode::Erode: return "Erode";
     case BrushMode::Terrace: return "Terrace";
+    case BrushMode::Stamp: return "Stamp";
     }
     return "Raise";
 }
@@ -203,6 +290,66 @@ float brush_weight(const Brush& brush, float distance) noexcept {
     if (d <= inner || falloff <= 0.0f) return 1.0f;
     const float t = std::clamp((d - inner) / falloff, 0.0f, 1.0f);
     return 1.0f - t * t * (3.0f - 2.0f * t);
+}
+
+float StampShape::sample(float u, float v) const noexcept {
+    if (empty() || !(u >= 0.0f && u <= 1.0f && v >= 0.0f && v <= 1.0f)) return 0.0f;
+    const float fx = u * static_cast<float>(size - 1), fz = v * static_cast<float>(size - 1);
+    const auto x0 = std::min(static_cast<std::uint32_t>(fx), size - 2), z0 = std::min(static_cast<std::uint32_t>(fz), size - 2);
+    const float tx = fx - static_cast<float>(x0), tz = fz - static_cast<float>(z0);
+    const auto at = [&](std::uint32_t x, std::uint32_t z) { return values[std::size_t{z} * size + x]; };
+    const float a = at(x0, z0) + (at(x0 + 1, z0) - at(x0, z0)) * tx;
+    const float b = at(x0, z0 + 1) + (at(x0 + 1, z0 + 1) - at(x0, z0 + 1)) * tx;
+    return a + (b - a) * tz;
+}
+
+std::string_view stamp_preset_name(StampPreset preset) noexcept {
+    switch (preset) {
+    case StampPreset::Mountain: return "Mountain";
+    case StampPreset::Hill: return "Hill";
+    case StampPreset::Crater: return "Crater";
+    case StampPreset::Mesa: return "Mesa";
+    case StampPreset::Volcano: return "Volcano";
+    case StampPreset::Dune: return "Dune";
+    }
+    return "Stamp";
+}
+
+StampShape make_stamp(StampPreset preset, std::uint32_t seed, std::uint32_t size) {
+    StampShape out;
+    out.size = std::clamp<std::uint32_t>(size, 16, 1024);
+    out.values.resize(std::size_t{out.size} * out.size);
+    const float inv = 2.0f / static_cast<float>(out.size - 1);
+    float peak = 0.0f;
+    for (std::uint32_t z = 0; z < out.size; ++z)
+        for (std::uint32_t x = 0; x < out.size; ++x) {
+            const float h = preset_height(preset, static_cast<float>(x) * inv - 1.0f, static_cast<float>(z) * inv - 1.0f, seed);
+            out.values[std::size_t{z} * out.size + x] = h;
+            peak = std::max(peak, h);
+        }
+    if (peak > 1e-6f)
+        for (float& v : out.values) v /= peak;
+    return out;
+}
+
+Result<StampShape> stamp_from_heightmap(const HeightImage& img) {
+    if (img.width < 2 || img.height < 2 || img.samples.size() != std::size_t{img.width} * img.height)
+        return make_error(ErrorCode::InvalidArgument, "stamp image must be at least 2 x 2 samples");
+    StampShape out;
+    out.size = std::clamp<std::uint32_t>(std::max(img.width, img.height), 2, 512);
+    out.values.resize(std::size_t{out.size} * out.size);
+    const auto src = [&](std::uint32_t x, std::uint32_t z) { return static_cast<float>(img.samples[std::size_t{z} * img.width + x]) / 65535.0f; };
+    for (std::uint32_t z = 0; z < out.size; ++z)
+        for (std::uint32_t x = 0; x < out.size; ++x) {
+            const float fx = static_cast<float>(x) * static_cast<float>(img.width - 1) / static_cast<float>(out.size - 1);
+            const float fz = static_cast<float>(z) * static_cast<float>(img.height - 1) / static_cast<float>(out.size - 1);
+            const auto x0 = std::min(static_cast<std::uint32_t>(fx), img.width - 2), z0 = std::min(static_cast<std::uint32_t>(fz), img.height - 2);
+            const float tx = fx - static_cast<float>(x0), tz = fz - static_cast<float>(z0);
+            const float a = src(x0, z0) + (src(x0 + 1, z0) - src(x0, z0)) * tx;
+            const float b = src(x0, z0 + 1) + (src(x0 + 1, z0 + 1) - src(x0, z0 + 1)) * tx;
+            out.values[std::size_t{z} * out.size + x] = a + (b - a) * tz;
+        }
+    return out;
 }
 
 SampleRect apply_brush(Heightfield& hf, math::Vec3 size, const Brush& brush, float x, float z, float amount) {
@@ -243,6 +390,9 @@ SampleRect apply_brush(Heightfield& hf, math::Vec3 size, const Brush& brush, flo
         density_mask = hf.foliage_mask(brush.channel);
     }
     if (brush.mode == BrushMode::Fill && !hf.has_holes()) return {}; // nothing to fill
+    if (brush.mode == BrushMode::Stamp && (!brush.stamp || brush.stamp->empty() || !std::isfinite(brush.stamp_height))) return {};
+    const float rot = std::isfinite(brush.rotation) ? brush.rotation * std::numbers::pi_v<float> / 180.0f : 0.0f;
+    const float rc = std::cos(rot), rs = std::sin(rot);
     if (brush.mode == BrushMode::Hole) hf.ensure_hole_mask();
     if (brush.mode == BrushMode::Erode) {
         const HeightfieldRegion before = copy_region(hf, area);
@@ -347,6 +497,17 @@ SampleRect apply_brush(Heightfield& hf, math::Vec3 size, const Brush& brush, flo
                 const float goal = std::clamp((base + std::clamp((f - 0.8f) / 0.2f, 0.0f, 1.0f)) * step, 0.0f, 1.0f);
                 const float k = std::clamp(strength * amount * w * 4.0f, 0.0f, 1.0f);
                 const float h = hf.heights[i] + (goal - hf.heights[i]) * k;
+                did = h != hf.heights[i];
+                hf.heights[i] = h;
+                break;
+            }
+            case BrushMode::Stamp: {
+                // Turn the sample into the stamp's frame, then add its height. Not scaled by
+                // `amount`: one dab places the whole shape, whatever the frame time.
+                const float lx = (dx * rc + dz * rs) / radius, lz = (-dx * rs + dz * rc) / radius;
+                const float v = brush.stamp->sample(lx * 0.5f + 0.5f, lz * 0.5f + 0.5f);
+                if (v == 0.0f) break;
+                const float h = std::clamp(hf.heights[i] + v * brush.stamp_height * strength * w * height_scale, 0.0f, 1.0f);
                 did = h != hf.heights[i];
                 hf.heights[i] = h;
                 break;

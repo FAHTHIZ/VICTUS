@@ -3165,6 +3165,29 @@ TEST_CASE("editor: terrain strokes sculpt and paint, undo and redo, and are writ
     ed.redo();
     CHECK(data->heights[centre] == doctest::Approx(raised));
 
+    // Stamp (ADR-0971): dragging places the shape once; Shift digs it in; one undo step each.
+    {
+        const auto before = data->heights;
+        ed.terrain_brush() = {.mode = terrain::BrushMode::Stamp, .radius = 12, .strength = 1, .falloff = 0, .stamp_height = 4};
+        REQUIRE(ed.begin_terrain_stroke(t, p));
+        ed.continue_terrain_stroke(p, 0.1f);
+        const auto once = data->heights;
+        for (int i = 1; i < 6; ++i) ed.continue_terrain_stroke(p + math::Vec3{static_cast<float>(i), 0, 0}, 0.1f);
+        CHECK(data->heights == once); // no smeared copies
+        ed.end_terrain_stroke();
+        const std::size_t undo_stamp = ed.undo_stack().size(); // the pending redo was dropped
+        CHECK(data->heights[centre] > before[centre]);
+        REQUIRE(ed.terrain_brush().stamp); // the default Mountain preset was built on demand
+        REQUIRE(ed.begin_terrain_stroke(t, p, true));
+        ed.continue_terrain_stroke(p, 0.1f);
+        ed.end_terrain_stroke();
+        CHECK(ed.undo_stack().size() == undo_stamp + 1); // one undo step per stamp
+        CHECK(data->heights[centre] == doctest::Approx(before[centre]).epsilon(0.002)); // dug back out
+        ed.undo();
+        ed.undo();
+        CHECK(data->heights == before);
+    }
+
     // Painting, then whole-terrain operations, all undoable.
     ed.terrain_brush() = {.mode = terrain::BrushMode::Paint, .radius = 8, .strength = 1, .layer = 3};
     REQUIRE(ed.begin_terrain_stroke(t, p));

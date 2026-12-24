@@ -248,6 +248,26 @@ std::optional<terrain::TerrainHit> Editor::terrain_under(math::Vec2 pixel, math:
     return terrain::raycast(s, ray.origin, ray.direction, 1e5f);
 }
 
+Status Editor::load_terrain_stamp(const std::filesystem::path& image) {
+    auto bytes = fs::read_binary(image, 256ull << 20);
+    if (!bytes) return bytes.error();
+    auto decoded = terrain::decode_heightmap(*bytes, terrain::heightmap_format_for(image));
+    if (!decoded) return decoded.error();
+    auto shape = terrain::stamp_from_heightmap(*decoded);
+    if (!shape) return shape.error();
+    terrain_stamp_image_ = image.string();
+    terrain_brush_.stamp = std::make_shared<const terrain::StampShape>(std::move(*shape));
+    terrain_brush_.mode = terrain::BrushMode::Stamp;
+    return {};
+}
+
+void Editor::ensure_terrain_stamp() {
+    if (terrain_brush_.stamp && !terrain_brush_.stamp->empty()) return;
+    terrain_stamp_image_.clear();
+    const auto preset = static_cast<terrain::StampPreset>(std::clamp<int>(terrain_stamp_preset_, 0, static_cast<int>(terrain::kStampPresetCount) - 1));
+    terrain_brush_.stamp = std::make_shared<const terrain::StampShape>(terrain::make_stamp(preset, terrain_stamp_seed_));
+}
+
 bool Editor::begin_terrain_stroke(Entity t, math::Vec3 world_point, bool invert) {
     if (terrain_stroke_.active) end_terrain_stroke();
     if (play_state_ != PlayState::Editing) return false;
@@ -266,6 +286,11 @@ bool Editor::begin_terrain_stroke(Entity t, math::Vec3 world_point, bool invert)
     else if (invert && terrain_brush_.mode == terrain::BrushMode::Clear) terrain_stroke_.brush.mode = terrain::BrushMode::Plant;
     else if (invert && terrain_brush_.mode == terrain::BrushMode::Hole) terrain_stroke_.brush.mode = terrain::BrushMode::Fill;
     else if (invert && terrain_brush_.mode == terrain::BrushMode::Fill) terrain_stroke_.brush.mode = terrain::BrushMode::Hole;
+    if (terrain_brush_.mode == terrain::BrushMode::Stamp) {
+        ensure_terrain_stamp();
+        terrain_stroke_.brush.stamp = terrain_brush_.stamp;
+        if (invert) terrain_stroke_.brush.stamp_height = -terrain_brush_.stamp_height; // Shift digs the shape in
+    }
     terrain_stroke_.to_local = math::inverse(terrain::rigid_matrix(wt->matrix));
     terrain_stroke_.last = terrain_stroke_.to_local.transform_point(world_point);
     terrain_stroke_.original.resolution = data->resolution;
@@ -286,6 +311,13 @@ void Editor::continue_terrain_stroke(math::Vec3 world_point, float amount) {
     const auto* comp = t.is_null() ? nullptr : active_scene().world().get<terrain::TerrainComponent>(t);
     if (!comp || comp->data != st.data) return;
     const math::Vec3 p = st.to_local.transform_point(world_point);
+    if (st.brush.mode == terrain::BrushMode::Stamp) {
+        // One shape per click: dragging does not smear copies across the terrain.
+        if (!st.stamped) st.changed.merge(terrain::apply_brush(*data, comp->size, st.brush, p.x, p.z, 1.0f));
+        st.stamped = true;
+        st.last = p;
+        return;
+    }
     // Dabs at most a quarter radius apart so fast drags leave no gaps; the amount is shared.
     const float dx = p.x - st.last.x, dz = p.z - st.last.z;
     const float dist = std::sqrt(dx * dx + dz * dz);
@@ -330,6 +362,7 @@ void Editor::end_terrain_stroke() {
     push_terrain_edit(holes     ? "Cut terrain holes"
                       : foliage ? "Paint foliage"
                       : st.brush.mode == terrain::BrushMode::Paint ? "Paint terrain"
+                      : st.brush.mode == terrain::BrushMode::Stamp ? "Stamp terrain"
                                                                     : "Sculpt terrain",
                       st.data,
                       terrain::copy_region(st.original, st.changed), terrain::copy_region(*data, st.changed));
@@ -573,7 +606,8 @@ void Editor::draw_terrain_tools() {
                                                     terrain::BrushMode::Paint, terrain::BrushMode::Plant,
                                                     terrain::BrushMode::Clear, terrain::BrushMode::Hole,
                                                     terrain::BrushMode::Fill, terrain::BrushMode::Noise,
-                                                    terrain::BrushMode::Erode, terrain::BrushMode::Terrace};
+                                                    terrain::BrushMode::Erode, terrain::BrushMode::Terrace,
+                                                    terrain::BrushMode::Stamp};
     for (std::size_t i = 0; i < std::size(kModes); ++i) {
         if (i && i != 5 && i != 9) ImGui::SameLine(); // foliage and hole brushes, then shaping brushes, on their own rows
         const std::string label(terrain::brush_mode_name(kModes[i]));
@@ -607,6 +641,41 @@ void Editor::draw_terrain_tools() {
     if (terrain_brush_.mode == terrain::BrushMode::Terrace) {
         ImGui::DragFloat("Step height (m)", &terrain_brush_.step, 0.05f, 0.1f, 100.0f, "%.2f");
         ImGui::TextDisabled("Pulls slopes onto flat steps, for fields, rice terraces and stepped cliffs.");
+    }
+    if (terrain_brush_.mode == terrain::BrushMode::Stamp) {
+        const bool from_image = !terrain_stamp_image_.empty();
+        std::string preview = from_image ? std::filesystem::path(terrain_stamp_image_).filename().string()
+                                         : std::string(terrain::stamp_preset_name(static_cast<terrain::StampPreset>(terrain_stamp_preset_)));
+        if (ImGui::BeginCombo("Shape", preview.c_str())) {
+            for (std::uint32_t i = 0; i < terrain::kStampPresetCount; ++i) {
+                const std::string name(terrain::stamp_preset_name(static_cast<terrain::StampPreset>(i)));
+                if (ImGui::Selectable(name.c_str(), !from_image && terrain_stamp_preset_ == static_cast<int>(i))) {
+                    terrain_stamp_preset_ = static_cast<int>(i);
+                    terrain_stamp_image_.clear();
+                    terrain_brush_.stamp.reset();
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Image...")) {
+            pick_files([this](std::vector<std::string> files) {
+                if (files.empty()) return;
+                if (auto st = load_terrain_stamp(files.front()); !st) notify("stamp image: " + st.error().message, true);
+                else notify("Stamp shape from " + std::filesystem::path(files.front()).filename().string());
+            });
+        }
+        ImGui::SetItemTooltip("Use a greyscale heightmap image as the shape (black = ground, white = full height)");
+        if (!from_image) {
+            int sseed = static_cast<int>(terrain_stamp_seed_ & 0x7fffffff);
+            if (ImGui::InputInt("Variation", &sseed)) {
+                terrain_stamp_seed_ = static_cast<std::uint32_t>(std::max(sseed, 0));
+                terrain_brush_.stamp.reset();
+            }
+        }
+        ImGui::DragFloat("Height (m)", &terrain_brush_.stamp_height, 0.25f, -500.0f, 500.0f, "%.1f");
+        ImGui::SliderFloat("Rotation", &terrain_brush_.rotation, -180.0f, 180.0f, "%.0f deg");
+        ImGui::TextDisabled("Click to place the whole shape; Shift-click digs it in. Radius sets its size.");
     }
     if (terrain_brush_.mode == terrain::BrushMode::Plant || terrain_brush_.mode == terrain::BrushMode::Clear) {
         if (terrain_brush_.channel == 0) ImGui::TextDisabled("Painting the shared density: every layer without its own follows it.");

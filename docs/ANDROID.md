@@ -46,6 +46,16 @@ Release builds (`assembleRelease`) need your own signing config; add it to
 `platforms/android/app/build.gradle` or an init script. Debug APKs still compile the engine
 with optimizations (`RelWithDebInfo`), because an unoptimized renderer is unusable on phones.
 
+## Benchmark APK
+
+`-Pgamut.benchmarkFrames=N` builds an APK that runs N frames with quality `auto` and then shows
+its frame times (CPU mean/p50/p95/p99/max, GPU time when the device has timestamps), backend,
+quality tier and device class in a message box; take a screenshot of it. The profiler JSON is
+also written to the app's internal storage as `benchmark.json` (ADR-0972). CI uploads one as
+`android-benchmark-debug-apk` (package `dev.gamut.benchmark`, 1800 frames of the 3D template), so
+it installs beside a game APK. Frames are capped by the display's vsync, so a phone that keeps up
+reports about 16.7 ms on a 60 Hz screen.
+
 ## How it fits together
 
 - `platforms/android` is the Gradle project. `app/build.gradle` builds the repository root

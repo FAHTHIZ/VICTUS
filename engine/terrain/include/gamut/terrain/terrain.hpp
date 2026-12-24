@@ -409,8 +409,27 @@ struct SampleRect {
 // holes where the brush weight is at least one half (ADR-0411). Noise adds fractal bumps
 // `scale` metres across, Erode runs water droplets and slope collapse (ridges, gullies and
 // fans of sediment), Terrace pulls heights onto flat steps `step` metres apart (ADR-0599).
-enum class BrushMode : std::uint8_t { Raise, Lower, Smooth, Flatten, Paint, Plant, Clear, Hole, Fill, Noise, Erode, Terrace };
+enum class BrushMode : std::uint8_t { Raise, Lower, Smooth, Flatten, Paint, Plant, Clear, Hole, Fill, Noise, Erode, Terrace, Stamp };
 [[nodiscard]] std::string_view brush_mode_name(BrushMode mode) noexcept;
+
+// A stamp brush's height shape (ADR-0971): a square grid of 0..1 values (1 = full stamp height)
+// laid over the brush's square, centred on the dab and turned by Brush::rotation.
+struct StampShape {
+    std::uint32_t size{0};     // samples per side
+    std::vector<float> values; // row major, size * size
+    [[nodiscard]] bool empty() const noexcept { return size < 2 || values.size() != std::size_t{size} * size; }
+    // Bilinear sample at u, v in 0..1 (0 outside).
+    [[nodiscard]] float sample(float u, float v) const noexcept;
+};
+// Built-in landforms, each fading to 0 at its edge so it blends into the ground around it.
+enum class StampPreset : std::uint8_t { Mountain, Hill, Crater, Mesa, Volcano, Dune };
+inline constexpr std::uint32_t kStampPresetCount = 6;
+[[nodiscard]] std::string_view stamp_preset_name(StampPreset preset) noexcept;
+// Deterministic: the same preset and seed give the same shape. `size` is clamped to 16..1024.
+[[nodiscard]] StampShape make_stamp(StampPreset preset, std::uint32_t seed = 1, std::uint32_t size = 128);
+// A greyscale heightmap image (PNG or raw 16-bit, see decode_heightmap) as a stamp, resampled to
+// at most 512 samples per side; black is 0, white is 1.
+[[nodiscard]] Result<StampShape> stamp_from_heightmap(const HeightImage& img);
 
 struct Brush {
     BrushMode mode{BrushMode::Raise};
@@ -423,6 +442,11 @@ struct Brush {
     float scale{8.0f};      // Noise: feature size (metres)
     float step{2.0f};       // Terrace: step height (metres)
     std::uint32_t seed{1};  // Noise pattern and Erode droplets
+    // Stamp (ADR-0971): the shape over a square of side 2 * radius, adding up to stamp_height
+    // metres (negative digs) times strength, faded by falloff. One dab places the whole shape.
+    std::shared_ptr<const StampShape> stamp;
+    float stamp_height{20.0f}; // metres
+    float rotation{0.0f};      // degrees about +y
 };
 
 // Brush influence (0..1) at `distance` metres from its centre.

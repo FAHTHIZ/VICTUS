@@ -8,7 +8,9 @@
 
 #include <doctest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <memory>
 #include <filesystem>
 
 using namespace gamut;
@@ -1335,4 +1337,94 @@ TEST_CASE("terrain: noise, erode and terrace brushes (ADR-0599)") {
         for (int i = 0; i < 20; ++i) (void)apply_brush(cliff, size, erode, 0, 0, 0.25f);
         CHECK(steepest(cliff) < before * 0.8f);
     }
+}
+
+TEST_CASE("terrain: stamp presets are deterministic landforms that fade to the ground") {
+    for (std::uint32_t p = 0; p < kStampPresetCount; ++p) {
+        const auto preset = static_cast<StampPreset>(p);
+        CAPTURE(stamp_preset_name(preset));
+        const StampShape a = make_stamp(preset, 7, 64), b = make_stamp(preset, 7, 64);
+        REQUIRE_FALSE(a.empty());
+        CHECK(a.size == 64);
+        CHECK(a.values == b.values);
+        const float peak = *std::max_element(a.values.begin(), a.values.end());
+        CHECK(peak == doctest::Approx(1.0f).epsilon(0.001));
+        for (std::uint32_t i = 0; i < a.size; ++i) { // the border meets the ground around it
+            CHECK(std::abs(a.values[i]) < 0.02f);
+            CHECK(std::abs(a.values[std::size_t{a.size - 1} * a.size + i]) < 0.02f);
+        }
+    }
+    const StampShape crater = make_stamp(StampPreset::Crater, 1, 65);
+    CHECK(crater.sample(0.5f, 0.5f) < 0.0f); // the bowl is dug below the ground
+    CHECK(make_stamp(StampPreset::Mountain, 1, 64).values != make_stamp(StampPreset::Mountain, 2, 64).values);
+    CHECK(make_stamp(StampPreset::Hill, 1, 4).size == 16); // clamped
+    CHECK(stamp_preset_name(StampPreset::Volcano) == "Volcano");
+    CHECK(brush_mode_name(BrushMode::Stamp) == "Stamp");
+}
+
+TEST_CASE("terrain: stamp shapes sample bilinearly and come from heightmap images") {
+    StampShape s{.size = 2, .values = {0.0f, 1.0f, 0.0f, 1.0f}};
+    CHECK(s.sample(0.5f, 0.5f) == doctest::Approx(0.5f));
+    CHECK(s.sample(1.0f, 0.0f) == doctest::Approx(1.0f));
+    CHECK(s.sample(-0.1f, 0.5f) == 0.0f);
+    CHECK(s.sample(0.5f, 1.1f) == 0.0f);
+    CHECK(StampShape{}.sample(0.5f, 0.5f) == 0.0f);
+
+    HeightImage img{.width = 3, .height = 3, .samples = {0, 0, 0, 0, 65535, 0, 0, 0, 0}};
+    auto shape = stamp_from_heightmap(img);
+    REQUIRE(shape.ok());
+    CHECK(shape->sample(0.5f, 0.5f) == doctest::Approx(1.0f));
+    CHECK(shape->sample(0.0f, 0.0f) == doctest::Approx(0.0f));
+    CHECK_FALSE(stamp_from_heightmap(HeightImage{}).ok());
+    CHECK_FALSE(stamp_from_heightmap(HeightImage{.width = 4, .height = 4, .samples = {1, 2}}).ok());
+}
+
+TEST_CASE("terrain: the stamp brush adds its shape once, rotated, and digs with a negative height") {
+    const math::Vec3 size{64, 32, 64}; // 1 m between samples at 65
+    auto flat = make_flat(65, 0.5f);
+    REQUIRE(flat.ok());
+    Heightfield hf = std::move(*flat);
+    hf.touch_all();
+    Brush b{.mode = BrushMode::Stamp, .radius = 16, .strength = 1, .falloff = 0};
+    CHECK(apply_brush(hf, size, b, 0, 0, 1.0f).empty()); // no shape: nothing happens
+    CHECK(hf.heights[hf.index(32, 32)] == doctest::Approx(0.5f));
+
+    b.stamp = std::make_shared<const StampShape>(make_stamp(StampPreset::Hill, 1, 64));
+    b.stamp_height = 8.0f;
+    const SampleRect r = apply_brush(hf, size, b, 0, 0, 0.01f); // `amount` does not scale a stamp
+    REQUIRE_FALSE(r.empty());
+    CHECK(r.x0 >= 16);
+    CHECK(r.x1 <= 48);
+    float top = 0.0f;
+    for (float h : hf.heights) top = std::max(top, h);
+    CHECK((top - 0.5f) * 32.0f == doctest::Approx(8.0f).epsilon(0.05)); // the peak rises stamp_height metres
+    CHECK(hf.heights[hf.index(5, 5)] == doctest::Approx(0.5f));          // outside the radius
+
+    // A ramp shape (rises along +x) turned 90 degrees rises along z instead.
+    StampShape ramp{.size = 2, .values = {0.0f, 1.0f, 0.0f, 1.0f}};
+    auto flat2 = make_flat(65, 0.5f);
+    REQUIRE(flat2.ok());
+    Heightfield h2 = std::move(*flat2);
+    Brush rb{.mode = BrushMode::Stamp, .radius = 16, .strength = 1, .falloff = 0};
+    rb.stamp = std::make_shared<const StampShape>(ramp);
+    rb.stamp_height = 4.0f;
+    (void)apply_brush(h2, size, rb, 0, 0, 1.0f);
+    CHECK(h2.heights[h2.index(40, 32)] > h2.heights[h2.index(24, 32)]);
+    auto flat3 = make_flat(65, 0.5f);
+    REQUIRE(flat3.ok());
+    Heightfield h3 = std::move(*flat3);
+    rb.rotation = 90.0f;
+    (void)apply_brush(h3, size, rb, 0, 0, 1.0f);
+    CHECK(h3.heights[h3.index(40, 32)] == doctest::Approx(h3.heights[h3.index(24, 32)]).epsilon(0.01));
+    CHECK(h3.heights[h3.index(32, 40)] != doctest::Approx(h3.heights[h3.index(32, 24)]));
+
+    // Negative height digs the shape in.
+    auto flat4 = make_flat(65, 0.5f);
+    REQUIRE(flat4.ok());
+    Heightfield h4 = std::move(*flat4);
+    b.stamp_height = -8.0f;
+    (void)apply_brush(h4, size, b, 0, 0, 1.0f);
+    float low = 1.0f;
+    for (float h : h4.heights) low = std::min(low, h);
+    CHECK((0.5f - low) * 32.0f == doctest::Approx(8.0f).epsilon(0.05));
 }
