@@ -279,8 +279,8 @@ public:
             const float d = std::sqrt(d2) / L_.mm;
             const float shape = std::sqrt(std::max(0.0f, 1.0f - t * t));
             const bool upper = p.y > qy;
-            const float bow = upper ? 1.3f * std::exp(-std::pow((std::abs(t) - 0.18f) / 0.1f, 2.0f)) -
-                                          0.6f * std::exp(-t * t / 0.004f)
+            const float bow = upper ? 0.8f * std::exp(-std::pow((std::abs(t) - 0.18f) / 0.13f, 2.0f)) -
+                                          0.5f * std::exp(-t * t / 0.006f)
                                     : 0.0f;
             const float h = (upper ? 7.0f : 9.0f) * shape + 1.2f + bow;
             lip = smooth(h + 0.8f, h - 0.6f, d);

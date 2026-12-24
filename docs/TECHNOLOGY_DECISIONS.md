@@ -9116,6 +9116,18 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Evidence:** Close-ups of `leading_male` and `leading_female` before and after ([lid_crease_2026-12-24.jpg](images/mimic/lid_crease_2026-12-24.jpg)); a first try at 8 mm and 0.35 mm read as a drawn line and was softened. The skin, texture and bake tests pass (18 cases).
 
+### ADR-0667: Fuller lip range and a softer Cupid's bow
+
+**Status:** Accepted (2026-12-24). Session mimic-anatomy.
+
+**Context:** At `upper_lip` +1 the leading man's upper lip still read as a thin, downward-facing sliver: the control pushed hardest 5 mm above the lip line, near the vermilion border, which tilts the vermilion to face down rather than everting it. The painted Cupid's bow peaks looked like two sharp points.
+
+**Decision:** `upper_lip` now pouts from 2.5 mm above the lip line (7.5 mm radius) by up to 3.4 mm forward and 0.8 mm up (was 2.2 mm and 1.0 mm from 5 mm), so the vermilion turns up and shows; `lower_lip` moves up to 3.2 mm forward and 1.4 mm down (was 2.2 and 1.0). The Creator lists 3.6 mm and 3.5 mm. The painted bow peaks are lower and wider (0.8 mm over 0.13 of the mouth half-width, was 1.3 mm over 0.10).
+
+**Consequences:** Every design with lip values changes: the leading presets get fuller lips, Nova's small negative `upper_lip` thins her lip slightly more. Values above about +0.8 on both lips start to look pouty on a narrow mouth.
+
+**Evidence:** Mouth close-ups of both leading presets ([lips_2026-12-24.jpg](images/mimic/lips_2026-12-24.jpg)); the full anatomy suite passes (114 cases), including the lip-teeth clearance tests.
+
 ### ADR-0680: Cleavage control and Nova's push-up top
 
 **Status:** Accepted (2026-12-24). Session mimic-relics.

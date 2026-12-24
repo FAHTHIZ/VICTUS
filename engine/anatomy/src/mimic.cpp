@@ -2327,10 +2327,10 @@ void apply_face(const Asset& A, const std::array<float, kFaceShapeCount>& face, 
         // Mouth: each lip pouts forward and away from the lip line; width moves the corners.
         const float mh = mouth_half / mm;
         if (const float k = at(FaceShape::UpperLip); k != 0.0f)
-            d = d + Vec3{0, 1.0f * mm, 2.2f * mm} *
-                        (k * sheet(q, cx, mouth.y + 5.0f * mm, mh + 4.0f, 7, mouth.z - 14.0f * mm, 8));
+            d = d + Vec3{0, 0.8f * mm, 3.4f * mm} *
+                        (k * sheet(q, cx, mouth.y + 2.5f * mm, mh + 4.0f, 7.5f, mouth.z - 14.0f * mm, 8));
         if (const float k = at(FaceShape::LowerLip); k != 0.0f)
-            d = d + Vec3{0, -1.0f * mm, 2.2f * mm} *
+            d = d + Vec3{0, -1.4f * mm, 3.2f * mm} *
                         (k * sheet(q, cx, mouth.y - 6.0f * mm, mh + 2.0f, 8, mouth.z - 14.0f * mm, 8));
         if (const float k = at(FaceShape::MouthWidth); k != 0.0f)
             d.x += k * 0.2f * ox * sheet(q, cx, mouth.y, mh + 24.0f, 14, mouth.z - 26.0f * mm, 10);
