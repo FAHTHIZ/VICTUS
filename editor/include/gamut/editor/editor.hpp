@@ -2300,8 +2300,17 @@ public:
     void begin_rename_folder(std::string folder); // the Rename Folder dialog
     // Creates assets/<relative> (an empty folder shows in the folder list) and selects it.
     [[nodiscard]] Status create_asset_folder(std::string_view relative);
-    // Removes a folder that holds no files (only empty sub-folders); refuses otherwise.
+    // Removes a folder. An empty one (only empty sub-folders) is removed outright; one holding files
+    // moves to the Trash as a single entry with every asset, .meta and companion file in it, so
+    // Restore brings it all back with the same IDs (ADR-1051). Refuses while the open scene lives
+    // inside it or during play mode.
     [[nodiscard]] Status delete_asset_folder(std::string_view relative);
+    // Opens the Delete Folder confirmation: how many assets go and which other files still use them.
+    void begin_delete_folder(std::string folder);
+    [[nodiscard]] const std::string& pending_folder_delete() const noexcept { return delete_folder_; }
+    [[nodiscard]] const std::vector<assets::AssetReference>& pending_folder_delete_users() const noexcept {
+        return delete_folder_users_;
+    }
     void begin_new_folder(std::string parent); // the New Folder dialog (inside `parent`)
 
     // ---- scripts and the code editor (ADR-0504) ----
@@ -3150,12 +3159,16 @@ private:
     Uuid asset_anchor_;                 // start of Shift+click ranges
     std::vector<Uuid> asset_range_;     // what the last Shift+click added (replaced by the next one)
     void draw_delete_assets_dialog();
+    void draw_delete_folder_dialog();
     std::vector<Uuid> labels_targets_; // the Labels dialog's assets (ADR-0591)
     std::string labels_input_, labels_error_;
     void draw_asset_labels_dialog();
     void draw_asset_labels_button();
     std::vector<Uuid> asset_visible_;   // rows the Assets panel showed last frame, in order
     std::vector<Uuid> delete_many_;     // Delete N Assets confirmation
+    std::string delete_folder_;                             // Delete Folder confirmation (ADR-1051)
+    std::size_t delete_folder_assets_{0};
+    std::vector<assets::AssetReference> delete_folder_users_; // files outside the folder that use it
     void click_asset(const assets::AssetRecord& r, bool right);
     void draw_asset_selection_items(const assets::AssetRecord& r);
     void draw_trash();

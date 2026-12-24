@@ -139,6 +139,7 @@ Status Editor::restore_trashed(std::string_view id) {
     if (asset_store_) asset_store_->invalidate_installed();
     refs_stale_ = true;
     if (const auto* r = db_->find_path(path)) asset_focus_ = r->uuid;
+    disk_folders_time_ = -1.0; // a restored folder shows in the folder list straight away
     notify("Restored " + path);
     return {};
 }
@@ -196,7 +197,13 @@ void Editor::draw_trash() {
             ImGui::PushID(e.id.c_str());
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(e.original_path.c_str());
+            if (e.folder) {
+                kit::icon(kit::Icon::Folder, tok::kTextMuted);
+                ImGui::SameLine();
+                ImGui::Text("%s/  (%zu asset%s)", e.original_path.c_str(), e.assets, e.assets == 1 ? "" : "s");
+            } else {
+                ImGui::TextUnformatted(e.original_path.c_str());
+            }
             ImGui::TableNextColumn();
             const std::int64_t ago = std::max<std::int64_t>(now - e.deleted_unix, 0);
             const std::string when = ago < 60      ? std::string("just now")
@@ -500,6 +507,7 @@ void Editor::draw_asset_dialogs() {
     }
 
     draw_delete_assets_dialog(); // several assets at once (ADR-0589)
+    draw_delete_folder_dialog(); // a folder and everything in it (ADR-1051)
     draw_asset_labels_dialog();  // ADR-0591
     // ---- Delete ----
     if (!delete_target_.is_nil()) ImGui::OpenPopup(kDeletePopup);

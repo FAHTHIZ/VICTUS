@@ -969,14 +969,41 @@ TEST_CASE("studio assets: search, type and folder filters, plain type names, emp
     h.ed->begin_new_folder("levels");
     h.frames(2); // the New Folder dialog draws
     std::ofstream(h.ed->project()->assets_dir() / "levels" / "forest" / "notes.txt") << "x";
-    CHECK_FALSE(h.ed->delete_asset_folder("levels").ok()); // holds a file
-    sfs::remove(h.ed->project()->assets_dir() / "levels" / "forest" / "notes.txt");
+    // ADR-1051: a folder holding files asks first, then moves to the Trash as one entry.
+    h.ed->begin_delete_folder("levels");
+    CHECK(h.ed->pending_folder_delete() == "levels");
+    CHECK(h.ed->pending_folder_delete_users().empty());
+    h.frames(2); // the Delete Folder dialog draws
+    const std::size_t trashed_before = h.ed->trash_entries().size();
     REQUIRE(h.ed->delete_asset_folder("levels").ok());
-    CHECK(h.ed->asset_folder().empty());
     CHECK_FALSE(sfs::exists(h.ed->project()->assets_dir() / "levels"));
+    {
+        const auto trash = h.ed->trash_entries();
+        REQUIRE(trash.size() == trashed_before + 1);
+        CHECK(trash[0].folder);
+        CHECK(trash[0].original_path == "levels");
+        h.ed->open_trash();
+        h.frames(2); // the Trash lists the folder entry
+        REQUIRE(h.ed->restore_trashed(trash[0].id).ok());
+    }
+    CHECK(sfs::exists(h.ed->project()->assets_dir() / "levels" / "forest" / "notes.txt"));
+    // The open scene's folder is refused rather than pulled out from under the editor.
+    if (const std::string open = h.ed->scene_path(); open.find('/') != std::string::npos &&
+                                         sfs::is_directory(h.ed->project()->assets_dir() / open.substr(0, open.find('/')))) {
+        const auto refused = h.ed->delete_asset_folder(open.substr(0, open.find('/')));
+        REQUIRE_FALSE(refused.ok());
+        CHECK(refused.error().message.find("open scene") != std::string::npos);
+    }
+    REQUIRE(h.ed->delete_asset_folder("levels").ok()); // back to the Trash for the rest of the test
+    REQUIRE(h.ed->create_asset_folder("empty/inner").ok());
+    h.ed->begin_delete_folder("empty"); // only empty sub-folders: removed straight away, no dialog
+    CHECK(h.ed->pending_folder_delete().empty());
+    CHECK(h.ed->asset_folder().empty());
+    CHECK_FALSE(sfs::exists(h.ed->project()->assets_dir() / "empty"));
     {
         const auto now = h.ed->asset_folders();
         CHECK(std::ranges::find(now, "levels") == now.end());
+        CHECK(std::ranges::find(now, "empty") == now.end());
     }
     h.ed->set_asset_folder("");
 

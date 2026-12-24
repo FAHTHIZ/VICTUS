@@ -337,13 +337,87 @@ std::optional<TrashEntry> read_entry(const fs::Path& folder) {
     TrashEntry e;
     e.id = folder.filename().string();
     e.original_path = (*doc)["path"].as_string_or("");
-    if (e.original_path.empty() || !Uuid::parse((*doc)["uuid"].as_string_or(""), e.uuid)) return std::nullopt;
+    if (e.original_path.empty()) return std::nullopt;
+    e.folder = (*doc)["kind"].as_string_or("") == "folder";
+    if (e.folder) {
+        const json::Value& ids = (*doc)["uuids"];
+        for (std::size_t i = 0; ids.is_array() && i < ids.size(); ++i) {
+            Uuid u;
+            if (Uuid::parse(ids[i].as_string_or(""), u)) e.uuids.push_back(u);
+        }
+        e.assets = static_cast<std::size_t>(std::max<std::int64_t>((*doc)["assets"].as_int(0), 0));
+        if (!sfs::is_directory(folder / "content")) return std::nullopt;
+    } else if (!Uuid::parse((*doc)["uuid"].as_string_or(""), e.uuid)) {
+        return std::nullopt;
+    }
     e.deleted_unix = (*doc)["deleted"].as_int(0);
     e.bytes = static_cast<std::uint64_t>(std::max<std::int64_t>((*doc)["bytes"].as_int(0), 0));
     return e;
 }
 
+// Moves a directory, falling back to a recursive copy + remove across filesystems.
+Status move_dir(const fs::Path& from, const fs::Path& to) {
+    std::error_code ec;
+    sfs::create_directories(to.parent_path(), ec);
+    sfs::rename(from, to, ec);
+    if (!ec) return {};
+    ec.clear();
+    sfs::copy(from, to, sfs::copy_options::recursive, ec);
+    if (ec) {
+        std::error_code ignore;
+        sfs::remove_all(to, ignore);
+        return make_error(ErrorCode::IoError, std::format("cannot move {}: {}", from.string(), ec.message()));
+    }
+    sfs::remove_all(from, ec);
+    return {};
+}
+
+bool in_folder_path(std::string_view path, std::string_view folder) {
+    return path.size() > folder.size() && path.starts_with(folder) && path[folder.size()] == '/';
+}
+
 } // namespace
+
+Result<TrashEntry> trash_folder(AssetDatabase& db, std::string_view relative) {
+    if (db.packaged()) return make_error(ErrorCode::InvalidArgument, "an exported game cannot be changed");
+    auto clean = fs::sanitize_relative(relative);
+    if (!clean || clean->empty()) return make_error(ErrorCode::InvalidArgument, std::format("'{}' is not a folder in assets/", relative));
+    const fs::Path dir = db.assets_dir() / *clean;
+    std::error_code ec;
+    if (!sfs::is_directory(dir, ec)) return make_error(ErrorCode::NotFound, std::format("assets/{} is not a folder", *clean));
+    TrashEntry e;
+    e.folder = true;
+    e.original_path = *clean;
+    for (const AssetRecord& r : db.records())
+        if (in_folder_path(r.path, *clean)) e.uuids.push_back(r.uuid);
+    e.assets = e.uuids.size();
+    for (auto it = sfs::recursive_directory_iterator(dir, ec); !ec && it != sfs::recursive_directory_iterator(); it.increment(ec))
+        if (it->is_regular_file(ec)) e.bytes += it->file_size(ec);
+    e.deleted_unix = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    const std::string tag = std::format("{:08x}", static_cast<std::uint32_t>(std::hash<std::string>{}(*clean)));
+    e.id = std::format("{}-d{}", e.deleted_unix, tag);
+    for (int i = 2; sfs::exists(trash_dir(db) / e.id); ++i) e.id = std::format("{}-d{}-{}", e.deleted_unix, tag, i);
+    const fs::Path folder = trash_dir(db) / e.id;
+    sfs::create_directories(folder, ec);
+    if (ec) return make_error(ErrorCode::IoError, std::format("cannot create {}: {}", folder.string(), ec.message()));
+    json::Value doc = json::Value::object();
+    doc.set("kind", "folder");
+    doc.set("path", e.original_path);
+    doc.set("deleted", e.deleted_unix);
+    doc.set("bytes", e.bytes);
+    doc.set("assets", static_cast<std::int64_t>(e.assets));
+    json::Value ids = json::Value::array();
+    for (const Uuid& u : e.uuids) ids.push(json::Value(u.to_string()));
+    doc.set("uuids", std::move(ids));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(folder / "entry.json", json::stringify(doc, true)));
+    if (auto st = move_dir(dir, folder / "content"); !st.ok()) {
+        sfs::remove_all(folder, ec);
+        return std::move(st).error();
+    }
+    for (const Uuid& u : e.uuids) sfs::remove(db.cooked_path(u), ec);
+    (void)db.refresh();
+    return e;
+}
 
 Result<TrashEntry> trash_asset(AssetDatabase& db, const Uuid& asset) {
     if (db.packaged()) return make_error(ErrorCode::InvalidArgument, "an exported game cannot be changed");
@@ -400,6 +474,19 @@ Status restore_from_trash(AssetDatabase& db, std::string_view id, std::string_vi
     if (!e) return make_error(ErrorCode::NotFound, std::format("trash entry {} not found", id));
     auto rel = fs::sanitize_relative(to.empty() ? std::string_view(e->original_path) : to);
     if (!rel) return std::move(rel).error();
+    if (e->folder) {
+        if (rel->empty()) return make_error(ErrorCode::InvalidArgument, "restore the folder under a name inside assets/");
+        const fs::Path dest = db.assets_dir() / *rel;
+        if (sfs::exists(dest)) return make_error(ErrorCode::AlreadyExists, "assets/" + *rel + " already exists; restore under another name");
+        for (const Uuid& u : e->uuids)
+            if (const AssetRecord* back = db.find(u))
+                return make_error(ErrorCode::AlreadyExists, std::format("{} (an asset of this folder) is back in the project at {}", u.to_string(), back->path));
+        GAMUT_TRY_STATUS(move_dir(folder / "content", dest));
+        std::error_code ec;
+        sfs::remove_all(folder, ec);
+        (void)db.refresh();
+        return {};
+    }
     const fs::Path original(e->original_path);
     if (fs::Path(*rel).extension() != original.extension())
         return make_error(ErrorCode::InvalidArgument, "keep the file extension " + original.extension().string());

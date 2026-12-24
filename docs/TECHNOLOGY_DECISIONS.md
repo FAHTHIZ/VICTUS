@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1051: Deleting a folder moves it, with everything in it, to the Trash
+
+**Status:** Accepted (2026-12-24).
+
+**Context.** The Assets panel could delete a folder only once it was empty, so clearing out an imported pack meant selecting and deleting every asset first, and companion files that are not assets (a `.gltf`'s `.bin` buffers, notes, source files) then had to be removed outside Studio. Unity and Godot delete a folder and its contents in one step after a confirmation.
+
+**Decision.** `assets::trash_folder(db, folder)` moves the whole directory (sub-folders, `.meta` files and companions included) into `.gamut/trash/<id>/content` as one entry whose `entry.json` has `kind: "folder"`, the asset count, the total size and every asset UUID. It drops those assets' cooked data and refreshes the database. `restore_from_trash` puts the folder back (optionally under another name); it refuses while the destination exists or while any of the folder's UUIDs is back in the project, so IDs never collide. Studio's folder context menu now always offers "Delete Folder...": an empty folder is removed at once as before; otherwise a confirmation shows the asset count and the files outside the folder that still use its assets, then moves it to the Trash. The Trash window lists folder entries with a folder icon and asset count. Deleting the folder that holds the open scene, or during play mode, is refused.
+
+**Consequences.** One undoable step clears a folder, and Restore brings back every file with the same IDs, so references work again. Not covered: Ctrl+Z for the delete (use the Trash), restoring a single asset out of a folder entry, and plain asset deletes still leave a model's companion files behind (only folder deletes carry them). Evidence: `gamut_asset_tests` "asset trash: a whole folder with companions is one entry and restores with the same IDs (ADR-1051)"; the `gamut_editor_tests` Assets-panel folder case in `studio_ux_tests.cpp` (dialog, trash, restore, open-scene refusal).
+
 ### ADR-1050: Version Control pushes, switches branches, shows history and line diffs
 
 **Status:** Accepted (2026-12-24).

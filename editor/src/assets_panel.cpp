@@ -155,15 +155,97 @@ Status Editor::delete_asset_folder(std::string_view relative) {
     for (auto it = std::filesystem::recursive_directory_iterator(dir, ec); !ec && it != std::filesystem::recursive_directory_iterator();
          it.increment(ec))
         if (!it->is_directory(ec)) ++files;
-    if (files > 0)
-        return make_error(ErrorCode::InvalidArgument,
-                          std::format("assets/{} still holds {} file{}; move or delete them first", *clean, files, files == 1 ? "" : "s"));
+    if (files > 0) {
+        if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop play mode before deleting assets");
+        if (in_folder(scene_path_, *clean) || in_folder(scene_path_, "assets/" + *clean))
+            return make_error(ErrorCode::InvalidArgument,
+                              std::format("the open scene {} is inside assets/{}; open another scene first", scene_path_, *clean));
+        auto trashed = assets::trash_folder(*db_, *clean);
+        if (!trashed) return std::move(trashed).error();
+        cache_->clear();
+        if (thumbnails_) thumbnails_->clear();
+        if (asset_store_) asset_store_->invalidate_installed();
+        refs_stale_ = true;
+        if (!asset_focus_.is_nil() && !db_->find(asset_focus_)) asset_focus_ = {};
+        disk_folders_time_ = -1.0;
+        if (asset_folder_ == *clean || in_folder(asset_folder_, *clean)) asset_folder_ = folder_of(*clean);
+        notify(std::format("Moved folder {} ({} asset{}) to the Trash (Assets > Trash... restores it)", *clean, trashed->assets,
+                           trashed->assets == 1 ? "" : "s"));
+        return {};
+    }
     std::filesystem::remove_all(dir, ec);
     if (ec) return make_error(ErrorCode::IoError, std::format("cannot remove assets/{}: {}", *clean, ec.message()));
     disk_folders_time_ = -1.0;
     if (asset_folder_ == *clean || in_folder(asset_folder_, *clean)) asset_folder_ = folder_of(*clean);
     notify("Removed empty folder " + *clean);
     return {};
+}
+
+void Editor::begin_delete_folder(std::string folder) {
+    delete_folder_.clear();
+    delete_folder_users_.clear();
+    delete_folder_assets_ = 0;
+    if (!db_ || folder.empty()) return;
+    std::vector<Uuid> inside;
+    for (const auto& r : db_->records())
+        if (in_folder(r.path, folder)) inside.push_back(r.uuid);
+    std::error_code ec;
+    bool files = !inside.empty();
+    const std::filesystem::path dir = db_->assets_dir() / folder;
+    for (auto it = std::filesystem::recursive_directory_iterator(dir, ec); !files && !ec && it != std::filesystem::recursive_directory_iterator();
+         it.increment(ec))
+        files = !it->is_directory(ec);
+    if (!files) {
+        // Nothing to lose: remove it straight away, as before.
+        if (auto st = delete_asset_folder(folder); !st.ok()) notify(st.error().message, true);
+        return;
+    }
+    delete_folder_assets_ = inside.size();
+    std::set<std::string> seen;
+    for (const Uuid& u : inside)
+        for (auto& user : asset_users(u))
+            if (!in_folder(user.file, folder) && !in_folder(user.file, "assets/" + folder) && seen.insert(user.file).second)
+                delete_folder_users_.push_back(std::move(user));
+    delete_folder_ = std::move(folder);
+}
+
+void Editor::draw_delete_folder_dialog() {
+    static constexpr const char* kPopup = "Delete Folder##delete_folder";
+    if (delete_folder_.empty()) return;
+    if (!ImGui::IsPopupOpen(kPopup)) ImGui::OpenPopup(kPopup);
+    if (!ImGui::BeginPopupModal(kPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::Text("Delete assets/%s and everything in it?", delete_folder_.c_str());
+    ImGui::TextColored(tk::kTextMuted, "%zu asset%s, with sub-folders and any companion files.", delete_folder_assets_,
+                       delete_folder_assets_ == 1 ? "" : "s");
+    if (delete_folder_users_.empty()) {
+        ImGui::TextColored(tk::kTextMuted, "Nothing outside this folder uses them.");
+    } else {
+        kit::icon(kit::Icon::Warning, tk::kWarning);
+        ImGui::SameLine();
+        ImGui::TextColored(tk::kWarning, "%zu file%s outside it still use%s them and will show them as missing:", delete_folder_users_.size(),
+                           delete_folder_users_.size() == 1 ? "" : "s", delete_folder_users_.size() == 1 ? "s" : "");
+        for (std::size_t i = 0; i < delete_folder_users_.size() && i < 8; ++i) ImGui::BulletText("%s", delete_folder_users_[i].file.c_str());
+        if (delete_folder_users_.size() > 8) ImGui::TextColored(tk::kTextMuted, "and %zu more", delete_folder_users_.size() - 8);
+    }
+    ImGui::TextColored(tk::kTextMuted, "The folder goes to the Trash (Assets > Trash...) as one entry; Restore brings it all back.");
+    ImGui::PushStyleColor(ImGuiCol_Button, tk::kDanger);
+    ImGui::PushStyleColor(ImGuiCol_Text, tk::kSurfaceBase);
+    const bool del = ImGui::Button("Move to Trash", ImVec2(140, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter, false);
+    ImGui::PopStyleColor(2);
+    if (del) {
+        const std::string folder = std::move(delete_folder_);
+        delete_folder_.clear();
+        delete_folder_users_.clear();
+        if (auto st = delete_asset_folder(folder); !st.ok()) notify(st.error().message, true);
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        delete_folder_.clear();
+        delete_folder_users_.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
 }
 
 void Editor::begin_new_folder(std::string parent) {
@@ -209,11 +291,9 @@ void Editor::draw_asset_folders(const std::vector<std::string>& folders) {
             }
             if (ImGui::MenuItem("Show in Folder"))
                 if (auto st = show_in_file_manager("assets/" + folder); !st) notify(st.error().message, true);
-            const bool empty = count(folder) == 0;
-            if (ImGui::MenuItem("Delete Folder", nullptr, false, empty))
-                if (auto st = delete_asset_folder(folder); !st.ok()) notify(st.error().message, true);
-            if (!empty && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("Only empty folders can be deleted. Move or delete the assets inside first.");
+            if (ImGui::MenuItem("Delete Folder...")) begin_delete_folder(folder);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Moves the folder and everything in it to the Trash, where Restore brings it back.");
             if (ImGui::MenuItem("Copy Path") && platform_) platform_->set_clipboard(folder);
             if (project_ && db_ && !db_->packaged() && ImGui::BeginMenu("Import Defaults")) {
                 // ADR-0605: new assets in this folder and below take the chosen preset.

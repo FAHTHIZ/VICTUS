@@ -84,14 +84,24 @@ struct TrashEntry {
     std::string original_path; // assets-relative path the asset had
     Uuid uuid;
     std::int64_t deleted_unix{0};
-    std::uint64_t bytes{0};    // size of the trashed source
+    std::uint64_t bytes{0};    // size of the trashed source (a folder: every file in it)
+    // ADR-1051: a whole folder (assets, .meta files and companions such as .gltf buffers) is one
+    // entry. `original_path` is the folder, `uuid` is nil and `assets` counts the assets inside.
+    bool folder{false};
+    std::size_t assets{0};
+    std::vector<Uuid> uuids; // the folder's asset IDs (restore refuses while any is back in the project)
 };
 [[nodiscard]] fs::Path trash_dir(const AssetDatabase& db);
 [[nodiscard]] Result<TrashEntry> trash_asset(AssetDatabase& db, const Uuid& asset);
+// Moves the folder `relative` under assets/ (with everything in it, subfolders included) to the
+// trash as one entry, drops its assets' cooked data and refreshes the database. Restore brings
+// back every file with the same IDs. Refuses assets/ itself, unsafe names and missing folders.
+[[nodiscard]] Result<TrashEntry> trash_folder(AssetDatabase& db, std::string_view relative);
 // Newest first. Folders without a readable entry.json are skipped.
 [[nodiscard]] std::vector<TrashEntry> list_trash(const AssetDatabase& db);
-// Moves the asset back to its original path. Fails when that path is taken or an asset with the
-// same UUID exists again; `to` restores under a different assets-relative path instead.
+// Moves the asset (or folder) back to its original path. Fails when that path is taken or an
+// asset with the same UUID exists again; `to` restores under a different assets-relative path
+// instead.
 [[nodiscard]] Status restore_from_trash(AssetDatabase& db, std::string_view id, std::string_view to = {});
 // Removes one entry for good (all entries when `id` is empty).
 [[nodiscard]] Status purge_trash(AssetDatabase& db, std::string_view id = {});

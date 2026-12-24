@@ -114,6 +114,76 @@ TEST_CASE("asset references: users by UUID and by path, dependencies, unreferenc
     CHECK_FALSE(assets::delete_asset(d, unused).ok());
 }
 
+TEST_CASE("asset trash: a whole folder with companions is one entry and restores with the same IDs (ADR-1051)") {
+    Proj p;
+    p.write("assets/enemies/goblin.png", "\x89PNG not really");
+    p.write("assets/enemies/sounds/growl.wav", "RIFF1234");
+    p.write("assets/enemies/model.bin", "buffer bytes"); // a companion file, not an asset
+    p.write("assets/keep/other.wav", "RIFF5678");
+    auto db = assets::AssetDatabase::open(p.root);
+    REQUIRE(db.ok());
+    auto& d = **db;
+    const Uuid goblin = d.find_path("enemies/goblin.png")->uuid;
+    const Uuid growl = d.find_path("enemies/sounds/growl.wav")->uuid;
+    p.write("assets/materials/enemy.vmat", "{\"gamut_material\":1,\"base_color_texture\":\"" + goblin.to_string() + "\"}");
+    REQUIRE(d.refresh().errors.empty());
+
+    CHECK_FALSE(assets::trash_folder(d, "").ok());
+    CHECK_FALSE(assets::trash_folder(d, "../outside").ok());
+    CHECK_FALSE(assets::trash_folder(d, "missing").ok());
+
+    std::size_t inside = 0; // goblin, growl and whatever the importers make of model.bin
+    for (const auto& r : d.records()) inside += r.path.starts_with("enemies/");
+    REQUIRE(inside >= 2);
+    auto t = assets::trash_folder(d, "enemies");
+    REQUIRE(t.ok());
+    CHECK(t->folder);
+    CHECK(t->original_path == "enemies");
+    CHECK(t->assets == inside);
+    CHECK(t->bytes > 0);
+    CHECK(d.find(goblin) == nullptr);
+    CHECK(d.find(growl) == nullptr);
+    CHECK(d.find_path("keep/other.wav") != nullptr);
+    CHECK_FALSE(sfs::exists(p.root / "assets/enemies"));
+    CHECK(sfs::exists(assets::trash_dir(d) / t->id / "content/model.bin"));
+    CHECK(sfs::exists(assets::trash_dir(d) / t->id / "content/goblin.png.meta"));
+
+    auto list = assets::list_trash(d);
+    REQUIRE(list.size() == 1);
+    CHECK(list[0].folder);
+    CHECK(list[0].assets == inside);
+    CHECK(list[0].uuids.size() == inside);
+
+    // A folder of the same name taken again blocks restore; restoring under another name works.
+    p.write("assets/enemies/new.wav", "RIFF0000");
+    REQUIRE(d.refresh().errors.empty());
+    const auto blocked = assets::restore_from_trash(d, t->id);
+    REQUIRE_FALSE(blocked.ok());
+    CHECK(blocked.error().message.find("already exists") != std::string::npos);
+    REQUIRE(assets::restore_from_trash(d, t->id, "enemies_old").ok());
+    const auto* back = d.find_path("enemies_old/goblin.png");
+    REQUIRE(back);
+    CHECK(back->uuid == goblin);
+    REQUIRE(d.find_path("enemies_old/sounds/growl.wav"));
+    CHECK(d.find_path("enemies_old/sounds/growl.wav")->uuid == growl);
+    CHECK(p.read("assets/enemies_old/model.bin") == "buffer bytes");
+    CHECK(assets::ReferenceIndex::build(d).users(goblin).size() == 1);
+    CHECK(assets::list_trash(d).empty());
+
+    // An asset of the folder back in the project blocks a second restore.
+    auto t2 = assets::trash_folder(d, "enemies_old");
+    REQUIRE(t2.ok());
+    p.write("assets/elsewhere/goblin.png", "\x89PNG");
+    p.write("assets/elsewhere/goblin.png.meta", p.read(".gamut/trash/" + t2->id + "/content/goblin.png.meta"));
+    REQUIRE(d.refresh().errors.empty());
+    REQUIRE(d.find(goblin));
+    const auto dup = assets::restore_from_trash(d, t2->id);
+    REQUIRE_FALSE(dup.ok());
+    CHECK(dup.error().message.find("back in the project") != std::string::npos);
+    REQUIRE(assets::purge_trash(d, t2->id).ok());
+    CHECK(assets::list_trash(d).empty());
+}
+
 TEST_CASE("asset trash: delete keeps the ID, restore brings references back, purge removes for good (ADR-0177)") {
     Proj p;
     p.write("assets/textures/brick.png", "\x89PNG not really");
