@@ -71,6 +71,7 @@ Status Editor::save_material(const Uuid& asset, const assets::MaterialAsset& mat
     GAMUT_TRY_STATUS(assets::save_material_file(path, material));
     if (auto text = fs::read_text(path); text) written_materials_[rec->path] = fnv1a64(*text);
     if (cache_) cache_->evict_materials();
+    ++material_revision_; // the Material Editor preview re-renders (ADR-1060)
     if (thumbnails_) {
         // Material instances inherit from the saved one, and prefabs may wear it.
         thumbnails_->invalidate_kind(assets::AssetKind::Material);
@@ -321,6 +322,7 @@ void Editor::draw_material_editor() {
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Make this a standalone material with the values shown");
     }
+    draw_material_preview(); // ADR-1060
     ImGui::Separator();
     // Instances need room for the inherited/override marker after each field.
     ImGui::PushItemWidth(instance ? ImGui::GetContentRegionAvail().x * 0.48f : ImGui::GetContentRegionAvail().x * 0.62f);

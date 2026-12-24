@@ -1015,6 +1015,19 @@ public:
     void open_material_editor(const Uuid& asset);
     [[nodiscard]] bool material_editor_open() const noexcept { return show_material_editor_; }
     [[nodiscard]] const Uuid& editing_material() const noexcept { return material_editing_; }
+    // Material preview (audit R5, ADR-1060): the Material Editor shows the open material on a
+    // shape under a lighting preset in its own small view, re-rendered only when the material is
+    // saved or the shape, light or orbit changes. Shape and light are Studio preferences.
+    enum class MaterialPreviewShape : std::uint8_t { Sphere, Cube, Plane, Cylinder, Count };
+    enum class MaterialPreviewLight : std::uint8_t { Studio, Daylight, Night, Count };
+    void set_material_preview(MaterialPreviewShape shape, MaterialPreviewLight light);
+    [[nodiscard]] MaterialPreviewShape material_preview_shape() const noexcept { return material_preview_shape_; }
+    [[nodiscard]] MaterialPreviewLight material_preview_light() const noexcept { return material_preview_light_; }
+    // Turns the preview camera by degrees (pitch is clamped to -80..80).
+    void orbit_material_preview(float yaw_degrees, float pitch_degrees);
+    // Renders so far, and the preview image (null until the first render).
+    [[nodiscard]] std::uint64_t material_preview_renders() const noexcept;
+    [[nodiscard]] rhi::TextureHandle material_preview_texture() const noexcept;
     // Material Editor undo (audit E13, ADR-0514). The open material has its own history, like the
     // graph and sequencer editors: every save of a changed value is one step (a slider drag saves
     // once, on release). Undo and redo rewrite the .vmat file, so the viewport, thumbnails and
@@ -2708,6 +2721,17 @@ private:
     };
     std::unique_ptr<CharacterPreview, CharacterPreviewDeleter> character_preview_; // before cache_ and thumbnails_
     [[nodiscard]] Status render_character_preview(rhi::CommandBuffer& cmd);
+    // Material Editor preview (material_preview.cpp, ADR-1060).
+    struct MaterialPreview;
+    struct MaterialPreviewDeleter {
+        void operator()(MaterialPreview* p) const noexcept;
+    };
+    std::unique_ptr<MaterialPreview, MaterialPreviewDeleter> material_preview_; // before cache_
+    MaterialPreviewShape material_preview_shape_{MaterialPreviewShape::Sphere};
+    MaterialPreviewLight material_preview_light_{MaterialPreviewLight::Studio};
+    std::uint64_t material_revision_{0}; // bumped by save_material: the preview re-renders
+    [[nodiscard]] Status render_material_preview(rhi::CommandBuffer& cmd);
+    void draw_material_preview();
     bool asset_grid_{true}; // thumbnail tiles by default, like Unreal's Content Browser
     std::string asset_search_, asset_folder_;
     std::optional<assets::AssetKind> asset_kind_filter_;

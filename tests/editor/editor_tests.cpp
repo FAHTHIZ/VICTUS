@@ -1465,6 +1465,71 @@ TEST_CASE("editor: materials are created from a selection, edited, assigned with
     h.frames(2);
 }
 
+TEST_CASE("editor: Material Editor previews the material on a shape under a lighting preset (audit R5, ADR-1060)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "MatPreview", "MatPreview", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    const Entity box = ed.create_entity(editor::Primitive::Cube);
+    ed.select(box);
+    ed.new_material_for_selection();
+    REQUIRE(ed.material_editor_open());
+    REQUIRE(ed.edit_material([](assets::MaterialAsset& m) { m.base_color = {0.8f, 0.05f, 0.05f, 1}; }));
+    h.frames(2);
+    REQUIRE(ed.material_preview_renders() >= 1);
+    REQUIRE(ed.material_preview_texture());
+    const auto read = [&] {
+        auto px = gpu().ctx->device().read_texture(ed.material_preview_texture());
+        REQUIRE(px.ok());
+        return std::move(px).value();
+    };
+    constexpr std::uint32_t n = 256;
+    // The red sphere fills the middle; the backdrop is grey.
+    auto px = read();
+    const auto mid = pixel(px, n, n / 2, n / 2);
+    CHECK(channel(mid, 0) > channel(mid, 1) + 40);
+    CHECK(diff(mid, pixel(px, n, 2, 2)) > 30);
+    // Idle frames do not re-render.
+    const auto renders = ed.material_preview_renders();
+    h.frames(3);
+    CHECK(ed.material_preview_renders() == renders);
+    // A saved edit, another shape, light or turn each render once more.
+    REQUIRE(ed.edit_material([](assets::MaterialAsset& m) { m.base_color = {0.05f, 0.05f, 0.8f, 1}; }));
+    h.frames(1);
+    CHECK(ed.material_preview_renders() == renders + 1);
+    px = read();
+    CHECK(channel(pixel(px, n, n / 2, n / 2), 2) > channel(pixel(px, n, n / 2, n / 2), 0) + 40);
+    using Shape = editor::Editor::MaterialPreviewShape;
+    using Light = editor::Editor::MaterialPreviewLight;
+    for (Shape shape : {Shape::Cube, Shape::Plane, Shape::Cylinder}) {
+        ed.set_material_preview(shape, Light::Studio);
+        const auto before = ed.material_preview_renders();
+        h.frames(1);
+        CHECK(ed.material_preview_renders() == before + 1);
+        px = read();
+        INFO("shape ", static_cast<int>(shape));
+        CHECK(channel(pixel(px, n, n / 2, n / 2), 2) > channel(pixel(px, n, n / 2, n / 2), 0) + 30); // the shape is in view
+    }
+    ed.set_material_preview(Shape::Sphere, Light::Studio);
+    h.frames(1);
+    const auto studio = pixel(read(), n, 2, 2);
+    ed.set_material_preview(Shape::Sphere, Light::Night);
+    h.frames(1);
+    const auto night = pixel(read(), n, 2, 2);
+    CHECK(channel(night, 1) + 20 < channel(studio, 1)); // a dark backdrop
+    const auto turned = ed.material_preview_renders();
+    ed.orbit_material_preview(90.0f, 10.0f);
+    h.frames(1);
+    CHECK(ed.material_preview_renders() == turned + 1);
+    // Shape and light are Studio preferences.
+    const auto prefs = fs::read_text(ed.preferences_file());
+    REQUIRE(prefs);
+    CHECK(prefs->find("\"material_preview\"") != std::string::npos);
+    ed.set_material_preview(Shape::Sphere, Light::Studio);
+}
+
 TEST_CASE("editor: Material Editor edits have their own undo and redo (audit E13)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;

@@ -2500,6 +2500,7 @@ Status Editor::render(rhi::CommandBuffer& cmd) {
     // Before the viewport, whose layout of the scene's UI for its own size must come last.
     GAMUT_TRY_STATUS(render_ui_editor(cmd));
     GAMUT_TRY_STATUS(render_character_preview(cmd));
+    GAMUT_TRY_STATUS(render_material_preview(cmd)); // ADR-1060
     const bool sized = game_view_sized() && viewport_w_ > 0; // the viewport panel picked the size
     const std::uint32_t w = forced_w_ && !sized ? forced_w_ : viewport_w_;
     const std::uint32_t h = forced_h_ && !sized ? forced_h_ : viewport_h_;

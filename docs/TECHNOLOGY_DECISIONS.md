@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1060: Material preview in the Material Editor
+
+**Status:** Accepted (2026-12-24). Closes audit R5; extends ADR-0514.
+
+**Context.** The Material Editor showed only fields. To see a change, a user had to find an object wearing the material in the viewport, under whatever lighting the scene had, or wait for a 128-pixel asset thumbnail. Unity's Inspector, Unreal's Material Editor and Godot's material inspector all show the material on a preview shape with a choice of lighting.
+
+**Decision.** The Material Editor draws a 256-pixel preview at the top (`editor/src/material_preview.cpp`). It renders the open material on a sphere, cube, upright plane or cylinder under a Studio, Daylight or Night lighting preset in a private scene and `SceneView`, with no temporal effects, so one render is final. Dragging the image turns the camera. The preview renders again only when the material is saved (every committed edit bumps a revision in `Editor::save_material`) or the shape, light or camera changes, so an idle editor costs nothing. Shape and light are Studio preferences (`material_preview` in `studio_preferences.json`). Reflection probe captures are left untouched, as for thumbnails.
+
+**Consequences.** Material changes can be judged in isolation and under contrasting light; Night makes emission and rim reflections easy to read. Not covered: preview of a custom mesh, an HDRI backdrop, zoom, and live preview during a slider drag (the file is saved, and the preview updated, on release). Evidence: `gamut_editor_tests` "editor: Material Editor previews the material on a shape under a lighting preset (audit R5, ADR-1060)" reads back the image for colour, each shape and the night backdrop, and checks that idle frames do not render.
+
 ### ADR-1059: Play language and time scale are remembered per project
 
 **Status:** Accepted (2026-12-24). Extends ADR-0561.
