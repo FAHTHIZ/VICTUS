@@ -27,7 +27,7 @@ void mimic_add_mouth(Body& body, const MouthRim& rim);
 void mimic_mouth_expressions(const Body& body, const MouthRim& rim, std::vector<Expression>& out);
 // ADR-0617: adds the tongue rows of "tongueOut" (the tongue reaches forward over the lower lip,
 // narrowing and drooping at the tip). Call after mimic_mouth_expressions.
-void mimic_tongue_out(const Body& body, std::vector<Expression>& out);
+void mimic_tongue_out(const Body& body, const MouthRim& R, std::vector<Expression>& out);
 // ADR-0641: area-weighted normals of the "skin" part (all indices when it does not exist yet)
 // for `verts`, welded across UV seams; for passes that move skin after the normals were set.
 void refresh_skin_normals(Body& body, const std::vector<std::uint32_t>& verts);

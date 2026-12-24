@@ -1765,7 +1765,7 @@ std::vector<Expression> mimic_expressions(const Body& body) {
     eye_look_rows(body, out);
     if (detail::mimic_has_mouth(body)) {
         detail::mimic_mouth_expressions(body, mouth_rig(), out);
-        detail::mimic_tongue_out(body, out);
+        detail::mimic_tongue_out(body, mouth_rig(), out);
     }
     if (has_eyes(body) && eye_rig().ok) {
         const detail::LashRig L = lash_rig(body);

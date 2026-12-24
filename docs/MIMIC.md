@@ -660,7 +660,8 @@ and animation export.
   tear line and caruncle (ADR-0615) are simple geometry; no plica. The eye occlusion (ADR-0618)
   fades in three steps (three translucent bands), not continuously.
 - Brows are 650 opaque strands each (ADR-0616) with a fixed shape and density; no brow styles yet. The eye-look shapes
-  (ADR-0617) duplicate the eye joints, so drive one or the other; `tongueOut` needs `jawOpen` with it.
+  (ADR-0617) duplicate the eye joints, so drive one or the other. `tongueOut` on a closed jaw parts the
+  lips around the tongue (ADR-0740), vertically only.
 - The mouth is checked at full expression weights. Blends of `jawOpen` with lip shapes (for
   example `jawOpen` + `mouthClose`) are not re-conformed, so the lower lip can pass into the lower
   gum by a few millimetres. Teeth have no wear, gaps or individual variation.

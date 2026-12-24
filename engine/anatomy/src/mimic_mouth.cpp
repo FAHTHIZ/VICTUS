@@ -961,7 +961,157 @@ bool rigid_fit(const std::vector<Vec3>& a, const std::vector<Vec3>& b, Quat& q, 
 
 } // namespace
 
-void mimic_tongue_out(const Body& body, std::vector<Expression>& out) {
+namespace {
+
+// ADR-0740: the protruded tongue parts the lips. Without it, tongueOut on a closed jaw (as captured
+// ARKit tracks and the Expression layer send it) pushed the tongue tip through the lip seal. The
+// moved tongue is rasterised into a head-local height field (0.5 mm cells over x and z holding its
+// lowest and highest y). Every lip and cavity vertex that falls inside a column, dilated by a
+// 1 mm margin, is pushed vertically out of it: upper-lip vertices (above the mouth line, the
+// midpoint of the rim's upper and lower margins at that x) up over the tongue, lower-lip ones down
+// under it. The pushes spread to the vertices around them on the same lip with a smooth 7 mm
+// falloff (largest push wins), so the lips open in a soft curve instead of a notch, and the
+// result is kept clear of the teeth. Only vertical motion is added; the rows add to tongueOut's own.
+void part_lips(const Body& body, const MouthRim& R, const Frame& F, std::uint32_t lo, std::uint32_t hi, Expression& x) {
+    if (!R.ok || R.rim.empty() || R.lower.size() != R.rim.size()) return;
+    const auto delta = [&](std::uint32_t v) {
+        const auto it = std::lower_bound(x.indices.begin(), x.indices.end(), v);
+        return it != x.indices.end() && *it == v ? x.position_deltas[std::size_t(it - x.indices.begin())] : Vec3{0, 0, 0};
+    };
+    const auto local = [&](Vec3 w) { return (w - F.origin) * (1.0f / F.s); };
+    // Height field of the moved tongue.
+    constexpr float kCell = 0.5f, kX0 = -30.0f, kZ0 = -30.0f, kMargin = 1.0f, kReach = 2.5f, kFall = 7.0f;
+    constexpr int kNx = 120, kNz = 140;
+    std::vector<float> ylo(std::size_t(kNx * kNz), 1e9f), yhi(std::size_t(kNx * kNz), -1e9f);
+    const BodyPart* t = find_part(body, "tongue");
+    for (std::uint32_t k = t->first_index; k + 2 < t->first_index + t->index_count; k += 3) {
+        std::array<Vec3, 3> c;
+        for (int i = 0; i < 3; ++i) {
+            const std::uint32_t v = body.indices[k + std::uint32_t(i)];
+            c[std::size_t(i)] = local(body.positions[v] + delta(v));
+        }
+        const float e = std::max({len(c[1] - c[0]), len(c[2] - c[1]), len(c[0] - c[2])});
+        const int n = std::clamp(int(std::ceil(e / (0.5f * kCell))), 1, 64);
+        for (int a = 0; a <= n; ++a)
+            for (int b = 0; a + b <= n; ++b) {
+                const float wa = float(a) / float(n), wb = float(b) / float(n);
+                const Vec3 q = c[0] + (c[1] - c[0]) * wa + (c[2] - c[0]) * wb;
+                const int ix = int(std::floor((q.x - kX0) / kCell)), iz = int(std::floor((q.z - kZ0) / kCell));
+                if (ix < 0 || iz < 0 || ix >= kNx || iz >= kNz) continue;
+                const std::size_t cell = std::size_t(iz * kNx + ix);
+                ylo[cell] = std::min(ylo[cell], q.y), yhi[cell] = std::max(yhi[cell], q.y);
+            }
+    }
+    const int dil = int(std::ceil(kReach / kCell));
+    const auto column = [&](Vec3 u, float& lo_y, float& hi_y) {
+        lo_y = 1e9f, hi_y = -1e9f;
+        const int cx = int(std::floor((u.x - kX0) / kCell)), cz = int(std::floor((u.z - kZ0) / kCell));
+        for (int iz = cz - dil; iz <= cz + dil; ++iz)
+            for (int ix = cx - dil; ix <= cx + dil; ++ix) {
+                if (ix < 0 || iz < 0 || ix >= kNx || iz >= kNz) continue;
+                const std::size_t cell = std::size_t(iz * kNx + ix);
+                lo_y = std::min(lo_y, ylo[cell]), hi_y = std::max(hi_y, yhi[cell]);
+            }
+        return lo_y <= hi_y;
+    };
+    // Candidates: mouth skin and the cavity.
+    std::vector<std::uint32_t> cand = mouth_skin(body, F);
+    const BodyPart* bag = find_part(body, "mouth_bag");
+    if (bag) {
+        std::uint32_t b0 = 0, b1 = 0;
+        part_range(body, *bag, b0, b1);
+        const std::uint32_t rim_max = *std::max_element(R.rim.begin(), R.rim.end());
+        for (std::uint32_t v = std::max(b0, rim_max + 1); v <= b1; ++v) cand.push_back(v);
+    }
+    std::sort(cand.begin(), cand.end());
+    cand.erase(std::unique(cand.begin(), cand.end()), cand.end());
+    const auto slot = [&](std::uint32_t v) {
+        const auto it = std::lower_bound(cand.begin(), cand.end(), v);
+        return it != cand.end() && *it == v ? std::ptrdiff_t(it - cand.begin()) : std::ptrdiff_t(-1);
+    };
+    // Which lip each candidate belongs to: the margin (upper or lower rim) nearest over the surface.
+    // On a closed mouth the two margins touch and even overlap in height, so height alone cannot
+    // tell them apart; the lips meet over the surface only at the corners, far outside the tongue.
+    std::vector<std::vector<std::pair<std::uint32_t, float>>> adj(cand.size());
+    for (const BodyPart* part : {&body.parts[0], bag}) {
+        if (!part) continue;
+        for (std::uint32_t k = part->first_index; k + 2 < part->first_index + part->index_count; k += 3)
+            for (int e = 0; e < 3; ++e) {
+                const std::uint32_t a = body.indices[k + std::uint32_t(e)], b = body.indices[k + std::uint32_t((e + 1) % 3)];
+                const std::ptrdiff_t sa = slot(a), sb = slot(b);
+                if (sa < 0 || sb < 0) continue;
+                const float l = len(body.positions[a] - body.positions[b]);
+                adj[std::size_t(sa)].push_back({std::uint32_t(sb), l});
+                adj[std::size_t(sb)].push_back({std::uint32_t(sa), l});
+            }
+    }
+    std::vector<float> geo(cand.size(), 1e9f);
+    std::vector<char> upper(cand.size(), 0);
+    using Item = std::pair<float, std::uint32_t>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> heap;
+    for (std::size_t i = 0; i < R.rim.size(); ++i) {
+        const std::ptrdiff_t si = slot(R.rim[i]);
+        if (si < 0) continue;
+        geo[std::size_t(si)] = 0, upper[std::size_t(si)] = R.lower[i] < 0.5f;
+        heap.push({0.0f, std::uint32_t(si)});
+    }
+    while (!heap.empty()) {
+        const auto [d, i] = heap.top();
+        heap.pop();
+        if (d > geo[i]) continue;
+        for (const auto& [j, l] : adj[i])
+            if (d + l < geo[j]) geo[j] = d + l, upper[j] = upper[i], heap.push({d + l, j});
+    }
+    struct Req {
+        Vec3 u;
+        float dy;
+    };
+    std::vector<Vec3> cu(cand.size());
+    std::vector<Req> req_up, req_lo;
+    for (std::size_t i = 0; i < cand.size(); ++i) {
+        const std::uint32_t v = cand[i];
+        if (v >= lo && v <= hi) continue;
+        cu[i] = local(body.positions[v] + delta(v));
+        float a = 0, b = 0;
+        if (!column(cu[i], a, b)) continue;
+        if (upper[i] && cu[i].y < b + kMargin && cu[i].y > a - kMargin) req_up.push_back({cu[i], b + kMargin - cu[i].y});
+        if (!upper[i] && cu[i].y > a - kMargin && cu[i].y < b + kMargin) req_lo.push_back({cu[i], a - kMargin - cu[i].y});
+    }
+    if (req_up.empty() && req_lo.empty()) return;
+    struct Row {
+        std::uint32_t v;
+        Vec3 d;
+    };
+    std::vector<Row> rows;
+    for (std::size_t i = 0; i < cand.size(); ++i) {
+        const std::uint32_t v = cand[i];
+        if (v >= lo && v <= hi) continue;
+        float dy = 0;
+        for (const Req& r : upper[i] ? req_up : req_lo) {
+            const float w = 1.0f - smooth(0.0f, kFall, len(cu[i] - r.u));
+            if (std::fabs(r.dy * w) > std::fabs(dy)) dy = r.dy * w;
+        }
+        if (std::fabs(dy) < 1e-4f) continue;
+        Vec3 p = F.world(cu[i] + Vec3{0, dy, 0});
+        conform_teeth(F, p, false, Quat{0, 0, 0, 1}, Vec3{}, Vec3{});
+        rows.push_back({v, p - (body.positions[v] + delta(v))});
+    }
+    for (const Row& r : rows) {
+        const auto it = std::lower_bound(x.indices.begin(), x.indices.end(), r.v);
+        if (it != x.indices.end() && *it == r.v) {
+            x.position_deltas[std::size_t(it - x.indices.begin())] = x.position_deltas[std::size_t(it - x.indices.begin())] + r.d;
+            continue;
+        }
+        const std::size_t at = std::size_t(it - x.indices.begin());
+        x.indices.insert(it, r.v);
+        x.position_deltas.insert(x.position_deltas.begin() + std::ptrdiff_t(at), r.d);
+        if (!x.normal_deltas.empty()) x.normal_deltas.insert(x.normal_deltas.begin() + std::ptrdiff_t(at), Vec3{0, 0, 0});
+    }
+}
+
+} // namespace
+
+void mimic_tongue_out(const Body& body, const MouthRim& R, std::vector<Expression>& out) {
     const BodyPart* t = find_part(body, "tongue");
     Frame F{};
     if (!t || !body_frame(body, F)) return;
@@ -995,6 +1145,7 @@ void mimic_tongue_out(const Body& body, std::vector<Expression>& out) {
             x.position_deltas.insert(x.position_deltas.begin() + std::ptrdiff_t(at), d);
             if (!x.normal_deltas.empty()) x.normal_deltas.insert(x.normal_deltas.begin() + std::ptrdiff_t(at), Vec3{0, 0, 0});
         }
+        part_lips(body, R, F, lo, hi, x);
     }
 }
 

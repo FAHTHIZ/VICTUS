@@ -4446,3 +4446,79 @@ TEST_CASE("MIMIC: the refined chest is smooth, not MHR's template facets (ADR-07
         CHECK(p50 < (std::strcmp(preset, "average_male") == 0 ? 1.2f : 2.2f));
     }
 }
+
+// ADR-0740: tongueOut on a closed jaw (as captured ARKit tracks and the Expression layer send it)
+// parts the lips around the tongue instead of pushing the tongue through them.
+TEST_CASE("MIMIC: tongueOut parts the closed lips around the tongue") {
+    for (const int seed : {0, 19}) {
+        CAPTURE(seed);
+        const Body b = seed == 0 ? mimic::generate() : mimic::generate(mimic::random(std::uint64_t(seed)).resolve());
+        const std::vector<Expression> ex = expressions(b);
+        const Expression* tongue_out = nullptr;
+        const Expression* jaw = nullptr;
+        for (const Expression& e : ex) {
+            if (e.name == "tongueOut") tongue_out = &e;
+            if (e.name == "jawOpen") jaw = &e;
+        }
+        REQUIRE(tongue_out);
+        REQUIRE(jaw);
+        CHECK(std::is_sorted(tongue_out->indices.begin(), tongue_out->indices.end()));
+        const auto delta = [](const Expression& x, std::uint32_t v) {
+            const auto it = std::lower_bound(x.indices.begin(), x.indices.end(), v);
+            return it != x.indices.end() && *it == v ? x.position_deltas[std::size_t(it - x.indices.begin())] : Vec3{0, 0, 0};
+        };
+        const BodyPart* tongue = nullptr;
+        for (const BodyPart& p : b.parts)
+            if (p.name == "tongue") tongue = &p;
+        REQUIRE(tongue);
+        Vec3 centre{0, 0, 0};
+        for (std::uint32_t i = 0; i < tongue->index_count; ++i) centre = centre + b.positions[b.indices[tongue->first_index + i]];
+        centre = centre * (1.0f / float(tongue->index_count));
+        for (const auto& [tw, jw] : {std::pair{1.0f, 0.0f}, std::pair{0.5f, 0.0f}, std::pair{1.0f, 0.2f}, std::pair{1.0f, 0.55f}}) {
+            CAPTURE(tw);
+            CAPTURE(jw);
+            std::vector<Vec3> p(b.positions.size()), q(b.positions.size());
+            for (std::size_t v = 0; v < p.size(); ++v) {
+                q[v] = b.positions[v] + delta(*jaw, std::uint32_t(v)) * jw;
+                p[v] = q[v] + delta(*tongue_out, std::uint32_t(v)) * tw;
+            }
+            std::vector<std::array<Vec3, 3>> tt;
+            for (std::uint32_t k = tongue->first_index; k < tongue->first_index + tongue->index_count; k += 3)
+                tt.push_back({p[b.indices[k]], p[b.indices[k + 1]], p[b.indices[k + 2]]});
+            std::size_t crossing = 0, flipped = 0, near = 0;
+            for (const BodyPart& part : b.parts) {
+                if (part.name != "skin" && part.name != "mouth_bag") continue;
+                for (std::uint32_t k = part.first_index; k + 2 < part.first_index + part.index_count; k += 3) {
+                    const std::uint32_t i0 = b.indices[k], i1 = b.indices[k + 1], i2 = b.indices[k + 2];
+                    const Vec3 c = b.positions[i0] - centre;
+                    if (math::dot(c, c) > 0.07f * 0.07f) continue;
+                    ++near;
+                    const std::array<Vec3, 3> s{p[i0], p[i1], p[i2]};
+                    // No skin or cavity triangle turns over against the same pose without the tongue.
+                    if (math::dot(math::cross(q[i1] - q[i0], q[i2] - q[i0]), math::cross(p[i1] - p[i0], p[i2] - p[i0])) < 0) ++flipped;
+                    for (const auto& t : tt)
+                        if (rest_tri_tri(s, t)) {
+                            ++crossing;
+                            break;
+                        }
+                }
+            }
+            CHECK(near > 1000);
+            CHECK(crossing == 0);
+            CHECK(flipped == 0);
+        }
+        // The lips do part: within 8 mm of the midline, skin in front of the tongue's centre moves
+        // up (upper lip) and down (lower lip) by more than the 1 mm margin.
+        const BodyPart& skin = b.parts[0];
+        float up = 0, down = 0;
+        for (std::uint32_t k = skin.first_index; k < skin.first_index + skin.index_count; ++k) {
+            const std::uint32_t v = b.indices[k];
+            const Vec3 r = b.positions[v];
+            if (std::fabs(r.x) > 0.008f || r.z < centre.z + 0.02f || std::fabs(r.y - centre.y) > 0.03f) continue;
+            const float dy = delta(*tongue_out, v).y;
+            up = std::max(up, dy), down = std::max(down, -dy);
+        }
+        MESSAGE("seed " << seed << ": upper lip up " << up * 1000 << " mm, lower lip down " << down * 1000 << " mm");
+        CHECK(up + down > 0.003f);
+    }
+}

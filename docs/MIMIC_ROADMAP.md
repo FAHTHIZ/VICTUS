@@ -681,3 +681,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: ADR-0735 face micro controls: ten more face shapes after Character Creator 4's head
   morphs (nostril flare, nose tip, hump, mouth corners and height, philtrum, cheek hollows, chin
   cleft, temples, under-chin fullness); 38 in all.
+- 2026-12-24: Session mimic-core (task `cfa754f7`) claims ADR-0740 to ADR-0749. GCC 15 `-Werror` build fix
+  (glute pass, `pose.reach` parser). ADR-0740: `tongueOut` on a closed jaw parts the lips around the tongue
+  (36-48 crossing triangles -> 0 on five seeds; new case).
