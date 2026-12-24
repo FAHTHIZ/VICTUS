@@ -662,15 +662,20 @@ bool add_nova_outfit(Body& body) {
     // Halter crop top ----------------------------------------------------------------------------
     std::vector<float> tf(nv, kOut), to(nv, 0.0026f);
     const float cup_top = F.bust.y + 0.072f;
+    const float strap_top = lerp(ny, J("Head").y, 0.62f) - 0.004f; // under the choker band
     for (const std::uint32_t v : verts) {
         const Vec3 p = body.positions[v];
         const float ax = std::abs(p.x);
         const float v_edge = 0.004f + (p.y - under) * 0.32f;
         const float top_edge = ax < 0.05f ? cup_top : cup_top - (ax - 0.05f) * 1.2f;
         const float f_cup = std::min({p.y - under, (ax - v_edge) * 0.9f, top_edge - p.y, p.z + 0.02f});
-        const float f_band = std::min({p.y - under, under + 0.045f - p.y, 0.03f - p.z});
-        const float strap_x = lerp(0.048f, 0.030f, (p.y - (cup_top - 0.01f)) / (ny + 0.02f - cup_top));
-        const float f_strap = std::min({0.0062f - std::abs(ax - strap_x), p.y - (cup_top - 0.02f), ny + 0.035f - p.y, p.z});
+        // The band runs down behind both under-bust straps, so the gap between them shows leather,
+        // not skin, as in the reference.
+        const float f_band = std::min({p.y - (under - 0.056f), under + 0.045f - p.y, std::max(0.03f - p.z, under + 0.004f - p.y)});
+        // The halter straps run up into the choker (its default height, ADR-0673), as in the
+        // reference, instead of stopping on the collarbones.
+        const float strap_x = std::max(0.024f, lerp(0.048f, 0.030f, (p.y - (cup_top - 0.01f)) / (ny + 0.02f - cup_top)));
+        const float f_strap = std::min({0.0062f - std::abs(ax - strap_x), p.y - (cup_top - 0.02f), strap_top - p.y, p.z});
         tf[v] = std::min(std::max({f_cup, f_band, f_strap}), 0.25f - limb(v));
     }
     add_shell(body, "relic_top", tf, to, top_m, 0.0018f, 4);
@@ -832,7 +837,7 @@ proportion.lowarms -0.0096
 proportion.r_hands -0.013200001
 proportion.l_hands -0.013200001
 proportion.hip_width 0.024600001
-girth.bust 0.120000005
+girth.bust 0.2
 face.nose_width 0.329
 face.nose_length 0.0533
 face.nose_projection -0.0325
@@ -858,14 +863,14 @@ brow.thickness 0.75
 brow.arch 0.3
 slider.fullness -0.6
 slider.muscle 0.25
-slider.bust 0.9
+slider.bust 1
 slider.waist -4
 slider.neck -3.5
 slider.shoulder_width 1
 slider.hips 3
-look.tone 0.12
-look.warmth 0.5
-look.flush 0.4
+look.tone 0.22
+look.warmth 0.7
+look.flush 0.3
 look.iris 0.03 0.02 0.016
 look.hair_color 0.01 0.009 0.01
 makeup.liner 0.95

@@ -25,6 +25,14 @@ Honest assessment: the engine cannot produce the baseline today. With the face c
 fringe, not a layered bob with wispy bangs, and the card edges show light fringing; there is no
 makeup, jewellery, eyewear, clothing, hand pose or night lighting.
 
+### Nova relic (2026-12-24)
+
+The Nova relic (ADR-0674..0678), rendered with `mimic_look relic=nova pose=relic corr=0 bg=city light=portrait w=400 h=500 ss=2 dist=1.9 ty=-0.27 size=1024`:
+
+![Nova relic 2026-12-24](images/mimic/nova_relic_2026-12-24.jpg)
+
+Compared with the reference: the outfit pieces (cropped moto jacket with notched lapels, patch and shoulder strap, halter top with straps to the choker, two buckled under-bust straps, low-rise pants and belt, fingerless glove, choker, chain, earring, glasses) and the hand-at-glasses pose are all there. Still different: the bob's shading reads grey-blue in patches instead of jet black with a sheen, the eyes are smaller, the jacket sleeves are fuller than the reference's fitted ones, and the bust and waist are less stylised.
+
 ## Gap checklist
 
 Each row: what the baseline shows, what MIMIC has, what is missing, and who owns it.

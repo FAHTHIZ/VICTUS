@@ -8928,6 +8928,8 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 - New groom control `hair.wisp` (0..1, neutral 0, section Texture). It tapers the width of every cut card to 1 - 0.8·wisp over the last 55 % of its length, drops the bang tips by a per-card amount of up to 18 mm so the fringe ends unevenly, and removes outer-layer bang cards with probability 0.3·wisp so the forehead shows through. At 0 the groom is unchanged: the random draws only happen when wisp > 0.
 - Nova's recipe: `hair.wisp 0.6`, `hair.volume 0.8`, `hair.sides 1.6`, `hair.density 2`, `hair.fringe 1.35`, `hair.tuck 0.6`, giving a fuller bob that covers both cheeks down to the jaw, like the reference.
 - Relic pose: the right hand's IK target is moved to the glasses temple (head-relative offset (-0.110, -0.030, 0.080) m, pole (-0.4, -1.0, 0.3)), and the hand is turned -50°.
+- Halter top: the straps run up into the choker (to its default height) instead of stopping on the collarbones, and the band continues down behind both under-bust straps, so the gap between them shows leather instead of skin.
+- Skin is warmer and slightly deeper (`look.tone 0.22`, `look.warmth 0.7`, `look.flush 0.3`), and the bust is fuller (`slider.bust 1`, `girth.bust 0.2`).
 - Jacket: above the cup line the front edge follows the halter strap line, and it sits 4 cm in front of the neck. The collar is limited to the neck column. Leather grain is weaker (0.22 instead of 0.55) and the jacket has soft creases (0.25).
 
 **Consequences:**
