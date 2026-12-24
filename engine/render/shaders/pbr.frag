@@ -161,7 +161,8 @@ layout(set = 3, binding = 0) uniform Lighting {
     vec4 sun_cookie;     // ADR-0201: x atlas slot + 1 (0 none), y 1 / tile size (m), zw offset (m)
     vec4 sun_cookie_right; // xyz right axis across the sun (up = cross(right, sun_dir))
     vec4 ssgi_params;    // ADR-0564: x rays per pixel (0 off), y max distance (m), z intensity, w thickness (m)
-    vec4 view_params;    // ADR-0567: x debug view (0 lit, 2 base colour, 3 normals, 4 roughness, 5 metallic, 6 lighting only)
+    vec4 view_params;    // ADR-0567: x debug view (0 lit, 2 base colour, 3 normals, 4 roughness, 5 metallic, 6 lighting only);
+                         // ADR-0988: y strand mode (0 dither, 1 opaque core, 2 accumulate), z weight falloff (1/m)
     mat4 hair_vp;        // ADR-0986: world -> hair deep opacity map (orthographic, along the sun)
     vec4 hair_opacity;   // x on, y depth range (m), z end of layer 0 (m), w end of layer 1 (m)
     vec4 hair_layers;    // x depth over which the last layer fills (m), y receiver bias (m), z fibre opacity, w 1 / map size
@@ -1536,13 +1537,34 @@ void main() {
         return;
     }
     if (material.hair.x > 0.5) {
-        // Strand coverage (strand.vert): keep that share of the pixels, a new pattern each frame,
-        // shifted per strand (v_object.w) so overlapping strands cover different pixels.
-        vec2 p = gl_FragCoord.xy + 5.588238 * lighting.ssr_frame.x;
-        if (fract(interleaved_gradient_noise(p) + v_object.w) >= v_color.a) discard;
+        int hair_mode = int(lighting.view_params.y + 0.5);
+        float hair_weight = 1.0;
+        if (hair_mode == 0) {
+            // Strand coverage (strand.vert): keep that share of the pixels, a new pattern each frame,
+            // shifted per strand (v_object.w) so overlapping strands cover different pixels.
+            vec2 p = gl_FragCoord.xy + 5.588238 * lighting.ssr_frame.x;
+            if (fract(interleaved_gradient_noise(p) + v_object.w) >= v_color.a) discard;
+        } else {
+            // Blended strands (ADR-0988): v_lightmap.xy is the drawn and true width in pixels, the
+            // box-filtered share of this pixel the fibre covers is its alpha. Mode 1 (forward pass)
+            // keeps the fully covered fragments opaque; mode 2 (hair_accumulate) adds the others,
+            // weighted by alpha and by how far behind the nearest strand (u_lightmap_dir holds its
+            // view distance) they are, after testing them against the opaque depth (u_lightmap).
+            float d = abs(v_uv.x - 0.5) * v_lightmap.x, h = 0.5 * v_lightmap.y;
+            float a = clamp(min(d + 0.5, h) - max(d - 0.5, -h), 0.0, 1.0);
+            if (hair_mode == 1) {
+                if (a < 0.995) discard;
+            } else {
+                if (a <= 0.0 || a >= 0.995) discard;
+                ivec2 px = ivec2(gl_FragCoord.xy);
+                if (gl_FragCoord.z > texelFetch(u_lightmap, px, 0).r) discard;
+                float behind = max(distance(v_world_pos, lighting.camera_pos.xyz) - texelFetch(u_lightmap_dir, px, 0).r, 0.0);
+                hair_weight = a * exp2(-behind * lighting.view_params.z);
+            }
+        }
         vec3 hair = hair_lighting(s.base_color, s.roughness, s.occlusion, V) + s.emissive;
-        out_color = vec4(blended_fog(distance_fog(hair)), 1.0);
-        if (lighting.screen.w > 0.0) out_color.rgb = hdr_quantize(out_color.rgb, lighting.screen.w);
+        out_color = vec4(blended_fog(distance_fog(hair)), hair_weight);
+        if (lighting.screen.w > 0.0 && hair_mode != 2) out_color.rgb = hdr_quantize(out_color.rgb, lighting.screen.w);
         return;
     }
     N = s.normal;

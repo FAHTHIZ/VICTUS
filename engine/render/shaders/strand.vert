@@ -29,6 +29,9 @@
 //                hair shading model's layered shadow lookup turns it into transmittance)
 //   params[0].w  coverage floor (0..1): without TAA to resolve the dither, 1 draws widened
 //                strands solid (stable, slightly thicker hair) instead of as noise (ADR-0371)
+//   params[1].x  anti-aliasing margin in pixels (ADR-0988, set by the renderer): the ribbon is
+//                drawn this much wider and v_lightmap.xy carries its drawn and true width in
+//                pixels, so the fragment computes the pixel's exact coverage (strand_alpha)
 // GAMUT_STRAND_VARIANTS
 layout(location = 0) in vec3 in_pos; // x strand in the chunk, y point along it, z side (-1 or +1)
 layout(location = 2) in vec2 in_uv;  // x points per strand, y 0 at the root .. 1 at the tip
@@ -88,6 +91,7 @@ struct StrandVertex {
     vec3 tangent;
     vec3 normal;   // across the ribbon, towards the viewer of the pass
     float coverage; // true width / drawn width (0..1]
+    vec2 pixels;    // drawn ribbon width and true width, in pixels (forward passes)
 };
 
 // Expands point `i` of the strand starting at vec4 `first` (stride: `points` + 1).
@@ -123,14 +127,19 @@ StrandVertex strand_vertex(mat4 model, uint first, uint i, uint points, float si
     if (dot(v.normal, to_viewer) < 0.0) v.normal = -v.normal;
     float width = max(p.w, 0.0);
     float drawn;
+    v.pixels = vec2(0.0);
+    float margin = 0.0;
     if (vx_material.time.y > 0.5) {
         drawn = max(width, vx_material.params[0].z);
     } else {
-        float pixel = max(c.w, 1e-6) * vx_material.params[0].y;
+        float pixel = max(max(c.w, 1e-6) * vx_material.params[0].y, 1e-9);
         drawn = max(width, vx_material.params[0].x * pixel);
+        margin = width > 0.0 ? max(vx_material.params[1].x, 0.0) * pixel : 0.0;
+        v.pixels = vec2((drawn + margin) / pixel, width / pixel);
     }
     v.coverage = drawn > 0.0 ? clamp(width / drawn, 0.0, 1.0) : 0.0;
     if (width > 0.0) v.coverage = max(v.coverage, clamp(vx_material.params[0].w, 0.0, 1.0));
+    drawn += margin;
     v.world = world + s * (0.5 * drawn * side);
     return v;
 }
@@ -160,7 +169,7 @@ void main() {
     v_uv = vec2(in_pos.z * 0.5 + 0.5, in_uv.y);
     v_tangent = vec4(v.tangent, 1.0);
     v_color = vec4(color.rgb, v.coverage);
-    v_lightmap = vec3(0.0);
+    v_lightmap = vec3(v.pixels, 0.0); // z stays 0: strands are never lightmapped
     // w: a per-strand random offset for the coverage dither, so overlapping sub-pixel strands
     // keep different pixels and their coverage adds up instead of repeating one pattern.
     uint h = (strand + 0x9e37u * uint(in_normal0.w + 0.5)) * 2654435761u;

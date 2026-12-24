@@ -94,8 +94,9 @@ TEST_CASE("gpu strands: hair draws, keeps coverage when thin, shades and casts s
     struct Opt {
         std::uint32_t strands{400};
         float width{0.004f};
-        bool hair{true}, draw{true}, ground{false}, sun_behind{false}, shadows{false}, opacity_map{true};
+        bool hair{true}, draw{true}, ground{false}, sun_behind{false}, shadows{false}, opacity_map{true}, blend{true};
         std::uint32_t* opacity_casters{nullptr};
+        std::uint32_t* blend_batches{nullptr};
     };
     auto shot = [&](const Opt& o, const char* save) {
         RenderSettings s = RenderSettings::preset(QualityTier::High);
@@ -103,6 +104,7 @@ TEST_CASE("gpu strands: hair draws, keeps coverage when thin, shades and casts s
         s.render_scale = 1.0f;
         s.occlusion_culling = false; // each shot is a different scene: no last-frame depth to cull by
         s.hair_opacity_map = o.opacity_map;
+        s.strand_blend = o.blend;
         r.set_settings(s);
         Camera3D cam = Camera3D::look_at({0, 0, 1.2f}, {0, 0, 0}, {0, 1, 0});
         cam.fov_y = math::radians(45.0f);
@@ -139,6 +141,7 @@ TEST_CASE("gpu strands: hair draws, keeps coverage when thin, shades and casts s
         MESSAGE(save << ": submitted " << r.stats().submitted << " visible " << r.stats().visible << " culled "
                      << r.stats().culled << " shadow draws " << r.stats().shadow_draws);
         if (o.opacity_casters) *o.opacity_casters = r.stats().hair_opacity_casters;
+        if (o.blend_batches) *o.blend_batches = r.stats().hair_blend_batches;
         auto px = dev.read_texture(target).value();
         test::save_output(save, W, H, px);
         dev.destroy(target);
@@ -167,13 +170,62 @@ TEST_CASE("gpu strands: hair draws, keeps coverage when thin, shades and casts s
     CHECK(changed(thick, 0, 8, 0, H) == 0);
     CHECK(changed(thick, W - 8, W, 0, H) == 0);
 
-    // Thin strands (60 um, far below a pixel) are widened to one pixel and keep about their true
-    // share of it: fewer pixels than thick ones, but far from none.
-    const auto thin = shot({.strands = 200, .width = 0.00006f}, "strands_thin");
-    const int thin_px = changed(thin, cx - half, cx + half, cy - half, cy + half);
-    MESSAGE("thin strands cover " << thin_px << " px");
+    // Thin strands (60 um, under a hundredth of a pixel here) keep about their true share of the
+    // pixels they cross: blended (ADR-0988) as a faint, even veil, dithered as a few full pixels.
+    // Both darken the background by about the same total, well under the thick sheet's.
+    auto total_change = [&](const std::vector<std::uint8_t>& a) {
+        long sum = 0;
+        for (int y = cy - half; y < cy + half; ++y)
+            for (int x = cx - half; x < cx + half; ++x) {
+                const std::size_t i = (static_cast<std::size_t>(y) * W + x) * 4;
+                sum += std::abs(lum(a, i) - lum(empty, i));
+            }
+        return sum;
+    };
+    std::uint32_t blend_batches = 0, dither_batches = 1;
+    const auto thin = shot({.strands = 200, .width = 0.00006f, .blend_batches = &blend_batches}, "strands_thin");
+    const auto thin_dither = shot({.strands = 200, .width = 0.00006f, .blend = false, .blend_batches = &dither_batches}, "strands_thin_dither");
+    CHECK(blend_batches > 0);
+    CHECK(dither_batches == 0);
+    const int thin_px = changed(thin_dither, cx - half, cx + half, cy - half, cy + half);
+    const long thin_sum = total_change(thin), dither_sum = total_change(thin_dither), thick_sum = total_change(thick);
+    MESSAGE("thin strands: dithered " << thin_px << " px; change blended " << thin_sum << ", dithered " << dither_sum << ", thick "
+                                      << thick_sum);
     CHECK(thin_px > 20);
-    CHECK(thin_px < inner / 2);
+    CHECK(thin_sum > dither_sum / 3);
+    CHECK(thin_sum < dither_sum * 3);
+    CHECK(thin_sum < thick_sum / 4);
+
+    // Sub-pixel strands (2 mm, a quarter pixel) blended are smooth along their length and the same
+    // in every frame without TAA, where the dither is noise that changes each frame.
+    auto along = [&](const std::vector<std::uint8_t>& a) {
+        long sum = 0;
+        for (int y = cy - half + 4; y < cy + half - 4; ++y)
+            for (int x = cx - half + 4; x < cx + half - 4; ++x) {
+                const std::size_t i = (static_cast<std::size_t>(y) * W + x) * 4;
+                sum += std::abs(lum(a, i) - lum(a, i + 4 * W));
+            }
+        return sum;
+    };
+    auto frame_diff = [&](const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b) {
+        long sum = 0;
+        for (std::size_t i = 0; i < a.size(); i += 4) sum += std::abs(lum(a, i) - lum(b, i));
+        return sum;
+    };
+    const auto fine0 = shot({.width = 0.002f}, "strands_fine_blend");
+    const auto fine1 = shot({.width = 0.002f}, "strands_fine_blend_next");
+    const auto noisy0 = shot({.width = 0.002f, .blend = false}, "strands_fine_dither");
+    const auto noisy1 = shot({.width = 0.002f, .blend = false}, "strands_fine_dither_next");
+    MESSAGE("fine strands along-strand variation blended " << along(fine0) << ", dithered " << along(noisy0) << "; frame change blended "
+                                                           << frame_diff(fine0, fine1) << ", dithered " << frame_diff(noisy0, noisy1)
+                                                           << "; total change blended " << total_change(fine0) << ", dithered "
+                                                           << total_change(noisy0));
+    CHECK(along(fine0) * 2 < along(noisy0));
+    CHECK(frame_diff(fine0, fine1) * 4 < frame_diff(noisy0, noisy1) + 4);
+    // Blending mixes hair and background in linear HDR before tonemapping, the dither mixes whole
+    // tonemapped pixels, so against the bright sky the blended veil reads lighter on screen.
+    CHECK(total_change(fine0) * 3 > total_change(noisy0));
+    CHECK(total_change(fine0) < total_change(noisy0) * 2);
 
     // The hair model differs from the default surface on the same strands.
     const auto plain = shot({.hair = false}, "strands_plain");
@@ -352,6 +404,16 @@ TEST_CASE("gpu strands: Groom components draw through scene extraction with dist
     CHECK(r.stats().hair_opacity_casters == 0);
     CHECK((cascades != front));
     rs.hair_opacity_map = true;
+    // ADR-0988: the groom's partly covered strand fragments are blended; with blending off they
+    // keep the dithered coverage that TAA resolves.
+    CHECK(r.stats().hair_blend_batches > 0);
+    rs.strand_blend = false;
+    r.set_settings(rs);
+    runtime::ExtractStats dither_stats;
+    const auto dithered = shoot(Camera3D::look_at({0, 1.6f, 0.36f}, {0, 1.58f, 0}), "groom_front_dither", dither_stats);
+    CHECK(r.stats().hair_blend_batches == 0);
+    CHECK((dithered != front));
+    rs.strand_blend = true;
     r.set_settings(rs);
     // Without the beard region the chin is (nearly) bare.
     s.world().get<groom::GroomComponent>(head)->regions = "scalp, eyebrows, eyelashes";

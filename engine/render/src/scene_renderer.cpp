@@ -663,6 +663,7 @@ struct SceneRenderer::FrameScratch {
     std::vector<Batch> vertex_motion_batches; // buffer empty = vertex_motion_buffer_
     std::vector<InstanceData> instances;
     std::vector<Batch> main_batches, transparent_batches;
+    std::vector<Batch> hair_blend_batches; // ADR-0988
     std::vector<const Draw*> reflected; // ADR-0260: opaque draws in the planar water reflection
     std::vector<Batch> reflected_batches;
     std::array<std::vector<Batch>, 4> shadow_batches;
@@ -1563,7 +1564,15 @@ VertexMaterialUniforms vertex_material_uniforms(const Environment& env, float ti
 }
 
 void SceneRenderer::push_vertex_material(rhi::CommandBuffer& cmd, const Material& m, bool shadow) const {
-    cmd.push_uniforms(rhi::ShaderStage::Vertex, 1, vertex_material_uniforms(env_, shader_time_, motion_prev_time_, m.shader_params, shadow));
+    VertexMaterialUniforms u = vertex_material_uniforms(env_, shader_time_, motion_prev_time_, m.shader_params, shadow);
+    if (hair_blend_active_ && !shadow && m.hair && strand_stage_ && m.vertex_stage == &*strand_stage_) {
+        // ADR-0988: every view of the strands (forward core, motion, blended passes) draws the
+        // same ribbons, one pixel wider than the hair, at least a pixel wide, with no coverage floor.
+        u.params[0].x = std::max(u.params[0].x, 1.0f);
+        u.params[0].w = 0.0f;
+        u.params[1].x = 1.0f;
+    }
+    cmd.push_uniforms(rhi::ShaderStage::Vertex, 1, u);
 }
 
 rhi::PipelineHandle SceneRenderer::hair_opacity_pipeline() {
@@ -1593,6 +1602,51 @@ rhi::PipelineHandle SceneRenderer::hair_opacity_pipeline() {
     }
     hair_opacity_pipeline_ = *p;
     return hair_opacity_pipeline_;
+}
+
+bool SceneRenderer::hair_blend_pipelines() {
+    if (hair_accum_pipeline_) return true;
+    if (hair_blend_failed_) return false;
+    const SurfaceVertexStage* stage = strand_vertex_stage();
+    auto fs = ctx_.shader("hair_blend.frag");
+    if (!stage || !fs || !stage->get(SurfaceVertexVariant::Skinned) || !pbr_fragment_) {
+        hair_blend_failed_ = true;
+        return false;
+    }
+    rhi::PipelineDesc d = variant_desc(kVertexSkinned);
+    d.vertex = stage->get(SurfaceVertexVariant::Skinned);
+    d.cull = rhi::CullMode::None;
+    d.depth_bias_constant = d.depth_bias_slope = 0.0f;
+    auto make = [&](const char* name, rhi::ShaderHandle fragment, rhi::Format format, rhi::BlendMode blend, bool depth,
+                    rhi::PipelineHandle& out) {
+        rhi::PipelineDesc p = d;
+        p.name = name;
+        p.fragment = fragment;
+        p.color_targets = {{format, blend}};
+        p.depth_test = p.depth_write = depth;
+        p.depth_compare = rhi::CompareOp::LessEqual;
+        p.depth_format = depth ? depth_format_ : rhi::Format::Invalid;
+        auto r = ctx_.device().create_pipeline(p);
+        if (!r) {
+            GAMUT_LOG_WARN("render", "anti-aliased strands unavailable, strands keep dithered coverage: {}", r.error().message);
+            return false;
+        }
+        out = *r;
+        return true;
+    };
+    if (!make("hair_front", *fs, rhi::Format::R32_FLOAT, rhi::BlendMode::Opaque, true, hair_front_pipeline_) ||
+        !make("hair_coverage", *fs, rhi::Format::R16_FLOAT, rhi::BlendMode::Multiply, false, hair_coverage_pipeline_) ||
+        !make("hair_accumulate", pbr_fragment_, rhi::Format::RGBA16_FLOAT, rhi::BlendMode::Additive, false, hair_accum_pipeline_) ||
+        !post_pipeline("hair_resolve.frag", hdr_format_, rhi::BlendMode::PremultipliedAlpha)) {
+        for (auto* pl : {&hair_front_pipeline_, &hair_coverage_pipeline_, &hair_accum_pipeline_})
+            if (*pl) {
+                ctx_.device().destroy(*pl);
+                *pl = {};
+            }
+        hair_blend_failed_ = true;
+        return false;
+    }
+    return true;
 }
 
 rhi::PipelineHandle SceneRenderer::surface_shadow_pipeline(const SurfaceVertexStage& stage, bool skinned, bool cut) {
@@ -1829,6 +1883,8 @@ SceneRenderer::~SceneRenderer() {
     if (particle_sim_) d.destroy(particle_sim_);
     if (strand_deform_) d.destroy(strand_deform_);
     if (hair_opacity_pipeline_) d.destroy(hair_opacity_pipeline_);
+    for (auto pl : {hair_front_pipeline_, hair_coverage_pipeline_, hair_accum_pipeline_})
+        if (pl) d.destroy(pl);
     if (strand_guide_buffer_) d.destroy(strand_guide_buffer_);
     for (auto pl : {fog_inject_, fog_integrate_})
         if (pl) d.destroy(pl);
@@ -4069,6 +4125,19 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     build_batches(visible, true, F.main_batches);
     build_batches(transparent, true, F.transparent_batches);
     build_batches(F.reflected, true, F.reflected_batches);
+    // Anti-aliased strands (ADR-0988): the main view's strand batches also go through the blended
+    // composite; the forward pass keeps only their fully covered fragments.
+    F.hair_blend_batches.clear();
+    hair_blend_active_ = false;
+    if (S.strand_blend && strand_stage_ && msaa == 1 && S.debug_view == DebugView::None &&
+        dev.capabilities().backend != rhi::Backend::GLES) {
+        for (const Batch& b : F.main_batches)
+            if (b.first->material->hair && b.first->material->vertex_stage == &*strand_stage_ && b.first->skinned)
+                F.hair_blend_batches.push_back(b);
+        hair_blend_active_ = !F.hair_blend_batches.empty() && hair_blend_pipelines();
+        if (!hair_blend_active_) F.hair_blend_batches.clear();
+    }
+    stats_.hair_blend_batches = static_cast<std::uint32_t>(F.hair_blend_batches.size());
     stats_.planar_reflection_draws = planar ? static_cast<std::uint32_t>(F.reflected.size()) : 0u;
     stats_.transparent_draws = static_cast<std::uint32_t>(transparent.size());
     // Groom deep opacity map (ADR-0986): strand draws leave the cascades for a sun-space map fitted
@@ -5056,6 +5125,11 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         }
     }
     if (!capture_mode_ && S.debug_view != DebugView::Overdraw) lighting.view_params.x = static_cast<float>(S.debug_view);
+    // ADR-0988: strands keep only their fully covered fragments here; the rest are blended. Weight
+    // falls by half for every 4 mm behind the nearest strand, so the outer layer of a groom sets
+    // its colour and the hair behind it shows only where the front is sparse.
+    lighting.view_params.y = hair_blend_active_ ? 1.0f : 0.0f;
+    lighting.view_params.z = 1.0f / 0.004f;
     lighting.cluster_grid = {static_cast<float>(clusters.grid.tiles_x), static_cast<float>(clusters.grid.tiles_y),
                              static_cast<float>(clusters.grid.slices), static_cast<float>(clusters.grid.max_lights_per_cluster)};
     lighting.cluster_depth = {clusters.z_near, static_cast<float>(clusters.grid.slices) / std::log(clusters.z_far / clusters.z_near), 0, 0};
@@ -5879,7 +5953,11 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         LightingUniforms lighting;
         const std::vector<Batch>* batches;
     };
-    auto forward_body = [&](PassContext& ctx, bool opaque_phase, bool blended_phase, const PlanarPass* mirror = nullptr) {
+    RGTexture hair_front{}; // ADR-0988: view distance of the nearest blended strand fragment
+    // hair_phase (ADR-0988): only the blended strand batches, adding their weighted colour; slots 10
+    // and 11 (the lightmap, unused by strands) hold the opaque depth and the nearest strand distance.
+    auto forward_body = [&](PassContext& ctx, bool opaque_phase, bool blended_phase, const PlanarPass* mirror = nullptr,
+                            bool hair_phase = false) {
             rhi::RenderPass& pass = *ctx.pass;
             const Mat4& pass_vp = mirror ? mirror->view_proj : view_proj;
             // Only the opaque forward pass is multisampled (and the blended phase when it shares it).
@@ -5912,15 +5990,17 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             const rhi::TextureHandle hair_layers_tex = hair_layers.valid() ? ctx.texture(hair_layers) : ctx_.black();
             const rhi::TextureHandle hair_depth_tex = hair_layers.valid() ? ctx.texture(hair_depth) : ctx_.white();
             const rhi::TextureHandle ao_tex = ao.valid() && !mirror ? ctx.texture(ao) : ctx_.white();
-            const rhi::TextureHandle lightmap_tex = env_.lightmap ? env_.lightmap : ctx_.black();
+            const rhi::TextureHandle lightmap_tex = hair_phase ? ctx.texture(depth) : env_.lightmap ? env_.lightmap : ctx_.black();
             const bool gles = dev.capabilities().backend == rhi::Backend::GLES;
             const bool ssr_on = (facts_.opaque_ssr == RenderPathFacts::OpaqueSsr::Active ||
                                  facts_.ssgi == RenderPathFacts::OpaqueSsr::Active) &&
                                 !mirror;
             const rhi::TextureHandle ssr_color_tex = ssr_on ? history_[hist] : ctx_.black();
             const rhi::TextureHandle ssr_depth_tex = ssr_on ? depth_history_[hist] : ctx_.black();
-            const rhi::TextureHandle lightmap_dir_tex =
-                env_.lightmap && env_.lightmap_direction ? env_.lightmap_direction : ctx_.no_light_direction();
+            const rhi::TextureHandle lightmap_dir_tex = hair_phase ? ctx.texture(hair_front)
+                                                        : env_.lightmap && env_.lightmap_direction ? env_.lightmap_direction
+                                                                                                   : ctx_.no_light_direction();
+            const rhi::SamplerHandle lightmap_sampler = hair_phase ? ctx_.nearest_clamp() : ctx_.linear_clamp();
             // Lightmapped meshes need a lightmap to sample; without one they draw like any static mesh.
             const auto vertex_variant = [&](const Draw* d) {
                 return d->skinned                                       ? kVertexSkinned
@@ -5983,8 +6063,8 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 pass.bind_texture(rhi::ShaderStage::Fragment, 7, local_shadow_tex, ctx_.shadow_compare());
                 pass.bind_texture(rhi::ShaderStage::Fragment, 8, gi_tex, ctx_.linear_clamp());
                 pass.bind_texture(rhi::ShaderStage::Fragment, 9, rain_tex, ctx_.shadow_compare());
-                pass.bind_texture(rhi::ShaderStage::Fragment, 10, lightmap_tex, ctx_.linear_clamp());
-                pass.bind_texture(rhi::ShaderStage::Fragment, 11, lightmap_dir_tex, ctx_.linear_clamp());
+                pass.bind_texture(rhi::ShaderStage::Fragment, 10, lightmap_tex, lightmap_sampler);
+                pass.bind_texture(rhi::ShaderStage::Fragment, 11, lightmap_dir_tex, lightmap_sampler);
                 pass.bind_texture(rhi::ShaderStage::Fragment, 5, ao_tex, ctx_.linear_clamp());
                 if (m.surface_shader) bind_shader_textures(pass, m, true);
                 if (!gles) {
@@ -6034,6 +6114,13 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     draw_mesh_lod(pass, *d->mesh, d->lod, b.instance_count, mirror ? vg_full_runs_of(*d) : vg_runs_of(*d));
                 }
             };
+            if (hair_phase) {
+                LightingUniforms hair_lighting = lighting;
+                hair_lighting.view_params.y = 2.0f;
+                ctx.cmd.push_uniforms(rhi::ShaderStage::Fragment, 0, hair_lighting);
+                for (const Batch& b : F.hair_blend_batches) draw_batch(b, hair_accum_pipeline_);
+                return;
+            }
             const std::vector<Batch>& opaque_batches = mirror ? *mirror->batches : main_batches;
             for (std::size_t bi = 0; opaque_phase && bi < opaque_batches.size(); ++bi) {
                 const Batch& b = opaque_batches[bi];
@@ -6114,6 +6201,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 mp.lighting.volumetric.w = 0.0f;
                 mp.lighting.ssr_params.x = 0.0f;
                 mp.lighting.ssgi_params.x = 0.0f;
+                mp.lighting.view_params.y = 0.0f; // reflected strands keep the dithered coverage
                 forward_body(ctx, true, false, &mp);
             });
     }
@@ -6123,10 +6211,10 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             if (shadow_map.valid()) b.read(shadow_map);
             if (local_shadow_map.valid()) b.read(local_shadow_map);
             if (rain_map.valid()) b.read(rain_map);
-                if (hair_layers.valid()) {
-                    b.read(hair_depth);
-                    b.read(hair_layers);
-                }
+            if (hair_layers.valid()) {
+                b.read(hair_depth);
+                b.read(hair_layers);
+            }
             if (ao.valid()) b.read(ao);
             if (msaa > 1) {
                 b.write_color_resolved(hdr_ms, hdr, rhi::LoadOp::Clear, env_.clear_color);
@@ -6479,6 +6567,84 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 ctx.cmd.push_uniforms(rhi::ShaderStage::Fragment, 0, fog_apply_u);
                 ctx.pass->bind_texture(rhi::ShaderStage::Fragment, 0, ctx.texture(depth), ctx_.nearest_clamp());
                 ctx.pass->bind_storage_buffer(rhi::ShaderStage::Fragment, 0, fog_integrated_);
+                ctx.pass->draw(3);
+            });
+    }
+
+    // Anti-aliased strands (ADR-0988): the strand fragments the forward pass left out (partly
+    // covered pixels) are blended order-independently over the opaque scene, after fog like other
+    // blended geometry: nearest strand distance, product of (1 - alpha), weighted colour sum, then
+    // the composite.
+    if (hair_blend_active_ && !F.hair_blend_batches.empty()) {
+        rhi::TextureDesc fd = color_desc(depth_format_, rw, rh);
+        fd.usage = rhi::TextureUsageDepthTarget;
+        const RGTexture hair_front_depth = graph.create_texture("hair_front_depth", fd);
+        hair_front = graph.create_texture("hair_front", color_desc(rhi::Format::R32_FLOAT, rw, rh));
+        const RGTexture hair_trans = graph.create_texture("hair_transmittance", color_desc(rhi::Format::R16_FLOAT, rw, rh));
+        const RGTexture hair_accum = graph.create_texture("hair_accumulate", color_desc(rhi::Format::RGBA16_FLOAT, rw, rh));
+        const auto draw_strands = [&, view_proj](PassContext& ctx, rhi::PipelineHandle pipeline, float mode) {
+            rhi::RenderPass& pass = *ctx.pass;
+            pass.bind_pipeline(pipeline);
+            FrameUniforms frame{view_proj};
+            ctx.cmd.push_uniforms(rhi::ShaderStage::Vertex, 0, frame);
+            const Vec4 hu(lighting.camera_pos.x, lighting.camera_pos.y, lighting.camera_pos.z, mode);
+            ctx.cmd.push_uniforms(rhi::ShaderStage::Fragment, 0, hu);
+            pass.bind_texture(rhi::ShaderStage::Fragment, 0, ctx.texture(depth), ctx_.nearest_clamp());
+            for (const Batch& b : F.hair_blend_batches) {
+                const Draw* d = b.first;
+                push_vertex_material(ctx.cmd, *d->material, false);
+                pass.bind_storage_buffer(rhi::ShaderStage::Vertex, 0, palette_of(*d));
+                pass.bind_vertex_buffer(2, d->mesh->skin);
+                pass.bind_vertex_buffer(0, d->mesh->vertices);
+                pass.bind_vertex_buffer(1, b.buffer ? b.buffer : instance_buffer_, b.instance_offset * kInstanceStride);
+                pass.bind_index_buffer(d->mesh->indices, rhi::IndexType::U32);
+                draw_mesh_lod(pass, *d->mesh, d->lod, b.instance_count, vg_runs_of(*d));
+            }
+        };
+        graph.add_pass(
+            "hair_front",
+            [&](PassBuilder& b) {
+                b.read(depth);
+                b.write_color(hair_front, rhi::LoadOp::Clear, {1e9f, 0, 0, 0});
+                b.write_depth(hair_front_depth, rhi::LoadOp::Clear, 1.0f, false);
+            },
+            [&, draw_strands](PassContext& ctx) { draw_strands(ctx, hair_front_pipeline_, 0.0f); });
+        graph.add_pass(
+            "hair_coverage",
+            [&](PassBuilder& b) {
+                b.read(depth);
+                b.write_color(hair_trans, rhi::LoadOp::Clear, {1, 1, 1, 1});
+            },
+            [&, draw_strands](PassContext& ctx) { draw_strands(ctx, hair_coverage_pipeline_, 1.0f); });
+        graph.add_pass(
+            "hair_accumulate",
+            [&](PassBuilder& b) {
+                if (shadow_map.valid()) b.read(shadow_map);
+                if (local_shadow_map.valid()) b.read(local_shadow_map);
+                if (rain_map.valid()) b.read(rain_map);
+                if (hair_layers.valid()) {
+                    b.read(hair_depth);
+                    b.read(hair_layers);
+                }
+                if (ao.valid()) b.read(ao);
+                b.read(depth);
+                b.read(hair_front);
+                b.write_color(hair_accum, rhi::LoadOp::Clear, {0, 0, 0, 0});
+            },
+            [&](PassContext& ctx) { forward_body(ctx, false, false, nullptr, true); });
+        graph.add_pass(
+            "hair_resolve",
+            [&](PassBuilder& b) {
+                b.read(hair_accum);
+                b.read(hair_trans);
+                b.write_color(hdr, rhi::LoadOp::Load);
+            },
+            [&, hair_accum, hair_trans](PassContext& ctx) {
+                auto pl = post_pipeline("hair_resolve.frag", hdr_format_, rhi::BlendMode::PremultipliedAlpha);
+                if (!pl) return;
+                ctx.pass->bind_pipeline(pl.value());
+                ctx.pass->bind_texture(rhi::ShaderStage::Fragment, 0, ctx.texture(hair_accum), ctx_.nearest_clamp());
+                ctx.pass->bind_texture(rhi::ShaderStage::Fragment, 1, ctx.texture(hair_trans), ctx_.nearest_clamp());
                 ctx.pass->draw(3);
             });
     }
