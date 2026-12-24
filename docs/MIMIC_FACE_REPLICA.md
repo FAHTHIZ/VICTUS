@@ -107,3 +107,9 @@ Research for the outfit and materials:
   the lips are orange-red and glossy (photo: dusty rose, slight smirk, defined cupid's bow); the
   nose tip is a soft blob with no highlight; the skin is matte with flushed cheeks; the eyes read
   sleepy (no double-lid crease, thin outer lash line); streaky hair cards on the crown.
+- 2026-12-24: Face pass 2 (recipe only). `cheek_fullness` 1 to 0.3, `jaw_width -0.65 jaw_taper 0.5
+  chin_width -0.4` (oval RMS 3.12 to 2.24 on the long-lens camera); lips `lip_color 0.38 0.12 0.12
+  lipstick 0.75 gloss 0.15`, `upper_lip 0.35 mouth_width -0.25 mouth_corners 0.3`; `lid_fold 0.5`;
+  `flush 0.15 blush 0.35`. Face reviews drop the recipe's `pose.*` lines (the head turn stacks on the
+  review camera). Remaining: nose tip soft with no highlight; matte skin with no T-zone sheen; brows
+  still sit high at the tail; streaky crown cards.
