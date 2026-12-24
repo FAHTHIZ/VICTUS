@@ -1102,9 +1102,15 @@ public:
     // one track and the selected track has the same type (and property channel count), otherwise
     // onto the tracks they came from when those still have that type. Pasted keys replace keys at
     // the same time, become the selection and are one undo step. Both return the number of keys.
+    // Copy also puts the keys on the system clipboard as text (ADR-0990) and paste reads it first,
+    // so keys move between Studios and sessions; a pasted clipboard maps onto tracks the same way.
     int sequence_copy_selected();
     [[nodiscard]] bool sequence_can_paste() const noexcept { return !seq_clipboard_.empty(); }
     int sequence_paste(float time);
+    // The key clipboard as text, and loading it from text (false, and unchanged, unless the text
+    // is a key clipboard).
+    [[nodiscard]] std::string sequence_clipboard_text() const;
+    bool sequence_set_clipboard_text(std::string_view text);
     // Scales the selected keys' times about `pivot` by `factor` (0.01-100), clamped at 0, as one
     // undo step. Bezier slopes of position, scale and property keys are divided by `factor` so the
     // curve keeps its shape. Unselected keys where a scaled key lands are replaced; selected keys
@@ -3423,6 +3429,7 @@ private:
     SeqKey seq_selected_;
     std::vector<SeqKey> seq_multi_; // with seq_selected_; ignored when it does not contain it
     std::vector<std::pair<int, sequencer::Track>> seq_clipboard_; // source track, copied keys (relative times)
+    std::string seq_clipboard_text_;                              // what copy last put on the system clipboard
     float seq_scale_factor_{1.0f};
     int seq_track_selected_{-1};
     struct SeqBox {

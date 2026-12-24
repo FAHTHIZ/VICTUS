@@ -7,6 +7,7 @@
 
 #include "gamut/core/fs.hpp"
 #include "gamut/core/hash.hpp"
+#include "gamut/core/json.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -892,10 +893,55 @@ int Editor::sequence_copy_selected() {
             return 0;
         });
     }
+    seq_clipboard_text_ = sequence_clipboard_text();
+    if (ImGui::GetCurrentContext()) ImGui::SetClipboardText(seq_clipboard_text_.c_str());
     return static_cast<int>(keys.size());
 }
 
+// System clipboard form (ADR-0990): the copied tracks as a .vseq document plus the track index
+// each came from, compact so it stays one line.
+std::string Editor::sequence_clipboard_text() const {
+    if (seq_clipboard_.empty()) return {};
+    Sequence sq;
+    json::Value from = json::Value::array();
+    for (const auto& [track, keys] : seq_clipboard_) {
+        sq.tracks.push_back(keys);
+        from.push(json::Value(static_cast<double>(track)));
+        sq.duration = std::max(sq.duration, keys.end_time());
+    }
+    json::Value doc = json::Value::object();
+    doc.set("gamut_sequence_keys", json::Value(1.0));
+    doc.set("from_tracks", std::move(from));
+    doc.set("sequence", sq.to_json());
+    return json::stringify(doc, false);
+}
+
+bool Editor::sequence_set_clipboard_text(std::string_view text) {
+    auto doc = json::parse(text);
+    if (!doc.ok() || !doc->is_object()) return false;
+    const json::Value* tag = doc->find("gamut_sequence_keys");
+    const json::Value* from = doc->find("from_tracks");
+    const json::Value* body = doc->find("sequence");
+    if (!tag || tag->as_int() != 1 || !from || !from->is_array() || !body) return false;
+    auto sq = Sequence::from_json(*body);
+    if (!sq.ok() || (*sq)->tracks.empty() || (*sq)->tracks.size() != from->as_array().size()) return false;
+    std::vector<std::pair<int, Track>> clip;
+    for (std::size_t i = 0; i < (*sq)->tracks.size(); ++i) {
+        const std::int64_t t = from->as_array()[i].as_int(-1);
+        if (t < 0 || t >= static_cast<std::int64_t>(Sequence::kMaxTracks)) return false;
+        clip.emplace_back(static_cast<int>(t), (*sq)->tracks[i]);
+    }
+    seq_clipboard_ = std::move(clip);
+    seq_clipboard_text_ = std::string(text);
+    return true;
+}
+
 int Editor::sequence_paste(float time) {
+    // Keys copied in another Studio (or an earlier session) arrive through the system clipboard;
+    // text that is not a key clipboard leaves the in-Studio one as it is.
+    if (ImGui::GetCurrentContext())
+        if (const char* sys = ImGui::GetClipboardText(); sys && *sys && seq_clipboard_text_ != sys)
+            (void)sequence_set_clipboard_text(sys);
     if (!seq_doc_ || seq_clipboard_.empty() || !std::isfinite(time)) return 0;
     time = std::max(time, 0.0f);
     const int n = static_cast<int>(seq_doc_->tracks.size());
@@ -1468,11 +1514,10 @@ void Editor::draw_sequencer() {
         ImGui::EndPopup();
     }
     ImGui::SameLine();
-    ImGui::BeginDisabled(!sequence_can_paste());
-    if (ImGui::Button("Paste")) sequence_paste(seq_time_);
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("Pastes copied keys at the playhead, onto the selected track when it matches (Ctrl+V)");
-    ImGui::EndDisabled();
+    if (ImGui::Button("Paste")) sequence_paste(seq_time_); // the system clipboard may hold keys
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Pastes copied keys (also from another Studio) at the playhead, onto the selected track when it "
+                          "matches (Ctrl+V)");
     ImGui::SameLine();
     ImGui::TextDisabled("Double-click a lane to add a key, drag keys to move them, click the ruler to scrub.");
 

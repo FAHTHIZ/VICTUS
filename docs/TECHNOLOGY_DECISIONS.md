@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0990: Sequencer keys on the system clipboard
+
+**Status:** Accepted
+
+**Context:** The Sequencer key clipboard (ADR-0480) lived only in the running Studio, so keys could not move between two open projects, survive a restart, or be pasted into a bug report.
+
+**Decision:** Copy also writes the copied keys to the system clipboard as one line of JSON: `{"gamut_sequence_keys":1,"from_tracks":[...],"sequence":<.vseq document>}`, reusing the `.vseq` serializer so every key field (interpolation, tangents, slopes, events, camera and property values) round-trips. Paste first reads the system clipboard; when it holds a key clipboard that this Studio did not write, it replaces the in-Studio one, and any other text is ignored. The pasted keys then map onto tracks exactly as before (the selected matching track, else the source track indices). The Paste button is always enabled because the system clipboard may hold keys.
+
+**Consequences:** Keys copy between Studios and sessions. Pasting into a different sequence still maps by track index and type, not by target name. The JSON form is versioned by `gamut_sequence_keys`; an unknown version is ignored.
+
 ### ADR-0989: Rotation curves in the Sequencer curve editor
 
 **Status:** Accepted

@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Sequencer keys on the system clipboard (ADR-0990): copied keys can be pasted into another Studio or a later session, and copied as text into bug reports.
 - MIMIC performance: the rest-contact pass sorts each grid cell on the thread that sweeps it and balances threads by sweep work, and the lip seal finds its candidate pairs by a sort-and-sweep and only retests pairs whose vertices moved; `mimic::generate` output is bit-identical and about 2 ms faster.
 - Garment collars (ADR-0773): `wear jacket collar 0.07` folds a top's neckline and open front back into a standing collar and lapels lying on the garment, smoothed along the edge and skinned to follow the pose.
 - Pose edits (ADR-0772): `anatomy::PoseEdit` poses a body from a preset plus per-joint turns and two-bone IK reaches (a fingertip to a point beside the head, a foot to a step); `.gbody` recipes carry `pose`, `pose.turn` and `pose.reach` lines, hair grows to hang straight in that pose and the MIMIC review renderer shows it.

@@ -3877,6 +3877,7 @@ TEST_CASE("editor: sequencer copy, paste and scale of a key selection (ADR-0480)
         return out;
     };
 
+    ImGui::SetClipboardText(""); // no keys from an earlier test on the system clipboard
     CHECK_FALSE(ed.sequence_can_paste());
     CHECK(ed.sequence_paste(1.0f) == 0);
     // Copy two keys of track a and paste them at 2 s onto track b (the selected, matching track).
@@ -3944,6 +3945,26 @@ TEST_CASE("editor: sequencer copy, paste and scale of a key selection (ADR-0480)
     CHECK(doc().tracks[static_cast<std::size_t>(tr)].rotation.size() == 3);
     CHECK(doc().tracks[static_cast<std::size_t>(tr)].scale.size() == 3);
     CHECK(doc().duration >= 3.0f);
+
+    // The system clipboard carries keys between Studios (ADR-0990): copy track a's keys, copy
+    // something else, then paste text "from another Studio" holding a's keys.
+    CHECK(ed.sequence_box_select(0.0f, 2.0f, a, a) == 3);
+    REQUIRE(ed.sequence_copy_selected() == 3);
+    const std::string from_other = ImGui::GetClipboardText();
+    CHECK(from_other.find("gamut_sequence_keys") != std::string::npos);
+    CHECK(from_other == ed.sequence_clipboard_text());
+    ed.sequence_select_key(p1);
+    REQUIRE(ed.sequence_copy_selected() == 1);
+    ImGui::SetClipboardText(from_other.c_str());
+    CHECK(ed.sequence_paste(3.5f) == 3); // the selected transform track does not match: onto a
+    CHECK(times(a) == std::vector<float>{0.5f, 1.0f, 1.5f, 3.5f, 4.0f, 4.5f});
+    CHECK(doc().tracks[static_cast<std::size_t>(a)].events[3].name == "first");
+    ed.sequence_undo();
+    // Text that is not a key clipboard is ignored and the Studio's own keys paste.
+    CHECK_FALSE(ed.sequence_set_clipboard_text("hello"));
+    CHECK_FALSE(ed.sequence_set_clipboard_text(R"({"gamut_sequence_keys":1,"from_tracks":[],"sequence":{}})"));
+    ImGui::SetClipboardText("hello");
+    CHECK(ed.sequence_paste(0.0f) == 3);
     h.frames(2); // the timeline draws the pasted selection and the toolbar
 }
 
