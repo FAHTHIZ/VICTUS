@@ -78,7 +78,10 @@ public:
             at = block + 10;
             std::size_t p = 0;
             const std::string_view href = between(b, "<a href='", "'", p);
-            const std::string prefix = std::string(kSite) + "/assets/";
+            // Appended, not `std::string(kSite) + "..."`: GCC 13 -O3 reports a false -Warray-bounds on
+            // the inlined rvalue operator+ (GCC PR 105329).
+            std::string prefix(kSite);
+            prefix += "/assets/";
             if (!href.starts_with(prefix)) continue;
             LibraryAsset a;
             a.provider = "kenney";

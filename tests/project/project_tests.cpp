@@ -1570,7 +1570,9 @@ TEST_CASE("templates: open-sky 3D templates surround the play area with swaying 
         const auto* shader = find(project::kFoliageWindShaderPath);
         REQUIRE(shader);
         CHECK(shader->content.find("void vertex(VertexInput i, inout Vertex v)") != std::string::npos);
-        REQUIRE(find(std::string(project::kFoliageWindShaderPath) + ".meta"));
+        std::string meta(project::kFoliageWindShaderPath); // appended: GCC 13 false -Warray-bounds
+        meta += ".meta";
+        REQUIRE(find(meta));
         for (const char* name : {"leaves", "bark"}) {
             const auto* vmat = find(std::string("assets/materials/starter/") + name + ".vmat");
             REQUIRE(vmat);

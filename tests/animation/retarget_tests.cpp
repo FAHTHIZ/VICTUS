@@ -146,7 +146,7 @@ TEST_CASE("retarget: world rotation changes carry over different rest orientatio
         const auto tl = sampled(*tgt, out, time);
         const Pose t = world(*tgt, tl);
         // Same world-space change for every mapped bone.
-        for (const auto [ti, si] : {std::pair{1, 0}, std::pair{2, 1}, std::pair{4, 2}}) {
+        for (const auto& [ti, si] : {std::pair{1, 0}, std::pair{2, 1}, std::pair{4, 2}}) {
             const Quat ds = normalize(s.r[si] * s0.r[si].conjugate());
             const Quat dt = normalize(t.r[ti] * t0.r[ti].conjugate());
             CHECK(angle_between(ds, dt) < 2e-3f);
