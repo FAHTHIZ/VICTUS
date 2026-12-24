@@ -1844,14 +1844,18 @@ float nice_step(float target) {
 } // namespace
 
 constexpr float kCurvePad = 10.0f;
+// Vertical padding of the curve canvas: kCurvePad, reduced on a short canvas so a value range
+// always keeps at least half the height (a docked Sequencer can leave the canvas very little).
+float curve_pad_y(float height) { return std::min(kCurvePad, height * 0.25f); }
 
 std::optional<math::Vec2> Editor::sequence_curve_key_screen(SeqKey key, int component) const {
     const auto t = sequence_key_time(key);
     const auto v = sequence_key_value(key, component);
     if (!t || !v || seq_curve_canvas_.z <= 0 || !(seq_curve_hi_ > seq_curve_lo_)) return std::nullopt;
-    const float vscale = (seq_curve_canvas_.w - 2 * kCurvePad) / (seq_curve_hi_ - seq_curve_lo_);
+    const float pad_y = curve_pad_y(seq_curve_canvas_.w);
+    const float vscale = (seq_curve_canvas_.w - 2 * pad_y) / (seq_curve_hi_ - seq_curve_lo_);
     return math::Vec2{seq_curve_canvas_.x + kCurvePad + (*t - seq_curve_t0_) * seq_zoom_,
-                      seq_curve_canvas_.y + seq_curve_canvas_.w - kCurvePad - (*v - seq_curve_lo_) * vscale};
+                      seq_curve_canvas_.y + seq_curve_canvas_.w - pad_y - (*v - seq_curve_lo_) * vscale};
 }
 
 void Editor::draw_sequence_curves(float height) {
@@ -1959,9 +1963,13 @@ void Editor::draw_sequence_curves(float height) {
     };
 
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
-    const ImVec2 size(std::max(ImGui::GetContentRegionAvail().x, 50.0f), std::max(ImGui::GetContentRegionAvail().y, 40.0f));
+    // The canvas fills what is left of the child and never extends past it: keys drawn in the
+    // clipped part could not be hovered or dragged (a short docked Sequencer left a 40 px canvas
+    // with half of it below the child's clip rectangle).
+    const ImVec2 size(std::max(ImGui::GetContentRegionAvail().x, 50.0f), std::max(ImGui::GetContentRegionAvail().y, 8.0f));
     const ImVec2 p1(p0.x + size.x, p0.y + size.y);
-    const float pad = kCurvePad;
+    const float pad = kCurvePad;          // horizontal
+    const float pad_y = curve_pad_y(size.y); // vertical
 
     if (seq_curve_frame_) { // fit the visible curves (sampled, so bezier overshoot shows) and the duration
         seq_curve_frame_ = false;
@@ -1988,11 +1996,11 @@ void Editor::draw_sequence_curves(float height) {
     }
     if (!(seq_curve_hi_ - seq_curve_lo_ > 1e-6f)) seq_curve_hi_ = seq_curve_lo_ + 1;
     seq_curve_canvas_ = {p0.x, p0.y, size.x, size.y};
-    const float vscale = (size.y - 2 * pad) / (seq_curve_hi_ - seq_curve_lo_); // pixels per value unit
+    const float vscale = (size.y - 2 * pad_y) / (seq_curve_hi_ - seq_curve_lo_); // pixels per value unit
     auto tx = [&](float t) { return p0.x + pad + (t - seq_curve_t0_) * seq_zoom_; };
     auto xt = [&](float x) { return (x - p0.x - pad) / seq_zoom_ + seq_curve_t0_; };
-    auto vy = [&](float v) { return p1.y - pad - (v - seq_curve_lo_) * vscale; };
-    auto yv = [&](float y) { return (p1.y - pad - y) / vscale + seq_curve_lo_; };
+    auto vy = [&](float v) { return p1.y - pad_y - (v - seq_curve_lo_) * vscale; };
+    auto yv = [&](float y) { return (p1.y - pad_y - y) / vscale + seq_curve_lo_; };
 
     ImGui::InvisibleButton("seq_curve_canvas", size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
