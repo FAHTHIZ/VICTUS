@@ -1280,7 +1280,9 @@ math::Aabb Editor::entity_bounds(Entity e, bool* has_mesh) {
     } else if (const auto* fv = s.world().get<gameplay::FogVolumeComponent>(e)) {
         local = {fv->size * -0.5f, fv->size * 0.5f}; // the fog box (outlined when selected)
     } else if (const auto* pv = s.world().get<gameplay::PostProcessVolumeComponent>(e); pv && !pv->global) {
-        local = {pv->size * -0.5f, pv->size * 0.5f}; // the volume's box (outlined when selected, ADR-0418)
+        // The volume's box, or the sphere's bounding cube (outlined when selected, ADR-0418, ADR-1053).
+        const math::Vec3 half = pv->shape == gameplay::PostVolumeShape::Sphere ? math::Vec3{pv->radius, pv->radius, pv->radius} : pv->size * 0.5f;
+        local = {half * -1.0f, half};
     } else {
         local = {{-0.25f, -0.25f, -0.25f}, {0.25f, 0.25f, 0.25f}};
     }

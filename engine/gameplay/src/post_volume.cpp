@@ -12,11 +12,17 @@ float post_volume_factor(const PostProcessVolumeComponent& v, const math::Mat4& 
     if (!v.enabled) return 0.0f;
     const float weight = std::clamp(v.weight, 0.0f, 1.0f);
     if (v.global || weight <= 0.0f) return weight;
-    // Closest point of the (oriented, scaled) box in local space, measured back in world units.
+    // Closest point of the (oriented, scaled) shape in local space, measured back in world units.
     const math::Vec3 local = math::inverse(world).transform_point(eye);
-    const math::Vec3 half = v.size * 0.5f;
-    const math::Vec3 closest{std::clamp(local.x, -half.x, half.x), std::clamp(local.y, -half.y, half.y),
-                             std::clamp(local.z, -half.z, half.z)};
+    math::Vec3 closest = local;
+    if (v.shape == PostVolumeShape::Sphere) {
+        const float r = std::max(v.radius, 0.0f);
+        const float len = math::length(local);
+        if (len > r) closest = len > 1e-6f ? local * (r / len) : math::Vec3{};
+    } else {
+        const math::Vec3 half = v.size * 0.5f;
+        closest = {std::clamp(local.x, -half.x, half.x), std::clamp(local.y, -half.y, half.y), std::clamp(local.z, -half.z, half.z)};
+    }
     const float d = math::length(world.transform_point(closest) - eye);
     if (d <= 1e-5f) return weight;
     if (v.blend_distance <= 0.0f || d >= v.blend_distance) return 0.0f;

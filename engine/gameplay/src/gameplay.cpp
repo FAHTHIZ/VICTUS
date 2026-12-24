@@ -627,9 +627,11 @@ void register_components() {
         using PV = PostProcessVolumeComponent;
         scene::Schema<PV>("PostProcessVolume", "Rendering")
             .field(&PV::enabled, "enabled")
-            .field(&PV::global, "global", {.tooltip = "Applies everywhere, not only inside the box"})
+            .field(&PV::global, "global", {.tooltip = "Applies everywhere, not only inside the shape"})
+            .enumeration(&PV::shape, "shape", {"box", "sphere"}, {.tooltip = "Box uses size, Sphere uses radius (ADR-1053)"})
             .field(&PV::size, "size", {.min = 0.01f, .max = 100000, .speed = 0.05f, .tooltip = "Box size in metres (scaled by the entity)"})
-            .field(&PV::blend_distance, "blend_distance", {.min = 0, .max = 1000, .speed = 0.05f, .tooltip = "Metres outside the box over which it fades in"})
+            .field(&PV::radius, "radius", {.min = 0.01f, .max = 100000, .speed = 0.05f, .tooltip = "Sphere radius in metres (scaled by the entity)"})
+            .field(&PV::blend_distance, "blend_distance", {.min = 0, .max = 1000, .speed = 0.05f, .tooltip = "Metres outside the shape over which it fades in"})
             .field(&PV::weight, "weight", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "How strongly it applies at full strength"})
             .field(&PV::priority, "priority", {.min = -1000, .max = 1000, .tooltip = "Higher volumes apply on top of lower ones"})
             .field(&PV::override_exposure, "override_exposure", {.label = "Override Exposure"})

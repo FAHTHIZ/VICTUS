@@ -522,10 +522,14 @@ struct FogVolumeComponent {
 // camera is inside the box (size scaled by the entity's transform), or everywhere when `global`,
 // the groups it overrides replace the scene Environment's values. Within `blend_distance` outside
 // the box it fades in; `weight` scales it; higher `priority` volumes apply on top of lower ones.
+// ADR-1053: `shape` Sphere uses `radius` (scaled by the entity) instead of the box.
+enum class PostVolumeShape : std::uint8_t { Box, Sphere };
 struct PostProcessVolumeComponent {
     bool enabled{true};
     bool global{false};
-    math::Vec3 size{10.0f, 4.0f, 10.0f}; // metres
+    PostVolumeShape shape{PostVolumeShape::Box};
+    math::Vec3 size{10.0f, 4.0f, 10.0f}; // metres (Box)
+    float radius{5.0f};                  // metres (Sphere)
     float blend_distance{2.0f};          // metres outside the box over which it fades in
     float weight{1.0f};                  // 0..1
     std::int32_t priority{0};
@@ -554,7 +558,8 @@ struct PostProcessVolumeComponent {
     float ao_intensity{1.0f};
 };
 
-// How much a volume applies at `eye` (0..1): weight x the fade by distance outside the box.
+// How much a volume applies at `eye` (0..1): weight x the fade by distance outside the shape. A
+// sphere under a non-uniform scale is an ellipsoid; its distance is measured along the ray to its centre.
 [[nodiscard]] float post_volume_factor(const PostProcessVolumeComponent& v, const math::Mat4& world, math::Vec3 eye);
 // The scene's environment seen from `eye`: `base` with every enabled PostProcessVolume blended in,
 // lowest priority first. Returns `base` unchanged when no volume applies.

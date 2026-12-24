@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1053: Sphere post-process volumes
+
+**Status:** Accepted (2026-12-24). Extends ADR-0418.
+
+**Context.** Post-process volumes were boxes. Round areas (a pool of light, a smoke cloud, a magic aura, the space around a campfire) either got a box with visible corners in the fade or needed several overlapping volumes. Unity's Volume has sphere colliders and Unreal's PostProcessVolume takes any brush shape.
+
+**Decision.** `PostProcessVolumeComponent::shape` (`box`, `sphere`; default box, so existing scenes keep their meaning) and `radius` (metres, scaled by the entity). `post_volume_factor` finds the closest point of the sphere in local space (the eye's direction scaled to the radius) and measures the fade in world metres like the box. Studio's bounds (picking, framing, the selection outline) use the sphere's bounding cube.
+
+**Consequences.** One volume covers a round area with an even fade. Under a non-uniform entity scale the sphere becomes an ellipsoid and its distance is measured along the ray to its centre, slightly off the true closest point. Not covered: mesh-shaped volumes and a drawn sphere outline (the selection shows the bounding box). Evidence: `gamut_gameplay_tests` "post-process volume: a sphere is full inside its radius and fades outside it (ADR-1053)" (inside, fade, scale, zero radius, save and load).
+
 ### ADR-1052: Ping-pong clips
 
 **Status:** Accepted (2026-12-24). Extends ADR-0588.

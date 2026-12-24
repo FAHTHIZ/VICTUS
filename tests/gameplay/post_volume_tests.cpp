@@ -44,6 +44,39 @@ TEST_CASE("post-process volume: factor is full inside, fades over blend_distance
     CHECK(post_volume_factor(u, scaled, {0, 0, 7}) == doctest::Approx(0.5f));
 }
 
+TEST_CASE("post-process volume: a sphere is full inside its radius and fades outside it (ADR-1053)") {
+    PostProcessVolumeComponent v;
+    v.shape = PostVolumeShape::Sphere;
+    v.radius = 3;
+    v.blend_distance = 2;
+    const math::Mat4 m = math::Mat4::translation({0, 5, 0});
+    CHECK(post_volume_factor(v, m, {0, 5, 0}) == doctest::Approx(1));
+    CHECK(post_volume_factor(v, m, {2, 7, 0}) == doctest::Approx(1)); // |(2,2,0)| < 3: inside
+    CHECK(post_volume_factor(v, m, {4, 5, 0}) == doctest::Approx(0.5f)); // 1 m outside
+    CHECK(post_volume_factor(v, m, {2.9f, 7.9f, 0}) < 1.0f);           // inside the bounding box, outside the sphere
+    CHECK(post_volume_factor(v, m, {0, 5, 6}) == 0.0f);
+    // A uniformly scaled entity scales the radius; distances stay in metres.
+    const math::Mat4 big = math::Mat4::trs({0, 0, 0}, {}, {2, 2, 2});
+    CHECK(post_volume_factor(v, big, {5.9f, 0, 0}) == doctest::Approx(1));
+    CHECK(post_volume_factor(v, big, {7, 0, 0}) == doctest::Approx(0.5f));
+    v.radius = 0; // a point: only the fade remains
+    CHECK(post_volume_factor(v, m, {1, 5, 0}) == doctest::Approx(0.5f));
+
+    // shape and radius save and load.
+    register_components();
+    const scene::ComponentSerializer* ser = scene::SerializerRegistry::instance().by_name("PostProcessVolume");
+    REQUIRE(ser);
+    PostProcessVolumeComponent saved;
+    saved.shape = PostVolumeShape::Sphere;
+    saved.radius = 7.5f;
+    const json::Value doc = ser->save(&saved);
+    CHECK(doc["shape"].as_string_or("") == "sphere");
+    PostProcessVolumeComponent back;
+    REQUIRE(ser->load(&back, doc).ok());
+    CHECK(back.shape == PostVolumeShape::Sphere);
+    CHECK(back.radius == doctest::Approx(7.5f));
+}
+
 TEST_CASE("post-process volume: overrides blend into the environment by group and priority") {
     Scene s;
     EnvironmentComponent base;
