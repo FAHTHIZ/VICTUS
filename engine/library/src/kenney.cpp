@@ -39,7 +39,10 @@ public:
     const ProviderInfo& info() const override { return info_; }
 
     Result<SearchPage> search(HttpClient& http, const SearchQuery& q) override {
-        std::string base = std::string(kSite) + "/assets";
+        // Appending to a named string: GCC 13 at -O3 reports a false -Warray-bounds on
+        // std::string(kSite) + "/assets".
+        std::string base(kSite);
+        base += "/assets";
         if (q.type == static_cast<int>(AssetType::Model)) base += "/category:3D";
         else if (q.type == static_cast<int>(AssetType::Audio)) base += "/category:Audio";
         else if (q.type == static_cast<int>(AssetType::Texture)) base += "/category:2D";
