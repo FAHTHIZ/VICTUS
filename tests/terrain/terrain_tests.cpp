@@ -628,6 +628,115 @@ TEST_CASE("terrain: natural foliage placement: blue-noise spacing, clumping and 
     CHECK(all(hf, bad).size() == grid.size());
 }
 
+TEST_CASE("terrain: higher-priority foliage keeps lower layers out of its footprints (ADR-0968)") {
+    // The helper on its own: inside a disc is removed, on or outside the rim is kept.
+    std::vector<math::Mat4> some{math::Mat4::trs({0, 0, 0}, {}, {1, 1, 1}), math::Mat4::trs({1.5f, 0, 0}, {}, {1, 1, 1}),
+                                 math::Mat4::trs({5, 0, 5}, {}, {1, 1, 1})};
+    CHECK(exclude_footprints(some, {}) == 0);
+    CHECK(exclude_footprints(some, {{0.2f, 0.0f, 1.0f}, {5.0f, 5.0f, 0.0f}, {NAN, 0.0f, 3.0f}}) == 1);
+    REQUIRE(some.size() == 2);
+    CHECK(some[0].transform_point({}).x == doctest::Approx(1.5f));
+
+    register_components();
+    auto data = std::make_shared<Heightfield>(hills(129, 3));
+    TerrainSystem system;
+    const Uuid id = Uuid::generate();
+    system.add_data(id, data);
+    Scene scene;
+    const Entity t = scene.create("Terrain");
+    TerrainComponent comp;
+    comp.data = id;
+    comp.size = {128, 20, 128};
+    comp.collision = false;
+    scene.world().add<TerrainComponent>(t, comp);
+    // Grass is created first, so only the priority sort puts the trees ahead of it.
+    const Entity grass = scene.create("Grass", t);
+    FoliageComponent g;
+    g.layer = -1;
+    g.density = 1.0f;
+    g.max_slope = 90.0f;
+    scene.world().add<FoliageComponent>(grass, g);
+    scene.update_transforms();
+    system.update(scene);
+    const std::uint32_t alone = scene.world().get<FoliageRuntime>(grass)->instances;
+    REQUIRE(alone == 128u * 128u);
+
+    const Entity trees = scene.create("Trees", t);
+    FoliageComponent tr;
+    tr.layer = -1;
+    tr.density = 0.02f;
+    tr.max_slope = 90.0f;
+    tr.min_scale = 0.8f;
+    tr.max_scale = 1.4f;
+    tr.priority = 1;
+    tr.footprint = 2.5f;
+    scene.world().add<FoliageComponent>(trees, tr);
+    scene.update_transforms();
+    system.update(scene);
+    const auto* trt = scene.world().get<FoliageRuntime>(trees);
+    const auto* grt = scene.world().get<FoliageRuntime>(grass);
+    REQUIRE(trt->instances > 100u);
+    CHECK(grt->instances < alone);
+    CHECK(grt->instances > alone / 2);
+    auto check_clear = [&] {
+        std::size_t inside = 0;
+        for (const auto& tc : trt->chunks)
+            for (const auto& m : tc) {
+                const math::Vec3 tp = m.transform_point({});
+                const float r = tr.footprint * math::length(m.transform_vector({1, 0, 0}));
+                for (const auto& gc : grt->chunks)
+                    for (const auto& q : gc) {
+                        const math::Vec3 gp = q.transform_point({});
+                        if ((gp.x - tp.x) * (gp.x - tp.x) + (gp.z - tp.z) * (gp.z - tp.z) < r * r) ++inside;
+                    }
+            }
+        return inside;
+    };
+    CHECK(check_clear() == 0); // including grass in the chunk next to a tree near a chunk edge
+    const std::uint32_t with_trees = grt->instances;
+    MESSAGE("grass alone " << alone << ", with " << trt->instances << " trees " << with_trees);
+
+    // Idle frames rebuild nothing; a dab in one chunk rebuilds the trees there and the grass in
+    // that chunk and its neighbours only.
+    const std::uint32_t before = system.stats().foliage_rebuilds;
+    system.update(scene);
+    CHECK(system.stats().foliage_rebuilds == before);
+    (void)apply_brush(*data, comp.size, {.mode = BrushMode::Raise, .radius = 3, .strength = 1}, -48, -48, 1.0f);
+    system.update(scene);
+    const std::uint32_t dab = system.stats().foliage_rebuilds - before;
+    CHECK(dab >= 2u);
+    CHECK(dab <= 1u + 9u);
+    CHECK(check_clear() == 0);
+
+    // Equal priorities ignore each other; removing the footprint restores the grass exactly.
+    scene.world().get<FoliageComponent>(trees)->priority = 0;
+    system.update(scene);
+    CHECK(scene.world().get<FoliageRuntime>(grass)->instances == alone);
+    scene.world().get<FoliageComponent>(trees)->priority = 1;
+    system.update(scene);
+    CHECK(scene.world().get<FoliageRuntime>(grass)->instances == with_trees);
+    scene.world().get<FoliageComponent>(trees)->footprint = 0.0f;
+    system.update(scene);
+    CHECK(scene.world().get<FoliageRuntime>(grass)->instances == alone);
+
+    // A footprint on another terrain does not reach this one.
+    const Entity other = scene.create("Other terrain");
+    scene.world().add<TerrainComponent>(other, comp);
+    FoliageComponent far = tr;
+    scene.world().add<FoliageComponent>(other, far);
+    scene.update_transforms();
+    system.update(scene);
+    CHECK(scene.world().get<FoliageRuntime>(grass)->instances == alone);
+
+    // Saved with the component.
+    const auto* ser = scene::SerializerRegistry::instance().by_name("Foliage");
+    REQUIRE(ser);
+    FoliageComponent back;
+    REQUIRE(ser->load(&back, ser->save(&tr)).ok());
+    CHECK(back.priority == 1);
+    CHECK(back.footprint == doctest::Approx(2.5f));
+}
+
 TEST_CASE("terrain: the system scatters foliage for child entities and rebuilds only edited chunks") {
     register_components();
     auto data = std::make_shared<Heightfield>(hills(129, 3));

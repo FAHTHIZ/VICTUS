@@ -3260,6 +3260,8 @@ TEST_CASE("studio: Add Tree Foliage scatters a procedural tree species with impo
     CHECK(tree->single_mesh);
     CHECK(tree->kind == procgen::TreeKind::Branched);
     CHECK(s.world().get<terrain::FoliageComponent>(*forest)->impostor_distance > 0.0f);
+    CHECK(s.world().get<terrain::FoliageComponent>(*forest)->footprint > 0.0f); // clears the ground under trunks (ADR-0968)
+    CHECK(s.world().get<terrain::FoliageComponent>(*forest)->priority > 0);
     REQUIRE(s.world().get<ProceduralMeshComponent>(*forest));
     CHECK(s.children(*forest).empty());
     h.frames(2);

@@ -110,6 +110,9 @@ Result<Entity> Editor::add_tree_foliage(Entity terrain_entity, std::int32_t laye
     f.fade_distance = 40.0f;
     f.impostor_distance = 60.0f;
     f.max_instances = 20000;
+    f.min_distance = 0.5f; // no two trunks side by side (ADR-0967)
+    f.priority = 10;       // grass and shrubs stay clear of the trunks (ADR-0968)
+    f.footprint = 1.5f;
     w.add<terrain::FoliageComponent>(e) = f;
     procgen::TreeComponent tree;
     tree.kind = procgen::TreeKind::Branched;

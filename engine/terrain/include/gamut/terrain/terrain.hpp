@@ -353,7 +353,20 @@ struct FoliageComponent {
     // min_height/max_height, over which density fades to zero. 0 = hard edge.
     float slope_falloff{0.0f};
     float height_falloff{0.0f};
+    // Spacing between species (ADR-0968). Each instance of a layer with a footprint keeps every
+    // layer of the same terrain with a lower priority out of a circle of `footprint` metres
+    // (times the instance scale) around it: trees keep grass and shrubs from their trunks.
+    // Layers with equal priority ignore each other. 0 = no footprint.
+    std::int32_t priority{0};
+    float footprint{0.0f};
 };
+// A circle in terrain local XZ that lower-priority foliage avoids (ADR-0968).
+struct FoliageFootprint {
+    float x{0}, z{0}, radius{0};
+};
+// Removes the instances whose origin lies inside any footprint; returns how many were removed.
+// Order of the survivors is kept (exposed for tests and tools).
+std::size_t exclude_footprints(std::vector<math::Mat4>& instances, const std::vector<FoliageFootprint>& footprints);
 // Written by TerrainSystem on Foliage entities (not saved).
 struct FoliageRuntime {
     scene::Entity terrain;
@@ -365,6 +378,8 @@ struct FoliageRuntime {
     std::vector<math::Aabb> chunk_bounds;      // local bounds of the instance origins
     std::vector<std::uint64_t> chunk_built;    // terrain chunk revision each was built at
     std::uint32_t instances{0};
+    std::uint64_t blockers{0};                 // signature of the higher-priority footprints (ADR-0968)
+    std::vector<std::uint8_t> chunk_changed;   // set the frame a chunk's instances changed
 };
 // The lowest species channel (1..kFoliageChannels) no Foliage layer of `terrain` uses yet, or 0
 // when all are taken (ADR-0955). Layers on the terrain entity itself and its children count.

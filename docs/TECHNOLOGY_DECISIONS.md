@@ -8676,6 +8676,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0968: Spacing between foliage species: priorities and footprints
+
+**Status:** Accepted
+
+**Context:** Every Foliage layer scatters on its own, so grass grows through tree trunks and shrubs stand inside rocks. ADR-0967 spaces plants within one layer only. Unreal's procedural foliage resolves overlaps between species with collision and shade radii and a priority. Unity's terrain details have no such rule.
+
+**Decision:** `FoliageComponent` gets `priority` (integer) and `footprint` (metres). `TerrainSystem::update_foliage` processes layers from the highest priority down, keeping the scene order between equal priorities. Each instance of a layer with a footprint clears a circle of `footprint × instance scale` around its origin. Lower-priority layers on the same terrain lose the candidates inside those circles (`exclude_footprints`, a uniform grid with a cell size of the largest radius). Equal priorities ignore each other. A chunk of a lower layer rebuilds when its own terrain chunk changes or when a blocking layer's chunk within reach changed that frame. The reach is `footprint × max_scale` in chunks, at least one. A changed set of blockers (settings, priority, added or removed) rebuilds the whole layer. Studio's Add Tree Foliage now sets priority 10, a 1.5 m footprint and a 0.5 minimum distance.
+
+**Consequences:** Defaults (priority 0, footprint 0) leave scenes unchanged. Test terrain: 326 trees with a 2.5 m footprint remove 7,067 of 16,384 grass instances. No grass origin lies inside a footprint, including across chunk edges. A sculpt dab rebuilds the trees' chunk and at most the grass in the neighbouring chunks. Footprints test instance origins only, not the lower plant's own size, and they do not cast shade or change density gradually. Test: "terrain: higher-priority foliage keeps lower layers out of its footprints (ADR-0968)".
+
 ### ADR-0967: Natural foliage placement: blue-noise spacing, clumping and soft edges
 
 **Status:** Accepted

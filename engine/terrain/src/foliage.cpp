@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <unordered_map>
 
 namespace gamut::terrain {
 
@@ -53,6 +54,7 @@ std::uint64_t settings_hash(const FoliageComponent& f) noexcept {
     add(&f.offset, sizeof f.offset), add(&f.seed, sizeof f.seed), add(&f.max_instances, sizeof f.max_instances);
     add(&f.min_distance, sizeof f.min_distance), add(&f.clumping, sizeof f.clumping), add(&f.clump_size, sizeof f.clump_size);
     add(&f.slope_falloff, sizeof f.slope_falloff), add(&f.height_falloff, sizeof f.height_falloff);
+    add(&f.priority, sizeof f.priority), add(&f.footprint, sizeof f.footprint);
     return h;
 }
 
@@ -229,6 +231,41 @@ std::uint32_t free_foliage_channel(Scene& scene, Entity terrain) {
     return 0;
 }
 
+std::size_t exclude_footprints(std::vector<math::Mat4>& instances, const std::vector<FoliageFootprint>& footprints) {
+    if (instances.empty() || footprints.empty()) return 0;
+    // Uniform grid over the footprints, cell = the largest radius, so each instance tests the
+    // 3x3 cells around it instead of every footprint.
+    float rmax = 0;
+    for (const FoliageFootprint& fp : footprints) rmax = std::max(rmax, fp.radius);
+    if (!(rmax > 0.0f)) return 0;
+    const float cell = rmax, inv = 1.0f / cell;
+    auto key = [](std::int64_t i, std::int64_t j) { return (static_cast<std::uint64_t>(i) << 32) ^ static_cast<std::uint32_t>(j); };
+    std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> grid;
+    grid.reserve(footprints.size());
+    for (std::uint32_t k = 0; k < footprints.size(); ++k) {
+        const FoliageFootprint& fp = footprints[k];
+        if (!(fp.radius > 0.0f) || !std::isfinite(fp.x) || !std::isfinite(fp.z)) continue;
+        grid[key(static_cast<std::int64_t>(std::floor(fp.x * inv)), static_cast<std::int64_t>(std::floor(fp.z * inv)))].push_back(k);
+    }
+    const std::size_t before = instances.size();
+    std::erase_if(instances, [&](const math::Mat4& m) {
+        const math::Vec3 p = m.transform_point({});
+        const auto i = static_cast<std::int64_t>(std::floor(p.x * inv)), j = static_cast<std::int64_t>(std::floor(p.z * inv));
+        for (std::int64_t dj = -1; dj <= 1; ++dj)
+            for (std::int64_t di = -1; di <= 1; ++di) {
+                const auto it = grid.find(key(i + di, j + dj));
+                if (it == grid.end()) continue;
+                for (const std::uint32_t k : it->second) {
+                    const FoliageFootprint& fp = footprints[k];
+                    const float dx = p.x - fp.x, dz = p.z - fp.z;
+                    if (dx * dx + dz * dz < fp.radius * fp.radius) return true;
+                }
+            }
+        return false;
+    });
+    return before - instances.size();
+}
+
 void TerrainSystem::update_foliage(Scene& scene) {
     GAMUT_PROFILE_SCOPE("terrain.foliage");
     stats_.foliage = 0;
@@ -236,6 +273,20 @@ void TerrainSystem::update_foliage(Scene& scene) {
     auto& world = scene.world();
     std::vector<Entity> list;
     world.each<FoliageComponent>([&](Entity e, FoliageComponent&) { list.push_back(e); });
+    // Higher priorities first so their footprints are final before lower layers read them
+    // (ADR-0968); otherwise the scene's order is kept.
+    std::stable_sort(list.begin(), list.end(), [&](Entity a, Entity b) {
+        return world.get<FoliageComponent>(a)->priority > world.get<FoliageComponent>(b)->priority;
+    });
+    struct Blocker {
+        Entity terrain;
+        std::int32_t priority;
+        float footprint;
+        float max_scale;
+        std::uint64_t settings;
+        const FoliageRuntime* rt;
+    };
+    std::vector<Blocker> blockers;
     for (const Entity e : list) {
         ++stats_.foliage;
         if (!world.get<FoliageRuntime>(e)) world.add<FoliageRuntime>(e);
@@ -252,35 +303,81 @@ void TerrainSystem::update_foliage(Scene& scene) {
         const std::size_t count = static_cast<std::size_t>(cps) * cps;
         const std::uint64_t settings = settings_hash(f);
         const float spacing = foliage_spacing(trt->built_size, f);
+        // The footprints this layer must avoid, and how many chunks around a chunk they reach.
+        std::vector<const Blocker*> mine;
+        std::uint64_t signature = 0;
+        float reach = 0;
+        for (const Blocker& b : blockers)
+            if (b.terrain == t && b.priority > f.priority) {
+                mine.push_back(&b);
+                signature = mix(signature ^ b.settings ^ (static_cast<std::uint64_t>(static_cast<std::uint32_t>(b.priority)) << 32));
+                reach = std::max(reach, b.footprint * b.max_scale);
+            }
         if (rt->terrain != t || rt->built_data != &hf || !(rt->built_size == trt->built_size) || rt->settings != settings ||
-            rt->chunks.size() != count || rt->spacing != spacing) {
+            rt->chunks.size() != count || rt->spacing != spacing || rt->blockers != signature) {
             rt->terrain = t;
             rt->built_data = &hf;
             rt->built_size = trt->built_size;
             rt->settings = settings;
             rt->spacing = spacing;
+            rt->blockers = signature;
             rt->chunks.assign(count, {});
             rt->chunk_bounds.assign(count, {});
             rt->chunk_built.assign(count, ~0ull);
         }
+        rt->chunk_changed.assign(count, 0);
+        const float chunk_w = std::min(trt->built_size.x, trt->built_size.z) * static_cast<float>(kChunkQuads) /
+                              static_cast<float>(std::max<std::uint32_t>(hf.resolution - 1, 1));
+        const auto ring = static_cast<std::int64_t>(
+            std::clamp(std::ceil(reach / std::max(chunk_w, 1e-3f)), 1.0f, static_cast<float>(std::max<std::uint32_t>(cps, 1))));
         std::uint32_t total = 0;
         const std::uint32_t cap = std::min(f.max_instances, kMaxFoliageInstances);
         for (std::size_t c = 0; c < count; ++c) {
-            if (rt->chunk_built[c] != hf.chunk_revisions[c]) {
-                rt->chunks[c] = scatter_chunk(hf, trt->built_size, f, spacing, static_cast<std::uint32_t>(c % cps),
-                                              static_cast<std::uint32_t>(c / cps));
+            const auto cx = static_cast<std::int64_t>(c % cps), cz = static_cast<std::int64_t>(c / cps);
+            auto around = [&](auto&& fn) {
+                for (std::int64_t z = std::max<std::int64_t>(cz - ring, 0); z <= std::min<std::int64_t>(cz + ring, cps - 1); ++z)
+                    for (std::int64_t x = std::max<std::int64_t>(cx - ring, 0); x <= std::min<std::int64_t>(cx + ring, cps - 1); ++x)
+                        fn(static_cast<std::size_t>(z) * cps + static_cast<std::size_t>(x));
+            };
+            bool blocker_moved = false;
+            if (!mine.empty())
+                around([&](std::size_t n) {
+                    for (const Blocker* b : mine)
+                        if (n < b->rt->chunk_changed.size() && b->rt->chunk_changed[n]) blocker_moved = true;
+                });
+            if (rt->chunk_built[c] != hf.chunk_revisions[c] || blocker_moved) {
+                rt->chunks[c] = scatter_chunk(hf, trt->built_size, f, spacing, static_cast<std::uint32_t>(cx), static_cast<std::uint32_t>(cz));
+                if (!mine.empty()) {
+                    std::vector<FoliageFootprint> discs;
+                    around([&](std::size_t n) {
+                        for (const Blocker* b : mine)
+                            if (n < b->rt->chunks.size())
+                                for (const math::Mat4& m : b->rt->chunks[n]) {
+                                    const math::Vec3 p = m.transform_point({});
+                                    discs.push_back({p.x, p.z, b->footprint * math::length(m.transform_vector({1, 0, 0}))});
+                                }
+                    });
+                    (void)exclude_footprints(rt->chunks[c], discs);
+                }
                 math::Aabb b;
                 for (const math::Mat4& m : rt->chunks[c]) b.expand(m.transform_point({}));
                 rt->chunk_bounds[c] = b;
                 rt->chunk_built[c] = hf.chunk_revisions[c];
+                rt->chunk_changed[c] = 1;
                 ++stats_.foliage_rebuilds;
             }
             // Density can exceed the cap locally (splat weights): trim what goes over.
-            if (total + rt->chunks[c].size() > cap) rt->chunks[c].resize(cap - std::min(cap, total));
+            if (total + rt->chunks[c].size() > cap) {
+                rt->chunks[c].resize(cap - std::min(cap, total));
+                rt->chunk_changed[c] = 1;
+            }
             total += static_cast<std::uint32_t>(rt->chunks[c].size());
         }
         rt->instances = total;
         stats_.foliage_instances += total;
+        const float footprint = std::isfinite(f.footprint) ? std::max(f.footprint, 0.0f) : 0.0f;
+        const float max_scale = std::max(finite_or(f.max_scale, 1.0f), std::max(finite_or(f.min_scale, 1.0f), 0.0f));
+        if (footprint > 0.0f) blockers.push_back({t, f.priority, footprint, max_scale, settings, rt});
     }
 }
 

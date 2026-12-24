@@ -106,7 +106,12 @@ void register_components() {
             .field(&FoliageComponent::slope_falloff, "slope_falloff",
                    {.min = 0, .max = 90, .speed = 0.5f, .tooltip = "Degrees below Max Slope over which plants thin out (0: hard edge)"})
             .field(&FoliageComponent::height_falloff, "height_falloff",
-                   {.min = 0, .max = 1, .speed = 0.005f, .tooltip = "Normalized height inside the range over which plants thin out (0: hard edge)"});
+                   {.min = 0, .max = 1, .speed = 0.005f, .tooltip = "Normalized height inside the range over which plants thin out (0: hard edge)"})
+            .field(&FoliageComponent::priority, "priority",
+                   {.min = -100, .max = 100, .tooltip = "Layers with a higher priority keep lower ones out of their footprints"})
+            .field(&FoliageComponent::footprint, "footprint",
+                   {.min = 0, .max = 1000, .speed = 0.05f,
+                    .tooltip = "Metres around each plant (times its scale) where lower-priority layers grow nothing (0: none)"});
         const scene::ComponentSchema* ffields = &f.commit();
         scene::SerializerRegistry::instance().add<FoliageComponent>(
             "Foliage", [ffields](const FoliageComponent& c) { return ffields->save(&c); },
