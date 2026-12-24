@@ -219,7 +219,9 @@ bool add_glasses(Body& body, const GlassesOptions& o) {
         sweep(frame, bp, bu, bprof, false);
     }
     append_part(body, "acc_glasses_frame", frame, rigid(head), rgba(o.frame_color), o.frame_roughness, 1.0f);
-    append_part(body, "acc_glasses_pads", pads, rigid(head), {0.85f, 0.86f, 0.84f, 1.0f}, 0.25f, 0.0f);
+    // Clear silicone (ADR-0691): mostly transparent and glossy, so the pads read as glints on the
+    // nose rather than two white blocks.
+    append_part(body, "acc_glasses_pads", pads, rigid(head), {0.80f, 0.80f, 0.78f, 0.22f}, 0.08f, 0.0f);
     append_part(body, "acc_glasses_lens", lens, rigid(head), o.lens_color, 0.04f, 0.0f, true);
     return true;
 }

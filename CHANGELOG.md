@@ -21,6 +21,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Tree growth presets (ADR-0977): branched procedural trees take a `shape` (default, oak, birch, pine, willow, bush) and `branch_density`, `gnarliness`, `droop`, `twist`, `leaf_size` and `leaf_density` adjustments; existing branched trees are unchanged.
 
 - MIMIC skin creases, veins and moles (ADR-0697): palm lines, finger, wrist, elbow, knee and ankle creases, knuckle and olecranon wrinkles, neck lines, hand, forearm and foot veins and moles in the skin bake, gated by skin weights; `SkinLook::creases` and `SkinLook::moles` (`look.creases`, `look.moles`) control them.
+- MIMIC: glasses nose pads are clear silicone (ADR-0691) instead of opaque white blocks; the face replica recipe ships as `tools/anatomy/fit/replica_face.gbody`.
 - MIMIC: brow height and tail drop controls (`brow.height`, `brow.tail`, ADR-0690) move the strand brows and their painted under-tone together.
 - Characters: Mannequin F is retired (ADR-0689); Mannequin M is the one starter character, the template companion and Ragdoll Lab use it, and the Robot Arena enemies are smaller red Mannequin M copies.
 - MIMIC: the Nova relic is removed (ADR-0688): its recipe, outfit, display pose and library builder are gone; `mimic_look recipe=` renders any full `.gbody`. Face-replica work restarts on the bare MIMIC body ([MIMIC_FACE_REPLICA](docs/MIMIC_FACE_REPLICA.md)).

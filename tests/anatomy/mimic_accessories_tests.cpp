@@ -73,6 +73,7 @@ TEST_CASE("MIMIC accessories: glasses sit in front of the eyes, the earring at t
     CHECK(std::abs(lens.lo.x + lens.hi.x) < 0.003f); // centred
     CHECK(part(b, "acc_glasses_frame")->metallic == doctest::Approx(1.0f));
     CHECK(part(b, "acc_glasses_lens")->base_color[3] < 0.5f);
+    CHECK(part(b, "acc_glasses_pads")->base_color[3] < 0.5f); // clear silicone (ADR-0691)
     const Box frame = box(b, *part(b, "acc_glasses_frame"));
     CHECK(frame.lo.z < el.z - 0.06f); // temples reach back to the ears
     const Box ear = box(b, *part(b, "acc_earring_l"));

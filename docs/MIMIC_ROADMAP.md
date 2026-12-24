@@ -652,6 +652,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: Nova relic removed (ADR-0688); face replica on the bare MIMIC body in the T-pose, log in [MIMIC_FACE_REPLICA](MIMIC_FACE_REPLICA.md).
 - 2026-12-24: Mannequin F retired (ADR-0689); Mannequin M is the one blockout mannequin next to MIMIC.
 - 2026-12-24: brow height and tail drop (ADR-0690) for the face replica's low, straight brows.
+- 2026-12-24: clear glasses nose pads (ADR-0691); replica recipe `tools/anatomy/fit/replica_face.gbody`.
 - 2026-12-24: ADR-0696 animated wrinkle maps (M5); session mimic-pipeline claims ADR-0696..0699.
 - 2026-12-24: ADR-0697 skin creases, veins and moles (body detail: palm, finger, wrist, elbow, knee, ankle, neck).
 - 2026-12-24: ADR-0698 limb muscle definition (arm and leg bellies and grooves, Muscle slider driven).

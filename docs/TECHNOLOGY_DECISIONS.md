@@ -9499,6 +9499,20 @@ lists them through `brow_controls()`.
 **Consequences:** At height -1 the mid-arc roots sit 3 .. 7 mm lower (test). Strong negative heights
 can put brow hairs on the upper lid fold; the range stops at 5 mm for that reason.
 
+### ADR-0691: Clear silicone glasses nose pads
+
+**Status:** Accepted (2026-12-24)
+
+**Context:** The glasses accessory (ADR-0671 family) gave its nose pads an opaque light grey
+material. On the face replica of docs/images/mimic/baseline_reference.jpg they rendered as two white
+blocks on the nose; real pads are clear silicone and nearly invisible at portrait distance.
+
+**Decision:** `acc_glasses_pads` uses a translucent, glossy material (alpha 0.22, roughness 0.08),
+blended like the lenses, so the pads read as small glints. Geometry is unchanged.
+
+**Consequences:** The pads no longer occlude the nose in renders. Renderers that ignore base-colour
+alpha still draw them opaque, as they already did for the lenses.
+
 ### ADR-0950: Draco bitstreams with metadata are refused
 
 **Status:** Accepted (2026-12-23). Amends ADR-0801 (Draco glTF decoding). Session engine-studio-ux-2.

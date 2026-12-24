@@ -53,3 +53,9 @@ almond eyes with a smoky lid, full short lower face, tapered jaw, glasses, black
   6. Glasses: the nose pads read as two white blocks; the photo's pads are invisible at this size.
 - 2026-12-24: ADR-0690 adds `brow.height` and `brow.tail`; the replica uses height -0.7, tail 0.3,
   arch -0.4 to bring the brows down to the photo's low, straight line.
+- 2026-12-24: replica recipe committed as `tools/anatomy/fit/replica_face.gbody`
+  (comparison: `docs/images/mimic/face_replica_2026-12-24.jpg`). Likeness 2.07 (eyes 1.64, brows 1.51,
+  nose 1.54, lips 1.99, oval 2.89). Lip colour was the cause of the pale coral mouth: makeup colours are
+  linear albedo, so 0.6/0.2/0.2 displays as pink; 0.36/0.07/0.07 gives the photo's red. Nose pads now
+  clear (ADR-0691). Still wrong, worst first: stringy wet-looking hair cards; purple cast shadow under
+  the jaw; necklace chain kinks into a loop; skin lacks contour and specular; eyes too small.
