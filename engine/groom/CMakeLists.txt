@@ -2,3 +2,7 @@
 gamut_add_module(groom
     SOURCES src/groom.cpp src/simulation.cpp src/binding.cpp src/component.cpp
     DEPS GAMUT::Core GAMUT::Scene)
+# The simulation and strand deform loops are written to vectorise across guides and strands; with
+# errno-setting sqrt GCC and Clang keep a branch per square root and vectorise none of them.
+# Nothing in the groom reads errno.
+target_compile_options(gamut_groom PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-fno-math-errno>)

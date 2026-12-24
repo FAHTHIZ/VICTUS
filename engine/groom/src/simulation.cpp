@@ -80,6 +80,121 @@ Vec3 collide(Vec3& p, float margin, std::span<const Sphere> spheres, std::span<c
     return push;
 }
 
+// Row kernels of the batched substep: one point index j across kLanes guides, structure of arrays.
+// Every pointer is one row (or a lane array) and rows never overlap, so they are restrict: without
+// it the compiler must assume a store to the current row can change the parent row and does not
+// vectorise. Blends by a 0/1 mask instead of selects keep the bodies branch-free; they are exact
+// for finite values, so the results match the scalar one-guide loop bit for bit.
+constexpr std::size_t kLanes = 8;
+#define GAMUT_R __restrict
+
+// Global pull toward the attached rest pose, then the rest segment turned by the rotation taking
+// the parent's rest direction to its current one (between(), as Rodrigues). Lanes whose parent is
+// folded back (d near -1) are flagged for the quaternion fallback.
+void shape_row(float* GAMUT_R px, float* GAMUT_R py, float* GAMUT_R pz, const float* GAMUT_R ax, const float* GAMUT_R ay,
+               const float* GAMUT_R az, const float* GAMUT_R sx, const float* GAMUT_R sy, const float* GAMUT_R sz,
+               const float* GAMUT_R prx, const float* GAMUT_R pry, const float* GAMUT_R prz, const float* GAMUT_R pnx,
+               const float* GAMUT_R pny, const float* GAMUT_R pnz, float gj, float* GAMUT_R rx, float* GAMUT_R ry,
+               float* GAMUT_R rz, float* GAMUT_R cos_out) noexcept {
+    for (std::size_t l = 0; l < kLanes; ++l) {
+        px[l] = px[l] + (ax[l] - px[l]) * gj, py[l] = py[l] + (ay[l] - py[l]) * gj, pz[l] = pz[l] + (az[l] - pz[l]) * gj;
+        // As between(): identity for nearly equal directions, applied by zeroing the axis and
+        // setting d to 1 (the formula then returns v exactly). The 0/1 mask is a clamp rather than
+        // a comparison, which would stop the loop vectorising; for finite d it equals d > 0.999999
+        // (the smallest step above that is 6e-8, times 1e30 saturates).
+        const float d0 = prx[l] * pnx[l] + pry[l] * pny[l] + prz[l] * pnz[l];
+        const float same = std::min(std::max((d0 - 0.999999f) * 1e30f, 0.0f), 1.0f), turn = 1.0f - same;
+        const float d = d0 * turn + same;
+        const float kx = (pry[l] * pnz[l] - prz[l] * pny[l]) * turn, ky = (prz[l] * pnx[l] - prx[l] * pnz[l]) * turn,
+                    kz = (prx[l] * pny[l] - pry[l] * pnx[l]) * turn;
+        const float vx = sx[l], vy = sy[l], vz = sz[l];
+        const float kv = (kx * vx + ky * vy + kz * vz) / std::max(1.0f + d, 1e-6f);
+        rx[l] = vx * d + (ky * vz - kz * vy) + kx * kv;
+        ry[l] = vy * d + (kz * vx - kx * vz) + ky * kv;
+        rz[l] = vz * d + (kx * vy - ky * vx) + kz * kv;
+        cos_out[l] = d0; // the caller redoes lanes folded back (d0 near -1) with the quaternion
+    }
+}
+
+// Local pull toward parent + turned rest segment; then the next parent directions: rest (pr) and
+// current (pn, unit() with its +y fallback for a zero segment).
+void bend_row(float* GAMUT_R px, float* GAMUT_R py, float* GAMUT_R pz, const float* GAMUT_R qx, const float* GAMUT_R qy,
+              const float* GAMUT_R qz, const float* GAMUT_R rx, const float* GAMUT_R ry, const float* GAMUT_R rz, float lj,
+              const float* GAMUT_R dx, const float* GAMUT_R dy, const float* GAMUT_R dz, float* GAMUT_R prx, float* GAMUT_R pry,
+              float* GAMUT_R prz, float* GAMUT_R pnx, float* GAMUT_R pny, float* GAMUT_R pnz) noexcept {
+    for (std::size_t l = 0; l < kLanes; ++l) {
+        px[l] += (qx[l] + rx[l] - px[l]) * lj;
+        py[l] += (qy[l] + ry[l] - py[l]) * lj;
+        pz[l] += (qz[l] + rz[l] - pz[l]) * lj;
+        prx[l] = dx[l], pry[l] = dy[l], prz[l] = dz[l];
+        const float ex = px[l] - qx[l], ey = py[l] - qy[l], ez = pz[l] - qz[l];
+        const float el = std::sqrt(ex * ex + ey * ey + ez * ez);
+        const float ei = 1.0f / std::max(el, 1e-12f);
+        const float ok = static_cast<float>(el > 1e-12f);
+        pnx[l] = ok * (ex * ei), pny[l] = ok * (ey * ei) + (1.0f - ok), pnz[l] = ok * (ez * ei);
+    }
+}
+
+// Follow-the-leader: parent + unit(p - parent) * seg, rounded exactly as that expression. Keeps the
+// point before the fix (b) and the fix itself (f) for the DFTL correction.
+void length_row(float* GAMUT_R px, float* GAMUT_R py, float* GAMUT_R pz, const float* GAMUT_R qx, const float* GAMUT_R qy,
+                const float* GAMUT_R qz, const float* GAMUT_R seg, float* GAMUT_R bx, float* GAMUT_R by, float* GAMUT_R bz,
+                float* GAMUT_R fx, float* GAMUT_R fy, float* GAMUT_R fz) noexcept {
+    for (std::size_t l = 0; l < kLanes; ++l) {
+        bx[l] = px[l], by[l] = py[l], bz[l] = pz[l];
+        const float ex = bx[l] - qx[l], ey = by[l] - qy[l], ez = bz[l] - qz[l];
+        const float el = std::sqrt(ex * ex + ey * ey + ez * ez);
+        const float ei = 1.0f / std::max(el, 1e-12f);
+        const float ok = static_cast<float>(el > 1e-12f);
+        const float ux = ok * (ex * ei), uy = ok * (ey * ei) + (1.0f - ok), uz = ok * (ez * ei);
+        const float x = qx[l] + ux * seg[l], y = qy[l] + uy * seg[l], z = qz[l] + uz * seg[l];
+        px[l] = x, py[l] = y, pz[l] = z;
+        fx[l] = x - bx[l], fy[l] = y - by[l], fz[l] = z - bz[l];
+    }
+}
+
+// Lanes inside the sphere (radius r, squared r2).
+void sphere_row(const float* GAMUT_R px, const float* GAMUT_R py, const float* GAMUT_R pz, Vec3 c, float r2,
+                std::int32_t* GAMUT_R hit) noexcept {
+    for (std::size_t l = 0; l < kLanes; ++l) {
+        const float ex = px[l] - c.x, ey = py[l] - c.y, ez = pz[l] - c.z;
+        hit[l] |= static_cast<std::int32_t>(ex * ex + ey * ey + ez * ez < r2);
+    }
+}
+
+// Verlet with damping, wind drag (w = wind * h per lane) and the speed limit.
+void integrate_row(float* GAMUT_R px, float* GAMUT_R py, float* GAMUT_R pz, float* GAMUT_R qx, float* GAMUT_R qy,
+                   float* GAMUT_R qz, const float* GAMUT_R wx, const float* GAMUT_R wy, const float* GAMUT_R wz, float keep,
+                   float drag, float vmax, Vec3 gh2) noexcept {
+    for (std::size_t l = 0; l < kLanes; ++l) {
+        float vx = (px[l] - qx[l]) * keep, vy = (py[l] - qy[l]) * keep, vz = (pz[l] - qz[l]) * keep;
+        vx += (wx[l] - vx) * drag, vy += (wy[l] - vy) * drag, vz += (wz[l] - vz) * drag;
+        const float sp = std::sqrt(vx * vx + vy * vy + vz * vz);
+        const float lim = vmax / std::max(sp, vmax);
+        vx *= lim, vy *= lim, vz *= lim;
+        qx[l] = px[l], qy[l] = py[l], qz[l] = pz[l];
+        px[l] = px[l] + vx + gh2.x, py[l] = py[l] + vy + gh2.y, pz[l] = pz[l] + vz + gh2.z;
+    }
+}
+
+#undef GAMUT_R
+
+// Whether `p` is inside any collider (margin 0): collide() would push it.
+bool near_collider(Vec3 p, std::span<const Sphere> spheres, std::span<const Capsule> capsules) noexcept {
+    for (const Sphere& s : spheres) {
+        const Vec3 d = p - s.centre;
+        if (math::dot(d, d) < s.radius * s.radius) return true;
+    }
+    for (const Capsule& c : capsules) {
+        const Vec3 ab = c.b - c.a;
+        const float ab2 = math::dot(ab, ab);
+        const float t = ab2 > 0 ? std::clamp(math::dot(p - c.a, ab) / ab2, 0.0f, 1.0f) : 0.0f;
+        const Vec3 d = p - (c.a + ab * t);
+        if (math::dot(d, d) < c.radius * c.radius) return true;
+    }
+    return false;
+}
+
 } // namespace
 
 void GuideSim::reset(const Layer& layer, const Attachment& at) { reset(layer, std::span<const Attachment>(&at, 1)); }
@@ -170,6 +285,7 @@ void GuideSim::step(float dt, std::span<const Attachment> roots, const SimSettin
             const std::size_t i = std::size_t(g) * per_ + j;
             const float r = rest_len_[i] * to_of(g).scale;
             if (r > 0) stats_.max_stretch = std::max(stats_.max_stretch, std::abs(len(pos_[i] - pos_[i - 1]) / r - 1.0f));
+            if (!near_collider(pos_[i], spheres, capsules)) continue;
             Vec3 p = pos_[i];
             const Vec3 push = collide(p, 0.0f, spheres, capsules);
             stats_.max_penetration = std::max(stats_.max_penetration, len(push));
@@ -200,7 +316,7 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
     // the same instructions whatever block it is in, and padding lanes are ignored, so serial and
     // parallel results stay bit-identical. Rare degenerate lanes (a zero-length segment, a segment
     // folded back on its parent) take the scalar path with its fallbacks.
-    constexpr std::size_t kL = 8;
+    constexpr std::size_t kL = kLanes;
     const std::size_t per = per_;
     thread_local std::vector<float> scratch;
     constexpr std::size_t kArrays = 19;
@@ -216,6 +332,9 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
     for (std::size_t b0 = g0; b0 < g1; b0 += kL) {
         const std::size_t lanes = std::min(kL, g1 - b0);
         float wx[kL]{}, wy[kL]{}, wz[kL]{};
+        float m00[kL]{}, m10[kL]{}, m20[kL]{}, m01[kL]{}, m11[kL]{}, m21[kL]{}, m02[kL]{}, m12[kL]{}, m22[kL]{};
+        float oxl[kL]{}, oyl[kL]{}, ozl[kL]{}, o2x[kL]{}, o2y[kL]{}, o2z[kL]{}, fol[kL]{};
+        bool any_follow = false;
         for (std::size_t l = 0; l < kL; ++l) {
             // Padding lanes copy the block's first guide: finite data, results dropped.
             const std::size_t g = b0 + (l < lanes ? l : 0);
@@ -225,9 +344,9 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
             Vec3* q = prev_.data() + g * per_;
             const Vec3* r = shape_.data() + g * per_;
             const float* rl = rest_len_.data() + g * per_;
-            // Velocity shock propagation: carry part of the root's rigid motion over this substep
-            // to every point and its previous position, so the motion relative to the head is kept
-            // and only the remaining fraction becomes world-space inertia (lag, swing).
+            // Velocity shock propagation parameters (applied below, vectorised): the root's rigid
+            // motion over this substep as a rotation matrix about the old root, a scale and the
+            // carried fraction (0 when the root did not move).
             if (l < lanes) {
                 const Quat dq = math::normalize(to.rotation * was.rotation.conjugate());
                 const float ang = 2.0f * std::acos(std::clamp(std::abs(dq.w), 0.0f, 1.0f));
@@ -237,12 +356,15 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
                 const float f = follow + (1.0f - follow) * ramp;
                 if (f > 0 && (ang > 1e-7f || lin > 1e-9f || to.scale != was.scale)) {
                     const float sc = was.scale > 0 ? to.scale / was.scale : 1.0f;
-                    const Vec3 o = place(was, r[0]);
-                    const Vec3 o2 = place(to, r[0]);
-                    for (std::uint32_t j = 1; j < per_; ++j) {
-                        p[j] = p[j] + (o2 + dq.rotate((p[j] - o) * sc) - p[j]) * f;
-                        q[j] = q[j] + (o2 + dq.rotate((q[j] - o) * sc) - q[j]) * f;
-                    }
+                    const Vec3 c0 = dq.rotate({sc, 0, 0}), c1 = dq.rotate({0, sc, 0}), c2 = dq.rotate({0, 0, sc});
+                    m00[l] = c0.x, m10[l] = c0.y, m20[l] = c0.z;
+                    m01[l] = c1.x, m11[l] = c1.y, m21[l] = c1.z;
+                    m02[l] = c2.x, m12[l] = c2.y, m22[l] = c2.z;
+                    const Vec3 o = place(was, r[0]), o2 = place(to, r[0]);
+                    oxl[l] = o.x, oyl[l] = o.y, ozl[l] = o.z;
+                    o2x[l] = o2.x, o2y[l] = o2.y, o2z[l] = o2.z;
+                    fol[l] = f;
+                    any_follow = true;
                 }
             }
             // Wind with per-guide gusts (two incommensurate sines, cheap and smooth).
@@ -275,19 +397,27 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
                 }
             }
         }
-        // Integrate (Verlet with damping, gravity, wind drag).
+        if (any_follow)
+            for (std::size_t j = 1; j < per; ++j) {
+                const std::size_t o = j * kL;
+                for (std::size_t l = 0; l < kL; ++l) {
+                    const std::size_t k = o + l;
+                    const float f = fol[l];
+                    float ex = px[k] - oxl[l], ey = py[k] - oyl[l], ez = pz[k] - ozl[l];
+                    px[k] += (o2x[l] + m00[l] * ex + m01[l] * ey + m02[l] * ez - px[k]) * f;
+                    py[k] += (o2y[l] + m10[l] * ex + m11[l] * ey + m12[l] * ez - py[k]) * f;
+                    pz[k] += (o2z[l] + m20[l] * ex + m21[l] * ey + m22[l] * ez - pz[k]) * f;
+                    ex = qx[k] - oxl[l], ey = qy[k] - oyl[l], ez = qz[k] - ozl[l];
+                    qx[k] += (o2x[l] + m00[l] * ex + m01[l] * ey + m02[l] * ez - qx[k]) * f;
+                    qy[k] += (o2y[l] + m10[l] * ex + m11[l] * ey + m12[l] * ez - qy[k]) * f;
+                    qz[k] += (o2z[l] + m20[l] * ex + m21[l] * ey + m22[l] * ez - qz[k]) * f;
+                }
+            }
+        // Integrate (Verlet with damping, gravity, wind drag). Without wind the drag term is
+        // skipped (drag 0 adds exactly nothing: (w - v) * 0 = 0).
         for (std::size_t j = 1; j < per; ++j) {
             const std::size_t o = j * kL;
-            for (std::size_t l = 0; l < kL; ++l) {
-                const std::size_t k = o + l;
-                float vx = (px[k] - qx[k]) * keep, vy = (py[k] - qy[k]) * keep, vz = (pz[k] - qz[k]) * keep;
-                if (windy) vx += (wx[l] - vx) * drag, vy += (wy[l] - vy) * drag, vz += (wz[l] - vz) * drag;
-                const float sp = std::sqrt(vx * vx + vy * vy + vz * vz);
-                const float lim = vmax / std::max(sp, vmax);
-                vx *= lim, vy *= lim, vz *= lim;
-                qx[k] = px[k], qy[k] = py[k], qz[k] = pz[k];
-                px[k] = px[k] + vx + gh2.x, py[k] = py[k] + vy + gh2.y, pz[k] = pz[k] + vz + gh2.z;
-            }
+            integrate_row(px + o, py + o, pz + o, qx + o, qy + o, qz + o, wx, wy, wz, keep, windy ? drag : 0.0f, vmax, gh2);
         }
         const float ld = s.length_damping;
         for (std::uint32_t it = 0; it < iters; ++it) {
@@ -300,42 +430,17 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
                 const float u = static_cast<float>(j) / last;
                 const float gj = gs * (1.0f + (s.global_tip - 1.0f) * u);
                 const float lj = ls > 0 ? (j == 1 ? std::max(ls, 0.9f) : ls) : 0.0f;
-                float rx[kL], ry[kL], rz[kL];
-                std::int32_t bad[kL];
-                for (std::size_t l = 0; l < kL; ++l) {
-                    const std::size_t k = o + l;
-                    px[k] = px[k] + (ax[k] - px[k]) * gj, py[k] = py[k] + (ay[k] - py[k]) * gj, pz[k] = pz[k] + (az[k] - pz[k]) * gj;
-                    // rotate_between(parent_rest, parent_now, seg_rest) without branches; a parent
-                    // folded back on its rest direction (d near -1) is redone below.
-                    const float d = prx[l] * pnx[l] + pry[l] * pny[l] + prz[l] * pnz[l];
-                    const float kx = pry[l] * pnz[l] - prz[l] * pny[l], ky = prz[l] * pnx[l] - prx[l] * pnz[l],
-                                kz = prx[l] * pny[l] - pry[l] * pnx[l];
-                    const float vx = sx[k], vy = sy[k], vz = sz[k];
-                    const float kv = (kx * vx + ky * vy + kz * vz) / std::max(1.0f + d, 1e-6f);
-                    const bool same = d > 0.999999f; // as between(): identity for nearly equal directions
-                    rx[l] = same ? vx : vx * d + (ky * vz - kz * vy) + kx * kv;
-                    ry[l] = same ? vy : vy * d + (kz * vx - kx * vz) + ky * kv;
-                    rz[l] = same ? vz : vz * d + (kx * vy - ky * vx) + kz * kv;
-                    bad[l] = static_cast<std::int32_t>(d < -0.999999f);
-                }
+                float rx[kL], ry[kL], rz[kL], bad[kL];
+                shape_row(px + o, py + o, pz + o, ax + o, ay + o, az + o, sx + o, sy + o, sz + o, prx, pry, prz, pnx, pny, pnz, gj, rx,
+                          ry, rz, bad);
                 for (std::size_t l = 0; l < lanes; ++l)
-                    if (bad[l] != 0) {
+                    if (bad[l] < -0.999999f) {
                         const std::size_t k = o + l;
                         const Vec3 rr = rotate_between({prx[l], pry[l], prz[l]}, {pnx[l], pny[l], pnz[l]}, {sx[k], sy[k], sz[k]});
                         rx[l] = rr.x, ry[l] = rr.y, rz[l] = rr.z;
                     }
-                for (std::size_t l = 0; l < kL; ++l) {
-                    const std::size_t k = o + l;
-                    px[k] += (px[op + l] + rx[l] - px[k]) * lj;
-                    py[k] += (py[op + l] + ry[l] - py[k]) * lj;
-                    pz[k] += (pz[op + l] + rz[l] - pz[k]) * lj;
-                    prx[l] = dx[k], pry[l] = dy[k], prz[l] = dz[k];
-                    const float ex = px[k] - px[op + l], ey = py[k] - py[op + l], ez = pz[k] - pz[op + l];
-                    const float el = std::sqrt(ex * ex + ey * ey + ez * ez);
-                    const float ei = 1.0f / std::max(el, 1e-12f);
-                    const bool ok = el > 1e-12f; // unit()'s fallback for a zero segment is +y
-                    pnx[l] = ok ? ex * ei : 0.0f, pny[l] = ok ? ey * ei : 1.0f, pnz[l] = ok ? ez * ei : 0.0f;
-                }
+                bend_row(px + o, py + o, pz + o, px + op, py + op, pz + op, rx, ry, rz, lj, dx + o, dy + o, dz + o, prx, pry, prz, pnx,
+                         pny, pnz);
             }
             // Inextensibility (follow-the-leader from the root) with collisions resolved point by
             // point, so a contact bends the strand instead of stretching the segments after it.
@@ -343,29 +448,13 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
                 const std::size_t o = j * kL, op = o - kL;
                 std::int32_t hit[kL]{};
                 float bx[kL], by[kL], bz[kL]; // before the length fix
-                for (std::size_t l = 0; l < kL; ++l) {
-                    const std::size_t k = o + l;
-                    bx[l] = px[k], by[l] = py[k], bz[l] = pz[k];
-                    // Rounded exactly as parent + unit(p - parent) * seg.
-                    const float ex = bx[l] - px[op + l], ey = by[l] - py[op + l], ez = bz[l] - pz[op + l];
-                    const float el = std::sqrt(ex * ex + ey * ey + ez * ez);
-                    const float ei = 1.0f / std::max(el, 1e-12f);
-                    const bool ok = el > 1e-12f;
-                    const float ux = ok ? ex * ei : 0.0f, uy = ok ? ey * ei : 1.0f, uz = ok ? ez * ei : 0.0f;
-                    const float x = px[op + l] + ux * seg[k], y = py[op + l] + uy * seg[k], z = pz[op + l] + uz * seg[k];
-                    px[k] = x, py[k] = y, pz[k] = z;
-                    fx[k] = x - bx[l], fy[k] = y - by[l], fz[k] = z - bz[l]; // collisions redo theirs below
-                }
+                length_row(px + o, py + o, pz + o, px + op, py + op, pz + op, seg + o, bx, by, bz, fx + o, fy + o, fz + o);
                 if (!collide_any) continue;
                 // Broad test of every lane against every collider, then the exact scalar response
                 // for the lanes inside one.
                 for (const Sphere& c : spheres) {
-                    const float r = c.radius + margin, r2 = r * r;
-                    for (std::size_t l = 0; l < kL; ++l) {
-                        const std::size_t k = o + l;
-                        const float ex = px[k] - c.centre.x, ey = py[k] - c.centre.y, ez = pz[k] - c.centre.z;
-                        hit[l] |= static_cast<std::int32_t>(ex * ex + ey * ey + ez * ez < r2);
-                    }
+                    const float r = c.radius + margin;
+                    sphere_row(px + o, py + o, pz + o, c.centre, r * r, hit);
                 }
                 for (const Capsule& c : capsules) {
                     const Vec3 ab = c.b - c.a;
