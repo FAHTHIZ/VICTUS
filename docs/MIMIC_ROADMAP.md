@@ -674,3 +674,5 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: ADR-0732 buttock form: body review (both sexes, textured and clay, back and
   three-quarter) found the cleft and gluteal fold invisible; the cheeks are now rounded into a cleft
   with a rounded underside and fold, `detail.glutes` -1 .. 1.
+- 2026-12-24: ADR-0733 ear controls: `ear_size` and `ear_protrusion` face shapes in a new "Ears"
+  group (size about the ear's root, turn off or flatten against the head).

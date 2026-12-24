@@ -144,6 +144,7 @@ together:
 | Mouth | `upper_lip`, `lower_lip` (2.4 mm pout), `mouth_width` (2.6 mm per corner) |
 | Brow | `brow_ridge` (2.9 mm), `forehead` (4 mm) |
 | Eyes | `eye_spacing` (3 mm per eye), `eye_height` (3 mm), `eye_depth` (3 mm back), `eye_tilt` (canthal tilt, 1/6 rad, 3 mm peak), `eye_size` (8 % larger eyeball and eye region), `eye_open` (lid aperture: upper lid up 2.5 mm, lower lid down, eyeball unchanged; ADR-0679) |
+| Ears | `ear_size` (15 % larger about the ear's root, 6.4 mm peak), `ear_protrusion` (+1 turns the ear 15 degrees off the head, -1 lays it flatter; about 10 mm peak; ADR-0733) |
 
 `p.face_side` (ADR-0723) sets the sides apart, as `girth_side` does for the limbs: the face's left
 half (+x) takes `face + face_side` and its right half `face - face_side`, each -0.5 .. 0.5, blended
@@ -160,7 +161,7 @@ afterwards and follow. In `.gbody` it is `face.<name>`; on the command line
 (ADR-0631) are different: they move the eye joints, and each eye's lids and socket move with the
 eyeball as one piece (a rigid 17 mm core blending out by 30 mm), so the lids keep clearing the eye.
 `eye_size` (ADR-0636) scales the same region about the eye joint and grows the eyeball with it, so
-the lids still rest on it. The controls are symmetric and do not cover the lid fold or the ears.
+the lids still rest on it. The controls do not cover the lid fold, and the ears have size and protrusion only (no pointed ear).
 
 The `face_character` slider (ADR-0639, -1 feminine .. +1 masculine) changes the face's sex
 characteristics on its own, independent of the body's Frame: head shape from MHR's identity space

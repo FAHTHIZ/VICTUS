@@ -85,8 +85,13 @@ enum class FaceShape : std::uint8_t {
     LowerFace,
     JawTaper,
     EyeScale,
+    // ADR-0733: the ears. EarSize scales each ear about its root by 0.85 .. 1.15 times;
+    // EarProtrusion turns it out from the head by up to 15 degrees about its front attachment
+    // (+, prominent ears) or pins it back, halving its offset from the skull at the back (-).
+    EarSize,
+    EarProtrusion,
 };
-inline constexpr std::size_t kFaceShapeCount = 25;
+inline constexpr std::size_t kFaceShapeCount = 27;
 struct FaceShapeInfo {
     std::string_view name;  // "nose_width", ...
     std::string_view label; // "Nose width", ...

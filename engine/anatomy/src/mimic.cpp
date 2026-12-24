@@ -2280,25 +2280,40 @@ void apply_glutes(const Asset& A, float k, float form, std::vector<Vec3>& P, con
     static const std::array<int, 8> kArms = {layout_index("UpperArm.L"), layout_index("UpperArm.R"), layout_index("UpperArmTwist.L"),
                                              layout_index("UpperArmTwist.R"), layout_index("LowerArm.L"), layout_index("LowerArm.R"),
                                              layout_index("Hand.L"), layout_index("Hand.R")};
-    std::vector<Vec3> n;
-    position_normals(A, P, n);
-    std::vector<float> gate(A.np, 0.0f);
+    const float y_top = hips.y + 0.04f * s, y_bot = hips.y - 0.15f * s, bin = 0.01f * s;
+    // Candidates: behind the Hips joint, within the band (and the thigh's top under the fold) and
+    // within 1.2 hip spacings of the midline; normals from their own triangles only.
+    std::vector<std::uint32_t> cand;
+    std::vector<float> gate;
     for (std::uint32_t p = 0; p < A.np; ++p) {
-        if (P[p].z >= hips.z) continue;
+        const Vec3 q = P[p];
+        if (q.z >= hips.z || q.y < y_bot - 0.06f * s || q.y > y_top + bin || std::fabs(q.x - hips.x) > 1.2f * spacing) continue;
         float arm = 0.0f;
         for (std::size_t s4 = 0; s4 < 4; ++s4)
             if (std::find(kArms.begin(), kArms.end(), int(A.joints[p][s4])) != kArms.end()) arm += A.weights[p][s4];
-        gate[p] = smooth((-n[p].z + 0.1f) / 0.5f) * (1.0f - smooth(arm / 0.2f));
+        if (arm >= 0.2f) continue;
+        Vec3 acc{0, 0, 0};
+        for (std::uint32_t k = A.tri_start[p]; k < A.tri_start[p + 1]; ++k) {
+            const std::uint32_t t = A.tri_of[k];
+            const std::uint32_t a = A.map[A.tri[3 * t]], b = A.map[A.tri[3 * t + 1]], c = A.map[A.tri[3 * t + 2]];
+            acc = acc + math::cross(P[b] - P[a], P[c] - P[a]);
+        }
+        const float l = len(acc);
+        const float nz = l > 1e-12f ? acc.z / l : 0.0f;
+        const float g = smooth((-nz + 0.1f) / 0.5f) * (1.0f - smooth(arm / 0.2f));
+        if (g <= 0.0f) continue;
+        cand.push_back(p);
+        gate.push_back(g);
     }
-    const float y_top = hips.y + 0.04f * s, y_bot = hips.y - 0.15f * s, bin = 0.01f * s;
     const int nb = int(std::ceil((y_top - y_bot) / bin)) + 1;
     const float round = 0.75f + 0.25f * k;
     for (int side = 0; side < 2; ++side) {
         const float sx = side == 0 ? 1.0f : -1.0f;
         // 1. Rounding.
         std::vector<float> crown_z(std::size_t(nb), kInf), crown_u(std::size_t(nb), 0.0f), floor_z(std::size_t(nb), -kInf);
-        for (std::uint32_t p = 0; p < A.np; ++p) {
-            if (gate[p] <= 0.0f) continue;
+        for (std::size_t ci = 0; ci < cand.size(); ++ci) {
+            const std::uint32_t p = cand[ci];
+            const float g = gate[ci];
             const Vec3 q = P[p];
             const float u = sx * (q.x - hips.x);
             if (u < -0.004f || q.y < y_bot - bin || q.y > y_top + bin) continue;
@@ -2318,8 +2333,9 @@ void apply_glutes(const Asset& A, float k, float form, std::vector<Vec3>& P, con
                 else if (std::isfinite(lo)) floor_z[std::size_t(b)] = lo;
                 else if (std::isfinite(hi)) floor_z[std::size_t(b)] = hi;
             }
-        for (std::uint32_t p = 0; p < A.np; ++p) {
-            if (gate[p] <= 0.0f) continue;
+        for (std::size_t ci = 0; ci < cand.size(); ++ci) {
+            const std::uint32_t p = cand[ci];
+            const float g = gate[ci];
             const Vec3 q = P[p];
             const float u = sx * (q.x - hips.x);
             if (u <= 0.0f || q.y < y_bot || q.y > y_top) continue;
@@ -2337,12 +2353,13 @@ void apply_glutes(const Asset& A, float k, float form, std::vector<Vec3>& P, con
             // Full from 3 cm below the Hips joint to 13 cm below; fades out above (the sacrum) and below (the thighs part).
             const float dy = (q.y - hips.y) / s;
             const float vert = smooth((0.04f - dy) / 0.07f) * smooth((dy + 0.15f) / 0.02f);
-            P[p].z += (target - q.z) * vert * gate[p] * round;
+            P[p].z += (target - q.z) * vert * g * round;
         }
         // 2. Projection and fold.
         const float amp = (0.015f - 0.003f * form) * (1.0f + 0.6f * k);
-        for (std::uint32_t p = 0; p < A.np; ++p) {
-            if (gate[p] <= 0.0f) continue;
+        for (std::size_t ci = 0; ci < cand.size(); ++ci) {
+            const std::uint32_t p = cand[ci];
+            const float g = gate[ci];
             const Vec3 q = P[p];
             const float u = sx * (q.x - hips.x) / spacing;
             if (u <= 0.0f) continue;
@@ -2360,7 +2377,7 @@ void apply_glutes(const Asset& A, float k, float form, std::vector<Vec3>& P, con
                 v *= 1.0f - smooth((t - 0.75f) / 0.25f);
             } else if (dy > fold - 0.05f)
                 v = -(0.004f / std::max(amp, 1e-4f)) * std::sin(3.14159265f * (fold - dy) / 0.05f); // the thigh's top, 4 mm forward
-            P[p].z -= amp * v * lat * gate[p];
+            P[p].z -= amp * v * lat * g;
         }
     }
 }
@@ -2507,6 +2524,70 @@ Body::NippleMarks apply_micro(const Asset& A, const mimic::SkinDetail& sd, std::
 // head and jaw and by a keep-out around each eye (the eyeballs, lids, lashes and brows are fitted
 // to the skin afterwards, so they follow the surface; the socket itself stays put). Mirrored
 // pairs use one value for both sides. Displacements at +1 are FaceShapeInfo::mm.
+// Ears (ADR-0733). MHR's ear is a refined patch about 60 mm tall, its helix 12-14 mm off the
+// skull, centred 28 mm below and 82 mm behind each eye joint. Each ear's weight is an ellipse in
+// the side view (38 mm high, 30 mm deep about that centre, full inside 85 % of it and none past
+// 115 %) times how far the skin stands off the head (none 66 mm from the eyes' midline, full at
+// 74 mm), so the skull behind it and the cheek in front stay put; offsets are in millimetres of
+// this face (the eye spacing over 63 mm). The root is the front attachment, 20 mm ahead of the
+// centre at 70 mm out.
+//   EarSize: scales about the root by 1 + 0.15 k (past that the scalp triangles above the back
+//   of the helix turn over).
+//   EarProtrusion: k > 0 turns the ear out about the vertical axis through the root by 15 k
+//   degrees; k < 0 pins it back, shrinking its offset from the skull plane (4 mm inside the root)
+//   by up to half at the back of the helix and not at all at the root (a turn would shear the
+//   ear's back surface against the skull).
+// A pointed (elf) ear is not offered: the top of MHR's helix is a rim of 12 mm triangles that turn
+// over under any lift large enough to read.
+void apply_ears(const Asset& A, const std::array<float, kFaceShapeCount>& face, std::vector<Vec3>& P,
+                const std::array<Vec3, kLayoutJoints>& J) {
+    const auto val = [&](FaceShape f) {
+        const float v = face[std::size_t(f)];
+        return std::isfinite(v) ? std::clamp(v, -1.0f, 1.0f) : 0.0f;
+    };
+    const float ks = val(FaceShape::EarSize), kp = val(FaceShape::EarProtrusion);
+    if (ks == 0.0f && kp == 0.0f) return;
+    const auto smooth = [](float x) {
+        x = std::clamp(x, 0.0f, 1.0f);
+        return x * x * (3.0f - 2.0f * x);
+    };
+    const Vec3 eye[2] = {J[std::size_t(layout_index("Eye.L"))], J[std::size_t(layout_index("Eye.R"))]};
+    const float cx = 0.5f * (eye[0].x + eye[1].x);
+    const float mm = std::max(std::abs(eye[0].x - eye[1].x), 0.03f) / 63.0f;
+    const int jh = layout_index("Head");
+    const float ang = std::max(kp, 0.0f) * 15.0f * 3.14159265f / 180.0f, ca = std::cos(ang), sa = std::sin(ang);
+    const float f = 1.0f + 0.15f * ks;
+    for (std::uint32_t p = 0; p < A.np; ++p) {
+        float head = 0;
+        for (std::size_t s4 = 0; s4 < 4; ++s4)
+            if (int(A.joints[p][s4]) == jh) head += A.weights[p][s4];
+        if (head < 0.5f) continue;
+        const Vec3 q = P[p];
+        const int side = q.x >= cx ? 0 : 1;
+        const float sx = side == 0 ? 1.0f : -1.0f;
+        const Vec3& e = eye[side];
+        const float y = (q.y - e.y) / mm + 28.0f, z = (q.z - e.z) / mm + 82.0f, out = sx * (q.x - cx) / mm;
+        const float r = std::sqrt((y / 38.0f) * (y / 38.0f) + (z / 30.0f) * (z / 30.0f));
+        const float w = (1.0f - smooth((r - 0.85f) / 0.3f)) * smooth((out - 66.0f) / 8.0f);
+        if (w <= 0.0f) continue;
+        // Ear-local millimetres from the root: u out from the head, v up, t forward.
+        const float u0 = out - 70.0f, v0 = y, t0 = z - 20.0f;
+        const float u1 = u0 * f, v1 = v0 * f, t1 = t0 * f;
+        float u = u1, t = t1;
+        if (kp > 0.0f) {
+            u = u1 * ca - t1 * sa, t = u1 * sa + t1 * ca; // behind the root (t < 0) the skin turns out
+        } else if (kp < 0.0f) {
+            // Back against the head: the ear's offset from the skull plane (4 mm inside the root)
+            // shrinks, most at the back of the helix, none at the root. A turn would shear the
+            // ear's back surface against the skull.
+            const float back = smooth(-t1 / 30.0f);
+            u = (u1 + 4.0f) * (1.0f + 0.5f * kp * back) - 4.0f;
+        }
+        const Vec3 target{cx + sx * (u + 70.0f) * mm, e.y + (v1 - 28.0f) * mm, e.z + (t + 20.0f - 82.0f) * mm};
+        P[p] = q + (target - q) * (w * head);
+    }
+}
+
 void apply_face(const Asset& A, const std::array<float, kFaceShapeCount>& face, std::vector<Vec3>& P,
                 const std::array<Vec3, kLayoutJoints>& J) {
     std::array<float, kFaceShapeCount> v{};
@@ -3226,6 +3307,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
     }
     if (!asym.any && !sided) {
         apply_face(A, params.face, P, J);
+        apply_ears(A, params.face, P, J);
         apply_eye_region(A, params.face, P, J);
     } else {
         // ADR-0648: each half of the face takes its own face shapes (the symmetric value plus or
@@ -3244,8 +3326,10 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
         std::vector<Vec3> PL = P, PR = std::move(P);
         std::array<Vec3, kLayoutJoints> JL = J, JR = J;
         apply_face(A, fl, PL, JL);
+        apply_ears(A, fl, PL, JL);
         apply_eye_region(A, fl, PL, JL);
         apply_face(A, fr, PR, JR);
+        apply_ears(A, fr, PR, JR);
         apply_eye_region(A, fr, PR, JR);
         P = std::move(PR);
         for (std::uint32_t p = 0; p < A.np; ++p) {
