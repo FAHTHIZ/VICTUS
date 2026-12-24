@@ -486,6 +486,8 @@ struct SkinLook {
     float stubble{0.0f};  // beard shadow: shaved follicles on jaw, chin and upper lip (0..1)
     float brows{0.7f};    // painted brow density under the groom (0..1)
     float pores{1.0f};    // normal-map relief (0..2)
+    float creases{1.0f};  // joint creases, palm and neck lines, superficial veins (0..2; ADR-0697)
+    float moles{1.0f};    // mole density (0..3; ADR-0697)
     std::array<float, 3> hair_color{0.09f, 0.06f, 0.045f}; // linear RGB (brows)
     std::array<float, 3> iris_color{0.25f, 0.14f, 0.06f};  // linear RGB (stroma)
     std::uint64_t seed{1};

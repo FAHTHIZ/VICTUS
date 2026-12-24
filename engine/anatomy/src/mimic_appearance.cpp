@@ -83,6 +83,8 @@ std::string write_look(const Look& l) {
     one("look.stubble", l.skin.stubble, d.skin.stubble);
     one("look.brows", l.skin.brows, d.skin.brows);
     one("look.pores", l.skin.pores, d.skin.pores);
+    one("look.creases", l.skin.creases, d.skin.creases);
+    one("look.moles", l.skin.moles, d.skin.moles);
     if (l.skin.seed != d.skin.seed) out += std::format("look.seed {}\n", l.skin.seed);
     three("look.iris", l.skin.iris_color, d.skin.iris_color);
     three("look.hair_color", l.skin.hair_color, d.skin.hair_color);
@@ -259,6 +261,10 @@ LookResult parse_look(std::string_view text) {
             one(l.skin.brows, 0, 1);
         else if (key == "look.pores")
             one(l.skin.pores, 0, 2);
+        else if (key == "look.creases")
+            one(l.skin.creases, 0, 2);
+        else if (key == "look.moles")
+            one(l.skin.moles, 0, 3);
         else if (key == "look.seed")
             whole(l.skin.seed, 1ull << 53);
         else if (key == "look.iris")

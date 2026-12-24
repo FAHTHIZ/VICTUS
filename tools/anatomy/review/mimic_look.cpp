@@ -110,7 +110,7 @@ int main(int argc, char** argv) {
     float roll = 0;
     float keydir[3] = {0, 0, 0}; // keydir=x,y,z overrides the rig's key direction (towards the light)
     int shadow = -1; // key-light shadow map: -1 = on for light=portrait, 0 off, 1 on
-    float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, exposure = 1;
+    float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, target_dz = 0, exposure = 1;
     std::string recipe_path;
     std::string relic, bg, light_rig, exprs, maps, hide, pose_id, hair_style, preset_id, faces, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc, asym;
     float hair_len = 1.0f, hair_density = 1.0f;
@@ -139,6 +139,8 @@ int main(int argc, char** argv) {
         else if (k == "tone") look.tone = f;
         else if (k == "warmth") look.warmth = f;
         else if (k == "freckles") look.freckles = f;
+        else if (k == "creases") look.creases = f;
+        else if (k == "moles") look.moles = f;
         else if (k == "pores") look.pores = f; // micro relief strength (0 shows the bare geometry)
         else if (k == "stubble")
             look.stubble = f;
@@ -174,6 +176,7 @@ int main(int argc, char** argv) {
         else if (k == "clay") clay = f != 0.0f; // neutral grey skin, no colour maps: judge the shape alone
         else if (k == "ty") target_dy = f;
         else if (k == "tx") target_dx = f;
+        else if (k == "tz") target_dz = f;
         else if (k == "face")
             faces = v; // name:value,... (mimic::face_shapes(), ADR-0629)
         else if (k == "brows")
@@ -433,7 +436,7 @@ int main(int argc, char** argv) {
     for (const BodyPart& p : body.parts)
         if (p.name == "eye_sclera")
             for (std::uint32_t i = 0; i < p.index_count; ++i) eyes = eyes + body.positions[body.indices[p.first_index + i]], ++ne;
-    const Vec3 target = eyes / float(std::max(ne, 1)) + Vec3{target_dx, target_dy, 0};
+    const Vec3 target = eyes / float(std::max(ne, 1)) + Vec3{target_dx, target_dy, target_dz};
     const int OW = W, OH = H;
     W *= ss, H *= ss;
     const float ya = yaw * 3.14159265f / 180.0f, pa = pitch * 3.14159265f / 180.0f;

@@ -9,6 +9,7 @@
 #include "hair_internal.hpp"
 #include "lashes_internal.hpp"
 #include "body_detail_internal.hpp"
+#include "skin_creases_internal.hpp"
 #include "mimic_internal.hpp"
 
 #include <algorithm>
@@ -1009,6 +1010,12 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
                 vis[k][r] = b.landmark_fade.visibility[k][r];
         fine = detail::fine_relief(J, vis, b.landmark_fade.masculine);
     }
+    // Skin creases, veins and moles (ADR-0697), gated per texel by the skin weights.
+    detail::SkinCreases creases = detail::skin_creases(b, L.mm, look.seed);
+    creases.strength = std::clamp(look.creases, 0.0f, 2.0f);
+    creases.mole_density = std::clamp(look.moles, 0.0f, 3.0f);
+    if (creases.strength <= 0.0f && creases.mole_density <= 0.0f) creases.ok = false;
+    const std::vector<detail::CreaseGate> cgate = creases.ok ? detail::crease_gates(b) : std::vector<detail::CreaseGate>{};
     const float S = float(size);
     const std::uint32_t ntri = skin.index_count / 3;
     const auto work = [&](std::uint32_t t0, std::uint32_t t1) {
@@ -1104,6 +1111,38 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
                         const float to_units = 1.0f / 0.10f;
                         hx += to_units * (H(p + T * h) - H(p - T * h)) / (2.0f * h);
                         hy += to_units * (H(p + B * h) - H(p - B * h)) / (2.0f * h);
+                    }
+                    if (!cgate.empty()) {
+                        // ADR-0697: creases and veins in metres, like the fine relief above.
+                        detail::CreaseGate G;
+                        const detail::CreaseGate& g0 = cgate[i0], &g1 = cgate[i1], &g2 = cgate[i2];
+                        const auto mix = [&](float a0, float a1, float a2) { return a0 * w0 + a1 * w1 + a2 * w2; };
+                        for (std::size_t q = 0; q < 2; ++q) {
+                            G.hand[q] = mix(g0.hand[q], g1.hand[q], g2.hand[q]);
+                            G.forearm[q] = mix(g0.forearm[q], g1.forearm[q], g2.forearm[q]);
+                            G.upper[q] = mix(g0.upper[q], g1.upper[q], g2.upper[q]);
+                            G.thigh[q] = mix(g0.thigh[q], g1.thigh[q], g2.thigh[q]);
+                            G.shin[q] = mix(g0.shin[q], g1.shin[q], g2.shin[q]);
+                            G.foot[q] = mix(g0.foot[q], g1.foot[q], g2.foot[q]);
+                        }
+                        G.neck = mix(g0.neck, g1.neck, g2.neck);
+                        const detail::CreaseSample cs = detail::crease_sample(creases, G, p, n, footprint);
+                        const bool relief = cs.height != 0.0f || cs.groove > 0 || cs.vein > 0 || cs.mole > 0;
+                        if (relief) {
+                            const auto CH = [&](Vec3 q) { return detail::crease_sample(creases, G, q, n, footprint).height; };
+                            const float to_units = 1.0f / 0.10f;
+                            hx += to_units * (CH(p + T * h) - CH(p - T * h)) / (2.0f * h);
+                            hy += to_units * (CH(p + B * h) - CH(p - B * h)) / (2.0f * h);
+                            // Creases hold a little shadow and redness; veins show blue-green
+                            // through thin skin (less on deeper tones); moles are brown.
+                            const float tone = std::clamp(look.tone, 0.0f, 1.0f);
+                            s.albedo = mul(s.albedo, lerp(Vec3{1, 1, 1}, Vec3{0.90f, 0.84f, 0.84f}, 0.55f * cs.groove));
+                            s.occlusion *= 1.0f - 0.25f * cs.groove;
+                            s.albedo = mul(s.albedo, lerp(Vec3{1, 1, 1}, Vec3{0.86f, 0.90f, 1.0f}, 0.55f * cs.vein * (1.0f - 0.7f * tone)));
+                            const Vec3 mole = mul(s.albedo, Vec3{0.52f, 0.40f, 0.34f});
+                            s.albedo = lerp(s.albedo, mole, 0.85f * cs.mole);
+                            s.roughness = lerp(s.roughness, s.roughness + 0.05f, cs.groove);
+                        }
                     }
                     {
                         // Lid crease relief, in metres like the fine relief above.

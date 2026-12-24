@@ -304,6 +304,15 @@ All of it is generated from 3D noise and landmarks found on the body; no image d
 2048² the face has about 0.4 mm per texel, so pores fade out; use 4096² for close-ups (about 9 s
 on a 2-core machine). Review with `tools/anatomy/review/mimic_look.cpp`.
 
+### Creases, veins and moles (ADR-0697)
+
+The skin bake also carries the body's fine detail: palm lines and the fine palmar crease network,
+finger, wrist, inner-elbow, knee and ankle creases, loose wrinkles over the knuckles, elbow and
+knee, two neck lines, veins on the back of the hand, inner forearm, elbow and top of the foot, and
+moles. They are placed from the body's joints and gated by skin weights, so they follow proportions
+and never paint across limbs. `SkinLook::creases` (0..2) scales their depth and `SkinLook::moles`
+(0..3) the mole density; 0 for both gives the plain skin.
+
 ### Wrinkle maps (ADR-0696)
 
 `mimic::bake_wrinkles(body)` (or `BakeOptions::wrinkles = true`) adds expression wrinkles as

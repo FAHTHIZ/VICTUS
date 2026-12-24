@@ -648,3 +648,4 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: ADR-0695 regional limb skin (darker, rougher elbows/knees/knuckles; paler palms and soles).
 - 2026-12-24: Nova rebuild started: harsh critique, research and body-first plan in [MIMIC_NOVA_REBUILD](MIMIC_NOVA_REBUILD.md).
 - 2026-12-24: ADR-0696 animated wrinkle maps (M5); session mimic-pipeline claims ADR-0696..0699.
+- 2026-12-24: ADR-0697 skin creases, veins and moles (body detail: palm, finger, wrist, elbow, knee, ankle, neck).

@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC skin creases, veins and moles (ADR-0697): palm lines, finger, wrist, elbow, knee and ankle creases, knuckle and olecranon wrinkles, neck lines, hand, forearm and foot veins and moles in the skin bake, gated by skin weights; `SkinLook::creases` and `SkinLook::moles` (`look.creases`, `look.moles`) control them.
 - MIMIC breast form (ADR-0685): the bust is shaped as a volume (ellipsoid caps with a full lower pole and a wider base as it grows) instead of a cone, and cleavage and bust height lift the whole breast instead of pulling its centre into a point.
 
 - MIMIC animated wrinkle maps (ADR-0696): `mimic::bake_wrinkles` bakes MetaHuman-style WM1-WM3 normal maps, CM1-CM3 blood-flow colour maps and 16 region masks from each body's own expression compression; `wrinkle_weights` maps ARKit weights to regions, `compose_wrinkles` blends them, and the GLB skin material lists them in `extras.gamut_wrinkles`.
