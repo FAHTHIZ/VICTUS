@@ -9791,3 +9791,13 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** One recipe key gives jackets, coats and shirts a collar and lapels. The lapel has no notch, a constant fold line and no thickness at its outer edge; it lies flat on the shell rather than rolling.
 
+### ADR-0774: Halter tops: a level upper edge and two straps to the neck
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** The Nova reference wears a plunging leather halter under an open jacket: the upper edge crosses the upper chest, the shoulders and back are bare, and two straps run from beside the V up to the neck. ADR-0771's `neck` and `plunge` only lower the front of a neckline whose sides and back stay at the collar ring, so the crop top covered the shoulders like a vest and a deep `neck` cut holes into the cups instead.
+
+**Decision:** Tops take a `halter <metres>` wear key (strap width, at most 6 cm). With it the neckline term of the coverage is a level edge all round the torso at the neck joint's height minus `neck`, dipping into the `plunge` V at the centre front; above that edge only two straps remain, on the front of the neck (azimuth cosine above 0.3), each running from just outside the V's top half-width in to 4.5 cm from the neck axis at the neck joint's height. Sleeves and the collar code are unchanged.
+
+**Consequences:** One key gives halter, bandeau-with-straps and bikini-style tops. The straps end at the neck (no tie or ring round it; a choker hides the end), and the V's edge still follows the shell's triangles (no edge smoothing as in ADR-0773). Test: `mimic_wardrobe_tests.cpp` (nothing above the edge on the back or shoulders, straps in front, round trip).
+

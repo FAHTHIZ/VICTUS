@@ -348,7 +348,7 @@ struct Fit {
     float hem_y{0}, sleeve{0}, neck_drop{0}, waist_y{0}, front_dip{0};
     std::array<float, 2> sleeve_s{}, top_y{};
     std::array<float, 2> leg_hem_y{};
-    float plunge{0}, open{-1}, band_y{0}, band_w{0}, strap_x{0}, cuff_s{0}, collar{0};
+    float plunge{0}, open{-1}, band_y{0}, band_w{0}, strap_x{0}, cuff_s{0}, collar{0}, halter{0};
 };
 
 Fit fit_for(Garment g, const GarmentOptions& o, const Landmarks& L) {
@@ -369,6 +369,7 @@ Fit fit_for(Garment g, const GarmentOptions& o, const Landmarks& L) {
         f.plunge = std::clamp(o.plunge.value_or(0.0f), 0.0f, 0.8f) * U;
         f.open = o.open ? std::clamp(*o.open, 0.0f, 0.25f) : -1.0f;
         f.collar = std::clamp(o.collar.value_or(0.0f), 0.0f, 0.15f);
+        f.halter = std::clamp(o.halter.value_or(0.0f), 0.0f, 0.06f);
         break;
     case Kind::Band:
         f.band_y = L.hips_y + std::clamp(o.at.value_or(0.0f), -0.5f, 1.2f) * U;
@@ -419,6 +420,21 @@ float neckline(const Fit& f, const Landmarks& L, const Coords& c) {
 // line rises near the neck joint's height.
 float neck_term(const Fit& f, const Landmarks& L, const Coords& c) {
     const float k = L.U / 0.59f;
+    if (f.halter > 0) {
+        // Halter (ADR-0774): the upper edge is level all round at the neckline drop, dipping into the
+        // plunge's V at the centre front; above it only two straps remain on the front, running from
+        // the cups (beside the V) in to the sides of the neck.
+        float edge = L.neck_y + 0.02f * k - f.neck_drop;
+        const float fr = smooth01(0.2f, 0.6f, c.neck_front);
+        const float v_half = 0.05f * k + 0.4f * f.plunge;
+        if (f.plunge > 0) edge -= f.plunge * std::max(0.0f, 1.0f - std::abs(c.x) / v_half) * fr;
+        const float top = L.neck_y + 0.01f * k, base = edge;
+        const float t = std::clamp((c.y - base) / std::max(top - base, 1e-3f), 0.0f, 1.0f);
+        const float x0 = v_half + 0.5f * f.halter, x1 = 0.045f * k;
+        const float strap = std::min({0.5f * f.halter - std::abs(std::abs(c.x) - (x0 + (x1 - x0) * t)), top - c.y,
+                                      0.1f * (c.neck_front - 0.3f)});
+        return std::max(edge - c.y, strap);
+    }
     const float ring = 0.068f * k + 0.4f * smooth01(0.15f, 0.6f, c.neck_front);
     return std::max(neckline(f, L, c) - c.y, c.neck_r - ring);
 }
@@ -848,7 +864,7 @@ constexpr std::pair<std::string_view, std::optional<float> GarmentOptions::*> kC
     {"hem", &GarmentOptions::hem},       {"sleeve", &GarmentOptions::sleeve}, {"neck", &GarmentOptions::neck},
     {"plunge", &GarmentOptions::plunge}, {"open", &GarmentOptions::open},     {"at", &GarmentOptions::at},
     {"width", &GarmentOptions::width},   {"offset", &GarmentOptions::offset}, {"gloss", &GarmentOptions::gloss},
-    {"collar", &GarmentOptions::collar},
+    {"collar", &GarmentOptions::collar}, {"halter", &GarmentOptions::halter},
 };
 
 std::string write_outfit(const Outfit& outfit) {

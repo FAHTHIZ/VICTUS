@@ -159,3 +159,41 @@ TEST_CASE("MIMIC wardrobe: a collar folds the neckline back into lapels lying on
     l.outfit.items.back().collar = 0.07f;
     CHECK(mimic::parse_look(mimic::write_look(l)).look.outfit == l.outfit);
 }
+
+TEST_CASE("MIMIC wardrobe: a halter top leaves the shoulders and back bare and rises to the neck in two straps (ADR-0774)") {
+    Body b = mimic::generate();
+    const auto joint_y = [&](std::string_view n) {
+        for (const Joint& j : b.joints)
+            if (j.name == n) return j.world_position.y;
+        return 0.0f;
+    };
+    const float hips = joint_y("Hips"), neck = joint_y("Neck"), U = neck - hips;
+    mimic::Outfit o;
+    o.texture_size = 0;
+    o.items.push_back({});
+    mimic::GarmentOptions& top = o.items.back();
+    top.type = mimic::Garment::CropTop;
+    top.neck = 0.2f, top.plunge = 0.2f, top.halter = 0.028f;
+    REQUIRE(mimic::dress(b, o));
+    const BodyPart* p = part(b, "cloth_crop_top");
+    REQUIRE(p != nullptr);
+    const float edge = neck + 0.02f * U / 0.59f - 0.2f * U;
+    int back_above = 0, strap_front = 0, shoulder = 0;
+    for (std::uint32_t i = 0; i < p->index_count; ++i) {
+        const math::Vec3 v = b.positions[b.indices[p->first_index + i]];
+        if (v.z < -0.03f && v.y > edge + 0.03f) ++back_above;                      // nothing up the back
+        if (v.z > 0.0f && v.y > edge + 0.06f && std::abs(v.x) < 0.09f) ++strap_front; // straps in front
+        if (std::abs(v.x) > 0.13f && v.y > edge + 0.05f) ++shoulder;                // bare shoulders
+    }
+    CHECK(back_above == 0);
+    CHECK(shoulder == 0);
+    CHECK(strap_front > 20);
+    CHECK(anatomy::validate(b).empty());
+    mimic::Look l;
+    l.outfit = o;
+    const std::string text = mimic::write_look(l);
+    CHECK(text.find(" halter 0.028") != std::string::npos);
+    const mimic::LookResult r = mimic::parse_look(text);
+    CHECK(r.warnings.empty());
+    CHECK(r.look.outfit == o);
+}
