@@ -382,7 +382,7 @@ Scene::Scene() { (void)SerializerRegistry::instance(); }
 Entity Scene::create(std::string_view entity_name, Entity parent_entity, Uuid id) {
     if (id.is_nil()) id = Uuid::generate();
     GAMUT_VERIFY(!by_uuid_.contains(id), "duplicate entity uuid");
-    const Entity e = world_.create_with(Id{id}, Name{std::string(entity_name)}, Transform{}, Hierarchy{});
+    const Entity e = world_.create_with(Id{id}, Name{std::string(entity_name)}, Transform{}, Hierarchy{}, WorldTransform{});
     by_uuid_.emplace(id, e);
     link_child(world_.alive(parent_entity) ? parent_entity : kNullEntity, e);
     return e;

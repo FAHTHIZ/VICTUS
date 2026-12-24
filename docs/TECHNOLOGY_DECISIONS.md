@@ -10249,3 +10249,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** The renderer interpolates per-point central-difference tangents along each segment; fibres narrower than 1.5 pixels are shaded with the BSDF integrated across their width (`fibre::eval_wide(..., fast = true)`, 4-point Gauss-Legendre; `hair_wide=0` restores random h); the default shadow density is 0.4, longitudinal roughness 0.2 and per-fibre wander 0.5 (`FibreOptions::wander`, was 1); the body's shadow on fibres uses a 12 mm offset toward the light with bilinear taps; and with `fibres=1` skin under the scalp mask is painted towards the hair's root colour, as production scalps are.
 
 **Consequences:** `docs/images/mimic/nova_fibres_2026-12-24.jpg` shows cards, the first fibre pass and this pass side by side: highlights run along locks without grain or dashes, and the crown seen from above shows dark roots instead of skin. Drawing takes about 31 s instead of 15 s at 480x480 (3x supersampled, 2 cores); total about 40 s. The scalp tint is a review-tool shortcut, not a skin-map change.
+
+### ADR-1058: Scene entities are created with their WorldTransform
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** `Scene::create` built entities with Id, Name, Transform and Hierarchy; the first `update_transforms` then added `WorldTransform` to every new entity, moving each one to another archetype (copying all its components and swap-removing the old row) right after it was created and loaded.
+
+**Decision:** `Scene::create` includes a default (identity) `WorldTransform` in its `create_with` call (ADR-1007), so the first update writes the matrix in place.
+
+**Consequences:** Callgrind counts for `Scene::load` in `scene/load_10k` drop from 197.0 to 178.9 million instructions and the median from 17.0 ms to 15.6 ms (three interleaved runs of 15 repetitions on the 2-vCPU Xeon, Release). `get<WorldTransform>` on a newly created entity now returns an identity matrix instead of null until the first update; the full test suite passes (one expression test that seeds from random entity UUIDs fails intermittently with or without this change). Batching the components read by `load_components` into one archetype move was also measured: the benchmark scene has at most one extra component per entity, so it added 11 million instructions and was not kept.

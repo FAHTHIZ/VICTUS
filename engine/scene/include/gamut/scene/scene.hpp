@@ -47,7 +47,8 @@ struct Hierarchy {
     Entity prev_sibling;
     std::uint32_t depth{0};
 };
-// Computed each frame by Scene::update_transforms().
+// Added by Scene::create (ADR-1058) and computed each frame by Scene::update_transforms();
+// identity until the first update.
 struct WorldTransform {
     math::Mat4 matrix;
 };

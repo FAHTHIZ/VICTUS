@@ -77,6 +77,18 @@ TEST_CASE("scene: find_descendant and attach_to_socket") {
     CHECK(s.attach_to_socket(character, character, "Socket.Hand.R").is_null());
 }
 
+TEST_CASE("scene: entities are created with an identity WorldTransform that updates in place") {
+    Scene s;
+    const Entity e = s.create("e");
+    REQUIRE(s.world().get<WorldTransform>(e) != nullptr);
+    CHECK(near(s.world().get<WorldTransform>(e)->matrix.transform_point({1, 2, 3}), {1, 2, 3}));
+    const std::uint64_t before = s.world().structural_version();
+    s.world().get<Transform>(e)->position = {4, 0, 0};
+    s.update_transforms(); // no archetype move: the component already exists
+    CHECK(s.world().structural_version() == before);
+    CHECK(near(s.world().get<WorldTransform>(e)->matrix.transform_point({}), {4, 0, 0}));
+}
+
 TEST_CASE("scene: world transforms propagate parent before child") {
     Scene s;
     const Entity root = s.create("root");
