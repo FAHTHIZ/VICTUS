@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1063: Sphere post-process volumes are outlined as spheres
+
+**Status:** Accepted (2026-12-24). Extends ADR-0418 and ADR-1053.
+
+**Context.** ADR-1053 added sphere post-process volumes, but Studio still outlined a selected one with its bounding cube, so the corners suggested coverage the volume does not have and the shape could not be judged against walls.
+
+**Decision.** `gameplay::post_volume_outline` (in `post_volume_outline.hpp`, kept out of `gameplay.hpp` so the big header is untouched) returns the line segments of a volume's shape in world space: the 12 box edges, or three great circles (48 segments each by default, clamped 8 to 1024) of the sphere put through the entity's matrix, so a non-uniform scale gives the same ellipsoid `post_volume_factor` measures. Studio draws it as the selection outline of a non-global volume that has no mesh renderer of its own; picking and framing keep the bounding cube.
+
+**Consequences.** The outline matches the region the volume affects. Not covered: the blend distance shell is not drawn, and the Show Bounds overlay still shows the world-axis bounding box. Evidence: `gamut_gameplay_tests` "post-process volumes: Studio outlines a sphere as three circles on its surface (ADR-1063)" checks that every outline point has full factor and points 5% further out have none, under a non-uniform scale.
+
 ### ADR-1062: Scene params and 2D gravity in the developer console
 
 **Status:** Accepted (2026-12-24). Extends ADR-1054.

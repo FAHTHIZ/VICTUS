@@ -465,7 +465,7 @@ TEST_CASE("editor: overdraw view toggles the viewport debug view without touchin
     CHECK(h.ed->render_stats().main_batches > 0);
 }
 
-TEST_CASE("editor: Texel Density view mode with a saved target (ADR-1061)") {
+TEST_CASE("editor: Texel Density view mode with a saved target (ADR-1061), sphere volume outline (ADR-1063)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
@@ -485,6 +485,18 @@ TEST_CASE("editor: Texel Density view mode with a saved target (ADR-1061)") {
     CHECK(prefs->find("\"texel_density\"") != std::string::npos);
     ed.set_debug_view(render::DebugView::None);
     ed.set_texel_density_target(512.0f);
+    h.frames(1);
+
+    // A selected sphere post-process volume is outlined by its sphere (ADR-1063).
+    const Entity vol = ed.edit_scene().create("Volume");
+    auto& pv = ed.edit_scene().world().add<gameplay::PostProcessVolumeComponent>(vol);
+    pv.shape = gameplay::PostVolumeShape::Sphere;
+    pv.radius = 3.0f;
+    ed.select(vol);
+    h.frames(2);
+    auto* box = ed.edit_scene().world().get<gameplay::PostProcessVolumeComponent>(vol);
+    REQUIRE(box);
+    box->shape = gameplay::PostVolumeShape::Box;
     h.frames(1);
 }
 

@@ -18,6 +18,7 @@
 #include "gamut/procgen/city.hpp"
 #include "gamut/project/starter_materials.hpp"
 #include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/post_volume_outline.hpp"
 #include "gamut/gameplay/spline.hpp"
 #include "gamut/traffic/traffic.hpp"
 
@@ -2167,16 +2168,24 @@ void Editor::draw_overlays_3d(render::SceneRenderer& r) {
     for (const Uuid& u : selection_) {
         const Entity e = s.find(u);
         if (e.is_null()) continue;
-        const math::Aabb local = entity_bounds(e, nullptr);
         const math::Mat4 m = s.world_matrix(e);
-        // Oriented box: transform the 8 corners and draw the 12 edges.
-        math::Vec3 c[8];
-        for (int i = 0; i < 8; ++i)
-            c[i] = m.transform_point({(i & 1) ? local.max.x : local.min.x, (i & 2) ? local.max.y : local.min.y,
-                                      (i & 4) ? local.max.z : local.min.z});
-        static constexpr int kEdges[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3},
-                                              {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
-        for (const auto& edge : kEdges) r.line(c[edge[0]], c[edge[1]], {1.0f, 0.55f, 0.1f, 1});
+        // A post-process volume shows its real shape (a sphere as three circles, ADR-1063).
+        const auto* pv = s.world().get<gameplay::PostProcessVolumeComponent>(e);
+        if (pv && !pv->global && !s.world().has<MeshRendererComponent>(e)) {
+            outline_scratch_.clear();
+            (void)gameplay::post_volume_outline(*pv, m, outline_scratch_);
+            for (const auto& [a, b] : outline_scratch_) r.line(a, b, {1.0f, 0.55f, 0.1f, 1});
+        } else {
+            const math::Aabb local = entity_bounds(e, nullptr);
+            // Oriented box: transform the 8 corners and draw the 12 edges.
+            math::Vec3 c[8];
+            for (int i = 0; i < 8; ++i)
+                c[i] = m.transform_point({(i & 1) ? local.max.x : local.min.x, (i & 2) ? local.max.y : local.min.y,
+                                          (i & 4) ? local.max.z : local.min.z});
+            static constexpr int kEdges[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3},
+                                                  {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+            for (const auto& edge : kEdges) r.line(c[edge[0]], c[edge[1]], {1.0f, 0.55f, 0.1f, 1});
+        }
         for (const auto& l : behaviour_guides(e, false)) r.line(l.a, l.b, l.color);
         // Area light: its rectangle and a short arrow along the lit side.
         if (const auto* l = s.world().get<LightComponent>(e); l && l->type == LightComponent::Type::Area) {

@@ -2875,6 +2875,7 @@ private:
     bool show_navmesh_{false};
     bool show_bounds_{false};
     std::vector<std::pair<math::Vec3, math::Vec3>> bounds_scratch_;
+    std::vector<std::pair<math::Vec3, math::Vec3>> outline_scratch_; // post-process volume shapes (ADR-1063)
     bool show_ik_{false};
     bool show_bones_{false};   // selected characters' bones (ADR-0208)
     bool show_weights_{false}; // weights of the Skeleton card's selected bone

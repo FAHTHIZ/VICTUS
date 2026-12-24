@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Post-process volumes (ADR-0418): fade by distance, weight, priority and per-group overrides.
 #include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/post_volume_outline.hpp"
 #include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
@@ -138,4 +139,38 @@ TEST_CASE("post-process volume: reflected for the inspector and scene files") {
     register_components();
     const scene::ComponentSerializer* pv = scene::SerializerRegistry::instance().by_name("PostProcessVolume");
     REQUIRE(pv);
+}
+
+TEST_CASE("post-process volumes: Studio outlines a sphere as three circles on its surface (ADR-1063)") {
+    PostProcessVolumeComponent v;
+    v.shape = PostVolumeShape::Sphere;
+    v.radius = 2.0f;
+    const math::Mat4 world = math::Mat4::translation({5, 1, -3}) * math::Mat4::scale({1, 1.5f, 1});
+    std::vector<std::pair<math::Vec3, math::Vec3>> lines;
+    REQUIRE(post_volume_outline(v, world, lines, 32) == 96);
+    // every point is on the scaled sphere's surface: the volume's factor is full there and zero just outside
+    v.blend_distance = 0.0f;
+    for (const auto& [a, b] : lines) {
+        CHECK(post_volume_factor(v, world, a) == doctest::Approx(1.0f));
+        const math::Vec3 out = math::Vec3{5, 1, -3} + (a - math::Vec3{5, 1, -3}) * 1.05f;
+        CHECK(post_volume_factor(v, world, out) == doctest::Approx(0.0f));
+    }
+    // the circles close and reach the scaled extent on y
+    float top = -1e9f;
+    for (const auto& [a, b] : lines) top = std::max(top, a.y);
+    CHECK(top == doctest::Approx(1.0f + 3.0f).epsilon(0.01));
+    CHECK(lines.front().first.x == doctest::Approx(lines[31].second.x));
+
+    // boxes keep their 12 edges, global volumes have no outline, and segments are clamped
+    PostProcessVolumeComponent box;
+    box.size = {2, 4, 6};
+    lines.clear();
+    CHECK(post_volume_outline(box, math::Mat4::identity(), lines) == 12);
+    float zmax = 0.0f;
+    for (const auto& [a, b] : lines) zmax = std::max({zmax, a.z, b.z});
+    CHECK(zmax == doctest::Approx(3.0f));
+    box.global = true;
+    CHECK(post_volume_outline(box, math::Mat4::identity(), lines) == 0);
+    lines.clear();
+    CHECK(post_volume_outline(v, world, lines, 2) == 24);
 }

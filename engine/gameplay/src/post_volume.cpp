@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Post-process volumes (ADR-0418): blend environment overrides by camera position.
 #include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/post_volume_outline.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -27,6 +28,37 @@ float post_volume_factor(const PostProcessVolumeComponent& v, const math::Mat4& 
     if (d <= 1e-5f) return weight;
     if (v.blend_distance <= 0.0f || d >= v.blend_distance) return 0.0f;
     return weight * (1.0f - d / v.blend_distance);
+}
+
+std::size_t post_volume_outline(const PostProcessVolumeComponent& v, const math::Mat4& world,
+                                std::vector<std::pair<math::Vec3, math::Vec3>>& out, int segments) {
+    if (v.global) return 0;
+    const std::size_t before = out.size();
+    if (v.shape == PostVolumeShape::Sphere) {
+        const float r = std::max(v.radius, 0.0f);
+        const int n = std::clamp(segments, 8, 1024);
+        for (int axis = 0; axis < 3; ++axis) {
+            const auto at = [&](int i) {
+                const float a = 6.28318530718f * static_cast<float>(i) / static_cast<float>(n);
+                const float c = r * std::cos(a), s = r * std::sin(a);
+                const math::Vec3 p = axis == 0 ? math::Vec3{0, c, s} : axis == 1 ? math::Vec3{c, 0, s} : math::Vec3{c, s, 0};
+                return world.transform_point(p);
+            };
+            math::Vec3 prev = at(0);
+            for (int i = 1; i <= n; ++i) {
+                const math::Vec3 next = at(i);
+                out.emplace_back(prev, next);
+                prev = next;
+            }
+        }
+    } else {
+        const math::Vec3 h = v.size * 0.5f;
+        math::Vec3 c[8];
+        for (int i = 0; i < 8; ++i) c[i] = world.transform_point({(i & 1) ? h.x : -h.x, (i & 2) ? h.y : -h.y, (i & 4) ? h.z : -h.z});
+        static constexpr int kEdges[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+        for (const auto& e : kEdges) out.emplace_back(c[e[0]], c[e[1]]);
+    }
+    return out.size() - before;
 }
 
 namespace {
