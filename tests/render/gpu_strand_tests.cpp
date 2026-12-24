@@ -274,6 +274,111 @@ TEST_CASE("gpu strands: hair draws, keeps coverage when thin, shades and casts s
     CHECK(cascades < sum_lit * 19 / 20);
 }
 
+TEST_CASE("gpu strands: hair under a shadowed spot light transmits through hair in front (ADR-1004)") {
+    // A dense sheet of hair with a second dense sheet 5 mm in front of it towards a shadowed spot
+    // light. The camera looks from behind, at the back sheet. Strands write a solid shadow, so a
+    // plain lookup would put the back sheet in the front sheet's full shadow; the layered hair
+    // lookup lets hair that close through, while an opaque card 10 cm in front still blocks.
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    const SurfaceVertexStage* stage = r.strand_vertex_stage();
+    REQUIRE(stage != nullptr);
+    auto chunk = ctx.create_mesh(make_strand_chunk_mesh(9), "strand_chunk").value();
+    auto card = ctx.create_mesh(make_cube({0.45f, 0.45f, 0.005f}), "card").value();
+    std::vector<math::Mat4> pal;
+    std::uint32_t chunks = 0;
+    hanging_sheet(400, 0.004f, pal, chunks);
+    enum class Front { None, Hair, Card };
+    std::uint32_t local_tiles = 0;
+    auto shot = [&](Front front, bool light, const char* save) {
+        RenderSettings s = RenderSettings::preset(QualityTier::High);
+        s.taa = s.fxaa = s.bloom = s.ssao = s.auto_exposure = false;
+        s.render_scale = 1.0f;
+        s.occlusion_culling = false;
+        s.local_shadows = true;
+        r.set_settings(s);
+        Camera3D cam = Camera3D::look_at({0, 0, -1.2f}, {0, 0, 0}, {0, 1, 0});
+        cam.fov_y = math::radians(45.0f);
+        DirectionalLight sun;
+        sun.intensity = 0.0f;
+        sun.shadows = false;
+        Environment env{};
+        env.sky_zenith = env.sky_horizon = env.ground = {0.02f, 0.02f, 0.02f, 1};
+        env.ambient_intensity = 0.05f;
+        r.begin(cam, sun, env);
+        if (light) {
+            SpotLight l;
+            l.position = {0, 0.15f, 1.2f};
+            l.direction = math::normalize(math::Vec3{0, -0.15f, -1.2f});
+            l.intensity = 40.0f;
+            l.range = 4.0f;
+            l.inner_angle = 0.4f;
+            l.outer_angle = 0.5f;
+            l.cast_shadows = true;
+            r.add_spot_light(l);
+        }
+        Material m;
+        m.base_color = {1, 1, 1, 1};
+        m.roughness = 0.3f;
+        m.hair = true;
+        m.vertex_stage = stage;
+        const float pixel = 2.0f * std::tan(cam.fov_y * 0.5f) / static_cast<float>(H);
+        m.shader_params[0] = {1.0f, pixel, 0.002f, 0.0f};
+        const math::Aabb bounds{{-0.35f, -0.35f, -0.05f}, {0.35f, 0.35f, 0.1f}};
+        const std::uint32_t per = strand_chunk_matrices(9);
+        // The back sheet (seen by the camera) and, 5 mm towards the light, the front one.
+        for (std::uint32_t c = 0; c < chunks; ++c)
+            r.submit_skinned(chunk, m, math::Mat4::identity(), std::span(pal).subspan(c * per, per), bounds, 1000 + c);
+        if (front == Front::Hair)
+            for (std::uint32_t c = 0; c < chunks; ++c)
+                r.submit_skinned(chunk, m, math::Mat4::translation({0, 0, 0.005f}), std::span(pal).subspan(c * per, per), bounds,
+                                 2000 + c);
+        if (front == Front::Card) {
+            Material g;
+            g.base_color = {0.5f, 0.5f, 0.5f, 1};
+            r.submit(card, g, math::Mat4::translation({0, 0, 0.12f}));
+        }
+        auto target = test::make_target(W, H);
+        auto cmd = dev.begin_commands();
+        REQUIRE(r.render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+        cmd.submit_and_wait();
+        if (light) local_tiles = r.stats().local_shadow_tiles;
+        auto px = dev.read_texture(target).value();
+        test::save_output(save, W, H, px);
+        dev.destroy(target);
+        return px;
+    };
+    // Brightness the spot adds over the sheet's centre (the sheet spans +-0.3 m at 1.2 m).
+    const int half = static_cast<int>(0.2f / (1.2f * std::tan(math::radians(22.5f))) * (H / 2.0f));
+    const int cx = W / 2, cy = H / 2;
+    auto lit_by_spot = [&](const std::vector<std::uint8_t>& on, const std::vector<std::uint8_t>& off) {
+        long sum = 0;
+        for (int y = cy - half; y < cy + half; ++y)
+            for (int x = cx - half; x < cx + half; ++x) {
+                const std::size_t i = (static_cast<std::size_t>(y) * W + x) * 4;
+                sum += std::max(0, lum(on, i) - lum(off, i));
+            }
+        return sum;
+    };
+    const long alone = lit_by_spot(shot(Front::None, true, "strands_spot_alone"), shot(Front::None, false, "strands_spot_alone_dark"));
+    CHECK(local_tiles == 1);
+    const long behind_hair =
+        lit_by_spot(shot(Front::Hair, true, "strands_spot_behind_hair"), shot(Front::Hair, false, "strands_spot_behind_hair_dark"));
+    const long behind_card =
+        lit_by_spot(shot(Front::Card, true, "strands_spot_behind_card"), shot(Front::Card, false, "strands_spot_behind_card_dark"));
+    MESSAGE("spot light on the back sheet: alone " << alone << ", behind 5 mm of hair " << behind_hair << ", behind a card "
+                                                   << behind_card);
+    CHECK(alone > 0);
+    CHECK(behind_hair > alone / 2);
+    CHECK(behind_card < alone / 4);
+    ctx.destroy(chunk);
+    ctx.destroy(card);
+}
+
 TEST_CASE("gpu strands: TAA and motion vectors draw moving strands (ADR-0369)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;

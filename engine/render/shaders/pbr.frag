@@ -1113,6 +1113,49 @@ float local_shadow(LocalLight l, vec3 Ld, float dist, vec3 N) {
     return sum / 9.0;
 }
 
+// One hardware-filtered lookup of a local light's shadow tile at world position `pos` (no normal
+// offset, no PCF kernel): the building block of the layered hair lookup below. `tile` is the
+// light's tile, the cube face already chosen for a point light.
+float local_shadow_tap(int tile, vec3 pos) {
+    LocalLight m = LOCAL_LIGHT(uint(lighting.local_shadow.z) + uint(tile));
+    mat4 M = mat4(m.position_range, m.color_intensity, m.direction_cos_outer, m.spot);
+    vec4 p4 = M * vec4(pos, 1.0);
+    if (p4.w <= 1e-5) return 1.0;
+    vec3 p = p4.xyz / p4.w;
+    if (p.z >= 1.0) return 1.0;
+    float n = lighting.local_shadow.y;
+    float scale = 1.0 / n;
+    vec2 origin = vec2(mod(float(tile), n), floor(float(tile) / n)) * scale;
+    float texel = lighting.local_shadow.x;
+    vec2 lo = origin + vec2(texel * 1.5), hi = origin + vec2(scale - texel * 1.5);
+    return texture(u_local_shadow, vec3(clamp(p.xy, lo, hi), p.z));
+}
+
+// Local light visibility through hair (ADR-1004), the spot and point light twin of hair_shadow:
+// strands write a solid shadow into the atlas, so a plain lookup turns every strand behind
+// another one black under a flashlight. Three single lookups offset towards the light (a few
+// texels of this light at this distance) separate the hair just in front of the fragment, which
+// transmits by Beer-Lambert over its depth band, from opaque casters farther along. Three taps
+// instead of the 3x3 kernel of local_shadow.
+float hair_local_shadow(LocalLight l, vec3 Ld, float dist, float density) {
+    float slot = mod(l.spot.z + 0.5, 4096.0) - 0.5;
+    if (lighting.local_shadow.w < 0.5 || slot < 0.5) return 1.0;
+    int tile = int(slot + 0.5) - 1;
+    if (l.spot.y < 0.5) {
+        vec3 d = -Ld;
+        vec3 a = abs(d);
+        tile += (a.x >= a.y && a.x >= a.z) ? (d.x >= 0.0 ? 0 : 1) : (a.y >= a.z ? (d.y >= 0.0 ? 2 : 3) : (d.z >= 0.0 ? 4 : 5));
+    }
+    float texel = dist * l.spot.w; // metres per shadow texel here
+    float reach = dist * 0.5;      // never sample past the light
+    float d0 = min(max(0.002, 1.5 * texel), reach);
+    float d1 = min(max(0.01, 3.0 * texel), reach), d2 = min(max(0.03, 6.0 * texel), reach);
+    float v0 = local_shadow_tap(tile, v_world_pos + Ld * d0);
+    float v1 = max(local_shadow_tap(tile, v_world_pos + Ld * d1), v0);
+    float v2 = max(local_shadow_tap(tile, v_world_pos + Ld * d2), v1);
+    return v0 + (v1 - v0) * exp(-density * 0.5 * (d0 + d1)) + (v2 - v1) * exp(-density * 0.5 * (d1 + d2));
+}
+
 // World-space triplanar mapping (ADR-0197). Each texture is projected along the three world axes
 // and the projections are blended by the surface normal, so scaled boxes, terrain-like blocks and
 // meshes without good UVs tile evenly at uv_transform.xy repeats per metre. The projected u axis
@@ -1405,7 +1448,7 @@ vec3 hair_lighting(vec3 albedo, float roughness, float occlusion, vec3 V) {
                 atten *= t * t;
             }
             if (atten <= 0.0) continue;
-            if (l.spot.y < 1.5) atten *= local_shadow(l, Ld, dist, fake_n);
+            if (l.spot.y < 1.5) atten *= hair_local_shadow(l, Ld, dist, density);
             if (atten <= 0.0) continue;
             vec3 radiance = l.color_intensity.rgb * l.color_intensity.w * atten;
             if (l.spot.y < 1.5) radiance *= local_cookie(l, v_world_pos);

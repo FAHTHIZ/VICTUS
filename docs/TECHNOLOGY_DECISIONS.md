@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1004: Hair reads local-light shadows as layered transmittance
+
+**Status:** Accepted (2026-12-24).
+
+**Context.** Strands cast into the local-light shadow tiles as solid depth. Hair lit by a shadowed spot or point light therefore took the full 9-tap PCF shadow of the hair in front of it, so everything behind the outermost layer went black. Real hair is lit from inside: the sun path already reads the layered Beer-Lambert lookup `hair_shadow` (Frostbite 2019, https://advances.realtimerendering.com/s2019/hair_presentation_final.pdf; deep opacity map ADR-0986). Local lights had no equivalent.
+
+**Decision.** `hair_local_shadow` in `pbr.frag` replaces the PCF kernel for hair fragments under local lights. It takes three single hardware-compare taps, each moved toward the light by d0 = max(2 mm, 1.5 texels), d1 = max(1 cm, 3 texels) and d2 = max(3 cm, 6 texels), all capped at half the light distance, where a texel is the tile's world size at that distance. The three visibilities are combined with the same Beer-Lambert weighting and material `hair_shadow_density` as the sun's `hair_shadow`: hair a few millimetres behind other hair is mostly lit, while a solid occluder blocks every tap. Non-hair surfaces keep the 9-tap kernel.
+
+**Consequences.** On the new GPU test (spot light behind a sheet of hair), hair behind 5 mm of other hair keeps 96 % of the light it gets alone (1 527 407 against 1 589 800 summed), while hair behind an opaque card gets 0. Strand fragments under local lights take 3 shadow taps instead of 9. Local lights still have no deep opacity map: the depth-offset taps estimate how much hair lies in front, but do not count fibres, so very dense hair under a spot light is lit somewhat deeper than under the sun.
+
 ### ADR-1003: Player console variables for the frame cap, an FPS overlay, bus volumes and screenshots
 
 **Status:** Accepted (2026-12-24).
