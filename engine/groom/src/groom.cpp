@@ -473,6 +473,7 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
     const auto run = [&](std::size_t first, std::size_t last) {
     std::vector<float> bx(rows * kLanes), by(rows * kLanes), bz(rows * kLanes); // blended curve
     std::vector<float> cx(rows * kLanes), cy(rows * kLanes), cz(rows * kLanes); // clump curve
+    std::vector<Vec3> kb(per_guide);                                             // blended guide knots
     for (std::size_t b0 = first; b0 < last; b0 += kLanes) {
         const std::size_t lanes = std::min(kLanes, last - b0);
         float rx[kLanes]{}, ry[kLanes]{}, rz[kLanes]{};           // reference axis
@@ -494,14 +495,18 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
             ox[l] = s.offset.x, oy[l] = s.offset.y, oz[l] = s.offset.z;
             wid[l] = s.width * width_scale;
             seed[l] = s.seed;
+            // The three guides share each sample's segment and parameter, so blend their knots once
+            // (only those the strand reaches) and interpolate the blend: one lerp per point instead
+            // of three. Unused blend slots point at the first guide with weight 0: no branches.
+            const float reach = std::clamp(std::max(s.length, 1.0f / static_cast<float>(st.segments)), 0.0f, 1.0f) * spans;
+            const std::size_t knots = std::min<std::size_t>(static_cast<std::size_t>(reach) + 2, per_guide);
+            for (std::size_t m = 0; m < knots; ++m) kb[m] = g0[m] * w0 + g1[m] * w1 + g2[m] * w2;
             for (std::uint32_t j = 0; j <= pts; ++j) {
                 const float sg = j < pts ? static_cast<float>(j) * inv_last * s.length : 1.0f / static_cast<float>(st.segments);
                 const float f = std::clamp(sg, 0.0f, 1.0f) * spans;
                 const std::uint32_t i = std::min(static_cast<std::uint32_t>(f), last_seg);
                 const float t = f - static_cast<float>(i);
-                // Unused blend slots point at the first guide with weight 0: no branches.
-                const Vec3 b = lerp3(g0[i], g0[i + step], t) * w0 + lerp3(g1[i], g1[i + step], t) * w1 +
-                               lerp3(g2[i], g2[i + step], t) * w2;
+                const Vec3 b = lerp3(kb[i], kb[i + step], t);
                 const Vec3 c = lerp3(gc[i], gc[i + step], t);
                 const std::size_t k = j * kLanes + l;
                 bx[k] = b.x, by[k] = b.y, bz[k] = b.z;
