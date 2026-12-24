@@ -133,7 +133,7 @@ constexpr const char* kUsage =
     "  compare <reference> <test> [--heatmap PNG] [--json F] [--max-flip X] ...  perceptual image/sequence diff (FLIP, SSIM)\n"
     "  check <project>                                            validate scenes and script syntax\n"
     "  strings <project> [--write] [--no-speakers]                add dialogue #id keys to the default locale's table\n"
-    "  strings-sheet <project> --export F.csv | --import F.csv [--write]  string tables <-> CSV sheet for translators\n"
+    "  strings-sheet <project> --export F | --import F [--locale L] [--write]  string tables <-> CSV, PO or XLIFF\n"
     "  plugins <project> [--load] [--new NAME]                    list, load or create native plugins\n"
     "  export <project> --out DIR [--name EXE] [--player PATH]    package a runnable game folder\n"
     "         [--sign-key FILE] [--no-compress] [--compression-level N]  ...sign / compress game.vpak\n"
@@ -2096,17 +2096,25 @@ int cmd_strings(const std::vector<std::string>& a) {
 
 int cmd_strings_sheet(const std::vector<std::string>& a) {
     cli::Parser p("gamut strings-sheet",
-                  "Exchange string tables with translators as one CSV sheet: --export writes key,<locale>... "
-                  "rows for every assets/localization/*.vstrings; --import reads such a sheet (comma, semicolon or tab "
-                  "separated) and, with --write, adds and changes strings (empty cells never delete; new locale columns "
-                  "create tables). Exit 3 when an import would change tables (without --write), 1 on errors");
+                  "Exchange string tables with translators. The file extension picks the format: .csv is one sheet "
+                  "with key,<locale>... rows for every assets/localization/*.vstrings; .po (gettext, .pot for a "
+                  "template) and .xlf / .xliff (XLIFF 1.2; 2.0 is read too) hold one language, the default locale as "
+                  "the source text. --import reads such a file and, with --write, adds and changes strings (empty cells "
+                  "and untranslated or fuzzy entries never delete; new locales create tables). Exit 3 when an import "
+                  "would change tables (without --write), 1 on errors");
     p.positional("project", "project folder", true)
-        .option("export", "write the sheet to this .csv file")
-        .option("import", "read this .csv sheet")
+        .option("export", "write the strings to this .csv, .po, .pot, .xlf or .xliff file")
+        .option("import", "read this .csv, .po or .xlf / .xliff file")
+        .option("locale", "PO / XLIFF: the target language to export, or to import as (default: the file's language)")
         .flag("write", "with --import: save the changed tables (default: report only)");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
     if (p.get("export").empty() == p.get("import").empty()) return error("give exactly one of --export FILE or --import FILE");
+    const std::string& exchange_file = p.get("export").empty() ? p.get("import") : p.get("export");
+    const auto format = gameui::exchange_format_for(exchange_file);
+    if (!format) return error(exchange_file + ": use a .csv, .po, .pot, .xlf or .xliff file");
+    const std::string& locale_arg = p.get("locale");
+    if (!locale_arg.empty() && !gameui::valid_locale_code(locale_arg)) return error("'" + locale_arg + "' is not a locale code");
     auto proj = project::Project::open(p.get("project"));
     if (!proj) return error(proj.error().message);
     const fs::Path dir = proj->root() / "assets" / std::string(gameui::kLocalizationFolder);
@@ -2143,14 +2151,36 @@ int cmd_strings_sheet(const std::vector<std::string>& a) {
         }
         for (std::size_t i = 0; i < codes.size(); ++i) cols.emplace_back(codes[i], &tables[i]);
         const gameui::StringsSheet sheet = gameui::sheet_from_tables(cols);
-        if (auto st = fs::write_text_atomic(p.get("export"), gameui::write_strings_csv(sheet)); !st) return error(st.error().message);
-        std::printf("%zu key(s) x %zu locale(s) written to %s\n", sheet.keys.size(), sheet.locales.size(), p.get("export").c_str());
+        std::string out;
+        std::string target;
+        const bool pot = exchange_file.size() >= 4 && exchange_file.ends_with(".pot");
+        if (*format == gameui::ExchangeFormat::Csv) {
+            out = gameui::write_strings_csv(sheet);
+        } else {
+            // One target language: --locale, else the only translation the project has.
+            if (!locale_arg.empty()) target = locale_arg;
+            else if (codes.size() == 2) target = codes[1];
+            else if (!pot)
+                return error(codes.size() < 2 ? std::string("the project has no translation yet; give --locale for the new language")
+                                              : std::string("the project has several translations; give --locale"));
+            if (target == def) return error("--locale is the default locale, which is the source text");
+            if (pot) target.clear();
+            out = *format == gameui::ExchangeFormat::Po ? gameui::write_strings_po(sheet, def, target)
+                                                         : gameui::write_strings_xliff(sheet, def, target);
+        }
+        if (auto st = fs::write_text_atomic(exchange_file, out); !st) return error(st.error().message);
+        if (*format == gameui::ExchangeFormat::Csv)
+            std::printf("%zu key(s) x %zu locale(s) written to %s\n", sheet.keys.size(), sheet.locales.size(), exchange_file.c_str());
+        else
+            std::printf("%zu key(s) (%s -> %s) written to %s\n", sheet.keys.size(), def.c_str(), target.empty() ? "template" : target.c_str(),
+                        exchange_file.c_str());
         return 0;
     }
     auto csv = fs::read_text(p.get("import"));
     if (!csv) return error(csv.error().message);
-    auto sheet = gameui::parse_strings_csv(*csv);
+    auto sheet = gameui::parse_strings_exchange(*format, *csv, locale_arg);
     if (!sheet) return error(p.get("import") + ": " + sheet.error().message);
+    if (sheet->skipped > 0) std::printf("%zu untranslated or fuzzy entr%s not imported\n", sheet->skipped, sheet->skipped == 1 ? "y" : "ies");
     std::size_t pending = 0;
     std::vector<std::pair<fs::Path, std::string>> writes;
     for (const std::string& code : sheet->locales) {

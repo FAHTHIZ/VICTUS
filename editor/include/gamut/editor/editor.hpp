@@ -1582,7 +1582,11 @@ public:
     // (default `<project>/localization.csv`, outside assets/ so it is not imported), and import a
     // sheet back as one undo step. Empty cells never delete; new locale columns create tables.
     Result<fs::Path> export_string_sheet(const fs::Path& path = {});
+    // Import also reads gettext .po and XLIFF .xlf / .xliff files (ADR-1002), one language each.
     Result<gameui::SheetImport> import_string_sheet(const fs::Path& path);
+    // One language for a translation tool (ADR-1002): `format` Po or Xliff, the default locale as
+    // the source text; default path `<project>/localization-<locale>.po` / `.xlf`.
+    Result<fs::Path> export_string_translation(std::string_view locale, gameui::ExchangeFormat format, const fs::Path& path = {});
     bool string_tables_undo();
     bool string_tables_redo();
     [[nodiscard]] bool string_tables_can_undo() const noexcept { return !string_undo_.empty(); }

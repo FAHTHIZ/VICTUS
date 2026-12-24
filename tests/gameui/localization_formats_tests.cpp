@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+// gettext PO and XLIFF exchange for string tables (ADR-1002).
+#include "gamut/gameui/localization_exchange.hpp"
+
+#include "doctest.h"
+
+#include <string>
+
+using namespace gamut;
+using namespace gamut::gameui;
+
+namespace {
+StringTable table(std::string_view json) {
+    auto t = StringTable::parse(json);
+    REQUIRE(t);
+    return std::move(*t);
+}
+
+StringsSheet sample() {
+    static const StringTable en = table(R"({"name":"English","strings":{"menu":{"start":"Start","quit":"Quit \"now\""},
+        "multi":"line one\nline two","amp":"Fish & <chips>","only_en":"Hello"}})");
+    static const StringTable fr = table(R"({"strings":{"menu":{"start":"Démarrer"},"multi":"ligne un\nligne deux","amp":"Poisson & <frites>"}})");
+    return sheet_from_tables({{"en", &en}, {"fr", &fr}});
+}
+
+std::optional<std::string> value(const StringsSheet& s, std::string_view key) {
+    for (std::size_t i = 0; i < s.keys.size(); ++i)
+        if (s.keys[i] == key) return s.cells[i][0];
+    return std::nullopt;
+}
+} // namespace
+
+TEST_CASE("strings po: export writes msgctxt keys, source text and translations, and reads back (ADR-1002)") {
+    const StringsSheet sheet = sample();
+    const std::string po = write_strings_po(sheet, "en", "fr");
+    CHECK(po.find("\"Language: fr\\n\"") != std::string::npos);
+    CHECK(po.find("\"Content-Type: text/plain; charset=UTF-8\\n\"") != std::string::npos);
+    CHECK(po.find("msgctxt \"menu.start\"\nmsgid \"Start\"\nmsgstr \"Démarrer\"\n") != std::string::npos);
+    CHECK(po.find("msgctxt \"menu.quit\"\nmsgid \"Quit \\\"now\\\"\"\nmsgstr \"\"\n") != std::string::npos);
+    CHECK(po.find("msgid \"\"\n\"line one\\n\"\n\"line two\"\n") != std::string::npos);
+
+    auto back = parse_strings_po(po);
+    REQUIRE(back);
+    REQUIRE(back->locales == std::vector<std::string>{"fr"});
+    CHECK(back->keys == sheet.keys);
+    CHECK(value(*back, "menu.start") == "Démarrer");
+    CHECK(value(*back, "multi") == "ligne un\nligne deux");
+    CHECK(value(*back, "amp") == "Poisson & <frites>");
+    CHECK_FALSE(value(*back, "menu.quit").has_value()); // untranslated
+    CHECK(back->skipped == 2);                           // menu.quit and only_en
+
+    // A template (no target) has the key as msgid where the source lacks text.
+    const std::string pot = write_strings_po(sheet, "fr", "");
+    CHECK(pot.find("#. No fr text; the key is shown as the source.\nmsgctxt \"only_en\"\nmsgid \"only_en\"\nmsgstr \"\"") != std::string::npos);
+    auto tmpl = parse_strings_po(pot, "de");
+    REQUIRE(tmpl);
+    CHECK(tmpl->locales == std::vector<std::string>{"de"});
+    CHECK(tmpl->skipped == tmpl->keys.size());
+    CHECK_FALSE(parse_strings_po(pot)); // no Language: and no locale given
+}
+
+TEST_CASE("strings po: fuzzy, obsolete, comments, escapes and errors (ADR-1002)") {
+    const std::string po = "# translator comment\n"
+                           "msgid \"\"\nmsgstr \"\"\n\"Language: pt_BR\\n\"\n\n"
+                           "#: menu.lua:3\n#, fuzzy\nmsgctxt \"a\"\nmsgid \"A\"\nmsgstr \"Aa\"\n\n"
+                           "msgctxt \"b\"\nmsgid \"B\"\nmsgstr \"tab\\there \\x41\\101\"\n"
+                           "msgctxt \"c\"\nmsgid \"C\"\nmsgstr \"\"\n\"joined \"\n\"text\"\n\n"
+                           "#~ msgctxt \"old\"\n#~ msgid \"Old\"\n#~ msgstr \"Velho\"\n";
+    auto s = parse_strings_po(po);
+    REQUIRE(s);
+    CHECK(s->locales == std::vector<std::string>{"pt-BR"});
+    CHECK(s->keys == std::vector<std::string>{"a", "b", "c"});
+    CHECK_FALSE(value(*s, "a").has_value());
+    CHECK(value(*s, "b") == "tab\there AA");
+    CHECK(value(*s, "c") == "joined text");
+    CHECK(s->skipped == 1);
+
+    CHECK_FALSE(parse_strings_po("msgid \"x\"\nmsgstr \"y\"\n", "fr")); // no msgctxt key
+    CHECK_FALSE(parse_strings_po("msgctxt \"k\"\nmsgid \"x\"\nmsgid_plural \"xs\"\nmsgstr[0] \"a\"\nmsgstr[1] \"b\"\n", "fr"));
+    CHECK_FALSE(parse_strings_po("msgctxt \"k\"\nmsgid \"x\"\nmsgstr \"a\"\nmsgctxt \"k\"\nmsgid \"x\"\nmsgstr \"b\"\n", "fr"));
+    CHECK_FALSE(parse_strings_po("msgctxt \"k\"\nmsgid \"x\nmsgstr \"a\"\n", "fr"));
+    CHECK_FALSE(parse_strings_po("bogus \"k\"\n", "fr"));
+    const auto bad = parse_strings_po("msgctxt \"k\"\nmsgid \"x\"\nmsgstr \"\\q\"\n", "fr");
+    REQUIRE_FALSE(bad);
+    CHECK(bad.error().message.find("line 3") != std::string::npos);
+}
+
+TEST_CASE("strings xliff: 1.2 export reads back, states and escapes (ADR-1002)") {
+    const StringsSheet sheet = sample();
+    const std::string x = write_strings_xliff(sheet, "en", "fr");
+    CHECK(x.find("source-language=\"en\" target-language=\"fr\"") != std::string::npos);
+    CHECK(x.find("<source>Fish &amp; &lt;chips&gt;</source>") != std::string::npos);
+    CHECK(x.find("<target state=\"needs-translation\"></target>") != std::string::npos);
+    auto back = parse_strings_xliff(x);
+    REQUIRE(back);
+    CHECK(back->locales == std::vector<std::string>{"fr"});
+    CHECK(back->keys == sheet.keys);
+    CHECK(value(*back, "amp") == "Poisson & <frites>");
+    CHECK(value(*back, "multi") == "ligne un\nligne deux");
+    CHECK(value(*back, "menu.start") == "Démarrer");
+    CHECK_FALSE(value(*back, "menu.quit").has_value());
+    CHECK(back->skipped == 2);
+}
+
+TEST_CASE("strings xliff: tool-written 1.2 and 2.0 files, inline markup, groups and refusals (ADR-1002)") {
+    const std::string v12 = "\xEF\xBB\xBF<?xml version='1.0'?>\n<!-- from a CAT tool -->\n"
+                            "<xliff version='1.2'><file source-language='en' target-language='de' datatype='plaintext' original='x'>"
+                            "<header><note>hi</note></header><body><group id='g'>"
+                            "<trans-unit id='1' resname='hud.score'><source>Score</source><target state='final'>Punkte <g id='b'>jetzt</g><x id='p'/>!</target></trans-unit>"
+                            "</group><trans-unit id='hud.lives'><source>Lives</source><target><![CDATA[Leben <3]]> &#x263A;&#65;</target></trans-unit>"
+                            "<trans-unit id='hud.new'><source>New</source><target state='new'>Neu</target></trans-unit>"
+                            "</body></file></xliff>";
+    auto a = parse_strings_xliff(v12);
+    REQUIRE(a);
+    CHECK(a->locales == std::vector<std::string>{"de"});
+    CHECK(a->keys == std::vector<std::string>{"hud.score", "hud.lives", "hud.new"});
+    CHECK(value(*a, "hud.score") == "Punkte jetzt!");
+    CHECK(value(*a, "hud.lives") == "Leben <3 \xE2\x98\xBA" "A");
+    CHECK_FALSE(value(*a, "hud.new").has_value());
+
+    const std::string v20 = "<xliff xmlns='urn:oasis:names:tc:xliff:document:2.0' version='2.0' srcLang='en' trgLang='ja'><file id='f'>"
+                            "<unit id='greet'><segment state='translated'><source>Hello</source><target>こんにちは</target></segment></unit>"
+                            "<group id='g'><unit id='bye'><segment state='initial'><source>Bye</source><target>x</target></segment></unit></group>"
+                            "<unit id='two'><segment><source>A.</source><target>あ。</target></segment><ignorable><source> </source><target> </target></ignorable>"
+                            "<segment><source>B.</source><target>い。</target></segment></unit>"
+                            "</file></xliff>";
+    auto b = parse_strings_xliff(v20, "ja-JP");
+    REQUIRE(b);
+    CHECK(b->locales == std::vector<std::string>{"ja-JP"});
+    CHECK(value(*b, "greet") == "こんにちは");
+    CHECK_FALSE(value(*b, "bye").has_value());
+    CHECK(value(*b, "two") == "あ。 い。");
+
+    CHECK_FALSE(parse_strings_xliff("<!DOCTYPE x [<!ENTITY a 'b'>]><xliff version='1.2'/>", "fr"));
+    CHECK_FALSE(parse_strings_xliff("<xliff version='1.2'><file><body><trans-unit id='a'><target>&bogus;</target></trans-unit></body></file></xliff>", "fr"));
+    CHECK_FALSE(parse_strings_xliff("<xliff version='1.2'><file><body></file></xliff>", "fr"));
+    CHECK_FALSE(parse_strings_xliff("<root/>", "fr"));
+    CHECK_FALSE(parse_strings_xliff("<xliff version='1.2'><file><body><trans-unit id='a'/><trans-unit id='a'/></body></file></xliff>", "fr"));
+}
+
+TEST_CASE("strings exchange: format from file name and import into a table (ADR-1002)") {
+    CHECK(exchange_format_for("a/b/strings.CSV") == ExchangeFormat::Csv);
+    CHECK(exchange_format_for("fr.po") == ExchangeFormat::Po);
+    CHECK(exchange_format_for("game.pot") == ExchangeFormat::Po);
+    CHECK(exchange_format_for("fr.xlf") == ExchangeFormat::Xliff);
+    CHECK(exchange_format_for("fr.XLIFF") == ExchangeFormat::Xliff);
+    CHECK_FALSE(exchange_format_for("fr.json").has_value());
+    CHECK_FALSE(exchange_format_for("noext").has_value());
+
+    auto sheet = parse_strings_exchange(ExchangeFormat::Po, write_strings_po(sample(), "en", "fr"));
+    REQUIRE(sheet);
+    SheetImport rep;
+    auto doc = apply_strings_sheet(R"({"strings":{"menu":{"start":"Ancien"}}})", *sheet, "fr", rep);
+    REQUIRE(doc);
+    CHECK(rep.changed == 1);
+    CHECK(rep.added == 2); // multi, amp
+    auto t = StringTable::parse(*doc);
+    REQUIRE(t);
+    CHECK(*t->find("menu.start") == "Démarrer");
+    CHECK(t->find("menu.quit") == nullptr); // untranslated entries never create strings
+}

@@ -4571,6 +4571,47 @@ TEST_CASE("editor: String Tables export a CSV sheet and import translations as o
     CHECK(bad.error().message.find("translated.csv") != std::string::npos);
 }
 
+TEST_CASE("editor: String Tables export one language as PO / XLIFF and import it back (ADR-1002)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Po", "Po", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    std::filesystem::remove_all(ed.project()->root() / "assets" / "localization");
+    ed.reload_string_tables();
+    REQUIRE(ed.add_string_key("menu.start", "Start").ok());
+    REQUIRE(ed.add_language("fr", "Francais").ok());
+    auto po = ed.export_string_translation("fr", gameui::ExchangeFormat::Po);
+    REQUIRE(po);
+    CHECK(*po == ed.project()->root() / "localization-fr.po");
+    auto text = fs::read_text(*po);
+    REQUIRE(text);
+    CHECK(text->find("msgctxt \"menu.start\"\nmsgid \"Start\"\nmsgstr \"\"") != std::string::npos);
+    auto xlf = ed.export_string_translation("fr", gameui::ExchangeFormat::Xliff);
+    REQUIRE(xlf);
+    CHECK(xlf->extension() == ".xlf");
+    CHECK_FALSE(ed.export_string_translation("de", gameui::ExchangeFormat::Po));
+    CHECK_FALSE(ed.export_string_translation(ed.project()->settings().default_locale, gameui::ExchangeFormat::Po));
+
+    // The translator's tool fills the entry; importing it changes the French table only.
+    std::string filled = *text;
+    const std::string empty = "msgid \"Start\"\nmsgstr \"\"";
+    filled.replace(filled.find(empty), empty.size(), "msgid \"Start\"\nmsgstr \"Commencer\"");
+    REQUIRE(fs::write_text_atomic(*po, filled).ok());
+    auto rep = ed.import_string_sheet(*po);
+    REQUIRE(rep);
+    CHECK(rep->added == 1);
+    bool checked = false;
+    for (const auto& c : ed.string_table_columns())
+        if (c.locale == "fr") {
+            REQUIRE(c.table.find("menu.start") != nullptr);
+            CHECK(*c.table.find("menu.start") == "Commencer");
+            checked = true;
+        }
+    CHECK(checked);
+}
+
 TEST_CASE("editor: String Tables window edits translations with undo (ADR-0562, audit S3)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;

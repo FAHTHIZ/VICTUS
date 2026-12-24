@@ -158,11 +158,37 @@ Result<fs::Path> Editor::export_string_sheet(const fs::Path& path) {
     return out;
 }
 
+Result<fs::Path> Editor::export_string_translation(std::string_view locale, gameui::ExchangeFormat format, const fs::Path& path) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project is open");
+    if (format == gameui::ExchangeFormat::Csv) return export_string_sheet(path);
+    reload_string_tables();
+    const std::string& def = project_->settings().default_locale;
+    if (locale == def) return make_error(ErrorCode::InvalidArgument, std::format("'{}' is the source language", locale));
+    std::vector<std::pair<std::string, const gameui::StringTable*>> cols;
+    bool found = false;
+    for (const auto& c : string_columns_) {
+        if (c.locale != def && c.locale != locale) continue;
+        if (!c.error.empty())
+            return make_error(ErrorCode::ParseError, std::format("localization/{}.vstrings does not parse: {}", c.locale, c.error));
+        found = found || c.locale == locale;
+        cols.emplace_back(c.locale, &c.table);
+    }
+    if (!found) return make_error(ErrorCode::NotFound, std::format("the project has no '{}' table", locale));
+    const bool po = format == gameui::ExchangeFormat::Po;
+    const fs::Path out = path.empty() ? project_->root() / std::format("localization-{}.{}", locale, po ? "po" : "xlf") : path;
+    const gameui::StringsSheet sheet = gameui::sheet_from_tables(cols);
+    GAMUT_TRY_STATUS(fs::write_text_atomic(out, po ? gameui::write_strings_po(sheet, def, locale) : gameui::write_strings_xliff(sheet, def, locale)));
+    notify(std::format("String Tables: {} keys ({} -> {}) exported to {}", sheet.keys.size(), def, locale, out.string()));
+    return out;
+}
+
 Result<gameui::SheetImport> Editor::import_string_sheet(const fs::Path& path) {
     if (!db_ || !project_) return make_error(ErrorCode::InvalidArgument, "no project is open");
     auto text = fs::read_text(path, kMaxTableBytes);
     if (!text) return std::move(text).error();
-    auto sheet = gameui::parse_strings_csv(*text);
+    // .po / .xlf / .xliff hold one language (ADR-1002); anything else is read as a CSV sheet.
+    auto sheet = gameui::parse_strings_exchange(gameui::exchange_format_for(path.filename().string()).value_or(gameui::ExchangeFormat::Csv),
+                                                *text);
     if (!sheet) return make_error(sheet.error().code, path.filename().string() + ": " + sheet.error().message);
     gameui::SheetImport total;
     StringTableEdit edit;
@@ -283,13 +309,28 @@ void Editor::draw_string_tables() {
     }
     kit::tooltip("Write every key and language to <project>/localization.csv for translators (Excel, LibreOffice, Google Sheets)");
     ImGui::SameLine();
-    if (ImGui::Button("Import CSV...")) {
+    if (ImGui::Button("Export for Tool...")) ImGui::OpenPopup("##exportlang");
+    kit::tooltip("Write one language as gettext PO (Poedit, Weblate) or XLIFF (Crowdin, memoQ, Trados) next to the project");
+    if (ImGui::BeginPopup("##exportlang")) {
+        bool any = false;
+        for (const auto& c : string_columns_) {
+            if (c.locale == project_->settings().default_locale || c.locale == gameui::kPseudoLocale) continue;
+            any = true;
+            for (const auto fmt : {gameui::ExchangeFormat::Po, gameui::ExchangeFormat::Xliff})
+                if (ImGui::MenuItem(std::format("{} as {}", c.locale, fmt == gameui::ExchangeFormat::Po ? "PO" : "XLIFF").c_str()))
+                    if (auto r = export_string_translation(c.locale, fmt); !r) notify("String Tables: " + r.error().message, true);
+        }
+        if (!any) ImGui::TextDisabled("Add a language first");
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Import...")) {
         pick_files([this](std::vector<std::string> files) {
             for (const std::string& f : files)
                 if (auto r = import_string_sheet(f); !r) notify("String Tables: " + r.error().message, true);
         });
     }
-    kit::tooltip("Read a translated sheet back: fills and changes strings (empty cells keep what is there) as one undo step");
+    kit::tooltip("Read a translated CSV sheet, PO or XLIFF file back: fills and changes strings (empty cells and untranslated entries keep what is there) as one undo step");
 
     if (ImGui::BeginPopup("##addkey")) {
         ImGui::TextUnformatted("New key, e.g. menu.start or hud.score");

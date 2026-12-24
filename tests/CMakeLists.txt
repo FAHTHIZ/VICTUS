@@ -629,7 +629,7 @@ gamut_add_test(gamut_groom_tests
     LABELS groom)
 
 gamut_add_test(gamut_gameui_tests
-    SOURCES gameui/gameui_tests.cpp gameui/localization_exchange_tests.cpp gameui/accessibility_tests.cpp
+    SOURCES gameui/gameui_tests.cpp gameui/localization_exchange_tests.cpp gameui/localization_formats_tests.cpp gameui/accessibility_tests.cpp
     DEPS GAMUT::Gameui GAMUT::Core
     LABELS gameui)
 
