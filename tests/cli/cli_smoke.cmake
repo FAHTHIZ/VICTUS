@@ -71,8 +71,15 @@ foreach(t 3d 2d simulation multiplayer)
         if(NOT EXISTS "${WORK}/run_${t}.png")
             message(FATAL_ERROR "run did not write a screenshot for ${t}")
         endif()
-        if(NOT LAST_OUTPUT MATCHES "at high quality")
-            message(FATAL_ERROR "run did not use the project's default quality for ${t}: ${LAST_OUTPUT}")
+        # Projects default to Auto quality (ADR-0953); on lavapipe (a software rasterizer) Auto
+        # resolves to Low, so the default run reports the device class it chose from.
+        if(NOT LAST_OUTPUT MATCHES "at low quality" OR NOT LAST_OUTPUT MATCHES "device class: software rasterizer")
+            message(FATAL_ERROR "run did not resolve the project's default Auto quality for ${t}: ${LAST_OUTPUT}")
+        endif()
+        run_ok("${GAMUT_CLI}" run "${dir}" --strict --frames 3 --width 320 --height 180 --quality high
+               --screenshot "${WORK}/run_${t}_high.png")
+        if(NOT LAST_OUTPUT MATCHES "at high quality" OR NOT EXISTS "${WORK}/run_${t}_high.png")
+            message(FATAL_ERROR "run --quality high failed for ${t}: ${LAST_OUTPUT}")
         endif()
         if(NOT LAST_OUTPUT MATCHES "hdr: RGBA16F")
             message(FATAL_ERROR "High quality should keep RGBA16F scene colour for ${t}: ${LAST_OUTPUT}")
