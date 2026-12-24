@@ -46,6 +46,27 @@ if((DEFINED ENV{CI} AND CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache|sccache") OR
     set(_gamut_pch_default OFF)
 endif()
 option(GAMUT_PCH "Precompile common headers (C++ standard library; editor.hpp for the Studio)" ${_gamut_pch_default})
+# Debug information (docs/BUILDING.md, "Disk space"). Full -g makes a Debug build directory
+# several times larger than the code it holds; "lines" (-g1) keeps file and line for stack
+# traces, crash reports and profilers, "none" drops it. Applies to Debug and RelWithDebInfo.
+set(GAMUT_DEBUG_INFO "full" CACHE STRING "Debug information: full (-g), lines (-g1) or none (-g0)")
+set_property(CACHE GAMUT_DEBUG_INFO PROPERTY STRINGS full lines none)
+if(NOT GAMUT_DEBUG_INFO MATCHES "^(full|lines|none)$")
+    message(FATAL_ERROR "GAMUT_DEBUG_INFO must be full, lines or none, not '${GAMUT_DEBUG_INFO}'")
+endif()
+if(NOT MSVC AND NOT GAMUT_DEBUG_INFO STREQUAL "full")
+    if(GAMUT_DEBUG_INFO STREQUAL "lines")
+        set(_gamut_g "-g1")
+    else()
+        set(_gamut_g "-g0")
+    endif()
+    foreach(_lang C CXX)
+        foreach(_cfg DEBUG RELWITHDEBINFO)
+            string(REGEX REPLACE "(^| )-g[0-9a-z]*" "" _flags "${CMAKE_${_lang}_FLAGS_${_cfg}}")
+            set(CMAKE_${_lang}_FLAGS_${_cfg} "${_flags} ${_gamut_g}")
+        endforeach()
+    endforeach()
+endif()
 # A compiler cache makes rebuilds after a branch switch, a clean or a header touch nearly free.
 # Used automatically when ccache (or sccache) is installed and no launcher was given.
 option(GAMUT_CCACHE "Use ccache or sccache automatically when found" ON)

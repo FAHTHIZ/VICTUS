@@ -1,5 +1,103 @@
 # SPDX-License-Identifier: Apache-2.0
 # Shared target configuration for Gamut-owned code (never applied to third-party code).
+# Shared precompiled headers (docs/BUILDING.md). The standard headers most Gamut files include
+# (counted over engine/, editor/, tests/); only system headers, so editing Gamut's own headers
+# never invalidates them. A PCH is only valid with the code-generation options it was built with
+# (GCC refuses one made without the -msse4.2 / -mcrc32 that Jolt gives every target linking
+# physics, for example), so at the end of the configure Gamut targets are grouped by their
+# effective compile options (own options, options inherited through linked libraries,
+# position-independent code); the first target of each group builds the PCH and the rest reuse
+# it. Before, each of the ~90 targets built an identical copy (113 MB each in a Debug build).
+# Targets that add headers of their own (the Studio and its tests add editor.hpp) keep a
+# private PCH.
+set(GAMUT_PCH_HEADERS
+    "$<$<COMPILE_LANGUAGE:CXX>:<algorithm>>" "$<$<COMPILE_LANGUAGE:CXX>:<array>>"
+    "$<$<COMPILE_LANGUAGE:CXX>:<atomic>>" "$<$<COMPILE_LANGUAGE:CXX>:<chrono>>"
+    "$<$<COMPILE_LANGUAGE:CXX>:<cmath>>" "$<$<COMPILE_LANGUAGE:CXX>:<cstdint>>"
+    "$<$<COMPILE_LANGUAGE:CXX>:<cstring>>" "$<$<COMPILE_LANGUAGE:CXX>:<filesystem>>"
+    "$<$<COMPILE_LANGUAGE:CXX>:<format>>" "$<$<COMPILE_LANGUAGE:CXX>:<functional>>"
+    "$<$<COMPILE_LANGUAGE:CXX>:<map>>" "$<$<COMPILE_LANGUAGE:CXX>:<memory>>"
+    "$<$<COMPILE_LANGUAGE:CXX>:<mutex>>" "$<$<COMPILE_LANGUAGE:CXX>:<optional>>"
+    "$<$<COMPILE_LANGUAGE:CXX>:<span>>" "$<$<COMPILE_LANGUAGE:CXX>:<string>>"
+    "$<$<COMPILE_LANGUAGE:CXX>:<string_view>>" "$<$<COMPILE_LANGUAGE:CXX>:<unordered_map>>"
+    "$<$<COMPILE_LANGUAGE:CXX>:<variant>>" "$<$<COMPILE_LANGUAGE:CXX>:<vector>>")
+set(GAMUT_OWN_PCH_TARGETS gamut_editor_core gamut_editor_tests CACHE INTERNAL "Gamut targets that precompile headers of their own")
+
+function(gamut_use_shared_pch target)
+    if(target IN_LIST GAMUT_OWN_PCH_TARGETS)
+        target_precompile_headers(${target} PRIVATE ${GAMUT_PCH_HEADERS})
+        return()
+    endif()
+    get_property(_registered GLOBAL PROPERTY GAMUT_PCH_TARGETS)
+    if(NOT _registered)
+        cmake_language(DEFER DIRECTORY ${CMAKE_SOURCE_DIR} CALL gamut_assign_shared_pch)
+    endif()
+    set_property(GLOBAL APPEND PROPERTY GAMUT_PCH_TARGETS ${target})
+endfunction()
+
+# Compile options `target` inherits from the libraries it links, directly or through others.
+function(_gamut_inherited_options target out)
+    set(_seen "")
+    set(_queue "")
+    get_target_property(_libs ${target} LINK_LIBRARIES)
+    if(_libs)
+        list(APPEND _queue ${_libs})
+    endif()
+    set(_options "")
+    while(_queue)
+        list(POP_FRONT _queue _lib)
+        # $<LINK_ONLY:...> (a static library's private dependency) carries
+        # no compile options to the consumer, so it is not followed.
+        if(NOT TARGET "${_lib}" OR _lib IN_LIST _seen)
+            continue()
+        endif()
+        list(APPEND _seen ${_lib})
+        get_target_property(_real ${_lib} ALIASED_TARGET)
+        if(_real)
+            set(_lib ${_real})
+        endif()
+        get_target_property(_opts ${_lib} INTERFACE_COMPILE_OPTIONS)
+        if(_opts)
+            list(APPEND _options ${_opts})
+        endif()
+        get_target_property(_more ${_lib} INTERFACE_LINK_LIBRARIES)
+        if(_more)
+            list(APPEND _queue ${_more})
+        endif()
+    endwhile()
+    list(REMOVE_DUPLICATES _options)
+    list(SORT _options)
+    set(${out} "${_options}" PARENT_SCOPE)
+endfunction()
+
+function(gamut_assign_shared_pch)
+    get_property(_targets GLOBAL PROPERTY GAMUT_PCH_TARGETS)
+    set(_keys "")
+    set(_owners "")
+    foreach(t ${_targets})
+        _gamut_inherited_options(${t} _inherited)
+        get_target_property(_own ${t} COMPILE_OPTIONS)
+        get_target_property(_pic ${t} POSITION_INDEPENDENT_CODE)
+        get_target_property(_type ${t} TYPE)
+        if(_type STREQUAL "SHARED_LIBRARY" OR _type STREQUAL "MODULE_LIBRARY")
+            set(_pic ON)
+        endif()
+        string(SHA1 _key "pic=${_pic};own=${_own};inherited=${_inherited}")
+        list(FIND _keys ${_key} _i)
+        if(_i EQUAL -1)
+            list(APPEND _keys ${_key})
+            list(APPEND _owners ${t})
+            target_precompile_headers(${t} PRIVATE ${GAMUT_PCH_HEADERS})
+        else()
+            list(GET _owners ${_i} _owner)
+            target_precompile_headers(${t} REUSE_FROM ${_owner})
+        endif()
+    endforeach()
+    list(LENGTH _targets _n)
+    list(LENGTH _owners _m)
+    message(STATUS "Gamut: ${_m} precompiled headers shared by ${_n} targets")
+endfunction()
+
 function(gamut_configure_target target)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 /Zc:__cplusplus)
@@ -25,19 +123,7 @@ function(gamut_configure_target target)
         target_link_options(${target} PRIVATE -fsanitize=${GAMUT_SANITIZE})
     endif()
     if(GAMUT_PCH)
-        # The standard headers most Gamut files include (counted over engine/, editor/, tests/).
-        # Only system headers: editing Gamut's own headers never invalidates the PCH.
-        target_precompile_headers(${target} PRIVATE
-            "$<$<COMPILE_LANGUAGE:CXX>:<algorithm>>" "$<$<COMPILE_LANGUAGE:CXX>:<array>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<atomic>>" "$<$<COMPILE_LANGUAGE:CXX>:<chrono>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<cmath>>" "$<$<COMPILE_LANGUAGE:CXX>:<cstdint>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<cstring>>" "$<$<COMPILE_LANGUAGE:CXX>:<filesystem>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<format>>" "$<$<COMPILE_LANGUAGE:CXX>:<functional>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<map>>" "$<$<COMPILE_LANGUAGE:CXX>:<memory>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<mutex>>" "$<$<COMPILE_LANGUAGE:CXX>:<optional>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<span>>" "$<$<COMPILE_LANGUAGE:CXX>:<string>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<string_view>>" "$<$<COMPILE_LANGUAGE:CXX>:<unordered_map>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<variant>>" "$<$<COMPILE_LANGUAGE:CXX>:<vector>>")
+        gamut_use_shared_pch(${target})
     endif()
     if(GAMUT_LTO AND GAMUT_LTO_SUPPORTED)
         set_target_properties(${target} PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON

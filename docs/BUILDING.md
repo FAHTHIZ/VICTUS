@@ -21,7 +21,8 @@ Most of Gamut's own compile time is spent parsing headers, not compiling the fil
 
 | Setting | Default | Effect |
 |---|---|---|
-| `GAMUT_PCH` | ON (OFF on CI lanes that use a compiler cache) | Precompiles the 20 most-used standard headers for every Gamut target, plus `editor.hpp` and `imgui.h` for the Studio and its tests. A typical Studio file compiles 2.4x faster (5.0 s down to 2.1 s). |
+| `GAMUT_PCH` | ON (OFF on CI lanes that use a compiler cache) | Precompiles the 20 most-used standard headers. Gamut targets with the same effective compile options share one PCH (3 groups for 92 targets on Linux: most targets, those that inherit Jolt's `-msse4.2`, and `gamut_groom` with `-fno-math-errno`); the Studio and its tests build their own with `editor.hpp` and `imgui.h`. The configure prints how many are shared. A typical Studio file compiles 2.4x faster (5.0 s down to 2.1 s). |
+| `GAMUT_DEBUG_INFO` | `full` | Debug information in Debug and RelWithDebInfo builds: `full` (`-g`), `lines` (`-g1`: file and line for stack traces and profilers) or `none` (`-g0`). See "Disk space" below. |
 | `GAMUT_CCACHE` | ON | Uses `ccache` or `sccache` automatically if it is installed. Rebuilding after a clean, a branch switch or a touched header becomes cache hits. |
 | `GAMUT_FAST_LINKER` | ON | Links with `mold`, or `lld` if mold is missing, when either is installed (Linux). This matters most for Debug builds with debug info. |
 
@@ -30,6 +31,14 @@ Notes:
 - GCC's `.gch` files are not byte-identical between builds, so after a clean the cache misses every file that uses a PCH. On CI the cache is the bigger win, which is why `GAMUT_PCH` turns itself off when `CI` is set and a cache launcher is configured.
 - If you pass `-DCMAKE_CXX_COMPILER_LAUNCHER=ccache` yourself, also run `ccache --set-config sloppiness=pch_defines,time_macros,include_file_mtime,include_file_ctime`, or ccache will never hit on PCH files. The automatic launcher sets this for you.
 - The clang-tidy lane configures with `GAMUT_PCH=OFF`, so a file that forgets an include still fails there.
+
+## Disk space
+
+Measured on 2026-12-24 (2-core Linux VM, GCC 15, Debug):
+
+- Before precompiled headers were shared, each of the 92 Gamut targets built its own copy of the same standard-library PCH: 113 MB and 3.4 s each with `-g`, so about 10 GB and 5 CPU-minutes for a full build (5.5 GB of them were on disk when a build ran out of space). Sharing leaves three, plus the Studio's two and Jolt's own.
+- Debug information is most of a Debug build directory. `engine/gameui/src/gameui.cpp` compiles to 4.3 MB with `-g`, 2.1 MB with `-g1` and 1.3 MB with `-g0` (4.0 s, 3.5 s and 3.6 s). A Debug build with `-g` and per-target PCH had filled about 11 GB two-thirds of the way through, and a linked player or test binary was about 390 MB.
+- On a small disk, configure with `-DGAMUT_DEBUG_INFO=lines` (stack traces still name files and lines) or `none`. Switching recompiles everything once.
 
 ## Build less
 
