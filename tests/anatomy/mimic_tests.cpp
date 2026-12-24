@@ -3481,6 +3481,29 @@ TEST_CASE("MIMIC groom (ADR-0676): clumping gathers the hanging hair into locks"
     CHECK(mimic::hair_control_index("clump") >= 0);
 }
 
+TEST_CASE("MIMIC groom (ADR-0678): wispy ends taper the cut tips and break up the fringe") {
+    const Body base = mimic::generate();
+    // Mean tip width (the last vertex pair of each card): wisps narrow the cut ends.
+    const auto tips = [&](const Body& b) {
+        const BodyPart& p = *groom_part(b, "hair_scalp");
+        std::set<std::uint32_t> next;
+        for (std::uint32_t i = 0; i + 5 < p.index_count; i += 6) next.insert(b.indices[p.first_index + i]);
+        double w = 0;
+        std::size_t n = 0;
+        for (const std::uint32_t v : next)
+            if (!next.count(v + 2)) w += math::length(b.positions[v + 2] - b.positions[v + 3]), ++n;
+        return std::pair{n ? w / double(n) : 0.0, n};
+    };
+    HairShape blunt, wispy;
+    wispy.wisp = 1;
+    const auto [wb, nb] = tips(with_hair(base, mimic::HairStyle::Bob, blunt));
+    const auto [ww, nw] = tips(with_hair(base, mimic::HairStyle::Bob, wispy));
+    MESSAGE("mean tip width: blunt " << wb << " (" << nb << " cards), wispy " << ww << " (" << nw << " cards)");
+    CHECK(ww < wb * 0.9);
+    CHECK(HairShape{}.wisp == 0.0f);
+    CHECK(mimic::hair_control_index("wisp") >= 0);
+}
+
 namespace {
 // Triangle-triangle test: Möller's (1997) plane rejection, then edge crossings; coplanar contact
 // does not count.

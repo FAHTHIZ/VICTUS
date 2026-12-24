@@ -8908,6 +8908,24 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Evidence:** the relic tests pass on the new recipe (it parses with no warnings). The fit log is reproducible with `tools/anatomy/fit/likeness.py` on `mimic_look relic=nova pose=relic dist=0.62 ty=-0.01 yaw=19 pitch=7`.
 
+### ADR-0678: Wispy cut ends and Nova pose, jacket and hair refinements
+
+**Status:** Accepted (2026-12-24). Session mimic-relics.
+
+**Context:** Compared with the reference, Nova's bangs were an opaque sheet with a blunt, speckled cut across the eyes. Her bob was too thin at the sides and flat on the crown, the hand did not reach the glasses temple, the jacket front stood off the halter straps, and the leather looked pebbly. Hair-card guides from production (Epic's MetaHuman hair-card generator, Hexar Studios' real-time hair guide) taper card tips to about 30 % and build fringes from separate clumps and wisps instead of a single sheet.
+
+**Decision:**
+- New groom control `hair.wisp` (0..1, neutral 0, section Texture). It tapers the width of every cut card to 1 - 0.8·wisp over the last 55 % of its length, drops the bang tips by a per-card amount of up to 18 mm so the fringe ends unevenly, and removes outer-layer bang cards with probability 0.3·wisp so the forehead shows through. At 0 the groom is unchanged: the random draws only happen when wisp > 0.
+- Nova's recipe: `hair.wisp 0.6`, `hair.volume 0.8`, `hair.sides 1.6`, `hair.density 2`, `hair.fringe 1.35`, `hair.tuck 0.6`, giving a fuller bob that covers both cheeks down to the jaw, like the reference.
+- Relic pose: the right hand's IK target is moved to the glasses temple (head-relative offset (-0.110, -0.030, 0.080) m, pole (-0.4, -1.0, 0.3)), and the hand is turned -50°.
+- Jacket: above the cup line the front edge follows the halter strap line, and it sits 4 cm in front of the neck. The collar is limited to the neck column. Leather grain is weaker (0.22 instead of 0.55) and the jacket has soft creases (0.25).
+
+**Consequences:**
+- Wisps are geometric only: no flyaway strands outside the silhouette and no per-card alpha change.
+- The hair shading still reads grey-blue in patches under the portrait light (the specular lobe of ADR-0638). The reference's jet-black sheen is not matched yet.
+
+**Evidence:** `MIMIC groom (ADR-0678)` test: the mean tip width of a Bob falls by more than 10 % at wisp 1, and the neutral default is 0. All 109 anatomy test cases pass. Side-by-side renders with `mimic_look relic=nova pose=relic` against `docs/images/mimic/baseline_reference.jpg`.
+
 ### ADR-0950: Draco bitstreams with metadata are refused
 
 **Status:** Accepted (2026-12-23). Amends ADR-0801 (Draco glTF decoding). Session engine-studio-ux-2.

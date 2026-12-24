@@ -148,6 +148,7 @@ struct HairShape {
     float frizz{0.0f};     // 0 .. 1: flyaways and strand noise
     float width{1.0f};     // 0.5 .. 2: card width (clump size)
     float clump{0.0f};     // 0 .. 1: strands gather into locks toward their tips (ADR-0676)
+    float wisp{0.0f};      // 0 .. 1: cut ends (bangs, bob line) break into tapered pieces of uneven length (ADR-0678)
     // Hairline.
     float hairline{0.0f};  // -1 low .. 1 high (about 12 mm)
     float recession{0.0f}; // 0 .. 1: temples recede (Norwood-style M shape)

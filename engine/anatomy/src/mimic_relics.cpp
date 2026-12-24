@@ -79,7 +79,7 @@ std::array<int, 3> leather_maps(Body& body, std::string_view name, std::array<fl
             // Creases: thin valleys along a slowly turning direction field.
             const float cr = std::abs(std::sin((u * 5 + vnoise(u * 3, v * 3, 3, seed + 9) * 1.6f) * 2 * kPi + v * 9.0f));
             const float valley = std::pow(1 - cr, 10.0f) * crease;
-            h[std::size_t(y) * N + x] = g * 0.55f + f * 0.45f - valley;
+            h[std::size_t(y) * N + x] = g * 0.22f + f * 0.45f - valley; // fine, shallow grain: the reference hide is smooth
         }
     Texture tc, tn, to;
     tc.name = std::string(name) + "_basecolor";
@@ -521,7 +521,7 @@ bool add_nova_outfit(Body& body) {
     const std::array<float, 3> black{0.016f, 0.015f, 0.016f};
     Material jacket_m;
     jacket_m.roughness = 1;
-    jacket_m.maps = leather_maps(body, "relic_leather_jacket", black, 0.34f, 28, 0.0f, 101);
+    jacket_m.maps = leather_maps(body, "relic_leather_jacket", black, 0.34f, 28, 0.25f, 101);
     jacket_m.uv_tile = mpu / 0.05f; // one 512 px tile per 5 cm: ~2 mm pebbles
     jacket_m.double_sided = true;
     Material top_m = jacket_m;
@@ -565,9 +565,15 @@ bool add_nova_outfit(Body& body) {
     const Vec3 neck_j = J("Neck");
     const float brk = F.bust.y - 0.010f;          // lapel break point
     const float notch = ny - 0.028f;              // gorge line: collar meets lapel
+    // Above the break the edge runs just outside the halter strap (as in the reference, where the
+    // lapel's inner edge lies along the strap), so no sliver of skin shows between them.
+    const float cup_top_j = F.bust.y + 0.072f;
+    const auto strap_line = [&](float y) { return lerp(0.048f, 0.030f, (y - (cup_top_j - 0.01f)) / (ny + 0.02f - cup_top_j)); };
     const auto edge = [&](float y) {              // front-edge half-width
-        if (y > ny) return 0.046f;
-        if (y > brk) return lerp(0.096f, 0.046f, (y - brk) / (ny - brk));
+        if (y > ny) return 0.040f;
+        const float hi = cup_top_j - 0.01f;
+        if (y > hi) return strap_line(y) + 0.010f;
+        if (y > brk) return lerp(0.096f, strap_line(hi) + 0.010f, (y - brk) / (hi - brk));
         return lerp(0.096f, 0.118f, (brk - y) / 0.07f);
     };
     const auto lapel_w = [&](float y) {           // lapel width from the edge, outwards
@@ -587,7 +593,9 @@ bool add_nova_outfit(Body& body) {
         // On the neck itself only the back half carries the collar.
         // Around the neck the collar keeps the sides and back: more than 50 degrees from the front.
         const float around = std::atan2(std::abs(p.x - neck_j.x), p.z - neck_j.z) * (180.0f / kPi);
-        const bool on_neck = p.y > ny + 0.004f && arm < 0.2f;
+        // Only the neck column itself: the shoulder line above the neck joint stays jacket.
+        const float neck_r = std::hypot(p.x - neck_j.x, (p.z - neck_j.z) * 0.9f);
+        const bool on_neck = p.y > ny + 0.004f && arm < 0.2f && neck_r < 0.068f + std::max(0.0f, p.y - ny) * 0.3f;
         const float f_collar = on_neck ? (around - 55.0f) * 0.001f : 1.0f;
         const float f_open = front && arm < 0.5f && !on_neck ? ax - edge(p.y) : 1.0f;
         const float f_leg = 0.1f - R.w(v, Regions::kLeg | Regions::kFoot);
@@ -872,18 +880,19 @@ makeup.mascara 0.9
 makeup.lip_color 0.45 0.1 0.09
 look.textures 2048
 hair.style bob
-hair.density 1.6
-hair.fringe 1.15
-hair.sides 1.35
+hair.density 2
+hair.fringe 1.35
+hair.sides 1.6
 hair.layers 0.55
 hair.part 0.3
 hair.sweep -0.8
-hair.volume 0.2
+hair.volume 0.8
 hair.bang_side -0.7
-hair.tuck 1
+hair.tuck 0.6
 hair.frizz 0.04
 hair.width 0.9
 hair.clump 0.75
+hair.wisp 0.6
 accessory.glasses 1
 accessory.earring 1
 accessory.choker 1
@@ -956,11 +965,12 @@ std::optional<Pose> relic_pose(const Body& body, std::string_view id) {
         const int j = J(n);
         if (j >= 0) delta[std::size_t(j)] = Quat::axis_angle(axis, deg * kPi / 180.0f) * delta[std::size_t(j)];
     };
-    // Right hand up at the glasses' temple, elbow down and out; head tilted towards it.
+    // Right hand up at the glasses' temple: the forearm rises almost upright in front of the
+    // shoulder with the elbow down and forward (as in the reference), not out to the side.
     const int ua = J("UpperArm.R"), la = J("LowerArm.R"), ha = J("Hand.R"), head = J("Head");
     if (ua < 0 || la < 0 || ha < 0 || head < 0) return std::nullopt;
     const Vec3 hp = rest[std::size_t(head)].world_position;
-    arm_ik(rest, delta, ua, la, ha, hp + Vec3{-0.140f, -0.040f, 0.065f}, Vec3{-0.75f, -0.8f, 0.15f});
+    arm_ik(rest, delta, ua, la, ha, hp + Vec3{-0.110f, -0.030f, 0.080f}, Vec3{-0.4f, -1.0f, 0.3f});
     // Fingers loosely curled towards the palm, the index lifted to the glasses' temple.
     for (const auto& [fn, a1, a2] : {std::tuple{"Index", 18.0f, 30.0f}, {"Middle", 38.0f, 50.0f}, {"Ring", 48.0f, 55.0f}, {"Pinky", 55.0f, 55.0f}}) {
         turn(std::string(fn) + "1.R", Vec3{0, 0, 1}, a1);
@@ -968,7 +978,7 @@ std::optional<Pose> relic_pose(const Body& body, std::string_view id) {
         turn(std::string(fn) + "3.R", Vec3{0, 0, 1}, a2 * 0.6f);
     }
     turn("Thumb2.R", Vec3{0, 0, 1}, 20);
-    turn("Hand.R", Vec3{0, 0, 1}, -30); // wrist bent back: fingers up the side of the face
+    turn("Hand.R", Vec3{0, 0, 1}, -50); // wrist bent back: fingers up the side of the face
     turn("UpperArm.L", Vec3{0, 0, 1}, -28);
     turn("LowerArm.L", Vec3{1, 0, 0}, -10);
     turn("Neck", Vec3{0, 0, 1}, 4);

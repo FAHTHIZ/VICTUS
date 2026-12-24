@@ -633,6 +633,7 @@ std::span<const HairControlInfo> hair_controls() noexcept {
         {"frizz", "Frizz", "Texture", 0.0f, 1.0f, 0.0f, &HairShape::frizz},
         {"width", "Clump width", "Texture", 0.5f, 2.0f, 1.0f, &HairShape::width},
         {"clump", "Clumping (pieces)", "Texture", 0.0f, 1.0f, 0.0f, &HairShape::clump},
+        {"wisp", "Wispy ends", "Texture", 0.0f, 1.0f, 0.0f, &HairShape::wisp},
         {"hairline", "Hairline height", "Hairline", -1.0f, 1.0f, 0.0f, &HairShape::hairline},
         {"recession", "Temple recession", "Hairline", 0.0f, 1.0f, 0.0f, &HairShape::recession},
         {"crown", "Crown thinning", "Hairline", 0.0f, 1.0f, 0.0f, &HairShape::crown},
@@ -752,6 +753,8 @@ bool add_hair(Body& body, const HairOptions& options) {
         int variant{0};
         float vmax{1};
         float length_mm{0}; // strand length in head mm
+        bool cut{false};    // ended at a cut line (fringe or the style's cut)
+        bool bang{false};   // ended at the fringe line
         int layer{0};
         float shell{0};     // the layer's stand-off (m)
         Vec3 dir{0, -1, 0};
@@ -869,9 +872,18 @@ bool add_hair(Body& body, const HairOptions& options) {
             const bool bangs = sweep < -0.2f;
             // Swept bangs (ADR-0672) are longer on the side they fall to: up to 12 mm at the far side.
             const float toward = g.bang_side == 0 ? 0.0f : std::clamp((g.bang_side > 0 ? q.x : -q.x) / 40.0f, -1.0f, 1.0f);
+            const auto wisp_drop = [&](std::uint32_t& seed_state) { // two draws in a fixed order (platform-identical)
+                if (g.wisp <= 0) return 0.0f;
+                const float a = frand(seed_state), b = frand(seed_state);
+                return g.wisp * (18.0f * a * a - 5.0f * b) * mm;
+            };
+            const float wd = wisp_drop(rs);
             const float bang_y = F.eyes.y + (std::clamp(30.0f - 26.0f * g.fringe, -18.0f, 28.0f) -
-                                             (4.0f + 8.0f * g.layers) * frand(rs) - 12.0f * std::abs(g.bang_side) * (0.5f + 0.5f * toward)) * mm;
+                                             (4.0f + 8.0f * g.layers) * frand(rs) - 12.0f * std::abs(g.bang_side) * (0.5f + 0.5f * toward)) * mm -
+                               // Wispy (ADR-0678): a few locks hang well past the line, others stop short.
+                               wd;
             bool cut = false, tied = false;
+            bool bang_cut = false;
             Vec3 tail_spread{};
             const Vec3 tie_w = F.eyes + tie_q * mm;
             for (int i = 0; i < steps && !cut; ++i) {
@@ -936,6 +948,7 @@ bool add_hair(Body& body, const HairOptions& options) {
                         const float f = (p.y - bang_y) / std::max(p.y - n.y, 1e-6f);
                         n = p + (n - p) * std::clamp(f, 0.0f, 1.0f);
                         cut = true;
+                        bang_cut = true;
                     }
                 }
                 if (!cut && n.y < cut_y) {
@@ -989,6 +1002,9 @@ bool add_hair(Body& body, const HairOptions& options) {
                     card.p[std::size_t(i)] = np;
                 }
             }
+            // Wispy bangs (ADR-0678) thin out in the outer layers, so the forehead shows between pieces.
+            if (g.wisp > 0 && bang_cut && layer >= 1 && frand(rs) < 0.3f * g.wisp) continue; // no draw at 0: other grooms keep their seeds
+            card.cut = cut, card.bang = bang_cut;
             card.layer = layer, card.shell = shell, card.dir = dir;
             card.width = st.card_width * g.width * (curl > 0.5f ? 0.8f : 1.0f) * (layer == 2 ? 0.85f : 1.0f) * (0.8f + 0.4f * frand(rs)) * mm * (0.6f + 0.4f * m);
             if (flyaway) card.width *= 0.35f;
@@ -1093,7 +1109,10 @@ bool add_hair(Body& body, const HairOptions& options) {
             // Clumps keep their width to near the end; the atlas's staggered strand tips do the
             // thinning (a linear taper left long hair sparse and see-through below the ears).
             // Clumped locks (ADR-0676) also narrow to a point, so their ends read as pieces.
-            const float w = c.width * (1.0f - 0.45f * t * t * t) * (1.0f - 0.6f * clump * t * t) * 0.5f;
+            // Wispy cut ends (ADR-0678) narrow to a point over the last half, so a cut line reads as
+            // separate tapered pieces instead of one square edge.
+            const float wisp_t = c.cut ? 1.0f - 0.8f * g.wisp * smooth(0.45f, 1.0f, t) : 1.0f;
+            const float w = c.width * (1.0f - 0.45f * t * t * t) * (1.0f - 0.6f * clump * t * t) * wisp_t * 0.5f;
             const Vec3 P = c.p[std::size_t(i)], B = c.side[std::size_t(i)];
             const Vec3 tng = unit_or(c.p[std::size_t(std::min(i + 1, seg))] - c.p[std::size_t(std::max(i - 1, 0))], Vec3{0, -1, 0});
             Vec3 n = unit_or(math::cross(B, tng), Vec3{0, 1, 0});
