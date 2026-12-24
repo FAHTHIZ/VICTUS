@@ -8725,6 +8725,25 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0970: TrailRenderer component
+
+**Status:** Accepted (2026-12-24). Extends ADR-0421 (LineRenderer) and ADR-0110 (particle trails).
+
+**Context:** Unity has a TrailRenderer component, and Unreal and Godot make the same effect with ribbon emitters. Gamut had particle trails and LineRenderer ribbons but no component for the path an entity has moved along. A sword swing, a tyre mark or a comet's tail needed a script that rewrote a LineRenderer's points every frame. The component audit against Unity's built-in list found this gap.
+
+**Decision:**
+- `gameplay::TrailRendererComponent` is in Add Component > Rendering and Place > Effects > Trail. Its fields are enabled, emitting, time (seconds a point lasts), min_vertex_distance, start/end width and colour (head to tail, by age), intensity, texture, additive, softness, teleport_distance and max_points.
+- The kept points and the trail's clock are runtime state and are not saved.
+- `update_trails` runs in `Phase::PostUpdate`, after everything that moves entities. It reads the world origin with `Scene::world_matrix` and keeps a point once the origin has moved min_vertex_distance. It drops expired points and keeps one past the edge so the tail slides away instead of losing a segment at a time. A jump longer than teleport_distance in one frame clears the trail.
+- `trail_points` appends the entity's current origin as a head point, so the ribbon reaches the entity between kept points.
+- Scene extraction submits each trail as one ribbon strip through the particle pass, like a LineRenderer. `ExtractStats::trail_renderers` counts them.
+- Non-finite settings draw nothing.
+
+**Consequences:**
+- Trails grow only while the simulation runs (play mode, the Player). The Studio does not preview them while editing.
+- Ribbons face the camera. There is no fixed orientation for blade-plane trails yet.
+- The texture runs once along the whole trail; there is no tiling mode.
+
 ### ADR-0969: Procedural grass tufts as the default foliage species
 
 **Status:** Accepted (2026-12-24). Extends ADR-0243 (procedural trees) and ADR-0962 (tree foliage species).

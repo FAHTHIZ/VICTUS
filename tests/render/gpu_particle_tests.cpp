@@ -1442,6 +1442,69 @@ TEST_CASE("gpu particles: LineRenderer components draw a camera-facing ribbon (A
     CHECK(greener(W / 2, H - 4) <= 2);
 }
 
+TEST_CASE("gpu particles: TrailRenderer draws its travelled path as a ribbon (ADR-0970)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    gameplay::register_components();
+    scene::Scene s;
+    const scene::Entity cam = s.create("Camera");
+    s.world().add<scene::CameraComponent>(cam);
+    s.world().get<scene::Transform>(cam)->position = {0, 0, 5};
+    const scene::Entity comet = s.create("Comet");
+    auto& t = s.world().add<gameplay::TrailRendererComponent>(comet);
+    t.time = 10.0f;
+    t.min_vertex_distance = 0.25f;
+    t.width_start = t.width_end = 0.4f;
+    t.color_start = t.color_end = {0.1f, 1.0f, 0.2f, 1};
+    t.additive = true;
+    // Fly from the left edge to the right of centre, one simulated frame per step.
+    for (int i = 0; i <= 20; ++i) {
+        s.world().get<scene::Transform>(comet)->position = {-3.0f + 0.2f * static_cast<float>(i), 0.5f, 0};
+        s.update_transforms();
+        gameplay::update_trails(s, 1.0f / 60.0f);
+    }
+    REQUIRE(s.world().get<gameplay::TrailRendererComponent>(comet)->samples.size() > 5);
+
+    runtime::GpuAssetCache assets(ctx, nullptr);
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    RenderSettings rs = RenderSettings::preset(QualityTier::High);
+    rs.bloom = false;
+    r.set_settings(rs);
+    auto shot = [&]() {
+        const runtime::ExtractStats es = runtime::extract_scene(s, assets, r, {}, nullptr);
+        auto target = test::make_target(W, H);
+        auto cmd = dev.begin_commands();
+        REQUIRE(r.render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+        cmd.submit_and_wait();
+        auto px = dev.read_texture(target).value();
+        dev.destroy(target);
+        return std::pair{es, px};
+    };
+    const auto [es, px] = shot();
+    test::save_output("trail_renderer", W, H, px);
+    CHECK(es.trail_renderers == 1);
+    s.world().get<gameplay::TrailRendererComponent>(comet)->enabled = false;
+    const auto [es2, bg] = shot();
+    CHECK(es2.trail_renderers == 0);
+    const auto greener = [&](std::uint32_t x, std::uint32_t y) {
+        const auto a = test::pixel(px, W, x, y), b = test::pixel(bg, W, x, y);
+        return (channel(a, 1) - channel(b, 1)) - (channel(a, 0) - channel(b, 0));
+    };
+    int best = 0;
+    std::uint32_t row = 0;
+    for (std::uint32_t y = 0; y < H; ++y)
+        if (const int g = greener(W / 4, y); g > best) {
+            best = g;
+            row = y;
+        }
+    CHECK(best > 15);           // the trail crosses the left half...
+    CHECK(row < H / 2);         // ...above the centre
+    CHECK(greener(W - 3, row) <= 2); // and stops where the comet is, short of the right edge
+}
+
 TEST_CASE("gpu particles: TextRender draws world-space text from a cached texture (ADR-0424)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;

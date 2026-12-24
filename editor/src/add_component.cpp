@@ -86,6 +86,7 @@ constexpr Blurb kBlurbs[] = {
     {"NetworkIdentity", "Shares this entity with the other players online"},
     {"TextRender", "Shows text in the 3D world: signs, labels and floating names"},
     {"LineRenderer", "Draws a line or beam through a list of points, with width and colour along it"},
+    {"TrailRenderer", "Leaves a fading ribbon along the path the entity moves (sword swings, tyre marks, comets)"},
     {"Spline", "A smooth curve through points for roads, rivers, rails, patrol routes and camera paths"},
     {"SplineMesh", "Sweeps a shape along this entity's Spline: a road or river surface, a slab, a wall or a pipe"},
     {"SplineScatter", "Places copies of a model along this entity's Spline: fence posts, lamps, trees or rails"},

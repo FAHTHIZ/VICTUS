@@ -138,6 +138,7 @@ void Editor::draw_place_panel() {
         {PlaceGroup::Effects, "Force Field", "Pushes, pulls or swirls particles", kit::Icon::Particles, c_fx,
          with_component("Force Field", "ParticleForceField")},
         {PlaceGroup::Effects, "Line", "A ribbon or laser along points", kit::Icon::Graph, c_fx, with_component("Line", "LineRenderer")},
+        {PlaceGroup::Effects, "Trail", "A ribbon left behind as it moves", kit::Icon::Graph, c_fx, with_component("Trail", "TrailRenderer")},
         {PlaceGroup::Effects, "Mirror", "A planar reflection surface", kit::Icon::Globe, c_fx, with_component("Mirror", "Mirror")},
         {PlaceGroup::World, "Terrain", "A large ground you sculpt and paint", kit::Icon::Terrain, c_world,
          [this] {

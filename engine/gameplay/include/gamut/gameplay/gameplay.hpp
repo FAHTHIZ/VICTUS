@@ -572,6 +572,44 @@ std::size_t line_points(const LineRendererComponent& line, const math::Mat4& wor
 // Total length of the line in world space (loop included).
 [[nodiscard]] float line_length(const LineRendererComponent& line, const math::Mat4& world);
 
+// Trail renderer (ADR-0970), like Unity's TrailRenderer: a camera-facing ribbon along the path
+// the entity's origin has travelled over the last `time` seconds, drawn like a LineRenderer. A new
+// point is kept each time the origin moves `min_vertex_distance` from the last one, and the head
+// follows the entity every frame. Width and colour run from the head (start) to the tail (end) by
+// age, so a trail fades out as it shortens. A jump longer than `teleport_distance` in one frame
+// (respawns, portals) starts a new trail instead of drawing a streak across the level. Trails
+// only grow while the simulation runs (play mode, the Player), not while editing.
+struct TrailRendererComponent {
+    bool enabled{true};
+    bool emitting{true}; // false = stop adding points; the existing trail still fades away
+    float time{1.0f};    // seconds a point lasts
+    float min_vertex_distance{0.1f}; // metres
+    float width_start{0.2f};         // metres at the head
+    float width_end{0.0f};           // metres at the tail
+    math::Color color_start{1, 1, 1, 1};
+    math::Color color_end{1, 1, 1, 0};
+    float intensity{1.0f};
+    Uuid texture;
+    bool additive{false};
+    float softness{0.05f};
+    float teleport_distance{10.0f}; // metres; 0 = never break the trail
+    std::uint32_t max_points{256};
+    // Runtime, not saved: kept points oldest first, and the trail's own clock.
+    struct Sample {
+        math::Vec3 position;
+        double born{0};
+    };
+    std::vector<Sample> samples;
+    double clock{0};
+};
+// Advances every TrailRenderer by `dt` seconds: ages and drops old points and adds a point where
+// the entity's origin has moved far enough. Installed in Phase::PostUpdate by add_builtin_systems.
+void update_trails(scene::Scene& scene, float dt);
+// Appends the trail's ribbon points (oldest first, the head at `head`, usually the entity's
+// current world origin) to `out` and grows `bounds`; returns how many were appended (0 when
+// disabled or shorter than two points).
+std::size_t trail_points(const TrailRendererComponent& trail, math::Vec3 head, std::vector<LinePoint>& out, math::Aabb& bounds);
+
 // World-space text (ADR-0424), like Unreal's TextRender and TextMeshPro 3D: `text` (UTF-8, with
 // '\n' for new lines; Latin, Cyrillic, Greek, Bengali and Arabic with the built-in fonts) drawn on
 // a double-sided card in the entity's XY plane facing +Z, `size` metres per line, wrapped at

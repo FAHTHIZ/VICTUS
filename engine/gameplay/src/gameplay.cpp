@@ -655,6 +655,25 @@ void register_components() {
             .field(&LR::additive, "additive", {.tooltip = "Add light (lasers, beams) instead of blending over the scene"})
             .field(&LR::softness, "softness", {.min = 0, .max = 10, .speed = 0.005f, .tooltip = "Metres over which it fades where it meets geometry"})
             .commit();
+        using TRL = TrailRendererComponent;
+        scene::Schema<TRL>("TrailRenderer", "Rendering")
+            .field(&TRL::enabled, "enabled")
+            .field(&TRL::emitting, "emitting", {.tooltip = "Keep adding to the trail; off lets the existing trail fade away"})
+            .field(&TRL::time, "time", {.min = 0, .max = 600, .speed = 0.01f, .tooltip = "Seconds the trail lasts behind the entity"})
+            .field(&TRL::min_vertex_distance, "min_vertex_distance",
+                   {.min = 0, .max = 100, .speed = 0.005f, .tooltip = "Metres moved before a new point is kept; smaller is smoother"})
+            .field(&TRL::width_start, "width_start", {.min = 0, .max = 1000, .speed = 0.005f, .tooltip = "Width in metres at the entity"})
+            .field(&TRL::width_end, "width_end", {.min = 0, .max = 1000, .speed = 0.005f, .tooltip = "Width in metres at the tail"})
+            .field(&TRL::color_start, "color_start")
+            .field(&TRL::color_end, "color_end", {.tooltip = "Colour at the tail; a clear alpha fades the trail out"})
+            .field(&TRL::intensity, "intensity", {.min = 0, .max = 100, .speed = 0.05f, .tooltip = "Brightness; above 1 glows with bloom"})
+            .field(&TRL::texture, "texture", {.hint = "texture"})
+            .field(&TRL::additive, "additive", {.tooltip = "Add light (sparks, magic) instead of blending over the scene"})
+            .field(&TRL::softness, "softness", {.min = 0, .max = 10, .speed = 0.005f, .tooltip = "Metres over which it fades where it meets geometry"})
+            .field(&TRL::teleport_distance, "teleport_distance",
+                   {.min = 0, .max = 100000, .speed = 0.1f, .tooltip = "A jump longer than this in one frame starts a new trail (0 = never)"})
+            .field(&TRL::max_points, "max_points", {.min = 2, .max = 4096, .tooltip = "Most points kept; the oldest go first"})
+            .commit();
         using TR = TextRenderComponent;
         scene::Schema<TR>("TextRender", "Rendering")
             .field(&TR::text, "text", {.tooltip = "What it says; a line break or \\n starts a new line"})
@@ -744,6 +763,8 @@ void add_builtin_systems(Simulation& sim) {
     sim.add_system("builtin.spline_follow", Phase::Update, [](scene::Scene& s, const FrameTime& t) {
         update_spline_followers(s, static_cast<float>(t.dt));
     });
+    // After everything that moves entities (ADR-0970).
+    sim.add_system("builtin.trails", Phase::PostUpdate, [](scene::Scene& s, const FrameTime& t) { update_trails(s, static_cast<float>(t.dt)); });
 }
 
 } // namespace gamut::gameplay

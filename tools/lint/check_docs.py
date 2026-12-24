@@ -25,6 +25,8 @@ import json
 FIRST_TRACKED_ADR = 149
 INTERNAL_ADRS = {
     653: "chest refinement measured and rejected; nothing shipped, so no user-visible change",
+    663: "MIMIC lip-corner sliver relaxation measured and rejected; nothing shipped",
+    664: "MIMIC review-inspector metric and the acceptance of foundation D5; review tooling only, no shipped change",
     153: "FP32 Lambert/environment-BRDF terms in the FP16 variant; CI threshold fix, no user-visible change",
     198: "retired Orion/Nova starter-character art; the characters were removed",
     204: "retired Orion/Nova starter-character art; the characters were removed",
