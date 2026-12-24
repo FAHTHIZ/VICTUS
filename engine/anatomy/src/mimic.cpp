@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 #include <queue>
@@ -1877,7 +1878,14 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
         // Footprint (ADR-0644): base width about 15 cm, narrower towards the sternum than towards
         // the armpit; the upper pole runs further up the chest than the lower pole runs down to
         // the inframammary fold.
-        const float r_med = 0.065f * spread, r_lat = 0.085f * spread, r_up = 0.095f * spread, r_down = 0.07f * spread;
+        // ADR-0685: the base widens with volume (cup size grows the base, not only the projection);
+        // a fixed base with a growing projection drew a cone.
+        const float base = 1.0f + 0.5f * std::max(0.0f, k);
+        const float r_med = 0.065f * spread * base, r_lat = 0.085f * spread * (1.0f + 0.25f * std::max(0.0f, k)), r_up = 0.095f * spread * base,
+                    r_down = 0.07f * spread * base;
+        // The cleavage and bust-height fields keep the unscaled footprint: scaled, the lift reached
+        // the base of the neck.
+        const float f_lat = 0.085f * spread, f_up = 0.095f * spread, f_down = 0.07f * spread;
         const float rx = 0.5f * (r_med + r_lat), rz = 0.2f * spread;
         const float cy = kside[0] > 0.0f || kside[1] > 0.0f ? c.y - 0.015f * spread : c.y;
         // The profile uses the straight elliptical distance (smooth). A surface distance in the same
@@ -1948,19 +1956,21 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
             if (mask <= 0.0f) continue;
             float f;
             if (k > 0.0f) {
-                // Teardrop profile (ADR-0644): the upper pole is a straight-to-concave slope,
-                // (1 - r)^1.6 (1 + 1.6 r), C1 at both ends; the lower pole is convex,
-                // (1 - r^2)^0.6, so it stays full almost to its edge and turns into the chest at
-                // a defined inframammary fold. Directions blend between the two away from the
-                // apex (so the apex has no kink), and the lateral side takes the softer upper
-                // profile (the breast tails towards the armpit without a fold).
+                // Volume profile (ADR-0685): each pole is the cap of an ellipsoid cut by the chest,
+                // g(u) = (sqrt(1 - u^2 (1 - s^2)) - s) / (1 - s), so the breast reads as a round
+                // volume sitting on the chest, not a cone. s is where the ellipsoid meets the chest:
+                // small s gives a full pole that turns into the chest at a defined fold, large s a
+                // shallow slope. The lower pole is full (s 0.3); the upper pole is shallower (s 0.5)
+                // and blends into the chest over a wider band. Ptosis empties the upper pole
+                // (s towards 0.85), lift fills it (s towards 0.2). The cap is multiplied by a C1 edge
+                // fade so the fold is soft at the mesh's 1.5 cm spacing.
                 const float r = std::sqrt(r2);
-                const float up0 = std::pow(1.0f - r, 1.6f) * (1.0f + 1.6f * r);
-                const float low = std::pow(1.0f - r2, 0.6f);
-                // Ptosis empties the upper pole towards a straight slope (up0 squared is
-                // concave), lift fills it towards the lower pole's convex profile.
-                const float up = ptosis >= 0.0f ? up0 + (up0 * up0 - up0) * 0.45f * ptosis
-                                                : up0 + (low - up0) * 0.35f * -ptosis;
+                const auto cap = [](float u2, float s0) {
+                    return (std::sqrt(std::max(0.0f, 1.0f - u2 * (1.0f - s0 * s0))) - s0) / (1.0f - s0);
+                };
+                const float s_up = ptosis >= 0.0f ? 0.5f + 0.35f * ptosis : 0.5f + 0.3f * ptosis;
+                const float low = cap(r2, 0.3f) * smooth((1.0f - r) / 0.22f);
+                const float up = cap(r2, s_up) * smooth((1.0f - r) / 0.45f);
                 const float dir_y = r > 1e-4f ? dy / r : 0.0f, dir_out = r > 1e-4f ? std::max(0.0f, ramp(dx)) / r : 0.0f;
                 const float t = 0.5f + (smooth((dir_y + 0.35f + 0.45f * dir_out) / 0.7f) - 0.5f) * smooth(r / 0.5f);
                 f = (low + (up - low) * t) * mask * gate;
@@ -1990,7 +2000,7 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
                 const Vec3 q = P[p];
                 const float ax = (q.x - chest.x) * sx;
                 if (ax <= 0.0f) continue;
-                const float ex = ndiv((q.x - c.x) * sx, rm, r_lat), ey = ndiv(q.y - cy, r_down, r_up);
+                const float ex = ndiv((q.x - c.x) * sx, rm, f_lat), ey = ndiv(q.y - cy, f_down, f_up);
                 const float e2 = ex * ex + ey * ey;
                 if (e2 >= 1.0f) continue;
                 float w = 0;
@@ -1999,10 +2009,17 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
                     if (std::find(kExclude.begin(), kExclude.end(), j) != kExclude.end()) w += A.weights[p][s];
                 }
                 const float mask = (1.0f - smooth(w / 0.35f)) * smooth((q.z - chest.z) / 0.06f) * smooth((n[p].z + 0.1f) / 0.6f);
-                const float h = (1.0f - e2) * (1.0f - e2) * mask * smooth(ax / 0.06f) * gain;
-                if (h <= 0.0f) continue;
+                // ADR-0685: a plateau, so the mound moves as a whole; a peaked field pulled its centre
+                // further than its edges and drew the breast into a cone.
+                // The inward push is peaked (a plateau drove the inner slopes into each other); the
+                // lift and forward push are a plateau so the mound rises as a whole (ADR-0685): the
+                // peaked lift pulled the centre further than the edges and drew the breast into a cone.
+                const float side_fade = mask * smooth(ax / 0.06f) * gain;
+                const float h = (1.0f - e2) * (1.0f - e2) * side_fade;
+                const float hp = (1.0f - smooth((std::sqrt(e2) - 0.55f) / 0.45f)) * side_fade;
+                if (h <= 0.0f && hp <= 0.0f) continue;
                 const float lift = std::max(0.0f, cleavage);
-                P[p] = q + Vec3{-sx * cleavage * 0.03f * spread * h, lift * 0.018f * spread * h, lift * 0.01f * h};
+                P[p] = q + Vec3{-sx * cleavage * 0.03f * spread * h, lift * 0.018f * spread * hp, lift * 0.01f * hp};
             }
         }
         // ADR-0682: bust height. The mound with its inframammary fold moves up (or down) as a whole,
@@ -2010,12 +2027,12 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
         // field fades within 4 cm of the midline and under the arm. Its vertical slope stays under
         // 0.6, so the upper pole compresses smoothly and never folds.
         if (bust_height != 0.0f && k > 0.0f) {
-            const float gain = std::min(1.0f, k / 0.2f), ru = r_up * 1.25f, rd = r_down * 1.5f;
+            const float gain = std::min(1.0f, k / 0.2f), ru = f_up * 1.25f, rd = f_down * 1.5f;
             for (std::uint32_t p = 0; p < A.np; ++p) {
                 const Vec3 q = P[p];
                 const float ax = (q.x - chest.x) * sx;
                 if (ax <= 0.0f) continue;
-                const float ex = ndiv((q.x - c.x) * sx, r_med * 1.3f, r_lat * 1.1f), ey = ndiv(q.y - cy, rd, ru);
+                const float ex = ndiv((q.x - c.x) * sx, r_med * 1.3f, f_lat * 1.1f), ey = ndiv(q.y - cy, rd, ru);
                 const float e2 = ex * ex + ey * ey;
                 if (e2 >= 1.0f) continue;
                 float w = 0;
@@ -2024,7 +2041,7 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
                     if (std::find(kExclude.begin(), kExclude.end(), j) != kExclude.end()) w += A.weights[p][s];
                 }
                 const float mask = (1.0f - smooth(w / 0.35f)) * smooth((q.z - chest.z) / 0.05f) * smooth((n[p].z + 0.3f) / 0.6f);
-                const float h = (1.0f - e2) * (1.0f - e2) * mask * smooth(ax / 0.04f) * gain;
+                const float h = (1.0f - smooth((std::sqrt(e2) - 0.55f) / 0.45f)) * mask * smooth(ax / 0.04f) * gain; // plateau (ADR-0685)
                 if (h > 0.0f) P[p] = q + Vec3{0, bust_height * 0.025f * spread * h, 0};
             }
         }
@@ -2116,7 +2133,8 @@ void apply_belly(const Asset& A, float k, std::vector<Vec3>& P, const std::array
 // elbows, knees and ankles, each region faded by this body's soft-tissue thickness against the
 // mean body's.
 std::array<float, 2> apply_landmarks(const Asset& A, float strength, float masculine, std::vector<Vec3>& P,
-                                     const std::array<Vec3, kLayoutJoints>& J, Body::LandmarkFade* fade = nullptr) {
+                                     const std::array<Vec3, kLayoutJoints>& J, Body::LandmarkFade* fade = nullptr,
+                                     const std::vector<Vec3>* probe = nullptr) {
     static const detail::BodyDetailRef ref = [&A] {
         std::array<Vec3, kLayoutJoints> J0{};
         for (int j = 0; j < kLayoutJoints; ++j)
@@ -2124,7 +2142,9 @@ std::array<float, 2> apply_landmarks(const Asset& A, float strength, float mascu
         return detail::BodyDetailRef{true, detail::detail_thickness(A.pos, J0)};
     }();
     std::array<float, 2> softness{1.0f, 1.0f};
-    auto vis = detail::detail_visibility(ref, P, J, &softness);
+    // ADR-0685: the soft-tissue probes read the torso before the bust was grown (probe), so breast
+    // volume does not count as fat and fade the landmarks of the whole body.
+    auto vis = detail::detail_visibility(ref, probe ? *probe : P, J, &softness);
     // The landmarks slider (ADR-0646): -1 none, +1 twice the default.
     const float gain = 1.0f + std::clamp(strength, -1.0f, 1.0f);
     for (auto& side : vis)
@@ -2822,6 +2842,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
         girth_side[g] = v + asym.girth[g];
     }
     apply_girths(A, params.girth, girth_side, P, J);
+    const std::vector<Vec3> before_bust = P;
     apply_bust(A, {side_girth(params.girth, girth_side, std::size_t(Girth::Bust), 0),
                    side_girth(params.girth, girth_side, std::size_t(Girth::Bust), 1)},
                P, J, params.detail.clamped().ptosis, params.detail.clamped().cleavage, params.detail.clamped().bust_height);
@@ -2829,7 +2850,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
     const mimic::SkinDetail sd = params.detail.clamped();
     Body::LandmarkFade landmark_fade;
     const std::array<float, 2> softness =
-        apply_landmarks(A, sd.landmarks, std::clamp(0.5f + 0.5f * sd.form, 0.0f, 1.0f), P, J, &landmark_fade);
+        apply_landmarks(A, sd.landmarks, std::clamp(0.5f + 0.5f * sd.form, 0.0f, 1.0f), P, J, &landmark_fade, &before_bust);
     const Body::NippleMarks nipples = apply_micro(A, sd, softness, P, J);
     if (!asym.any) {
         apply_face(A, params.face, P, J);

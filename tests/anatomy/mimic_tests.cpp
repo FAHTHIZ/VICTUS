@@ -1220,12 +1220,13 @@ TEST_CASE("MIMIC: local girths are local and leave the skeleton alone") {
             CHECK(dist(b.joints[j].world_position, base.joints[j].world_position) < 1e-5f);
         // Vertices with no weight on the limb chain do not move; the far side of the body stays put.
         // The bust reaches round to the mid-axillary line (z about 0 at the chest's side), not the back.
+        // Its wider base (ADR-0685) moves the side of the chest 1-3 cm behind it by under 0.1 mm.
         std::size_t moved = 0, far_moved = 0;
         for (std::size_t v = 0; v < b.positions.size(); ++v) {
             const float d = dist(b.positions[v], base.positions[v]);
             if (d > 1e-5f) ++moved;
             const Vec3 q = base.positions[v];
-            const bool far = g == std::size_t(mimic::Girth::Bust)    ? q.y < 0.95f || q.y > 1.45f || q.z < -0.02f
+            const bool far = g == std::size_t(mimic::Girth::Bust)    ? q.y < 0.95f || q.y > 1.45f || q.z < -0.03f
                              : g == std::size_t(mimic::Girth::Neck)  ? q.y < 1.2f
                              : g <= std::size_t(mimic::Girth::Wrist) ? q.y < 0.7f
                                                                      : q.y > 1.1f;
@@ -3945,6 +3946,34 @@ TEST_CASE("MIMIC: the torso has a linea alba, costal margin and ASIS that fade w
     // Fat hides the groove: the heavy body keeps less than half the athletic depth.
     CHECK(shift("heavy_female", -0.004f, 0.004f, 0.16f, 0.26f)[0] >
           0.5f * shift("athletic_male", -0.004f, 0.004f, 0.16f, 0.26f)[0]);
+}
+
+TEST_CASE("MIMIC: the breast is a round volume, not a cone (ADR-0685)") {
+    // The forward projection the bust adds, along the nipple's column (max z in 1 cm rows within 1 cm
+    // of the nipple's x). A cone falls off linearly from the apex; a volume keeps its projection
+    // across the lower pole and most of the upper pole. The old teardrop profile held about 0.55 of
+    // the apex 5 cm above it.
+    mimic::Params p = mimic::find_preset("average_female")->design.resolve();
+    p.girth[std::size_t(mimic::Girth::Bust)] = 0;
+    const Body a = mimic::generate(p);
+    p.girth[std::size_t(mimic::Girth::Bust)] = 0.5f;
+    const Body b = mimic::generate(p);
+    REQUIRE(b.nipples.vertex[0] < b.positions.size());
+    const Vec3 c = b.positions[b.nipples.vertex[0]];
+    const auto front = [&](const Body& body, float y) {
+        float z = -1e9f;
+        for (const Vec3& q : body.positions)
+            if (std::fabs(q.x - c.x) < 0.01f && std::fabs(q.y - y) < 0.005f) z = std::max(z, q.z);
+        return z;
+    };
+    const auto lift = [&](float dy) { return front(b, c.y + dy) - front(a, c.y + dy); };
+    const float apex = lift(0.0f);
+    MESSAGE("projection: apex " << apex << ", -4 cm " << lift(-0.04f) << ", +3 cm " << lift(0.03f) << ", +5 cm " << lift(0.05f));
+    CHECK(apex > 0.04f);
+    CHECK(lift(-0.04f) > 0.9f * apex); // a full lower pole
+    CHECK(lift(0.03f) > 0.85f * apex);
+    CHECK(lift(0.05f) > 0.7f * apex); // a full upper pole
+    CHECK(validate(b).empty());
 }
 
 TEST_CASE("MIMIC: the ptosis control drops or lifts the breast and keeps the fold (ADR-0657)") {

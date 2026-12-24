@@ -145,3 +145,13 @@ Progress is logged below with the commit that did each step.
 ## Log
 
 - (this document) critique and research.
+- ADR-0685, breast as a volume: ellipsoid-cap poles, a base that widens with volume, and cleavage and
+  bust height that lift the whole mound (their peaked fields had drawn it into a cone). The landmark
+  pass now measures fat on the torso before the bust, so breast volume no longer fades the back's
+  landmarks. Measured at bust 0.5: the upper pole holds 0.78 of the apex projection 5 cm above it.
+
+  ![Nova clay body after ADR-0685: front, three-quarter, side](images/mimic/nova_rebuild_clay_breast_volume.jpg)
+
+  Still wrong: the inner faces of the breasts are flat where cleavage pushes them together, the
+  chest is faceted, and the skin-offset jacket's lapel edge is now ragged over the fuller upper pole.
+  The garment rebuild (plan step 6) replaces that edge.

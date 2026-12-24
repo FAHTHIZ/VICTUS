@@ -9265,6 +9265,20 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Consequences:** The test "MIMIC: hair grows under HairOptions::down, and Nova's hangs straight in her pose (ADR-0684)" checks that a 15-degree down shifts a bob's hanging hair towards it, and that Nova's posed strands lean less than the same recipe grown with plain gravity (mean |dx|/|dy| 2.15 to 1.54). Real-time hair simulation is still out of scope. A body that changes pose at runtime keeps the hang it was grown with.
 
+### ADR-0685: Breast as a volume, not a cone
+
+**Status:** Accepted (2026-12-24). Amends ADR-0644, ADR-0680 and ADR-0682. Session mimic-nova-rebuild; see [MIMIC_NOVA_REBUILD](MIMIC_NOVA_REBUILD.md).
+
+**Context:** In a clay render of Nova (outfit and hair hidden) the breasts were pointed cones on a flat chest. Three things caused it. The upper pole profile of ADR-0644, (1 - r)^1.6 (1 + 1.6 r), is a straight slope that held only about 0.55 of the apex projection 5 cm above it (computed from the formula). The cleavage (ADR-0680) and bust-height (ADR-0682) fields peaked at the mound's centre, so they lifted the apex by up to 2.5 cm and pushed it forward 1 cm more than the edges: the mound was drawn out into a point. And the footprint was fixed, so a larger bust grew only in projection.
+
+**Decision:**
+- Each pole is the cap of an ellipsoid cut by the chest, g(u) = (sqrt(1 - u^2 (1 - s^2)) - s) / (1 - s), times a C1 edge fade. The lower pole uses s = 0.3 (full to a defined fold), the upper pole s = 0.5 (a shallower, wider blend). Ptosis moves the upper s towards 0.85 (empty) and lift towards 0.2 (full).
+- The base grows with volume: the medial, upper and lower radii scale by 1 + 0.5k and the lateral radius by 1 + 0.25k (k is the bust girth).
+- Cleavage's lift and forward push and the whole bust-height field use a plateau over the inner 55 % of their footprint, so the mound moves as a whole. Cleavage's inward push stays peaked: as a plateau it drove the inner slopes into each other. Both fields keep the unscaled footprint, which stops the lift reaching the base of the neck.
+- The landmark pass (ADR-0645, ADR-0654) reads its soft-tissue probes from the torso as it was before the bust was grown. With the fuller upper pole the chest probe counted breast volume as fat and faded the landmarks (the spinal furrow and gluteal cleft moved by up to 4.6 mm).
+
+**Consequences:** The test "MIMIC: the breast is a round volume, not a cone (ADR-0685)" checks, at bust 0.5 on average_female, that the added projection 4 cm below the nipple is over 0.9 of the apex's and 5 cm above it over 0.7 (measured 0.0607, 0.0476 against 0.0610 m). The local-girth test's far region for the bust starts at z < -0.03 instead of -0.02, because the wider lateral base moves the side of the chest 1-3 cm behind the mid-axillary line by under 0.1 mm. All existing bust, ptosis, cleavage and bust-height tests pass unchanged. Busts with no cleavage or bust-height settings get the fuller profile too, so every preset with a bust changes shape. Faceting at MHR's 1.5 cm chest spacing is unchanged; it needs subdivision.
+
 ### ADR-0950: Draco bitstreams with metadata are refused
 
 **Status:** Accepted (2026-12-23). Amends ADR-0801 (Draco glTF decoding). Session engine-studio-ux-2.
