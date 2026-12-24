@@ -652,12 +652,17 @@ int hair_control_index(std::string_view name) noexcept {
     return -1;
 }
 
-std::vector<float> scalp_mask(const Body& body) {
+namespace {
+std::vector<float> scalp_mask_for(const Body& body, const HairShape& groom);
+}
+std::vector<float> scalp_mask(const Body& body) { return scalp_mask_for(body, body.hair); }
+namespace {
+std::vector<float> scalp_mask_for(const Body& body, const HairShape& groom) {
     std::vector<float> m(body.positions.size(), 0.0f);
     const Frame F = frame_of(body);
     if (body.model != Model::Mimic || !F.ok || body.parts.empty() || body.positions.size() < info().vertices) return m;
     const ScalpModel S = scalp_model(body, F);
-    const HairShape g = body.hair.clamped();
+    const HairShape g = groom.clamped();
     const int head = joint_index(body, "Head");
     for (std::uint32_t v = 0; v < info().vertices; ++v) {
         float hw = 0; // weight on Head and its descendants (jaw, eyes, face joints)
@@ -670,16 +675,43 @@ std::vector<float> scalp_mask(const Body& body) {
     }
     return m;
 }
+} // namespace
 
-bool add_hair(Body& body, const HairOptions& options) {
+namespace {
+// One grown strand of the scalp groom: the spine of a card, or the guide of a fibre lock.
+struct Card {
+    std::vector<Vec3> p;
+    std::vector<Vec3> side;
+    float width{0};
+    int variant{0};
+    float vmax{1};
+    float length_mm{0}; // strand length in head mm
+    bool cut{false};    // ended at a cut line (fringe or the style's cut)
+    bool bang{false};   // ended at the fringe line
+    int layer{0};
+    float shell{0};     // the layer's stand-off (m)
+    Vec3 dir{0, -1, 0};
+};
+// Everything add_hair and grow_hair_fibres share: the grown, clumped and collided strands, and
+// the frame, field and joints they were grown with.
+struct Grown {
+    std::vector<Card> cards;
+    HairShape g;
+    float clump{0}, curl{0};
+    Frame F;
+    Sdf sdf;
+    int head{-1}, neck{-1}, chest{-1};
+};
+
+// The scalp groom's growth (ADR-0622, ADR-0638): deterministic for a body's skin and options, and
+// independent of any parts appended after the skin, so a body that already wears its hair grows
+// the same strands again.
+bool grow_cards(const Body& body, const HairOptions& options, Grown& grown_out) {
     const Frame F = frame_of(body);
     if (body.model != Model::Mimic || !F.ok || body.parts.empty() || options.style == HairStyle::None) return false;
-    for (const BodyPart& p : body.parts)
-        if (p.name == "hair_scalp") return false;
     const int head = joint_index(body, "Head"), neck = joint_index(body, "Neck"), chest = joint_index(body, "Chest");
     if (head < 0 || neck < 0 || chest < 0) return false;
     const HairShape g = options.shape.clamped();
-    body.hair = g; // the scalp mask (and the skin painter's scalp tone) follow the groom's hairline
     StyleSpec st = spec(options.style);
     st.part_x += 45.0f * g.part;
     const float mm = F.mm;
@@ -694,7 +726,7 @@ bool add_hair(Body& body, const HairOptions& options) {
     const float frame = std::clamp(st.frame + g.frame, -1.0f, 1.0f);
     // Gravity (ADR-0684): straight down unless the body grows its hair for a pose.
     const Vec3 down = unit_or(Vec3{options.down[0], options.down[1], options.down[2]}, Vec3{0, -1, 0});
-    const std::vector<float> mask = scalp_mask(body);
+    const std::vector<float> mask = scalp_mask_for(body, g); // the hairline follows the groom
     const Sdf sdf = build_sdf(body, F, (volume + 30.0f) * mm);
     // Tuck (ADR-0672): the ear on the tucked side, in head mm from the eyes.
     const float tuck_s = g.tuck >= 0 ? 1.0f : -1.0f;
@@ -750,19 +782,6 @@ bool add_hair(Body& body, const HairOptions& options) {
         return m;
     };
 
-    struct Card {
-        std::vector<Vec3> p;
-        std::vector<Vec3> side;
-        float width{0};
-        int variant{0};
-        float vmax{1};
-        float length_mm{0}; // strand length in head mm
-        bool cut{false};    // ended at a cut line (fringe or the style's cut)
-        bool bang{false};   // ended at the fringe line
-        int layer{0};
-        float shell{0};     // the layer's stand-off (m)
-        Vec3 dir{0, -1, 0};
-    };
     std::vector<Card> cards;
     // Shell per layer (head mm). Hair past the jaw gets a fourth, outer layer: a real bob or long
     // cut is a mass 10 to 20 mm thick, and three thin layers left the sides see-through.
@@ -1093,6 +1112,31 @@ bool add_hair(Body& body, const HairOptions& options) {
         for (Card& c : cards)
             for (std::size_t i = 1; i < c.p.size(); ++i) c.p[i] = tris.push_out(c.p[i], 0.8f * mm);
     }
+    grown_out.cards = std::move(cards);
+    grown_out.g = g;
+    grown_out.clump = clump;
+    grown_out.curl = curl;
+    grown_out.F = F;
+    grown_out.sdf = sdf;
+    grown_out.head = head, grown_out.neck = neck, grown_out.chest = chest;
+    return true;
+}
+} // namespace
+
+bool add_hair(Body& body, const HairOptions& options) {
+    if (body.model != Model::Mimic || body.parts.empty() || options.style == HairStyle::None) return false;
+    for (const BodyPart& p : body.parts)
+        if (p.name == "hair_scalp") return false;
+    Grown grown;
+    if (!grow_cards(body, options, grown)) return false;
+    body.hair = grown.g; // the scalp mask (and the skin painter's scalp tone) follow the groom's hairline
+    const std::vector<Card>& cards = grown.cards;
+    const HairShape& g = grown.g;
+    const float clump = grown.clump, curl = grown.curl;
+    const Frame& F = grown.F;
+    const Sdf& sdf = grown.sdf;
+    const float mm = F.mm;
+    const int head = grown.head, neck = grown.neck, chest = grown.chest;
 
     // Append the part. The atlas carries the colour (ADR-0638), so the factor is white.
     BodyPart part;
@@ -1277,6 +1321,147 @@ bool add_hair(Body& body, const HairOptions& options) {
         body.parts.push_back(std::move(sp));
     }
     return true;
+}
+
+
+// ---- Fibre groom (ADR-0783) ---------------------------------------------------------------
+// Each grown strand of the groom (a card spine) is the guide of one lock of fibres. A fibre keeps
+// a fixed place in the lock's cross-section (an ellipse as wide as the card and about 2.4 mm deep,
+// sampled uniformly by area), which the lock's taper and clump pinch toward its spine near the
+// tip, so locks end in points; it wanders slowly about that place (two low-frequency waves that
+// grow from the root), ends where its own staggered length says, and is pushed out of the skin.
+// Roots are spread over the lock's width and held to the scalp over the first few millimetres,
+// so fibres grow out of the skin rather than out of a card. A few fibres are flyaways that lift
+// off the mass along a curved path. Widths taper over the last part of each fibre.
+bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& out, const FibreOptions& fo) {
+    out = {};
+    Grown G;
+    if (!grow_cards(body, options, G) || G.cards.empty()) return false;
+    const float mm = G.F.mm;
+    const HairShape& g = G.g;
+    const float density = std::clamp(fo.density, 0.05f, 2.0f);
+    const float seg_len = std::clamp(fo.segment_mm, 0.5f, 10.0f) * mm;
+    const float r_root = std::clamp(fo.radius_mm, 0.005f, 0.2f) * 0.001f;
+    const float taper = std::clamp(fo.tip_taper, 0.02f, 1.0f);
+    const float wander = std::clamp(fo.wander, 0.0f, 3.0f);
+    const float fly = std::clamp(fo.flyaways, 0.0f, 5.0f);
+    const float cvar = std::clamp(fo.color_variation, 0.0f, 1.0f);
+    // A real scalp has about 100 000 hairs; locks share them by width (the cards' coverage).
+    double total_w = 0;
+    for (const Card& c : G.cards) total_w += double(c.width);
+    const double target = std::min(double(fo.max_fibres), 1.0e5 * double(density));
+    const float neck_y = body.joints[std::size_t(G.neck)].world_position.y, chest_y = body.joints[std::size_t(G.chest)].world_position.y;
+    const float head_y = body.joints[std::size_t(G.head)].world_position.y;
+    const auto weights_at = [&](Vec3 P, std::array<std::uint8_t, 4>& j, std::array<float, 4>& wt) {
+        j = {std::uint8_t(G.head), std::uint8_t(G.neck), std::uint8_t(G.chest), 0};
+        const float below = smooth(neck_y + 0.25f * (head_y - neck_y), neck_y - 0.02f, P.y);
+        const float chest_w = smooth(neck_y - 0.02f, chest_y + 0.05f, P.y);
+        wt = {1.0f - below, below * (1.0f - chest_w), below * chest_w, 0};
+        for (int q = 0; q < 4; ++q)
+            if (wt[std::size_t(q)] <= 0.0f) wt[std::size_t(q)] = 0.0f, j[std::size_t(q)] = 0;
+        if (wt[0] <= 0.0f) std::swap(j[0], j[2]), std::swap(wt[0], wt[2]);
+    };
+    const Vec3 base{options.color[0], options.color[1], options.color[2]};
+    std::uint32_t fs = 0xF1B4Eu + options.seed * 7349u;
+    // Normal deviate (Box-Muller) for colour variation.
+    const auto gauss = [&]() {
+        const float u1 = std::max(frand(fs), 1e-7f), u2 = frand(fs);
+        return std::sqrt(-2.0f * std::log(u1)) * std::cos(6.2831853f * u2);
+    };
+    out.first.push_back(0);
+    double owed = 0;
+    for (const Card& c : G.cards) {
+        if (c.p.size() < 3) continue;
+        // Arc lengths along the spine (p[0] is the buried root point, p[1] the root on the skin).
+        std::vector<float> acc{0};
+        for (std::size_t i = 2; i < c.p.size(); ++i) acc.push_back(acc.back() + math::length(c.p[i] - c.p[i - 1]));
+        const float L = acc.back();
+        if (L < 2.0f * mm) continue;
+        const auto spine = [&](float sl, Vec3& P, Vec3& T, Vec3& B) {
+            sl = std::clamp(sl, 0.0f, L);
+            std::size_t k = std::size_t(std::upper_bound(acc.begin(), acc.end(), sl) - acc.begin());
+            k = std::clamp<std::size_t>(k, 1, acc.size() - 1);
+            const float f = (sl - acc[k - 1]) / std::max(acc[k] - acc[k - 1], 1e-9f);
+            // Catmull-Rom through the spine points (index i + 1 in c.p), so locks bend smoothly.
+            const std::size_t i1 = k, i2 = k + 1;
+            const std::size_t i0 = std::max<std::size_t>(i1 - 1, 1), i3 = std::min(i2 + 1, c.p.size() - 1);
+            const Vec3 p0 = c.p[i0], p1 = c.p[i1], p2 = c.p[i2], p3 = c.p[i3];
+            const float t2 = f * f, t3 = t2 * f;
+            P = (p1 * 2.0f + (p2 - p0) * f + (p0 * 2.0f - p1 * 5.0f + p2 * 4.0f - p3) * t2 + (p1 * 3.0f - p0 - p2 * 3.0f + p3) * t3) * 0.5f;
+            T = unit_or((p2 - p0) * 0.5f + (p0 * 2.0f - p1 * 5.0f + p2 * 4.0f - p3) * f + (p1 * 3.0f - p0 - p2 * 3.0f + p3) * (1.5f * t2), c.dir);
+            B = unit_or(c.side[i1] * (1 - f) + c.side[i2] * f, Vec3{1, 0, 0});
+            B = unit_or(B - T * math::dot(B, T), B);
+        };
+        owed += target * double(c.width) / std::max(total_w, 1e-12);
+        const int n = int(std::floor(owed));
+        owed -= double(n);
+        for (int s = 0; s < n && out.fibres() < fo.max_fibres; ++s) {
+            // Place in the lock's cross-section (uniform over the ellipse).
+            const float rr = std::sqrt(frand(fs)), aa = 6.2831853f * frand(fs);
+            const float lat = 0.5f * rr * std::cos(aa), dep = rr * std::sin(aa);
+            const float half_depth = std::max(1.2f * mm, 0.18f * c.width);
+            // Own length: cut ends stagger strongly (wispy, ADR-0678), free ends a little.
+            const float lr = frand(fs) * frand(fs);
+            const float lf = c.cut ? 1.0f - (0.06f + 0.35f * g.wisp + 0.1f * g.layers) * lr : 1.0f - 0.12f * lr;
+            const float len = L * lf;
+            // Wander: two slow waves in the lock frame.
+            const float wa1 = (0.25f + 0.5f * frand(fs)) * mm * wander, wa2 = (0.15f + 0.35f * frand(fs)) * mm * wander;
+            const float wl1 = (25.0f + 50.0f * frand(fs)) * mm, wl2 = (9.0f + 14.0f * frand(fs)) * mm;
+            const float ph1 = 6.2831853f * frand(fs), ph2 = 6.2831853f * frand(fs), wr = 6.2831853f * frand(fs);
+            const bool stray = frand(fs) < 0.015f * fly;
+            const float sa = (2.0f + 8.0f * frand(fs)) * mm, sdir = 6.2831853f * frand(fs);
+            const float frz = g.frizz * 1.2f * mm;
+            // Per-fibre colour: log-normal brightness, grey fibres, darker roots, lighter tips.
+            const float bright = std::exp(cvar * gauss());
+            const bool grey = frand(fs) < std::pow(g.grey, 2.2f);
+            const Vec3 col = grey ? Vec3{0.62f, 0.6f, 0.56f} : base * bright;
+            const float rad0 = r_root * (0.85f + 0.3f * frand(fs));
+            const int pts = std::max(4, int(std::ceil(len / seg_len)) + 1);
+            for (int i = 0; i < pts; ++i) {
+                const float sl = len * float(i) / float(pts - 1), t = sl / L; // t: along the lock
+                Vec3 P, T, B;
+                spine(sl, P, T, B);
+                Vec3 N = unit_or(math::cross(B, T), Vec3{0, 1, 0});
+                if (math::dot(N, G.sdf.grad(P)) < 0) N = N * -1.0f;
+                // Lock taper (as the cards), the clump pinch to a point at the tip, and roots
+                // spread a little wider than the lock as they leave the scalp.
+                const float spread = c.width * (1.0f - 0.45f * t * t * t) * (1.0f - 0.6f * G.clump * t * t) *
+                                     (1.0f - 0.75f * G.clump * smooth(0.55f, 1.0f, t)) * (1.0f + 0.25f * smooth(0.08f, 0.0f, t));
+                const float depth = half_depth * (0.5f + 0.5f * smooth(0.0f, 0.3f, t)) * (1.0f - 0.6f * G.clump * smooth(0.5f, 1.0f, t));
+                const float grow = smooth(0.0f, 0.25f, t);
+                const float w1 = std::sin(sl / wl1 * 6.2831853f + ph1) * wa1 * grow, w2 = std::sin(sl / wl2 * 6.2831853f + ph2) * wa2 * grow;
+                Vec3 Q = P + B * (lat * spread + w1 * std::cos(wr) - w2 * std::sin(wr)) + N * (dep * depth + w1 * std::sin(wr) + w2 * std::cos(wr));
+                if (frz > 0) Q = Q + Vec3{frand(fs) - 0.5f, frand(fs) - 0.5f, frand(fs) - 0.5f} * (frz * t);
+                if (stray) {
+                    // Flyaway: leaves the mass outward and to one side, more toward its end.
+                    const float k = smooth(0.15f, 1.0f, t);
+                    Q = Q + (N * std::cos(sdir) * 0.5f + N * 0.7f + B * std::sin(sdir)) * (sa * k * k);
+                }
+                // Roots on the scalp: over the first 4 mm the fibre is held down to the skin.
+                const float d = G.sdf.sample(Q);
+                const float keep = 0.25f * mm;
+                const float hold = smooth(4.0f * mm, 0.0f, sl);
+                if (hold > 0 && d > keep) Q = Q - G.sdf.grad(Q) * ((d - keep) * hold);
+                else if (d < keep) Q = Q + G.sdf.grad(Q) * (keep - d);
+                const float tf = float(i) / float(pts - 1); // along the fibre
+                const float rad = rad0 * (1.0f - 0.75f * smooth(1.0f - taper, 1.0f, tf));
+                out.points.push_back(Q);
+                out.radius.push_back(rad);
+                std::array<std::uint8_t, 4> j{};
+                std::array<float, 4> wt{};
+                weights_at(Q, j, wt);
+                out.skin_joints.push_back(j);
+                out.skin_weights.push_back(wt);
+            }
+            Vec3 fc = col;
+            out.color.push_back({fc.x, fc.y, fc.z});
+            out.layer.push_back(std::uint8_t(c.layer));
+            out.first.push_back(std::uint32_t(out.points.size()));
+        }
+    }
+    // Roots and tips (ADR-0638) are per point in the cards' atlas; per fibre here they are left to
+    // the renderer through the root-to-tip parameter, so record nothing more.
+    return out.fibres() > 0;
 }
 
 } // namespace gamut::anatomy::mimic

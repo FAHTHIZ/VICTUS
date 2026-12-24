@@ -704,3 +704,8 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: ADR-0745 (mimic-core, M7): per-expression LOD error measured (`lod_expression_errors`) and gated in the
   simplifier for LOD 1-3 (`LodOptions::shapes`, used by `gamut body --lods`): worst expression error 4.71 -> 0.81 mm at
   LOD1, 6.04 -> 1.89 at LOD2, 6.32 -> 4.54 at LOD3, same triangle counts. Interface request 9 (editor bake). New case.
+- 2026-12-24: ADR-0783 / ADR-0784 (owner request, session hair-fibres): scalp hair can be grown as ~100 000 fibres
+  (`mimic::grow_hair_fibres`, growth shared with `add_hair` through `grow_cards`, card output unchanged) and rendered
+  by `mimic_look fibres=1`; ADR-1040 adds the CPU Chiang fibre BSDF to `gamut_groom`. First step of the M9 item
+  "Strand rendering of the MIMIC groom" (engine consumption of the fibres is next). Coordination: mimic-wardrobe owns
+  `mimic_hair.cpp`; the growth was only moved into `grow_cards`, no defaults changed.

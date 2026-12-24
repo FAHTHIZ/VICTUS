@@ -7,14 +7,17 @@
 //                      [dist=M] [pitch=DEG] [tx=M] [ty=M] [w=PX] [h=PX] [ss=3] [expr=name:w,...] [maps=DIR]
 //                      [hide=part,...] [lod=N] [pose=ID] [corr=1] [hair=STYLE (mimic::hair_style_names())] [hair_len=1]
 //                      [groom=name:value,...] [beard=STYLE (mimic::beard_style_names())] [bgroom=name:value,...]
-//                      [hair_rgb=r,g,b]
+//                      [hair_rgb=r,g,b] [fibres=1 (ADR-0784: the scalp groom as fibres, mimic::grow_hair_fibres)]
+//                      [fibre_density=1] [fibre_radius=0.04 (mm)] [hair_bm=0.28] [hair_bn=0.35] [hair_tilt=2.5 (deg)]
+//                      [hair_ms=1] [hair_shadow=0.9]
 //
 // `maps=DIR` also writes the baked textures there as PPM. Not part of the build; compile with
-//   g++ -std=c++23 -O2 -pthread -Iengine/anatomy/include -Iengine/core/include -I<build>/engine/core/include \
+//   g++ -std=c++23 -O2 -pthread -Iengine/anatomy/include -Iengine/core/include -Iengine/groom/include -I<build>/engine/core/include \
 //       tools/anatomy/review/mimic_look.cpp <build>/engine/anatomy/libgamut_anatomy.a
 //       <build>/engine/core/libgamut_core.a
 #include "gamut/anatomy/anatomy.hpp"
 #include "gamut/anatomy/mimic.hpp"
+#include "fibre_render.hpp"
 
 #include <algorithm>
 #include <array>
@@ -186,6 +189,10 @@ int main(int argc, char** argv) {
     std::string recipe_path;
     std::string bg, light_rig, exprs, maps, hide, pose_id, hair_style, preset_id, faces, faceside, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc, asym;
     float hair_len = 1.0f, hair_density = 1.0f;
+    bool fibres = false;
+    mimic::FibreOptions fibre_opt;
+    review_fibre::Look fibre_look;
+    std::optional<mimic::HairOptions> grown_hair; // the options the scalp hair was grown with
     std::uint32_t hair_seed = 0; // 0: seed + 1
     std::array<float, 3> hair_rgb{-1, -1, -1};
     bool corr = true, posefit = true, clay = false, nonormal = false;
@@ -241,6 +248,14 @@ int main(int argc, char** argv) {
         else if (k == "ss") ss = std::max(1, int(f));
         else if (k == "lod") lod = std::max(0, int(f)); // draw baked LOD N (ADR-0620); 0 = full detail
         else if (k == "hair") hair_style = v; // ADR-0622 scalp hair cards
+        else if (k == "fibres") fibres = f != 0.0f; // ADR-0784
+        else if (k == "fibre_density") fibre_opt.density = f;
+        else if (k == "fibre_radius") fibre_opt.radius_mm = f;
+        else if (k == "hair_bm") fibre_look.beta_m = f;
+        else if (k == "hair_bn") fibre_look.beta_n = f;
+        else if (k == "hair_tilt") fibre_look.alpha_deg = f;
+        else if (k == "hair_ms") fibre_look.ms = f;
+        else if (k == "hair_shadow") fibre_look.shadow_k = f;
         else if (k == "hair_len") hair_len = f;
         else if (k == "hair_density") hair_density = f; // cards per area (HairOptions::density)
         else if (k == "hair_seed") hair_seed = std::uint32_t(f);
@@ -373,6 +388,10 @@ int main(int argc, char** argv) {
         rl.look.texture_size = opt.skin_size;
         look = rl.look.skin;
         body = mimic::generate(mimic::parse_text(text).design, rl.look, true);
+        if (rl.look.hair_style != mimic::HairStyle::None) {
+            grown_hair = mimic::look_hair_options(body, rl.look);
+            fibre_look.tip_light = 0.5f * std::max(0.0f, rl.look.hair.tips);
+        }
         recipe_pose = rl.look.pose; // ADR-0772: shown in the recipe's pose unless pose= says otherwise
         std::fprintf(stderr, "recipe %s %.0f ms, %zu vertices, %zu triangles\n", recipe_path.c_str(),
                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0r).count(), body.positions.size(), body.indices.size() / 3);
@@ -401,6 +420,8 @@ int main(int argc, char** argv) {
         }
         const auto h0 = std::chrono::steady_clock::now();
         if (!mimic::add_hair(body, ho)) return std::fprintf(stderr, "add_hair failed\n"), 1;
+        grown_hair = ho;
+        fibre_look.tip_light = 0.5f * std::max(0.0f, ho.shape.tips);
         std::fprintf(stderr, "hair %.0f ms, %u triangles\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - h0).count(),
                      body.parts.back().index_count / 3);
     }
@@ -504,6 +525,17 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "LOD%d: %zu triangles, max error %.2f mm, face %.2f mm, coverage %.3f\n", lod,
                      l.indices.size() / 3, l.max_error * 1e3, l.face_error * 1e3, l.screen_coverage);
     }
+    // ADR-0784: the scalp groom as fibres, grown from the same locks as the cards (which are hidden).
+    mimic::HairFibres hair_fib;
+    std::vector<Vec3> fib_pos;
+    if (fibres && grown_hair) {
+        const auto f0 = std::chrono::steady_clock::now();
+        if (!mimic::grow_hair_fibres(body, *grown_hair, hair_fib, fibre_opt)) return std::fprintf(stderr, "grow_hair_fibres failed\n"), 1;
+        std::fprintf(stderr, "fibres %zu, %zu points, %.0f ms\n", hair_fib.fibres(), hair_fib.points.size(),
+                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - f0).count());
+        fib_pos = hair_fib.points;
+        hide += hide.empty() ? ",hair_scalp,hair_strands," : "hair_scalp,hair_strands,";
+    } else if (fibres) std::fprintf(stderr, "fibres=1 needs scalp hair (hair= or a recipe with hair.style)\n");
     if (pose_id == "none") pose_id.clear(), recipe_pose = {};
     if (!pose_id.empty() || !recipe_pose.empty()) {
         float miss = 0;
@@ -517,6 +549,16 @@ int main(int argc, char** argv) {
         else skin(body, *P, pos, nrm);
         body.positions = std::move(pos);
         body.normals = std::move(nrm);
+        if (!hair_fib.points.empty()) { // fibres follow Head, Neck and Chest as the cards do
+            Body hb;
+            hb.joints = body.joints;
+            hb.positions = hair_fib.points;
+            hb.normals.assign(hair_fib.points.size(), Vec3{0, 1, 0});
+            hb.skin_joints = hair_fib.skin_joints;
+            hb.skin_weights = hair_fib.skin_weights;
+            std::vector<Vec3> hn;
+            skin(hb, *P, fib_pos, hn);
+        }
     }
     if (!maps.empty())
         for (const Texture& t : body.textures) write_ppm(maps + "/" + t.name + ".ppm", int(t.width), int(t.height), t.rgba, 4);
@@ -631,7 +673,19 @@ int main(int argc, char** argv) {
     }
     // Fraction of the key light reaching p (normal n): 7x7 taps two texels apart (about a 1.2 cm
     // penumbra on a standing body), 3 mm normal offset and 4 mm depth bias against acne.
-    const auto key_vis = [&](Vec3 p, Vec3 n) {
+    review_fibre::Segs fib_segs;
+    std::vector<review_fibre::DeepMap> fib_maps;
+    if (!fib_pos.empty()) {
+        const auto d0 = std::chrono::steady_clock::now();
+        fib_segs = review_fibre::segments(hair_fib, fib_pos);
+        for (const Vec3 L : {key, fill, rim}) fib_maps.push_back(review_fibre::build_deep_map(fib_segs, L));
+        std::fprintf(stderr, "fibre shadow maps %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - d0).count());
+    }
+    // Hair over a surface point: the key light through the fibres in front of it (ADR-0784).
+    const auto hair_vis = [&](Vec3 p) {
+        return fib_maps.empty() ? 1.0f : std::exp(-fibre_look.shadow_k * fib_maps[0].area_before(p));
+    };
+    const auto key_vis_opaque = [&](Vec3 p, Vec3 n) {
         if (smap.empty()) return 1.0f;
         const Vec3 q = p + n * 0.003f;
         const float cx = (math::dot(q, lx) - sm_x0) * sm_scale, cy = (math::dot(q, ly) - sm_y0) * sm_scale, d = math::dot(q, key) + 0.004f;
@@ -644,6 +698,7 @@ int main(int argc, char** argv) {
             }
         return float(lit) / float(all);
     };
+    const auto key_vis = [&](Vec3 p, Vec3 n) { return key_vis_opaque(p, n) * hair_vis(p); };
     const auto project = [&](Vec3 p, float& sx, float& sy, float& z) {
         const Vec3 r = p - eye;
         z = math::dot(r, fwd);
@@ -922,6 +977,15 @@ int main(int argc, char** argv) {
         }
         for (std::size_t pi = 0; pi < sss_mask.size(); ++pi)
             if (sss_mask[pi]) col[pi] = col[pi] + Vec3{sss_irr[pi].x * sss_alb[pi].x, sss_irr[pi].y * sss_alb[pi].y, sss_irr[pi].z * sss_alb[pi].z};
+    }
+    if (!fib_pos.empty()) {
+        const auto r0 = std::chrono::steady_clock::now();
+        review_fibre::Camera cam{eye, fwd, right, up, focal, W, H};
+        std::vector<review_fibre::Light> lts{{key, key_rad, true}, {fill, fill_rad, false}, {rim, rim_rad, false}};
+        std::vector<const review_fibre::DeepMap*> mp{&fib_maps[0], &fib_maps[1], &fib_maps[2]};
+        fibre_look.ambient = Vec3{ambient, ambient * 1.05f, ambient * 1.2f};
+        (void)review_fibre::render(hair_fib, fib_segs, cam, lts, mp, [&](Vec3 p) { return key_vis_opaque(p, Vec3{0, 0, 0}); }, fibre_look, col, depth);
+        std::fprintf(stderr, "fibres drawn %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - r0).count());
     }
     std::vector<std::uint8_t> rgb(std::size_t(OW * OH * 3));
     for (std::size_t i = 0; i < std::size_t(OW * OH); ++i) {

@@ -19,7 +19,9 @@ Developer tools for reviewing MIMIC bodies by eye. CMake does not build them, an
   target sideways and up (default -0.03 m), `w`/`h` set the image size and `ss` the supersampling (default 3); translucent parts (cornea, tear line) are blended in a second pass;
   for an eye and lash close-up use `dist=0.16 ty=0 w=500 h=300`. `asym=STRENGTH[,SEED]` turns on natural
   left-right asymmetry (ADR-0648); `posefit=0` shows a `pose=` preset without the arm fit (ADR-0649); `clay=1` renders the skin neutral grey (keeping its normal and roughness maps) to judge shape alone. Build it like `mimic_dump`, adding
-  `-pthread`.
+  `-pthread` and `-Iengine/groom/include`. `fibres=1` (ADR-0784) grows the scalp hair as about 100 000 fibres
+  (ADR-0783) and draws them with deep opacity shadows and exact sub-pixel coverage instead of the hair cards; tune with
+  `fibre_density`, `fibre_radius` (mm), `hair_bm`, `hair_bn`, `hair_tilt` (degrees), `hair_ms` and `hair_shadow`.
 - `mimic_tissue.cpp` (ADR-0744) runs the soft-tissue review scenes (rest, walk, reversal, jump, face)
   under off, conservative and lively profiles: `mimic_tissue OUT_DIR [seed=N] [preset=ID] [cell=300]` writes
   `metrics.csv`, `metrics.md`, a side-view offset heat sheet `heat.ppm` and peak curves `curves.ppm`.

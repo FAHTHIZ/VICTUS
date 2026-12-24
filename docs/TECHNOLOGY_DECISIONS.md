@@ -10120,3 +10120,32 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** `Uuid::parse` checks the four dashes up front, then converts the five hex runs with a 256-entry digit table, ORing all table values together and rejecting the input once at the end if any byte was not a hex digit. `Value::find` and `Value::set` compare key lengths before bytes.
 
 **Consequences:** Callgrind counts for `Scene::load` in `scene/load_10k` drop from 213.7 to 197.0 million instructions; `Uuid::parse` goes from 26.6 to 10.5 million. The median of `scene/load_10k` is 18.0 ms (from 20.4 ms after ADR-1007 and 22.4 ms before it; three interleaved runs of 15 repetitions on the 2-vCPU Xeon, Release). A new test compares the parser against the original on 200 000 mutated UUIDs, upper- and lower-case, with invalid bytes and wrong lengths; accept/reject and values are identical.
+### ADR-1040: Reference hair fibre BSDF on the CPU
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** The realtime groom shader uses a fitted approximation of the Marschner/Chiang lobes (ADR-0984), and nothing on the CPU could evaluate the physically based fibre model. Offline renderers (pbrt-v4, Arnold, RenderMan's PxrMarschnerHair, Cycles' Principled Hair) all ship the near-field model of Chiang, Bitterli, Tappan and Burley, "A Practical and Controllable Hair and Fur Model for Production Path Tracing" (EGSR 2016, https://benedikt-bitterli.me/pchfm/), which builds on d'Eon, Francois, Hill, Letteri and Aubry's energy-conserving longitudinal lobe (2011). Reference renders, tools and the GPU fit's tests need that model.
+
+**Decision:** `gamut/groom/fibre_bsdf.hpp` (header only, `gamut::groom::fibre`) implements it: R, TT, TRT and a residual lobe with Fresnel attenuation through a cylinder of index 1.55, d'Eon's Mp with the Chiang roughness mapping, a trimmed logistic Np, cuticle tilt alpha, absorption from melanin concentrations or inverted from a desired multiple-scattered colour (Chiang's beta_n polynomial), `eval(lobes, tangent, wo, wi, h)` returning f |cos theta_i| at offset h across the fibre, and `eval_wide` integrating h with 8-point Gauss-Legendre for fibres narrower than a pixel.
+
+**Consequences:** A non-absorbing fibre reflects 0.98 to 1.01 of the light over the sphere at beta_m 0.1, 0.3 and 0.7 and three view elevations (white furnace, 200 000 samples; `gamut_groom_tests` "fibre BSDF"); darker absorption only removes energy and the R lobe survives any colour. There is no importance sampling, so it is for evaluation against explicit lights, not path tracing, and the GPU shader still uses its own fit.
+
+### ADR-0783: MIMIC scalp hair grown as fibres
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** MIMIC scalp hair is cards with optional strand-bundle ribbons (ADR-0622, ADR-0780). In review renders (owner feedback this session: "it doesn't look good") the groom reads as a helmet with aliased ribbon edges and a speckled fringe; card hair cannot show individual fibres, flyaways, true see-through tips or fibre-level shadowing. Film and next-generation realtime hair (Frostbite 2019, Unreal's groom, Weta's Barbershop) are fibres.
+
+**Decision:** The growth stage of `add_hair` (scalp mask, styled locks, clumping, curl and collision against the head distance field) is now `grow_cards`, shared by `add_hair` (output byte-identical; hash of the Nova hair parts unchanged) and a new `mimic::grow_hair_fibres(body, HairOptions, HairFibres&, FibreOptions)`. It fills each lock with fibres, about 100 000 per scalp at `density` 1 shared by lock width: positions uniform over the lock's elliptical cross-section along a Catmull-Rom spine, the lock's taper and clump pinch to the tip, staggered lengths at cut ends (stronger with `wisp` and `layers`), two slow wander waves per fibre, 1.5 % flyaways, roots held to the scalp over the first 4 mm and pushed 0.25 mm outside the skin, a root-to-tip radius taper (0.04 mm), a log-normal per-fibre brightness and greys from `grey`, and Head/Neck/Chest skin weights as the cards. `mimic::look_hair_options(body, look)` returns the options `generate` grows a look's hair with, so tools can grow the same groom.
+
+**Consequences:** Nova's bob grows 100 000 fibres (5.07 M points) in 2.1 s on the 2-core sandbox. `gamut_anatomy_tests` "hair fibres grow from the scalp" covers counts, determinism, density, tapering, weights, roots within 2 mm of the scalp triangles (98 % or more) and that growing fibres leaves `add_hair` unchanged. Fibres are a CPU data set: the engine's groom renderer and simulation do not consume them yet, nothing exports them, and per-fibre roots and tips colour is left to the renderer.
+
+### ADR-0784: Fibre rendering in the MIMIC review tool
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** ADR-0783's fibres need a renderer to judge the groom against photographs; the review tool `mimic_look` only rasterises triangles, and its hair is shaded with Kajiya-Kay on cards.
+
+**Decision:** `mimic_look ... fibres=1` grows the look's hair as fibres, hides `hair_scalp` and `hair_strands`, skins the fibres with the pose and draws them with `tools/anatomy/review/fibre_render.hpp` after skin scattering: a deep opacity map per light (first-fibre depth plus projected fibre area in 8 doubling depth bins from 0.5 to 64 mm; Kim and Neumann 2001, Yuksel and Keyser 2008), whose key-light transmittance also shadows the skin under the hair; each segment as a ribbon of its true projected width with exact box-filter pixel coverage; fragments sorted front to back per pixel in 16x16 tiles; the ADR-1040 BSDF per fragment and light with absorption inverted from the fibre colour, plus an approximate forward-scattered multiple-scattering term (after Zinke et al. 2008's dual scattering) and a dim environment. `fibre_density`, `fibre_radius`, `hair_bm`, `hair_bn`, `hair_tilt`, `hair_ms` and `hair_shadow` tune it.
+
+**Consequences:** Nova's face at 480x480 (3x supersampled) renders the fibres in about 22 s (7 s shadow maps, 15 s drawing) on 2 cores; the side-by-side `docs/images/mimic/nova_fibres_2026-12-24.jpg` shows the helmet silhouette, ribbon aliasing and fringe speckle gone. It is a review renderer, not engine rendering, and the multiple-scattering term is a heuristic, not a fitted dual-scattering table.

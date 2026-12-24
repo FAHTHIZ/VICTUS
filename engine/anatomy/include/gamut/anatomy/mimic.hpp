@@ -292,6 +292,39 @@ bool add_hair(Body& body, const HairOptions& options = {});
 // body.hair's hairline, recession and crown.
 [[nodiscard]] std::vector<float> scalp_mask(const Body& body);
 
+// ---- Fibre groom (ADR-0783) ---------------------------------------------------------------
+// The scalp groom as individual hair fibres: every grown strand of add_hair (the spine of each
+// card, after clumping and collision) becomes the guide of a lock of real fibres, about 70 um
+// thick, spread through the lock's elliptical cross-section, pinched toward pointed tips, with
+// staggered cut ends, a slow per-fibre wander, stray flyaways and per-fibre colour variation.
+// Fibres are curves, not triangles: a strand renderer (the engine's groom renderer, ADR-0369, or
+// the review tool's fibre path) draws them. Deterministic for the body's skin and options, and
+// the same locks as add_hair's cards, so a body may already wear its card hair.
+struct FibreOptions {
+    float density{1.0f};          // fibres per lock relative to real scalp density (0.05 .. 2)
+    float radius_mm{0.04f};       // fibre radius at the root (East Asian hair 0.04-0.06, Caucasian 0.03-0.04)
+    float tip_taper{0.25f};       // fraction of the fibre over which it tapers to a quarter of its radius
+    float segment_mm{2.5f};       // target point spacing along a fibre
+    float flyaways{1.0f};         // strays that leave the lock (0 none, 1 about 1.5 %)
+    float wander{1.0f};           // slow per-fibre wander about the lock (0 = rigid locks)
+    float color_variation{0.12f}; // per-fibre brightness variation (log-normal sigma)
+    std::uint32_t max_fibres{400000};
+    [[nodiscard]] bool operator==(const FibreOptions&) const noexcept = default;
+};
+struct HairFibres {
+    std::vector<math::Vec3> points;             // every fibre's points, root first (rest space)
+    std::vector<float> radius;                  // per point (metres)
+    std::vector<std::uint32_t> first;           // fibre f is points[first[f], first[f + 1])
+    std::vector<std::array<float, 3>> color;    // per fibre: linear multiple-scattered colour
+    std::vector<std::uint8_t> layer;            // per fibre: the shell layer of its lock (0 innermost)
+    std::vector<std::array<std::uint8_t, 4>> skin_joints; // per point, as the body's (Head, Neck, Chest)
+    std::vector<std::array<float, 4>> skin_weights;
+    [[nodiscard]] std::size_t fibres() const noexcept { return first.empty() ? 0 : first.size() - 1; }
+};
+// Grows the fibres of `options` on `body` (with or without its hair). False for non-MIMIC bodies
+// or HairStyle::None.
+bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& out, const FibreOptions& fibre = {});
+
 // ---- Wardrobe (ADR-0770) ----------------------------------------------------------------
 // Clothing made for THIS body, the way MetaHuman Creator resizes an outfit to any body: each
 // garment is a pattern of cut lines defined on the body's own landmarks (neck, shoulders, hip
@@ -809,6 +842,9 @@ struct Look {
     std::array<float, 3> flat_color{0.80f, 0.66f, 0.56f}; // linear skin colour without textures
     [[nodiscard]] bool operator==(const Look&) const noexcept = default;
 };
+// The HairOptions generate() grows `look`'s scalp hair with on `body` (before its hair), so a
+// viewer can grow the same groom as fibres (grow_hair_fibres, ADR-0783).
+[[nodiscard]] HairOptions look_hair_options(const Body& body, const Look& look);
 // Only non-default lines (empty for Look{}).
 [[nodiscard]] std::string write_look(const Look& look);
 // A plausible random appearance (ADR-0632), reproducible on every platform: skin tone and warmth,

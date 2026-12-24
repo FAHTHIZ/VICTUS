@@ -400,30 +400,37 @@ LookResult parse_look(std::string_view text) {
 
 Body generate(const Design& design, const Look& look, bool textures) { return generate(design, look, textures, {}); }
 
+HairOptions look_hair_options(const Body& body, const Look& look) {
+    HairOptions h;
+    h.style = look.hair_style;
+    h.length_scale = look.hair_length;
+    h.density = look.hair_density;
+    h.color = look.skin.hair_color;
+    h.seed = look.hair_seed;
+    h.shape = look.hair;
+    if (!look.pose.empty()) // ADR-0772: hang straight in the pose the character is shown in
+        if (const std::optional<Pose> P = pose(body, look.pose)) {
+            math::Quat wr{};
+            std::vector<math::Quat> w(body.joints.size());
+            for (std::size_t j = 0; j < body.joints.size(); ++j) {
+                const int p = body.joints[j].parent;
+                w[j] = p >= 0 ? w[std::size_t(p)] * P->rotation[j] : P->rotation[j];
+                if (body.joints[j].name == "Head") wr = w[j] * body.joints[j].world_rotation.conjugate();
+            }
+            const math::Vec3 d = wr.conjugate().rotate(math::Vec3{0, -1, 0});
+            h.down = {d.x, d.y, d.z};
+        }
+    return h;
+}
+
 Body generate(const Design& design, const Look& look, bool textures,
               const std::function<std::array<float, 3>(const Body&)>& hair_down) {
     Body body = generate(design.resolve());
     if (look.hair_style != HairStyle::None) {
-        HairOptions h;
-        h.style = look.hair_style;
-        h.length_scale = look.hair_length;
-        h.density = look.hair_density;
-        h.color = look.skin.hair_color;
-        h.seed = look.hair_seed;
-        h.shape = look.hair;
+        Look plain = look;
+        if (hair_down) plain.pose = {}; // the caller's down replaces the pose's
+        HairOptions h = look_hair_options(body, plain);
         if (hair_down) h.down = hair_down(body);
-        else if (!look.pose.empty()) // ADR-0772: hang straight in the pose the character is shown in
-            if (const std::optional<Pose> P = pose(body, look.pose)) {
-                math::Quat wr{};
-                std::vector<math::Quat> w(body.joints.size());
-                for (std::size_t j = 0; j < body.joints.size(); ++j) {
-                    const int p = body.joints[j].parent;
-                    w[j] = p >= 0 ? w[std::size_t(p)] * P->rotation[j] : P->rotation[j];
-                    if (body.joints[j].name == "Head") wr = w[j] * body.joints[j].world_rotation.conjugate();
-                }
-                const math::Vec3 d = wr.conjugate().rotate(math::Vec3{0, -1, 0});
-                h.down = {d.x, d.y, d.z};
-            }
         (void)add_hair(body, h);
     }
     if (look.beard_style != BeardStyle::None) {
