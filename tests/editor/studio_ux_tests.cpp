@@ -6114,6 +6114,64 @@ TEST_CASE("studio controller graph: copy, paste and duplicate states (ADR-0985)"
     h.frames(1);
 }
 
+TEST_CASE("studio animation: Clip Keys adds bone key layers that a re-import bakes (ADR-1070, audit A1)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "ClipKeys", "ClipKeys", "3d").ok());
+    h.frames(2);
+    scene::Scene& s = h.ed->edit_scene();
+    const scene::Entity robot = s.find_by_name("Robot");
+    REQUIRE_FALSE(robot.is_null());
+    CHECK_FALSE(h.ed->clip_keys_view(scene::Entity{}).problem.empty());
+    auto v = h.ed->clip_keys_view(robot);
+    INFO(v.problem);
+    REQUIRE(v.problem.empty());
+    REQUIRE_FALSE(v.clips.empty());
+    REQUIRE_FALSE(v.bones.empty());
+    const std::string clip = v.clips[0], bone = v.bones[0];
+    const float duration = v.durations[0];
+    REQUIRE(duration > 0.0f);
+    const std::size_t clips_before = v.clips.size();
+    CHECK(h.ed->clip_layer(robot, clip, bone) == nullptr);
+    // Bad keys are refused; good ones collect as pending changes.
+    CHECK_FALSE(h.ed->set_clip_key(robot, clip, "NoSuchBone", {0.0f, {}, {}}).ok());
+    CHECK_FALSE(h.ed->set_clip_key(robot, "NoSuchClip", bone, {0.0f, {}, {}}).ok());
+    CHECK_FALSE(h.ed->set_clip_key(robot, clip, bone, {duration + 1.0f, {}, {}}).ok());
+    REQUIRE(h.ed->set_clip_key(robot, clip, bone, {0.0f, {}, {}}).ok());
+    REQUIRE(h.ed->set_clip_key(robot, clip, bone, {duration * 0.5f, {0.0f, 0.1f, 0.0f}, {0.0f, 30.0f, 0.0f}}).ok());
+    CHECK(h.ed->clip_keys_dirty());
+    const auto* layer = h.ed->clip_layer(robot, clip, bone);
+    REQUIRE(layer != nullptr);
+    CHECK(layer->keys.size() == 2);
+    h.ed->set_show_animation(true);
+    h.ed->select(robot);
+    h.frames(2); // the section draws
+    // Apply writes the clip list and re-imports with the layer baked in.
+    REQUIRE(h.ed->apply_clip_keys().ok());
+    CHECK_FALSE(h.ed->clip_keys_dirty());
+    REQUIRE(h.ed->wait_for_imports(std::chrono::minutes(2)));
+    h.frames(2);
+    const auto saved = assets::ModelImportSettings::from_json(h.ed->assets()->find(v.model)->settings);
+    REQUIRE_FALSE(saved.clips.empty());
+    bool found = false;
+    for (const auto& c : saved.clips)
+        if ((c.name.empty() ? c.source : c.name) == clip) found = !c.layers.empty() && c.layers[0].bone == bone;
+    CHECK(found);
+    v = h.ed->clip_keys_view(robot);
+    CHECK(v.clips.size() == clips_before); // listing the clips kept every one of them
+    CHECK(h.ed->clip_bone_key_times(robot, clip, bone).size() >= 2);
+    layer = h.ed->clip_layer(robot, clip, bone);
+    REQUIRE(layer != nullptr);
+    CHECK(layer->keys.size() == 2);
+    // Removing keys is pending until applied; Discard drops it.
+    REQUIRE(h.ed->remove_clip_key(robot, clip, bone, 0.0f).ok());
+    CHECK(h.ed->clip_layer(robot, clip, bone)->keys.size() == 1);
+    CHECK_FALSE(h.ed->remove_clip_key(robot, clip, bone, 0.0f).ok());
+    h.ed->discard_clip_keys();
+    CHECK(h.ed->clip_layer(robot, clip, bone)->keys.size() == 2);
+}
+
 TEST_CASE("studio animation: the Retargeting section maps a clip source's bones with an undoable bone map (ADR-1067)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

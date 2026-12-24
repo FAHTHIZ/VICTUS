@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- The Animation window has a Clip Keys section: a dopesheet for one bone of an imported clip and bone key layers (keyed move and turn offsets) that are saved in the model's clip list and baked on re-import (ADR-1070).
 - The Profiler's Remote Player target has a Remote Scene section: browse a running build's entity tree and read the selected entity's component values (ADR-1069).
 - Fixed: the web player did not build because the RenderDoc header stops on unknown platforms; web builds now report that GPU capture is unavailable (ADR-0979).
 - The Window menu now lists every Studio panel, including the Script Debugger, so each one is two clicks away (ADR-1068).

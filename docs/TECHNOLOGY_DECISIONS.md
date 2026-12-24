@@ -8729,6 +8729,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1070: Bone key layers on imported clips
+
+**Status:** Accepted (2026-12-24). Partly closes audit A1 (docs/STUDIO_GAP_AUDIT.md). Builds on ADR-0574 (clip list on model import).
+
+**Context.** Skeletal clips came only from glTF and FBX files. Studio could rename, split, loop and retarget them, and the Sequencer keys properties, but nothing let a developer fix a bone's pose in an imported clip (a head that looks too low, a hand that clips the body) without going back to a DCC tool.
+
+**Decision.** Each clip list entry (`assets::ClipImportSettings`) may hold `layers`: per bone, keys of a translation and rotation offset (`ClipBoneLayer`, `ClipLayerKey`), as Unreal's additive layer tracks. `apply_import_clips` bakes them into the resulting clip with `apply_bone_layers`, so the cooked clip, the runtime, the validator and exported builds all see the same keys; the source file is never changed and editing the layer is not cumulative. The Animation window's Clip Keys section edits them: a dopesheet strip with the clip's own keys of the chosen bone and the layer keys, a time slider, move and turn fields, Set Key, Delete Key, and Apply (one background re-import, ADR-0575) or Discard. A clip the list did not name is added to it as a whole-range entry (with the file's other clips listed too, so none disappears).
+
+**Consequences.** Bones can be keyed in Studio. Not covered: editing or deleting the clip's own keys, curve (tangent) editing, scale offsets, morph weights, an in-viewport pose gizmo for keys, and undo (edits are pending until Apply; Discard drops them). The baked channels are linear (step channels stay step). Tests: "assets: bone key layers add keyed offsets to a clip on import (ADR-1070)" and "studio animation: Clip Keys adds bone key layers that a re-import bakes (ADR-1070, audit A1)".
+
 ### ADR-1069: Remote inspector over the profile link
 
 **Status:** Accepted (2026-12-24). Partly closes audit D6 (docs/STUDIO_GAP_AUDIT.md). Builds on ADR-0964 (remote profile link).

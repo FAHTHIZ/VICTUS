@@ -300,6 +300,7 @@ void Editor::draw_animation_panel() {
         }
     }
     draw_retarget_section(e);
+    draw_clip_keys_section(e);
     a = s.world().get<animation::AnimatorComponent>(e);
     if (!a) {
         ImGui::End();
