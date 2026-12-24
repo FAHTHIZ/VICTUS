@@ -278,11 +278,11 @@ Design notes from the M3 survey (2026-12-22):
       squat under 4 %, T-pose under half of LBS). Bit-level parity with the float64 bake reference.
 - [x] Exported pose-preset clips drive per-preset corrective morph targets (glTF validator clean).
 - [ ] Runtime corrective deformer for arbitrary animation (interface request 6, animation session).
-- [ ] Per-limb cross-section check at 120° elbow/knee flexion (whole-body volume is measured now).
-      (2026-12-23 probe: forearm/calf sections 6 cm from the joint at 90°: rest 56 / 110 cm²,
-      LBS 53 / 75, corrected 77 / 90, so correctives over-fill the forearm; past 90° the plane cuts the
-      opposite segment and the joint-bisector section is noisy; the check needs sections limited
-      to vertices weighted to one segment before it can gate.)
+- [x] Per-limb cross-section check at 120° elbow/knee flexion (ADR-0731, `mimic_flexion_tests.cpp`):
+      sections limited to triangles weighted to one segment and within 12 cm of its axis, on both
+      sides of four bodies. LBS collapses the thigh above the knee to 0.60-0.70 of rest; corrected it
+      is 1.07-1.12. Corrected sections stay within 0.95-1.35 of rest (the upper arm bulges most,
+      1.20-1.28, as MHR's network does).
 
 ### M6. Soft-tissue and secondary-motion dynamics (priority: start immediately after the current in-flight MIMIC change)
 - [x] Research and document an original, anatomy-aware MIMIC soft-tissue system before choosing the solver. Compare position-based dynamics / XPBD, mass-spring approaches, pose-space correctives, and hybrid methods using primary papers, implementation references, stability, authoring cost, collision behavior, determinism, and measured CPU/GPU cost. Do not copy proprietary engine code or assets.
@@ -669,3 +669,5 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: Session mimic-face-rig (task `128e40ae`) claims ADR-0730 to ADR-0739. ADR-0730 face rig
   contract: Expression, Eyes and LipSync tested on a generated body; LipSync now matches ARKit `Left`/`Right`
   mouth names (ten shapes had stayed at 0).
+- 2026-12-24: ADR-0731 per-limb flexion cross-sections (M6 item ticked): the correctives hold the thigh
+  above a 120° knee at 1.07-1.12 of rest where LBS gives 0.60-0.70.
