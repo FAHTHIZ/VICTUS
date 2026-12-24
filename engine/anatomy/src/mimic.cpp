@@ -2293,8 +2293,8 @@ void apply_glutes(const Asset& A, float k, float form, std::vector<Vec3>& P, con
             if (std::find(kArms.begin(), kArms.end(), int(A.joints[p][s4])) != kArms.end()) arm += A.weights[p][s4];
         if (arm >= 0.2f) continue;
         Vec3 acc{0, 0, 0};
-        for (std::uint32_t k = A.tri_start[p]; k < A.tri_start[p + 1]; ++k) {
-            const std::uint32_t t = A.tri_of[k];
+        for (std::uint32_t e = A.tri_start[p]; e < A.tri_start[p + 1]; ++e) {
+            const std::uint32_t t = A.tri_of[e];
             const std::uint32_t a = A.map[A.tri[3 * t]], b = A.map[A.tri[3 * t + 1]], c = A.map[A.tri[3 * t + 2]];
             acc = acc + math::cross(P[b] - P[a], P[c] - P[a]);
         }
@@ -2313,7 +2313,6 @@ void apply_glutes(const Asset& A, float k, float form, std::vector<Vec3>& P, con
         std::vector<float> crown_z(std::size_t(nb), kInf), crown_u(std::size_t(nb), 0.0f), floor_z(std::size_t(nb), -kInf);
         for (std::size_t ci = 0; ci < cand.size(); ++ci) {
             const std::uint32_t p = cand[ci];
-            const float g = gate[ci];
             const Vec3 q = P[p];
             const float u = sx * (q.x - hips.x);
             if (u < -0.004f || q.y < y_bot - bin || q.y > y_top + bin) continue;

@@ -278,20 +278,20 @@ LookResult parse_look(std::string_view text) {
                 t.joint = std::string(f[1]);
                 l.pose.turns.push_back(std::move(t));
             } else if (key == "pose.reach") {
-                PoseEdit::Reach r;
+                PoseEdit::Reach rc;
                 if (f.size() < 6 || !nums(3, 3) || (f.size() != 6 && (f.size() != 10 || f[6] != "pole"))) {
                     warn("'pose.reach' needs an effector joint, an anchor joint and dx dy dz [pole px py pz]");
                     continue;
                 }
-                r.effector = std::string(f[1]), r.anchor = std::string(f[2]), r.offset = {v[0], v[1], v[2]};
+                rc.effector = std::string(f[1]), rc.anchor = std::string(f[2]), rc.offset = {v[0], v[1], v[2]};
                 if (f.size() == 10) {
                     if (!nums(7, 3)) {
                         warn("'pose.reach ... pole' needs three numbers");
                         continue;
                     }
-                    r.pole = {v[0], v[1], v[2]};
+                    rc.pole = {v[0], v[1], v[2]};
                 }
-                l.pose.reach.push_back(std::move(r));
+                l.pose.reach.push_back(std::move(rc));
             } else
                 warn(std::format("unknown look '{}'", key));
             continue;
