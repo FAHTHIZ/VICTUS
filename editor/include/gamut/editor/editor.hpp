@@ -2130,6 +2130,12 @@ public:
     [[nodiscard]] const std::string& inspector_filter() const noexcept { return inspector_filter_; }
     [[nodiscard]] bool panel_open(Panel panel) const noexcept;
     void set_panel_open(Panel panel, bool open) noexcept;
+    // Window menu sections in order; together they list every Panel (audit U3).
+    struct WindowMenuGroup {
+        const char* label;
+        std::vector<Panel> panels;
+    };
+    [[nodiscard]] static std::span<const WindowMenuGroup> window_menu_groups();
     // Opens the panel and brings it to the front.
     void show_panel(Panel panel) noexcept;
     // Opens the preset's panels and re-docks every panel on the next frame.

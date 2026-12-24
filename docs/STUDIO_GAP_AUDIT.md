@@ -68,7 +68,7 @@ Studio has a large amount of tooling (32 panels: material and graph editors, seq
 |---|---------|----------|-----------|
 | U1 | Studio redrew every frame while idle: wasted CPU/GPU, battery and remote-desktop bandwidth | P0 | **Done, ADR-0503** (View > Redraw; idle waits for input, 10 fps in the background, Play unaffected) |
 | U2 | README screenshot (`docs/images/studio.jpg`) shows the pre-Studio 2 shell, so new users see an outdated UI | P1 | **Done, 2026-12-24.** The README and wiki use fresh CI captures of every workspace (`docs/images/studio-*.jpg`, from `.github/workflows/studio.yml`) |
-| U3 | Many panels (32) and deep menus; discovery relies on the command palette | P1 | Audit menus for duplicates, group by task, make every panel reachable in two clicks; tested via the existing "every panel reopens from the Window menu" test |
+| U3 | Done (ADR-1068, 2026-12-24). Many panels (32) and deep menus; discovery relies on the command palette | P1 | Audit menus for duplicates, group by task, make every panel reachable in two clicks; tested via the existing "every panel reopens from the Window menu" test |
 | U4 | No remote-session profile: animations and fades still play over remote links | P2 | A "Remote session" preference that turns off UI animation and smooth scrolling |
 | U5 | UI never reviewed on Windows high-DPI or macOS Retina by a person | P1 | Screenshots from real machines in docs/HARDWARE_VALIDATION.md |
 

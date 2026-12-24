@@ -6164,3 +6164,13 @@ TEST_CASE("studio animation: the Retargeting section maps a clip source's bones 
     h.ed->undo();
     CHECK(s.world().get<animation::AnimatorComponent>(robot)->clip_source.is_nil());
 }
+
+TEST_CASE("studio workspace: the Window menu lists every panel exactly once (audit U3)") {
+    std::vector<int> seen(static_cast<std::size_t>(editor::Panel::Count), 0);
+    for (const auto& g : editor::Editor::window_menu_groups())
+        for (const editor::Panel p : g.panels) ++seen[static_cast<std::size_t>(p)];
+    for (std::size_t i = 0; i < seen.size(); ++i) {
+        INFO("panel " << editor::panel_title(static_cast<editor::Panel>(i)));
+        CHECK(seen[i] == 1);
+    }
+}

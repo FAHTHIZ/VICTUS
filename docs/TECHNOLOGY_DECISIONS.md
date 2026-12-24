@@ -8729,6 +8729,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1068: Every panel in the Window menu
+
+**Status:** Accepted (2026-12-24). Closes audit U3 (docs/STUDIO_GAP_AUDIT.md).
+
+**Context.** Studio has 40-odd panels. The Window menu grouped most of them, but the list was written out inline and the Script Debugger was missing (it opened only on a breakpoint or from a script error), so nothing stopped a new panel from being reachable only through the Command Palette.
+
+**Decision.** The Window menu's sections (Panels, Content, Tools, Debug, Learn) come from one table, `Editor::window_menu_groups()`, which the menu draws and a test checks: every `Panel` appears exactly once, so any panel is two clicks away (Window, then the panel). The Script Debugger is listed under Debug.
+
+**Consequences.** Adding a `Panel` without a menu entry fails `gamut_studio_tests` "studio workspace: the Window menu lists every panel exactly once (audit U3)". Menus other than Window were not regrouped; View still mixes view options with rendering settings.
+
 ### ADR-1067: Retargeting section and explicit bone map
 
 **Status:** Accepted (2026-12-24). Partly closes audit A3 (docs/STUDIO_GAP_AUDIT.md). Builds on ADR-0075 (retargeting by bone name) and ADR-0607 (Animation window).

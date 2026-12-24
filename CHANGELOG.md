@@ -10,6 +10,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 - Fixed: the web player did not build because the RenderDoc header stops on unknown platforms; web builds now report that GPU capture is unavailable (ADR-0979).
+- The Window menu now lists every Studio panel, including the Script Debugger, so each one is two clicks away (ADR-1068).
 - Fixed: the MIMIC generation time budget is 75 ms for MSVC builds (58 ms measured on the Windows CI runner), keeping 50 ms for GCC and Clang (ADR-0641).
 - Fixed: the MIMIC rest self-intersection test welds seam vertices by distance instead of rounding them to a 10 um grid, so two copies of a vertex a float ulp apart no longer count as a crossing on some CI machines (ADR-0641).
 - Fixed: short `parallel_for` calls were slower than serial ones on Windows, because the waiting thread's 50 us back-off sleep is rounded up to the 1 to 15.6 ms timer period; it now yields for up to half a millisecond before sleeping (ADR-0226).
