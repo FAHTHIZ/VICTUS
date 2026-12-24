@@ -658,3 +658,4 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: ADR-0721 longer crow's feet and stronger lid lines.
 - 2026-12-24: ADR-0722 lower-back relief smoothing (removes the V and ridge over the sacrum).
 - 2026-12-24: ADR-0723 per-side face shapes (`Params::face_side`; foundation D11 face part fixed, Creator sliders open).
+- 2026-12-24: ADR-0724 chest facet smoothing (refined chest off MHR's template facets; the lower-pole ridges and creases are gone).

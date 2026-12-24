@@ -116,7 +116,7 @@ int main(int argc, char** argv) {
     float hair_len = 1.0f, hair_density = 1.0f;
     std::uint32_t hair_seed = 0; // 0: seed + 1
     std::array<float, 3> hair_rgb{-1, -1, -1};
-    bool corr = true, posefit = true, clay = false;
+    bool corr = true, posefit = true, clay = false, nonormal = false;
     float wrinkles = -1; // wrinkles=DEPTH (ADR-0696): bake animated wrinkle maps and blend them for expr=
     std::uint64_t seed = 0;
     int W = 640, H = 800, ss = 3, lod = 0;
@@ -174,6 +174,7 @@ int main(int argc, char** argv) {
         else if (k == "pose") pose_id = v; // anatomy::poses() id, skinned on the CPU
         else if (k == "posefit") posefit = f != 0.0f; // fit hanging arms to the body (ADR-0649)
         else if (k == "corr") corr = f != 0.0f; // apply MIMIC pose correctives (ADR-0621) when posed
+        else if (k == "nonormal") nonormal = f != 0.0f; // skip the normal maps: judge the mesh alone
         else if (k == "clay") clay = f != 0.0f; // neutral grey skin, no colour maps: judge the shape alone
         else if (k == "ty") target_dy = f;
         else if (k == "tx") target_dx = f;
@@ -632,7 +633,7 @@ int main(int argc, char** argv) {
                         const auto o = to.at(u, v);
                         ao = o[0], rough = o[1];
                     }
-                    if (tn.t) {
+                    if (tn.t && !nonormal) {
                         const auto m = tn.at(u, v);
                         const Vec3 T = math::normalize(dPdu - n * math::dot(n, dPdu));
                         Vec3 B = math::cross(n, T);

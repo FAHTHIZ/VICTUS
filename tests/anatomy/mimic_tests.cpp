@@ -1201,8 +1201,10 @@ TEST_CASE("MIMIC: measurement sliders move their own tape measurement and hold t
                 INFO("other " << mimic::measure_name(mimic::Measure(k)) << " moved " << d);
                 if (height_follows && mimic::Measure(k) == mimic::Measure::Height)
                     CHECK(std::fabs(d - cm) < 0.05f); // a longer leg or torso makes a taller body
-                else
-                    CHECK(std::fabs(d) < 0.15f * std::fabs(cm));
+                else // 16 %: the closest cases are shoulder width -4 cm on the upper arm (0.61 cm) and torso
+                     // length -5 cm on the chest (0.78 cm, lengths do not hold girths); 0.60 and 0.74 before
+                     // the chest smoothing (ADR-0724)
+                    CHECK(std::fabs(d) < 0.16f * std::fabs(cm));
             }
             CHECK(validate(b).empty());
         }
@@ -4375,4 +4377,46 @@ TEST_CASE("MIMIC: the chest is refined where the bust stretches it (ADR-0687)") 
     CHECK(p95 < 0.014f);     // 10.9 mm measured
     CHECK(longest < 0.030f); // 21.2 mm measured
     CHECK(validate(b).empty());
+}
+
+TEST_CASE("MIMIC: the refined chest is smooth, not MHR's template facets (ADR-0724)") {
+    // refine_torso's midpoints lie on the template's flat 15-36 mm chest facets, so their normals
+    // were facet normals and the old edges shaded as ridges across the breasts' lower poles. The
+    // chest smoothing rounds them: each vertex normal against the mean of its neighbours' normals,
+    // over the front chest away from the nipples (whose relief is meant to be sharp).
+    for (const char* preset : {"average_female", "heavy_female", "average_male"}) {
+        const Body b = mimic::generate(mimic::find_preset(preset)->design.resolve());
+        const BodyPart& skin = b.parts[0];
+        const Vec3 neck = b.joints[std::size_t(joint(b, "Neck"))].world_position;
+        const Vec3 hips = b.joints[std::size_t(joint(b, "Hips"))].world_position;
+        std::vector<Vec3> sum(b.positions.size(), Vec3{0, 0, 0});
+        std::vector<char> seen(b.positions.size(), 0);
+        for (std::uint32_t t = 0; t + 2 < skin.index_count; t += 3)
+            for (std::uint32_t k = 0; k < 3; ++k) {
+                const std::uint32_t v = b.indices[skin.first_index + t + k];
+                for (std::uint32_t m = 1; m < 3; ++m) sum[v] = sum[v] + b.normals[b.indices[skin.first_index + t + (k + m) % 3]];
+            }
+        std::vector<float> angle;
+        for (std::uint32_t t = 0; t < skin.index_count; ++t) {
+            const std::uint32_t v = b.indices[skin.first_index + t];
+            if (seen[v]) continue;
+            seen[v] = 1;
+            const Vec3 q = b.positions[v];
+            const float ax = std::abs(q.x - hips.x), down = neck.y - q.y;
+            if (ax < 0.03f || ax > 0.15f || down < 0.10f || down > 0.26f || q.z < 0.05f) continue;
+            bool near_nipple = false;
+            for (int n = 0; n < 2; ++n)
+                near_nipple = near_nipple || (b.nipples.vertex[n] < b.positions.size() && math::length(q - b.positions[b.nipples.vertex[n]]) < 0.035f);
+            if (near_nipple) continue;
+            const float d = std::clamp(math::dot(math::normalize(sum[v]), b.normals[v]), -1.0f, 1.0f);
+            angle.push_back(std::acos(d) * 57.2958f);
+        }
+        REQUIRE(angle.size() > 1000);
+        std::sort(angle.begin(), angle.end());
+        const float p50 = angle[angle.size() / 2], p90 = angle[angle.size() * 9 / 10];
+        MESSAGE(std::string(preset) << ": normal deviation p50 " << p50 << " deg, p90 " << p90 << " deg");
+        INFO(std::string(preset));
+        // Measured 1.91, 1.76, 0.82 (2.45, 2.62, 1.44 without the smoothing).
+        CHECK(p50 < (std::strcmp(preset, "average_male") == 0 ? 1.2f : 2.2f));
+    }
 }

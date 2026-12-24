@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC chest facet smoothing (ADR-0724): the refined chest no longer keeps MHR's 15-36 mm template facets, which shaded as ridges and creases across the lower poles; a fixed Taubin smoothing over the front chest before the bust (about 0.8 ms), and `nonormal=1` in `mimic_look`.
 - MIMIC per-side face shapes (ADR-0723): `Params::face_side` / `face_side.<name>` in `.gbody` shapes the left and right halves of the face apart (eye height, tilt, nose, mouth corners, cheekbones and every other face shape), like `girth_side`.
 - MIMIC lower-back smoothing (ADR-0722): landmark relief on the coarse back-facing skin between the hips and the chest is blended with its neighbours, which removes a hard V and a ridge over the sacrum under raking light.
 - MIMIC longer crow's feet and stronger lid lines (ADR-0721): the crow's-feet zone reaches about 34 mm from the eye corner and the closed-lid lines are 60 % deeper.

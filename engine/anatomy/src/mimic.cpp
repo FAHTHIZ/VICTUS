@@ -87,6 +87,9 @@ struct Asset {
     std::vector<std::uint32_t> first_render;          // position -> one render vertex
     std::vector<std::uint32_t> render_start, render_of; // position -> render vertices (CSR)
     std::vector<std::uint32_t> tri_start, tri_of;       // position -> incident triangles (CSR)
+    // ADR-0724: positions that may fall in the chest smoothing band and their one rings (CSR).
+    std::vector<std::uint32_t> chest_ids, chest_ring_start, chest_ring;
+    std::vector<float> chest_w; // smoothing weight per chest_ids entry
     float rest_height{0};
     // Forefoot refinement (ADR-0642): positions [base_np, np) are edge midpoints added at load;
     // parents[i - base_np] are the two positions each interpolates.
@@ -703,6 +706,40 @@ Asset load() {
     for (std::uint32_t t = 0; t < a.nt; ++t)
         for (int e = 0; e < 3; ++e) pt.emplace_back(a.map[a.tri[3 * t + std::uint32_t(e)]], t);
     csr(a.np, pt, a.tri_start, a.tri_of);
+    {
+        // ADR-0724: smooth_chest_facets' band and weights, fixed on the template (so the smoothing is
+        // the same linear operator on every body and the measurement solve stays linear), with each
+        // position's one ring.
+        Vec3 J[3]{};
+        const int ids[3] = {layout_index("Hips"), layout_index("Neck"), layout_index("Spine")};
+        for (int j = 0; j < 3; ++j) {
+            if (ids[j] < 0) continue;
+            const Regressor& g = a.reg[std::size_t(ids[j])];
+            for (std::size_t n = 0; n < g.idx.size(); ++n) J[j] = J[j] + a.pos[g.idx[n]] * g.w[n];
+        }
+        a.chest_ring_start.push_back(0);
+        for (std::uint32_t p = 0; p < a.np && ids[0] >= 0 && ids[1] >= 0 && ids[2] >= 0; ++p) {
+            const Vec3 q = a.pos[p];
+            const float down = J[1].y - q.y;
+            const auto smooth = [](float x) {
+                x = std::clamp(x, 0.0f, 1.0f);
+                return x * x * (3.0f - 2.0f * x);
+            };
+            const float w = smooth((down - 0.04f) / 0.03f) * smooth((0.31f - down) / 0.03f) *
+                            smooth((0.15f - std::abs(q.x - J[0].x)) / 0.03f) * smooth((q.z - J[2].z) / 0.03f);
+            if (w <= 0.0f) continue;
+            a.chest_ids.push_back(p);
+            a.chest_w.push_back(w);
+            const std::size_t first = a.chest_ring.size();
+            for (std::uint32_t e = a.tri_start[p]; e < a.tri_start[p + 1]; ++e)
+                for (std::uint32_t k = 0; k < 3; ++k) {
+                    const std::uint32_t v = a.map[a.tri[3 * a.tri_of[e] + k]];
+                    if (v != p && std::find(a.chest_ring.begin() + std::ptrdiff_t(first), a.chest_ring.end(), v) == a.chest_ring.end())
+                        a.chest_ring.push_back(v);
+                }
+            a.chest_ring_start.push_back(std::uint32_t(a.chest_ring.size()));
+        }
+    }
     float ymin = kInf, ymax = -kInf;
     for (const Vec3& p : a.pos) {
         ymin = std::min(ymin, p.y);
@@ -1897,6 +1934,33 @@ constexpr float kBustLineMin = 0.085f, kBustLineMax = 0.115f;
 // ptosis (ADR-0657, -1 .. 1) moves volume between the poles of a growing mound: positive values flatten
 // the upper pole, let the lower pole fall further and drop the apex (so the nipple points slightly
 // down); negative values fill the upper pole and lift the apex. The inframammary fold stays put.
+// Chest facets (ADR-0724). refine_torso (ADR-0687) puts every new position on an edge midpoint
+// and the identity shapes are linear, so the refined chest still lies on MHR's 15-36 mm template
+// facets: the midpoints' normals are flat-facet normals and, once the bust curves the surface,
+// the old edges shade as ridges and creases across the lower pole. A Taubin smoothing (a shrinking
+// and an inflating Laplacian step per pass, so the volume and the large-scale form stay) over the
+// refined band, faded to nothing at its edges and towards the back, rounds those facets before
+// the sculpt fields are added. The band matches refine_torso's (30 cm to 5 cm below the neck,
+// 17 cm either side of the midline, in front of the spine).
+void smooth_chest_facets(const Asset& A, std::vector<Vec3>& P) {
+    std::vector<Vec3> step(A.chest_ids.size());
+    constexpr int kPasses = 16;
+    for (int pass = 0; pass < 2 * kPasses; ++pass) {
+        const float lambda = pass % 2 == 0 ? 0.5f : -0.53f;
+        for (std::size_t i = 0; i < A.chest_ids.size(); ++i) {
+            const std::uint32_t b = A.chest_ring_start[i], e = A.chest_ring_start[i + 1];
+            if (b == e) {
+                step[i] = Vec3{0, 0, 0};
+                continue;
+            }
+            Vec3 m{0, 0, 0};
+            for (std::uint32_t r = b; r < e; ++r) m = m + P[A.chest_ring[r]];
+            step[i] = (m * (1.0f / float(e - b)) - P[A.chest_ids[i]]) * (lambda * A.chest_w[i]);
+        }
+        for (std::size_t i = 0; i < A.chest_ids.size(); ++i) P[A.chest_ids[i]] = P[A.chest_ids[i]] + step[i];
+    }
+}
+
 void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J,
                 float ptosis, float cleavage, float bust_height) {
     if (kside[0] == 0.0f && kside[1] == 0.0f) return;
@@ -3026,6 +3090,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
         const float v = std::isfinite(girth_side[g]) ? girth_side[g] : 0.0f;
         girth_side[g] = v + asym.girth[g];
     }
+    smooth_chest_facets(A, P);
     apply_girths(A, params.girth, girth_side, P, J);
     const std::vector<Vec3> before_bust = P;
     apply_bust(A, {side_girth(params.girth, girth_side, std::size_t(Girth::Bust), 0),

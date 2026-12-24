@@ -96,6 +96,15 @@ so does the feminine side of `frame` (−1 reaches the clamp). The female preset
 4.0-4.6 cm in front of the sternum (ADR-0646), inside the published 4.3 ± 1.1 cm for young women
 ([female_chest.jpg](images/mimic/foundation/female_chest.jpg)). Generation with a bust takes about 1.5 ms instead of 0.7 ms.
 
+The chest is refined to about 1 cm edges at load (ADR-0687), but the new positions are edge
+midpoints of MHR's 15-36 mm template facets, and the identity shapes are linear, so the refined
+surface keeps those facets. Before the girths and the bust, a Taubin smoothing (16 pairs of a
+shrinking and an inflating Laplacian step, λ 0.5 and μ −0.53) runs over the front chest from 4 to
+31 cm below the neck and 15 cm either side of the midline, faded at the edges (ADR-0724). Its band
+and weights are fixed on the template, so it is the same linear operator on every body and costs
+about 0.8 ms. Without it the old edges shaded as ridges and creases across the lower poles
+([chest_facets.jpg](images/mimic/chest_facets_2026-12-24.jpg)).
+
 MIMIC is one body. The presets are saved slider positions (`leading_male` and `leading_female` also store a designed head
 identity and face shapes, ADR-0665, comparisons: [man](images/mimic/leading_male_clay_2026-12-24.jpg), [woman](images/mimic/leading_female_clay_2026-12-24.jpg)), and every slider reshapes the same mesh,
 so detail is checked across slider settings rather than built per body. Surface landmarks
