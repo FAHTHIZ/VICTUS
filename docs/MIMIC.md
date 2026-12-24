@@ -181,6 +181,19 @@ and `tail` (-1 .. 1: the lateral end 3 mm higher .. lower). The painted brow und
 `.gbody` it is `brow.<name>`, in the Creator the Brows card, and on the command line
 `gamut body --model mimic --brows density=0.6,arch=0.5`.
 
+### Genitals (ADR-0790)
+
+`p.genitals` (a `Genitals`) adds anatomical female external genitalia, the perineum and the anal
+verge. It is **off by default** (`vulva` 0): the groin keeps the scan template's smooth surface.
+`vulva` (0 .. 1) sets the strength, and the detail is never applied to a body generated shorter than
+`kGenitalMinHeightCm` (140 cm), as MIMIC is fitted to adult scans. The shape controls are
+`mons`, `labia_majora`, `labia_minora` (-1 hidden in the cleft .. +1 protruding past the labia
+majora), `clitoral_hood`, `clitoris`, `anus` and `pigment` (-1 .. 1 each). The defaults follow
+published adult averages (labia majora about 80 mm, labia minora about 42 mm long, glans about
+5 mm, perineum 21-31 mm). In `.gbody` the controls are `genitals.<name>` lines. Bodies with the detail
+on are built on a refined-groin variant of the template (62,798 vertices instead of 55,745), so
+their topology differs from the same body with it off; bodies without it are unchanged.
+
 ### Sliders, presets and Generate
 
 `mimic::Sliders` holds 33 creator sliders (`mimic::sliders()` lists name, label, group, unit and
@@ -720,6 +733,9 @@ and animation export.
 - Without `--textures`, exported MIMIC GLBs have no textures, so character-check reports two
   warnings for each of the twelve materials; with it, the skin, eye and mouth materials are
   textured, and the socket, pupil, cornea and the parts without normal maps still warn.
+- The genitals (ADR-0790) are one parametric layout with seven controls, not scan data. There is no
+  pubic hair, no internal anatomy and no male genitalia, they do not respond to pose, and there is no
+  Creator card or CLI flag yet (`.gbody` and the C++ API only).
 - Selectable in `gamut body --model mimic` and in the Character Creator (Model: MIMIC Human, ADR-0626).
 
 ## Character Creator and looks (ADR-0626)

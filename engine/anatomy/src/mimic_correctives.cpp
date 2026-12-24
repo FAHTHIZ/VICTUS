@@ -177,7 +177,7 @@ void position_offsets(const Body& body, const Pose& pose, std::vector<Vec3>& out
     }
     std::vector<float> h;
     hidden(n, W, h);
-    const detail::MimicTopology topo = detail::mimic_topology();
+    const detail::MimicTopology topo = detail::mimic_topology(body.genitals.ok);
     out.assign(topo.positions, Vec3{});
     for (std::uint32_t s = 0; s < n.hidden; ++s) {
         const float dh = (h[s] - n.rest[s]) * n.units[s].scale;
@@ -199,7 +199,7 @@ void position_offsets(const Body& body, const Pose& pose, std::vector<Vec3>& out
 
 bool pose_correctives(const Body& body, const Pose& pose, std::vector<Vec3>& offsets) {
     offsets.assign(body.positions.size(), Vec3{});
-    const detail::MimicTopology topo = detail::mimic_topology();
+    const detail::MimicTopology topo = detail::mimic_topology(body.genitals.ok);
     if (body.model != Model::Mimic || body.joints.size() != std::size_t(kJoints) ||
         pose.rotation.size() != body.joints.size() || body.positions.size() < topo.map.size())
         return false;
@@ -217,7 +217,7 @@ void skin_corrected(const Body& body, const Pose& pose, std::vector<Vec3>& posit
     }
     // Rest-frame normals change by the difference of area-weighted face normals of the corrected
     // and uncorrected surface, accumulated per welded position so UV seams stay smooth.
-    const detail::MimicTopology topo = detail::mimic_topology();
+    const detail::MimicTopology topo = detail::mimic_topology(body.genitals.ok);
     std::vector<Vec3> n0(topo.positions), n1(topo.positions);
     for (std::size_t t = 0; t + 2 < topo.tri.size(); t += 3) {
         const std::uint32_t a = topo.tri[t], b = topo.tri[t + 1], c = topo.tri[t + 2];

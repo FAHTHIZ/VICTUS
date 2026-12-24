@@ -187,7 +187,7 @@ int main(int argc, char** argv) {
     int shadow = -1; // key-light shadow map: -1 = on for light=portrait, 0 off, 1 on
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, target_dz = 0, exposure = 1;
     std::string recipe_path;
-    std::string bg, light_rig, exprs, maps, hide, pose_id, hair_style, preset_id, faces, faceside, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc, asym;
+    std::string bg, light_rig, exprs, maps, hide, pose_id, hair_style, preset_id, faces, faceside, brows, groom, beard_style, bgroom, ids, sliders, gbody, makeup, acc, asym, genitals;
     float hair_len = 1.0f, hair_density = 1.0f;
     bool fibres = false;
     mimic::FibreOptions fibre_opt;
@@ -278,6 +278,8 @@ int main(int argc, char** argv) {
             faces = v; // name:value,... (mimic::face_shapes(), ADR-0629)
         else if (k == "faceside")
             faceside = v; // name:value,... per-side face shapes (Params::face_side, ADR-0723)
+        else if (k == "genitals")
+            genitals = v; // name:value,... (mimic::genital_controls(), ADR-0790)
         else if (k == "brows")
             brows = v; // name:value,... (mimic::brow_controls(), ADR-0630)
         else if (k == "id")
@@ -364,6 +366,15 @@ int main(int argc, char** argv) {
         const int bi = mimic::brow_control_index(kv.substr(0, c));
         if (bi < 0 || c == std::string::npos) return std::fprintf(stderr, "bad brow control %s\n", kv.c_str()), 2;
         d.raw.brows.*mimic::brow_controls()[std::size_t(bi)].field = std::strtof(kv.c_str() + c + 1, nullptr);
+        at = comma + 1;
+    }
+    for (std::size_t at = 0; at < genitals.size();) {
+        const std::size_t comma = std::min(genitals.find(',', at), genitals.size());
+        const std::string kv = genitals.substr(at, comma - at);
+        const auto c = kv.find(':');
+        const int gi = mimic::genital_control_index(kv.substr(0, c));
+        if (gi < 0 || c == std::string::npos) return std::fprintf(stderr, "bad genital control %s\n", kv.c_str()), 2;
+        d.raw.genitals.*mimic::genital_controls()[std::size_t(gi)].field = std::strtof(kv.c_str() + c + 1, nullptr);
         at = comma + 1;
     }
     for (std::size_t at = 0; at < makeup.size();) {

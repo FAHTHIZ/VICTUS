@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC external genitalia (ADR-0790), opt-in and adults only: `genitals.vulva` (0..1, off by default) sculpts the mons pubis, labia majora and minora, pudendal cleft, vestibule, clitoral hood and glans, perineum and anal verge to published adult dimensions on a groin refined to 0.6-10 mm edges, with pigmented skin and pink mucosa in the skin bake and seven shape controls (`genitals.<name>` in `.gbody`). Bodies with the detail on are built on a refined template variant (62,798 vertices instead of 55,745); other bodies are unchanged.
 - Saving a scene formats UUIDs without `printf` and builds entity objects without per-key duplicate searches (ADR-1101): saving 10 000 entities takes 20.3 ms instead of 23.3 ms, with byte-identical output.
 - Studio Version Control merges a branch into the current one (conflicts listed, Abort Merge) and deletes branches, refusing unmerged ones unless forced (ADR-1100).
 - Scene entities are created with their `WorldTransform` instead of gaining it on the first transform update (ADR-1058): loading 10 000 entities takes 15.6 ms instead of 17.0 ms.

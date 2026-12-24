@@ -9,6 +9,7 @@
 #include "hair_internal.hpp"
 #include "lashes_internal.hpp"
 #include "body_detail_internal.hpp"
+#include "genitals_internal.hpp"
 #include "skin_creases_internal.hpp"
 #include "mimic_internal.hpp"
 
@@ -1032,7 +1033,7 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
     const std::vector<float> cavity = vertex_occlusion(b, L.mm);
     // Nails (ADR-0643): per-vertex plate coordinates from the asset (skin render vertices come
     // first in a MIMIC body, in the asset's order).
-    const detail::MimicNails nails = detail::mimic_nails();
+    const detail::MimicNails nails = detail::mimic_nails(b.genitals.ok);
     const AreolaPaint areola(b, look.seed);
     // Fine landmark relief (ADR-0662) from the fades generate() recorded.
     detail::FineRelief fine;
@@ -1188,6 +1189,35 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
                             const float to_units = 1.0f / 0.10f;
                             hx += to_units * (shade.crease(p + T * h, g) - shade.crease(p - T * h, g)) / (2.0f * h);
                             hy += to_units * (shade.crease(p + B * h, g) - shade.crease(p - B * h, g)) / (2.0f * h);
+                        }
+                    }
+                    if (b.genitals.ok && i2 < b.genitals.su.size() && i0 < b.genitals.su.size() && i1 < b.genitals.su.size()) {
+                        const auto& g0 = b.genitals.su[i0];
+                        const auto& g1 = b.genitals.su[i1];
+                        const auto& g2 = b.genitals.su[i2];
+                        if (g0[0] < 1e3f && g1[0] < 1e3f && g2[0] < 1e3f) {
+                            // ADR-0790: vulval skin. Labia majora inner faces, perineum and anal
+                            // verge are hyperpigmented (darker than the thigh in 41 of 50 women,
+                            // Lloyd 2005); the labia minora and hood darker and redder again and
+                            // smoother; vestibule, introitus and glans a moist pink mucosa.
+                            const float gs = g0[0] * w0 + g1[0] * w1 + g2[0] * w2, gu = g0[1] * w0 + g1[1] * w1 + g2[1] * w2;
+                            detail::VulvaShape vs;
+                            vs.minora = b.genitals.minora;
+                            const detail::VulvaTissue vt = detail::vulva_tissue(gs, gu, vs);
+                            const float lum = 0.3f * s.albedo.x + 0.59f * s.albedo.y + 0.11f * s.albedo.z;
+                            const float k = std::clamp(0.35f + 1.1f * lum, 0.35f, 0.85f) * b.genitals.pigment;
+                            s.albedo = lerp(s.albedo, mul(s.albedo, Vec3{0.80f, 0.66f, 0.62f}), std::clamp(vt.pigment * k, 0.0f, 1.0f));
+                            s.albedo = lerp(s.albedo, mul(s.albedo, Vec3{0.78f, 0.58f, 0.58f}), std::clamp(vt.minora * k, 0.0f, 1.0f));
+                            s.roughness = lerp(s.roughness, 0.5f, vt.minora);
+                            const Vec3 mucosa = lerp(Vec3{0.62f, 0.30f, 0.32f}, mul(s.albedo, Vec3{1.05f, 0.62f, 0.62f}), 0.5f);
+                            s.albedo = lerp(s.albedo, mucosa, vt.mucosa);
+                            s.roughness = lerp(s.roughness, 0.30f, vt.mucosa);
+                            if (vt.rugae > 0) {
+                                // Fine radial and transverse wrinkling, as a sinusoid across s.
+                                const float r = 0.25f * vt.rugae;
+                                hx += r * std::sin(gs * 2.4f + 3.0f * std::sin(gu * 0.9f));
+                                hy += r * std::cos(gu * 2.1f + 2.0f * std::sin(gs * 0.7f));
+                            }
                         }
                     }
                     if (areola.any) {

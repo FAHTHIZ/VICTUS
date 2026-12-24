@@ -21,6 +21,7 @@
 #include "mouth_internal.hpp"
 #include "mimic_internal.hpp"
 #include "body_detail_internal.hpp"
+#include "genitals_internal.hpp"
 #include "nails_internal.hpp"
 #include "toes_internal.hpp"
 
@@ -70,6 +71,7 @@ struct Regressor {
 };
 
 struct Asset {
+    bool genital{false}; // the ADR-0790 variant (refined groin); only bodies with genitals use it
     std::uint32_t np{0}, nr{0}, nt{0};
     std::vector<Vec3> pos;
     std::vector<std::array<std::uint8_t, 4>> joints;
@@ -108,6 +110,13 @@ struct Asset {
     bool makehuman_feet{false};
     std::vector<Vec3> makehuman_delta; // per position (empty if not applied)
     std::vector<Vec3> reg_offset;      // per joint
+    // External genitalia (ADR-0790): the sculpted region's positions, their template (s, u)
+    // coordinates in mm, region weights and one rings (CSR), and the template's hip-joint span.
+    std::vector<std::uint32_t> gen_ids, gen_ring_start, gen_ring;
+    std::vector<std::array<float, 2>> gen_su;
+    std::vector<float> gen_w;
+    std::vector<std::uint32_t> gen_of; // position -> index into gen_ids, or ~0u
+    float gen_hip_span{0};
 };
 
 // Joint j of a body with positions P (the regressor minus its response to the baked forefoot).
@@ -490,7 +499,39 @@ void refine_torso(Asset& a, const std::array<Vec3, kLayoutJoints>& J) {
     refine_pass(a, mark);
 }
 
-void refine_extremities(Asset& a) {
+// Genital refinement (ADR-0790). MHR's LOD 1 groin has 15-50 mm edges along the midline, far too
+// coarse for the labia (a pudendal cleft a few millimetres wide, labia minora 1-2 mm off the
+// midline). Five nested 1-to-4 passes around the template's sagittal curve take the edges to about
+// 10, 5, 2.5, 1.2 and 0.6 mm (the finest only in the cleft itself). Every new position is an edge
+// midpoint, so a body without the detail keeps exactly the surface it had. Run after the torso
+// passes, so their position indices are unchanged.
+void refine_genitals(Asset& a, const std::array<Vec3, kLayoutJoints>& J) {
+    const int hi = layout_index("Hips");
+    if (hi < 0) return;
+    const Vec3 hips = J[std::size_t(hi)];
+    for (int level = 1; level <= 5; ++level) {
+        std::vector<std::uint32_t> welded(a.tri.size());
+        for (std::size_t i = 0; i < a.tri.size(); ++i) welded[i] = a.map[a.tri[i]];
+        const detail::PelvicCurve curve = detail::pelvic_curve(a.pos, welded, hips);
+        if (!curve.ok) return;
+        std::vector<char> mark(a.nt, 0);
+        for (std::uint32_t t = 0; t < a.nt; ++t) {
+            Vec3 c{0, 0, 0}, v[3];
+            for (int e = 0; e < 3; ++e) c = c + (v[e] = a.pos[welded[3 * t + std::uint32_t(e)]]);
+            c = c * (1.0f / 3.0f);
+            if (c.y > hips.y || std::fabs(c.x - hips.x) > 0.07f) continue;
+            const detail::CurveCoord cc = detail::curve_coord(curve, c.y, c.z);
+            if (detail::genital_refine_level(cc.s, detail::surface_u((c.x - hips.x) * 1000.0f, cc.d), cc.d) < level) continue;
+            float longest = 0;
+            for (int e = 0; e < 3; ++e) longest = std::max(longest, math::length(v[e] - v[(e + 1) % 3]));
+            // Each level aims at 20 mm / 2^level; already finer triangles are left alone.
+            mark[t] = longest > 0.75f * 0.020f / float(1 << level);
+        }
+        refine_pass(a, mark);
+    }
+}
+
+void refine_extremities(Asset& a, bool genitals) {
     a.base_np = a.np;
     std::array<Vec3, kLayoutJoints> J{};
     for (int j = 0; j < kLayoutJoints; ++j) {
@@ -527,6 +568,7 @@ void refine_extremities(Asset& a) {
     // The MakeHuman foot table (ADR-0647) was baked on the template refined this far.
     const std::uint32_t feet_np = a.np;
     refine_torso(a, J);
+    if (genitals) refine_genitals(a, J);
     std::vector<std::array<std::int32_t, 3>> dense(a.np, {0, 0, 0});
     std::vector<char> has(a.np, 0);
     for (Shape& sh : a.shapes) refine_shape(a, sh, dense, has);
@@ -580,7 +622,7 @@ void refine_extremities(Asset& a) {
     }
 }
 
-Asset load() {
+Asset load(bool genitals) {
     Reader r(embedded::kMimicLod1());
     char magic[4];
     r.read(magic, 4);
@@ -692,7 +734,8 @@ Asset load() {
     r.read(magic, 4);
     if (std::memcmp(magic, "GMIE", 4) != 0 || r.left() != 0) throw std::runtime_error("mimic asset: bad trailer");
 
-    refine_extremities(a);
+    a.genital = genitals;
+    refine_extremities(a, genitals);
 
     a.first_render.assign(a.np, ~0u);
     std::vector<std::pair<std::uint32_t, std::uint32_t>> pr, pt;
@@ -740,6 +783,42 @@ Asset load() {
             a.chest_ring_start.push_back(std::uint32_t(a.chest_ring.size()));
         }
     }
+    if (genitals) {
+        // ADR-0790: the genital region's coordinates on the refined template, and its one rings.
+        const int ids[3] = {layout_index("Hips"), layout_index("UpperLeg.L"), layout_index("UpperLeg.R")};
+        Vec3 J[3]{};
+        for (int j = 0; j < 3; ++j) {
+            if (ids[j] < 0) continue;
+            const Regressor& g = a.reg[std::size_t(ids[j])];
+            for (std::size_t n = 0; n < g.idx.size(); ++n) J[j] = J[j] + a.pos[g.idx[n]] * g.w[n];
+        }
+        std::vector<std::uint32_t> welded(a.tri.size());
+        for (std::size_t i = 0; i < a.tri.size(); ++i) welded[i] = a.map[a.tri[i]];
+        const detail::PelvicCurve curve = ids[0] >= 0 ? detail::pelvic_curve(a.pos, welded, J[0]) : detail::PelvicCurve{};
+        a.gen_hip_span = math::length(J[1] - J[2]);
+        a.gen_of.assign(a.np, ~0u);
+        a.gen_ring_start.push_back(0);
+        for (std::uint32_t p = 0; p < a.np && curve.ok; ++p) {
+            const Vec3 q = a.pos[p];
+            if (q.y > J[0].y || std::fabs(q.x - J[0].x) > 0.07f) continue;
+            const detail::CurveCoord cc = detail::curve_coord(curve, q.y, q.z);
+            const float u = detail::surface_u((q.x - J[0].x) * 1000.0f, cc.d);
+            const float w = detail::genital_region_weight(cc.s, u, cc.d);
+            if (w <= 0.0f) continue;
+            a.gen_of[p] = std::uint32_t(a.gen_ids.size());
+            a.gen_ids.push_back(p);
+            a.gen_su.push_back({cc.s, u});
+            a.gen_w.push_back(w);
+            const std::size_t first = a.gen_ring.size();
+            for (std::uint32_t e = a.tri_start[p]; e < a.tri_start[p + 1]; ++e)
+                for (std::uint32_t k = 0; k < 3; ++k) {
+                    const std::uint32_t v = a.map[a.tri[3 * a.tri_of[e] + k]];
+                    if (v != p && std::find(a.gen_ring.begin() + std::ptrdiff_t(first), a.gen_ring.end(), v) == a.gen_ring.end())
+                        a.gen_ring.push_back(v);
+                }
+            a.gen_ring_start.push_back(std::uint32_t(a.gen_ring.size()));
+        }
+    }
     float ymin = kInf, ymax = -kInf;
     for (const Vec3& p : a.pos) {
         ymin = std::min(ymin, p.y);
@@ -749,10 +828,18 @@ Asset load() {
     return a;
 }
 
-const Asset& asset() {
-    static const Asset a = load();
+// ADR-0790: the default template, or the variant with the refined groin (loaded on first use, so
+// bodies without genitals never pay for its vertices).
+const Asset& asset(bool genitals = false) {
+    if (genitals) {
+        static const Asset g = load(true);
+        return g;
+    }
+    static const Asset a = load(false);
     return a;
 }
+// The template a generated body was built on.
+const Asset& asset_of(const Body& body) { return asset(body.genitals.ok); }
 
 // Starter M rest skeleton (world), the reference the socket offsets were authored against.
 struct StarterRig {
@@ -814,7 +901,7 @@ struct Term {
 std::vector<float> head_factors(const Body& body) {
     std::vector<float> head_k;
     if (body.head_scale == 1.0f) return head_k;
-    const Asset& A = asset();
+    const Asset& A = asset_of(body);
     std::vector<char> in(body.joints.size(), 0);
     for (std::size_t j = 0; j < body.joints.size(); ++j)
         in[j] = body.joints[j].name == "Head" || (body.joints[j].parent >= 0 && in[std::size_t(body.joints[j].parent)]);
@@ -833,7 +920,7 @@ std::vector<float> head_factors(const Body& body) {
 // head_k (empty, or one per welded position) scales the deltas with the head (ADR-0681).
 Expression make_expression(const Body& body, std::string_view name, std::span<const Term> terms, std::vector<Vec3>& dp,
                            std::vector<char>& touched, std::vector<Vec3>& wp, std::span<const float> head_k = {}) {
-    const Asset& A = asset();
+    const Asset& A = asset_of(body);
     const float s = body.model_scale;
     std::vector<std::uint32_t> moved;
     for (const Term& t : terms) {
@@ -899,14 +986,14 @@ Expression make_expression(const Body& body, std::string_view name, std::span<co
 }
 
 std::vector<Vec3> welded_positions(const Body& body) {
-    const Asset& A = asset();
+    const Asset& A = asset_of(body);
     std::vector<Vec3> wp(A.np);
     for (std::uint32_t p = 0; p < A.np; ++p) wp[p] = body.positions[A.first_render[p]];
     return wp;
 }
 
 bool compatible(const Body& body) {
-    const Asset& A = asset();
+    const Asset& A = asset_of(body);
     return body.model == Model::Mimic && body.positions.size() >= A.nr && body.normals.size() == body.positions.size();
 }
 
@@ -993,7 +1080,14 @@ float eye_extent(const EyeShape& e, Vec3 u, Vec3 f) {
     return t;
 }
 
-const EyeRig& eye_rig();
+// The mean body the rigs are built on, on the default template or the ADR-0790 variant.
+mimic::Params rig_params(bool genitals) {
+    mimic::Params p;
+    if (genitals) p.genitals.vulva = 1.0f;
+    return p;
+}
+const EyeRig& eye_rig(bool genitals = false);
+const detail::MouthRim& mouth_rig(bool genitals = false);
 
 // Socket ring k (0 = the tuck ring on the eye surface) for the rim points `m`, in loop order.
 // Ring 0 sits on the eye surface straight behind each rim point; the deeper rings sweep back to
@@ -1040,10 +1134,10 @@ struct EyeLayout {
 std::uint32_t socket_vertex_count(std::size_t nrim) { return std::uint32_t(nrim) * (kSocketRings + 1) + 1; }
 constexpr std::uint32_t kBallVertices = kSeg * (kScleraRings + 1) + 1 + kSeg * kIrisRings + 1 + kSeg * (kCorneaRings + 1) + 1 + kSeg + 1;
 
-const EyeRig& eye_rig() {
-    static const EyeRig rig = [] {
-        const Body mean = detail::mimic_generate_skin(mimic::Params{});
-        const Asset& A = asset();
+const EyeRig& eye_rig(bool genitals) {
+    const auto build = [](bool g) {
+        const Body mean = detail::mimic_generate_skin(rig_params(g));
+        const Asset& A = asset(g);
         EyeRig R;
         R.cover.assign(A.nt, 0);
         std::vector<Vec3> P(A.np);
@@ -1140,17 +1234,22 @@ const EyeRig& eye_rig() {
         }
         R.ok = true;
         return R;
-    }();
+    };
+    if (genitals) {
+        static const EyeRig rig = build(true);
+        return rig;
+    }
+    static const EyeRig rig = build(false);
     return rig;
 }
 
 // The mouth cover (ADR-0612): on the mean body, jawDrop stretches the bridge triangles that seal
 // the lips by far the most. Flood from the most stretched triangle near the midline across
 // stretched welded edges; the selection must be a disc whose boundary is one simple loop.
-const detail::MouthRim& mouth_rig() {
-    static const detail::MouthRim rig = [] {
-        const Body mean = detail::mimic_generate_skin(mimic::Params{});
-        const Asset& A = asset();
+const detail::MouthRim& mouth_rig(bool genitals) {
+    const auto build = [](bool g) {
+        const Body mean = detail::mimic_generate_skin(rig_params(g));
+        const Asset& A = asset(g);
         detail::MouthRim R;
         R.cover.assign(A.nt, 0);
         const std::vector<Expression> fx = mimic::facs(mean);
@@ -1235,13 +1334,18 @@ const detail::MouthRim& mouth_rig() {
         }
         R.ok = true;
         return R;
-    }();
+    };
+    if (genitals) {
+        static const detail::MouthRim rig = build(true);
+        return rig;
+    }
+    static const detail::MouthRim rig = build(false);
     return rig;
 }
 
 // The eye shape of a body that has eyes, from its geometry (the sclera back pole fixes r).
 EyeShape body_eye(const Body& body, int side, const EyeRig& R, std::uint32_t* socket_first = nullptr) {
-    const Asset& A = asset();
+    const Asset& A = asset_of(body);
     std::uint32_t at = A.nr;
     for (int s = 0; s < side; ++s) at += socket_vertex_count(R.rim[std::size_t(s)].size()) + kBallVertices;
     if (socket_first) *socket_first = at;
@@ -1315,7 +1419,7 @@ void spread_lid(const Asset& A, const std::vector<std::uint32_t>& skin, const st
 
 // The lash rig (ADR-0614): each eye's rim and its eyeball on this body.
 detail::LashRig lash_rig(const Body& body) {
-    const EyeRig& R = eye_rig();
+    const EyeRig& R = eye_rig(body.genitals.ok);
     detail::LashRig L;
     for (int side = 0; side < 2; ++side) {
         const EyeShape e = body_eye(body, side, R);
@@ -1361,10 +1465,10 @@ bool conform(const EyeShape& e, Vec3& p, float gap) {
 }
 
 void add_eyes(Body& body, float eye_scale) {
-    const Asset& A = asset();
-    const EyeRig& R = eye_rig();
+    const Asset& A = asset_of(body);
+    const EyeRig& R = eye_rig(body.genitals.ok);
     if (!R.ok) return;
-    const detail::MouthRim& M = mouth_rig();
+    const detail::MouthRim& M = mouth_rig(body.genitals.ok);
     std::vector<std::uint32_t> skin;
     skin.reserve(A.tri.size());
     for (std::uint32_t t = 0; t < A.nt; ++t)
@@ -1557,7 +1661,7 @@ void add_eyes(Body& body, float eye_scale) {
 // its moved rim (its rings are recomputed, so no chord cuts through the eyeball).
 void eye_expressions(const Body& body, std::vector<Expression>& out) {
     if (!has_eyes(body)) return;
-    const EyeRig& R = eye_rig();
+    const EyeRig& R = eye_rig(body.genitals.ok);
     if (!R.ok) return;
     for (Expression& x : out) {
         const std::size_t n0 = x.indices.size(); // the skin rows; socket rows are appended below
@@ -1620,7 +1724,7 @@ Vec3 rotate_axis(Vec3 v, Vec3 k, float a) { // Rodrigues, k unit
 
 void eye_look_rows(const Body& body, std::vector<Expression>& out) {
     if (!has_eyes(body)) return;
-    const EyeRig& R = eye_rig();
+    const EyeRig& R = eye_rig(body.genitals.ok);
     if (!R.ok) return;
     constexpr float deg = 3.14159265f / 180.0f;
     for (Expression& x : out) {
@@ -1744,13 +1848,13 @@ namespace detail {
 
 std::span<const std::uint32_t> mimic_weld() { return asset().map; }
 LashRig mimic_lash_rig(const Body& body) {
-    if (!has_eyes(body) || !eye_rig().ok) return {};
+    if (!has_eyes(body) || !eye_rig(body.genitals.ok).ok) return {};
     return lash_rig(body);
 }
 std::vector<Expression> mimic_expressions(const Body& body) {
     std::vector<Expression> out;
     if (!compatible(body)) return out;
-    const Asset& A = asset();
+    const Asset& A = asset_of(body);
     std::vector<Vec3> dp(A.np, Vec3{0, 0, 0}), wp = welded_positions(body);
     std::vector<char> touched(A.np, 0);
     const auto names = expression_names();
@@ -1764,10 +1868,10 @@ std::vector<Expression> mimic_expressions(const Body& body) {
     eye_expressions(body, out);
     eye_look_rows(body, out);
     if (detail::mimic_has_mouth(body)) {
-        detail::mimic_mouth_expressions(body, mouth_rig(), out);
-        detail::mimic_tongue_out(body, mouth_rig(), out);
+        detail::mimic_mouth_expressions(body, mouth_rig(body.genitals.ok), out);
+        detail::mimic_tongue_out(body, mouth_rig(body.genitals.ok), out);
     }
-    if (has_eyes(body) && eye_rig().ok) {
+    if (has_eyes(body) && eye_rig(body.genitals.ok).ok) {
         const detail::LashRig L = lash_rig(body);
         detail::mimic_lash_expressions(body, L, out);
         detail::mimic_adnexa_expressions(body, L, out);
@@ -1826,7 +1930,7 @@ const Info& info() {
 std::vector<Expression> facs(const Body& body) {
     std::vector<Expression> out;
     if (!compatible(body)) return out;
-    const Asset& A = asset();
+    const Asset& A = asset_of(body);
     std::vector<Vec3> dp(A.np, Vec3{0, 0, 0}), wp = welded_positions(body);
     std::vector<char> touched(A.np, 0);
     out.reserve(kFacsCount);
@@ -1836,8 +1940,8 @@ std::vector<Expression> facs(const Body& body) {
         out.push_back(make_expression(body, kFacs[i], {&t, 1}, dp, touched, wp, head_k));
     }
     eye_expressions(body, out);
-    if (detail::mimic_has_mouth(body)) detail::mimic_mouth_expressions(body, mouth_rig(), out);
-    if (has_eyes(body) && eye_rig().ok) {
+    if (detail::mimic_has_mouth(body)) detail::mimic_mouth_expressions(body, mouth_rig(body.genitals.ok), out);
+    if (has_eyes(body) && eye_rig(body.genitals.ok).ok) {
         const detail::LashRig L = lash_rig(body);
         detail::mimic_lash_expressions(body, L, out);
         detail::mimic_adnexa_expressions(body, L, out);
@@ -2481,6 +2585,110 @@ std::array<float, 2> apply_landmarks(const Asset& A, float strength, float mascu
     return softness;
 }
 
+// External genitalia and perineum (ADR-0790) on the region refined at load. The refined
+// positions are edge midpoints on MHR's 15-50 mm groin facets, so a Taubin pass (as for the chest,
+// ADR-0724) first rounds the base surface; then every region position moves along a smoothed
+// normal by the anatomical height field at its template (s, u), scaled with the hip-joint span.
+// Surfaces that face sideways (the inner thighs that close in on the groin) are left alone.
+void apply_genitals(const Asset& A, const mimic::Genitals& g, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J) {
+    if (g.vulva <= 0.0f || A.gen_ids.empty() || A.gen_hip_span <= 0.0f) return;
+    const auto smooth = [](float x) {
+        x = std::clamp(x, 0.0f, 1.0f);
+        return x * x * (3.0f - 2.0f * x);
+    };
+    const std::size_t n = A.gen_ids.size();
+    const float span = math::length(J[std::size_t(layout_index("UpperLeg.L"))] - J[std::size_t(layout_index("UpperLeg.R"))]);
+    const float k = std::clamp(span / A.gen_hip_span, 0.7f, 1.4f);
+    std::vector<Vec3> step(n);
+    for (int pass = 0; pass < 2 * 8; ++pass) {
+        const float lambda = pass % 2 == 0 ? 0.5f : -0.53f;
+        for (std::size_t i = 0; i < n; ++i) {
+            const std::uint32_t b = A.gen_ring_start[i], e = A.gen_ring_start[i + 1];
+            if (b == e) {
+                step[i] = Vec3{0, 0, 0};
+                continue;
+            }
+            Vec3 m{0, 0, 0};
+            for (std::uint32_t r = b; r < e; ++r) m = m + P[A.gen_ring[r]];
+            step[i] = (m * (1.0f / float(e - b)) - P[A.gen_ids[i]]) * (lambda * smooth(A.gen_w[i] * 1.5f) * g.vulva);
+        }
+        for (std::size_t i = 0; i < n; ++i) P[A.gen_ids[i]] = P[A.gen_ids[i]] + step[i];
+    }
+    std::vector<Vec3> all;
+    position_normals(A, P, all);
+    std::vector<Vec3> nrm(n), tmp(n);
+    for (std::size_t i = 0; i < n; ++i) nrm[i] = all[A.gen_ids[i]];
+    // Smooth the normals over the region (about 6 mm on the finest patch), so the height field is
+    // laid over the large-scale form and cannot fold where the fine triangles turn.
+    for (int pass = 0; pass < 10; ++pass) {
+        for (std::size_t i = 0; i < n; ++i) {
+            Vec3 m = nrm[i];
+            for (std::uint32_t r = A.gen_ring_start[i]; r < A.gen_ring_start[i + 1]; ++r) {
+                const std::uint32_t q = A.gen_ring[r];
+                m = m + (A.gen_of[q] != ~0u ? nrm[A.gen_of[q]] : all[q]);
+            }
+            const float l = math::length(m);
+            tmp[i] = l > 1e-9f ? m * (1.0f / l) : nrm[i];
+        }
+        std::swap(nrm, tmp);
+    }
+    detail::VulvaShape sh;
+    sh.mons = 1.0f + 0.6f * g.mons;
+    sh.majora = 1.0f + 0.5f * g.labia_majora;
+    sh.minora = g.labia_minora;
+    sh.hood = 1.0f + 0.5f * g.clitoral_hood;
+    sh.clitoris = 1.0f + 0.5f * g.clitoris;
+    sh.anus = 1.0f + 0.6f * g.anus;
+    const float mm = 0.001f * k * g.vulva;
+    std::vector<Vec3> off(n, Vec3{0, 0, 0});
+    for (std::size_t i = 0; i < n; ++i) {
+        // MHR's groin has a V groove along the midline (normals tilt about 40 degrees towards it
+        // within a millimetre or two): displaced along those, the two labia minora crossed. Near
+        // the midline the direction is turned into the sagittal plane, so both sides move in
+        // parallel; from 6 mm out to 24 mm it returns to the smoothed surface normal.
+        const float lateral = smooth((std::fabs(A.gen_su[i][1]) - 6.0f) / 18.0f);
+        Vec3 dir = nrm[i];
+        dir.x *= lateral;
+        dir = math::normalize(dir);
+        const float h = detail::vulva_height(A.gen_su[i][0], A.gen_su[i][1], sh);
+        off[i] = dir * (h * mm * A.gen_w[i]);
+    }
+    // Fold guard: where a triangle of the region would turn over (its displaced normal more than
+    // about 70 degrees from its base normal), the offsets at its corners are pulled back. The
+    // height field is built not to fold on the scan template; this keeps extreme identities (a
+    // narrow crotch, a very full mons) from doing so.
+    std::vector<std::uint32_t> region_tris;
+    for (std::size_t i = 0; i < n; ++i)
+        for (std::uint32_t e = A.tri_start[A.gen_ids[i]]; e < A.tri_start[A.gen_ids[i] + 1]; ++e) {
+            const std::uint32_t t = A.tri_of[e];
+            bool all_in = true;
+            for (std::uint32_t c = 0; c < 3; ++c) all_in = all_in && A.gen_of[A.map[A.tri[3 * t + c]]] != ~0u;
+            if (all_in && A.map[A.tri[3 * t]] == A.gen_ids[i]) region_tris.push_back(t);
+        }
+    std::vector<char> bad(n, 0);
+    for (int pass = 0; pass < 8; ++pass) {
+        bool any = false;
+        for (const std::uint32_t t : region_tris) {
+            std::uint32_t g3[3];
+            Vec3 b3[3], d3[3];
+            for (std::uint32_t c = 0; c < 3; ++c) {
+                g3[c] = A.gen_of[A.map[A.tri[3 * t + c]]];
+                b3[c] = P[A.gen_ids[g3[c]]];
+                d3[c] = b3[c] + off[g3[c]];
+            }
+            const Vec3 nb = math::cross(b3[1] - b3[0], b3[2] - b3[0]), nd = math::cross(d3[1] - d3[0], d3[2] - d3[0]);
+            if (math::dot(nb, nd) < 0.35f * math::length(nb) * math::length(nd)) {
+                for (const std::uint32_t c : g3) bad[c] = 1;
+                any = true;
+            }
+        }
+        if (!any) break;
+        for (std::size_t i = 0; i < n; ++i)
+            if (bad[i]) off[i] = off[i] * 0.6f, bad[i] = 0;
+    }
+    for (std::size_t i = 0; i < n; ++i) P[A.gen_ids[i]] = P[A.gen_ids[i]] + off[i];
+}
+
 // Navel and nipple-areola complexes (ADR-0646) on the sites refined at load.
 Body::NippleMarks apply_micro(const Asset& A, const mimic::SkinDetail& sd, std::array<float, 2> softness, std::vector<Vec3>& P,
                  const std::array<Vec3, kLayoutJoints>& J) {
@@ -2596,7 +2804,7 @@ void apply_face(const Asset& A, const std::array<float, kFaceShapeCount>& face, 
         any |= v[i] != 0.0f;
     }
     if (!any) return;
-    const detail::MouthRim& M = mouth_rig();
+    const detail::MouthRim& M = mouth_rig(A.genital);
     if (!M.ok || M.rim.empty()) return;
     const auto smooth = [](float x) {
         x = std::clamp(x, 0.0f, 1.0f);
@@ -3129,7 +3337,7 @@ std::vector<std::array<std::uint32_t, 2>> intersecting_pairs(const Asset& A, con
     return out;
 }
 
-void resolve_rest_contacts(const Asset& A, std::vector<Vec3>& P, const std::vector<char>& cover) {
+void resolve_rest_contacts(const Asset& A, std::vector<Vec3>& P, const std::vector<char>& cover, bool genitals) {
     // The head is left to the mouth (seal_lips untangles the lips once the cavity frame exists).
     const int head = layout_index("Head"), jaw = layout_index("Jaw");
     const auto on_head = [&](std::uint32_t p) {
@@ -3143,6 +3351,17 @@ void resolve_rest_contacts(const Asset& A, std::vector<Vec3>& P, const std::vect
     for (std::uint32_t t = 0; t < A.nt; ++t)
         if ((t >= cover.size() || !cover[t]) && !on_head(A.map[A.tri[3 * t]])) all.push_back(t);
     auto pairs = intersecting_pairs(A, P, all);
+    if (genitals) {
+        // ADR-0790: the vulva's own folds (the labia minora, a fraction of a millimetre apart in
+        // the cleft) touch by design and are kept from folding by apply_genitals; pushing them
+        // apart here fought the sculpt and blew up. Contacts with the rest of the body stay.
+        const auto in_region = [&](std::uint32_t t) {
+            for (std::uint32_t c = 0; c < 3; ++c)
+                if (A.gen_of[A.map[A.tri[3 * t + c]]] == ~0u) return false;
+            return true;
+        };
+        std::erase_if(pairs, [&](const std::array<std::uint32_t, 2>& pr) { return in_region(pr[0]) && in_region(pr[1]); });
+    }
     if (pairs.empty()) return;
     // Rings and incident triangles as flat (CSR) arrays, filled in the order the per-vertex
     // vectors used to be pushed (so every sum below runs in the same order): one allocation each
@@ -3251,11 +3470,11 @@ void resolve_rest_contacts(const Asset& A, std::vector<Vec3>& P, const std::vect
 // generate() only (the measurement solve's skin-only bodies skip it): the template skin's welded
 // positions, resolved, written back with fresh normals.
 void resolve_body_contacts(Body& body) {
-    const Asset& A = asset();
+    const Asset& A = asset_of(body);
     std::vector<Vec3> P(A.np);
     for (std::uint32_t v = 0; v < A.nr; ++v) P[A.map[v]] = body.positions[v];
     const std::vector<Vec3> before = P;
-    resolve_rest_contacts(A, P, mouth_rig().cover);
+    resolve_rest_contacts(A, P, mouth_rig(A.genital).cover, body.genitals.ok);
     if (P == before) return;
     std::vector<Vec3> pn;
     position_normals(A, P, pn);
@@ -3327,10 +3546,9 @@ Asymmetry asymmetry_pattern(float strength, std::uint32_t seed) {
 }
 } // namespace
 
-Body detail::mimic_generate_skin(const mimic::Params& params) {
+static Body generate_skin_on(const Asset& A, const mimic::Params& params) {
     using namespace mimic;
     const auto t0 = std::chrono::steady_clock::now();
-    const Asset& A = asset();
     std::vector<Vec3> P = A.pos;
     for (std::size_t i = 0; i < kIdentityCount; ++i) {
         float c = params.identity[i];
@@ -3457,6 +3675,11 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
                              ? std::clamp(params.height_cm, 50.0f, 250.0f) * 0.01f
                              : natural;
     const float s = natural > 1e-6f ? target / natural : 1.0f;
+    // ADR-0790: adult bodies only (MIMIC's identity space is adult; a body scaled below
+    // kGenitalMinHeightCm keeps the smooth groin).
+    const mimic::Genitals genitals = params.genitals.clamped();
+    const bool with_genitals = genitals.vulva > 0.0f && target >= 0.01f * mimic::kGenitalMinHeightCm;
+    if (with_genitals) apply_genitals(A, genitals, P, J);
     const auto place = [&](Vec3 p) { return Vec3{p.x * s, (p.y - ymin) * s, p.z * s}; };
     for (Vec3& p : P) p = place(p);
     for (Vec3& p : J) p = place(p);
@@ -3576,12 +3799,34 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
 
     body.nipples = nipples;
     body.landmark_fade = landmark_fade;
+    if (with_genitals) {
+        body.genitals.ok = true;
+        body.genitals.minora = genitals.labia_minora;
+        body.genitals.pigment = 1.0f + genitals.pigment;
+        body.genitals.su.assign(A.nr, {1e4f, 1e4f});
+        for (std::uint32_t v = 0; v < A.nr; ++v)
+            if (const std::uint32_t gi = A.gen_of[A.map[v]]; gi != ~0u) body.genitals.su[v] = A.gen_su[gi];
+    }
     body.nipples.across *= s, body.nipples.up *= s, body.nipples.nipple *= s;
     body.height_m = target;
     body.params.height_cm = target * 100.0f;
     body.stats.vertices = A.nr;
     body.stats.milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return body;
+}
+
+// ADR-0790: bodies with genitals are built on the refined-groin variant. The height gate is only
+// known once the shape is applied, so a body that turns out too short is rebuilt on the default
+// template (its genitals off), keeping body.genitals.ok equivalent to the variant topology.
+Body detail::mimic_generate_skin(const mimic::Params& params) {
+    const mimic::Genitals g = params.genitals.clamped();
+    const bool tall_enough = !(params.height_cm > 0 && std::isfinite(params.height_cm)) ||
+                             std::clamp(params.height_cm, 50.0f, 250.0f) >= mimic::kGenitalMinHeightCm;
+    if (g.vulva > 0.0f && tall_enough) {
+        Body b = generate_skin_on(asset(true), params);
+        if (b.genitals.ok) return b;
+    }
+    return generate_skin_on(asset(false), params);
 }
 
 namespace mimic {
@@ -3635,8 +3880,8 @@ Body generate(const Params& params) {
         add_eyes(body, 1.0f + kEyeSizeStep * (std::isfinite(es) ? std::clamp(es, -1.0f, 1.0f) : 0.0f) +
                            kEyeScaleStep * (std::isfinite(el) ? std::clamp(el, -1.0f, 1.0f) : 0.0f));
     }
-    if (has_eyes(body)) detail::mimic_add_mouth(body, mouth_rig());
-    if (has_eyes(body) && eye_rig().ok) {
+    if (has_eyes(body)) detail::mimic_add_mouth(body, mouth_rig(body.genitals.ok));
+    if (has_eyes(body) && eye_rig(body.genitals.ok).ok) {
         const detail::LashRig L = lash_rig(body);
         detail::mimic_add_lashes(body, L);
         detail::mimic_add_eye_adnexa(body, L);
@@ -3655,8 +3900,8 @@ Body generate(const Params& params) {
 
 } // namespace mimic
 
-detail::MimicTopology detail::mimic_topology() {
-    const Asset& a = asset();
+detail::MimicTopology detail::mimic_topology(bool genitals) {
+    const Asset& a = asset(genitals);
     return {a.np, a.map, a.tri, a.base_np, a.parents};
 }
 
@@ -3667,8 +3912,8 @@ detail::MimicRest detail::mimic_rest() {
 
 void detail::mimic_skip_makehuman_feet() { g_skip_makehuman_feet = true; }
 
-detail::MimicNails detail::mimic_nails() {
-    const Asset& a = asset();
+detail::MimicNails detail::mimic_nails(bool genitals) {
+    const Asset& a = asset(genitals);
     return {a.nails, a.nail_pos, a.map};
 }
 

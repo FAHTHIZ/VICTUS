@@ -709,3 +709,8 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   by `mimic_look fibres=1`; ADR-1040 adds the CPU Chiang fibre BSDF to `gamut_groom`. First step of the M9 item
   "Strand rendering of the MIMIC groom" (engine consumption of the fibres is next). Coordination: mimic-wardrobe owns
   `mimic_hair.cpp`; the growth was only moved into `grow_cards`, no defaults changed.
+- 2026-12-24: Session mimic-anatomy claims ADR-0790 to ADR-0799. ADR-0790 (foundation D9 partly fixed): opt-in female
+  external genitalia, perineum and anal verge (`genitals.vulva` and seven shape controls, adults only), refined to
+  0.6-10 mm edges, with pigment and mucosa in the skin bake. Only bodies with the detail use the refined
+  template variant (62,798 vertices); default bodies, budgets and soft tissue are unchanged. New `mimic genitals:` cases
+  (off unchanged, clamping and `.gbody`, form and symmetry, height gate, variant rigs and correctives).

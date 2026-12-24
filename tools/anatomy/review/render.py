@@ -28,6 +28,9 @@ def raster(P,I,view,W=260,H=520,crop=None,C=None):
     elif view=="side": X,Y,Z=-P[:,2],P[:,1],P[:,0]
     elif view=="three":  # three-quarter: 35 degrees towards the body's left
         ca,sa=np.cos(np.radians(35)),np.sin(np.radians(35)); X,Y,Z=P[:,0]*ca-P[:,2]*sa,P[:,1],P[:,0]*sa+P[:,2]*ca
+    elif view.startswith("below"):  # from in front and below, tilted up N degrees ("below60"; default 60)
+        A=np.radians(float(view[5:] or 60)); ca,sa=np.cos(A),np.sin(A)
+        X,Y,Z=P[:,0],P[:,1]*ca+P[:,2]*sa,-P[:,1]*sa+P[:,2]*ca
     else: X,Y,Z=-P[:,0],P[:,1],-P[:,2]
     lo=np.array([-0.55,0.0]); hi=np.array([0.55,2.0])
     if crop: lo,hi=np.array(crop[0]),np.array(crop[1])

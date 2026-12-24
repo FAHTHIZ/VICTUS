@@ -267,6 +267,15 @@ struct Body {
         std::array<std::array<float, 7>, 2> visibility{};
         float masculine{0};
     } landmark_fade;
+    // MIMIC external genitalia for the skin bake (ADR-0790): when `ok`, per skin render vertex the
+    // (s, u) coordinates in template millimetres (s along the midline from the posterior commissure,
+    // u from the midline; both 1e4 outside the region), the labia minora setting and the pigment
+    // strength (0 .. 2). Empty and `ok` false on bodies without the detail.
+    struct GenitalMarks {
+        bool ok{false};
+        float minora{0}, pigment{1};
+        std::vector<std::array<float, 2>> su;
+    } genitals;
     std::uint32_t beard_seed{0};
     float height_m{0};
     float model_scale{1.0f}; // uniform scale applied to the base model's units (MIMIC height fit)

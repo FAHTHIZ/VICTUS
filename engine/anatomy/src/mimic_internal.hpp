@@ -19,7 +19,8 @@ struct MimicTopology {
     std::uint32_t base_positions{0};
     std::span<const std::array<std::uint32_t, 2>> parents;
 };
-[[nodiscard]] MimicTopology mimic_topology();
+// genitals: the ADR-0790 variant (a body's Body::genitals.ok).
+[[nodiscard]] MimicTopology mimic_topology(bool genitals = false);
 
 // Nails (ADR-0643): the twenty nail frames and each position's plate coordinates (render
 // vertex v of a body's skin reads position[map[v]]).
@@ -28,7 +29,7 @@ struct MimicNails {
     std::span<const NailCoord> position;
     std::span<const std::uint32_t> map;
 };
-[[nodiscard]] MimicNails mimic_nails();
+[[nodiscard]] MimicNails mimic_nails(bool genitals = false);
 
 // MakeHuman forefoot transfer (ADR-0647): the rest template the bake reads, i.e. the refined,
 // toe-sculpted position surface before the baked MakeHuman displacements are added (call

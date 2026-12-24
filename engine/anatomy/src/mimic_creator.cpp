@@ -206,6 +206,36 @@ SkinDetail SkinDetail::clamped() const noexcept {
     return d;
 }
 
+namespace {
+constexpr GenitalControlInfo kGenitalControls[] = {
+    {"vulva", "Anatomical detail", 0.0f, 1.0f, &Genitals::vulva},
+    {"mons", "Mons pubis", -1.0f, 1.0f, &Genitals::mons},
+    {"labia_majora", "Labia majora", -1.0f, 1.0f, &Genitals::labia_majora},
+    {"labia_minora", "Labia minora", -1.0f, 1.0f, &Genitals::labia_minora},
+    {"clitoral_hood", "Clitoral hood", -1.0f, 1.0f, &Genitals::clitoral_hood},
+    {"clitoris", "Clitoral glans", -1.0f, 1.0f, &Genitals::clitoris},
+    {"anus", "Anal verge", -1.0f, 1.0f, &Genitals::anus},
+    {"pigment", "Vulval pigmentation", -1.0f, 1.0f, &Genitals::pigment},
+};
+} // namespace
+
+std::span<const GenitalControlInfo> genital_controls() noexcept { return kGenitalControls; }
+
+int genital_control_index(std::string_view name) noexcept {
+    for (std::size_t i = 0; i < std::size(kGenitalControls); ++i)
+        if (kGenitalControls[i].name == name) return int(i);
+    return -1;
+}
+
+Genitals Genitals::clamped() const noexcept {
+    Genitals g = *this;
+    for (const GenitalControlInfo& c : kGenitalControls) {
+        float& v = g.*c.field;
+        v = std::isfinite(v) ? std::clamp(v, c.min, c.max) : 0.0f;
+    }
+    return g;
+}
+
 int face_shape_index(std::string_view name) noexcept {
     for (std::size_t i = 0; i < kFaceShapeCount; ++i)
         if (kFaceShapes[i].name == name) return int(i);
@@ -301,6 +331,8 @@ std::string write_text(const Design& d) {
         if (p.brows.*bc.field != bc.neutral) out += std::format("brow.{} {}\n", bc.name, number(p.brows.*bc.field));
     for (const auto& [name, field] : kDetailFields)
         if (p.detail.*field != 0.0f) out += std::format("detail.{} {}\n", name, number(p.detail.*field));
+    for (const GenitalControlInfo& gc : kGenitalControls)
+        if (p.genitals.*gc.field != 0.0f) out += std::format("genitals.{} {}\n", gc.name, number(p.genitals.*gc.field));
     if (p.belly != 0.0f) out += "belly " + number(p.belly) + "\n";
     if (p.head_size != 0.0f) out += "head_size " + number(p.head_size) + "\n";
     if (p.asymmetry != 0.0f) out += "asymmetry " + number(p.asymmetry) + "\n";
@@ -401,6 +433,9 @@ TextResult parse_text(std::string_view text) {
             set(r.design.raw.brows.*bc.field, bc.min, bc.max);
         } else if (group == "detail" && (i = detail_field_index(name)) >= 0) {
             set(r.design.raw.detail.*kDetailFields[std::size_t(i)].second, -1.0f, 1.0f);
+        } else if (group == "genitals" && (i = genital_control_index(name)) >= 0) {
+            const GenitalControlInfo& gc = kGenitalControls[std::size_t(i)];
+            set(r.design.raw.genitals.*gc.field, gc.min, gc.max);
         } else if (group == "slider" && (i = slider_index(name)) >= 0) {
             const SliderInfo& si = sliders()[std::size_t(i)];
             set(r.design.sliders.value[std::size_t(i)], si.min, si.max);

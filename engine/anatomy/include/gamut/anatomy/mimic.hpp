@@ -147,6 +147,36 @@ struct SkinDetail {
     [[nodiscard]] bool operator==(const SkinDetail&) const noexcept = default;
 };
 
+// External genitalia and perineum (ADR-0790), off by default: the groin stays the smooth,
+// non-explicit surface of the scan template unless `vulva` is above 0. MIMIC bodies are adults (the
+// MHR identity space is fitted to adult scans); the detail is not applied to a body generated
+// shorter than kGenitalMinHeightCm. Shape controls are clamped to -1 .. 1, `vulva` to 0 .. 1.
+// A body with the detail is built on a refined-groin variant of the template (more vertices, a
+// different topology from the same body without it; Body::genitals.ok marks it).
+inline constexpr float kGenitalMinHeightCm = 140.0f;
+struct Genitals {
+    float vulva{0};         // 0 off .. 1 full anatomical vulva, perineum and anal verge
+    float mons{0};          // mons pubis fullness, 0.4 .. 1.6 times
+    float labia_majora{0};  // labia majora fullness, 0.5 .. 1.5 times
+    float labia_minora{0};  // -1 hidden inside the cleft .. +1 protruding past the labia majora
+    float clitoral_hood{0}; // prepuce size, 0.5 .. 1.5 times
+    float clitoris{0};      // glans size, 0.5 .. 1.5 times
+    float anus{0};          // anal verge depth and folds, 0.4 .. 1.6 times
+    float pigment{0};       // skin bake: -1 no darkening of the vulval skin .. +1 twice the default
+    [[nodiscard]] Genitals clamped() const noexcept;
+    [[nodiscard]] bool enabled() const noexcept { return clamped().vulva > 0.0f; }
+    [[nodiscard]] bool operator==(const Genitals&) const noexcept = default;
+};
+// One Genitals field for UIs, text and the command line, in declaration order.
+struct GenitalControlInfo {
+    std::string_view name;  // "vulva", "mons", ...
+    std::string_view label; // "Anatomical detail", "Mons pubis", ...
+    float min{-1}, max{1};
+    float Genitals::* field{nullptr};
+};
+[[nodiscard]] std::span<const GenitalControlInfo> genital_controls() noexcept;
+[[nodiscard]] int genital_control_index(std::string_view name) noexcept;
+
 struct Params {
     // Raw identity coefficients (roughly unit variance; -3 .. 3 covers the population).
     std::array<float, kIdentityCount> identity{};
@@ -170,6 +200,8 @@ struct Params {
     BrowShape brows;
     // Nipples, areolae, navel and landmark strength (ADR-0646).
     SkinDetail detail;
+    // External genitalia and perineum (ADR-0790); off unless genitals.vulva > 0.
+    Genitals genitals;
     // Natural left-right asymmetry (ADR-0648), clamped to 0 .. 2. 0 keeps the body mirror-symmetric
     // (the reference and symmetric workflows); 1 is a typical adult: per-side face shape offsets
     // giving about 0.8 mm RMS surface asymmetry on the face (healthy adults measure 0.6-1.1 mm),
