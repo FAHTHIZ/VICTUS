@@ -2126,6 +2126,27 @@ bool groom_skin_matrices(Scene& scene, Entity entity, const Uuid& model_uuid, co
     return true;
 }
 
+// Morph weights with the skin's corrective shapes (ADR-0220) added, as the mesh renderer computes
+// them before drawing: the drivers read the posed joints' local rotations. False when the skin has
+// no correctives (then `out` is untouched).
+bool groom_corrective_weights(Scene& scene, const Uuid& model_uuid, const GpuModel& model, std::uint32_t skin_index,
+                              std::uint32_t mesh_index, const Uuid& skeleton, std::span<const float> base, std::vector<float>& out) {
+    if (skin_index >= model.cpu.skins.size() || mesh_index >= model.cpu.meshes.size()) return false;
+    const assets::ModelSkin& skin = model.cpu.skins[skin_index];
+    if (skin.correctives.empty()) return false;
+    const Entity root = scene.find(skeleton);
+    if (root == Entity{}) return false;
+    auto& w = scene.world();
+    const auto& nodes = skeleton_nodes(scene, root, model_uuid, model);
+    const auto local = [&](std::uint32_t node) {
+        const Entity je = node < nodes.size() ? nodes[node] : Entity{};
+        const auto* t = je != Entity{} ? w.get<scene::Transform>(je) : nullptr;
+        return t ? t->rotation : model.cpu.nodes[node].rotation;
+    };
+    (void)assets::corrective_mesh_weights(model.cpu, skin, model.cpu.meshes[mesh_index].data, base, local, out);
+    return true;
+}
+
 namespace {
 // Captures stale probes (within the per-frame budget) and hands every captured probe to the
 // renderer. Captures see the scene without probes (one reflection bounce).

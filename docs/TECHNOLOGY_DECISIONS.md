@@ -8725,6 +8725,7 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+<<<<<<< Updated upstream
 ### ADR-1001: In-game developer console
 
 **Status:** Accepted (2026-12-24).
@@ -8734,6 +8735,18 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 **Decision:** `player::DevConsole` is a headless console fed one frame of keys and typed text at a time (`ConsoleInput`, built from `platform::InputState` with text-field key repeat: first repeat after 0.4 s, then every 35 ms, at most one per frame). It runs lines through `cvar::Registry::execute` (so `help`, `find`, `reset`, `toggle` and `;`-joined lines work as in Studio), echoes them, prints replies and errors, keeps a deduplicated history (Up/Down, kept in the save folder as `console_history.txt`) and completes names with Tab (the common prefix, then the list of candidates; only the first word of a command, or the second after `help`, `reset` and `toggle`). Log records arrive through `ConsoleLogSink` from any thread and are shown from Info up. Editing is UTF-8 aware; Ctrl+Left/Right move by word, Ctrl+U deletes to the start, Ctrl+L and `clear` empty the scrollback, PageUp/PageDown scroll, Escape clears the line and then closes. The player draws it with a private Dear ImGui context (no platform backend, so ImGui never takes input) over the top 45 % of the frame before the blit, so it appears in the window but not in the game's own UI layout. While it is open the game's `InputSource` is disabled, the mouse is released and platform text input is on. The project setting `developer_console` chooses `off`, `development` (default: `gamut run` and Studio-launched runs, not exported games) or `always`; `gamut run --no-console` and the exported player's `--console` / `--no-console` override it. Fixed-frame, recorded and replayed runs never create it, so captures and screenshots are unchanged.
 
 **Consequences:** Every registered variable and command, including those declared by scripts with `cvar.add`, can be changed in a running build. The console uses Dear ImGui's built-in font (Latin only, no shaping), draws only on the main window (not in split-screen viewports or VR), is not shown in `--video` recordings, and has no on-screen keyboard button for phones (Android opens it only with a hardware keyboard). Commands run with full access to the process registry, so `always` should not be used for competitive multiplayer releases. Tests: `gamut_export_tests` "dev console:" cases cover toggling, running lines, UTF-8 editing, history, completion, log capture, scrolling, key repeat from a platform snapshot, the history file, drawing into an ImGui draw list and the project setting round trip.
+=======
+### ADR-0993: Groom roots add the skin's corrective-shape weights
+
+**Status:** Accepted
+
+**Context:** ADR-0991 moved groom roots with the mesh's morph targets but used only the weights set on the entity (or the mesh defaults). Models imported with `correctives` (ADR-0220) also bake morph targets whose weights the mesh renderer computes each frame from the posed joints' local rotations. A groom on such a mesh read those shapes at weight zero, so wherever a corrective fired (a twisted neck, a raised shoulder under long hair) the mesh moved and the roots did not: the same mismatch ADR-0991 fixed for authored shapes.
+
+**Decision:** `groom_corrective_weights` in `scene_rendering.cpp` runs the renderer's own path (`assets::corrective_mesh_weights` over the skin's correctives, reading each joint entity's `Transform` rotation from the skeleton's node map and the bind rotation where a joint has no entity). The groom calls it after picking the entity or default weights, only for skinned surfaces whose skin has correctives, and morphs the roots with the result. Sharing the function, rather than repeating the driver logic, keeps the roots on the drawn surface by construction; the cost is one driver evaluation per groom per frame (a few quaternion products per corrective) into a scratch vector that is reused.
+
+**Consequences:** Grooms on corrected meshes keep their roots on the skin through corrective poses. The weights come from the joint transforms at groom update time, the same values the renderer reads that frame. Skins without correctives, procedural heads and unskinned meshes are unchanged.
+
+>>>>>>> Stashed changes
 ### ADR-0992: Groom hair collides with a head distance field
 
 **Status:** Accepted (2026-12-24).

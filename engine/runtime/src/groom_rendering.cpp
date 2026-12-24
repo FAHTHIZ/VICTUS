@@ -392,6 +392,10 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                                 break;
                             }
                     }
+                    // Corrective shapes driven by joint rotations (ADR-0220), as the mesh draws.
+                    if (skinned && groom_corrective_weights(scene, mr->mesh_asset, *gm, sk->skin, ms->mesh_index, sk->skeleton, weights,
+                                                            ms->weights))
+                        weights = ms->weights;
                     if (groom::morph_surface(ms->morphs, weights, ms->selection.surface.positions, ms->needed, ms->morphed))
                         rest_ptr = &ms->morphed;
                 }

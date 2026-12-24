@@ -12,6 +12,7 @@
 #include "gamut/render/mesh.hpp"
 
 #include <chrono>
+#include <span>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
@@ -38,6 +39,11 @@ struct GpuModel;
 // entity (the GPU palette before its inverse-model factor).
 bool groom_skin_matrices(scene::Scene& scene, ecs::Entity entity, const Uuid& model_uuid, const GpuModel& model,
                          std::uint32_t skin_index, const Uuid& skeleton, std::vector<math::Mat4>& out);
+
+// Defined in scene_rendering.cpp: `base` morph weights with the skin's corrective shapes added
+// (ADR-0220), as the mesh renderer draws them; false when the skin has none.
+bool groom_corrective_weights(scene::Scene& scene, const Uuid& model_uuid, const GpuModel& model, std::uint32_t skin_index,
+                              std::uint32_t mesh_index, const Uuid& skeleton, std::span<const float> base, std::vector<float>& out);
 
 // A body collider fitted to one skin joint's vertices in the bind pose (ADR-0981).
 struct GroomBodyCapsule {
@@ -100,6 +106,7 @@ private:
         std::int32_t head_joint{-1};          // skin joint index of bind_joint, -1 = entity transform
         groom::SurfaceMorphs morphs;          // the mesh's morph targets on the needed vertices (ADR-0991)
         std::vector<float> default_weights;   // the mesh's default morph weights
+        std::vector<float> weights;           // scratch: this frame's weights with correctives added
         std::vector<math::Vec3> morphed;      // per selection vertex, mesh space, after morphs (needed ones only)
         bool skinned{false};
     };
