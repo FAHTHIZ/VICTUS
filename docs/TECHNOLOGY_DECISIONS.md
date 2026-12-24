@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1057: Failing project tests in the Problems panel
+
+**Status:** Accepted (2026-12-24). Extends ADR-0850.
+
+**Context.** A failing project test showed only in the Test Runner window. Once that window was closed or a different run replaced its list, nothing in Studio said a test was red: the Problems panel and its status-bar count, which builders watch, counted only `gamut check` findings. Unity's Test Runner and Visual Studio's Error List both keep failures visible next to compile errors.
+
+**Decision.** `Editor::record_test_result` takes every streamed result: it replaces the earlier result of the same file and case in `test_problems()`, keeping failed and erroring cases. So Run Failed, a single file or a single case clears exactly the cases that now pass and leaves the rest. The Problems panel lists them above the project check's findings as errors (file:line, case, message, a hint to run again), filtered by the error toggle and the text filter, with Open test (the failing line) and Run (that case in the Test Runner); the title count and the status-bar counter include them, and they show even before the project check finishes. Opening or creating another project clears them.
+
+**Consequences.** A red test stays visible until it passes. Not covered: they are not saved across Studio restarts, a deleted test file keeps its failures until the next run of all tests, and `gamut check` does not run tests. Evidence: `gamut_editor_tests` "editor: failing project tests show in Problems until they pass (ADR-1057)".
+
 ### ADR-1056: Analog, pointer and text input and a frame rate for project tests
 
 **Status:** Accepted (2026-12-24). Extends ADR-0850.

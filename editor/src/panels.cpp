@@ -1285,12 +1285,13 @@ void Editor::draw_status_bar() {
         const std::string errs = std::format("{}", cc.errors);
         const std::string warns = std::format("{}", cc.warnings);
         const std::string perf = std::format("{:.0f} fps", static_cast<double>(fps_));
-        const std::size_t problem_errors = problems_ ? problems_->errors() : 0;
-        const std::size_t problem_count = problems_ ? problems_->diagnostics.size() : 0;
+        // Failing project tests count as errors (ADR-1057).
+        const std::size_t problem_errors = (problems_ ? problems_->errors() : 0) + test_problems_.size();
+        const std::size_t problem_count = (problems_ ? problems_->diagnostics.size() : 0) + test_problems_.size();
         std::string probs = "Not checked";
-        if (!problems_ && checking_project()) probs = "Checking...";
-        else if (problems_ && problem_count == 0) probs = "No problems";
-        else if (problems_) probs = std::format("{} problem{}", problem_count, problem_count == 1 ? "" : "s");
+        if (problem_count > 0) probs = std::format("{} problem{}", problem_count, problem_count == 1 ? "" : "s");
+        else if (!problems_ && checking_project()) probs = "Checking...";
+        else if (problems_) probs = "No problems";
         const float right = line * 3 + ImGui::CalcTextSize(errs.c_str()).x + ImGui::CalcTextSize(warns.c_str()).x +
                             ImGui::CalcTextSize(probs.c_str()).x + ImGui::CalcTextSize(perf.c_str()).x + tk::kSpace4 * 5 +
                             tk::kSpace2 * 3;
@@ -1321,7 +1322,7 @@ void Editor::draw_status_bar() {
         else if (problem_count) prob_col = tk::kWarning;
         else if (problems_) prob_col = tk::kSuccess;
         counter("problems", problems_ && problem_count == 0 ? kit::Icon::Check : kit::Icon::Problems, probs, prob_col,
-                "Problems found in the project's scenes, scripts and assets - click to see them", Panel::Problems);
+                "Problems found in the project's scenes, scripts and assets, and failing tests - click to see them", Panel::Problems);
         ImGui::SameLine(0, tk::kSpace4);
         counter("errors", kit::Icon::Error, errs, cc.errors ? tk::kDanger : tk::kTextMuted, "Errors in the Console - click to open it");
         ImGui::SameLine(0, tk::kSpace4);

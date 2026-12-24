@@ -5558,6 +5558,42 @@ TEST_CASE("editor: Play > Play From Here starts with the player at the camera ta
     CHECK(ed.edit_scene().world().get<Transform>(hero)->position.x == doctest::Approx(0.0f));
 }
 
+TEST_CASE("editor: failing project tests show in Problems until they pass (ADR-1057)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    auto& ed = *h.ed;
+    REQUIRE(ed.create_project(h.dir / "Probed", "Probed", "empty").ok());
+    ed.wait_for_project_check();
+    CHECK(ed.test_problems().empty());
+    auto made = ed.create_test_file("Score");
+    REQUIRE(made);
+    using project::TestCaseResult;
+    using project::TestStatus;
+    ed.record_test_result(TestCaseResult{.file = *made, .name = "test_ok", .status = TestStatus::Passed});
+    ed.record_test_result(TestCaseResult{.file = *made, .name = "test_bad", .status = TestStatus::Failed,
+                                         .message = "expected 5, got 4", .location = *made, .line = 3});
+    ed.record_test_result(TestCaseResult{.file = *made, .name = "test_broken", .status = TestStatus::Error, .message = "no scene"});
+    ed.record_test_result(TestCaseResult{.file = *made, .name = "test_later", .status = TestStatus::Skipped});
+    REQUIRE(ed.test_problems().size() == 2);
+    CHECK(ed.test_problems()[0].name == "test_bad");
+    CHECK(ed.test_problems()[1].name == "test_broken");
+    ed.show_panel(editor::Panel::Problems);
+    h.frames(3); // the Problems panel and the status bar count draw the failing tests
+    REQUIRE(ed.open_test_result(ed.test_problems()[0]).ok());
+    // A passing re-run of one case clears only that case.
+    ed.record_test_result(TestCaseResult{.file = *made, .name = "test_bad", .status = TestStatus::Passed});
+    REQUIRE(ed.test_problems().size() == 1);
+    CHECK(ed.test_problems()[0].name == "test_broken");
+    ed.record_test_result(TestCaseResult{.file = *made, .name = "test_broken", .status = TestStatus::Failed, .message = "still"});
+    REQUIRE(ed.test_problems().size() == 1);
+    CHECK(ed.test_problems()[0].message == "still");
+    h.frames(2);
+    // Another project starts clean.
+    REQUIRE(ed.create_project(h.dir / "Other", "Other", "empty").ok());
+    CHECK(ed.test_problems().empty());
+}
+
 TEST_CASE("editor: Test Runner runs gamut test --json and streams results (ADR-0850, audit D4/C7)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;

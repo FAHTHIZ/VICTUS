@@ -1961,6 +1961,10 @@ public:
     [[nodiscard]] std::vector<project::TestFile> test_files() const;
     // Opens a result's failing line (else its test file) in the code editor.
     Status open_test_result(const project::TestCaseResult& result);
+    // Failing and erroring cases as Problems (ADR-1057): each result that arrives replaces the
+    // previous one of the same case, so a passing re-run (Run Failed, one file) clears it.
+    void record_test_result(project::TestCaseResult result);
+    [[nodiscard]] const std::vector<project::TestCaseResult>& test_problems() const noexcept { return test_problems_; }
     // Writes tests/<name>.test.luau with an example case (numbered when taken) and returns its
     // project-relative path.
     Result<std::string> create_test_file(std::string_view name = "gameplay");
@@ -3160,6 +3164,7 @@ private:
     std::vector<Uuid> asset_range_;     // what the last Shift+click added (replaced by the next one)
     void draw_delete_assets_dialog();
     void draw_delete_folder_dialog();
+    bool draw_test_problems(); // failing tests in the Problems panel (ADR-1057)
     std::vector<Uuid> labels_targets_; // the Labels dialog's assets (ADR-0591)
     std::string labels_input_, labels_error_;
     void draw_asset_labels_dialog();
@@ -3449,6 +3454,7 @@ private:
     bool script_editor_focused_{false};
     std::unique_ptr<process::ChildProcess> test_process_;
     std::vector<project::TestCaseResult> test_results_;
+    std::vector<project::TestCaseResult> test_problems_; // failing cases shown in Problems (ADR-1057)
     std::vector<std::string> test_output_;
     std::string test_status_, test_filter_;
     bool test_failed_{false}, test_stop_on_failure_{false};

@@ -257,6 +257,7 @@ Status Editor::open_project(const fs::Path& path) {
     guide_seen_revision_ = undo_.revision();
     problems_.reset();
     problems_error_.clear();
+    test_problems_.clear();
     if (safe_mode_) notify("Safe mode: " + safe_mode_reason_, true);
     else check_project();
     load_breakpoints();
@@ -296,6 +297,7 @@ void Editor::close_project() {
     check_future_ = {};
     problems_.reset();
     problems_error_.clear();
+    test_problems_.clear();
     stop();
     script_editor_.reset(); // Script Editor tabs belong to this project (ADR-0978)
     stop_android_run(false); // the device log follows this project's game (ADR-0980)

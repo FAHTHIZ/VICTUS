@@ -182,12 +182,69 @@ bool Editor::go_to_problem(const Diagnostic& d) {
     return false;
 }
 
+// Failing project tests (ADR-1057), above the project check's problems. Returns false when the
+// panel should stop drawing (a test was opened, which may change the layout).
+bool Editor::draw_test_problems() {
+    std::optional<project::TestCaseResult> open;
+    std::optional<std::size_t> rerun;
+    for (std::size_t i = 0; i < test_problems_.size(); ++i) {
+        const auto& r = test_problems_[i];
+        const std::string where = r.location.empty() ? r.file : std::format("{}:{}", r.location, r.line);
+        const std::string text = std::format("{}: test {} {}: {}", where, r.name,
+                                             r.status == project::TestStatus::Error ? "could not run" : "failed",
+                                             r.message.empty() ? std::string("no message") : r.message);
+        if (!problems_show_errors_) continue;
+        if (!contains_icase(text, problems_filter_)) continue;
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::BeginGroup();
+        kit::icon(kit::Icon::Error, tk::kDanger);
+        ImGui::SameLine();
+        kit::icon(kit::Icon::Script);
+        ImGui::SameLine();
+        ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x > 260
+                                   ? ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - 150
+                                   : 0.0f);
+        ImGui::TextUnformatted(text.c_str());
+        ImGui::TextColored(tk::kTextMuted, "Fix it, then run the tests again (Window > Test Runner) to clear it.");
+        ImGui::PopTextWrapPos();
+        ImGui::EndGroup();
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) open = r;
+        ImGui::SameLine();
+        const float bw = 140.0f;
+        const float bx = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - bw;
+        if (ImGui::GetCursorPosX() < bx) ImGui::SetCursorPosX(bx);
+        if (ImGui::SmallButton("Open test")) open = r;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Run")) rerun = i;
+        kit::tooltip("Runs this case again in the Test Runner");
+        if (ImGui::BeginPopupContextItem("##test_problem_ctx")) {
+            if (ImGui::MenuItem("Copy message", nullptr, false, platform_ != nullptr)) platform_->set_clipboard(text);
+            ImGui::EndPopup();
+        }
+        ImGui::PopID();
+        ImGui::Separator();
+    }
+    if (rerun && !tests_running()) {
+        const auto& r = test_problems_[*rerun];
+        TestRunRequest req;
+        req.files = {r.file};
+        req.filter = r.file + "::" + r.name;
+        if (auto st = start_tests(req); !st.ok()) notify("Run test: " + st.error().message, true);
+        else show_panel(Panel::TestRunner);
+        return false;
+    }
+    if (open) {
+        if (auto st = open_test_result(*open); !st.ok()) notify("Open test: " + st.error().message, true);
+        return false;
+    }
+    return true;
+}
+
 void Editor::draw_problems() {
     poll_project_check();
     if (!core_open_[static_cast<int>(Panel::Problems)]) return;
-    const std::string title = problems_ && !problems_->diagnostics.empty()
-                                  ? std::format("Problems ({})###Problems", problems_->diagnostics.size())
-                                  : std::string("Problems###Problems");
+    const std::size_t listed = (problems_ ? problems_->diagnostics.size() : 0) + test_problems_.size();
+    const std::string title = listed > 0 ? std::format("Problems ({})###Problems", listed) : std::string("Problems###Problems");
     if (!ImGui::Begin(title.c_str(), &core_open_[static_cast<int>(Panel::Problems)])) {
         ImGui::End();
         return;
@@ -203,6 +260,7 @@ void Editor::draw_problems() {
         errors = problems_->errors();
         warnings = problems_->warnings();
     }
+    errors += test_problems_.size();
     ImGui::SameLine(0, tk::kSpace4);
     {
         const std::string e = std::format("{} error{}", errors, errors == 1 ? "" : "s");
@@ -247,6 +305,16 @@ void Editor::draw_problems() {
         ImGui::PopTextWrapPos();
         ImGui::End();
         return;
+    }
+    if (!test_problems_.empty()) {
+        if (!draw_test_problems()) {
+            ImGui::End();
+            return;
+        }
+        if (!problems_ || problems_->diagnostics.empty()) {
+            ImGui::End();
+            return;
+        }
     }
     if (!problems_) {
         (void)kit::empty_state(kit::Icon::Problems, running ? "Checking the project..." : "Not checked yet",

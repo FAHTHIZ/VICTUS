@@ -141,7 +141,7 @@ void Editor::poll_tests() {
         if (line.front() == '{') {
             if (auto v = json::parse(line)) {
                 if (auto res = project::test_result_from_json(*v)) {
-                    test_results_.push_back(std::move(*res));
+                    record_test_result(std::move(*res));
                     return;
                 }
             }
@@ -209,6 +209,13 @@ void Editor::stop_tests() {
 std::vector<project::TestFile> Editor::test_files() const {
     if (!project_) return {};
     return project::discover_tests(project_->root());
+}
+
+void Editor::record_test_result(project::TestCaseResult result) {
+    std::erase_if(test_problems_, [&](const auto& p) { return p.file == result.file && p.name == result.name; });
+    if (result.status == project::TestStatus::Failed || result.status == project::TestStatus::Error)
+        test_problems_.push_back(result);
+    test_results_.push_back(std::move(result));
 }
 
 Status Editor::open_test_result(const project::TestCaseResult& r) {
