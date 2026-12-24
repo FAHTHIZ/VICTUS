@@ -18,10 +18,18 @@ using scene::Transform;
 
 namespace {
 
-std::unique_ptr<PhysicsWorld> make_world(PhysicsSettings s = {}) {
+std::unique_ptr<PhysicsWorld> make_world(const PhysicsSettings& s) {
     auto w = PhysicsWorld::create(s);
     REQUIRE(w.ok());
     return std::move(w.value());
+}
+
+// A separate overload rather than a `PhysicsSettings s = {}` default argument: since
+// PhysicsSettings gained a std::filesystem::path member, MSVC 14.52 crashes (C1001) generating
+// code for the first test that calls make_world() with the defaulted by-value argument.
+std::unique_ptr<PhysicsWorld> make_world() {
+    const PhysicsSettings s;
+    return make_world(s);
 }
 
 Entity ground_3d(Scene& scene) {
