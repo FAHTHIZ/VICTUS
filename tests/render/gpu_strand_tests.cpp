@@ -578,6 +578,7 @@ TEST_CASE("gpu strands: the compute deform matches deform_strands (ADR-0982)") {
         job.segments = dp.segments;
         job.style0 = dp.style0;
         job.style1 = dp.style1;
+        job.style2 = dp.style2;
         StrandDeform bad = job;
         bad.output_offset = 2; // not on a palette matrix
         CHECK_FALSE(r.submit_strand_deform(bad));

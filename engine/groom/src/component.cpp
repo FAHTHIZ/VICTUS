@@ -37,6 +37,8 @@ void register_components() {
             .field(&G::simulate, "simulate")
             .field(&G::stiffness, "stiffness", {.min = 0, .max = 4, .speed = 0.01f})
             .field(&G::wind, "wind", {.speed = 0.01f, .tooltip = "World-space wind, m/s"})
+            .field(&G::scene_wind, "scene_wind",
+                   {.min = 0, .max = 4, .speed = 0.01f, .tooltip = "How much the scene wind, its gusts and wind zones move this hair (0 = only Wind)"})
             .field(&G::gravity, "gravity", {.min = 0, .max = 4, .speed = 0.01f})
             .field(&G::quality, "quality",
                    {.min = 0.1f, .max = 4, .speed = 0.01f, .tooltip = "LOD bias: higher keeps full detail further away"})
@@ -148,13 +150,9 @@ SimSettings sim_lod_settings(SimSettings s, SimLod lod) {
     if (lod == SimLod::Rest) {
         s.kinematic = true;
     } else if (lod == SimLod::Half && s.substeps > 1) {
-        // n substeps become ceil(n / 2); each pull compounds n / n' times so a frame pulls as far.
-        const std::uint32_t n = s.substeps;
-        s.substeps = (n + 1) / 2;
-        const float r = static_cast<float>(n) / static_cast<float>(s.substeps);
-        const auto compound = [r](float k) { return 1.0f - std::pow(1.0f - std::clamp(k, 0.0f, 1.0f), r); };
-        s.global_stiffness = compound(s.global_stiffness);
-        s.local_stiffness = compound(s.local_stiffness);
+        // n substeps become ceil(n / 2); GuideSim::step compounds each pull for the longer
+        // substep (ADR-1000), so a frame pulls as far.
+        s.substeps = (s.substeps + 1) / 2;
     }
     return s;
 }

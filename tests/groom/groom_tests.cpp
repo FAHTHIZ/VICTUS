@@ -151,7 +151,10 @@ TEST_CASE("groom: LOD keeps an even prefix of wider strands and fewer segments")
         const auto& f = full.points[i * full.points_per_strand];
         const auto& h = quarter.points[i * quarter.points_per_strand];
         CHECK(h.x == doctest::Approx(f.x));
-        CHECK(h.w == doctest::Approx(f.w * 2.0f)); // 1 / sqrt(0.25)
+        // 1 / sqrt(kept): a quarter, less half the 10 % fade band (ADR-0998), whose strands thin out.
+        const float wide = f.w / std::sqrt(0.25f * 0.95f);
+        if (i < quarter.strands * 9 / 10) CHECK(h.w == doctest::Approx(wide));
+        else CHECK(h.w <= wide * 1.0001f);
     }
     CHECK(coarse.points_per_strand == 5u);
     // The prefix is spread over the whole cap: its centroid matches the full groom's.
@@ -329,4 +332,42 @@ TEST_CASE("groom: GPU deform inputs mirror deform_strands (ADR-0982)") {
     const GpuDeformParams p = gpu_deform_params(*layer, {});
     CHECK(p.style1.w == 1.0f); // curl on
     CHECK(p.style1.y == doctest::Approx(st.root_width));
+    CHECK(p.style2.y == 0.0f); // full detail: no LOD fade
+}
+
+TEST_CASE("groom: partial LODs thin the last kept strands instead of popping them (ADR-0998)") {
+    auto layer = grow_layer(scalp(), Region::Scalp, region_style(Region::Scalp), 5);
+    REQUIRE(layer.ok());
+    const auto g = guide_points(*layer);
+    const auto n = layer->strands.size();
+    // Root width of strand i at a given keep, relative to its authored width.
+    const auto width = [&](float keep, std::size_t i) {
+        StrandBuffer out;
+        deform_strands(*layer, g, Lod{keep, 0}, out);
+        return i < out.strands ? out.points[i * out.points_per_strand].w / layer->strands[i].width : 0.0f;
+    };
+    // Full detail is unchanged: every strand at its width.
+    for (std::size_t i : {std::size_t{0}, n / 2, n - 1}) CHECK(width(1.0f, i) == doctest::Approx(layer->style.root_width));
+    // At half detail the first strands are widened, the last kept one is nearly gone.
+    StrandBuffer half;
+    deform_strands(*layer, g, Lod{0.5f, 0}, half);
+    const float front = width(0.5f, 0), last = width(0.5f, half.strands - 1);
+    MESSAGE("half LOD: first strand x" << front / layer->style.root_width << ", last kept x" << last / layer->style.root_width);
+    CHECK(front > layer->style.root_width * 1.4f);
+    CHECK(last < front * 0.05f);
+    // A strand near the end of the prefix fades continuously as the LOD shrinks past it.
+    const std::size_t probe = half.strands - half.strands / 40;
+    float prev = width(0.5f + 0.02f, probe);
+    for (float keep = 0.5f + 0.015f; keep > 0.48f; keep -= 0.005f) {
+        const float w = width(keep, probe);
+        CHECK(w <= prev * 1.02f);
+        CHECK(prev - w < front * 0.3f); // no jump to 0
+        prev = w;
+    }
+    CHECK(prev == 0.0f);
+    // The GPU parameters describe the same fade.
+    const GpuDeformParams p = gpu_deform_params(*layer, Lod{0.5f, 0});
+    CHECK(p.style2.x == doctest::Approx(static_cast<float>(n) * 0.5f));
+    CHECK(p.style2.y > 0.0f);
+    CHECK(p.style1.y == doctest::Approx(front));
 }

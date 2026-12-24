@@ -152,6 +152,8 @@ struct Vertex {
 // along the wind (bands `gust.z` metres apart, `gust.y` per second), plus every spherical wind zone
 // in range blowing outward with its own turbulence and pulse. VertexInput.wind is this at the
 // object's origin, so every vertex function sees local wind and gusts with no change.
+// render::wind_at (scene_renderer.cpp) is its C++ twin for CPU effects (groom hair, ADR-0999):
+// keep the two in step.
 vec3 gamut_wind_at(vec3 p, float t) {
     vec3 w = vx_material.wind.xyz;
     float sp = length(w.xz);

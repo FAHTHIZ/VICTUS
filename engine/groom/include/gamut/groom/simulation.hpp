@@ -30,15 +30,19 @@ struct Attachment {
     float scale{1.0f};
 };
 
+// Substeps per second the per-substep amounts below are authored at (60 fps x 2 substeps). Other
+// step lengths compound them so the motion does not depend on the frame rate (ADR-1000).
+inline constexpr float kReferenceSubstepRate = 120.0f;
+
 struct SimSettings {
     math::Vec3 gravity{0, -9.81f, 0};
     math::Vec3 wind{0, 0, 0};        // m/s
     float wind_turbulence{0.35f};    // 0..1 gusting
     float drag{2.0f};                // 1/s pull of the point velocity toward the wind
     float damping{2.5f};             // 1/s velocity loss
-    float global_stiffness{0.02f};   // per substep pull toward the rest pose at the root (0..1)
+    float global_stiffness{0.02f};   // per reference substep pull toward the rest pose at the root (0..1)
     float global_tip{0.25f};         // global stiffness at the tip as a fraction of the root's
-    float local_stiffness{0.3f};     // per substep pull of each segment toward its rest bend (0..1)
+    float local_stiffness{0.3f};     // per reference substep pull of each segment toward its rest bend (0..1)
     float length_damping{0.9f};      // DFTL velocity correction (0 = plain FTL, 1 = full)
     float collision_margin{0.002f};  // metres kept between strands and colliders
     float friction{0.3f};            // tangential velocity lost on contact (0..1)
@@ -55,9 +59,9 @@ struct SimSettings {
     // Hair-hair friction on a voxel grid (ADR-0981, Petrovic 2005): each point's motion across its
     // strand is pulled toward the grid-averaged velocity, so neighbouring strands move together
     // instead of as independent ropes. Strong values move the groom as one mass.
-    float hair_friction{0.05f};  // 0..1 per step
+    float hair_friction{0.05f};  // 0..1 per 1/60 s of simulated time
     float grid_cell{0.015f};     // metres (doubled until the grid spans at most 46 cells per axis)
-    std::uint32_t substeps{2};
+    std::uint32_t substeps{2};       // per 1/60 s, fixed length whatever the frame rate (ADR-1000)
     std::uint32_t iterations{2};
     bool kinematic{false};           // follow the rest pose exactly (cheap: lashes, brows, far LOD)
     // A kinematic step eases into the rest pose instead of snapping (ADR-0997): the offset from
@@ -107,12 +111,14 @@ public:
         field_ = field, field_to_ = to_world;
     }
 
-    // World-space guide points, guide-major (feed to deform_strands).
-    [[nodiscard]] std::span<const math::Vec3> positions() const noexcept { return pos_; }
+    // World-space guide points at the time of the last step, guide-major (feed to deform_strands).
+    [[nodiscard]] std::span<const math::Vec3> positions() const noexcept { return out_; }
     [[nodiscard]] std::uint32_t guide_count() const noexcept { return guides_; }
     [[nodiscard]] std::uint32_t points_per_guide() const noexcept { return per_; }
     [[nodiscard]] const SimStats& stats() const noexcept { return stats_; }
     [[nodiscard]] bool empty() const noexcept { return guides_ == 0; }
+    // Substeps taken since reset (ADR-1000: 60 x substeps a second at any frame rate).
+    [[nodiscard]] std::uint64_t substeps_run() const noexcept { return substeps_run_; }
 
 private:
     void substep(float h, float alpha0, float alpha, float t, const SimSettings& s, std::span<const Sphere> spheres,
@@ -127,6 +133,10 @@ private:
     std::vector<float> phase_;       // per guide wind phase
     std::vector<math::Vec3> pos_, prev_;
     std::vector<math::Vec3> fix_;    // per point length correction scratch (DFTL)
+    std::vector<math::Vec3> out_;    // positions(): pos_ carried over the time the substeps trail the frame
+    float behind_{0};                // seconds the last substep trails the last step (ADR-1000)
+    std::uint64_t substeps_run_{0};
+    void publish(float h, float length_damping);
     std::vector<Attachment> at_;   // current attachments (one, or one per guide)
     std::vector<Attachment> from_; // attachments at the start of the step being taken
     // Hair-hair friction on the voxel grid, once per step before the substeps.

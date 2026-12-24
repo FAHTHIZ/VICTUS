@@ -468,3 +468,61 @@ TEST_CASE("groom sim: hair friction comes to rest after a head turn") {
     for (std::size_t k = 0; k < before.size(); ++k) fastest = std::max(fastest, dist(sim.positions()[k], before[k]) * 60.0f);
     CHECK(fastest < 0.01f);
 }
+
+TEST_CASE("groom sim: the motion does not depend on the frame rate (ADR-1000)") {
+    // One second of a head turn in wind against the head, stepped at 30 to 240 frames per second:
+    // the tips trace the same path at every rate, sampled at the times every rate reaches (k / 6 s).
+    // With 2 substeps per frame (before ADR-1000) 30 and 144 fps tips were on average 89 and 60 mm
+    // off the 60 fps path (turn ending at 0.3 s); fixed substeps bring every rate within 0.1 mm.
+    const Layer layer = scalp_layer(0.25f);
+    SimSettings s;
+    s.wind = {3.0f, 0, 0};
+    s.wind_turbulence = 0.0f;
+    const std::uint32_t per = static_cast<std::uint32_t>(layer.guides[0].points.size());
+    const auto run = [&](int fps, int& substeps) {
+        GuideSim sim;
+        Attachment at{{0, 1.6f, 0}, {}, 1.0f};
+        sim.reset(layer, at);
+        std::vector<std::vector<Vec3>> samples;
+        const int every = fps / 6;
+        for (int i = 1; i <= fps; ++i) {
+            const float t = static_cast<float>(i) / static_cast<float>(fps);
+            at.rotation = Quat::axis_angle({0, 1, 0}, 1.2f * std::min(t * 3.0f, 1.0f)); // turn ends on a frame at every rate
+            sim.step(1.0f / static_cast<float>(fps), at, s, std::span(&kHead, 1));
+            substeps = static_cast<int>(sim.substeps_run());
+            if (i % every == 0) {
+                const auto p = sim.positions();
+                samples.emplace_back(p.begin(), p.end());
+                // Roots sit exactly on the head whatever is left over between substeps.
+                CHECK(dist(p[0], at.position + at.rotation.rotate(layer.guides[0].points[0])) < 1e-5f);
+            }
+        }
+        return samples;
+    };
+    int total = 0;
+    const auto ref = run(60, total);
+    CHECK(total == 120); // two substeps per 1/60 s
+    float travel = 0;
+    for (std::size_t k = 0; k < ref.size(); ++k)
+        for (std::size_t g = 0; g < layer.guides.size(); ++g) travel += dist(ref[k][g * per + per - 1], ref[0][g * per + per - 1]);
+    travel /= static_cast<float>(ref.size() * layer.guides.size());
+    for (int fps : {30, 48, 90, 144, 240}) {
+        CAPTURE(fps);
+        const auto got = run(fps, total);
+        REQUIRE(got.size() == ref.size());
+        CHECK(std::abs(total - 120) <= 1); // the same substeps a second, whatever the rate
+        float worst = 0, mean = 0;
+        for (std::size_t k = 0; k < ref.size(); ++k)
+            for (std::size_t g = 0; g < layer.guides.size(); ++g) {
+                const std::size_t i = g * per + per - 1;
+                const float d = dist(got[k][i], ref[k][i]);
+                worst = std::max(worst, d);
+                mean += d;
+            }
+        mean /= static_cast<float>(ref.size() * layer.guides.size());
+        MESSAGE(fps << " fps vs 60: tip error mean " << mean * 1000.0f << " mm, worst " << worst * 1000.0f << " mm, tips travel "
+                    << travel * 1000.0f << " mm");
+        CHECK(mean < 0.5e-3f);
+        CHECK(worst < 0.02f);
+    }
+}

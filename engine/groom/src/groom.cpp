@@ -432,6 +432,30 @@ std::vector<Vec3> guide_points(const Layer& layer) {
     return out;
 }
 
+namespace {
+// LOD fade (ADR-0998): the strands kept by a partial LOD are a prefix of the shuffled strand
+// list; rather than the last ones popping at full width as the prefix shrinks, widths fall
+// linearly to 0 over a band before the fractional end of the prefix. The band is 10 % of the
+// kept strands, narrowing to none as the LOD approaches every strand, so full detail is unchanged.
+struct LodFade {
+    float end{0}, band{0}, width_scale{1};
+};
+LodFade lod_fade(std::size_t strands, float keep) noexcept {
+    LodFade f;
+    const auto n = static_cast<float>(strands);
+    f.end = n * keep;
+    f.band = keep < 1.0f ? 0.1f * f.end * std::min(1.0f, (1.0f - keep) / 0.1f) : 0.0f;
+    // Coverage compensation (wider strands when fewer are kept) for the strands actually drawn:
+    // the band counts half.
+    const float kept = n > 0 ? (f.end - 0.5f * f.band) / n : keep;
+    f.width_scale = 1.0f / std::sqrt(std::max(kept, 1e-3f));
+    return f;
+}
+float fade_at(const LodFade& f, std::size_t strand) noexcept {
+    return f.band > 0 ? std::clamp((f.end - static_cast<float>(strand)) / f.band, 0.0f, 1.0f) : 1.0f;
+}
+} // namespace
+
 void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod& lod, StrandBuffer& out, jobs::JobSystem* jobs) {
     const Style& st = layer.style;
     const std::size_t per_guide = st.segments + 1;
@@ -444,7 +468,8 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
     if (n == 0) return;
     const std::uint32_t segs = lod.max_segments ? std::min(lod.max_segments, st.segments) : st.segments;
     const std::uint32_t pts = std::max<std::uint32_t>(segs, 1) + 1;
-    const float width_scale = 1.0f / std::sqrt(std::max(keep, 1e-3f));
+    const LodFade fade = lod_fade(layer.strands.size(), keep);
+    const float width_scale = fade.width_scale;
     out.points_per_strand = pts;
     out.strands = static_cast<std::uint32_t>(n);
     out.points.resize(n * pts);
@@ -493,7 +518,7 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
             const Vec3 ref = length(r0) > 1e-7f ? r0 : perpendicular(g0[step] - g0[0]);
             rx[l] = ref.x, ry[l] = ref.y, rz[l] = ref.z;
             ox[l] = s.offset.x, oy[l] = s.offset.y, oz[l] = s.offset.z;
-            wid[l] = s.width * width_scale;
+            wid[l] = s.width * width_scale * fade_at(fade, b0 + l);
             seed[l] = s.seed;
             // The three guides share each sample's segment and parameter, so blend their knots once
             // (only those the strand reaches) and interpolate the blend: one lerp per point instead
@@ -616,7 +641,8 @@ GpuDeformParams gpu_deform_params(const Layer& layer, const Lod& lod) {
     const auto n = static_cast<std::uint32_t>(std::ceil(static_cast<float>(layer.strands.size()) * keep));
     if (layer.strands.empty() || n == 0) return p;
     const std::uint32_t segs = lod.max_segments ? std::min(lod.max_segments, st.segments) : st.segments;
-    const float width_scale = 1.0f / std::sqrt(std::max(keep, 1e-3f));
+    const LodFade fade = lod_fade(layer.strands.size(), keep);
+    const float width_scale = fade.width_scale;
     p.strands = n;
     p.points = std::max<std::uint32_t>(segs, 1) + 1;
     p.per_guide = st.segments + 1;
@@ -624,6 +650,7 @@ GpuDeformParams gpu_deform_params(const Layer& layer, const Lod& lod) {
     const bool curl = st.curl_radius > 0 && st.curl_frequency > 0;
     p.style0 = {st.clump, st.clump_shape, st.curl_radius, 2.0f * kPi * st.curl_frequency * st.length};
     p.style1 = {std::max(st.frizz, 0.0f) * st.length, st.root_width * width_scale, st.tip_width * width_scale, curl ? 1.0f : 0.0f};
+    p.style2 = {fade.end, fade.band, 0.0f, 0.0f};
     return p;
 }
 

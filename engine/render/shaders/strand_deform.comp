@@ -30,6 +30,7 @@ layout(std140, set = 2, binding = 0) uniform Params {
     uvec4 base;  // x output vec4, y first guide vec4, z first record (uvec4), w padded strands
     vec4 style0; // clump (0..1), clump shape, curl radius (m), curl radians per unit of guide length
     vec4 style1; // frizz amplitude (m), root width, tip width (m, LOD-scaled), curl on (> 0.5)
+    vec4 style2; // ADR-0998 LOD fade: x end of the kept prefix (strands, fractional), y band (0 = none)
 } u;
 
 float hash01(uint a, uint b) {
@@ -91,6 +92,8 @@ void main() {
         ref = perpendicular(guides[u.base.y + r0.x * u.meta.z + step].xyz - guides[u.base.y + r0.x * u.meta.z].xyz);
     float clump_amount = clamp(u.style0.x, 0.0, 1.0), clump_shape = max(u.style0.y, 0.1);
     bool curl = u.style1.w > 0.5;
+    // LOD fade (ADR-0998): the last strands of a partial LOD thin out before they are dropped.
+    float fade = u.style2.y > 0.0 ? clamp((u.style2.x - float(s)) / u.style2.y, 0.0, 1.0) : 1.0;
     // Sliding window over the blended curve: previous, current and next point.
     vec3 root_dir, unused_c;
     sample_curve(r0, r1, pts, root_dir, unused_c);
@@ -118,7 +121,7 @@ void main() {
                   fb * (hash01(r3.w, j * 3u + 2u) * 2.0 - 1.0)) * amp;
         }
         float taper = u.style1.y + (u.style1.z - u.style1.y) * uu;
-        points[o + j] = vec4(p, taper * r2.w);
+        points[o + j] = vec4(p, taper * r2.w * fade);
         // Slide the window.
         prev = cur;
         cur = next;

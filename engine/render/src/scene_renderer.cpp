@@ -574,6 +574,7 @@ std::chrono::steady_clock::time_point render_epoch() {
     static const auto epoch = std::chrono::steady_clock::now();
     return epoch;
 }
+
 Vec4 inv_size(std::uint32_t w, std::uint32_t h, float z = 0.0f, float ww = 0.0f) {
     return {1.0f / static_cast<float>(w), 1.0f / static_cast<float>(h), z, ww};
 }
@@ -1538,6 +1539,44 @@ const SurfaceVertexStage* SceneRenderer::strand_vertex_stage() {
     st.fragment_may_discard = true; // coverage dither: strands stay out of the depth pre-pass
     strand_stage_ = st;
     return &*strand_stage_;
+}
+
+Vec3 wind_at(const Environment& env, Vec3 p, float t) noexcept {
+    // Reads the packed uniforms so the clamps applied to bad values match the shader exactly.
+    const VertexMaterialUniforms u = vertex_material_uniforms(env, t, t, {}, false);
+    Vec3 w{u.wind.x, u.wind.y, u.wind.z};
+    const float sp = std::sqrt(w.x * w.x + w.z * w.z);
+    if (u.gust.x > 0 && sp > 0.01f) {
+        const float dx = w.x / sp, dz = w.z / sp;
+        const float size = std::max(u.gust.z, 1.0f);
+        const float along = (p.x * dx + p.z * dz) / size - t * u.gust.y;
+        const float across = (-p.x * dz + p.z * dx) / (size * 2.3f);
+        const float band = 0.5f + 0.5f * std::sin(6.2831853f * along + 1.7f * std::sin(across * 6.2831853f + 0.9f));
+        const float swell = band * band * (0.65f + 0.35f * std::sin(2.3f * along + 0.7f));
+        w = w * (1.0f + u.gust.x * 2.0f * swell);
+    }
+    const int zones = static_cast<int>(u.counts.x);
+    for (int k = 0; k < static_cast<int>(kMaxWindZones) && k < zones; ++k) {
+        const Vec4 zp = u.zone_pos[static_cast<std::size_t>(k)];
+        const Vec4 z = u.zone_wind[static_cast<std::size_t>(k)];
+        const Vec3 d = p - Vec3{zp.x, zp.y, zp.z};
+        const float r = std::max(zp.w, 0.01f);
+        const float dist = length(d);
+        if (dist >= r) continue;
+        const float x = std::clamp(dist / r, 0.0f, 1.0f);
+        const float fade = 1.0f - x * x * (3.0f - 2.0f * x);
+        const float pulse = 1.0f + z.z * std::sin(6.2831853f * z.w * t + static_cast<float>(k) * 1.3f);
+        const float turb = 1.0f + z.y * 0.35f * std::sin(t * 3.7f + p.x * 0.9f + p.z * 1.3f);
+        const Vec3 out = dist > 1e-3f ? d * (1.0f / dist) : Vec3{0, 1, 0};
+        w = w + out * (z.x * fade * pulse * turb);
+    }
+    return w;
+}
+
+float SceneRenderer::shader_clock() const noexcept {
+    double t = time_ ? *time_ : std::chrono::duration<double>(std::chrono::steady_clock::now() - render_epoch()).count();
+    t = std::fmod(std::max(t, 0.0), 3600.0); // keeps float precision for sin(time) and scrolling
+    return static_cast<float>(t);
 }
 
 VertexMaterialUniforms vertex_material_uniforms(const Environment& env, float time, float prev_time, const std::array<Vec4, 4>& params,
@@ -3894,9 +3933,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
 
     {
         // This frame's shader clock, before the motion stage: vertex-function draws move with it (ADR-0244).
-        double t = time_ ? *time_ : std::chrono::duration<double>(std::chrono::steady_clock::now() - render_epoch()).count();
-        t = std::fmod(std::max(t, 0.0), 3600.0); // keeps float precision for sin(time) and scrolling
-        shader_time_ = static_cast<float>(t);
+        shader_time_ = shader_clock();
     }
     stage.emplace("render.cpu.motion");
     // Object motion vectors: visible opaque draws whose transform or joints changed since the last
@@ -4253,9 +4290,9 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                           {reinterpret_cast<const std::uint8_t*>(strand_guides_.data()), strand_guides_.size() * sizeof(Vec4)}, true);
         struct StrandDeformUniforms {
             std::array<std::uint32_t, 4> meta, base;
-            Vec4 style0, style1;
+            Vec4 style0, style1, style2;
         };
-        static_assert(sizeof(StrandDeformUniforms) == 64);
+        static_assert(sizeof(StrandDeformUniforms) == 80);
         for (const StrandDeformJob& sj : strand_jobs_) {
             const StrandDeform& j = sj.job;
             const std::uint32_t chunks = strand_chunks(j.strands);
@@ -4264,6 +4301,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             u.base = {j.output_offset, sj.guide_first, 0u, chunks * kStrandChunkStrands};
             u.style0 = j.style0;
             u.style1 = j.style1;
+            u.style2 = j.style2;
             const rhi::BufferHandle strand_rw[] = {j.output};
             rhi::ComputePass cp = cmd.begin_compute_pass(strand_rw);
             if (!cp.active()) continue;

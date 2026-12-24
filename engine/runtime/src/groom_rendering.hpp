@@ -23,6 +23,7 @@ namespace gamut::render {
 class SceneRenderer;
 struct Camera3D;
 struct DirectionalLight;
+struct Environment;
 }
 namespace gamut::scene {
 class Scene;
@@ -59,7 +60,7 @@ public:
     // Steps, deforms and submits every enabled Groom component of `scene` (after renderer.begin()).
     void extract(scene::Scene& scene, GpuAssetCache& assets, render::SceneRenderer& renderer, const render::Camera3D& camera,
                  std::uint32_t render_height, jobs::JobSystem* jobs, ExtractStats& stats,
-                 const render::DirectionalLight* sun = nullptr);
+                 const render::DirectionalLight* sun = nullptr, const render::Environment* env = nullptr);
     // Releases the GPU chunk meshes and every groom (their next use rebuilds them).
     void clear(render::GpuContext& ctx);
     [[nodiscard]] std::size_t instance_count() const noexcept { return instances_.size(); }

@@ -273,6 +273,7 @@ void GuideSim::reset(const Layer& layer, std::span<const Attachment> roots) {
     fix_.assign(rest_.size(), Vec3{});
     shape_ = rest_;
     time_ = 0;
+    substeps_run_ = 0;
     snap(roots);
 }
 
@@ -292,6 +293,27 @@ void GuideSim::snap(std::span<const Attachment> roots) {
     stats_ = {};
     stats_.guides = guides_;
     stats_.points = static_cast<std::uint32_t>(pos_.size());
+    behind_ = 0;
+    out_ = pos_;
+}
+
+void GuideSim::publish(float h, float length_damping) {
+    // The guides as they are now, `behind_` after the last substep: each point moves on with its
+    // substep velocity (without the DFTL bias kept in prev_), then every guide shifts so its root
+    // sits exactly on the current attachment.
+    out_.resize(pos_.size());
+    const float f = h > 0 ? std::clamp(behind_ / h, 0.0f, 1.0f) : 0.0f;
+    const float ld = length_damping;
+    for (std::size_t g = 0; g < guides_; ++g) {
+        const std::size_t b = g * per_;
+        for (std::uint32_t j = 0; j < per_; ++j) {
+            const std::size_t i = b + j;
+            const Vec3 v = j + 1 < per_ && ld > 0 ? pos_[i] - prev_[i] + fix_[i + 1] * ld : pos_[i] - prev_[i];
+            out_[i] = pos_[i] + v * f;
+        }
+        const Vec3 d = place(to_of(g), rest_[b]) - out_[b];
+        for (std::uint32_t j = 0; j < per_; ++j) out_[b + j] = out_[b + j] + d;
+    }
 }
 
 void GuideSim::step(float dt, const Attachment& at, const SimSettings& s, std::span<const Sphere> spheres,
@@ -335,6 +357,8 @@ void GuideSim::step(float dt, std::span<const Attachment> roots, const SimSettin
         std::fill(fcache_.begin(), fcache_.end(), FieldCache{});
         stats_.reset = false;
         stats_.max_stretch = stats_.max_penetration = 0;
+        behind_ = 0;
+        out_ = pos_;
         return;
     }
     if (!valid || !has_at_ || s.kinematic || !(dt > 0) || jump > s.teleport_distance) {
@@ -344,23 +368,51 @@ void GuideSim::step(float dt, std::span<const Attachment> roots, const SimSettin
         return;
     }
     dt = std::min(dt, 1.0f / 15.0f); // a hitch is simulated as a slower frame, not a huge step
-    const std::uint32_t n = std::max(s.substeps, 1u);
-    const float h = dt / static_cast<float>(n);
-    interact(dt, s, jobs);
+    // Fixed substeps (ADR-1000): position-based dynamics with follow-the-leader lengths moves
+    // differently for every substep length, so the guides advance in whole substeps of
+    // 1 / (60 x substeps) s whatever the frame rate, and the time left over carries into the next
+    // frame; publish() extrapolates the guides over it. The default 2 runs 4 substeps at 30 fps
+    // and 5 in every 6 frames at 144 fps, the same 120 a second.
+    const float h = 1.0f / (60.0f * static_cast<float>(std::max(s.substeps, 1u)));
+    const float behind = std::clamp(behind_, 0.0f, h); // the simulation trails the last frame by this
+    const float total = behind + dt;
+    const auto n = static_cast<std::uint32_t>(std::max(std::floor(total / h + 1e-3f), 0.0f));
+    behind_ = std::max(total - static_cast<float>(n) * h, 0.0f);
+    // The pulls are fractions per 1/120 s substep: compounded for the actual substep, so a groom
+    // moves the same at any substep count (the half simulation LOD included).
+    SimSettings rs = s;
+    const auto compound = [](float k, float r) { return 1.0f - std::pow(1.0f - std::clamp(k, 0.0f, 1.0f), r); };
+    rs.global_stiffness = compound(s.global_stiffness, h * kReferenceSubstepRate);
+    rs.local_stiffness = compound(s.local_stiffness, h * kReferenceSubstepRate);
+    const std::uint32_t tick = std::max(s.substeps, 1u); // substeps per 1/60 s
     from_ = at_;
     at_.assign(roots.begin(), roots.end());
     if (!field_has_from_) field_from_ = field_to_;
     if (fcache_.size() != pos_.size() || fcache_field_ != field_) fcache_.assign(pos_.size(), FieldCache{}), fcache_field_ = field_;
-    auto run = [&](std::size_t g0, std::size_t g1) {
-        for (std::uint32_t k = 0; k < n; ++k)
-            substep(h, static_cast<float>(k) / static_cast<float>(n), static_cast<float>(k + 1) / static_cast<float>(n), time_ + h * static_cast<float>(k + 1), s, spheres,
-                    capsules, g0, g1);
-    };
-    if (jobs && guides_ >= 128)
-        jobs->parallel_for(0, guides_, 64, run);
-    else
-        run(0, guides_);
-    time_ += dt;
+    // Substep k ends (k + 1) h - behind after the last frame: that fraction of the frame places
+    // the roots; one that starts before the last frame extrapolates its motion backwards.
+    const auto alpha_at = [&](std::uint32_t k) { return std::clamp((static_cast<float>(k) * h - behind) / dt, -2.0f, 1.0f); };
+    // Hair friction runs on a fixed 1/60 s cadence of simulated time, before every tick-th
+    // substep, so it too sees the same states at any frame rate. The substeps between two of
+    // those run as one parallel pass over the guides.
+    std::uint32_t k0 = 0;
+    while (k0 < n) {
+        const std::uint64_t global = substeps_run_ + k0;
+        if (global % tick == 0) interact(1.0f / 60.0f, rs, jobs);
+        const std::uint32_t k1 = std::min<std::uint32_t>(n, k0 + static_cast<std::uint32_t>(tick - global % tick));
+        auto run = [&](std::size_t g0, std::size_t g1) {
+            for (std::uint32_t k = k0; k < k1; ++k)
+                substep(h, alpha_at(k), alpha_at(k + 1), time_ + h * static_cast<float>(k + 1), rs, spheres, capsules, g0, g1);
+        };
+        if (jobs && guides_ >= 128)
+            jobs->parallel_for(0, guides_, 64, run);
+        else
+            run(0, guides_);
+        k0 = k1;
+    }
+    time_ += static_cast<float>(n) * h;
+    substeps_run_ += n;
+    publish(h, rs.length_damping);
     field_from_ = field_to_, field_has_from_ = field_ != nullptr;
 
     stats_ = {};

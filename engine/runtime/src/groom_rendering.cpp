@@ -135,6 +135,7 @@ bool descends_from(const assets::CookedModel& model, std::uint32_t node, std::in
         if (n == ancestor) return true;
     return false;
 }
+
 } // namespace
 
 const render::GpuMesh* GroomCache::chunk_mesh(render::GpuContext& ctx, std::uint32_t points) {
@@ -222,7 +223,7 @@ void GroomCache::clear(render::GpuContext& ctx) {
 
 void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::SceneRenderer& renderer,
                          const render::Camera3D& camera, std::uint32_t render_height, jobs::JobSystem* jobs,
-                         ExtractStats& stats, const render::DirectionalLight* sun) {
+                         ExtractStats& stats, const render::DirectionalLight* sun, const render::Environment* env) {
     ++calls_;
     render::GpuContext& ctx = assets.context();
     auto& w = scene.world();
@@ -236,6 +237,7 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
     const float detail = std::isfinite(rs.hair_detail) ? std::clamp(rs.hair_detail, 0.1f, 4.0f) : 1.0f;
     const float coverage_floor = rs.taa || renderer.stats().taa ? 0.0f : 1.0f;
     const auto now = std::chrono::steady_clock::now();
+    const float clock = renderer.shader_clock(); // the shaders' wind clock (ADR-0999)
     // View culling (ADR-0996): hair whose box neither shows in the view nor shadows it is still
     // simulated but not rebuilt or drawn. Needs the frame's aspect (last frame's size; none yet:
     // no culling).
@@ -404,12 +406,13 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                     inst.layers[i].settings.kinematic = !c.simulate || kinematic_region(inst.groom.layers[i].region);
             }
             if (inst.failed || inst.groom.layers.empty()) return;
+            Vec3 air = c.wind; // plus the scene wind at the head, once it is known (ADR-0999)
             const float stiff = std::isfinite(c.stiffness) ? std::max(c.stiffness, 0.0f) : 1.0f;
             const float grav = std::isfinite(c.gravity) ? std::max(c.gravity, 0.0f) : 1.0f;
             const auto layer_settings = [&](const LayerState& ls) {
                 groom::SimSettings ss = ls.settings;
                 ss.gravity = {0, -9.81f * grav, 0};
-                ss.wind = c.wind;
+                ss.wind = air;
                 ss.global_stiffness = std::clamp(ss.global_stiffness * stiff, 0.0f, 1.0f);
                 ss.local_stiffness = std::clamp(ss.local_stiffness * stiff, 0.0f, 1.0f);
                 return ss;
@@ -516,6 +519,9 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
             // one frame: the first one that steps decides.
             if (step) inst.sim_lod = groom::select_sim_lod(px * detail, c.quality, c.sim_pixels, inst.sim_lod);
             const groom::Sphere head{head_centre, head_radius * 0.97f};
+            if (env && std::isfinite(c.scene_wind) && c.scene_wind > 0)
+                air = air + render::wind_at(*env, head_centre, clock) * std::min(c.scene_wind, 4.0f);
+            if (!(std::isfinite(air.x) && std::isfinite(air.y) && std::isfinite(air.z))) air = {};
             for (std::size_t li = 0; li < inst.layers.size(); ++li) {
                 const groom::Layer& layer = inst.groom.layers[li];
                 LayerState& ls = inst.layers[li];
@@ -586,6 +592,7 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                         job.segments = dp.segments;
                         job.style0 = dp.style0;
                         job.style1 = dp.style1;
+                        job.style2 = dp.style2;
                         // New guide positions go to the other region, keeping the previous one
                         // for motion vectors. Back from culling, the previous region is stale:
                         // write both, so the hair reappears without a motion streak.

@@ -753,6 +753,10 @@ struct Environment {
     // elsewhere (more than ~1 degree off) or casts no shadows.
     math::Vec3 lightmap_shadowmask_direction{0, 0, 0};
 };
+// Wind at world position `p` and shader clock `t` (SceneRenderer::shader_clock), ADR-0999: the
+// C++ twin of gamut_wind_at in shaders/templates/surface_vertex.glsl (scene wind, rolling gusts,
+// spherical wind zones), so CPU effects such as groom hair sway with the foliage around them.
+[[nodiscard]] math::Vec3 wind_at(const Environment& env, math::Vec3 p, float t) noexcept;
 
 // Scalability tiers. Low targets entry-level phones, Medium mid-range phones/tablets, High
 // desktops/consoles/flagship phones, Ultra high-end desktops.
@@ -1201,6 +1205,10 @@ public:
     // Time seen by surface shaders (SurfaceInput.time). Default: seconds since the process
     // started rendering, so animated shaders also move in the editor's edit mode.
     void set_time(double seconds) noexcept { time_ = seconds; }
+    // The clock vertex functions see this frame (VertexMaterial time.x, seconds, wrapped hourly):
+    // the set_time value or seconds since the first renderer started. CPU effects that must keep
+    // in step with shader wind and gusts (ADR-0999) read it.
+    [[nodiscard]] float shader_clock() const noexcept;
     // Forces auto exposure to jump to the current scene luminance on the next frame.
     void reset_adaptation() noexcept { adaptation_valid_ = false; }
     // Discards the TAA history (camera cuts, teleports, scene loads) so the next frame does not

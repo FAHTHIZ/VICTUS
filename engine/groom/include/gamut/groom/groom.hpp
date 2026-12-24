@@ -153,6 +153,9 @@ struct GpuDeformParams {
     std::uint32_t strands{0}, points{0}, per_guide{0}, segments{0}; // strands kept by the LOD, points per strand
     math::Vec4 style0; // clump, clump shape, curl radius, curl radians per unit of guide length
     math::Vec4 style1; // frizz amplitude (m), root width, tip width (LOD-scaled), curl on (1) / off (0)
+    // LOD fade (ADR-0998): x where the kept prefix ends (strand count x keep, fractional), y the
+    // band before it over which strand widths fall to 0 (in strands; 0 = no fade), zw unused.
+    math::Vec4 style2;
 };
 // Strand and point counts and style constants for `lod`, exactly as deform_strands uses them.
 [[nodiscard]] GpuDeformParams gpu_deform_params(const Layer& layer, const Lod& lod);

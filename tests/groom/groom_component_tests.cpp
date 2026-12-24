@@ -87,6 +87,7 @@ TEST_CASE("groom component: region lists, schema and the component groom") {
     REQUIRE(schema);
     CHECK(schema->field("regions"));
     CHECK(schema->field("quality"));
+    CHECK(schema->field("scene_wind")); // ADR-0999
 
     GroomComponent c;
     c.regions = "scalp, eyebrows, eyelashes, moustache, beard, sideburns";
@@ -150,14 +151,14 @@ TEST_CASE("groom component: simulation LOD tiers with hysteresis") {
     s.substeps = 4, s.global_stiffness = 0.1f, s.local_stiffness = 0.5f;
     const SimSettings h = sim_lod_settings(s, SimLod::Half);
     CHECK(h.substeps == 2);
-    CHECK(h.global_stiffness == doctest::Approx(1 - 0.9f * 0.9f));
-    CHECK(h.local_stiffness == doctest::Approx(0.75f));
+    // The pulls stay as authored: GuideSim::step compounds them for the longer substep (ADR-1000).
+    CHECK(h.global_stiffness == doctest::Approx(0.1f));
+    CHECK(h.local_stiffness == doctest::Approx(0.5f));
     CHECK_FALSE(h.kinematic);
     s.substeps = 3;
     CHECK(sim_lod_settings(s, SimLod::Half).substeps == 2);
-    CHECK(sim_lod_settings(s, SimLod::Half).global_stiffness == doctest::Approx(1 - std::pow(0.9f, 1.5f)));
     s.substeps = 1;
-    CHECK(sim_lod_settings(s, SimLod::Half).global_stiffness == doctest::Approx(0.1f));
+    CHECK(sim_lod_settings(s, SimLod::Half).substeps == 1);
     CHECK(sim_lod_settings(s, SimLod::Rest).kinematic);
     CHECK(sim_lod_settings(s, SimLod::Full).substeps == 1);
 }

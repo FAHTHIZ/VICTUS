@@ -5,6 +5,8 @@
 
 #include "doctest.h"
 
+#include <algorithm>
+#include <cmath>
 #include <limits>
 #include <string>
 
@@ -82,4 +84,53 @@ TEST_CASE("wind field: vertex functions can call gamut_bend and gamut_wind_at in
         auto r = sc::compile_glsl(render::surface_vertex_source(code, static_cast<render::SurfaceVertexVariant>(k)), sc::Stage::Vertex, o);
         REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
     }
+}
+
+TEST_CASE("wind field: render::wind_at is the CPU twin of gamut_wind_at (ADR-0999)") {
+    using math::Vec3;
+    // Still air stays still; plain wind passes through untouched.
+    const Vec3 still = render::wind_at(render::Environment{}, {3, 1, -2}, 5.0f);
+    CHECK(still.x == 0.0f);
+    CHECK(still.y == 0.0f);
+    CHECK(still.z == 0.0f);
+    render::Environment env;
+    env.wind = {4, 0, 0};
+    const Vec3 plain = render::wind_at(env, {3, 1, -2}, 5.0f);
+    CHECK(plain.x == doctest::Approx(4.0f));
+    CHECK(plain.z == doctest::Approx(0.0f));
+    // Gusts only strengthen the wind along its own direction, by at most 1 + 2 * strength, and
+    // differ from place to place (bands roll across the world).
+    env.wind_gust = 0.5f;
+    float lo = 1e9f, hi = 0.0f;
+    for (int i = 0; i < 64; ++i) {
+        const Vec3 w = render::wind_at(env, {static_cast<float>(i) * 1.7f, 0, 0}, 2.0f);
+        CHECK(w.z == doctest::Approx(0.0f));
+        CHECK(w.x >= 4.0f - 1e-4f);
+        CHECK(w.x <= 4.0f * 2.0f + 1e-3f);
+        lo = std::min(lo, w.x);
+        hi = std::max(hi, w.x);
+    }
+    CHECK(hi - lo > 1.0f);
+    // A wind zone blows outward from its centre, fades to nothing at its radius, and its clamped
+    // values match what the shader receives (a NaN gust is dropped, not propagated).
+    render::Environment zone;
+    zone.wind_gust = std::numeric_limits<float>::quiet_NaN();
+    zone.wind_zone_count = 1;
+    zone.wind_zones[0] = {{0, 0, 0}, 10.0f, 6.0f, 0.0f, 0.0f, 0.0f};
+    const Vec3 near = render::wind_at(zone, {2, 0, 0}, 1.0f);
+    CHECK(near.x > 4.0f);
+    CHECK(near.x < 6.0f);
+    CHECK(std::abs(near.y) < 1e-5f);
+    const Vec3 side = render::wind_at(zone, {0, 0, -5}, 1.0f);
+    CHECK(side.z < -1.0f);
+    const Vec3 edge = render::wind_at(zone, {9.99f, 0, 0}, 1.0f);
+    CHECK(std::abs(edge.x) < 1e-3f);
+    const Vec3 outside = render::wind_at(zone, {12, 0, 0}, 1.0f);
+    CHECK(outside.x == 0.0f);
+    // The shader keeps its own copy: the formula's distinctive constants must stay in step.
+    const std::string glsl = render::surface_vertex_source("void vertex(VertexInput i, inout Vertex v) {}\n", render::SurfaceVertexVariant::Static);
+    CHECK(glsl.find("1.7 * sin(across * 6.2831853 + 0.9)") != std::string::npos);
+    CHECK(glsl.find("0.65 + 0.35 * sin(2.3 * along + 0.7)") != std::string::npos);
+    CHECK(glsl.find("float(k) * 1.3") != std::string::npos);
+    CHECK(glsl.find("sin(t * 3.7 + dot(p, vec3(0.9, 0.0, 1.3)))") != std::string::npos);
 }

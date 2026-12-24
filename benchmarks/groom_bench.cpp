@@ -4,7 +4,8 @@
 // head sphere, items are guide points; "groom/deform_full" rebuilds every render strand at full
 // LOD, items are strand points; "groom/deform_lod50" keeps half the strands and 6 segments.
 // "groom/sim_step_field" is the same step colliding with the head's distance field instead of the
-// sphere, "groom/sim_step_half" with the mid-distance simulation LOD (ADR-0995). "groom/field_build" builds the head distance field, items are grid nodes.
+// sphere, "groom/sim_step_half" with the mid-distance simulation LOD (ADR-0995), "groom/sim_step_144hz"
+// one frame of a 144 Hz game (fixed substeps, ADR-1000: 5 substeps in every 6 frames). "groom/field_build" builds the head distance field, items are grid nodes.
 // "_1thread" runs serially, "_jobs" on the job system.
 #include "bench_harness.hpp"
 
@@ -31,24 +32,26 @@ int main(int argc, char** argv) {
     for (const bool threaded : {false, true}) {
         const std::string suffix = threaded ? "_jobs" : "_1thread";
         jobs::JobSystem* js = threaded ? &workers : nullptr;
-        for (const int variant : {0, 1, 2}) {
+        for (const int variant : {0, 1, 2, 3}) {
             const bool use_field = variant == 1;
-            const std::string name = std::string("groom/sim_step") + (variant == 1 ? "_field" : variant == 2 ? "_half" : "") + suffix;
+            const std::string name = std::string("groom/sim_step") +
+                                     (variant == 1 ? "_field" : variant == 2 ? "_half" : variant == 3 ? "_144hz" : "") + suffix;
             if (!h.selected(name)) continue;
             groom::GuideSim sim;
             sim.reset(layer, groom::Attachment{});
             groom::SimSettings s;
             if (variant == 2) s = groom::sim_lod_settings(s, groom::SimLod::Half);
             float t = 0;
+            const float dt = variant == 3 ? 1.0f / 144 : 1.0f / 60;
             // The head sways so the simulation never comes to rest.
             const auto step = [&] {
-                t += 1.0f / 60;
+                t += dt;
                 const groom::Attachment at{{0.05f * std::sin(t * 3.0f), 0, 0}, math::Quat::axis_angle({0, 1, 0}, 0.3f * std::sin(t * 2.0f)), 1.0f};
                 if (use_field) {
                     sim.set_field(&field, at);
-                    sim.step(1.0f / 60, at, s, {}, {}, js);
+                    sim.step(dt, at, s, {}, {}, js);
                 } else {
-                    sim.step(1.0f / 60, at, s, std::span(&head, 1), {}, js);
+                    sim.step(dt, at, s, std::span(&head, 1), {}, js);
                 }
             };
             for (int i = 0; i < 60; ++i) step();
