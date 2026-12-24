@@ -10,6 +10,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 - Fixed: the web player did not build because the RenderDoc header stops on unknown platforms; web builds now report that GPU capture is unavailable (ADR-0979).
+- Fixed: short `parallel_for` calls were slower than serial ones on Windows, because the waiting thread's 50 us back-off sleep is rounded up to the 1 to 15.6 ms timer period; it now yields for up to half a millisecond before sleeping (ADR-0226).
+- Fixed: the tests' overdraw debug view's out-of-range check uses a value past `TexelDensity`, the version control tests now turn off Git for Windows' CRLF checkouts in their own repositories, and the developer console test no longer has an unused variable that failed macOS Debug builds (ADR-1064).
 - The Animation window has a Retargeting section: pick the model whose clips a character borrows, see how many bones match, and fix any bone with an explicit bone map (new `bone_map` field on the Animator, also read by the runtime and the validator); every change is undoable (ADR-1067).
 - Studio has a High Contrast theme (View > Theme or the Command Palette): black panels, white text, outlined fields and buttons and yellow focus and selection, with every text colour at least 7:1 against its background; the choice is remembered (ADR-1066).
 - Studio has extra viewports: Window > Viewport 2-4 open more views of the scene, each with its own camera (perspective or a Top/Front/Side orthographic view), click to select and F to frame, and Window > Quad View splits the viewport into the main view plus Top, Front and Right; open views are remembered per project (ADR-1065).
@@ -290,7 +292,6 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - `gamut body --expression <preset | shape=weight,...>` saves a facial expression as the body's default blend-shape weights (ADR-0606), `--no-face` leaves the 43 shapes out, and `--list` prints the expression presets and shape names. `anatomy::write_glb` takes the default weights.
 
 ### Fixed
-- Tests: the overdraw debug view's out-of-range check uses a value past `TexelDensity`, the version control tests turn off Git for Windows' CRLF checkouts in their own repositories, and the developer console test no longer has an unused variable that failed macOS Debug builds (ADR-1064).
 - MIMIC toenails no longer show a dotted ring at the nail fold (ADR-0659).
 
 - MIMIC scalp hair (ADR-0637): partings no longer show a bare strip up to 8.5 mm wide (now under 2 mm), cards shade as one mass with shell-bent normals, and short cards end in staggered tips instead of square ends.
