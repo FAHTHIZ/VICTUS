@@ -7,6 +7,7 @@
 #include "gamut/core/hash.hpp"
 #include "gamut/core/json.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 
@@ -294,4 +295,34 @@ TEST_CASE("assets: the clip list sets a loop flag that survives cooking (ADR-058
     auto skeleton = deserialize_model_skeleton(bytes);
     REQUIRE(skeleton.ok());
     CHECK(skeleton->animations[0].loop == animation::ClipLoop::Once);
+}
+
+TEST_CASE("assets: a ping-pong clip flag round-trips through the .meta clip list and cooking (ADR-1052)") {
+    auto parsed = ClipImportSettings::from_json(*json::parse(R"({"source":"Lift","loop":"ping_pong"})"));
+    REQUIRE(parsed.ok());
+    CHECK(parsed->loop == std::optional<bool>{true});
+    CHECK(parsed->ping_pong);
+    CHECK(parsed->to_json()["loop"].as_string_or("") == "ping_pong");
+    CHECK(ClipImportSettings::from_json(parsed->to_json())->ping_pong);
+
+    ModelImportSettings s;
+    ClipImportSettings bounce{"Lift", "Bounce", 0.0f, -1.0f, false, true};
+    bounce.ping_pong = true;
+    s.clips = {bounce};
+    CookedModel m = test::make_skinned_column();
+    REQUIRE(apply_import_clips(m, s.clips).ok());
+    const auto bounce_at = [](const auto& clips) {
+        return std::find_if(clips.begin(), clips.end(), [](const animation::Clip& c) { return c.name == "Bounce"; });
+    };
+    const auto it = bounce_at(m.animations);
+    REQUIRE(it != m.animations.end());
+    CHECK(it->loop == animation::ClipLoop::PingPong);
+    CHECK(animation::clip_loop_name(it->loop) == "ping_pong");
+    CookedHeader h;
+    h.key = 7;
+    auto cooked = deserialize_model(serialize(h, m));
+    REQUIRE(cooked.ok());
+    const auto back = bounce_at(cooked->animations);
+    REQUIRE(back != cooked->animations.end());
+    CHECK(back->loop == animation::ClipLoop::PingPong);
 }

@@ -8725,6 +8725,21 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1052: Ping-pong clips
+
+**Status:** Accepted (2026-12-24). Extends ADR-0588.
+
+**Context.** A clip could loop or play once. Doors, pendulums, breathing idles, bobbing pickups and UI flourishes usually play forward then backward; without ping-pong users had to author the reverse half in the DCC tool, doubling the keys and the import time. Unity (Ping Pong wrap mode), Godot (`LOOP_PINGPONG`) and Unreal sequences have it.
+
+**Decision.**
+- `animation::ClipLoop::PingPong`; `clip_loops` treats it as looping. Helpers `ping_pong_phase(cycles)`, `clip_sample_time(clip, t)` and `clip_period(clip)` (twice the duration).
+- The `.meta` clip list writes `"loop": "ping_pong"` (`ClipImportSettings::ping_pong` with `loop` true, so older `optional<bool>` callers keep working); Model Import Settings > Clips adds Ping-Pong to the Loop combo. Cooked models already stored the flag as a byte; readers accept the new value 3.
+- An Animator playing the clip directly runs its clock over 0..2 x duration and samples the mirrored time; the cross-fade's outgoing clip does the same.
+- A controller state that plays one clip and loops (explicitly or by the clip's flag) plays it ping-pong when the clip is ping-pong. Its normalized clock counts one pass per unit; sampling mirrors it; the precision wrap keeps an even count so the direction survives; root motion follows the mirrored root (there and back) instead of accumulating cycles.
+- Markers fire on every pass: forward on the way out, backward on the way back.
+
+**Consequences.** Authoring only the forward half is enough. Not covered: ping-pong blend spaces (blend states keep looping forward), a loop count, crowds and Sequencer animation tracks (they treat a ping-pong clip as a plain loop), and synced layers follow the base layer's phase as a forward loop. Evidence: `gamut_animation_tests` "a ping-pong clip plays forward then backward, fires markers both ways (ADR-1052)"; `gamut_asset_tests` "assets: a ping-pong clip flag round-trips through the .meta clip list and cooking (ADR-1052)".
+
 ### ADR-1051: Deleting a folder moves it, with everything in it, to the Trash
 
 **Status:** Accepted (2026-12-24).

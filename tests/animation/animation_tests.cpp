@@ -422,6 +422,75 @@ TEST_CASE("a clip's import loop flag wins over the Animator's loop (ADR-0588)") 
     CHECK(looping.status(scene, root).looping);
 }
 
+TEST_CASE("a ping-pong clip plays forward then backward, fires markers both ways (ADR-1052)") {
+    auto set = make_set();
+    set->clips[0].loop = ClipLoop::PingPong; // Move: hips x 0 -> 2 over 1 s
+    set->clips[0].markers.push_back({.name = "mid", .time = 0.5f});
+    CHECK(clip_loops(set->clips[0], false));
+    CHECK(near(ping_pong_phase(0.25f), 0.25f));
+    CHECK(near(ping_pong_phase(1.25f), 0.75f));
+    CHECK(near(ping_pong_phase(2.25f), 0.25f));
+    CHECK(near(ping_pong_phase(-0.25f), 0.25f));
+    CHECK(near(clip_period(set->clips[0]), 2.0f));
+
+    Scene scene;
+    AnimationSystem system;
+    const Uuid model = Uuid::generate();
+    system.add_set(model, set);
+    const Entity root = scene.create("Character");
+    const Entity hips = scene.create("Hips", root);
+    scene.create("Arm", hips);
+    auto& a = scene.world().add<AnimatorComponent>(root);
+    a.model = model;
+    a.clip = "Move";
+    a.loop = false; // the clip's flag wins
+    system.update(scene, 0.25f);
+    CHECK(near(scene.world().get<Transform>(hips)->position.x, 0.5f));
+    system.update(scene, 1.0f); // 1.25 s: on the way back, at 0.75 s
+    CHECK(near(scene.world().get<Transform>(hips)->position.x, 1.5f));
+    CHECK(system.status(scene, root).looping);
+    CHECK_FALSE(system.status(scene, root).finished);
+    system.update(scene, 0.5f); // 1.75 s: at 0.25 s
+    CHECK(near(scene.world().get<Transform>(hips)->position.x, 0.5f));
+    system.update(scene, 0.5f); // 2.25 s: forward again
+    CHECK(near(scene.world().get<Transform>(hips)->position.x, 0.5f));
+    CHECK(scene.world().get<AnimatorComponent>(root)->time < 2.0f); // the clock wraps at twice the duration
+
+    // Two full cycles in small steps: "mid" fires on the way out and on the way back each time.
+    scene.world().get<AnimatorComponent>(root)->time = 0;
+    int mids = 0;
+    for (int i = 0; i < 40; ++i) {
+        system.update(scene, 0.1f);
+        for (const AnimationEvent& ev : system.events(scene, root)) mids += ev.name == "mid";
+    }
+    CHECK(mids == 4);
+
+    // A controller state that leaves "loop" out takes ping-pong from the clip.
+    auto ctrl = Controller::parse(R"({"version":1,"states":[{"name":"Move","clip":"Move"}]})");
+    REQUIRE(ctrl);
+    Scene cs;
+    AnimationSystem csys;
+    csys.add_set(model, set);
+    csys.add_controller("c.vanim", *ctrl);
+    const Entity croot = cs.create("Character");
+    const Entity chips = cs.create("Hips", croot);
+    cs.create("Arm", chips);
+    auto& ca = cs.world().add<AnimatorComponent>(croot);
+    ca.model = model;
+    ca.controller = "c.vanim";
+    csys.update(cs, 0.25f);
+    CHECK(near(cs.world().get<Transform>(chips)->position.x, 0.5f));
+    csys.update(cs, 1.0f);
+    CHECK(near(cs.world().get<Transform>(chips)->position.x, 1.5f));
+    CHECK(csys.status(cs, croot).looping);
+    int cmids = 0;
+    for (int i = 0; i < 20; ++i) {
+        csys.update(cs, 0.05f); // 1.25 s -> 2.25 s: passes 0.5 s on the way back
+        for (const AnimationEvent& ev : csys.events(cs, croot)) cmids += ev.name == "mid";
+    }
+    CHECK(cmids == 1);
+}
+
 TEST_CASE("controller states without an explicit loop take the clip's flag (ADR-0588)") {
     auto set = make_set();
     set->clips[0].loop = ClipLoop::Once;

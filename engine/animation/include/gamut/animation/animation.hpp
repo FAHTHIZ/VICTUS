@@ -21,6 +21,7 @@
 #include "gamut/gameplay/gameplay.hpp"
 #include "gamut/scene/scene.hpp"
 
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -68,8 +69,11 @@ struct ClipMarker {
 
 // Whether a clip loops when played (ADR-0588), set on model import from the clip list.
 // Default leaves it to the player: AnimatorComponent::loop, or a controller state's loop.
-enum class ClipLoop : std::uint8_t { Default, Loop, Once };
-[[nodiscard]] std::string_view clip_loop_name(ClipLoop loop) noexcept; // "default", "loop", "once"
+// PingPong (ADR-1052) plays forward, then backward, and repeats: a clock on a ping-pong clip runs
+// over 0..2 x duration and samples the mirrored time on the way back.
+enum class ClipLoop : std::uint8_t { Default, Loop, Once, PingPong };
+// "default", "loop", "once", "ping_pong"
+[[nodiscard]] std::string_view clip_loop_name(ClipLoop loop) noexcept;
 
 struct Clip {
     std::string name;
@@ -80,7 +84,22 @@ struct Clip {
 };
 // The loop a player uses for `clip`: the clip's own flag when set, else `fallback`.
 [[nodiscard]] inline bool clip_loops(const Clip& clip, bool fallback) noexcept {
-    return clip.loop == ClipLoop::Default ? fallback : clip.loop == ClipLoop::Loop;
+    return clip.loop == ClipLoop::Default ? fallback : clip.loop != ClipLoop::Once;
+}
+// Mirrors a normalized ping-pong clock (one pass per unit: 0..1 forward, 1..2 back) into 0..1.
+[[nodiscard]] inline float ping_pong_phase(float cycles) noexcept {
+    float p = std::fmod(cycles, 2.0f);
+    if (p < 0.0f) p += 2.0f;
+    return p <= 1.0f ? p : 2.0f - p;
+}
+// The time to sample for clock `time` (seconds): mirrored for ping-pong clips, else unchanged.
+[[nodiscard]] inline float clip_sample_time(const Clip& clip, float time) noexcept {
+    if (clip.loop != ClipLoop::PingPong || !(clip.duration > 0.0f)) return time;
+    return ping_pong_phase(time / clip.duration) * clip.duration;
+}
+// Length of one full cycle of the clip's clock: twice the duration for ping-pong.
+[[nodiscard]] inline float clip_period(const Clip& clip) noexcept {
+    return clip.loop == ClipLoop::PingPong ? clip.duration * 2.0f : clip.duration;
 }
 
 struct NodePose {

@@ -67,6 +67,8 @@ struct ClipImportSettings {
     bool skip{false};
     // Loop flag of the resulting clip (ADR-0588): unset leaves it to the player.
     std::optional<bool> loop;
+    // With loop set to true: play forward then backward (ADR-1052); `.meta` "loop": "ping_pong".
+    bool ping_pong{false};
     [[nodiscard]] json::Value to_json() const;
     static Result<ClipImportSettings> from_json(const json::Value& v);
     bool operator==(const ClipImportSettings&) const = default;

@@ -95,13 +95,16 @@ void draw_clip_list(std::vector<assets::ClipImportSettings>& list, const std::ve
             ImGui::SetNextItemWidth(-1.0f);
             {
                 // ADR-0588: Default leaves looping to the Animator or controller state that plays it.
-                static constexpr const char* kLoop[] = {"Default", "Loop", "Once"};
-                int mode = !c.loop ? 0 : *c.loop ? 1 : 2;
-                if (ImGui::Combo("##loop", &mode, kLoop, 3))
-                    c.loop = mode == 0 ? std::optional<bool>{} : std::optional<bool>{mode == 1};
+                // ADR-1052: Ping-Pong plays forward, then backward, and repeats.
+                static constexpr const char* kLoop[] = {"Default", "Loop", "Once", "Ping-Pong"};
+                int mode = !c.loop ? 0 : !*c.loop ? 2 : c.ping_pong ? 3 : 1;
+                if (ImGui::Combo("##loop", &mode, kLoop, 4)) {
+                    c.loop = mode == 0 ? std::optional<bool>{} : std::optional<bool>{mode != 2};
+                    c.ping_pong = mode == 3;
+                }
                 if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Loop or Once is saved on the clip and wins over the Animator's Loop and\n"
-                                      "controller states that do not set Loop themselves");
+                    ImGui::SetTooltip("Loop, Once or Ping-Pong is saved on the clip and wins over the Animator's Loop and\n"
+                                      "controller states that do not set Loop themselves. Ping-Pong plays forward, then back.");
             }
             ImGui::EndDisabled();
             ImGui::TableNextColumn();

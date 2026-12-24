@@ -94,6 +94,7 @@ std::string_view clip_loop_name(ClipLoop loop) noexcept {
     switch (loop) {
     case ClipLoop::Loop: return "loop";
     case ClipLoop::Once: return "once";
+    case ClipLoop::PingPong: return "ping_pong";
     case ClipLoop::Default: break;
     }
     return "default";

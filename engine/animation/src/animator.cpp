@@ -361,7 +361,10 @@ void resolve_run_clips(ControllerRun& r, const AnimationSet* set, std::vector<st
         bool loop = st.loop;
         if (st.loop && !st.loop_explicit && st.motion == MotionType::Clip && !r.clips[i].empty() && r.clips[i][0] >= 0)
             loop = clip_loops(set->clips[static_cast<std::size_t>(r.clips[i][0])], true);
-        r.loops[i] = loop ? 1 : 0;
+        // ADR-1052: a looping single-clip state on a ping-pong clip goes there and back (2).
+        const bool ping_pong = loop && st.motion == MotionType::Clip && !r.clips[i].empty() && r.clips[i][0] >= 0 &&
+                               set->clips[static_cast<std::size_t>(r.clips[i][0])].loop == ClipLoop::PingPong;
+        r.loops[i] = ping_pong ? 2 : loop ? 1 : 0;
     }
 }
 
@@ -370,6 +373,18 @@ bool state_loops(const ControllerRun& r, std::int32_t state) noexcept {
     const auto i = static_cast<std::size_t>(state);
     if (i < r.loops.size()) return r.loops[i] != 0;
     return r.ctrl->states[i].loop;
+}
+
+// Whether state `state` of run `r` plays its clip forward then backward (ADR-1052).
+bool state_ping_pong(const ControllerRun& r, std::int32_t state) noexcept {
+    const auto i = static_cast<std::size_t>(state);
+    return i < r.loops.size() && r.loops[i] == 2;
+}
+
+// Phase 0..1 a playback samples at normalized clock `norm`.
+float state_phase(const ControllerRun& r, std::int32_t state, float norm) noexcept {
+    if (state_ping_pong(r, state)) return ping_pong_phase(norm);
+    return state_loops(r, state) ? norm - std::floor(norm) : std::clamp(norm, 0.0f, 1.0f);
 }
 
 // Layer influence per node: inside the mask (a listed node or its descendants; empty mask = all),
@@ -508,7 +523,9 @@ RootSample root_at(const Clip& clip, const NodePose& rest, std::uint32_t root, f
 }
 
 // Unwrapped root travel of a clip at normalized time `n` (cycles).
-RootSample root_cycle(const Clip& clip, const NodePose& rest, std::uint32_t root, float n, bool loop) noexcept {
+RootSample root_cycle(const Clip& clip, const NodePose& rest, std::uint32_t root, float n, bool loop, bool ping_pong = false) noexcept {
+    // Ping-pong walks there and back: travel is the root's place at the mirrored time (ADR-1052).
+    if (ping_pong && clip.duration > 0) return root_at(clip, rest, root, ping_pong_phase(n) * clip.duration);
     if (!loop || clip.duration <= 0) return root_at(clip, rest, root, std::clamp(n, 0.0f, 1.0f) * clip.duration);
     const float cycles = std::floor(n);
     const RootSample a = root_at(clip, rest, root, 0), b = root_at(clip, rest, root, clip.duration);
@@ -533,8 +550,9 @@ bool accumulate_root(ControllerRun& r, const AnimationSet& set, const Playback& 
         if (w <= 0 || clips[k] < 0) continue;
         const Clip& clip = set.clips[static_cast<std::size_t>(clips[k])];
         const RootSample start = root_at(clip, rest, root, 0);
-        const RootSample p0 = root_cycle(clip, rest, root, pb.last, state_loops(r, pb.state));
-        const RootSample p1 = root_cycle(clip, rest, root, pb.norm, state_loops(r, pb.state));
+        const bool pp = state_ping_pong(r, pb.state);
+        const RootSample p0 = root_cycle(clip, rest, root, pb.last, state_loops(r, pb.state), pp);
+        const RootSample p1 = root_cycle(clip, rest, root, pb.norm, state_loops(r, pb.state), pp);
         Vec3 d = p1.pos - p0.pos;
         d.y = 0; // vertical motion stays in the pose
         // Express the travel relative to where the character faced at p0 (its yaw so far has
@@ -616,8 +634,8 @@ void advance_playback(ControllerRun& r, const AnimationSet* set, const AnimatorC
     const float delta = d > 0 ? dt * rate / d : 0.0f;
     if (state_loops(r, pb.state)) {
         pb.norm += delta;
-        if (std::fabs(pb.norm) > 1024.0f) { // keep float precision
-            pb.norm = frac(pb.norm);
+        if (std::fabs(pb.norm) > 1024.0f) { // keep float precision (an even count keeps a ping-pong's direction)
+            pb.norm = state_ping_pong(r, pb.state) ? pb.norm - 2.0f * std::floor(pb.norm * 0.5f) : frac(pb.norm);
             pb.last = pb.norm;
         }
         return;
@@ -684,6 +702,26 @@ void fire_markers(std::span<const PhaseMarker> markers, float a, float b, bool l
     }
 }
 
+// Markers over a ping-pong clock a -> b (one pass per unit, odd passes backward): each pass fires
+// as a one-shot over its mirrored phases, so a marker fires on the way out and on the way back.
+void fire_markers_ping_pong(std::span<const PhaseMarker> markers, float a, float b, bool inclusive, float weight, const std::string& clip,
+                            std::string_view state, std::string_view layer, std::vector<AnimationEvent>& out) {
+    if (markers.empty() || !(weight > 0.0f) || (a == b && !inclusive)) return;
+    const float dir = b >= a ? 1.0f : -1.0f;
+    float x = a;
+    for (int guard = 0; guard < 8; ++guard) {
+        // End of the pass x lies in, in the direction of travel.
+        const float pass = dir > 0 ? std::floor(x) : std::ceil(x) - 1.0f;
+        const float edge = dir > 0 ? pass + 1.0f : pass;
+        const float y = dir > 0 ? std::min(b, edge) : std::max(b, edge);
+        const bool forward = (static_cast<long long>(pass) % 2 + 2) % 2 == 0;
+        const float u0 = forward ? x - pass : 1.0f - (x - pass), u1 = forward ? y - pass : 1.0f - (y - pass);
+        fire_markers(markers, u0, u1, false, inclusive && guard == 0, weight, clip, state, layer, out);
+        if (y == b) return;
+        x = y;
+    }
+}
+
 // Point of the state's blend with the largest weight among resolved clips (r.weights must be
 // current), or -1. Its markers stand for the whole blend, so a walk/run blend steps once per foot.
 std::int32_t leader_point(const ControllerRun& r, std::size_t state) {
@@ -712,6 +750,11 @@ void collect_events(ControllerRun& r, const AnimationSet& set, Playback& pb, flo
     if (lead < 0 || static_cast<std::size_t>(lead) >= r.markers[si].size()) return;
     const ControllerState& st = r.ctrl->states[si];
     const Clip& clip = set.clips[static_cast<std::size_t>(r.clips[si][static_cast<std::size_t>(lead)])];
+    if (state_ping_pong(r, pb.state)) {
+        fire_markers_ping_pong(r.markers[si][static_cast<std::size_t>(lead)], pb.last, pb.norm, inclusive, weight, clip.name, st.name, layer,
+                               out);
+        return;
+    }
     fire_markers(r.markers[si][static_cast<std::size_t>(lead)], pb.last, pb.norm, state_loops(r, pb.state), inclusive, weight, clip.name,
                  st.name, layer, out);
 }
@@ -725,6 +768,10 @@ void collect_clip_events(const Clip& clip, float t0, float delta, bool loop, boo
     ms.reserve(clip.markers.size());
     for (const ClipMarker& m : clip.markers) ms.push_back({m.name, d > 0 ? std::clamp(m.time / d, 0.0f, 1.0f) : 0.0f, m.time});
     const float a = d > 0 ? t0 / d : 0.0f, b = d > 0 ? (t0 + delta) / d : 0.0f;
+    if (clip.loop == ClipLoop::PingPong && loop && d > 0) {
+        fire_markers_ping_pong(ms, a, b, inclusive, weight, clip.name, {}, {}, out);
+        return;
+    }
     fire_markers(ms, a, b, loop && d > 0, inclusive, weight, clip.name, {}, {}, out);
 }
 
@@ -744,7 +791,7 @@ void sample_state(ControllerRun& r, const AnimationSet& set, const Playback& pb,
     const auto& clips = r.clips[static_cast<std::size_t>(pb.state)];
     if (clips.empty()) return; // empty layer state
     const float phase =
-        phase_override >= 0 ? phase_override : (state_loops(r, pb.state) ? frac(pb.norm) : std::clamp(pb.norm, 0.0f, 1.0f));
+        phase_override >= 0 ? phase_override : state_phase(r, pb.state, pb.norm);
     std::size_t contributors = 0, only = 0;
     for (std::size_t i = 0; i < r.weights.size(); ++i)
         if (r.weights[i] > 0) {
@@ -1194,7 +1241,9 @@ void evaluate_controller(Scene& scene, Work& w, float dt) {
         r.hist_dt = std::abs(dt);
     }
     s.finished = r.cur.finished;
-    a.time = (state_loops(r, r.cur.state) ? frac(r.cur.norm) : r.cur.norm) *
+    a.time = (state_ping_pong(r, r.cur.state) ? r.cur.norm - 2.0f * std::floor(r.cur.norm * 0.5f)
+              : state_loops(r, r.cur.state)    ? frac(r.cur.norm)
+                                               : r.cur.norm) *
              state_weights(r, &set, r.cur.state);
     if (!s.layers.empty()) {
         s.base_out = s.pose;
@@ -1273,23 +1322,23 @@ void evaluate(Scene& scene, Work& w, float dt) {
                                 1.0f - cur_weight, s.events);
         s.clip_fresh = false;
         s.finished = false;
-        a.time = advance(a.time, delta, clip.duration, loop, s.finished);
+        a.time = advance(a.time, delta, clip_period(clip), loop, s.finished); // ping-pong: 0..2 x duration (ADR-1052)
     } else {
-        a.time = wrap_time(a.time, clip.duration, loop);
+        a.time = wrap_time(a.time, clip_period(clip), loop);
     }
 
     const std::size_t n = s.set->nodes.size();
     s.pose.resize(n);
     for (std::size_t i = 0; i < n; ++i) s.pose[i] = s.set->nodes[i].rest;
-    w.channels += sample(clip, a.time, s.pose, s.set->nodes, s.detail > 0.0f ? std::uint8_t{0xff} : std::uint8_t{0});
+    w.channels += sample(clip, clip_sample_time(clip, a.time), s.pose, s.set->nodes, s.detail > 0.0f ? std::uint8_t{0xff} : std::uint8_t{0});
 
     if (s.previous >= 0) {
         const Clip& prev = s.set->clips[static_cast<std::size_t>(s.previous)];
         bool prev_done = false;
-        if (a.playing) s.previous_time = advance(s.previous_time, delta, prev.duration, clip_loops(prev, a.loop), prev_done);
+        if (a.playing) s.previous_time = advance(s.previous_time, delta, clip_period(prev), clip_loops(prev, a.loop), prev_done);
         s.pose_b.resize(n);
         for (std::size_t i = 0; i < n; ++i) s.pose_b[i] = s.set->nodes[i].rest;
-        w.channels += sample(prev, s.previous_time, s.pose_b, s.set->nodes,
+        w.channels += sample(prev, clip_sample_time(prev, s.previous_time), s.pose_b, s.set->nodes,
                              s.detail > 0.0f ? std::uint8_t{0xff} : std::uint8_t{0});
         s.fade_elapsed += std::abs(dt);
         const float weight = s.fade_duration > 0.0f ? std::clamp(s.fade_elapsed / s.fade_duration, 0.0f, 1.0f) : 1.0f;

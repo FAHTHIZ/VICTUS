@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Animation clips can ping-pong: the clip list and Model Import Settings offer Ping-Pong next to Loop and Once, and Animators and single-clip controller states play forward then backward with markers firing both ways (ADR-1052).
 - Studio can delete a folder that still holds assets: after a confirmation listing what still uses them, the folder and everything in it (companion files included) move to the Trash as one entry that restores with the same IDs (ADR-1051).
 - Studio Version Control pushes (the first push publishes the branch), switches and creates branches, lists the project's or a file's history with Restore, and shows coloured line diffs for scripts and other text files (ADR-1050).
 - UUID parsing is table-driven and JSON object lookups compare key lengths first (ADR-1008): loading 10 000 scene entities takes 18.0 ms instead of 20.4 ms.

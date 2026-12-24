@@ -607,7 +607,7 @@ Result<CookedModel> deserialize_model_impl(std::span<const std::uint8_t> bytes, 
     for (auto& clip : m.animations) {
         std::uint32_t channels = 0;
         std::uint8_t loop = 0;
-        if (!r.str(clip.name) || !r.f32(clip.duration) || !r.u8(loop) || loop > 2 || !r.u32(channels) || channels > kMaxItems)
+        if (!r.str(clip.name) || !r.f32(clip.duration) || !r.u8(loop) || loop > 3 || !r.u32(channels) || channels > kMaxItems)
             return corrupt("animation");
         clip.loop = static_cast<animation::ClipLoop>(loop);
         clip.channels.resize(channels);
