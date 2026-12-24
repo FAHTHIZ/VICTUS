@@ -263,7 +263,7 @@ void GuideSim::step(float dt, std::span<const Attachment> roots, const SimSettin
     dt = std::min(dt, 1.0f / 15.0f); // a hitch is simulated as a slower frame, not a huge step
     const std::uint32_t n = std::max(s.substeps, 1u);
     const float h = dt / static_cast<float>(n);
-    interact(dt, s);
+    interact(dt, s, jobs);
     from_ = at_;
     at_.assign(roots.begin(), roots.end());
     auto run = [&](std::size_t g0, std::size_t g1) {
@@ -518,7 +518,7 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
     }
 }
 
-void GuideSim::interact(float dt, const SimSettings& s) {
+void GuideSim::interact(float dt, const SimSettings& s, jobs::JobSystem* jobs) {
     const float fr = std::clamp(s.hair_friction, 0.0f, 1.0f);
     if (fr <= 0 || guides_ < 2 || per_ < 2 || !(dt > 0)) return;
     // The last substep's velocity without the DFTL bias stored in prev_ (the child's length fix):
@@ -546,59 +546,69 @@ void GuideSim::interact(float dt, const SimSettings& s) {
               nz = static_cast<int>((hi.z - origin.z) * inv) + 3;
     constexpr int kC = 4; // weight, momentum xyz (roots are pinned and carry none)
     grid_.assign(std::size_t(nx) * ny * nz * kC, 0.0f);
-    struct Tri {
-        int x, y, z;
-        float fx, fy, fz;
-    };
-    const auto locate = [&](Vec3 v) {
-        const Vec3 l = (v - origin) * inv;
-        Tri t{std::clamp(static_cast<int>(l.x), 0, nx - 2), std::clamp(static_cast<int>(l.y), 0, ny - 2),
-              std::clamp(static_cast<int>(l.z), 0, nz - 2), 0, 0, 0};
-        t.fx = std::clamp(l.x - static_cast<float>(t.x), 0.0f, 1.0f);
-        t.fy = std::clamp(l.y - static_cast<float>(t.y), 0.0f, 1.0f);
-        t.fz = std::clamp(l.z - static_cast<float>(t.z), 0.0f, 1.0f);
-        return t;
-    };
-    const auto cell_of = [&](const Tri& t, int c) {
-        return grid_.data() + ((std::size_t(t.z + ((c >> 2) & 1)) * ny + t.y + ((c >> 1) & 1)) * nx + t.x + (c & 1)) * kC;
-    };
-    const auto weight = [](const Tri& t, int c) {
-        return ((c & 1) ? t.fx : 1 - t.fx) * ((c & 2) ? t.fy : 1 - t.fy) * ((c & 4) ? t.fz : 1 - t.fz);
-    };
+    // Each point's cell (base node index) and its 8 trilinear weights, computed once and shared by
+    // the splat and the gather (the positions do not change in between).
+    const std::size_t sy = std::size_t(nx), sz = std::size_t(nx) * ny;
+    const std::size_t corner[8] = {0, 1, sy, sy + 1, sz, sz + 1, sz + sy, sz + sy + 1};
+    cell_.resize(pos_.size());
+    wts_.resize(pos_.size() * 8);
+    for (std::size_t i = 0; i < pos_.size(); ++i) {
+        const Vec3 l = (pos_[i] - origin) * inv;
+        const int x = std::clamp(static_cast<int>(l.x), 0, nx - 2), y = std::clamp(static_cast<int>(l.y), 0, ny - 2),
+                  z = std::clamp(static_cast<int>(l.z), 0, nz - 2);
+        const float fx = std::clamp(l.x - static_cast<float>(x), 0.0f, 1.0f);
+        const float fy = std::clamp(l.y - static_cast<float>(y), 0.0f, 1.0f);
+        const float fz = std::clamp(l.z - static_cast<float>(z), 0.0f, 1.0f);
+        cell_[i] = static_cast<std::uint32_t>(std::size_t(z) * sz + std::size_t(y) * sy + std::size_t(x));
+        float* w = wts_.data() + i * 8;
+        const float gx = 1 - fx, gy = 1 - fy, gz = 1 - fz;
+        // Corner c: bit 0 = x + 1, bit 1 = y + 1, bit 2 = z + 1 (the products in that order).
+        w[0] = gx * gy * gz, w[1] = fx * gy * gz, w[2] = gx * fy * gz, w[3] = fx * fy * gz;
+        w[4] = gx * gy * fz, w[5] = fx * gy * fz, w[6] = gx * fy * fz, w[7] = fx * fy * fz;
+    }
     // Splat (serial, fixed order: deterministic, and the gather below is read-only).
+    float* const grid = grid_.data();
     for (std::size_t i = 0; i < pos_.size(); ++i) {
         if (i % per_ == 0) continue;
         const Vec3 v = true_velocity(i);
-        const Tri t = locate(pos_[i]);
+        const float* w = wts_.data() + i * 8;
+        float* const cb = grid + std::size_t(cell_[i]) * kC;
         for (int c = 0; c < 8; ++c) {
-            const float w = weight(t, c);
-            float* cp = cell_of(t, c);
-            cp[0] += w;
-            cp[1] += v.x * w;
-            cp[2] += v.y * w;
-            cp[3] += v.z * w;
+            float* cp = cb + corner[c] * kC;
+            cp[0] += w[c];
+            cp[1] += v.x * w[c];
+            cp[2] += v.y * w[c];
+            cp[3] += v.z * w[c];
         }
     }
     // Gather: pull each point's motion across its strand toward the local average (along the
     // strand the length constraint would undo the change).
-    for (std::size_t g = 0; g < guides_; ++g)
+    // Read-only on the grid and per point: guide ranges run in parallel, with the same result.
+    const auto gather = [&](std::size_t g0, std::size_t g1) {
+    for (std::size_t g = g0; g < g1; ++g)
         for (std::uint32_t j = 1; j < per_; ++j) {
             const std::size_t i = g * per_ + j;
-            const Tri t = locate(pos_[i]);
-            float mw = 0;
-            Vec3 mom{};
+            const float* w = wts_.data() + i * 8;
+            const float* const cb = grid + std::size_t(cell_[i]) * kC;
+            float mw = 0, mx = 0, my = 0, mz = 0;
             for (int c = 0; c < 8; ++c) {
-                const float w = weight(t, c);
-                const float* cp = cell_of(t, c);
-                mw += cp[0] * w;
-                mom = mom + Vec3{cp[1], cp[2], cp[3]} * w;
+                const float* cp = cb + corner[c] * kC;
+                mw += cp[0] * w[c];
+                mx += cp[1] * w[c];
+                my += cp[2] * w[c];
+                mz += cp[3] * w[c];
             }
             if (mw <= 1e-6f) continue;
-            Vec3 dv = (mom * (1.0f / mw) - true_velocity(i)) * fr;
+            Vec3 dv = (Vec3{mx, my, mz} * (1.0f / mw) - true_velocity(i)) * fr;
             const Vec3 tg = unit(pos_[i] - pos_[i - 1]);
             dv = dv - tg * math::dot(dv, tg);
             prev_[i] = prev_[i] - dv;
         }
+    };
+    if (jobs && guides_ >= 128)
+        jobs->parallel_for(0, guides_, 64, gather);
+    else
+        gather(0, guides_);
 }
 
 float GuideSim::settle_rest(const SimSettings& settings, std::uint32_t rounds, jobs::JobSystem* jobs) {

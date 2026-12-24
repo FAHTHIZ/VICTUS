@@ -116,8 +116,10 @@ private:
     std::vector<Attachment> at_;   // current attachments (one, or one per guide)
     std::vector<Attachment> from_; // attachments at the start of the step being taken
     // Hair-hair friction on the voxel grid, once per step before the substeps.
-    void interact(float dt, const SimSettings& s);
+    void interact(float dt, const SimSettings& s, jobs::JobSystem* jobs);
     std::vector<float> grid_;        // interact scratch, per node: weight, momentum xyz
+    std::vector<std::uint32_t> cell_; // interact scratch, per point: base grid node
+    std::vector<float> wts_;         // interact scratch, per point: 8 trilinear weights
     float time_{0};
     bool has_at_{false};
     SimStats stats_{};
