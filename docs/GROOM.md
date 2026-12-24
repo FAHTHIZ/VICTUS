@@ -39,6 +39,10 @@ Strands are stored shuffled so any prefix is spread evenly over the surface. `Lo
 | `collision_margin`, `friction` | contact with head spheres and body capsules |
 | `substeps`, `iterations` | quality versus cost |
 | `kinematic` | follow the styled pose exactly (lashes, brows, far LOD) |
+| `follow`, `follow_angular`, `follow_linear` | share of the head's motion carried to the whole guide each substep (velocity shock propagation, ADR-0981); above the speed thresholds it ramps to 1 so whips and dashes stay on the head |
+| `hair_friction`, `grid_cell` | grid hair-hair friction: motion across the strand pulled toward the local average, so the groom moves as a mass (ADR-0981) |
+
+`settle_rest(settings)` (ADR-0981) makes the grown pose the equilibrium under gravity (sag-free styling): it solves for the shape targets, not the lengths, so the hair still swings. The runtime runs it for each simulated layer when a groom is built. On a skinned mesh the runtime also fits up to 8 body capsules (neck, chest, shoulders, upper arms) to the skin joints near the groom and passes them to `step` each frame.
 
 ## Rendering
 
@@ -97,6 +101,8 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Skin binding: grow on the character mesh, roots follow skinned triangles (ADR-0974) | done |
 | Studio Hair panel: looks, regions, colours, shape, sim and shading controls, per-region cost and warnings (ADR-0568) | done |
 | Studio: in-panel preview, comb and cut brushes, live LOD readout | planned |
+| Head follow, grid hair friction, sag-free styling, body capsules (ADR-0981) | done |
+| Volume preservation (grid pressure solve) | next |
 | GPU interpolation from guides, release benchmarks per tier | planned |
 
 ## Format
@@ -105,4 +111,4 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 
 ## Performance
 
-A full scalp (about 20 000 strands, 13 points each) deforms in about 21 ms single-threaded at -O2 on the CPU reference path. The runtime path will expand strands on the GPU from guides.
+A full scalp (about 20 000 strands, 13 points each) deforms in about 21 ms single-threaded at -O2 on the CPU reference path. With ADR-0981 (head follow and grid hair friction on), 224 guides x 13 points step in 0.93 ms per frame and the full-scalp deform takes 17.5 ms (Release, `gamut_groom_tests`, 2-core x86-64 sandbox, GCC 15.2, single thread); the sag-free solve runs 360 such steps per layer at load, about 0.3 s. The runtime path will expand strands on the GPU from guides.

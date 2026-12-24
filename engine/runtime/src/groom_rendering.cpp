@@ -45,6 +45,89 @@ std::int32_t find_node(const assets::CookedModel& model, std::string_view joint)
     return -1;
 }
 
+// Body colliders for long hair (ADR-0981): one capsule per skin joint outside the hair's own
+// joint tree whose vertices are within reach of the groom (neck, chest, shoulders, upper arms),
+// fitted to the vertices that joint dominates in the bind pose: principal axis, and the median
+// distance from it as the radius so the capsule stays inside the skin. Capsules that would hold a
+// guide root are shrunk below it, so hair never starts inside a collider.
+void fit_body_capsules(const render::MeshData& md, const std::vector<char>& in_tree, const groom::Groom& groom,
+                       const groom::Sphere& head, std::vector<GroomBodyCapsule>& out) {
+    out.clear();
+    if (md.skin.size() != md.vertices.size() || in_tree.empty()) return;
+    float reach = head.radius;
+    for (const groom::Layer& l : groom.layers)
+        for (const groom::Guide& g : l.guides)
+            for (const Vec3 p : g.points) reach = std::max(reach, length(p - head.centre));
+    reach += head.radius * 0.5f;
+    std::vector<std::vector<Vec3>> clouds(in_tree.size());
+    for (std::size_t v = 0; v < md.vertices.size(); ++v) {
+        const render::SkinVertex& sv = md.skin[v];
+        int best = 0;
+        for (int k = 1; k < 4; ++k)
+            if (sv.weights[k] > sv.weights[best]) best = k;
+        const std::uint16_t j = sv.joints[best];
+        if (sv.weights[best] < 0.5f || j >= in_tree.size() || in_tree[j]) continue;
+        clouds[j].push_back(md.vertices[v].position);
+    }
+    struct Fit {
+        GroomBodyCapsule c;
+        float dist;
+    };
+    std::vector<Fit> fits;
+    for (std::size_t j = 0; j < clouds.size(); ++j) {
+        const auto& pts = clouds[j];
+        if (pts.size() < 24) continue;
+        bool near = false;
+        for (const Vec3 p : pts) near = near || length(p - head.centre) < reach;
+        if (!near) continue;
+        Vec3 mean{};
+        for (const Vec3 p : pts) mean = mean + p;
+        mean = mean * (1.0f / static_cast<float>(pts.size()));
+        float cov[3][3]{};
+        for (const Vec3 p : pts) {
+            const Vec3 d = p - mean;
+            const float a[3] = {d.x, d.y, d.z};
+            for (int r = 0; r < 3; ++r)
+                for (int c = 0; c < 3; ++c) cov[r][c] += a[r] * a[c];
+        }
+        Vec3 axis{0.577f, 0.577f, 0.577f};
+        for (int it = 0; it < 24; ++it) {
+            const Vec3 n{cov[0][0] * axis.x + cov[0][1] * axis.y + cov[0][2] * axis.z,
+                         cov[1][0] * axis.x + cov[1][1] * axis.y + cov[1][2] * axis.z,
+                         cov[2][0] * axis.x + cov[2][1] * axis.y + cov[2][2] * axis.z};
+            const float l = length(n);
+            if (!(l > 1e-12f)) break;
+            axis = n * (1.0f / l);
+        }
+        float t0 = 1e30f, t1 = -1e30f;
+        std::vector<float> radial;
+        radial.reserve(pts.size());
+        for (const Vec3 p : pts) {
+            const float t = dot(p - mean, axis);
+            t0 = std::min(t0, t);
+            t1 = std::max(t1, t);
+            radial.push_back(length(p - mean - axis * t));
+        }
+        std::nth_element(radial.begin(), radial.begin() + static_cast<std::ptrdiff_t>(radial.size() / 2), radial.end());
+        float r = radial[radial.size() / 2];
+        if (!(r > 1e-4f)) continue;
+        const float half = std::max((t1 - t0) * 0.5f - r * 0.5f, 0.0f), mid = (t0 + t1) * 0.5f;
+        GroomBodyCapsule c{static_cast<std::uint32_t>(j), mean + axis * (mid - half), mean + axis * (mid + half), r};
+        // Keep every guide root (and its first segment) outside.
+        for (const groom::Layer& l : groom.layers)
+            for (const groom::Guide& g : l.guides) {
+                const Vec3 ab = c.b - c.a;
+                const float ab2 = dot(ab, ab);
+                const float t = ab2 > 0 ? std::clamp(dot(g.root - c.a, ab) / ab2, 0.0f, 1.0f) : 0.0f;
+                c.radius = std::min(c.radius, length(g.root - (c.a + ab * t)) * 0.9f - 0.002f);
+            }
+        if (c.radius < 0.01f) continue;
+        fits.push_back({c, length((c.a + c.b) * 0.5f - head.centre)});
+    }
+    std::sort(fits.begin(), fits.end(), [](const Fit& a, const Fit& b) { return a.dist < b.dist; });
+    for (std::size_t i = 0; i < fits.size() && i < 8; ++i) out.push_back(fits[i].c);
+}
+
 bool descends_from(const assets::CookedModel& model, std::uint32_t node, std::int32_t ancestor) {
     for (std::int32_t n = static_cast<std::int32_t>(node); n >= 0 && static_cast<std::size_t>(n) < model.nodes.size();
          n = model.nodes[static_cast<std::size_t>(n)].parent)
@@ -85,9 +168,11 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
     const float detail = std::isfinite(rs.hair_detail) ? std::clamp(rs.hair_detail, 0.1f, 4.0f) : 1.0f;
     const float coverage_floor = rs.taa || renderer.stats().taa ? 0.0f : 1.0f;
     const auto now = std::chrono::steady_clock::now();
+    std::vector<groom::Capsule> body; // this groom's body colliders, world space
     w.each<groom::GroomComponent, scene::WorldTransform>(
         [&](scene::Entity e, const groom::GroomComponent& c, const scene::WorldTransform& wt) {
             if (!c.enabled) return;
+            body.clear();
             if (!stage_checked) {
                 stage = renderer.strand_vertex_stage();
                 stage_checked = true;
@@ -153,12 +238,13 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                         normals[v] = md.vertices[v].normal;
                     }
                     std::vector<float> weight;
+                    std::vector<char> in_tree;
                     const std::int32_t node = find_node(*geo, c.bind_joint);
                     ms->skinned = sk && md.skinned() && sk->skin < geo->skins.size();
                     if (ms->skinned) {
                         if (node < 0) return fail(std::format("no joint named '{}' in the model", c.bind_joint));
                         const assets::ModelSkin& skin = geo->skins[sk->skin];
-                        std::vector<char> in_tree(skin.joints.size(), 0);
+                        in_tree.assign(skin.joints.size(), 0);
                         for (std::size_t j = 0; j < skin.joints.size(); ++j) {
                             in_tree[j] = descends_from(*geo, skin.joints[j], node) ? 1 : 0;
                             if (skin.joints[j] == static_cast<std::uint32_t>(node)) ms->head_joint = static_cast<std::int32_t>(j);
@@ -178,6 +264,7 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                         for (const std::uint32_t v : ms->selection.source_vertices) ms->skin.push_back(md.skin[v]);
                     }
                     inst.groom = groom::build_surface_groom(c, ms->selection.surface, c.face_forward, &ms->rest_head);
+                    if (ms->skinned) fit_body_capsules(md, in_tree, inst.groom, ms->rest_head, ms->body);
                     inst.layers.resize(inst.groom.layers.size());
                     for (std::size_t i = 0; i < inst.groom.layers.size(); ++i) {
                         auto b = groom::bind_layer(inst.groom.layers[i], ms->selection.surface);
@@ -189,8 +276,9 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                     std::sort(ms->needed.begin(), ms->needed.end());
                     ms->needed.erase(std::unique(ms->needed.begin(), ms->needed.end()), ms->needed.end());
                     ms->deformed.assign(ms->selection.surface.positions.size(), Vec3{});
-                    GAMUT_LOG_INFO("groom", "groom on '{}': grew {} layers on {} triangles skinned to '{}'", id.to_string(),
-                                   inst.groom.layers.size(), ms->selection.surface.indices.size() / 3, c.bind_joint);
+                    GAMUT_LOG_INFO("groom", "groom on '{}': grew {} layers on {} triangles skinned to '{}', {} body colliders",
+                                   id.to_string(), inst.groom.layers.size(), ms->selection.surface.indices.size() / 3, c.bind_joint,
+                                   ms->body.size());
                     inst.mesh = std::move(ms);
                 }
                 inst.layers.resize(inst.groom.layers.size());
@@ -198,6 +286,22 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                     inst.layers[i].settings.kinematic = !c.simulate || kinematic_region(inst.groom.layers[i].region);
             }
             if (inst.failed || inst.groom.layers.empty()) return;
+            const float stiff = std::isfinite(c.stiffness) ? std::max(c.stiffness, 0.0f) : 1.0f;
+            const float grav = std::isfinite(c.gravity) ? std::max(c.gravity, 0.0f) : 1.0f;
+            const auto layer_settings = [&](const LayerState& ls) {
+                groom::SimSettings ss = ls.settings;
+                ss.gravity = {0, -9.81f * grav, 0};
+                ss.wind = c.wind;
+                ss.global_stiffness = std::clamp(ss.global_stiffness * stiff, 0.0f, 1.0f);
+                ss.local_stiffness = std::clamp(ss.local_stiffness * stiff, 0.0f, 1.0f);
+                return ss;
+            };
+            // Sag-free styling (ADR-0981): solve once per build for shape targets whose equilibrium
+            // under this gravity and stiffness is the grown style, in groom space (upright).
+            const auto settle = [&] {
+                for (LayerState& ls : inst.layers)
+                    if (!ls.settings.kinematic) ls.sim.settle_rest(layer_settings(ls), 4, jobs);
+            };
             // Surface Mesh: deform the bound vertices (linear blend skinning on the CPU, only the
             // few hundred the roots read) and derive the head collider from the head joint.
             Vec3 head_centre = pos;
@@ -227,10 +331,17 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                 head_centre = head_m.transform_point(ms->rest_head.centre);
                 head_radius = ms->rest_head.radius * s;
                 for (LayerState& ls : inst.layers) groom::bound_roots(ls.binding, ms->deformed, s, ls.roots);
-                if (!inst.stepped)
+                if (!inst.stepped) {
                     for (std::size_t i = 0; i < inst.layers.size(); ++i) inst.layers[i].sim.reset(inst.groom.layers[i], inst.layers[i].roots);
+                    settle();
+                }
+                if (skinned)
+                    for (const GroomBodyCapsule& bc : ms->body)
+                        if (bc.joint < ms->joints.size())
+                            body.push_back({ms->joints[bc.joint].transform_point(bc.a), ms->joints[bc.joint].transform_point(bc.b), bc.radius * s});
             } else if (!inst.stepped) {
                 for (std::size_t i = 0; i < inst.layers.size(); ++i) inst.layers[i].sim.reset(inst.groom.layers[i], at);
+                settle();
             }
             ++stats.grooms;
             // Projected head height drives the LOD.
@@ -245,23 +356,17 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
             }
             dt = std::clamp(dt, 0.0f, 1.0f / 20.0f);
             const groom::Sphere head{head_centre, head_radius * 0.97f};
-            const float stiff = std::isfinite(c.stiffness) ? std::max(c.stiffness, 0.0f) : 1.0f;
-            const float grav = std::isfinite(c.gravity) ? std::max(c.gravity, 0.0f) : 1.0f;
             for (std::size_t li = 0; li < inst.layers.size(); ++li) {
                 const groom::Layer& layer = inst.groom.layers[li];
                 LayerState& ls = inst.layers[li];
                 const std::span<const groom::Attachment> roots =
                     inst.mesh ? std::span<const groom::Attachment>(ls.roots) : std::span<const groom::Attachment>(&at, 1);
                 if (step) {
-                    groom::SimSettings ss = ls.settings;
-                    ss.gravity = {0, -9.81f * grav, 0};
-                    ss.wind = c.wind;
-                    ss.global_stiffness = std::clamp(ss.global_stiffness * stiff, 0.0f, 1.0f);
-                    ss.local_stiffness = std::clamp(ss.local_stiffness * stiff, 0.0f, 1.0f);
+                    const groom::SimSettings ss = layer_settings(ls);
                     if (dt <= 0.0f || ss.kinematic)
                         ls.sim.snap(roots);
                     else
-                        ls.sim.step(dt, roots, ss, std::span(&head, 1), {}, jobs);
+                        ls.sim.step(dt, roots, ss, std::span(&head, 1), body, jobs);
                     stats.groom_guides += ls.sim.guide_count();
                 }
                 const groom::Lod lod = groom::select_lod(px * detail, c.quality, layer.style.segments);

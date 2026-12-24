@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Gamut MIMIC Groom guide simulation (ADR-0368): position-based guide dynamics with
 // follow-the-leader length constraints, shape stiffness, gravity, wind, damping, sphere and
-// capsule collisions and root attachment. Render strands follow the guides (deform_strands).
+// capsule collisions and root attachment; head follow, grid hair friction and sag-free styling
+// (ADR-0981). Render strands follow the guides (deform_strands).
 #pragma once
 #include "gamut/groom/groom.hpp"
 
@@ -41,6 +42,19 @@ struct SimSettings {
     float friction{0.3f};            // tangential velocity lost on contact (0..1)
     float max_speed{10.0f};          // m/s clamp so a hitch cannot explode the groom
     float teleport_distance{0.5f};   // a root jump larger than this resets to rest
+    // Velocity shock propagation (ADR-0981, after TressFX 5): each substep carries this fraction of
+    // the root's rigid motion (rotation and translation) to the whole guide, so hair moves with the
+    // head instead of trailing it as a rope. 0 = pure world-space inertia, 1 = glued to the head.
+    float follow{0.25f};
+    // Above these root speeds the follow ramps to 1 (reached at twice the threshold): a violent
+    // turn or a dash keeps the groom on the head rather than lagging metres behind and stretching.
+    float follow_angular{10.0f}; // rad/s
+    float follow_linear{5.0f};   // m/s
+    // Hair-hair friction on a voxel grid (ADR-0981, Petrovic 2005): each point's motion across its
+    // strand is pulled toward the grid-averaged velocity, so neighbouring strands move together
+    // instead of as independent ropes. Strong values move the groom as one mass.
+    float hair_friction{0.05f};  // 0..1 per step
+    float grid_cell{0.015f};     // metres (doubled until the grid spans at most 46 cells per axis)
     std::uint32_t substeps{2};
     std::uint32_t iterations{2};
     bool kinematic{false};           // follow the rest pose exactly (cheap: lashes, brows, far LOD)
@@ -72,6 +86,13 @@ public:
     void step(float dt, std::span<const Attachment> roots, const SimSettings& settings, std::span<const Sphere> spheres = {},
               std::span<const Capsule> capsules = {}, jobs::JobSystem* jobs = nullptr);
 
+    // Sag-free styling (ADR-0981, after Hsu et al. 2023): solves for the shape targets whose
+    // equilibrium under `settings` (gravity in groom space, attachment at the identity) is the
+    // authored rest pose, so a styled groom holds its shape under gravity yet still swings. Call
+    // after reset; snap and reset keep the authored pose as the initial state. Returns the worst
+    // remaining sag in groom-space metres.
+    float settle_rest(const SimSettings& settings, std::uint32_t rounds = 6, jobs::JobSystem* jobs = nullptr);
+
     // World-space guide points, guide-major (feed to deform_strands).
     [[nodiscard]] std::span<const math::Vec3> positions() const noexcept { return pos_; }
     [[nodiscard]] std::uint32_t guide_count() const noexcept { return guides_; }
@@ -80,19 +101,23 @@ public:
     [[nodiscard]] bool empty() const noexcept { return guides_ == 0; }
 
 private:
-    void substep(float h, float alpha, float t, const SimSettings& s, std::span<const Sphere> spheres,
+    void substep(float h, float alpha0, float alpha, float t, const SimSettings& s, std::span<const Sphere> spheres,
                  std::span<const Capsule> capsules, std::size_t g0, std::size_t g1);
     [[nodiscard]] const Attachment& from_of(std::size_t g) const noexcept { return from_[from_.size() == 1 ? 0 : g]; }
     [[nodiscard]] const Attachment& to_of(std::size_t g) const noexcept { return at_[at_.size() == 1 ? 0 : g]; }
 
     std::uint32_t guides_{0}, per_{0};
     std::vector<math::Vec3> rest_;   // groom space
+    std::vector<math::Vec3> shape_;  // groom space shape targets (rest_ unless settle_rest ran)
     std::vector<float> rest_len_;    // per point (segment ending at the point), groom space
     std::vector<float> phase_;       // per guide wind phase
     std::vector<math::Vec3> pos_, prev_;
     std::vector<math::Vec3> fix_;    // per point length correction scratch (DFTL)
     std::vector<Attachment> at_;   // current attachments (one, or one per guide)
     std::vector<Attachment> from_; // attachments at the start of the step being taken
+    // Hair-hair friction on the voxel grid, once per step before the substeps.
+    void interact(float dt, const SimSettings& s);
+    std::vector<float> grid_;        // interact scratch, per node: weight, momentum xyz
     float time_{0};
     bool has_at_{false};
     SimStats stats_{};

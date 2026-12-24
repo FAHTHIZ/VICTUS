@@ -38,6 +38,13 @@ struct GpuModel;
 bool groom_skin_matrices(scene::Scene& scene, ecs::Entity entity, const Uuid& model_uuid, const GpuModel& model,
                          std::uint32_t skin_index, const Uuid& skeleton, std::vector<math::Mat4>& out);
 
+// A body collider fitted to one skin joint's vertices in the bind pose (ADR-0981).
+struct GroomBodyCapsule {
+    std::uint32_t joint{0}; // skin joint index
+    math::Vec3 a, b;        // bind space
+    float radius{0};
+};
+
 class GroomCache {
 public:
     // Steps, deforms and submits every enabled Groom component of `scene` (after renderer.begin()).
@@ -66,6 +73,7 @@ private:
         std::vector<math::Vec3> deformed;     // per selection vertex, world space (needed ones only)
         std::vector<math::Mat4> joints;       // this frame's skin matrices
         groom::Sphere rest_head;              // fitted to the selection, mesh space
+        std::vector<GroomBodyCapsule> body;   // neck, chest, shoulders: long hair rests on them
         std::int32_t head_joint{-1};          // skin joint index of bind_joint, -1 = entity transform
         bool skinned{false};
     };

@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <vector>
 
 using namespace gamut;
 using namespace gamut::groom;
@@ -277,4 +278,152 @@ TEST_CASE("groom sim: a full scalp steps within budget") {
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 60.0;
     MESSAGE("guide sim " << sim.guide_count() << " guides x " << sim.points_per_guide() << " points: " << ms << " ms/frame");
     CHECK(ms < 20.0 * kTimeScale);
+}
+
+// --- ADR-0981: follow (velocity shock propagation), hair-hair grid, sag-free styling -------------
+
+namespace {
+float turn_peak(float follow, float speed_rad_per_s, float grid = 1.0f) {
+    const Layer layer = scalp_layer(0.25f);
+    GuideSim sim;
+    Attachment at{{0, 1.6f, 0}, {}, 1.0f};
+    sim.reset(layer, at);
+    SimSettings s;
+    s.gravity = {};
+    s.follow = follow;
+    s.hair_friction *= grid;
+    float peak = 0;
+    for (int i = 0; i < 20; ++i) {
+        at.rotation = Quat::axis_angle({0, 1, 0}, speed_rad_per_s * static_cast<float>(i + 1) / 60.0f);
+        sim.step(1.0f / 60.0f, at, s);
+        peak = std::max(peak, max_from_rest(sim, layer, at));
+    }
+    return peak;
+}
+} // namespace
+
+TEST_CASE("groom sim: follow carries the head motion, from full inertia to glued") {
+    const float free = turn_peak(0.0f, 4.0f), part = turn_peak(0.5f, 4.0f), glued = turn_peak(1.0f, 4.0f);
+    MESSAGE("turn lag at 4 rad/s: follow 0 " << free << " m, 0.5 " << part << " m, 1 " << glued << " m");
+    CHECK(part < free * 0.9f);
+    CHECK(glued < 1e-3f);
+    // A violent turn ramps the follow up, so the lag does not grow with the speed.
+    const float slow = turn_peak(0.25f, 4.0f), whip = turn_peak(0.25f, 40.0f);
+    MESSAGE("turn lag follow 0.25: 4 rad/s " << slow << " m, 40 rad/s " << whip << " m");
+    CHECK(whip < 0.05f);
+}
+
+TEST_CASE("groom sim: follow keeps a dash from stretching the groom") {
+    const Layer layer = scalp_layer(0.3f);
+    for (const float follow : {0.0f, 0.25f}) {
+        GuideSim sim;
+        Attachment at{{0, 1.6f, 0}, {}, 1.0f};
+        sim.reset(layer, at);
+        SimSettings s;
+        s.follow = follow;
+        s.max_speed = 100.0f;
+        float stretch = 0;
+        for (int i = 0; i < 30; ++i) {
+            at.position.x += 0.12f; // 7.2 m/s, below the teleport distance per frame
+            sim.step(1.0f / 60.0f, at, s);
+            stretch = std::max(stretch, sim.stats().max_stretch);
+        }
+        MESSAGE("dash at 7.2 m/s, follow " << follow << ": stretch " << stretch);
+        CHECK(stretch < 0.1f);
+    }
+}
+
+TEST_CASE("groom sim: the hair grid smooths velocities between neighbouring guides") {
+    const Layer layer = scalp_layer();
+    const Attachment at{{0, 1.6f, 0}, {}, 1.0f};
+    // Nearest neighbour of every guide by root.
+    std::vector<std::size_t> near(layer.guides.size(), 0);
+    for (std::size_t g = 0; g < layer.guides.size(); ++g) {
+        float best = 1e30f;
+        for (std::size_t k = 0; k < layer.guides.size(); ++k) {
+            const float d = dist(layer.guides[g].root, layer.guides[k].root);
+            if (k != g && d < best) best = d, near[g] = k;
+        }
+    }
+    struct Out {
+        float relative, speed;
+    };
+    auto run = [&](float friction) {
+        GuideSim sim;
+        sim.reset(layer, at);
+        SimSettings s;
+        s.wind = {5, 0, 0};
+        s.wind_turbulence = 1.0f;
+        s.hair_friction = friction;
+        std::vector<Vec3> before;
+        double rel = 0, speed = 0;
+        int count = 0;
+        for (int i = 0; i < 120; ++i) {
+            before.assign(sim.positions().begin(), sim.positions().end());
+            sim.step(1.0f / 60.0f, at, s, std::span(&kHead, 1));
+            if (i < 60) continue;
+            const auto p = sim.positions();
+            const std::uint32_t per = sim.points_per_guide();
+            for (std::uint32_t g = 0; g < sim.guide_count(); ++g) {
+                const std::size_t t = g * per + per - 1, n = near[g] * per + per - 1;
+                rel += dist(p[t] - before[t], p[n] - before[n]);
+                speed += dist(p[t], before[t]);
+                ++count;
+            }
+        }
+        return Out{static_cast<float>(rel / count * 60.0), static_cast<float>(speed / count * 60.0)};
+    };
+    for (float f : {0.0f, 0.1f, 0.3f, 0.6f, 1.0f}) {
+        const Out o = run(f);
+        MESSAGE("friction " << f << ": neighbour tip relative speed " << o.relative << " m/s, tip speed " << o.speed
+                            << " m/s, ratio " << o.relative / o.speed);
+    }
+    // Coupled hair moves as a mass: relative to how fast the tips move, neighbours differ less.
+    const Out loose = run(0.0f), coherent = run(0.3f);
+    CHECK(coherent.relative / coherent.speed < loose.relative / loose.speed * 0.9f);
+}
+
+TEST_CASE("groom sim: sag-free styling holds the authored shape under gravity") {
+    const Layer layer = scalp_layer(0.25f);
+    const Attachment at{{0, 1.6f, 0}, {}, 1.0f};
+    SimSettings s;
+    GuideSim plain, styled;
+    plain.reset(layer, at);
+    styled.reset(layer, at);
+    const float left = styled.settle_rest(s);
+    // The authored pose is the start state, and the solve leaves the sim where it was.
+    CHECK(max_from_rest(styled, layer, at) < 1e-5f);
+    for (int i = 0; i < 240; ++i) {
+        plain.step(1.0f / 60.0f, at, s, std::span(&kHead, 1));
+        styled.step(1.0f / 60.0f, at, s, std::span(&kHead, 1));
+    }
+    const float sag = max_from_rest(plain, layer, at), kept = max_from_rest(styled, layer, at);
+    MESSAGE("sag after 4 s: plain " << sag << " m, sag-free " << kept << " m (solve residual " << left << " m)");
+    CHECK(kept < sag * 0.35f);
+    // Still dynamic: a head turn swings the styled hair.
+    Attachment turned = at;
+    float peak = 0;
+    for (int i = 0; i < 15; ++i) {
+        turned.rotation = Quat::axis_angle({0, 1, 0}, 0.06f * static_cast<float>(i + 1));
+        styled.step(1.0f / 60.0f, turned, s, std::span(&kHead, 1));
+        peak = std::max(peak, max_from_rest(styled, layer, turned));
+    }
+    CHECK(peak > kept + 0.002f);
+}
+TEST_CASE("groom sim: hair friction comes to rest after a head turn") {
+    const Layer layer = scalp_layer();
+    GuideSim sim;
+    Attachment at{{0, 1.6f, 0}, {}, 1.0f};
+    sim.reset(layer, at);
+    SimSettings s;
+    s.hair_friction = 0.3f;
+    std::vector<Vec3> before;
+    for (int i = 0; i < 240; ++i) {
+        if (i < 15) at.rotation = Quat::axis_angle({0, 1, 0}, 0.08f * static_cast<float>(i + 1));
+        before.assign(sim.positions().begin(), sim.positions().end());
+        sim.step(1.0f / 60.0f, at, s, std::span(&kHead, 1));
+    }
+    float fastest = 0;
+    for (std::size_t k = 0; k < before.size(); ++k) fastest = std::max(fastest, dist(sim.positions()[k], before[k]) * 60.0f);
+    CHECK(fastest < 0.01f);
 }

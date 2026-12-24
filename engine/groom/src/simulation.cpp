@@ -89,6 +89,7 @@ void GuideSim::reset(const Layer& layer, std::span<const Attachment> roots) {
             rest_len_[g * per_ + j] = len(rest_[g * per_ + j] - rest_[g * per_ + j - 1]);
     }
     fix_.assign(rest_.size(), Vec3{});
+    shape_ = rest_;
     time_ = 0;
     snap(roots);
 }
@@ -136,11 +137,12 @@ void GuideSim::step(float dt, std::span<const Attachment> roots, const SimSettin
     dt = std::min(dt, 1.0f / 15.0f); // a hitch is simulated as a slower frame, not a huge step
     const std::uint32_t n = std::max(s.substeps, 1u);
     const float h = dt / static_cast<float>(n);
+    interact(dt, s);
     from_ = at_;
     at_.assign(roots.begin(), roots.end());
     auto run = [&](std::size_t g0, std::size_t g1) {
         for (std::uint32_t k = 0; k < n; ++k)
-            substep(h, static_cast<float>(k + 1) / static_cast<float>(n), time_ + h * static_cast<float>(k + 1), s, spheres,
+            substep(h, static_cast<float>(k) / static_cast<float>(n), static_cast<float>(k + 1) / static_cast<float>(n), time_ + h * static_cast<float>(k + 1), s, spheres,
                     capsules, g0, g1);
     };
     if (jobs && guides_ >= 128)
@@ -163,7 +165,7 @@ void GuideSim::step(float dt, std::span<const Attachment> roots, const SimSettin
         }
 }
 
-void GuideSim::substep(float h, float alpha, float t, const SimSettings& s, std::span<const Sphere> spheres,
+void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSettings& s, std::span<const Sphere> spheres,
                        std::span<const Capsule> capsules, std::size_t g0, std::size_t g1) {
     const float keep = std::exp(-std::max(s.damping, 0.0f) * h);
     const float drag = 1.0f - std::exp(-std::max(s.drag, 0.0f) * h);
@@ -175,11 +177,36 @@ void GuideSim::substep(float h, float alpha, float t, const SimSettings& s, std:
     const float last = static_cast<float>(std::max(per_, 2u) - 1);
     const bool shared = at_.size() == 1;
     const Attachment shared_to = shared ? blend(from_of(0), to_of(0), alpha) : Attachment{};
+    const Attachment shared_was = shared ? blend(from_of(0), to_of(0), alpha0) : Attachment{};
+    const float follow = std::clamp(s.follow, 0.0f, 1.0f);
+    const float ang_thr = s.follow_angular > 0 ? s.follow_angular : 1e30f;
+    const float lin_thr = s.follow_linear > 0 ? s.follow_linear : 1e30f;
     for (std::size_t g = g0; g < g1; ++g) {
         const Attachment to = shared ? shared_to : blend(from_of(g), to_of(g), alpha);
+        const Attachment was = shared ? shared_was : blend(from_of(g), to_of(g), alpha0);
         Vec3* p = pos_.data() + g * per_;
         Vec3* q = prev_.data() + g * per_;
-        const Vec3* r = rest_.data() + g * per_;
+        const Vec3* r = shape_.data() + g * per_;
+        // Velocity shock propagation: carry part of the root's rigid motion over this substep to
+        // every point and its previous position, so the motion relative to the head is kept and
+        // only the remaining fraction becomes world-space inertia (lag, swing).
+        {
+            const Quat dq = math::normalize(to.rotation * was.rotation.conjugate());
+            const float ang = 2.0f * std::acos(std::clamp(std::abs(dq.w), 0.0f, 1.0f));
+            const float lin = len(to.position - was.position);
+            const float ramp = std::max(std::clamp(ang / (h * ang_thr) - 1.0f, 0.0f, 1.0f),
+                                        std::clamp(lin / (h * lin_thr) - 1.0f, 0.0f, 1.0f));
+            const float f = follow + (1.0f - follow) * ramp;
+            if (f > 0 && (ang > 1e-7f || lin > 1e-9f || to.scale != was.scale)) {
+                const float sc = was.scale > 0 ? to.scale / was.scale : 1.0f;
+                const Vec3 o = place(was, r[0]);
+                const Vec3 o2 = place(to, r[0]);
+                for (std::uint32_t j = 1; j < per_; ++j) {
+                    p[j] = p[j] + (o2 + dq.rotate((p[j] - o) * sc) - p[j]) * f;
+                    q[j] = q[j] + (o2 + dq.rotate((q[j] - o) * sc) - q[j]) * f;
+                }
+            }
+        }
         const float* rl = rest_len_.data() + g * per_;
         Vec3* fx = fix_.data() + g * per_;
         // Wind with per-guide gusts (two incommensurate sines, cheap and smooth).
@@ -247,6 +274,115 @@ void GuideSim::substep(float h, float alpha, float t, const SimSettings& s, std:
         if (s.length_damping > 0)
             for (std::uint32_t j = 1; j + 1 < per_; ++j) q[j] = q[j] + fx[j + 1] * s.length_damping;
     }
+}
+
+void GuideSim::interact(float dt, const SimSettings& s) {
+    const float fr = std::clamp(s.hair_friction, 0.0f, 1.0f);
+    if (fr <= 0 || guides_ < 2 || per_ < 2 || !(dt > 0)) return;
+    // The last substep's velocity without the DFTL bias stored in prev_ (the child's length fix):
+    // smoothing the biased value would feed the length corrections back as energy.
+    const float ld = s.length_damping;
+    const auto true_velocity = [&](std::size_t i) {
+        const std::size_t j = i % per_;
+        return j + 1 < per_ && ld > 0 ? pos_[i] - prev_[i] + fix_[i + 1] * ld : pos_[i] - prev_[i];
+    };
+    Vec3 lo = pos_[0], hi = pos_[0];
+    for (const Vec3 v : pos_) {
+        lo = {std::min(lo.x, v.x), std::min(lo.y, v.y), std::min(lo.z, v.z)};
+        hi = {std::max(hi.x, v.x), std::max(hi.y, v.y), std::max(hi.z, v.z)};
+    }
+    if (!std::isfinite(lo.x + lo.y + lo.z + hi.x + hi.y + hi.z)) return;
+    constexpr int kMax = 46;
+    const Vec3 ext = hi - lo;
+    // A world-aligned lattice whose cell only changes in powers of two: a grid that moved with the
+    // groom's bounds every frame would resample the velocity field differently each frame.
+    float cell = std::max(s.grid_cell, 1e-3f);
+    while (std::max({ext.x, ext.y, ext.z}) / cell > static_cast<float>(kMax)) cell *= 2.0f;
+    const float inv = 1.0f / cell;
+    const Vec3 origin{std::floor(lo.x * inv) * cell - cell, std::floor(lo.y * inv) * cell - cell, std::floor(lo.z * inv) * cell - cell};
+    const int nx = static_cast<int>((hi.x - origin.x) * inv) + 3, ny = static_cast<int>((hi.y - origin.y) * inv) + 3,
+              nz = static_cast<int>((hi.z - origin.z) * inv) + 3;
+    constexpr int kC = 4; // weight, momentum xyz (roots are pinned and carry none)
+    grid_.assign(std::size_t(nx) * ny * nz * kC, 0.0f);
+    struct Tri {
+        int x, y, z;
+        float fx, fy, fz;
+    };
+    const auto locate = [&](Vec3 v) {
+        const Vec3 l = (v - origin) * inv;
+        Tri t{std::clamp(static_cast<int>(l.x), 0, nx - 2), std::clamp(static_cast<int>(l.y), 0, ny - 2),
+              std::clamp(static_cast<int>(l.z), 0, nz - 2), 0, 0, 0};
+        t.fx = std::clamp(l.x - static_cast<float>(t.x), 0.0f, 1.0f);
+        t.fy = std::clamp(l.y - static_cast<float>(t.y), 0.0f, 1.0f);
+        t.fz = std::clamp(l.z - static_cast<float>(t.z), 0.0f, 1.0f);
+        return t;
+    };
+    const auto cell_of = [&](const Tri& t, int c) {
+        return grid_.data() + ((std::size_t(t.z + ((c >> 2) & 1)) * ny + t.y + ((c >> 1) & 1)) * nx + t.x + (c & 1)) * kC;
+    };
+    const auto weight = [](const Tri& t, int c) {
+        return ((c & 1) ? t.fx : 1 - t.fx) * ((c & 2) ? t.fy : 1 - t.fy) * ((c & 4) ? t.fz : 1 - t.fz);
+    };
+    // Splat (serial, fixed order: deterministic, and the gather below is read-only).
+    for (std::size_t i = 0; i < pos_.size(); ++i) {
+        if (i % per_ == 0) continue;
+        const Vec3 v = true_velocity(i);
+        const Tri t = locate(pos_[i]);
+        for (int c = 0; c < 8; ++c) {
+            const float w = weight(t, c);
+            float* cp = cell_of(t, c);
+            cp[0] += w;
+            cp[1] += v.x * w;
+            cp[2] += v.y * w;
+            cp[3] += v.z * w;
+        }
+    }
+    // Gather: pull each point's motion across its strand toward the local average (along the
+    // strand the length constraint would undo the change).
+    for (std::size_t g = 0; g < guides_; ++g)
+        for (std::uint32_t j = 1; j < per_; ++j) {
+            const std::size_t i = g * per_ + j;
+            const Tri t = locate(pos_[i]);
+            float mw = 0;
+            Vec3 mom{};
+            for (int c = 0; c < 8; ++c) {
+                const float w = weight(t, c);
+                const float* cp = cell_of(t, c);
+                mw += cp[0] * w;
+                mom = mom + Vec3{cp[1], cp[2], cp[3]} * w;
+            }
+            if (mw <= 1e-6f) continue;
+            Vec3 dv = (mom * (1.0f / mw) - true_velocity(i)) * fr;
+            const Vec3 tg = unit(pos_[i] - pos_[i - 1]);
+            dv = dv - tg * math::dot(dv, tg);
+            prev_[i] = prev_[i] - dv;
+        }
+}
+
+float GuideSim::settle_rest(const SimSettings& settings, std::uint32_t rounds, jobs::JobSystem* jobs) {
+    if (guides_ == 0 || per_ < 2) return 0;
+    const std::vector<Attachment> keep = at_;
+    const Attachment id{};
+    SimSettings s = settings;
+    s.kinematic = false;
+    s.wind = {};
+    s.damping = std::max(s.damping, 20.0f); // static equilibrium: damping only speeds convergence
+    s.teleport_distance = 1e30f;
+    shape_ = rest_;
+    float worst = 0;
+    for (std::uint32_t round = 0; round <= rounds; ++round) {
+        snap(id);
+        for (int k = 0; k < 90; ++k) step(1.0f / 60.0f, std::span<const Attachment>(&id, 1), s, {}, {}, jobs);
+        worst = 0;
+        for (std::size_t i = 0; i < pos_.size(); ++i) {
+            if (i % per_ == 0) continue;
+            const Vec3 e = rest_[i] - pos_[i];
+            worst = std::max(worst, len(e));
+            if (round < rounds) shape_[i] = shape_[i] + e;
+        }
+    }
+    snap(keep);
+    return worst;
 }
 
 } // namespace gamut::groom
