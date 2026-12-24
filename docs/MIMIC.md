@@ -447,6 +447,8 @@ and the lower ribs back towards the chord between them (negative) or adds a forw
 3 cm (positive), fading off at the flanks; the slim, athletic and average female presets use -0.7,
 -0.8 and -0.5. It is saved as `belly` in `.gbody`.
 
+Hair grows under `HairOptions::down` (ADR-0684), which defaults to straight down. A body shown in one fixed pose can grow its hair under the posed head's down (world down in the head's rest frame), so it hangs straight once posed. `generate(design, look, textures, hair_down)` takes a callback that sees the bare body, and relics use it with their display pose.
+
 Head size (`Params::head_size`, -1..1, ADR-0681, `.gbody` `head_size`) scales the head about the
 Head joint by 0.85 to 1.15 times, with its eyes, mouth, lashes, brows and expressions, blended down
 the neck by the skin weights; hair, beard and accessories are fitted after it. `Body::head_scale`

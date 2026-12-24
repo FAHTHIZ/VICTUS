@@ -690,6 +690,8 @@ bool add_hair(Body& body, const HairOptions& options) {
     const float hug = std::clamp(st.hug * (1.0f - 0.35f * std::max(g.volume, 0.0f)) + 0.15f * std::max(-g.volume, 0.0f), 0.0f, 1.0f);
     const float sweep = std::clamp(st.sweep + g.sweep, -1.0f, 1.0f);
     const float frame = std::clamp(st.frame + g.frame, -1.0f, 1.0f);
+    // Gravity (ADR-0684): straight down unless the body grows its hair for a pose.
+    const Vec3 down = unit_or(Vec3{options.down[0], options.down[1], options.down[2]}, Vec3{0, -1, 0});
     const std::vector<float> mask = scalp_mask(body);
     const Sdf sdf = build_sdf(body, F, (volume + 30.0f) * mm);
     // Tuck (ADR-0672): the ear on the tucked side, in head mm from the eyes.
@@ -907,7 +909,7 @@ bool add_hair(Body& body, const HairOptions& options) {
                     // A tucked side (ADR-0672) is not framed forward.
                     if (tuck_w > 0 && frame > 0 && tuck_s * fq.x > 0) frame_v = frame_v * (1.0f - tuck_w);
                 }
-                dir = unit_or(dir + flow * flow_w + Vec3{0, -1, 0} * grav + tail_spread * (1.0f - along) + frame_v, dir);
+                dir = unit_or(dir + flow * flow_w + down * grav + tail_spread * (1.0f - along) + frame_v, dir);
                 Vec3 n = p + dir * ds;
                 if (tuck_w > 0 && !tied) {
                     // Tucked (ADR-0672): on the tucked side, hair in front of the ear is led behind it.

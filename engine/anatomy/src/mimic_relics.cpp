@@ -977,7 +977,22 @@ std::optional<Body> make_relic(std::string_view id, std::uint32_t texture_size) 
     const TextResult d = parse_text(text);
     LookResult l = parse_look(text);
     if (texture_size) l.look.texture_size = texture_size;
-    Body body = generate(d.design, l.look, texture_size > 0);
+    // The hair grows for the display pose (ADR-0684): world down, turned back into the head's rest
+    // frame, so the posed head's tilt leaves it hanging straight.
+    const auto hair_down = [id](const Body& b) -> std::array<float, 3> {
+        const std::optional<Pose> P = relic_pose(b, id);
+        const int head = joint_index(b, "Head");
+        if (!P || head < 0) return {0.0f, -1.0f, 0.0f};
+        std::vector<Quat> wr(b.joints.size());
+        for (std::size_t j = 0; j < b.joints.size(); ++j) {
+            const int p = b.joints[j].parent;
+            wr[j] = p < 0 ? P->rotation[j] : wr[std::size_t(p)] * P->rotation[j];
+        }
+        const Quat delta = wr[std::size_t(head)] * b.joints[std::size_t(head)].world_rotation.conjugate();
+        const Vec3 dn = delta.conjugate().rotate(Vec3{0, -1, 0});
+        return {dn.x, dn.y, dn.z};
+    };
+    Body body = generate(d.design, l.look, texture_size > 0, hair_down);
     add_relic_outfit(body, id);
     return body;
 }

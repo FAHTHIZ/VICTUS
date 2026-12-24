@@ -22,6 +22,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -229,6 +230,10 @@ struct HairOptions {
     std::uint32_t seed{1};
     std::uint32_t texture_size{1024};                  // strand atlas (square, 256 .. 4096)
     HairShape shape;                                   // groom on top of the style (ADR-0638)
+    // Gravity while the hair grows, in the body's rest frame (ADR-0684). A body shown in a fixed
+    // pose grows its hair with the posed head's down (its world down turned back into the head's
+    // rest frame), so the hair hangs straight once posed instead of swinging out with a head tilt.
+    std::array<float, 3> down{0.0f, -1.0f, 0.0f};
     [[nodiscard]] bool operator==(const HairOptions&) const noexcept = default;
 };
 // Appends the "hair_scalp" part (double-sided, alpha-masked) and its "HairCards" texture, and
@@ -615,6 +620,10 @@ struct LookResult {
 // materials. Without textures, the skin part takes flat_color and brows / scalp hair the hair
 // colour. `textures` false skips the bake whatever texture_size says (fast previews).
 [[nodiscard]] Body generate(const Design& design, const Look& look, bool textures = true);
+// The same, with the scalp hair grown under hair_down(body) (HairOptions::down, ADR-0684), which
+// sees the body before its hair; relics pass their display pose's head-frame down.
+[[nodiscard]] Body generate(const Design& design, const Look& look, bool textures,
+                            const std::function<std::array<float, 3>(const Body&)>& hair_down);
 
 // ---- Relics (ADR-0674) ----------------------------------------------------------------
 // Finished characters for the Gamut Library. Each is a .gbody recipe (design and look lines,

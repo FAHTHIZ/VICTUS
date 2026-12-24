@@ -321,7 +321,10 @@ LookResult parse_look(std::string_view text) {
     return r;
 }
 
-Body generate(const Design& design, const Look& look, bool textures) {
+Body generate(const Design& design, const Look& look, bool textures) { return generate(design, look, textures, {}); }
+
+Body generate(const Design& design, const Look& look, bool textures,
+              const std::function<std::array<float, 3>(const Body&)>& hair_down) {
     Body body = generate(design.resolve());
     if (look.hair_style != HairStyle::None) {
         HairOptions h;
@@ -331,6 +334,7 @@ Body generate(const Design& design, const Look& look, bool textures) {
         h.color = look.skin.hair_color;
         h.seed = look.hair_seed;
         h.shape = look.hair;
+        if (hair_down) h.down = hair_down(body);
         (void)add_hair(body, h);
     }
     if (look.beard_style != BeardStyle::None) {

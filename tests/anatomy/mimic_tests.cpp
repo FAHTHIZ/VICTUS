@@ -4086,6 +4086,64 @@ TEST_CASE("MIMIC: bust_height moves the breast mound and its fold, not the stern
     CHECK(moved < 1e-5f);
 }
 
+TEST_CASE("MIMIC: hair grows under HairOptions::down, and Nova's hangs straight in her pose (ADR-0684)") {
+    const Body base = mimic::generate(mimic::find_preset("average_female")->design.resolve());
+    const auto hair_x = [](const Body& b, float below_y) { // mean x of hair-card vertices below a height
+        const BodyPart* hp = nullptr;
+        for (const BodyPart& p : b.parts)
+            if (p.name == "hair_scalp") hp = &p;
+        REQUIRE(hp != nullptr);
+        double sx = 0;
+        int n = 0;
+        for (std::uint32_t i = hp->first_index; i < hp->first_index + hp->index_count; ++i) {
+            const Vec3& q = b.positions[b.indices[i]];
+            if (q.y < below_y) sx += q.x, ++n;
+        }
+        REQUIRE(n > 100);
+        return float(sx / n);
+    };
+    const float eye_y = base.joints[std::size_t(joint(base, "Head"))].world_position.y;
+    mimic::HairOptions h;
+    h.style = mimic::HairStyle(std::find(mimic::hair_style_names().begin(), mimic::hair_style_names().end(), std::string_view("bob")) -
+                               mimic::hair_style_names().begin());
+    Body a = base, b = base;
+    REQUIRE(mimic::add_hair(a, h));
+    const float s = std::sin(15.0f * 3.14159265f / 180.0f), c = std::cos(15.0f * 3.14159265f / 180.0f);
+    h.down = {s, -c, 0.0f};
+    REQUIRE(mimic::add_hair(b, h));
+    CHECK(validate(b).empty());
+    const float dx = hair_x(b, eye_y) - hair_x(a, eye_y);
+    INFO(dx);
+    CHECK(dx > 0.002f); // the hanging hair leans the way gravity points
+    // Nova grows hers for the display pose: posed, the hanging hair is closer to vertical than the
+    // same recipe grown with plain gravity (rigid hair leans with the tilted head).
+    const auto lean = [](const Body& body) {
+        const Pose P = *mimic::relic_pose(body, "nova");
+        std::vector<Vec3> pos, nrm;
+        skin(body, P, pos, nrm);
+        const BodyPart* hp = nullptr;
+        for (const BodyPart& p : body.parts)
+            if (p.name == "hair_scalp") hp = &p;
+        REQUIRE(hp != nullptr);
+        const float hy = P.world_position[std::size_t(joint(body, "Head"))].y;
+        double sum = 0;
+        int n = 0;
+        // Each card quad: indices {a, b, c2, b, d, c2}; a and c2 are one side at consecutive rows.
+        for (std::uint32_t i = hp->first_index; i + 5 < hp->first_index + hp->index_count; i += 6) {
+            const Vec3 d = pos[body.indices[i + 2]] - pos[body.indices[i]];
+            if (pos[body.indices[i]].y < hy && d.y < -1e-4f) sum += std::fabs(d.x) / -d.y, ++n;
+        }
+        REQUIRE(n > 100);
+        return float(sum / n);
+    };
+    const std::string_view text = mimic::relic_recipe("nova");
+    Body plain = mimic::generate(mimic::parse_text(text).design, mimic::parse_look(text).look, false);
+    REQUIRE(mimic::add_relic_outfit(plain, "nova"));
+    const float l_plain = lean(plain), l_posed = lean(*mimic::make_relic("nova", 0));
+    INFO(l_plain << " " << l_posed);
+    CHECK(l_posed < l_plain * 0.9f);
+}
+
 TEST_CASE("MIMIC: head_size scales the head, its eyes and its expressions, and not the body (ADR-0681)") {
     mimic::Params p = mimic::find_preset("average_female")->design.resolve();
     const Body a = mimic::generate(p);

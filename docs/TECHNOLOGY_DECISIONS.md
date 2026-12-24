@@ -9199,6 +9199,20 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Consequences:** Two passes over Nova at the review framing took her score from 4.26% to 3.56% (nose width 0.33 to 0.63, nose length 0.05 to 0.65, chin width -0.48 to -0.18, upper lip -0.13 to 0.17, lower lip 0.79 to 1). The face was checked by eye against the photo. The metric removes 2D position, scale and roll but not yaw, so the render must match the photo's head turn. It is a review tool with no unit test, and it needs mediapipe and a face_landmarker model.
 
+### ADR-0684: Hair grown for a display pose
+
+**Status:** Accepted (2026-12-24). Session mimic-relics.
+
+**Context:** Scalp hair cards are skinned rigidly to Head and blend to Neck and Chest below the neck (ADR-0622). Nova's display pose tilts the neck 4 degrees and the head 9 degrees to the side, then turns the head 14 degrees. Hair grown hanging straight down in the rest pose leans with the head once posed, and where the weights blend to the chest the strands shear sideways. The ends at her left stuck out almost horizontally.
+
+**Decision:**
+- `HairOptions::down` (rest-frame gravity, default (0, -1, 0)) replaces the fixed -Y in the strand growth loop.
+- An overload `generate(design, look, textures, hair_down)` calls `hair_down(body)` on the bare body before the hair is added.
+- `make_relic` passes the display pose's head-frame down: world down turned by the inverse of the posed Head joint's world delta. The hair then hangs straight in the pose. In the rest pose it leans the other way, and relics are always shown posed.
+- The bang and cut lines stay level in the rest frame, so in the pose they tilt with the head as a cut line does.
+
+**Consequences:** The test "MIMIC: hair grows under HairOptions::down, and Nova's hangs straight in her pose (ADR-0684)" checks that a 15-degree down shifts a bob's hanging hair towards it, and that Nova's posed strands lean less than the same recipe grown with plain gravity (mean |dx|/|dy| 2.15 to 1.54). Real-time hair simulation is still out of scope. A body that changes pose at runtime keeps the hang it was grown with.
+
 ### ADR-0950: Draco bitstreams with metadata are refused
 
 **Status:** Accepted (2026-12-23). Amends ADR-0801 (Draco glTF decoding). Session engine-studio-ux-2.
