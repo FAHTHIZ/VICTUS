@@ -143,6 +143,20 @@ void deform_strands(const Layer& layer, std::span<const math::Vec3> guides, cons
 void deform_strands(const Layer& layer, std::span<const math::Vec3> guides, const Lod& lod, StrandBuffer& out,
                     jobs::JobSystem* jobs);
 
+// GPU twin of deform_strands (ADR-0982, render/shaders/strand_deform.comp). The per-strand inputs
+// never change after cooking: pack them once (four vec4s per strand: blend and clump guide indices
+// as uint bits, weights 0 and 1, length, curl phase, root-frame offset, width, colour, seed) and
+// upload them; each frame only the guide points and these parameters go to the GPU.
+inline constexpr std::uint32_t kGpuStrandRecordVec4s = 4;
+void pack_gpu_strands(const Layer& layer, std::vector<math::Vec4>& out);
+struct GpuDeformParams {
+    std::uint32_t strands{0}, points{0}, per_guide{0}, segments{0}; // strands kept by the LOD, points per strand
+    math::Vec4 style0; // clump, clump shape, curl radius, curl radians per unit of guide length
+    math::Vec4 style1; // frizz amplitude (m), root width, tip width (LOD-scaled), curl on (1) / off (0)
+};
+// Strand and point counts and style constants for `lod`, exactly as deform_strands uses them.
+[[nodiscard]] GpuDeformParams gpu_deform_params(const Layer& layer, const Lod& lod);
+
 struct GroomStats {
     std::uint32_t layers{0}, guides{0}, strands{0}, points{0};
 };

@@ -11,6 +11,7 @@
 #include "gamut/scene/scene.hpp"
 
 #include <cmath>
+#include <cstring>
 
 using namespace gamut;
 using namespace gamut::render;
@@ -350,4 +351,128 @@ TEST_CASE("gpu strands: Groom components draw through scene extraction with dist
     const auto none = shoot(Camera3D::look_at({0, 1.6f, 0.36f}, {0, 1.58f, 0}), "groom_off", off);
     CHECK(off.grooms == 0);
     CHECK(hair_pixels(none, 0, GH) == 0);
+}
+
+TEST_CASE("gpu strands: the compute deform matches deform_strands (ADR-0982)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    if (!dev.capabilities().compute) {
+        CHECK_FALSE(r.strand_deform_supported());
+        return;
+    }
+    REQUIRE(r.strand_deform_supported());
+    // A curly, frizzy, clumped scalp on a sphere, its guides displaced as if simulated.
+    groom::Surface head;
+    constexpr float kPi = 3.14159265f;
+    for (int i = 0; i <= 24; ++i)
+        for (int j = 0; j <= 32; ++j) {
+            const float th = kPi * float(i) / 24.0f, ph = 2 * kPi * float(j) / 32.0f;
+            const math::Vec3 n{std::sin(th) * std::cos(ph), std::cos(th), std::sin(th) * std::sin(ph)};
+            head.positions.push_back(n * 0.1f);
+            head.normals.push_back(n);
+            head.mask.push_back(n.y > 0.2f ? 1.0f : 0.0f);
+        }
+    for (std::uint32_t i = 0; i < 24; ++i)
+        for (std::uint32_t j = 0; j < 32; ++j) {
+            const std::uint32_t a = i * 33 + j, b = a + 33;
+            head.indices.insert(head.indices.end(), {a, b, a + 1, a + 1, b, b + 1});
+        }
+    groom::Style st = groom::region_style(groom::Region::Scalp);
+    st.length = 0.2f;
+    st.density = 12.0f;
+    st.curl_radius = 0.004f;
+    st.curl_frequency = 25.0f;
+    st.frizz = 0.05f;
+    auto layer = groom::grow_layer(head, groom::Region::Scalp, st, 3);
+    REQUIRE(layer.ok());
+    std::vector<math::Vec3> guides = groom::guide_points(*layer);
+    for (std::size_t i = 0; i < guides.size(); ++i)
+        guides[i] = guides[i] + math::Vec3{0.3f, 1.6f, -0.1f} + math::Vec3{0.02f * std::sin(0.3f * float(i)), 0.0f, 0.01f * std::cos(0.2f * float(i))};
+
+    std::vector<math::Vec4> records;
+    groom::pack_gpu_strands(*layer, records);
+    REQUIRE(records.size() == layer->strands.size() * groom::kGpuStrandRecordVec4s);
+    const auto rec_bytes = static_cast<std::uint32_t>(records.size() * sizeof(math::Vec4));
+    auto rb = dev.create_buffer({"test_strand_records", rec_bytes, rhi::BufferUsageComputeRead});
+    REQUIRE(rb.ok());
+    {
+        auto up = dev.begin_commands();
+        up.upload_buffer(*rb, 0, {reinterpret_cast<const std::uint8_t*>(records.data()), rec_bytes});
+        up.submit_and_wait();
+    }
+    const std::uint32_t full_points = st.segments + 1;
+    const std::uint32_t region = strand_chunks(static_cast<std::uint32_t>(layer->strands.size())) * strand_chunk_matrices(full_points);
+    // Two regions; the job writes the second (offset), the first must stay untouched.
+    auto ob = dev.create_buffer({"test_strand_palette", region * 2 * 64u, rhi::BufferUsageStorageWrite | rhi::BufferUsageStorageRead});
+    REQUIRE(ob.ok());
+    {
+        const std::vector<std::uint8_t> marker(region * 2 * 64u, 0x3c);
+        auto up = dev.begin_commands();
+        up.upload_buffer(*ob, 0, marker);
+        up.submit_and_wait();
+    }
+
+    for (const groom::Lod lod : {groom::Lod{1.0f, 0}, groom::Lod{0.3f, 6}}) {
+        groom::StrandBuffer cpu;
+        groom::deform_strands(*layer, guides, lod, cpu);
+        std::vector<math::Mat4> ref;
+        const std::uint32_t chunks = pack_strand_chunks(cpu.points, cpu.colors, cpu.points_per_strand, ref);
+        const groom::GpuDeformParams dp = groom::gpu_deform_params(*layer, lod);
+        CHECK(dp.strands == cpu.strands);
+        CHECK(dp.points == cpu.points_per_strand);
+        CHECK(strand_chunks(dp.strands) == chunks);
+
+        r.begin(Camera3D::look_at({0, 1.6f, 1.0f}, {0, 1.6f, 0}, {0, 1, 0}), DirectionalLight{}, Environment{});
+        StrandDeform job;
+        job.records = *rb;
+        job.output = *ob;
+        job.output_offset = region * 4;
+        job.guides = guides;
+        job.strands = dp.strands;
+        job.points = dp.points;
+        job.per_guide = dp.per_guide;
+        job.segments = dp.segments;
+        job.style0 = dp.style0;
+        job.style1 = dp.style1;
+        StrandDeform bad = job;
+        bad.output_offset = 2; // not on a palette matrix
+        CHECK_FALSE(r.submit_strand_deform(bad));
+        REQUIRE(r.submit_strand_deform(job));
+        auto target = test::make_target(32, 32);
+        auto cmd = dev.begin_commands();
+        REQUIRE(r.render(cmd, target, 32, 32, rhi::Format::RGBA8_UNORM).ok());
+        cmd.submit_and_wait();
+        dev.destroy(target);
+        CHECK(r.stats().strand_deform_dispatches == 1);
+        CHECK(r.stats().strand_deform_strands == dp.strands);
+
+        auto bytes = dev.read_buffer(*ob);
+        REQUIRE(bytes.ok());
+        const auto* all = reinterpret_cast<const math::Vec4*>(bytes->data());
+        CHECK(std::memcmp(bytes->data(), std::vector<std::uint8_t>(64, 0x3c).data(), 64) == 0); // region 0 untouched
+        const math::Vec4* got = all + std::size_t{region} * 4;
+        float worst = 0, worst_w = 0, worst_c = 0;
+        const std::size_t vec4s = ref.size() * 4;
+        for (std::size_t i = 0; i < vec4s; ++i) {
+            const math::Vec4 e = ref[i / 4].c[i % 4], g = got[i];
+            const bool colour = i % strand_stride(dp.points) == dp.points;
+            if (colour) {
+                worst_c = std::max({worst_c, std::abs(e.x - g.x), std::abs(e.y - g.y), std::abs(e.z - g.z), std::abs(e.w - g.w)});
+            } else {
+                worst = std::max({worst, std::abs(e.x - g.x), std::abs(e.y - g.y), std::abs(e.z - g.z)});
+                worst_w = std::max(worst_w, std::abs(e.w - g.w));
+            }
+        }
+        MESSAGE("lod " << lod.strands << "/" << lod.max_segments << ": " << dp.strands << " strands x " << dp.points
+                       << " points, max position error " << worst << " m, width " << worst_w << ", colour " << worst_c);
+        CHECK(worst < 2e-5f);
+        CHECK(worst_w < 1e-7f);
+        CHECK(worst_c < 1e-6f);
+    }
+    dev.destroy(*rb);
+    dev.destroy(*ob);
 }

@@ -11,6 +11,7 @@
 #pragma once
 #include "gamut/core/math.hpp"
 #include "gamut/render/mesh.hpp"
+#include "gamut/rhi/rhi.hpp"
 
 #include <cstdint>
 #include <span>
@@ -40,5 +41,24 @@ inline constexpr std::uint32_t kMinStrandPoints = 2, kMaxStrandPoints = 64;
 // strands. Returns the number of chunks written into `out` (resized to chunks * matrices).
 std::uint32_t pack_strand_chunks(std::span<const math::Vec4> positions, std::span<const math::Vec3> colors,
                                  std::uint32_t points, std::vector<math::Mat4>& out);
+
+// Strands interpolated from guides on the GPU (ADR-0982, shaders/strand_deform.comp), written
+// into the palette layout above so strand.vert draws them unchanged. `records` (ComputeRead) holds
+// groom::pack_gpu_strands() output, `output` (StorageWrite | StorageRead) receives
+// strand_chunks(strands) chunks starting at vec4 `output_offset` (a multiple of four, so chunks
+// start on palette matrices). `guides` is copied when submitted. Counts and style constants are
+// groom::gpu_deform_params().
+struct StrandDeform {
+    rhi::BufferHandle records;
+    rhi::BufferHandle output;
+    std::uint32_t output_offset{0};
+    std::span<const math::Vec3> guides;
+    std::uint32_t strands{0}, points{0}, per_guide{0}, segments{0};
+    math::Vec4 style0, style1;
+};
+// Chunks of kStrandChunkStrands that hold `strands` strands.
+[[nodiscard]] constexpr std::uint32_t strand_chunks(std::uint32_t strands) noexcept {
+    return (strands + kStrandChunkStrands - 1) / kStrandChunkStrands;
+}
 
 } // namespace gamut::render

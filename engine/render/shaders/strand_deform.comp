@@ -1,0 +1,129 @@
+#version 450
+// SPDX-License-Identifier: Apache-2.0
+// Groom strands interpolated from simulated guides on the GPU (ADR-0982): the compute twin of
+// groom::deform_strands (engine/groom/src/groom.cpp), written straight into the strand chunk
+// palette layout that strand.vert draws (render/strands.hpp). One thread per render strand; the
+// dispatch covers whole chunks of 64 strands, threads past the strand count write zero-width
+// padding strands.
+//
+// Inputs (SceneRenderer::submit_strand_deform):
+//   guides   this frame's guide points, guide-major (xyz, w unused), `per_guide` per guide
+//   records  four vec4s per strand (groom::pack_gpu_strands):
+//            r0 uint: blend guides 0..2, clump guide
+//            r1: weights 0 and 1 (weight 2 = 1 - both), length (0..1 of the guide), curl phase
+//            r2: offset in the root frame (along a, t, b), width factor
+//            r3: linear colour rgb, uint seed (frizz hash)
+//   output   the palette: strand s starts at vec4 base + s * (points + 1)
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+#ifdef GAMUT_MSL
+layout(std430, set = 0, binding = 1) readonly buffer Guides { vec4 guides[]; };
+layout(std430, set = 0, binding = 2) readonly buffer Records { uvec4 records[]; };
+layout(std430, set = 1, binding = 3) buffer Out { vec4 points[]; };
+#else
+layout(std430, set = 0, binding = 0) readonly buffer Guides { vec4 guides[]; };
+layout(std430, set = 0, binding = 1) readonly buffer Records { uvec4 records[]; };
+layout(std430, set = 1, binding = 0) buffer Out { vec4 points[]; };
+#endif
+layout(std140, set = 2, binding = 0) uniform Params {
+    uvec4 meta;  // x strands, y points per strand, z points per guide, w the style's segments
+    uvec4 base;  // x output vec4, y first guide vec4, z first record (uvec4), w padded strands
+    vec4 style0; // clump (0..1), clump shape, curl radius (m), curl radians per unit of guide length
+    vec4 style1; // frizz amplitude (m), root width, tip width (m, LOD-scaled), curl on (> 0.5)
+} u;
+
+float hash01(uint a, uint b) {
+    uint h = (a * 0x9E3779B1u) ^ ((b + 0x7F4A7C15u) * 0x85EBCA77u);
+    h ^= h >> 15u;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12u;
+    h *= 0x297A2D39u;
+    h ^= h >> 15u;
+    return float(h >> 8u) * (1.0 / 16777216.0);
+}
+
+vec3 safe_normalize(vec3 v, vec3 fallback) {
+    float l = length(v);
+    return l > 1e-8 ? v * (1.0 / l) : fallback;
+}
+
+vec3 perpendicular(vec3 n) {
+    vec3 a = abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    return safe_normalize(cross(n, a), vec3(1.0, 0.0, 0.0));
+}
+
+vec3 guide_at(uint g, uint i, uint step, float t) {
+    uint at = u.base.y + g * u.meta.z + i;
+    return mix(guides[at].xyz, guides[at + step].xyz, t);
+}
+
+// Point `j` of the blended guide curve (j == points: the root's first guide segment, which fixes
+// the root frame as when the strand was cooked), and the clump guide at the same parameter.
+void sample_curve(uvec4 r0, vec4 r1, uint j, out vec3 blended, out vec3 clump) {
+    uint pts = u.meta.y, per_guide = u.meta.z;
+    float sg = j < pts ? float(j) / float(pts - 1u) * r1.z : 1.0 / float(u.meta.w);
+    uint step = per_guide > 1u ? 1u : 0u;
+    uint last_seg = per_guide > 1u ? per_guide - 2u : 0u;
+    float f = clamp(sg, 0.0, 1.0) * float(per_guide - 1u);
+    uint i = min(uint(f), last_seg);
+    float t = f - float(i);
+    float w2 = max(1.0 - r1.x - r1.y, 0.0);
+    blended = guide_at(r0.x, i, step, t) * r1.x + guide_at(r0.y, i, step, t) * r1.y + guide_at(r0.z, i, step, t) * w2;
+    clump = guide_at(r0.w, i, step, t);
+}
+
+void main() {
+    uint s = gl_GlobalInvocationID.x;
+    if (s >= u.base.w) return;
+    uint pts = u.meta.y;
+    uint o = u.base.x + s * (pts + 1u);
+    if (s >= u.meta.x) { // padding of the last chunk: zero-width strands
+        for (uint j = 0u; j <= pts; ++j) points[o + j] = vec4(0.0);
+        return;
+    }
+    uvec4 r0 = records[u.base.z + s * 4u];
+    vec4 r1 = uintBitsToFloat(records[u.base.z + s * 4u + 1u]);
+    vec4 r2 = uintBitsToFloat(records[u.base.z + s * 4u + 2u]);
+    uvec4 r3 = records[u.base.z + s * 4u + 3u];
+    uint step = u.meta.z > 1u ? 1u : 0u;
+    vec3 ref = guides[u.base.y + r0.y * u.meta.z].xyz - guides[u.base.y + r0.x * u.meta.z].xyz;
+    if (!(length(ref) > 1e-7))
+        ref = perpendicular(guides[u.base.y + r0.x * u.meta.z + step].xyz - guides[u.base.y + r0.x * u.meta.z].xyz);
+    float clump_amount = clamp(u.style0.x, 0.0, 1.0), clump_shape = max(u.style0.y, 0.1);
+    bool curl = u.style1.w > 0.5;
+    // Sliding window over the blended curve: previous, current and next point.
+    vec3 root_dir, unused_c;
+    sample_curve(r0, r1, pts, root_dir, unused_c);
+    vec3 prev, cur, next, cur_c, next_c;
+    sample_curve(r0, r1, 0u, cur, cur_c);
+    prev = cur;
+    if (pts > 1u) sample_curve(r0, r1, 1u, next, next_c);
+    for (uint j = 0u; j < pts; ++j) {
+        float uu = float(j) / float(pts - 1u);
+        vec3 tangent = j == 0u ? root_dir - cur : (j + 1u < pts ? next - prev : cur - prev);
+        vec3 ft = safe_normalize(tangent, vec3(0.0, 1.0, 0.0));
+        vec3 fa = ref - ft * dot(ref, ft);
+        fa = length(fa) > 1e-6 ? normalize(fa) : perpendicular(ft);
+        vec3 fb = cross(ft, fa);
+        vec3 p = cur + fa * r2.x + ft * r2.y + fb * r2.z;
+        float cw = clump_amount * pow(uu, clump_shape);
+        if (cw > 0.0) p = mix(p, cur_c, cw);
+        if (curl) {
+            float th = r1.w + u.style0.w * r1.z * uu;
+            p += (fa * cos(th) + fb * sin(th)) * (u.style0.z * clamp(uu / 0.15, 0.0, 1.0));
+        }
+        if (u.style1.x > 0.0 && j > 0u) {
+            float amp = u.style1.x * uu * uu;
+            p += (fa * (hash01(r3.w, j * 3u) * 2.0 - 1.0) + ft * (hash01(r3.w, j * 3u + 1u) * 2.0 - 1.0) +
+                  fb * (hash01(r3.w, j * 3u + 2u) * 2.0 - 1.0)) * amp;
+        }
+        float taper = u.style1.y + (u.style1.z - u.style1.y) * uu;
+        points[o + j] = vec4(p, taper * r2.w);
+        // Slide the window.
+        prev = cur;
+        cur = next;
+        cur_c = next_c;
+        if (j + 2u < pts) sample_curve(r0, r1, j + 2u, next, next_c);
+    }
+    points[o + pts] = vec4(uintBitsToFloat(r3.xyz), 1.0);
+}

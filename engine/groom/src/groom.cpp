@@ -5,6 +5,7 @@
 #include "gamut/core/jobs.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <format>
 #include <limits>
@@ -587,6 +588,38 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
 
 void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod& lod, StrandBuffer& out) {
     deform_strands(layer, guides, lod, out, nullptr);
+}
+
+void pack_gpu_strands(const Layer& layer, std::vector<Vec4>& out) {
+    out.resize(layer.strands.size() * kGpuStrandRecordVec4s);
+    const Style& st = layer.style;
+    const auto bits = [](std::uint32_t v) { return std::bit_cast<float>(v); };
+    for (std::size_t i = 0; i < layer.strands.size(); ++i) {
+        const Strand& s = layer.strands[i];
+        Vec4* r = out.data() + i * kGpuStrandRecordVec4s;
+        r[0] = {bits(s.guides[0]), bits(s.guides[1]), bits(s.guides[2]), bits(s.clump)};
+        r[1] = {s.weights[0], s.weights[1], s.length, s.phase};
+        r[2] = {s.offset.x, s.offset.y, s.offset.z, s.width};
+        r[3] = {st.root_color.x * s.color.x, st.root_color.y * s.color.y, st.root_color.z * s.color.z, bits(s.seed)};
+    }
+}
+
+GpuDeformParams gpu_deform_params(const Layer& layer, const Lod& lod) {
+    const Style& st = layer.style;
+    GpuDeformParams p;
+    const float keep = std::clamp(lod.strands, 0.0f, 1.0f);
+    const auto n = static_cast<std::uint32_t>(std::ceil(static_cast<float>(layer.strands.size()) * keep));
+    if (layer.strands.empty() || n == 0) return p;
+    const std::uint32_t segs = lod.max_segments ? std::min(lod.max_segments, st.segments) : st.segments;
+    const float width_scale = 1.0f / std::sqrt(std::max(keep, 1e-3f));
+    p.strands = n;
+    p.points = std::max<std::uint32_t>(segs, 1) + 1;
+    p.per_guide = st.segments + 1;
+    p.segments = st.segments;
+    const bool curl = st.curl_radius > 0 && st.curl_frequency > 0;
+    p.style0 = {st.clump, st.clump_shape, st.curl_radius, 2.0f * kPi * st.curl_frequency * st.length};
+    p.style1 = {std::max(st.frizz, 0.0f) * st.length, st.root_width * width_scale, st.tip_width * width_scale, curl ? 1.0f : 0.0f};
+    return p;
 }
 
 namespace {

@@ -10,6 +10,7 @@
 #include "gamut/render/irradiance_volume.hpp"
 #include "gamut/render/render_graph.hpp"
 #include "gamut/render/render_path.hpp"
+#include "gamut/render/strands.hpp"
 #include "gamut/render/virtual_geometry.hpp"
 
 #include <algorithm>
@@ -1104,6 +1105,7 @@ struct SceneStats {
     std::uint32_t static_retained{0}, static_groups{0}, static_rebuilds{0};
     std::uint32_t skinned_draws{0};    // skinned submissions this frame
     std::uint32_t joints_uploaded{0};  // joint matrices in the per-frame palette
+    std::uint32_t strand_deform_dispatches{0}, strand_deform_strands{0}; // groom strands from guides (ADR-0982)
     std::uint32_t particle_batches{0}; // visible particle batches (one draw each)
     std::uint32_t particles{0};        // particles drawn
     std::uint32_t ribbon_vertices{0};  // trail triangle-list vertices drawn (six per segment)
@@ -1337,6 +1339,12 @@ public:
     // and batching work as for any skinned draw. Owned by the renderer; null when the device lacks
     // the shaders (the caller falls back to cards).
     [[nodiscard]] const SurfaceVertexStage* strand_vertex_stage();
+    // Interpolates groom strands from guides on the GPU (ADR-0982) before this frame's passes
+    // draw: the output buffer then serves as a baked palette for submit_skinned(). Returns false
+    // (nothing queued) when the device has no compute shaders or the job is invalid; the caller
+    // then deforms on the CPU. Queued jobs run in the next render() and are then dropped.
+    bool submit_strand_deform(const StrandDeform& job);
+    [[nodiscard]] bool strand_deform_supported();
     // Local reflection probe: draws whose bounds centre lies inside `box` use the probe's cube
     // (box-projected) for reflections and its SH for diffuse light instead of the scene
     // environment; the smallest containing box wins. The map must outlive the frame.
@@ -1849,6 +1857,17 @@ private:
     // this frame / history) and the integrated grid, plus what the history was rendered with.
     [[nodiscard]] bool ensure_fog_pipelines();
     std::vector<FogVolume> fog_volumes_;
+    // Groom strand deform (ADR-0982): queued jobs, their guides (vec4) and the guide buffer.
+    struct StrandDeformJob {
+        StrandDeform job;
+        std::uint32_t guide_first{0}; // vec4 in strand_guides_
+    };
+    std::vector<StrandDeformJob> strand_jobs_;
+    std::vector<math::Vec4> strand_guides_;
+    rhi::BufferHandle strand_guide_buffer_{};
+    std::uint32_t strand_guide_capacity_{0}; // vec4s
+    rhi::ComputePipelineHandle strand_deform_{};
+    bool strand_deform_failed_{false};
     rhi::ComputePipelineHandle fog_inject_{}, fog_integrate_{};
     bool fog_failed_{false};
     rhi::BufferHandle fog_froxels_[2]{}, fog_integrated_{};

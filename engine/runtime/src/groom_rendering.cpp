@@ -146,6 +146,57 @@ const render::GpuMesh* GroomCache::chunk_mesh(render::GpuContext& ctx, std::uint
     return &chunk_meshes_.emplace(points, *mesh).first->second;
 }
 
+GroomCache::GpuStrands::~GpuStrands() {
+    if (!device) return;
+    if (records) device->destroy(records);
+    if (output) device->destroy(output);
+}
+
+bool GroomCache::build_gpu(render::GpuContext& ctx, LayerState& ls, const groom::Layer& layer) {
+    const groom::Style& st = layer.style;
+    const auto strands = static_cast<std::uint32_t>(layer.strands.size());
+    const std::uint32_t points = std::clamp(st.segments + 1, render::kMinStrandPoints, render::kMaxStrandPoints);
+    if (strands == 0 || st.segments + 1 > render::kMaxStrandPoints) return false;
+    auto g = std::make_unique<GpuStrands>();
+    rhi::Device& dev = ctx.device();
+    g->device = &dev;
+    const std::uint32_t chunks = render::strand_chunks(strands);
+    g->region = chunks * render::strand_chunk_matrices(points);
+    std::vector<Vec4> records;
+    groom::pack_gpu_strands(layer, records);
+    const std::size_t record_bytes = records.size() * sizeof(Vec4);
+    const std::size_t out_bytes = std::size_t{g->region} * 2 * sizeof(Mat4);
+    if (record_bytes > std::numeric_limits<std::uint32_t>::max() || out_bytes > std::numeric_limits<std::uint32_t>::max()) return false;
+    auto rb = dev.create_buffer({"groom_strand_records", static_cast<std::uint32_t>(record_bytes), rhi::BufferUsageComputeRead});
+    if (!rb) return false;
+    g->records = *rb;
+    auto ob = dev.create_buffer({"groom_strand_palette", static_cast<std::uint32_t>(out_bytes),
+                                 rhi::BufferUsageStorageWrite | rhi::BufferUsageStorageRead});
+    if (!ob) return false; // ~GpuStrands releases the records
+    g->output = *ob;
+    auto cmd = dev.begin_commands();
+    cmd.upload_buffer(g->records, 0, {reinterpret_cast<const std::uint8_t*>(records.data()), record_bytes});
+    cmd.submit();
+    // Draw bounds: a strand point is a blend of its guides at one parameter, moved by its
+    // root-frame offset (any direction), the curl radius and the frizz (three axes).
+    const float spread = std::max(st.curl_radius, 0.0f) + std::max(st.frizz, 0.0f) * st.length * 1.7321f;
+    g->chunk_guides.resize(chunks);
+    g->chunk_pad.assign(chunks, 0.0f);
+    for (std::uint32_t k = 0; k < chunks; ++k) {
+        auto& used = g->chunk_guides[k];
+        const std::uint32_t last = std::min(strands, (k + 1) * render::kStrandChunkStrands);
+        for (std::uint32_t i = k * render::kStrandChunkStrands; i < last; ++i) {
+            const groom::Strand& sd = layer.strands[i];
+            used.insert(used.end(), {sd.guides[0], sd.guides[1], sd.guides[2], sd.clump});
+            g->chunk_pad[k] = std::max(g->chunk_pad[k], length(sd.offset) + spread);
+        }
+        std::sort(used.begin(), used.end());
+        used.erase(std::unique(used.begin(), used.end()), used.end());
+    }
+    ls.gpu = std::move(g);
+    return true;
+}
+
 void GroomCache::clear(render::GpuContext& ctx) {
     for (auto& [points, mesh] : chunk_meshes_) ctx.destroy(mesh);
     chunk_meshes_.clear();
@@ -370,13 +421,6 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                     stats.groom_guides += ls.sim.guide_count();
                 }
                 const groom::Lod lod = groom::select_lod(px * detail, c.quality, layer.style.segments);
-                groom::deform_strands(layer, ls.sim.positions(), lod, ls.strands, jobs);
-                if (ls.strands.strands == 0) continue;
-                const std::uint32_t points = ls.strands.points_per_strand;
-                const std::uint32_t chunks = render::pack_strand_chunks(ls.strands.points, ls.strands.colors, points, ls.palette);
-                const render::GpuMesh* mesh = chunk_mesh(ctx, points);
-                if (!mesh || chunks == 0) continue;
-                const std::uint32_t per = render::strand_chunk_matrices(points);
                 render::Material m;
                 m.base_color = {1, 1, 1, 1};
                 m.roughness = std::clamp(c.roughness, 0.05f, 1.0f);
@@ -386,6 +430,73 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                 m.vertex_stage = stage;
                 m.shader_params[0] = {1.0f, pixel, 0.0015f, coverage_floor};
                 const std::uint32_t strands_per = render::kStrandChunkStrands;
+                // GPU path (ADR-0982): the compute pass interpolates strands from this frame's
+                // guides into a palette the chunks draw from; only guides go up each frame.
+                if (!ls.gpu && !ls.gpu_failed && renderer.strand_deform_supported())
+                    ls.gpu_failed = !build_gpu(ctx, ls, layer);
+                if (GpuStrands* g = ls.gpu.get()) {
+                    const groom::GpuDeformParams dp = groom::gpu_deform_params(layer, lod);
+                    if (dp.strands == 0) continue;
+                    const std::span<const Vec3> guides = ls.sim.positions();
+                    const bool same_lod = g->lod.strands == lod.strands && g->lod.max_segments == lod.max_segments;
+                    if (step || !same_lod) {
+                        if (step) g->current ^= 1u;
+                        render::StrandDeform job;
+                        job.records = g->records;
+                        job.output = g->output;
+                        job.output_offset = g->current * g->region * 4;
+                        job.guides = guides;
+                        job.strands = dp.strands;
+                        job.points = dp.points;
+                        job.per_guide = dp.per_guide;
+                        job.segments = dp.segments;
+                        job.style0 = dp.style0;
+                        job.style1 = dp.style1;
+                        if (!renderer.submit_strand_deform(job)) {
+                            ls.gpu.reset();
+                            ls.gpu_failed = true;
+                            continue; // next frame deforms on the CPU
+                        }
+                        g->lod = lod;
+                    }
+                    const render::GpuMesh* mesh = chunk_mesh(ctx, dp.points);
+                    if (!mesh) continue;
+                    // Per-guide boxes, then per-chunk unions of the guides its strands read.
+                    const std::uint32_t per = dp.per_guide;
+                    const std::size_t guide_count = guides.size() / per;
+                    std::vector<Aabb>& gb = ls.guide_bounds;
+                    gb.assign(guide_count, Aabb{});
+                    for (std::size_t gi = 0; gi < guide_count; ++gi)
+                        for (std::uint32_t j = 0; j < per; ++j) gb[gi].expand(guides[gi * per + j]);
+                    const float width_pad = std::max(dp.style1.y, dp.style1.z) * 1.2f + 0.002f;
+                    const std::uint32_t chunks = render::strand_chunks(dp.strands);
+                    const std::uint32_t mats = render::strand_chunk_matrices(dp.points);
+                    for (std::uint32_t k = 0; k < chunks && k < g->chunk_guides.size(); ++k) {
+                        Aabb b;
+                        for (const std::uint32_t gi : g->chunk_guides[k])
+                            if (gi < gb.size() && gb[gi].valid()) {
+                                b.expand(gb[gi].min);
+                                b.expand(gb[gi].max);
+                            }
+                        if (!b.valid()) continue;
+                        const float pad = g->chunk_pad[k] + width_pad;
+                        b.min = b.min - Vec3{pad, pad, pad};
+                        b.max = b.max + Vec3{pad, pad, pad};
+                        const std::uint64_t motion = mix(mix(mix(0x67726f6f6dull, id.hi ^ (id.lo * 31u)), li), k);
+                        renderer.submit_skinned(*mesh, m, Mat4::identity(), g->output, g->current * g->region + k * mats, mats, b,
+                                                motion);
+                        ++stats.groom_chunks;
+                    }
+                    stats.groom_strands += dp.strands;
+                    continue;
+                }
+                groom::deform_strands(layer, ls.sim.positions(), lod, ls.strands, jobs);
+                if (ls.strands.strands == 0) continue;
+                const std::uint32_t points = ls.strands.points_per_strand;
+                const std::uint32_t chunks = render::pack_strand_chunks(ls.strands.points, ls.strands.colors, points, ls.palette);
+                const render::GpuMesh* mesh = chunk_mesh(ctx, points);
+                if (!mesh || chunks == 0) continue;
+                const std::uint32_t per = render::strand_chunk_matrices(points);
                 for (std::uint32_t k = 0; k < chunks; ++k) {
                     Aabb b;
                     const std::uint32_t first = k * strands_per;

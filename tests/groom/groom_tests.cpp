@@ -4,6 +4,7 @@
 
 #include <doctest.h>
 
+#include <bit>
 #include <chrono>
 #include <cmath>
 
@@ -293,4 +294,39 @@ TEST_CASE("groom: deforming a full scalp stays within a frame budget") {
     MESSAGE("deform " << out.strands << " strands x " << out.points_per_strand << " points: " << ms << " ms");
     CHECK(out.strands > 17000);
     CHECK(ms < 2000.0); // debug build, generous: the shader path replaces this on GPU
+}
+
+TEST_CASE("groom: GPU deform inputs mirror deform_strands (ADR-0982)") {
+    Style st = region_style(Region::Scalp);
+    st.curl_radius = 0.003f;
+    st.curl_frequency = 20.0f;
+    auto layer = grow_layer(scalp(), Region::Scalp, st, 5);
+    REQUIRE(layer.ok());
+    std::vector<Vec4> rec;
+    pack_gpu_strands(*layer, rec);
+    REQUIRE(rec.size() == layer->strands.size() * kGpuStrandRecordVec4s);
+    const Strand& s = layer->strands[7];
+    const Vec4* r = rec.data() + 7 * kGpuStrandRecordVec4s;
+    CHECK(std::bit_cast<std::uint32_t>(r[0].x) == s.guides[0]);
+    CHECK(std::bit_cast<std::uint32_t>(r[0].w) == s.clump);
+    CHECK(r[1].x == s.weights[0]);
+    CHECK(r[1].x + r[1].y + s.weights[2] == doctest::Approx(1.0f));
+    CHECK(r[1].z == s.length);
+    CHECK(r[1].w == s.phase);
+    CHECK(r[2].x == s.offset.x);
+    CHECK(r[2].w == s.width);
+    CHECK(r[3].y == layer->style.root_color.y * s.color.y);
+    CHECK(std::bit_cast<std::uint32_t>(r[3].w) == s.seed);
+    const auto g = guide_points(*layer);
+    for (const Lod lod : {Lod{}, Lod{0.25f, 4}, Lod{0.0f, 0}}) {
+        StrandBuffer out;
+        deform_strands(*layer, g, lod, out);
+        const GpuDeformParams p = gpu_deform_params(*layer, lod);
+        CHECK(p.strands == out.strands);
+        if (out.strands) CHECK(p.points == out.points_per_strand);
+        if (out.strands) CHECK(p.per_guide == layer->style.segments + 1);
+    }
+    const GpuDeformParams p = gpu_deform_params(*layer, {});
+    CHECK(p.style1.w == 1.0f); // curl on
+    CHECK(p.style1.y == doctest::Approx(st.root_width));
 }

@@ -55,11 +55,31 @@ public:
     [[nodiscard]] std::size_t instance_count() const noexcept { return instances_.size(); }
 
 private:
+    // GPU strand deform (ADR-0982): cooked strand records and the palette the compute pass
+    // writes, two regions (this frame and the previous one, for motion vectors).
+    struct GpuStrands {
+        rhi::Device* device{nullptr};
+        rhi::BufferHandle records, output;
+        std::uint32_t region{0}; // palette matrices per region
+        std::uint32_t current{0}; // region written last
+        groom::Lod lod{-1.0f, 0}; // LOD of the last deform (strands < 0: none yet)
+        // Per chunk of the full strand set: the guides its strands read and how far its points
+        // can stray from them (root-frame offset, curl, frizz, width), for draw bounds.
+        std::vector<std::vector<std::uint32_t>> chunk_guides;
+        std::vector<float> chunk_pad;
+        GpuStrands() = default;
+        GpuStrands(const GpuStrands&) = delete;
+        GpuStrands& operator=(const GpuStrands&) = delete;
+        ~GpuStrands();
+    };
     struct LayerState {
+        std::unique_ptr<GpuStrands> gpu;
+        bool gpu_failed{false}; // buffers could not be made: deform on the CPU
         groom::GuideSim sim;
         groom::SimSettings settings;
         groom::StrandBuffer strands;
         std::vector<math::Mat4> palette;
+        std::vector<math::Aabb> guide_bounds; // GPU path: this frame's per-guide boxes
         groom::Binding binding;               // surface Mesh: roots bound to the head surface
         std::vector<groom::Attachment> roots; // surface Mesh: this frame's per-guide attachments
     };
@@ -90,6 +110,8 @@ private:
         std::uint64_t seen{0};
     };
     const render::GpuMesh* chunk_mesh(render::GpuContext& ctx, std::uint32_t points);
+    // Creates `ls.gpu` for `layer` (records uploaded); false when buffers cannot be made.
+    static bool build_gpu(render::GpuContext& ctx, LayerState& ls, const groom::Layer& layer);
 
     std::unordered_map<Uuid, Instance, UuidHash> instances_;
     std::unordered_map<std::uint32_t, render::GpuMesh> chunk_meshes_;

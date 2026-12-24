@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0982: GPU strand deform from guides
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** After ADR-0981 the guide simulation costs under 1 ms per frame, but every render strand was still rebuilt on the CPU (`deform_strands`, about 10.6 ms for a 24 457-strand scalp even after vectorising) and the whole strand palette (positions, widths and colours) was uploaded every frame. Unreal's groom pipeline and AMD TressFX both simulate a few hundred guides and interpolate the render strands from them in a compute pass, so only the guide points cross the bus. Gamut already draws strands from a per-chunk matrix palette through the baked-palette skinned path (ADR-0200, ADR-0369), which a compute shader can write directly.
+
+**Decision:** `strand_deform.comp` runs one thread per render strand: it reads the strand's three guides, weights, clump guide, root offset, width, colour and seed from a static record buffer (`groom::pack_gpu_strands`, four vec4 per strand) and the current guide points from a per-frame buffer, and writes the strand's points, widths and colour into the chunk palette layout `pack_strand_chunks` produces, with the same frame, blend, clump, curl and frizz maths as `deform_strands` (`groom::gpu_deform_params` carries the style and LOD). `SceneRenderer::submit_strand_deform` queues a job; the renderer uploads all guides of the frame in one buffer and dispatches the jobs after the palette upload, before any draw. The runtime keeps two palette regions per groom layer and flips between them on each simulation step, so the previous frame's palette stays intact for motion vectors; a job is only submitted when the guides stepped or the LOD changed. Chunk bounds come from the guides the chunk's strands use plus a pad for offset, curl, frizz and width. Devices without compute keep the CPU path unchanged.
+
+**Consequences:** Per-frame CPU strand work drops to the guide simulation and per-chunk bounds, and the per-frame upload to the guide points (about 3 600 vec4 for 280 guides instead of about 330 000). `gpu strands: the compute deform matches deform_strands (ADR-0982)` checks the GPU output against the CPU reference (positions within 2e-5 m, at two LODs, with curl and frizz) and that the other palette region is untouched; `groom: GPU deform inputs mirror deform_strands (ADR-0982)` checks the record packing and parameters. GPU timings still need hardware runs.
+
 ### ADR-0981: Groom simulation: head follow, grid hair friction, sag-free styling and body colliders
 
 **Status:** Accepted (2026-12-24).

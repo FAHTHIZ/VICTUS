@@ -1483,6 +1483,31 @@ rhi::PipelineHandle SceneRenderer::surface_pipeline(rhi::ShaderHandle fragment, 
     return it->second[i];
 }
 
+bool SceneRenderer::strand_deform_supported() {
+    if (strand_deform_) return true;
+    if (strand_deform_failed_ || !ctx_.device().capabilities().compute) return false;
+    auto pl = create_builtin_compute_pipeline(ctx_.device(), "strand_deform.comp");
+    if (!pl) {
+        GAMUT_LOG_WARN("render", "GPU strand deform unavailable, grooms deform on the CPU: {}", pl.error().message);
+        strand_deform_failed_ = true;
+        return false;
+    }
+    strand_deform_ = *pl;
+    return true;
+}
+
+bool SceneRenderer::submit_strand_deform(const StrandDeform& job) {
+    if (!job.records || !job.output || job.strands == 0 || job.points < 2 || job.points > kMaxStrandPoints || job.per_guide == 0 ||
+        job.segments == 0 || job.output_offset % 4 != 0 || job.guides.empty() || job.guides.size() % job.per_guide != 0)
+        return false;
+    if (!strand_deform_supported()) return false;
+    StrandDeformJob j{job, static_cast<std::uint32_t>(strand_guides_.size())};
+    j.job.guides = {};
+    for (const Vec3& g : job.guides) strand_guides_.push_back({g.x, g.y, g.z, 0.0f});
+    strand_jobs_.push_back(j);
+    return true;
+}
+
 const SurfaceVertexStage* SceneRenderer::strand_vertex_stage() {
     if (strand_stage_) return &*strand_stage_;
     if (strand_stage_failed_) return nullptr;
@@ -1764,6 +1789,8 @@ SceneRenderer::~SceneRenderer() {
     for (auto& [key, st] : gpu_particle_states_) destroy_gpu_particle_state(st);
     gpu_particle_states_.clear();
     if (particle_sim_) d.destroy(particle_sim_);
+    if (strand_deform_) d.destroy(strand_deform_);
+    if (strand_guide_buffer_) d.destroy(strand_guide_buffer_);
     for (auto pl : {fog_inject_, fog_integrate_})
         if (pl) d.destroy(pl);
     for (auto b : {fog_froxels_[0], fog_froxels_[1], fog_integrated_})
@@ -2230,6 +2257,8 @@ void SceneRenderer::begin(const Camera3D& camera, const DirectionalLight& sun, c
     volume_ = nullptr;
     lines_.clear();
     palette_.clear();
+    strand_jobs_.clear();
+    strand_guides_.clear();
     particles_.clear();
     particle_batches_.clear();
     gpu_emitters_.clear();
@@ -4060,6 +4089,51 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         cmd.upload_buffer(palette_buffer_, 0,
                           {reinterpret_cast<const std::uint8_t*>(palette_.data()), palette_.size() * sizeof(Mat4)}, true);
     }
+    // Groom strands from guides (ADR-0982): before any pass reads the palettes they write.
+    if (!strand_jobs_.empty() && strand_deform_) {
+        const auto needed = static_cast<std::uint32_t>(strand_guides_.size());
+        if (needed > strand_guide_capacity_) {
+            if (strand_guide_buffer_) dev.destroy(strand_guide_buffer_);
+            strand_guide_buffer_ = {};
+            strand_guide_capacity_ = std::max({needed, strand_guide_capacity_ * 2, 1024u});
+            auto b = dev.create_buffer({"strand_guides", strand_guide_capacity_ * static_cast<std::uint32_t>(sizeof(Vec4)),
+                                        rhi::BufferUsageComputeRead});
+            if (!b) {
+                strand_guide_capacity_ = 0;
+                return std::move(b).error();
+            }
+            strand_guide_buffer_ = b.value();
+        }
+        cmd.upload_buffer(strand_guide_buffer_, 0,
+                          {reinterpret_cast<const std::uint8_t*>(strand_guides_.data()), strand_guides_.size() * sizeof(Vec4)}, true);
+        struct StrandDeformUniforms {
+            std::array<std::uint32_t, 4> meta, base;
+            Vec4 style0, style1;
+        };
+        static_assert(sizeof(StrandDeformUniforms) == 64);
+        for (const StrandDeformJob& sj : strand_jobs_) {
+            const StrandDeform& j = sj.job;
+            const std::uint32_t chunks = strand_chunks(j.strands);
+            StrandDeformUniforms u{};
+            u.meta = {j.strands, j.points, j.per_guide, j.segments};
+            u.base = {j.output_offset, sj.guide_first, 0u, chunks * kStrandChunkStrands};
+            u.style0 = j.style0;
+            u.style1 = j.style1;
+            const rhi::BufferHandle strand_rw[] = {j.output};
+            rhi::ComputePass cp = cmd.begin_compute_pass(strand_rw);
+            if (!cp.active()) continue;
+            cp.bind_pipeline(strand_deform_);
+            cp.bind_storage_buffer(0, strand_guide_buffer_);
+            cp.bind_storage_buffer(1, j.records);
+            cmd.push_uniforms(rhi::ShaderStage::Compute, 0, u);
+            cp.dispatch(chunks);
+            cp.end();
+            ++stats_.strand_deform_dispatches;
+            stats_.strand_deform_strands += j.strands;
+        }
+    }
+    strand_jobs_.clear();
+    strand_guides_.clear();
     for (InstanceGroup& g : groups_)
         if (g.live && !g.pending.empty()) {
             cmd.upload_buffer(g.buffer, 0, g.pending, false);
