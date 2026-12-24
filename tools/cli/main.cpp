@@ -1299,6 +1299,7 @@ int cmd_run(const std::vector<std::string>& all) {
         .option("preview-textures", "load textures as an export ships them: off, desktop or android (default: project rendering.preview_textures)")
         .flag("sync-assets", "load textures and models on first use instead of in the background")
         .flag("no-hot-reload", "do not reload scripts, textures, models and audio when their files change")
+        .flag("no-console", "turn off the in-game developer console (backquote key)")
         .flag("strict", "exit with code 3 if any script raised an error")
         .option("connect", "join a `gamut serve` server at host[:port]")
         .flag("host", "host a multiplayer session and play in it (listen server)")
@@ -1358,6 +1359,7 @@ int cmd_run(const std::vector<std::string>& all) {
     o.height = static_cast<int>(p.get_number("height", 0));
     o.fullscreen = p.has("fullscreen");
     o.hot_reload = !p.has("no-hot-reload");
+    if (p.has("no-console")) o.console = false;
     o.async_assets = !p.has("sync-assets");
     o.quality = p.get("quality");
     o.locale = p.get("locale");

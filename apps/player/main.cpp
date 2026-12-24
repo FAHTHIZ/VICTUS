@@ -34,7 +34,9 @@ int main(int argc, char** argv) {
         .flag("insecure", "no encryption: join a server started with --insecure, or host one")
         .option("profile-port", "stream live frame reports to Studio's Profiler on this UDP port (Studio's default is 27961), 0 = off", "0")
         .option("device-recoveries", "GPU device losses to recover from before giving up", "3")
-        .option("saves", "save games folder (default: the per-user Gamut saves folder)");
+        .option("saves", "save games folder (default: the per-user Gamut saves folder)")
+        .flag("console", "allow the developer console (backquote key) even if the game turned it off")
+        .flag("no-console", "never open the developer console");
     // "+set name value" console variable overrides (ADR-0513) are taken out before parsing.
     std::vector<std::string> cvar_args;
     std::vector<char*> args;
@@ -89,6 +91,8 @@ int main(int argc, char** argv) {
     o.host_key = p.get("key");
     o.saves = p.get("saves");
     o.cvar_args = std::move(cvar_args);
+    if (p.has("console")) o.console = true;
+    if (p.has("no-console")) o.console = false;
     o.device_recoveries = static_cast<std::uint32_t>(p.get_number("device-recoveries", 3));
     auto r = gamut::player::run(o);
     if (!r) {

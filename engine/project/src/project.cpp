@@ -57,6 +57,7 @@ Value settings_to_json(const ProjectSettings& s) {
     v.set("input", s.input.to_json());
     if (s.save_version != 1) v.set("save_version", s.save_version);
     if (s.default_locale != "en") v.set("default_locale", s.default_locale);
+    if (s.developer_console != "development") v.set("developer_console", s.developer_console);
     v.set("script_api", script::to_string(s.script_api));
     // "physics" only when something differs from the defaults, so old projects stay unchanged.
     bool named = false, matrix = false;
@@ -213,6 +214,9 @@ Status settings_from_json(const Value& source, ProjectSettings& s) {
     if (s.default_locale.empty() || s.default_locale.size() > 32 ||
         !std::ranges::all_of(s.default_locale, [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_'; }))
         return bad("default_locale must be a locale code such as \"en\" or \"pt-BR\"");
+    s.developer_console = v["developer_console"].as_string_or("development");
+    if (s.developer_console != "off" && s.developer_console != "development" && s.developer_console != "always")
+        return bad("developer_console must be \"off\", \"development\" or \"always\"");
     if (const Value* api = v.find("script_api")) {
         if (!api->is_string()) return bad("script_api must be a version string such as \"1.0\"");
         auto parsed = script::parse_api_version(api->as_string());
@@ -279,7 +283,7 @@ Status settings_from_json(const Value& source, ProjectSettings& s) {
     for (const auto& [key, value] : v.as_object()) {
         if (key == "format" || key == "version" || key == "name" || key == "startup_scene" || key == "template" ||
             key == "engine_version" || key == "window" || key == "rendering" || key == "input" ||
-            key == "save_version" || key == "default_locale" || key == "script_api" || key == "physics" ||
+            key == "save_version" || key == "default_locale" || key == "developer_console" || key == "script_api" || key == "physics" ||
             key == "network")
             continue;
         s.extra.set(key, value);

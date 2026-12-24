@@ -99,6 +99,10 @@ struct ProjectSettings {
     // Locale whose string table (assets/localization/<locale>.vstrings) is used first and fills
     // in keys other locales lack ("default_locale").
     std::string default_locale{"en"};
+    // In-game developer console, opened with the backquote key (ADR-1001): "off", "development"
+    // (gamut run and Studio, not exported games) or "always" (exported games too). Key
+    // "developer_console", written only when it is not "development".
+    std::string developer_console{"development"};
     // Script API the project's scripts are written for ("script_api", ADR-0155). New projects
     // get the engine's current version; projects saved before the key existed read as 1.0.
     script::ApiVersion script_api{script::kScriptApiVersion};

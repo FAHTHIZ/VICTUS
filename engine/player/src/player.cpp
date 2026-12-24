@@ -41,6 +41,8 @@
 #include "gamut/runtime/world_streaming.hpp"
 #include "gamut/script/script.hpp"
 #include "gamut/core/cvar.hpp"
+#include "gamut/player/dev_console.hpp"
+#include "gamut/ui/ui.hpp"
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
@@ -611,6 +613,8 @@ Result<PlayerReport> run(const PlayerOptions& o) {
 
     rhi::TextureHandle frame;
     std::uint32_t fw = 0, fh = 0;
+    // Dear ImGui context that draws the developer console (ADR-1001), created when first opened.
+    std::unique_ptr<ui::UiContext> console_ui;
     const double start = platform::Platform::seconds();
     double last = start;
     // Frame cap (interactive runs with a target frame rate): sleep the rest of each frame period
@@ -723,6 +727,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         const render::RenderSettings settings = view->renderer().settings(); // includes the dynamic resolution scale
         // Old objects go first, on the old device: the view, the frame target, every cached asset.
         view.reset();
+        console_ui.reset();
         if (frame) dev->destroy(frame);
         frame = {};
         fw = fh = 0;
@@ -806,6 +811,31 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     for (const auto& w : cvars.apply_args(o.cvar_args)) GAMUT_LOG_WARN("player", "{}", w);
     for (const auto& n : cvars.pending())
         GAMUT_LOG_INFO("player", "+set {}: no such variable yet; it applies when a script declares it (cvar.add)", n);
+    // Developer console (ADR-1001): interactive windowed runs only (fixed-frame, recorded and
+    // replayed runs must see exactly their scripted input).
+    std::optional<DevConsole> console;
+    std::shared_ptr<ConsoleLogSink> console_sink;
+    const fs::Path console_history = so.save_directory / "console_history.txt";
+    if (window && o.max_frames == 0 && o.replay.empty() && o.record.empty() &&
+        o.console.value_or(console_enabled(proj->settings().developer_console, packaged))) {
+        console.emplace(cvars);
+        if (auto st = console->load_history(console_history); !st)
+            GAMUT_LOG_WARN("player", "console history: {}", st.error().message);
+        console_sink = std::make_shared<ConsoleLogSink>();
+        log::logger().add_sink(console_sink);
+        console->print("Gamut developer console. Type help for every variable and command, Tab completes, ` closes.");
+    }
+    struct ConsoleScope {
+        std::optional<DevConsole>& c;
+        std::shared_ptr<ConsoleLogSink>& sink;
+        const fs::Path& history;
+        ~ConsoleScope() {
+            if (sink) log::logger().remove_sink(sink);
+            if (c && !c->history().empty())
+                if (auto st = c->save_history(history); !st) GAMUT_LOG_WARN("player", "console history: {}", st.error().message);
+        }
+    } console_scope{console, console_sink, console_history};
+    double console_last = platform::Platform::seconds();
     // A game that binds Escape to an action (a pause or back input) handles it and offers its own
     // Quit (game.quit, ADR-0404); Escape then never closes the window. It still frees the cursor.
     bool escape_bound = false;
@@ -859,9 +889,18 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             std::this_thread::sleep_for(std::chrono::milliseconds(16));
             continue;
         }
+        // The developer console takes the frame's keys while it is open (ADR-1001).
+        bool console_used = false;
+        if (console) {
+            const double t = platform::Platform::seconds();
+            console->pump(*console_sink);
+            console_used = console->handle(console->read_input((*plat)->input(), static_cast<float>(t - console_last)));
+            console_last = t;
+            input.set_enabled(!console_used);
+        }
         // Escape first releases a captured mouse; otherwise it quits windowed runs, unless it is
         // ending a text field edit.
-        const bool escape = (*plat)->input().key_pressed(platform::Key::Escape);
+        const bool escape = !console_used && (*plat)->input().key_pressed(platform::Key::Escape);
         if (escape && mouse_captured) {
             mouse_released = true;
         } else if (escape && !escape_bound && !o.fullscreen && o.max_frames == 0 && gameui::editing(scene).is_null()) {
@@ -927,7 +966,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         sim.tick(scene, dt);
         if (window) {
             const bool want_capture = gameplay::mouse_capture_wanted(scene) && window_focused && !mouse_released &&
-                                      gameui::editing(scene).is_null();
+                                      gameui::editing(scene).is_null() && !(console && console->is_open());
             if (want_capture != mouse_captured) {
                 (*window)->set_relative_mouse(want_capture);
                 mouse_captured = want_capture;
@@ -979,7 +1018,8 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             }
         }
         // Platform text input (IME, on-screen keyboard on phones) only while a UI text field edits.
-        if (const bool want_text = !gameui::editing(scene).is_null(); want_text != text_input_on) {
+        if (const bool want_text = !gameui::editing(scene).is_null() || (console && console->is_open());
+            want_text != text_input_on) {
             (*window)->set_text_input(want_text);
             text_input_on = want_text;
         }
@@ -1054,6 +1094,25 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         last_view_passes = rendered->mode == runtime::ViewMode::ThreeD
                                ? static_cast<std::uint32_t>(view->renderer().graph_info().executed_passes.size())
                                : 0;
+        if (console && console->is_open()) {
+            if (!console_ui) {
+                auto u = ui::UiContext::create(*gpu, rhi::Format::RGBA8_UNORM, nullptr, nullptr, {});
+                if (u) {
+                    console_ui = std::move(u).value();
+                } else {
+                    GAMUT_LOG_WARN("player", "developer console: {}", u.error().message);
+                    console.reset();
+                }
+            }
+            if (console_ui) {
+                const float scale = std::max(1.0f, (*window)->display_scale());
+                console_ui->new_frame(dt, {static_cast<float>(fw), static_cast<float>(fh)});
+                draw_dev_console(ImGui::GetForegroundDrawList(), *console, static_cast<float>(fw), static_cast<float>(fh),
+                                 scale, platform::Platform::seconds());
+                if (auto st = console_ui->render_to(cmd, frame, false); !st)
+                    GAMUT_LOG_WARN("player", "developer console: {}", st.error().message);
+            }
+        }
         cmd.blit(frame, swap);
         ++report.frames;
         const bool last_frame = o.max_frames && report.frames >= o.max_frames;

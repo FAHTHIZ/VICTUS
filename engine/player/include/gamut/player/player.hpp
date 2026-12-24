@@ -106,6 +106,9 @@ struct PlayerOptions {
     // Console variable overrides (ADR-0513): "+set", name, value triples applied after the
     // player registers r.quality, r.render_scale and game.time_scale (cvar::Registry::apply_args).
     std::vector<std::string> cvar_args;
+    // In-game developer console (ADR-1001), toggled with the backquote key in interactive runs;
+    // unset = the project's developer_console setting (on in `gamut run`, off in exports).
+    std::optional<bool> console;
     fs::Path replay;
     // Scripted key presses for fixed-frame runs (ADR-0952): each key is held from frame `from`
     // (inclusive) to frame `to` (exclusive). Used for screenshots, trailers and smoke tests that

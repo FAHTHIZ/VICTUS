@@ -87,6 +87,7 @@ file(COPY_FILE ${_notices_cpp}.tmp ${_notices_cpp} ONLY_IF_DIFFERENT)
 gamut_add_module(player
     SOURCES
         src/player.cpp
+        src/dev_console.cpp
         src/icon.cpp
         src/video.cpp
         src/bundle.cpp

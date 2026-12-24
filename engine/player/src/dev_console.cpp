@@ -1,0 +1,432 @@
+// SPDX-License-Identifier: Apache-2.0
+// In-game developer console (ADR-1001). See dev_console.hpp.
+#include "gamut/player/dev_console.hpp"
+
+#include "gamut/platform/platform.hpp"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <array>
+#include <cfloat>
+#include <cmath>
+#include <format>
+#include <filesystem>
+#include <system_error>
+#include <utility>
+
+namespace gamut::player {
+
+namespace {
+
+bool is_continuation(unsigned char c) noexcept { return (c & 0xC0u) == 0x80u; }
+
+std::size_t prev_char(const std::string& s, std::size_t i) noexcept {
+    if (i == 0) return 0;
+    --i;
+    while (i > 0 && is_continuation(static_cast<unsigned char>(s[i]))) --i;
+    return i;
+}
+
+std::size_t next_char(const std::string& s, std::size_t i) noexcept {
+    if (i >= s.size()) return s.size();
+    ++i;
+    while (i < s.size() && is_continuation(static_cast<unsigned char>(s[i]))) ++i;
+    return i;
+}
+
+bool word_char(char c) noexcept { return c != ' ' && c != ';'; }
+
+// Removes the console toggle characters (backquote and tilde) and control bytes from typed text.
+std::string clean_text(std::string_view text) {
+    std::string out;
+    out.reserve(text.size());
+    for (char c : text) {
+        const auto u = static_cast<unsigned char>(c);
+        if (c == '`' || c == '~' || u < 0x20 || u == 0x7F) continue;
+        out.push_back(c);
+    }
+    return out;
+}
+
+// Longest prefix shared by every name.
+std::string common_prefix(const std::vector<std::string>& names) {
+    if (names.empty()) return {};
+    std::string p = names.front();
+    for (const auto& n : names) {
+        std::size_t i = 0;
+        while (i < p.size() && i < n.size() && p[i] == n[i]) ++i;
+        p.resize(i);
+    }
+    return p;
+}
+
+} // namespace
+
+void ConsoleLogSink::write(const log::Record& record) {
+    std::lock_guard lock(mutex_);
+    // Bounded so a closed console in a chatty game cannot grow without limit.
+    if (pending_.size() >= 4096) pending_.erase(pending_.begin(), pending_.begin() + 1024);
+    pending_.push_back(record);
+}
+
+std::vector<log::Record> ConsoleLogSink::take() {
+    std::lock_guard lock(mutex_);
+    return std::exchange(pending_, {});
+}
+
+DevConsole::DevConsole(cvar::Registry& registry, std::size_t scrollback, std::size_t history)
+    : registry_(registry), scrollback_(std::max<std::size_t>(scrollback, 1)), history_cap_(std::max<std::size_t>(history, 1)) {}
+
+void DevConsole::set_open(bool open) noexcept {
+    open_ = open;
+    if (open_) scroll_ = 0;
+}
+
+void DevConsole::push_line(Line line) {
+    // Multi-line text (help, find) becomes one console line per text line.
+    std::size_t start = 0;
+    for (;;) {
+        const std::size_t nl = line.text.find('\n', start);
+        Line part{line.text.substr(start, nl == std::string::npos ? std::string::npos : nl - start), line.level, line.echo};
+        lines_.push_back(std::move(part));
+        if (scroll_ > 0) ++scroll_; // keep the view where the user scrolled it
+        if (nl == std::string::npos) break;
+        start = nl + 1;
+    }
+    while (lines_.size() > scrollback_) lines_.pop_front();
+    scroll_ = std::min(scroll_, lines_.empty() ? std::size_t{0} : lines_.size() - 1);
+}
+
+void DevConsole::print(std::string text, log::Level level) { push_line({std::move(text), level, false}); }
+
+void DevConsole::add_log(const log::Record& record) {
+    if (record.level < min_level_) return;
+    std::string text = record.category.empty() ? record.message : "[" + record.category + "] " + record.message;
+    push_line({std::move(text), record.level, false});
+}
+
+void DevConsole::pump(ConsoleLogSink& sink) {
+    for (const auto& r : sink.take()) add_log(r);
+}
+
+void DevConsole::clear() noexcept {
+    lines_.clear();
+    scroll_ = 0;
+}
+
+void DevConsole::insert(std::string_view text) {
+    if (text.empty()) return;
+    line_.insert(caret_, text);
+    caret_ += text.size();
+    suggestions_.clear();
+}
+
+void DevConsole::erase_before() {
+    if (caret_ == 0) return;
+    const std::size_t p = prev_char(line_, caret_);
+    line_.erase(p, caret_ - p);
+    caret_ = p;
+    suggestions_.clear();
+}
+
+void DevConsole::erase_after() {
+    if (caret_ >= line_.size()) return;
+    const std::size_t n = next_char(line_, caret_);
+    line_.erase(caret_, n - caret_);
+    suggestions_.clear();
+}
+
+void DevConsole::history_step(int dir) {
+    if (history_.empty()) return;
+    if (history_pos_ == history_.size()) draft_ = line_;
+    if (dir < 0) {
+        if (history_pos_ == 0) return;
+        --history_pos_;
+    } else {
+        if (history_pos_ >= history_.size()) return;
+        ++history_pos_;
+    }
+    line_ = history_pos_ == history_.size() ? draft_ : history_[history_pos_];
+    caret_ = line_.size();
+    suggestions_.clear();
+}
+
+void DevConsole::complete() {
+    // Complete the last word of the last command on the line (after any ';').
+    std::size_t start = caret_;
+    while (start > 0 && word_char(line_[start - 1])) --start;
+    // Only the first word of a command is a name; later words are arguments, except after
+    // help/reset/toggle/find which take a name.
+    std::size_t cmd_start = line_.rfind(';', start == 0 ? 0 : start - 1);
+    cmd_start = cmd_start == std::string::npos ? 0 : cmd_start + 1;
+    while (cmd_start < start && line_[cmd_start] == ' ') ++cmd_start;
+    if (cmd_start != start) {
+        const std::size_t sp = line_.find(' ', cmd_start);
+        const std::string first = line_.substr(cmd_start, sp == std::string::npos ? std::string::npos : sp - cmd_start);
+        const bool takes_name = first == "help" || first == "reset" || first == "toggle";
+        // Second word only.
+        const bool second = sp != std::string::npos && line_.find_first_not_of(' ', sp) == start;
+        if (!takes_name || !second) {
+            suggestions_.clear();
+            return;
+        }
+    }
+    const std::string prefix = line_.substr(start, caret_ - start);
+    std::vector<std::string> names = registry_.complete(prefix);
+    if (names.empty()) {
+        suggestions_.clear();
+        return;
+    }
+    std::string fill = names.size() == 1 ? names.front() + " " : common_prefix(names);
+    if (fill.size() > prefix.size()) {
+        line_.replace(start, caret_ - start, fill);
+        caret_ = start + fill.size();
+    }
+    if (names.size() > 1) {
+        suggestions_ = std::move(names);
+    } else {
+        suggestions_.clear();
+    }
+}
+
+void DevConsole::submit(std::string_view text) {
+    std::string cmd(text);
+    while (!cmd.empty() && cmd.back() == ' ') cmd.pop_back();
+    std::size_t lead = 0;
+    while (lead < cmd.size() && cmd[lead] == ' ') ++lead;
+    cmd.erase(0, lead);
+    line_.clear();
+    caret_ = 0;
+    draft_.clear();
+    suggestions_.clear();
+    scroll_ = 0;
+    if (cmd.empty()) {
+        history_pos_ = history_.size();
+        return;
+    }
+    if (history_.empty() || history_.back() != cmd) history_.push_back(cmd);
+    if (history_.size() > history_cap_) history_.erase(history_.begin(), history_.begin() + static_cast<std::ptrdiff_t>(history_.size() - history_cap_));
+    history_pos_ = history_.size();
+    push_line({"> " + cmd, log::Level::Info, true});
+    if (cmd == "clear" && !registry_.has_command("clear")) {
+        clear();
+        return;
+    }
+    auto r = registry_.execute(cmd);
+    if (!r) {
+        print(r.error().message, log::Level::Error);
+    } else if (!r->empty()) {
+        print(std::move(r).value());
+    }
+}
+
+bool DevConsole::handle(const ConsoleInput& in) {
+    if (in.toggle) {
+        toggle();
+        return true;
+    }
+    if (!open_) return false;
+    if (in.escape) {
+        if (!line_.empty()) {
+            line_.clear();
+            caret_ = 0;
+            suggestions_.clear();
+            history_pos_ = history_.size();
+        } else {
+            set_open(false);
+        }
+        return true;
+    }
+    if (in.ctrl && in.key_l) {
+        clear();
+        return true;
+    }
+    if (in.ctrl && in.key_u) {
+        line_.erase(0, caret_);
+        caret_ = 0;
+        suggestions_.clear();
+        return true;
+    }
+    if (!in.ctrl) insert(clean_text(in.text));
+    if (in.backspace) erase_before();
+    if (in.del) erase_after();
+    if (in.left) {
+        if (in.ctrl) {
+            while (caret_ > 0 && !word_char(line_[caret_ - 1])) --caret_;
+            while (caret_ > 0 && word_char(line_[caret_ - 1])) --caret_;
+        } else {
+            caret_ = prev_char(line_, caret_);
+        }
+    }
+    if (in.right) {
+        if (in.ctrl) {
+            while (caret_ < line_.size() && !word_char(line_[caret_])) ++caret_;
+            while (caret_ < line_.size() && word_char(line_[caret_])) ++caret_;
+        } else {
+            caret_ = next_char(line_, caret_);
+        }
+    }
+    if (in.home) caret_ = 0;
+    if (in.end) caret_ = line_.size();
+    if (in.up) history_step(-1);
+    if (in.down) history_step(+1);
+    if (in.page_up) scroll_ = std::min(scroll_ + page_lines_, lines_.empty() ? std::size_t{0} : lines_.size() - 1);
+    if (in.page_down) scroll_ = scroll_ > page_lines_ ? scroll_ - page_lines_ : 0;
+    if (in.tab) complete();
+    if (in.enter) submit(line_);
+    return true;
+}
+
+ConsoleInput DevConsole::read_input(const platform::InputState& state, float dt) {
+    using platform::Key;
+    ConsoleInput in;
+    in.toggle = state.key_pressed(Key::Grave);
+    in.escape = state.key_pressed(Key::Escape);
+    in.enter = state.key_pressed(Key::Enter);
+    in.tab = state.key_pressed(Key::Tab);
+    in.ctrl = state.key_down(Key::LeftCtrl) || state.key_down(Key::RightCtrl);
+    in.key_l = state.key_pressed(Key::L);
+    in.key_u = state.key_pressed(Key::U);
+    in.text = state.text_input();
+    // Editing keys repeat while held, like a text field.
+    static constexpr std::array kRepeat{Key::Backspace, Key::Delete, Key::Left, Key::Right, Key::Up,
+                                        Key::Down,      Key::PageUp, Key::PageDown};
+    std::array<bool*, kRepeat.size()> out{&in.backspace, &in.del, &in.left, &in.right, &in.up, &in.down, &in.page_up, &in.page_down};
+    repeat_.resize(kRepeat.size());
+    constexpr float kDelay = 0.4f, kRate = 0.035f;
+    const float step = std::clamp(dt, 0.0f, 0.25f);
+    for (std::size_t i = 0; i < kRepeat.size(); ++i) {
+        Repeat& r = repeat_[i];
+        if (state.key_pressed(kRepeat[i])) {
+            *out[i] = true;
+            r.held = 0;
+            r.next = kDelay;
+        } else if (state.key_down(kRepeat[i])) {
+            r.held += step;
+            if (r.held >= r.next) {
+                *out[i] = true;
+                r.next = std::max(r.next + kRate, r.held); // at most one repeat per frame
+            }
+        } else {
+            r = {};
+        }
+    }
+    in.home = state.key_pressed(Key::Home);
+    in.end = state.key_pressed(Key::End);
+    return in;
+}
+
+Status DevConsole::load_history(const fs::Path& path) {
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) return {};
+    auto text = fs::read_text(path, 1u << 20);
+    if (!text) return std::move(text).error();
+    history_.clear();
+    std::size_t start = 0;
+    const std::string& t = *text;
+    while (start <= t.size()) {
+        std::size_t nl = t.find('\n', start);
+        if (nl == std::string::npos) nl = t.size();
+        std::string l = t.substr(start, nl - start);
+        if (!l.empty() && l.back() == '\r') l.pop_back();
+        if (!l.empty()) history_.push_back(std::move(l));
+        start = nl + 1;
+    }
+    if (history_.size() > history_cap_) history_.erase(history_.begin(), history_.begin() + static_cast<std::ptrdiff_t>(history_.size() - history_cap_));
+    history_pos_ = history_.size();
+    return {};
+}
+
+Status DevConsole::save_history(const fs::Path& path) const {
+    std::string text;
+    for (const auto& h : history_) {
+        text += h;
+        text += '\n';
+    }
+    std::error_code ec;
+    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
+    return fs::write_text_atomic(path, text);
+}
+
+void draw_dev_console(ImDrawList* dl, DevConsole& console, float width, float height, float scale, double time,
+                      float height_fraction) {
+    if (!dl || !console.is_open() || width <= 0 || height <= 0) return;
+    scale = std::clamp(scale, 0.5f, 4.0f);
+    ImFont* font = ImGui::GetFont();
+    const float size = std::round(15.0f * scale);
+    const float pad = std::round(8.0f * scale);
+    const float line_h = std::round(size * 1.25f);
+    const float panel_h = std::clamp(height * std::clamp(height_fraction, 0.1f, 1.0f), line_h * 4 + pad * 3, height);
+    dl->AddRectFilled({0, 0}, {width, panel_h}, IM_COL32(12, 14, 18, 225));
+    dl->AddLine({0, panel_h}, {width, panel_h}, IM_COL32(194, 65, 12, 255), std::max(1.0f, 2.0f * scale));
+
+    const auto color_of = [](const DevConsole::Line& l) -> ImU32 {
+        if (l.echo) return IM_COL32(150, 200, 255, 255);
+        switch (l.level) {
+        case log::Level::Error:
+        case log::Level::Fatal: return IM_COL32(255, 110, 100, 255);
+        case log::Level::Warn: return IM_COL32(255, 205, 90, 255);
+        case log::Level::Trace:
+        case log::Level::Debug: return IM_COL32(150, 150, 160, 255);
+        default: return IM_COL32(225, 228, 235, 255);
+        }
+    };
+
+    // Input line at the bottom of the panel, suggestions above it, scrollback above those.
+    const float input_y = panel_h - pad - line_h;
+    const std::vector<std::string>& sugg = console.suggestions();
+    std::string sugg_text;
+    for (std::size_t i = 0; i < sugg.size() && i < 24; ++i) {
+        if (i) sugg_text += "   ";
+        sugg_text += sugg[i];
+    }
+    if (sugg.size() > 24) sugg_text += std::format("   (+{} more)", sugg.size() - 24);
+    const float sugg_h = sugg_text.empty() ? 0.0f : line_h;
+    const float log_bottom = input_y - pad * 0.5f - sugg_h;
+    const std::size_t rows = static_cast<std::size_t>(std::max(1.0f, std::floor((log_bottom - pad) / line_h)));
+    console.set_page_lines(rows > 1 ? rows - 1 : 1);
+
+    const auto& lines = console.lines();
+    const std::size_t end = lines.size() > console.scroll() ? lines.size() - console.scroll() : 0;
+    const std::size_t begin = end > rows ? end - rows : 0;
+    float y = log_bottom - static_cast<float>(end - begin) * line_h;
+    dl->PushClipRect({0, 0}, {width, log_bottom}, true);
+    for (std::size_t i = begin; i < end; ++i, y += line_h) {
+        const auto& l = lines[i];
+        dl->AddText(font, size, {pad, y}, color_of(l), l.text.data(), l.text.data() + l.text.size());
+    }
+    dl->PopClipRect();
+    if (console.scroll() > 0) {
+        const std::string more = std::format("-- {} newer line{} below (PageDown) --", console.scroll(), console.scroll() == 1 ? "" : "s");
+        const ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0, more.c_str());
+        dl->AddText(font, size, {width - pad - ts.x, log_bottom - line_h}, IM_COL32(194, 65, 12, 255), more.c_str());
+    }
+    if (!sugg_text.empty())
+        dl->AddText(font, size, {pad, input_y - sugg_h}, IM_COL32(160, 170, 185, 255), sugg_text.c_str());
+
+    dl->AddRectFilled({0, input_y - pad * 0.25f}, {width, panel_h}, IM_COL32(24, 27, 34, 240));
+    const char* prompt = "> ";
+    const float prompt_w = font->CalcTextSizeA(size, FLT_MAX, 0, prompt).x;
+    dl->AddText(font, size, {pad, input_y}, IM_COL32(194, 65, 12, 255), prompt);
+    const std::string& text = console.line();
+    const float caret_x = font->CalcTextSizeA(size, FLT_MAX, 0, text.data(), text.data() + console.caret()).x;
+    // Keep the caret visible on long lines by shifting the text left.
+    const float avail = width - pad * 2 - prompt_w;
+    const float shift = caret_x > avail - size ? caret_x - (avail - size) : 0.0f;
+    const float tx = pad + prompt_w - shift;
+    dl->PushClipRect({pad + prompt_w, input_y}, {width - pad, input_y + line_h}, true);
+    dl->AddText(font, size, {tx, input_y}, IM_COL32(240, 242, 246, 255), text.data(), text.data() + text.size());
+    if (std::fmod(time, 1.0) < 0.6)
+        dl->AddRectFilled({tx + caret_x, input_y + 1}, {tx + caret_x + std::max(1.0f, scale * 1.5f), input_y + size + 2},
+                          IM_COL32(240, 242, 246, 255));
+    dl->PopClipRect();
+}
+
+bool console_enabled(std::string_view setting, bool packaged) noexcept {
+    if (setting == "off") return false;
+    if (setting == "always") return true;
+    return !packaged;
+}
+
+} // namespace gamut::player

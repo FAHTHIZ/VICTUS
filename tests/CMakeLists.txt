@@ -320,6 +320,7 @@ gamut_add_test(gamut_export_tests
         export/export_tests.cpp
         export/migrate_tests.cpp
         export/mobile_tests.cpp
+        export/dev_console_tests.cpp
         export/validate_tests.cpp
     DEPS GAMUT::Player
     LABELS export)
