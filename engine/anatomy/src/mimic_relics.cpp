@@ -843,6 +843,7 @@ proportion.hip_width 0.024600001
 girth.bust 0.2
 detail.ptosis -1
 detail.cleavage 1
+detail.bust_height 1
 head_size 1
 face.nose_width 0.329
 face.nose_length 0.0533

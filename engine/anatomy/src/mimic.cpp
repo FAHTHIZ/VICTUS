@@ -1839,8 +1839,9 @@ constexpr float kBustLineMin = 0.085f, kBustLineMax = 0.115f;
 // the upper pole, let the lower pole fall further and drop the apex (so the nipple points slightly
 // down); negative values fill the upper pole and lift the apex. The inframammary fold stays put.
 void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J,
-                float ptosis, float cleavage) {
+                float ptosis, float cleavage, float bust_height) {
     if (kside[0] == 0.0f && kside[1] == 0.0f) return;
+    bust_height = std::isfinite(bust_height) ? std::clamp(bust_height, -1.0f, 1.0f) : 0.0f;
     ptosis = std::isfinite(ptosis) ? std::clamp(ptosis, -1.0f, 1.0f) : 0.0f;
     cleavage = std::isfinite(cleavage) ? std::clamp(cleavage, -1.0f, 1.0f) : 0.0f;
     const Vec3 chest = J[std::size_t(layout_index("Chest"))];
@@ -2002,6 +2003,29 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
                 if (h <= 0.0f) continue;
                 const float lift = std::max(0.0f, cleavage);
                 P[p] = q + Vec3{-sx * cleavage * 0.03f * spread * h, lift * 0.018f * spread * h, lift * 0.01f * h};
+            }
+        }
+        // ADR-0682: bust height. The mound with its inframammary fold moves up (or down) as a whole,
+        // 2.5 cm at +1, over a footprint taller than the mound's (the fold travels with it); the
+        // field fades within 4 cm of the midline and under the arm. Its vertical slope stays under
+        // 0.6, so the upper pole compresses smoothly and never folds.
+        if (bust_height != 0.0f && k > 0.0f) {
+            const float gain = std::min(1.0f, k / 0.2f), ru = r_up * 1.25f, rd = r_down * 1.5f;
+            for (std::uint32_t p = 0; p < A.np; ++p) {
+                const Vec3 q = P[p];
+                const float ax = (q.x - chest.x) * sx;
+                if (ax <= 0.0f) continue;
+                const float ex = ndiv((q.x - c.x) * sx, r_med * 1.3f, r_lat * 1.1f), ey = ndiv(q.y - cy, rd, ru);
+                const float e2 = ex * ex + ey * ey;
+                if (e2 >= 1.0f) continue;
+                float w = 0;
+                for (std::size_t s = 0; s < 4; ++s) {
+                    const int j = int(A.joints[p][s]);
+                    if (std::find(kExclude.begin(), kExclude.end(), j) != kExclude.end()) w += A.weights[p][s];
+                }
+                const float mask = (1.0f - smooth(w / 0.35f)) * smooth((q.z - chest.z) / 0.05f) * smooth((n[p].z + 0.3f) / 0.6f);
+                const float h = (1.0f - e2) * (1.0f - e2) * mask * smooth(ax / 0.04f) * gain;
+                if (h > 0.0f) P[p] = q + Vec3{0, bust_height * 0.025f * spread * h, 0};
             }
         }
     }
@@ -2800,7 +2824,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
     apply_girths(A, params.girth, girth_side, P, J);
     apply_bust(A, {side_girth(params.girth, girth_side, std::size_t(Girth::Bust), 0),
                    side_girth(params.girth, girth_side, std::size_t(Girth::Bust), 1)},
-               P, J, params.detail.clamped().ptosis, params.detail.clamped().cleavage);
+               P, J, params.detail.clamped().ptosis, params.detail.clamped().cleavage, params.detail.clamped().bust_height);
     apply_belly(A, params.belly, P, J);
     const mimic::SkinDetail sd = params.detail.clamped();
     Body::LandmarkFade landmark_fade;

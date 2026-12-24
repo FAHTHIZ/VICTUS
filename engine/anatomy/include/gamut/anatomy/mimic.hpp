@@ -106,6 +106,7 @@ struct SkinDetail {
     float landmarks{0}; // surface landmark strength (ADR-0645), 0 .. 2 times
     float ptosis{0};    // breast ptosis (ADR-0657): -1 lifted and firm .. +1 the lower pole and nipple fall
     float cleavage{0};  // ADR-0680: +1 pushed together and up (a push-up top) .. -1 set apart
+    float bust_height{0}; // ADR-0682: the whole breast mound and its fold, -1 2.5 cm lower .. +1 2.5 cm higher
     [[nodiscard]] SkinDetail clamped() const noexcept;
     [[nodiscard]] bool operator==(const SkinDetail&) const noexcept = default;
 };

@@ -9138,6 +9138,18 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Evidence:** `MIMIC: head_size scales the head, its eyes and its expressions, and not the body (ADR-0681)`: at +1 on average_female, the eye spacing is 1.15 times (to 1%), the Head joint, hips and feet do not move, skin 5 cm below the neck joint does not move, the head top rises by more than 1.5 cm, `height_m` follows it, jawOpen's largest delta is 1.15 times (to 3%), the mesh validates, and the `.gbody` line round-trips and clamps. The relic tests pass with Nova's `head_size 1`.
 
+### ADR-0682: Bust height control
+
+**Status:** Accepted (2026-12-24). Session mimic-relics.
+
+**Context:** In the Nova reference the bust sits high: the distance from the chin to the underbust is short, the shape a supportive halter top gives. MIMIC's mound is centred on the scan's nipple site (ADR-0646). Ptosis (ADR-0657) reshapes the lower pole and cleavage (ADR-0680) moves the tissue inwards, but neither moves the whole breast and its inframammary fold up.
+
+**Decision:**
+- `SkinDetail::bust_height` (`.gbody` `detail.bust_height`, -1..1, neutral 0). In `apply_bust`, after the cleavage pass, a smooth field over a footprint taller than the mound's (1.25x above, 1.5x below, so the fold travels with it) moves the skin up by 2.5 cm x spread at +1, or down at -1. The field uses the same arm, neck and back masks as cleavage and fades within 4 cm of the midline. Its vertical slope stays under 0.4, so the upper pole compresses smoothly and never folds.
+- A chest with no mound (zero bust girth) is unchanged. Nova's recipe uses `detail.bust_height 1`.
+
+**Consequences:** The test "MIMIC: bust_height moves the breast mound and its fold, not the sternum or the arms (ADR-0682)" checks that the apex rises and falls by more than 1.2 cm, the midline and upper arm move by less than 2 mm, the masculine chest stays put, and the field round-trips through `.gbody`. Clothing fitted afterwards (the halter top, jacket) follows the new shape. The nipple marks are placed after the shift and stay on the apex.
+
 ### ADR-0950: Draco bitstreams with metadata are refused
 
 **Status:** Accepted (2026-12-23). Amends ADR-0801 (Draco glTF decoding). Session engine-studio-ux-2.

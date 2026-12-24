@@ -4034,6 +4034,58 @@ TEST_CASE("MIMIC: cleavage pushes the breasts together and up, and keeps the ste
     CHECK(moved < 1e-5f);
 }
 
+TEST_CASE("MIMIC: bust_height moves the breast mound and its fold, not the sternum or the arms (ADR-0682)") {
+    const auto apex = [](const Body& b) {
+        const float hy = b.joints[std::size_t(joint(b, "Hips"))].world_position.y;
+        const float ny = b.joints[std::size_t(joint(b, "Neck"))].world_position.y;
+        std::size_t best = 0;
+        for (std::size_t v = 0; v < b.positions.size(); ++v) {
+            const Vec3& q = b.positions[v];
+            if (q.x > 0.05f && q.x < 0.15f && q.y > hy + 0.15f && q.y < ny && q.z > b.positions[best].z) best = v;
+        }
+        return best;
+    };
+    for (const char* id : {"average_female", "slim_female"}) {
+        INFO(id);
+        mimic::Params p = mimic::find_preset(id)->design.resolve();
+        const Body mid = mimic::generate(p);
+        p.detail.bust_height = 1;
+        const Body up = mimic::generate(p);
+        p.detail.bust_height = -1;
+        const Body down = mimic::generate(p);
+        CHECK(validate(up).empty());
+        CHECK(validate(down).empty());
+        const std::size_t ai = apex(mid);
+        const float y0 = mid.positions[ai].y, y1 = up.positions[ai].y, y2 = down.positions[ai].y;
+        INFO(y0 << " " << y1 << " " << y2);
+        CHECK(y1 > y0 + 0.012f);
+        CHECK(y2 < y0 - 0.012f);
+        CHECK(std::fabs(up.positions[ai].x - mid.positions[ai].x) < 1e-3f);
+        const float cx = mid.joints[std::size_t(joint(mid, "Chest"))].world_position.x;
+        const int ua = joint(mid, "UpperArm.L");
+        float moved = 0, arm = 0;
+        for (std::size_t v = 0; v < mid.positions.size(); ++v) {
+            const float d = dist(mid.positions[v], up.positions[v]);
+            if (std::fabs(mid.positions[v].x - cx) < 0.005f) moved = std::max(moved, d);
+            if (int(mid.skin_joints[v][0]) == ua && mid.skin_weights[v][0] > 0.9f) arm = std::max(arm, d);
+        }
+        CHECK(moved < 0.002f);
+        CHECK(arm < 0.002f);
+    }
+    mimic::Design d;
+    d.raw.detail.bust_height = -0.5f;
+    const std::string txt = mimic::write_text(d);
+    CHECK(txt.find("detail.bust_height -0.5") != std::string::npos);
+    CHECK(mimic::parse_text(txt).design.raw.detail.bust_height == doctest::Approx(-0.5f));
+    mimic::Params m = mimic::find_preset("athletic_male")->design.resolve();
+    const Body a = mimic::generate(m);
+    m.detail.bust_height = 1;
+    const Body b = mimic::generate(m);
+    float moved = 0;
+    for (std::size_t v = 0; v < a.positions.size(); ++v) moved = std::max(moved, dist(a.positions[v], b.positions[v]));
+    CHECK(moved < 1e-5f);
+}
+
 TEST_CASE("MIMIC: head_size scales the head, its eyes and its expressions, and not the body (ADR-0681)") {
     mimic::Params p = mimic::find_preset("average_female")->design.resolve();
     const Body a = mimic::generate(p);
