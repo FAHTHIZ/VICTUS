@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0983: `gamut_editor --profile` writes the Studio's frame profile
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** The player has `gamut run --profile` (ADR-0061), but the Studio could only be profiled by opening the Profiler window by hand, so its frame cost could not be measured from a script, compared between commits or recorded in a validation run.
+
+**Decision:** `gamut_editor <project> --frames N --profile FILE` writes `profiler::report_json` of the Studio's continuous frame profiler (the last 300 frames: frame-time percentiles and per-scope totals, the same JSON as the player's `--profile`) when the run ends.
+
+**Consequences:** On the 3D template at 1600x900 (Release, 2-core sandbox, Mesa lavapipe, 60 frames) the Studio took about 3.7 s per frame while its CPU zones (viewport recording, thumbnails, UI) added up to about 65 ms: on software rendering nearly all of the time is the rasteriser, not Studio code. Studio frames on physical GPUs still need measuring.
+
 ### ADR-0982: GPU strand deform from guides
 
 **Status:** Accepted (2026-12-24).

@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio profiling from the command line (ADR-0983): `gamut_editor <project> --frames N --profile FILE` writes the frame profiler summary (frame-time percentiles and the costliest scopes) when the run ends, like `gamut run --profile`.
 - Groom GPU deform (ADR-0982): on devices with compute, render strands are interpolated from the simulated guides by a compute shader that writes the strand palette directly, so the CPU no longer rebuilds every strand each frame and only guide points are uploaded; devices without compute keep the CPU path.
 - Groom performance: `deform_strands` runs 8 strands at a time in structure-of-arrays form so the per-point frame vectorises, and blends without per-weight branches; a full scalp (24 457 strands x 13 points) deforms in 10.6 ms instead of 21.2 ms single-threaded, same output (ADR-0981 follow-up).
 - Groom simulation (ADR-0981): hair now follows the head (velocity shock propagation with speed thresholds, `SimSettings::follow`), neighbouring strands move together through grid hair friction (`hair_friction`), a sag-free solve (`GuideSim::settle_rest`, run by the runtime at load) keeps a styled groom in its grown shape under gravity, and grooms on a skinned mesh collide with up to 8 capsules fitted to the neck, chest, shoulders and upper arms.

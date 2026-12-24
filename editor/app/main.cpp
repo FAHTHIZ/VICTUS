@@ -5,6 +5,7 @@
 // Automation (CI, screenshots, docs):
 //   --frames N        exit after N frames
 //   --screenshot PNG  write the final frame
+//   --profile JSON    write the frame profiler summary (frame times, top scopes) on exit
 //   --play            enter play mode after opening the project
 //   --show WINDOW     open a window after opening (input-actions, network, asset-store, ...)
 //   --host            enter play mode as a listen server (--port, default 27960)
@@ -16,6 +17,7 @@
 //   --safe-mode       open projects in safe mode (ADR-0101)
 //   --demo FILE       play a timeline of Studio actions (ADR-0396, gamut/editor/demo_script.hpp)
 //   --record PATH     write every shown frame as raw RGBA8 to PATH (a file or a fifo read by ffmpeg)
+#include "gamut/core/profiler.hpp"
 #include "gamut/core/build_info.hpp"
 #include "gamut/core/cli.hpp"
 #include "gamut/core/crash.hpp"
@@ -74,6 +76,7 @@ int main(int argc, char** argv) {
         .option("name", "project name for --new (default: folder name)")
         .option("frames", "exit after N frames (0 = run until closed)", "0")
         .option("screenshot", "write the last frame to this PNG")
+        .option("profile", "write the frame profiler summary (last 300 frames) to this JSON file on exit")
         .option("width", "window width", "1600")
         .option("height", "window height", "900")
         .option("data-dir", "override the user data directory")
@@ -546,6 +549,15 @@ int main(int argc, char** argv) {
         }
     }
     ed.set_frame_pump({});
+    if (const std::string path = args.get("profile"); !path.empty()) {
+        std::FILE* f = std::fopen(path.c_str(), "wb");
+        const std::string text = profiler::report_json(ed.profiler_report());
+        if (!f || std::fwrite(text.data(), 1, text.size(), f) != text.size())
+            exit_code = fail("profile", make_error(ErrorCode::IoError, "could not write " + path));
+        else
+            GAMUT_LOG_INFO("editor", "wrote {}", path);
+        if (f) std::fclose(f);
+    }
     GAMUT_LOG_INFO("editor", "redraw: {} idle waits ({})", idle_waits, editor::redraw_mode_name(ed.redraw_mode()));
     if (record) std::fclose(record);
     if (demo) ed.set_game_input_override(nullptr);
