@@ -155,6 +155,50 @@ TEST_CASE("groom field: hair follows a turning head without passing through it")
     CHECK(sim.stats().max_penetration < 0.002f);
 }
 
+TEST_CASE("groom field: node distances match the analytic distance on a concave surface") {
+    // A torus (ring 0.08, tube 0.03), wound outward: nearest triangles change across the hole,
+    // which a sweep with too few rounds or neighbours would get wrong.
+    Surface s;
+    const int rings = 48, sides = 24;
+    for (int i = 0; i <= rings; ++i)
+        for (int j = 0; j <= sides; ++j) {
+            const float u = 2 * kPi * static_cast<float>(i) / rings, v = 2 * kPi * static_cast<float>(j) / sides;
+            const Vec3 c{std::cos(u) * 0.08f, 0, std::sin(u) * 0.08f};
+            const Vec3 n{std::cos(u) * std::cos(v), std::sin(v), std::sin(u) * std::cos(v)};
+            s.positions.push_back(c + n * 0.03f);
+            s.normals.push_back(n);
+        }
+    for (int i = 0; i < rings; ++i)
+        for (int j = 0; j < sides; ++j) {
+            const auto a = static_cast<std::uint32_t>(i * (sides + 1) + j), b = a + static_cast<std::uint32_t>(sides + 1);
+            s.indices.insert(s.indices.end(), {a, a + 1, b, a + 1, b + 1, b});
+        }
+    const DistanceField f = build_distance_field(s);
+    REQUIRE_FALSE(f.empty());
+    float worst = 0;
+    int checked = 0;
+    std::uint32_t seed = 12345;
+    for (int n = 0; n < 400; ++n) {
+        seed = seed * 1664525u + 1013904223u;
+        const int x = static_cast<int>(seed % static_cast<std::uint32_t>(f.nx));
+        seed = seed * 1664525u + 1013904223u;
+        const int y = static_cast<int>(seed % static_cast<std::uint32_t>(f.ny));
+        seed = seed * 1664525u + 1013904223u;
+        const int z = static_cast<int>(seed % static_cast<std::uint32_t>(f.nz));
+        const Vec3 p = f.origin + Vec3{static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)} * f.cell;
+        // Analytic torus distance (the mesh is within about 0.4 mm of it).
+        const float q = std::sqrt(p.x * p.x + p.z * p.z) - 0.08f;
+        const float exact = std::sqrt(q * q + p.y * p.y) - 0.03f;
+        const float d = f.d[static_cast<std::size_t>((z * f.ny + y) * f.nx + x)];
+        worst = std::max(worst, std::abs(d - exact));
+        ++checked;
+    }
+    MESSAGE("torus: worst node error " << worst << " m over " << checked << " nodes, cell " << f.cell << " m");
+    CHECK(worst < 0.001f);
+    CHECK(f.sample({0.08f, 0, 0}) < -0.025f); // inside the tube
+    CHECK(f.sample({0, 0, 0}) > 0.045f);      // in the hole
+}
+
 TEST_CASE("groom field: building a head-sized field is quick") {
     const Surface h = ellipsoid({0.08f, 0.1f, 0.12f});
     const auto t0 = std::chrono::steady_clock::now();

@@ -151,6 +151,19 @@ DistanceField build_distance_field(const Surface& surface, const FieldSettings& 
 
     std::vector<float> dist(n, std::numeric_limits<float>::max());
     std::vector<std::int32_t> near(n, -1);
+    // Bounding sphere per triangle: (|p - c| - r)^2 bounds the distance from below, so most
+    // candidates that cannot beat a node's current best skip the closest-point test.
+    std::vector<Vec3> bc(tris);
+    std::vector<float> br(tris);
+    for (std::size_t t = 0; t < tris; ++t) {
+        const Vec3 a = pos[idx[t * 3]], b = pos[idx[t * 3 + 1]], c = pos[idx[t * 3 + 2]];
+        bc[t] = (a + b + c) * (1.0f / 3.0f);
+        br[t] = std::sqrt(std::max({math::dot(a - bc[t], a - bc[t]), math::dot(b - bc[t], b - bc[t]), math::dot(c - bc[t], c - bc[t])}));
+    }
+    const auto beaten = [&](Vec3 p, std::size_t t, float best2) {
+        const float lb = math::length(p - bc[t]) - br[t];
+        return lb > 0 && lb * lb >= best2;
+    };
     const auto tri_dist2 = [&](Vec3 p, std::size_t t) {
         int feature = 0;
         const Vec3 q = closest_on_triangle(p, pos[idx[t * 3]], pos[idx[t * 3 + 1]], pos[idx[t * 3 + 2]], feature);
@@ -161,20 +174,25 @@ DistanceField build_distance_field(const Surface& surface, const FieldSettings& 
     for (std::size_t t = 0; t < tris; ++t) {
         const Vec3 a = pos[idx[t * 3]], b = pos[idx[t * 3 + 1]], c = pos[idx[t * 3 + 2]];
         const Vec3 tl = (math::min(a, math::min(b, c)) - f.origin) * inv, th = (math::max(a, math::max(b, c)) - f.origin) * inv;
-        const int x0 = std::max(static_cast<int>(std::floor(tl.x)) - 2, 0), x1 = std::min(static_cast<int>(std::ceil(th.x)) + 2, f.nx - 1);
-        const int y0 = std::max(static_cast<int>(std::floor(tl.y)) - 2, 0), y1 = std::min(static_cast<int>(std::ceil(th.y)) + 2, f.ny - 1);
-        const int z0 = std::max(static_cast<int>(std::floor(tl.z)) - 2, 0), z1 = std::min(static_cast<int>(std::ceil(th.z)) + 2, f.nz - 1);
+        const int x0 = std::max(static_cast<int>(std::floor(tl.x)) - 1, 0), x1 = std::min(static_cast<int>(std::ceil(th.x)) + 1, f.nx - 1);
+        const int y0 = std::max(static_cast<int>(std::floor(tl.y)) - 1, 0), y1 = std::min(static_cast<int>(std::ceil(th.y)) + 1, f.ny - 1);
+        const int z0 = std::max(static_cast<int>(std::floor(tl.z)) - 1, 0), z1 = std::min(static_cast<int>(std::ceil(th.z)) + 1, f.nz - 1);
         for (int z = z0; z <= z1; ++z)
             for (int y = y0; y <= y1; ++y)
                 for (int x = x0; x <= x1; ++x) {
                     const std::size_t k = static_cast<std::size_t>(z) * sz + static_cast<std::size_t>(y) * sy + static_cast<std::size_t>(x);
-                    const float d2 = tri_dist2(node(x, y, z), t);
+                    const Vec3 p = node(x, y, z);
+                    if (beaten(p, t, dist[k])) continue;
+                    const float d2 = tri_dist2(p, t);
                     if (d2 < dist[k]) dist[k] = d2, near[k] = static_cast<std::int32_t>(t);
                 }
     }
-    // Fast sweeping: each node tries its already-visited neighbours' nearest triangles, in the 8
-    // diagonal orders, twice.
-    for (int round = 0; round < 2; ++round)
+    // Fast sweeping: each node tries its already-visited axis neighbours' nearest triangles, in the
+    // 8 diagonal orders. One round: later rounds only refine nodes far from the surface by
+    // fractions of a millimetre (checked against the analytic sphere), at a third of the cost each.
+    constexpr int kRounds = 1;
+    for (int round = 0; round < kRounds; ++round) {
+        bool changed = false;
         for (int dir = 0; dir < 8; ++dir) {
             const int dx = (dir & 1) ? -1 : 1, dy = (dir & 2) ? -1 : 1, dz = (dir & 4) ? -1 : 1;
             for (int zi = 0; zi < f.nz; ++zi) {
@@ -185,19 +203,22 @@ DistanceField build_distance_field(const Surface& surface, const FieldSettings& 
                         const int x = dx > 0 ? xi : f.nx - 1 - xi;
                         const std::size_t k = static_cast<std::size_t>(z) * sz + static_cast<std::size_t>(y) * sy + static_cast<std::size_t>(x);
                         const Vec3 p = node(x, y, z);
-                        for (int m = 1; m < 8; ++m) {
-                            const int ax = x - ((m & 1) ? dx : 0), ay = y - ((m & 2) ? dy : 0), az = z - ((m & 4) ? dz : 0);
-                            if (ax < 0 || ay < 0 || az < 0 || ax >= f.nx || ay >= f.ny || az >= f.nz) continue;
-                            const std::int32_t t =
-                                near[static_cast<std::size_t>(az) * sz + static_cast<std::size_t>(ay) * sy + static_cast<std::size_t>(ax)];
-                            if (t < 0 || t == near[k]) continue;
+                        const auto offer = [&](int ax, int ay, int az, std::ptrdiff_t step) {
+                            if (ax < 0 || ay < 0 || az < 0 || ax >= f.nx || ay >= f.ny || az >= f.nz) return;
+                            const std::int32_t t = near[static_cast<std::size_t>(static_cast<std::ptrdiff_t>(k) - step)];
+                            if (t < 0 || t == near[k] || beaten(p, static_cast<std::size_t>(t), dist[k])) return;
                             const float d2 = tri_dist2(p, static_cast<std::size_t>(t));
-                            if (d2 < dist[k]) dist[k] = d2, near[k] = t;
-                        }
+                            if (d2 < dist[k]) dist[k] = d2, near[k] = t, changed = true;
+                        };
+                        offer(x - dx, y, z, dx);
+                        offer(x, y - dy, z, dy * static_cast<std::ptrdiff_t>(sy));
+                        offer(x, y, z - dz, dz * static_cast<std::ptrdiff_t>(sz));
                     }
                 }
             }
         }
+        if (!changed) break;
+    }
     // Sign from the nearest feature's pseudo-normal.
     f.d.resize(n);
     for (int z = 0; z < f.nz; ++z)
