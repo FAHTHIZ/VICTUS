@@ -7,6 +7,7 @@
 #include "gamut/graph/graph.hpp"
 #include "gamut/gameplay/gameplay.hpp"
 #include "gamut/gameui/gameui.hpp"
+#include "gamut/particles/particles.hpp"
 #include "gamut/physics/physics.hpp"
 #include "gamut/scene/prefab.hpp"
 #include "gamut/scene/reflect.hpp"
@@ -1340,6 +1341,40 @@ return { lamp:visible(), ghost:visible() }
     CHECK(json::stringify(*r, false) == "[false,false]");
     CHECK_FALSE(g.scene.world().get<scene::LightComponent>(lamp)->enabled);
     CHECK(g.scene.world().get<scene::SpriteComponent>(ghost)->tint.a == doctest::Approx(0.5f));
+}
+
+TEST_CASE("behaviours: Hide and Show switch particle emitters and 3D text under the target (ADR-1055)") {
+    Game g;
+    g.ground_2d({0, -0.5f}, {60, 1});
+    g.player_2d({0, 0.6f});
+    const Entity torch = g.sprite("Torch", {12, 0.5f});
+    const Entity fire = g.scene.create("Fire", torch);
+    g.scene.world().add<particles::ParticleEmitterComponent>(fire).emitting = true;
+    const Entity label = g.scene.create("Label", torch);
+    g.scene.world().add<gameplay::TextRenderComponent>(label).text = "Torch";
+    const Entity zone = g.sprite("Zone", {3, 0.5f});
+    auto& tr = g.scene.world().add<TriggerComponent>(zone);
+    tr.action = TriggerAction::Hide;
+    tr.target = "Torch";
+    tr.once = true;
+    g.run(10);
+    CHECK(g.scene.world().get<particles::ParticleEmitterComponent>(fire)->emitting);
+    g.input.set_key("D", true);
+    for (int i = 0; i < 80 && g.scene.world().get<particles::ParticleEmitterComponent>(fire)->emitting; ++i) g.run(1);
+    g.input.set_key("D", false);
+    CHECK_FALSE(g.scene.world().get<particles::ParticleEmitterComponent>(fire)->emitting);
+    CHECK_FALSE(g.scene.world().get<gameplay::TextRenderComponent>(label)->visible);
+    CHECK_FALSE(g.scene.world().get<scene::SpriteComponent>(torch)->visible);
+    // Scripts switch an emitter on its own entity too.
+    auto r = g.host->eval(R"lua(
+local fire = scene.find("Fire")
+local before = fire:visible()
+fire:set_visible(true)
+return { before, fire:visible() }
+)lua", &g.scene);
+    REQUIRE(r.ok());
+    CHECK(json::stringify(*r, false) == "[false,true]");
+    CHECK(g.scene.world().get<particles::ParticleEmitterComponent>(fire)->emitting);
 }
 
 TEST_CASE("behaviours: visual scripts hurt, heal, score and win through ready-made Behaviour event nodes") {

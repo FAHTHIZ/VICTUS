@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Trigger Show and Hide also switch particle emitters (Hide clears live particles) and 3D text under the target, and `entity:set_visible` works on an emitter (ADR-1055).
 - The in-game developer console has game commands: `scene.list`, `scene.load <name>`, `scene.reload`, `scene.current`, `game.paused`, `physics.gravity` and `stats` (ADR-1054).
 - Post-process volumes can be spheres: `shape` Sphere with a `radius` (scaled by the entity) applies inside it and fades over `blend_distance` outside (ADR-1053).
 - Animation clips can ping-pong: the clip list and Model Import Settings offer Ping-Pong next to Loop and Once, and Animators and single-clip controller states play forward then backward with markers firing both ways (ADR-1052).

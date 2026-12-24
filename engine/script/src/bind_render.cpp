@@ -156,7 +156,8 @@ int entity_text(lua_State* L) {
 }
 
 // entity:set_visible(bool): the UiCanvas when the entity is a canvas root, else its UiRect, else
-// its MeshRenderer, else its Sprite, else its Light or Light2D (`enabled`, ADR-0394).
+// its MeshRenderer, else its Sprite, else its Light or Light2D (`enabled`, ADR-0394), else its
+// TextRender, else its ParticleEmitter (hiding stops emission and clears live particles, ADR-1055).
 int entity_set_visible(lua_State* L) {
     auto& s = scene_of(L);
     const Entity e = check_live(L, 1, s);
@@ -168,7 +169,10 @@ int entity_set_visible(lua_State* L) {
     else if (auto* l = s.world().get<scene::LightComponent>(e)) l->enabled = v;
     else if (auto* l2 = s.world().get<gameplay::Light2DComponent>(e)) l2->enabled = v;
     else if (auto* tr = s.world().get<gameplay::TextRenderComponent>(e)) tr->visible = v;
-    else luaL_error(L, "entity has no UiRect, UiCanvas, MeshRenderer, Sprite, Light, Light2D or TextRender component");
+    else if (auto* pe = s.world().get<particles::ParticleEmitterComponent>(e)) {
+        if (pe->emitting != v) (void)particles::reset(s, e);
+        pe->emitting = v;
+    } else luaL_error(L, "entity has no UiRect, UiCanvas, MeshRenderer, Sprite, Light, Light2D, TextRender or ParticleEmitter component");
     return 0;
 }
 
@@ -182,6 +186,7 @@ int entity_visible(lua_State* L) {
     else if (const auto* l = s.world().get<scene::LightComponent>(e)) lua_pushboolean(L, l->enabled);
     else if (const auto* l2 = s.world().get<gameplay::Light2DComponent>(e)) lua_pushboolean(L, l2->enabled);
     else if (const auto* tr = s.world().get<gameplay::TextRenderComponent>(e)) lua_pushboolean(L, tr->visible);
+    else if (const auto* pe = s.world().get<particles::ParticleEmitterComponent>(e)) lua_pushboolean(L, pe->emitting);
     else lua_pushnil(L);
     return 1;
 }

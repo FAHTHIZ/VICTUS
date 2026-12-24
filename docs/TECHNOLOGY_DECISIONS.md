@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1055: Trigger Show and Hide switch particle emitters and 3D text
+
+**Status:** Accepted (2026-12-24). Extends ADR-0394.
+
+**Context.** A Trigger's Show and Hide actions switched meshes, sprites, lights and 2D lights of the target and its children, but a torch's flame, a smoke plume or a floating name label stayed on after the torch was hidden. Builders had to add a script or keep effects outside the hidden tree. Unity's `SetActive(false)` and Unreal's hidden-in-game flag take a whole actor, emitters included.
+
+**Decision.** `set_visible_tree` also sets `TextRenderComponent::visible`, and for a `ParticleEmitterComponent` turns emission off on Hide and on on Show; when the state changes it calls `particles::reset`, so Hide removes the live particles at once (no smoke left hanging in the air) and Show starts a fresh cycle with its burst. `entity:set_visible` and `entity:visible` fall back to the emitter (its `emitting` flag) after TextRender, so scripts reach the same switch.
+
+**Consequences.** Hiding a group hides everything that draws in it. Show turns on an emitter that was authored as not emitting (one only a script fires); keep such emitters outside the shown tree. Not covered: decals, line renderers and audio sources under the target. Evidence: `gamut_script_tests` "behaviours: Hide and Show switch particle emitters and 3D text under the target (ADR-1055)".
+
 ### ADR-1054: Game commands in the developer console
 
 **Status:** Accepted (2026-12-24). Extends ADR-1001 and ADR-1003.

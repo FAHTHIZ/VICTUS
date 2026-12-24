@@ -10,6 +10,7 @@
 #include "gamut/gameplay/framework.hpp"
 #include "gamut/gameplay/gameplay.hpp"
 #include "gamut/gameui/localization.hpp"
+#include "gamut/particles/particles.hpp"
 #include "gamut/scene/prefab.hpp"
 #include "gamut/scene/reflect.hpp"
 
@@ -1148,6 +1149,8 @@ void light_flickers(ScriptHost::Impl& h, Scene& s, float dt, bool active) {
 // Trigger Show / Hide (ADR-0394): meshes, sprites, lights and 2D lights of the target and
 // everything under it. Sprites keep their tint (a half-transparent ghost comes back half
 // transparent) and lights their intensity, so a Flashlight or LightFlicker on them carries on.
+// Particle emitters and 3D text follow too (ADR-1055): Hide stops emission and clears the live
+// particles at once, Show starts emission again (a fresh cycle, so its burst plays).
 void set_visible_tree(Scene& s, Entity root, bool visible) {
     std::vector<Entity> todo{root};
     for (std::size_t i = 0; i < todo.size() && i < 4096; ++i) {
@@ -1156,6 +1159,11 @@ void set_visible_tree(Scene& s, Entity root, bool visible) {
         if (auto* sp = s.world().get<scene::SpriteComponent>(e)) sp->visible = visible;
         if (auto* l = s.world().get<scene::LightComponent>(e)) l->enabled = visible;
         if (auto* l2 = s.world().get<gameplay::Light2DComponent>(e)) l2->enabled = visible;
+        if (auto* tr = s.world().get<gameplay::TextRenderComponent>(e)) tr->visible = visible;
+        if (auto* pe = s.world().get<particles::ParticleEmitterComponent>(e)) {
+            if (pe->emitting != visible) (void)particles::reset(s, e);
+            pe->emitting = visible;
+        }
         for (const Entity c : s.children(e)) todo.push_back(c);
     }
 }
