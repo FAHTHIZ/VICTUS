@@ -2,7 +2,7 @@
 // MIMIC photo face fit driver (ADR-0670): fits a head to a landmark file from
 // detect_landmarks.py and prints the result as .gbody text plus expression weights.
 //
-//   photo_fit PHOTO.landmarks [preset=ID] [slider=NAME:V,...] [iterations=8] [face_limit=1] [no_expr] [overlay=OUT.txt]
+//   photo_fit PHOTO.landmarks [preset=ID | gbody=START.gbody] [slider=NAME:V,...] [iterations=8] [face_limit=1] [no_expr] [overlay=OUT.txt]
 //
 // `overlay` writes "x y fx fy" per landmark (detected, fitted) for tools/anatomy/fit/overlay.py.
 // Not part of the build; compile like tools/anatomy/review/mimic_look.cpp.
@@ -15,6 +15,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <sstream>
+#include <fstream>
 
 using namespace gamut::anatomy;
 
@@ -58,6 +60,12 @@ int main(int argc, char** argv) {
             const mimic::Preset* p = mimic::find_preset(v);
             if (!p) return std::fprintf(stderr, "unknown preset %s\n", v.c_str()), 2;
             d = p->design;
+        } else if (k == "gbody") { // start from a .gbody design (and pull towards it)
+            std::ifstream in(v);
+            if (!in) return std::fprintf(stderr, "cannot read %s\n", v.c_str()), 2;
+            std::stringstream ss;
+            ss << in.rdbuf();
+            d = mimic::parse_text(ss.str()).design;
         } else if (k == "slider") { // name:value,... start sliders on top of the preset (mimic::sliders())
             for (std::size_t at = 0; at < v.size();) {
                 const std::size_t comma = std::min(v.find(',', at), v.size());

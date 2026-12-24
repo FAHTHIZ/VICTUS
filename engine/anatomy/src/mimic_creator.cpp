@@ -52,6 +52,25 @@ Design make(float height_cm, std::initializer_list<SliderValue> values) {
     return d;
 }
 
+// ADR-0665: a designed, conventionally handsome leading man. The head identity and face shapes
+// started from a photo fit (tools/anatomy/fit) of a generated, non-identifiable reference portrait
+// and were then tuned by eye on gray clay renders; the body sliders give a lean athletic V-shape.
+struct HeadValue {
+    int component; // 0..19 (head00..head19)
+    float v;
+};
+struct FaceValue {
+    std::string_view name;
+    float v;
+};
+Design with_face(Design d, std::initializer_list<HeadValue> head, std::initializer_list<FaceValue> face) {
+    for (const HeadValue& h : head) d.raw.identity[std::size_t(20 + h.component)] = h.v;
+    for (const FaceValue& f : face)
+        for (std::size_t i = 0; i < kFaceShapeCount; ++i)
+            if (kFaceShapes[i].name == f.name) d.raw.face[i] = f.v;
+    return d;
+}
+
 std::vector<Preset> build_presets() {
     using S = Slider;
     return {
@@ -59,6 +78,17 @@ std::vector<Preset> build_presets() {
         {"average_male", "Average male", make(177, {{S::Frame, 0.6f}})},
         {"average_female", "Average female", make(164, {{S::FaceCharacter, -0.5f}, {S::Frame, -0.6f}, {S::Belly, -0.5f}})},
         {"athletic_male", "Athletic male", make(183, {{S::Frame, 0.7f}, {S::Muscle, 0.8f}, {S::Fullness, -0.3f}, {S::ShoulderWidth, 2}})},
+        {"leading_male", "Leading man",
+         with_face(make(183, {{S::Frame, 0.7f}, {S::Fullness, -0.5f}, {S::Muscle, 0.7f}, {S::FaceCharacter, 1}, {S::Neck, 2},
+                              {S::Chest, 6}, {S::Waist, -6}, {S::ShoulderWidth, 3}, {S::Belly, -0.7f}, {S::UpperArm, 2},
+                              {S::Thigh, 3}, {S::Calf, 1}}),
+                   {{0, -1.55f}, {1, -1.5f}, {2, -0.87f}, {3, -0.42f}, {4, -0.1f}, {5, -0.9f}, {6, -0.68f}, {7, -0.56f},
+                    {9, 0.04f}, {10, 0.99f}, {11, -0.03f}, {14, -0.05f}, {15, 0.05f}},
+                   {{"nose_width", -1.0f}, {"nose_length", -0.2f}, {"nose_bridge", 0.59f}, {"cheekbones", 1.0f},
+                    {"cheek_fullness", -0.68f}, {"jaw_width", 0.2f}, {"chin_projection", 0.9f}, {"chin_height", 0.5f},
+                    {"chin_width", 0.2f}, {"upper_lip", 1.0f}, {"lower_lip", 1.0f}, {"mouth_width", 0.2f},
+                    {"brow_ridge", -0.3f}, {"forehead", -0.1f}, {"eye_spacing", -0.09f}, {"eye_depth", 0.45f},
+                    {"eye_tilt", 0.28f}, {"eye_size", 1.0f}, {"eye_open", 0.6f}})},
         {"athletic_female", "Athletic female", make(170, {{S::FaceCharacter, -0.5f}, {S::Frame, -0.6f}, {S::Muscle, 0.6f}, {S::Fullness, -0.3f}, {S::Belly, -0.8f}})},
         {"heavy_male", "Heavy male", make(176, {{S::Frame, 0.5f}, {S::Fullness, 0.7f}})},
         {"heavy_female", "Heavy female", make(163, {{S::FaceCharacter, -0.4f}, {S::Frame, -0.5f}, {S::Fullness, 0.7f}, {S::Hips, 4}})},

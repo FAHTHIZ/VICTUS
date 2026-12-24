@@ -114,7 +114,7 @@ int main(int argc, char** argv) {
     float hair_len = 1.0f, hair_density = 1.0f;
     std::uint32_t hair_seed = 0; // 0: seed + 1
     std::array<float, 3> hair_rgb{-1, -1, -1};
-    bool corr = true, posefit = true;
+    bool corr = true, posefit = true, clay = false;
     std::uint64_t seed = 0;
     int W = 640, H = 800, ss = 3, lod = 0;
     // rlook=N (ADR-0632): start from mimic::random_look(N); later keys override it.
@@ -165,6 +165,7 @@ int main(int argc, char** argv) {
         else if (k == "pose") pose_id = v; // anatomy::poses() id, skinned on the CPU
         else if (k == "posefit") posefit = f != 0.0f; // fit hanging arms to the body (ADR-0649)
         else if (k == "corr") corr = f != 0.0f; // apply MIMIC pose correctives (ADR-0621) when posed
+        else if (k == "clay") clay = f != 0.0f; // neutral grey skin, no colour maps: judge the shape alone
         else if (k == "ty") target_dy = f;
         else if (k == "tx") target_dx = f;
         else if (k == "face")
@@ -515,6 +516,7 @@ int main(int argc, char** argv) {
                         if (part.alpha_cutoff > 0 && c[3] < part.alpha_cutoff) continue; // alpha mask (hair cards)
                         alb = Vec3{alb.x * s2l(std::uint8_t(c[0] * 255)), alb.y * s2l(std::uint8_t(c[1] * 255)), alb.z * s2l(std::uint8_t(c[2] * 255))};
                     }
+                    if (clay && part.name == "skin") alb = Vec3{0.42f, 0.42f, 0.42f};
                     float rough = part.roughness, ao = 1;
                     if (to.t) {
                         const auto o = to.at(u, v);

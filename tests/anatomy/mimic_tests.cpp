@@ -1764,6 +1764,31 @@ TEST_CASE("MIMIC: body sliders follow their meaning and every slider extreme is 
         }
 }
 
+TEST_CASE("MIMIC (ADR-0665): the leading man preset is a lean V-shape with a designed face") {
+    const mimic::Preset* lead = mimic::find_preset("leading_male");
+    REQUIRE(lead != nullptr);
+    const Body b = mimic::generate(lead->design.resolve());
+    CHECK(validate(b).empty());
+    const Measurements m = measure(b);
+    const Measurements avg = measure(mimic::generate(mimic::find_preset("average_male")->design.resolve()));
+    // Athletic V-shape: chest at least 1.3x the waist (average_male is about 1.14x), waist well
+    // under the average man's, shoulders broader than his.
+    CHECK(m.chest_cm > 1.3f * m.waist_cm);
+    CHECK(m.waist_cm < avg.waist_cm - 15.0f);
+    CHECK(m.shoulder_width_cm > avg.shoulder_width_cm + 1.5f);
+    // The face is designed, not the mean: head identity and face shapes are set and in range.
+    float head = 0, face = 0;
+    for (std::size_t i = 20; i < 40; ++i) head += std::fabs(lead->design.raw.identity[i]);
+    for (const float f : lead->design.raw.face) {
+        CHECK(std::fabs(f) <= 1.0f);
+        face += std::fabs(f);
+    }
+    CHECK(head > 5.0f);
+    CHECK(face > 5.0f);
+    // A .gbody round trip keeps the design.
+    CHECK(mimic::parse_text(mimic::write_text(lead->design)).design == lead->design);
+}
+
 TEST_CASE("MIMIC: presets and seeded Generate give valid, distinct bodies") {
     const auto list = mimic::presets();
     REQUIRE(list.size() >= 10);
