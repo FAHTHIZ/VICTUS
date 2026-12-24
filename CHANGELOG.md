@@ -6,7 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
-- Groom benchmarks: `gamut_bench_groom` measures the guide simulation step, full and reduced strand deform and the cook on the default scalp; the simulation step is about 9 % faster (the attached rest pose is computed once per substep and the local-shape rotation is applied without a quaternion).
+- Groom benchmarks: `gamut_bench_groom` measures the guide simulation step, full and reduced strand deform and the cook on the default scalp; the simulation step is about 35 % faster (1.70 ms to 1.10 ms for the default scalp on one thread): the substep steps 8 guides at a time in structure-of-arrays form with bit-identical results, places the attached rest pose once per substep and applies the local-shape rotation without a quaternion.
 - Groom roots follow morph targets (ADR-0991): grooms on a character mesh apply the mesh's blend shapes to the root vertices before skinning, with the same weights the mesh draws with, so beards, moustaches and brows move with expressions. Only the vertices the roots read are morphed.
 - Halter tops (ADR-0774): `wear crop_top neck 0.2 plunge 0.2 halter 0.028` gives a top a level upper edge with bare shoulders and back and two straps rising from beside the V to the neck.
 - Sequencer keys on the system clipboard (ADR-0990): copied keys can be pasted into another Studio or a later session, and copied as text into bug reports.

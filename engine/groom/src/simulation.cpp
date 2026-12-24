@@ -183,6 +183,7 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
     const float vmax = s.max_speed * h;
     const float gs = std::clamp(s.global_stiffness, 0.0f, 1.0f), ls = std::clamp(s.local_stiffness, 0.0f, 1.0f);
     const float margin = s.collision_margin;
+    const float fric = std::clamp(s.friction, 0.0f, 1.0f);
     const bool windy = math::dot(s.wind, s.wind) > 0;
     const std::uint32_t iters = std::max(s.iterations, 1u);
     const float last = static_cast<float>(std::max(per_, 2u) - 1);
@@ -192,111 +193,239 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
     const float follow = std::clamp(s.follow, 0.0f, 1.0f);
     const float ang_thr = s.follow_angular > 0 ? s.follow_angular : 1e30f;
     const float lin_thr = s.follow_linear > 0 ? s.follow_linear : 1e30f;
-    for (std::size_t g = g0; g < g1; ++g) {
-        const Attachment to = shared ? shared_to : blend(from_of(g), to_of(g), alpha);
-        const Attachment was = shared ? shared_was : blend(from_of(g), to_of(g), alpha0);
-        Vec3* p = pos_.data() + g * per_;
-        Vec3* q = prev_.data() + g * per_;
-        const Vec3* r = shape_.data() + g * per_;
-        // Velocity shock propagation: carry part of the root's rigid motion over this substep to
-        // every point and its previous position, so the motion relative to the head is kept and
-        // only the remaining fraction becomes world-space inertia (lag, swing).
-        {
-            const Quat dq = math::normalize(to.rotation * was.rotation.conjugate());
-            const float ang = 2.0f * std::acos(std::clamp(std::abs(dq.w), 0.0f, 1.0f));
-            const float lin = len(to.position - was.position);
-            const float ramp = std::max(std::clamp(ang / (h * ang_thr) - 1.0f, 0.0f, 1.0f),
-                                        std::clamp(lin / (h * lin_thr) - 1.0f, 0.0f, 1.0f));
-            const float f = follow + (1.0f - follow) * ramp;
-            if (f > 0 && (ang > 1e-7f || lin > 1e-9f || to.scale != was.scale)) {
-                const float sc = was.scale > 0 ? to.scale / was.scale : 1.0f;
-                const Vec3 o = place(was, r[0]);
-                const Vec3 o2 = place(to, r[0]);
-                for (std::uint32_t j = 1; j < per_; ++j) {
-                    p[j] = p[j] + (o2 + dq.rotate((p[j] - o) * sc) - p[j]) * f;
-                    q[j] = q[j] + (o2 + dq.rotate((q[j] - o) * sc) - q[j]) * f;
+    const Vec3 gh2 = s.gravity * (h * h);
+    const bool collide_any = !spheres.empty() || !capsules.empty();
+    // Guides are independent: blocks of kLanes guides are stepped together in structure-of-arrays
+    // form (index j * kLanes + lane) so the per-point work vectorises across guides. Every lane runs
+    // the same instructions whatever block it is in, and padding lanes are ignored, so serial and
+    // parallel results stay bit-identical. Rare degenerate lanes (a zero-length segment, a segment
+    // folded back on its parent) take the scalar path with its fallbacks.
+    constexpr std::size_t kL = 8;
+    const std::size_t per = per_;
+    thread_local std::vector<float> scratch;
+    constexpr std::size_t kArrays = 19;
+    scratch.assign(kArrays * per * kL, 0.0f);
+    float* const base = scratch.data();
+    const auto arr = [&](std::size_t k) { return base + k * per * kL; };
+    float *px = arr(0), *py = arr(1), *pz = arr(2), *qx = arr(3), *qy = arr(4), *qz = arr(5);
+    float *ax = arr(6), *ay = arr(7), *az = arr(8);     // attached rest pose
+    float *sx = arr(9), *sy = arr(10), *sz = arr(11);   // attached rest segment j-1 -> j
+    float *dx = arr(12), *dy = arr(13), *dz = arr(14);  // its direction
+    float *fx = arr(15), *fy = arr(16), *fz = arr(17);  // FTL fix (DFTL)
+    float* seg = arr(18);                               // rest length, scaled
+    for (std::size_t b0 = g0; b0 < g1; b0 += kL) {
+        const std::size_t lanes = std::min(kL, g1 - b0);
+        float wx[kL]{}, wy[kL]{}, wz[kL]{};
+        for (std::size_t l = 0; l < kL; ++l) {
+            // Padding lanes copy the block's first guide: finite data, results dropped.
+            const std::size_t g = b0 + (l < lanes ? l : 0);
+            const Attachment to = shared ? shared_to : blend(from_of(g), to_of(g), alpha);
+            const Attachment was = shared ? shared_was : blend(from_of(g), to_of(g), alpha0);
+            Vec3* p = pos_.data() + g * per_;
+            Vec3* q = prev_.data() + g * per_;
+            const Vec3* r = shape_.data() + g * per_;
+            const float* rl = rest_len_.data() + g * per_;
+            // Velocity shock propagation: carry part of the root's rigid motion over this substep
+            // to every point and its previous position, so the motion relative to the head is kept
+            // and only the remaining fraction becomes world-space inertia (lag, swing).
+            if (l < lanes) {
+                const Quat dq = math::normalize(to.rotation * was.rotation.conjugate());
+                const float ang = 2.0f * std::acos(std::clamp(std::abs(dq.w), 0.0f, 1.0f));
+                const float lin = len(to.position - was.position);
+                const float ramp = std::max(std::clamp(ang / (h * ang_thr) - 1.0f, 0.0f, 1.0f),
+                                            std::clamp(lin / (h * lin_thr) - 1.0f, 0.0f, 1.0f));
+                const float f = follow + (1.0f - follow) * ramp;
+                if (f > 0 && (ang > 1e-7f || lin > 1e-9f || to.scale != was.scale)) {
+                    const float sc = was.scale > 0 ? to.scale / was.scale : 1.0f;
+                    const Vec3 o = place(was, r[0]);
+                    const Vec3 o2 = place(to, r[0]);
+                    for (std::uint32_t j = 1; j < per_; ++j) {
+                        p[j] = p[j] + (o2 + dq.rotate((p[j] - o) * sc) - p[j]) * f;
+                        q[j] = q[j] + (o2 + dq.rotate((q[j] - o) * sc) - q[j]) * f;
+                    }
+                }
+            }
+            // Wind with per-guide gusts (two incommensurate sines, cheap and smooth).
+            Vec3 wind = s.wind;
+            if (windy && s.wind_turbulence > 0) {
+                const float ph = phase_[g];
+                const float gust = 1.0f + s.wind_turbulence * (0.6f * std::sin(1.7f * t + ph) + 0.4f * std::sin(4.3f * t + 2.1f * ph));
+                const Vec3 side = math::cross(unit(s.wind), Vec3{0, 1, 0});
+                wind = s.wind * gust + side * (len(s.wind) * s.wind_turbulence * 0.3f * std::sin(2.9f * t + 1.3f * ph));
+            }
+            wx[l] = wind.x * h, wy[l] = wind.y * h, wz[l] = wind.z * h;
+            // Gather; the root is pinned to the attachment.
+            for (std::size_t j = 0; j < per; ++j) {
+                const std::size_t k = j * kL + l;
+                const Vec3 ra = place(to, r[j]);
+                ax[k] = ra.x, ay[k] = ra.y, az[k] = ra.z;
+                Vec3 pj = p[j], qj = q[j];
+                if (j == 0) qj = pj, pj = ra;
+                px[k] = pj.x, py[k] = pj.y, pz[k] = pj.z;
+                qx[k] = qj.x, qy[k] = qj.y, qz[k] = qj.z;
+                if (j > 0) {
+                    const Vec3 sr = to.rotation.rotate(r[j] - r[j - 1]) * to.scale;
+                    const Vec3 sd = unit(sr);
+                    sx[k] = sr.x, sy[k] = sr.y, sz[k] = sr.z;
+                    dx[k] = sd.x, dy[k] = sd.y, dz[k] = sd.z;
+                    seg[k] = rl[j] * to.scale;
+                } else {
+                    const Vec3 sd = per > 1 ? unit(to.rotation.rotate(r[1] - r[0])) : Vec3{0, 1, 0};
+                    dx[k] = sd.x, dy[k] = sd.y, dz[k] = sd.z; // the root's "parent" direction
                 }
             }
         }
-        const float* rl = rest_len_.data() + g * per_;
-        Vec3* fx = fix_.data() + g * per_;
-        // Wind with per-guide gusts (two incommensurate sines, cheap and smooth).
-        Vec3 wind = s.wind;
-        if (windy && s.wind_turbulence > 0) {
-            const float ph = phase_[g];
-            const float gust = 1.0f + s.wind_turbulence * (0.6f * std::sin(1.7f * t + ph) + 0.4f * std::sin(4.3f * t + 2.1f * ph));
-            const Vec3 side = math::cross(unit(s.wind), Vec3{0, 1, 0});
-            wind = s.wind * gust + side * (len(s.wind) * s.wind_turbulence * 0.3f * std::sin(2.9f * t + 1.3f * ph));
-        }
-        // Integrate (Verlet with damping, gravity, wind drag); the root is pinned.
-        const Vec3 root = place(to, r[0]);
-        q[0] = p[0];
-        p[0] = root;
-        for (std::uint32_t j = 1; j < per_; ++j) {
-            Vec3 v = (p[j] - q[j]) * keep;
-            if (windy) v = v + (wind * h - v) * drag;
-            const float sp = len(v);
-            if (sp > vmax) v = v * (vmax / sp);
-            q[j] = p[j];
-            p[j] = p[j] + v + s.gravity * (h * h);
-        }
-        // The attached rest pose and rest segments do not change during the iterations.
-        thread_local std::vector<Vec3> rest_scratch;
-        rest_scratch.resize(std::size_t(per_) * 3);
-        Vec3* rest_at = rest_scratch.data();      // place(to, r[j])
-        Vec3* seg_rest = rest_at + per_;          // rest segment j-1 -> j, attached, scaled
-        Vec3* seg_dir = seg_rest + per_;          // its direction
-        for (std::uint32_t j = 0; j < per_; ++j) {
-            rest_at[j] = place(to, r[j]);
-            if (j > 0) {
-                seg_rest[j] = to.rotation.rotate(r[j] - r[j - 1]) * to.scale;
-                seg_dir[j] = unit(seg_rest[j]);
+        // Integrate (Verlet with damping, gravity, wind drag).
+        for (std::size_t j = 1; j < per; ++j) {
+            const std::size_t o = j * kL;
+            for (std::size_t l = 0; l < kL; ++l) {
+                const std::size_t k = o + l;
+                float vx = (px[k] - qx[k]) * keep, vy = (py[k] - qy[k]) * keep, vz = (pz[k] - qz[k]) * keep;
+                if (windy) vx += (wx[l] - vx) * drag, vy += (wy[l] - vy) * drag, vz += (wz[l] - vz) * drag;
+                const float sp = std::sqrt(vx * vx + vy * vy + vz * vz);
+                const float lim = vmax / std::max(sp, vmax);
+                vx *= lim, vy *= lim, vz *= lim;
+                qx[k] = px[k], qy[k] = py[k], qz[k] = pz[k];
+                px[k] = px[k] + vx + gh2.x, py[k] = py[k] + vy + gh2.y, pz[k] = pz[k] + vz + gh2.z;
             }
         }
-        const Vec3 root_dir = per_ > 1 ? unit(to.rotation.rotate(r[1] - r[0])) : Vec3{0, 1, 0};
+        const float ld = s.length_damping;
         for (std::uint32_t it = 0; it < iters; ++it) {
             // Shape: global pull to the attached rest pose (stronger at the root) and local pull of
             // each segment toward its rest bend relative to its parent segment.
-            Vec3 parent_rest = root_dir;
-            Vec3 parent_now = parent_rest;
-            for (std::uint32_t j = 1; j < per_; ++j) {
+            float prx[kL], pry[kL], prz[kL], pnx[kL], pny[kL], pnz[kL];
+            for (std::size_t l = 0; l < kL; ++l) prx[l] = pnx[l] = dx[l], pry[l] = pny[l] = dy[l], prz[l] = pnz[l] = dz[l];
+            for (std::size_t j = 1; j < per; ++j) {
+                const std::size_t o = j * kL, op = o - kL;
                 const float u = static_cast<float>(j) / last;
                 const float gj = gs * (1.0f + (s.global_tip - 1.0f) * u);
-                if (gj > 0) p[j] = p[j] + (rest_at[j] - p[j]) * gj;
-                if (ls > 0) {
-                    const Vec3 target = p[j - 1] + rotate_between(parent_rest, parent_now, seg_rest[j]);
-                    p[j] = p[j] + (target - p[j]) * (j == 1 ? std::max(ls, 0.9f) : ls);
+                const float lj = ls > 0 ? (j == 1 ? std::max(ls, 0.9f) : ls) : 0.0f;
+                float rx[kL], ry[kL], rz[kL];
+                std::int32_t bad[kL];
+                for (std::size_t l = 0; l < kL; ++l) {
+                    const std::size_t k = o + l;
+                    px[k] = px[k] + (ax[k] - px[k]) * gj, py[k] = py[k] + (ay[k] - py[k]) * gj, pz[k] = pz[k] + (az[k] - pz[k]) * gj;
+                    // rotate_between(parent_rest, parent_now, seg_rest) without branches; a parent
+                    // folded back on its rest direction (d near -1) is redone below.
+                    const float d = prx[l] * pnx[l] + pry[l] * pny[l] + prz[l] * pnz[l];
+                    const float kx = pry[l] * pnz[l] - prz[l] * pny[l], ky = prz[l] * pnx[l] - prx[l] * pnz[l],
+                                kz = prx[l] * pny[l] - pry[l] * pnx[l];
+                    const float vx = sx[k], vy = sy[k], vz = sz[k];
+                    const float kv = (kx * vx + ky * vy + kz * vz) / std::max(1.0f + d, 1e-6f);
+                    const bool same = d > 0.999999f; // as between(): identity for nearly equal directions
+                    rx[l] = same ? vx : vx * d + (ky * vz - kz * vy) + kx * kv;
+                    ry[l] = same ? vy : vy * d + (kz * vx - kx * vz) + ky * kv;
+                    rz[l] = same ? vz : vz * d + (kx * vy - ky * vx) + kz * kv;
+                    bad[l] = static_cast<std::int32_t>(d < -0.999999f);
                 }
-                parent_rest = seg_dir[j];
-                parent_now = unit(p[j] - p[j - 1]);
+                for (std::size_t l = 0; l < lanes; ++l)
+                    if (bad[l] != 0) {
+                        const std::size_t k = o + l;
+                        const Vec3 rr = rotate_between({prx[l], pry[l], prz[l]}, {pnx[l], pny[l], pnz[l]}, {sx[k], sy[k], sz[k]});
+                        rx[l] = rr.x, ry[l] = rr.y, rz[l] = rr.z;
+                    }
+                for (std::size_t l = 0; l < kL; ++l) {
+                    const std::size_t k = o + l;
+                    px[k] += (px[op + l] + rx[l] - px[k]) * lj;
+                    py[k] += (py[op + l] + ry[l] - py[k]) * lj;
+                    pz[k] += (pz[op + l] + rz[l] - pz[k]) * lj;
+                    prx[l] = dx[k], pry[l] = dy[k], prz[l] = dz[k];
+                    const float ex = px[k] - px[op + l], ey = py[k] - py[op + l], ez = pz[k] - pz[op + l];
+                    const float el = std::sqrt(ex * ex + ey * ey + ez * ez);
+                    const float ei = 1.0f / std::max(el, 1e-12f);
+                    const bool ok = el > 1e-12f; // unit()'s fallback for a zero segment is +y
+                    pnx[l] = ok ? ex * ei : 0.0f, pny[l] = ok ? ey * ei : 1.0f, pnz[l] = ok ? ez * ei : 0.0f;
+                }
             }
-            // Inextensibility (follow-the-leader from the root) with collisions resolved point by point,
-            // so a contact bends the strand instead of stretching the segments after it.
-            for (std::uint32_t j = 1; j < per_; ++j) {
-                const float seg = rl[j] * to.scale;
-                const Vec3 before = p[j];
-                p[j] = p[j - 1] + unit(p[j] - p[j - 1]) * seg;
-                const Vec3 push = collide(p[j], margin, spheres, capsules);
-                if (math::dot(push, push) > 0) {
-                    // Alternate length and contact a few times so the point slides along the body to
-                    // where both hold, then settle contact last: a draped strand may stretch a fraction
-                    // of a millimetre rather than sink into the body.
-                    for (int k = 0; k < 4; ++k) {
-                        p[j] = p[j - 1] + unit(p[j] - p[j - 1]) * seg;
-                        const Vec3 again = collide(p[j], margin, spheres, capsules);
-                        if (math::dot(again, again) <= 1e-14f) break;
-                    }
-                    if (s.friction > 0) {
-                        const Vec3 nrm = unit(push), v = p[j] - q[j];
-                        q[j] = q[j] + (v - nrm * math::dot(v, nrm)) * std::clamp(s.friction, 0.0f, 1.0f);
+            // Inextensibility (follow-the-leader from the root) with collisions resolved point by
+            // point, so a contact bends the strand instead of stretching the segments after it.
+            for (std::size_t j = 1; j < per; ++j) {
+                const std::size_t o = j * kL, op = o - kL;
+                std::int32_t hit[kL]{};
+                float bx[kL], by[kL], bz[kL]; // before the length fix
+                for (std::size_t l = 0; l < kL; ++l) {
+                    const std::size_t k = o + l;
+                    bx[l] = px[k], by[l] = py[k], bz[l] = pz[k];
+                    // Rounded exactly as parent + unit(p - parent) * seg.
+                    const float ex = bx[l] - px[op + l], ey = by[l] - py[op + l], ez = bz[l] - pz[op + l];
+                    const float el = std::sqrt(ex * ex + ey * ey + ez * ez);
+                    const float ei = 1.0f / std::max(el, 1e-12f);
+                    const bool ok = el > 1e-12f;
+                    const float ux = ok ? ex * ei : 0.0f, uy = ok ? ey * ei : 1.0f, uz = ok ? ez * ei : 0.0f;
+                    const float x = px[op + l] + ux * seg[k], y = py[op + l] + uy * seg[k], z = pz[op + l] + uz * seg[k];
+                    px[k] = x, py[k] = y, pz[k] = z;
+                    fx[k] = x - bx[l], fy[k] = y - by[l], fz[k] = z - bz[l]; // collisions redo theirs below
+                }
+                if (!collide_any) continue;
+                // Broad test of every lane against every collider, then the exact scalar response
+                // for the lanes inside one.
+                for (const Sphere& c : spheres) {
+                    const float r = c.radius + margin, r2 = r * r;
+                    for (std::size_t l = 0; l < kL; ++l) {
+                        const std::size_t k = o + l;
+                        const float ex = px[k] - c.centre.x, ey = py[k] - c.centre.y, ez = pz[k] - c.centre.z;
+                        hit[l] |= static_cast<std::int32_t>(ex * ex + ey * ey + ez * ez < r2);
                     }
                 }
-                fx[j] = p[j] - before;
+                for (const Capsule& c : capsules) {
+                    const Vec3 ab = c.b - c.a;
+                    const float ab2 = math::dot(ab, ab), inv_ab2 = ab2 > 0 ? 1.0f / ab2 : 0.0f;
+                    const float r = c.radius + margin, r2 = r * r;
+                    for (std::size_t l = 0; l < kL; ++l) {
+                        const std::size_t k = o + l;
+                        const float ex = px[k] - c.a.x, ey = py[k] - c.a.y, ez = pz[k] - c.a.z;
+                        const float tt = std::clamp((ex * ab.x + ey * ab.y + ez * ab.z) * inv_ab2, 0.0f, 1.0f);
+                        const float cx = ex - ab.x * tt, cy = ey - ab.y * tt, cz = ez - ab.z * tt;
+                        // Slightly generous: the exact test below decides.
+                        hit[l] |= static_cast<std::int32_t>(cx * cx + cy * cy + cz * cz < r2 * 1.0001f + 1e-12f);
+                    }
+                }
+                for (std::size_t l = 0; l < lanes; ++l) {
+                    if (hit[l] == 0) continue;
+                    const std::size_t k = o + l;
+                    Vec3 pj{px[k], py[k], pz[k]};
+                    const Vec3 before{bx[l], by[l], bz[l]};
+                    const Vec3 parent{px[op + l], py[op + l], pz[op + l]};
+                    const Vec3 push = collide(pj, margin, spheres, capsules);
+                    if (math::dot(push, push) > 0) {
+                        // Alternate length and contact a few times so the point slides along the
+                        // body to where both hold, then settle contact last: a draped strand may
+                        // stretch a fraction of a millimetre rather than sink into the body.
+                        for (int n = 0; n < 4; ++n) {
+                            pj = parent + unit(pj - parent) * seg[k];
+                            const Vec3 again = collide(pj, margin, spheres, capsules);
+                            if (math::dot(again, again) <= 1e-14f) break;
+                        }
+                        if (fric > 0) {
+                            const Vec3 nrm = unit(push), v = pj - Vec3{qx[k], qy[k], qz[k]};
+                            const Vec3 dq = (v - nrm * math::dot(v, nrm)) * fric;
+                            qx[k] += dq.x, qy[k] += dq.y, qz[k] += dq.z;
+                        }
+                    }
+                    px[k] = pj.x, py[k] = pj.y, pz[k] = pj.z;
+                    fx[k] = pj.x - before.x, fy[k] = pj.y - before.y, fz[k] = pj.z - before.z;
+                }
             }
         }
         // DFTL velocity correction: the FTL fix pushed into a point's child is removed from its velocity.
-        if (s.length_damping > 0)
-            for (std::uint32_t j = 1; j + 1 < per_; ++j) q[j] = q[j] + fx[j + 1] * s.length_damping;
+        if (ld > 0)
+            for (std::size_t j = 1; j + 1 < per; ++j) {
+                const std::size_t o = j * kL, on = o + kL;
+                for (std::size_t l = 0; l < kL; ++l) qx[o + l] += fx[on + l] * ld, qy[o + l] += fy[on + l] * ld, qz[o + l] += fz[on + l] * ld;
+            }
+        // Scatter the real lanes back.
+        for (std::size_t l = 0; l < lanes; ++l) {
+            const std::size_t g = b0 + l;
+            Vec3* p = pos_.data() + g * per_;
+            Vec3* q = prev_.data() + g * per_;
+            Vec3* fxo = fix_.data() + g * per_;
+            for (std::size_t j = 0; j < per; ++j) {
+                const std::size_t k = j * kL + l;
+                p[j] = {px[k], py[k], pz[k]};
+                q[j] = {qx[k], qy[k], qz[k]};
+                fxo[j] = j > 0 ? Vec3{fx[k], fy[k], fz[k]} : Vec3{};
+            }
+        }
     }
 }
 
