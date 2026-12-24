@@ -10365,3 +10365,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** Iterate with `World::each_archetype<Collider2DComponent>`, skip archetypes with a CharacterController2D whole, and pass the Hierarchy and Transform rows to the `detail::world_pose` overload from ADR-1104. Body creation, failure caching and change detection are unchanged, in the same order. The benchmark's "awake case must be awake" checks run only when that case was selected.
 
 **Consequences:** Box2DWorld::sync drops from 941.1M to 682.6M instructions over a full physics benchmark run (callgrind, --reps 3). Interleaved wall time: physics2d/step_4000_boxes_sleeping_1thread 0.341 to 0.246 ms and step_1000_boxes_sleeping_1thread 0.078 to 0.055 ms; awake steps are within noise. Physics tests pass unchanged.
+
+### ADR-1106: 3D physics write-back reads bodies without per-body locks
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** After `PhysicsSystem::Update`, the 3D write-back loop asks every dynamic body whether it is active and reads the active ones' poses through Jolt's locking `BodyInterface`, which takes and releases a shared body mutex per call. With a settled pile, the loop is almost all `IsActive` and the rwlock round trips: about 150 instructions per sleeping body per step.
+
+**Decision:** The write-back uses `GetBodyInterfaceNoLock()`. It runs on the thread that called `Update`, after that call has returned, and no other thread creates, removes or moves Jolt bodies then, which is the case Jolt documents the no-lock interface for. The rest of the 3D world keeps the locking interface.
+
+**Consequences:** physics3d/step_4096_boxes_sleeping_1thread drops from 11.66M to 9.53M instructions over 5 steps (callgrind). Interleaved wall time: step_1024_boxes_sleeping_1thread 0.063 to 0.047 ms and step_4096_boxes_sleeping_1thread 0.285 to 0.250 ms, with the `_jobs` variants alike; awake steps are within noise. Physics tests pass unchanged. Code that later moves the write-back off the stepping thread, or overlaps it with body edits on another thread, must go back to the locking interface.

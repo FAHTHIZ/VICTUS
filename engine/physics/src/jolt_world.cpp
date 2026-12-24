@@ -474,7 +474,9 @@ public:
             ++steps_;
         }
         GAMUT_PROFILE_SCOPE("physics.writeback3d");
-        auto& bi = system_->GetBodyInterface();
+        // Update() has returned and nothing else touches the bodies now, so read them without
+        // taking a body lock per body (ADR-1106): with a settled pile this loop is mostly IsActive.
+        const auto& bi = system_->GetBodyInterfaceNoLock();
         for (auto& [key, b] : bodies_) {
             if (b.motion != JPH::EMotionType::Dynamic || !bi.IsActive(b.id)) continue;
             const Entity e{static_cast<std::uint32_t>(key), static_cast<std::uint32_t>(key >> 32)};

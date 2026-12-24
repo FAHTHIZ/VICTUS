@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- perf(physics): the 3D physics write-back reads Jolt bodies without a lock per body; a sleeping 1 024-box step goes from 0.063 to 0.047 ms (ADR-1106).
 - perf(physics): 2D physics sync resolves optional collider components once per archetype; a sleeping 4 000-box 2D step goes from 0.341 to 0.246 ms, and the physics benchmark can run single cases with --filter (ADR-1105).
 - perf(physics): 3D physics sync resolves optional collider components once per archetype; a sleeping 4 096-box step goes from 0.340 to 0.287 ms (ADR-1104).
 - The Material Editor shows the material on a sphere, cube, plane or cylinder under Studio, Daylight or Night lighting, turned by dragging (ADR-1060).
