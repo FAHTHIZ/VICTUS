@@ -59,6 +59,36 @@ struct Binding {
 // that space relative to the rest surface (1 when the surface is not scaled).
 void bound_roots(const Binding& binding, std::span<const math::Vec3> deformed, float scale, std::vector<Attachment>& out);
 
+// Morph targets (blend shapes) restricted to the surface vertices a binding reads, so the roots
+// follow expressions and other shapes at a cost of the bound vertices only (ADR-0991). Built once
+// per groom from the source mesh's targets; applied each frame before skinning.
+struct MorphTargetView {
+    std::span<const std::uint32_t> vertices; // ascending source mesh vertex indices
+    std::span<const math::Vec3> positions;   // one position delta per entry of `vertices`
+};
+struct SurfaceMorphs {
+    // Per kept target: surface vertex indices and their deltas. `target` is the source target
+    // index each entry applies (targets that move no bound vertex are dropped).
+    struct Target {
+        std::uint32_t target{0};
+        std::vector<std::uint32_t> vertices;
+        std::vector<math::Vec3> deltas;
+    };
+    std::vector<Target> targets;
+    [[nodiscard]] bool empty() const noexcept { return targets.empty(); }
+};
+
+// Keeps, of every target, the deltas of the vertices in `needed` (ascending surface vertex
+// indices, e.g. the union of Binding::vertices) mapped through `selection.source_vertices`.
+[[nodiscard]] SurfaceMorphs select_morphs(const SurfaceSelection& selection, std::span<const std::uint32_t> needed,
+                                          std::span<const MorphTargetView> targets);
+
+// Writes `rest` plus the weighted deltas (`weights` per source target; missing entries and
+// non-finite weights count as 0, values are not clamped, as glTF) into `out` for the vertices in
+// `needed`; other entries of `out` are left alone. Returns whether any delta was applied.
+bool morph_surface(const SurfaceMorphs& morphs, std::span<const float> weights, std::span<const math::Vec3> rest,
+                   std::span<const std::uint32_t> needed, std::vector<math::Vec3>& out);
+
 // Rest guide points of a layer placed under per-guide attachments (what the simulation pulls
 // toward), guide-major as guide_points(). With `roots` from bound_roots, the result follows the
 // deformed surface.

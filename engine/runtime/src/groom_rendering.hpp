@@ -95,6 +95,9 @@ private:
         groom::Sphere rest_head;              // fitted to the selection, mesh space
         std::vector<GroomBodyCapsule> body;   // neck, chest, shoulders: long hair rests on them
         std::int32_t head_joint{-1};          // skin joint index of bind_joint, -1 = entity transform
+        groom::SurfaceMorphs morphs;          // the mesh's morph targets on the needed vertices (ADR-0991)
+        std::vector<float> default_weights;   // the mesh's default morph weights
+        std::vector<math::Vec3> morphed;      // per selection vertex, mesh space, after morphs (needed ones only)
         bool skinned{false};
     };
     struct Instance {

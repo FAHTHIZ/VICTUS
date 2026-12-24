@@ -180,6 +180,57 @@ void bound_roots(const Binding& b, std::span<const Vec3> deformed, float scale, 
     }
 }
 
+SurfaceMorphs select_morphs(const SurfaceSelection& selection, std::span<const std::uint32_t> needed,
+                            std::span<const MorphTargetView> targets) {
+    SurfaceMorphs out;
+    // Source vertex -> surface vertex for the needed vertices, sorted by source index so each
+    // target's ascending vertex list is merged in one pass.
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> wanted;
+    wanted.reserve(needed.size());
+    for (const std::uint32_t v : needed)
+        if (v < selection.source_vertices.size()) wanted.emplace_back(selection.source_vertices[v], v);
+    std::sort(wanted.begin(), wanted.end());
+    for (std::size_t t = 0; t < targets.size(); ++t) {
+        const MorphTargetView& mt = targets[t];
+        const std::size_t n = std::min(mt.vertices.size(), mt.positions.size());
+        SurfaceMorphs::Target kept;
+        kept.target = static_cast<std::uint32_t>(t);
+        std::size_t a = 0, b = 0;
+        while (a < n && b < wanted.size()) {
+            if (mt.vertices[a] < wanted[b].first) {
+                ++a;
+            } else if (wanted[b].first < mt.vertices[a]) {
+                ++b;
+            } else {
+                const Vec3 d = mt.positions[a];
+                if ((d.x != 0 || d.y != 0 || d.z != 0) && std::isfinite(d.x + d.y + d.z)) {
+                    kept.vertices.push_back(wanted[b].second);
+                    kept.deltas.push_back(d);
+                }
+                ++b; // a source vertex can only be selected once; keep `a` for safety
+            }
+        }
+        if (!kept.vertices.empty()) out.targets.push_back(std::move(kept));
+    }
+    return out;
+}
+
+bool morph_surface(const SurfaceMorphs& morphs, std::span<const float> weights, std::span<const Vec3> rest,
+                   std::span<const std::uint32_t> needed, std::vector<Vec3>& out) {
+    if (out.size() < rest.size()) out.resize(rest.size());
+    for (const std::uint32_t v : needed)
+        if (v < rest.size()) out[v] = rest[v];
+    bool any = false;
+    for (const SurfaceMorphs::Target& t : morphs.targets) {
+        const float w = t.target < weights.size() ? weights[t.target] : 0.0f;
+        if (w == 0 || !std::isfinite(w)) continue;
+        any = true;
+        for (std::size_t k = 0; k < t.vertices.size(); ++k)
+            if (t.vertices[k] < out.size()) out[t.vertices[k]] = out[t.vertices[k]] + t.deltas[k] * w;
+    }
+    return any;
+}
+
 void place_guides(const Layer& layer, std::span<const Attachment> roots, std::vector<Vec3>& out) {
     out.clear();
     const std::size_t per = layer.style.segments + 1;

@@ -85,7 +85,7 @@ Masks come from `region_mask(surface, region, head_sphere, forward)` until heads
 
 ## Skin binding
 
-ADR-0974. With `surface = mesh`, put the Groom on the entity that has the character's skinned `MeshRenderer` (not on the head joint). The runtime selects the triangles skinned to `bind_joint` and its children, grows the regions on them, and binds each guide root to its triangle with barycentric coordinates and a rest frame. Every frame it skins those vertices on the CPU and moves each root with its triangle, so a beard follows the jaw and scalp hair follows the head. A mesh without a skin uses the entity transform. If the mesh, joint or geometry cannot be found, the groom is skipped with one warning.
+ADR-0974. With `surface = mesh`, put the Groom on the entity that has the character's skinned `MeshRenderer` (not on the head joint). The runtime selects the triangles skinned to `bind_joint` and its children, grows the regions on them, and binds each guide root to its triangle with barycentric coordinates and a rest frame. Every frame it skins those vertices on the CPU and moves each root with its triangle, so a beard follows the jaw and scalp hair follows the head. Morph targets apply before skinning (ADR-0991): the runtime keeps each target's deltas for the vertices the roots read only, and each frame adds them with the weights the mesh renderer uses (the entity's `MorphWeights`, else its parent's, else glTF node weights, else the mesh defaults). Facial hair and brows follow expressions, and scalp hair follows brow and forehead shapes. Corrective-shape weights driven by joint rotations are not added yet. A mesh without a skin uses the entity transform. If the mesh, joint or geometry cannot be found, the groom is skipped with one warning.
 
 ## Implementation plan
 
@@ -103,7 +103,8 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Studio Hair panel: looks, regions, colours, shape, sim and shading controls, per-region cost and warnings (ADR-0568) | done |
 | Studio: in-panel preview, comb and cut brushes, live LOD readout | planned |
 | Head follow, grid hair friction, sag-free styling, body capsules (ADR-0981) | done |
-| Volume preservation (grid pressure solve) | next |
+| Roots follow morph targets and expressions (ADR-0991) | done |
+| Volume preservation (grid pressure solve) | tried, not adopted (ADR-0991); needs strand-space density targets |
 | GPU interpolation from guides (ADR-0982) | done |
 | Release benchmarks per tier on GPU hardware | planned |
 | Deep opacity map for strand sun shadows (ADR-0986) | done |

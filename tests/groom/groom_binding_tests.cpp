@@ -194,3 +194,74 @@ TEST_CASE("the guide simulation follows per-guide root attachments") {
     std::vector<Attachment> two(2);
     if (layer.guides.size() != 2) sim.step(1.0f / 60.0f, two, dyn);
 }
+
+TEST_CASE("select_morphs keeps the bound vertices of each target and morph_surface applies them") {
+    // Source mesh of 6 vertices; the selection keeps source vertices 1, 2, 4 and 5 (surface 0..3).
+    SurfaceSelection sel;
+    sel.surface.positions = {{1, 0, 0}, {2, 0, 0}, {1, 1, 0}, {2, 1, 0}};
+    sel.source_vertices = {1, 2, 4, 5};
+    const std::vector<std::uint32_t> needed{0, 2, 3}; // surface vertex 1 is not read by any root
+    const std::vector<std::uint32_t> va{0, 1, 2, 5}, vb{3}, vc{2, 4};
+    const std::vector<Vec3> pa{{9, 9, 9}, {0, 1, 0}, {0, 0, 5}, {0, 0, 1}}, pb{{1, 1, 1}}, pc{{0, 0, 0}, {0.5f, 0, 0}};
+    const std::vector<MorphTargetView> targets{{va, pa}, {vb, pb}, {vc, pc}};
+    const SurfaceMorphs m = select_morphs(sel, needed, targets);
+    // Target 1 moves only source vertex 3 (not selected) and is dropped; target 0 keeps source
+    // 1 and 5 (surface 0 and 3); source 2 (surface 1) is not needed; target 2 keeps source 4 only
+    // (its zero delta on source 2 is dropped).
+    REQUIRE(m.targets.size() == 2);
+    CHECK(m.targets[0].target == 0);
+    CHECK(m.targets[0].vertices == std::vector<std::uint32_t>{0, 3});
+    CHECK(m.targets[1].target == 2);
+    CHECK(m.targets[1].vertices == std::vector<std::uint32_t>{2});
+    std::vector<Vec3> out(4, Vec3{-1, -1, -1});
+    const std::vector<float> weights{0.5f, 1.0f, 2.0f};
+    CHECK(morph_surface(m, weights, sel.surface.positions, needed, out));
+    CHECK(math::length(out[0] - Vec3{1, 0.5f, 0}) < 1e-6f);
+    CHECK(math::length(out[1] - Vec3{-1, -1, -1}) == 0.0f); // not needed: untouched
+    CHECK(math::length(out[2] - Vec3{2, 1, 0}) < 1e-6f);
+    CHECK(math::length(out[3] - Vec3{2, 1, 0.5f}) < 1e-6f);
+    // Zero, missing and non-finite weights give the rest positions.
+    const std::vector<float> none{0.0f, 1.0f, std::nanf("")};
+    CHECK_FALSE(morph_surface(m, none, sel.surface.positions, needed, out));
+    CHECK(math::length(out[3] - sel.surface.positions[3]) == 0.0f);
+    CHECK_FALSE(morph_surface(m, {}, sel.surface.positions, needed, out));
+}
+
+TEST_CASE("bound roots follow a morph target on the scalp") {
+    const Surface s = sphere_head();
+    const Layer layer = grow(s);
+    auto b = bind_layer(layer, s);
+    REQUIRE(b.ok());
+    // A "brow raise": the front of the scalp (z > 0.04) moves up 1 cm, smoothly.
+    std::vector<std::uint32_t> verts;
+    std::vector<Vec3> deltas;
+    for (std::uint32_t v = 0; v < s.positions.size(); ++v) {
+        const float w = std::clamp((s.positions[v].z - 0.02f) / 0.03f, 0.0f, 1.0f);
+        if (w > 0) verts.push_back(v), deltas.push_back({0, 0.01f * w, 0});
+    }
+    SurfaceSelection sel;
+    sel.surface = s;
+    for (std::uint32_t v = 0; v < s.positions.size(); ++v) sel.source_vertices.push_back(v);
+    const std::vector<MorphTargetView> targets{{verts, deltas}};
+    const SurfaceMorphs m = select_morphs(sel, b->vertices, targets);
+    REQUIRE_FALSE(m.empty());
+    std::vector<Vec3> morphed;
+    const std::vector<float> w{1.0f};
+    REQUIRE(morph_surface(m, w, s.positions, b->vertices, morphed));
+    std::vector<Attachment> roots;
+    bound_roots(*b, morphed, 1.0f, roots);
+    int front = 0, back = 0;
+    for (std::size_t g = 0; g < layer.guides.size(); ++g) {
+        const Vec3 rest = layer.guides[g].points[0];
+        const Vec3 now = roots[g].position + roots[g].rotation.rotate(rest);
+        if (rest.z > 0.06f) {
+            CHECK(std::abs((now.y - rest.y) - 0.01f) < 1e-4f);
+            ++front;
+        } else if (rest.z < 0.0f) {
+            CHECK(math::length(now - rest) < 1e-5f);
+            ++back;
+        }
+    }
+    CHECK(front > 5);
+    CHECK(back > 10);
+}

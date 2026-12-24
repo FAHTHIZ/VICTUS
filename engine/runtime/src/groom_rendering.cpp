@@ -327,6 +327,14 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                     std::sort(ms->needed.begin(), ms->needed.end());
                     ms->needed.erase(std::unique(ms->needed.begin(), ms->needed.end()), ms->needed.end());
                     ms->deformed.assign(ms->selection.surface.positions.size(), Vec3{});
+                    // Morph targets (expressions, correctives' shapes) on the roots' vertices only.
+                    if (!md.morphs.empty()) {
+                        std::vector<groom::MorphTargetView> views;
+                        views.reserve(md.morphs.size());
+                        for (const render::MorphTarget& mt : md.morphs) views.push_back({mt.vertices, mt.positions});
+                        ms->morphs = groom::select_morphs(ms->selection, ms->needed, views);
+                        ms->default_weights = md.morph_weights;
+                    }
                     GAMUT_LOG_INFO("groom", "groom on '{}': grew {} layers on {} triangles skinned to '{}', {} body colliders",
                                    id.to_string(), inst.groom.layers.size(), ms->selection.surface.indices.size() / 3, c.bind_joint,
                                    ms->body.size());
@@ -360,7 +368,31 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
             if (MeshSurface* ms = inst.mesh.get()) {
                 const bool skinned = ms->skinned && sk && gm &&
                                      groom_skin_matrices(scene, e, mr->mesh_asset, *gm, sk->skin, sk->skeleton, ms->joints);
-                const auto& rest = ms->selection.surface.positions;
+                // Morph weights as the mesh renderer picks them: the entity's own, else its parent
+                // node's (the Animator writes the node entity), else glTF node.weights, else the
+                // mesh defaults. The morphed rest is then skinned like the base positions.
+                const std::vector<Vec3>* rest_ptr = &ms->selection.surface.positions;
+                if (!ms->morphs.empty()) {
+                    const auto* h = w.get<scene::Hierarchy>(e);
+                    const scene::Entity parent = h ? h->parent : scene::Entity{};
+                    const auto* mw = w.get<animation::MorphWeightsComponent>(e);
+                    if (!mw && parent != scene::Entity{}) mw = w.get<animation::MorphWeightsComponent>(parent);
+                    std::span<const float> weights = ms->default_weights;
+                    if (mw) {
+                        weights = mw->weights;
+                    } else if (gm && !gm->node_morph_weights.empty()) {
+                        const auto* own = w.get<scene::Name>(e);
+                        const auto* up = parent != scene::Entity{} ? w.get<scene::Name>(parent) : nullptr;
+                        for (const auto& [nd, nw] : gm->node_morph_weights)
+                            if ((own && own->value == nd) || (up && up->value == nd)) {
+                                weights = nw;
+                                break;
+                            }
+                    }
+                    if (groom::morph_surface(ms->morphs, weights, ms->selection.surface.positions, ms->needed, ms->morphed))
+                        rest_ptr = &ms->morphed;
+                }
+                const auto& rest = *rest_ptr;
                 for (const std::uint32_t v : ms->needed) {
                     if (!skinned) {
                         ms->deformed[v] = wt.matrix.transform_point(rest[v]);

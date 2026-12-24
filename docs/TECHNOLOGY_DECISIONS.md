@@ -8725,6 +8725,18 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0991: Groom roots follow morph targets; grid volume preservation not adopted
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** Grooms bound to a character mesh (ADR-0974) skinned their root vertices with linear blend skinning only, so beards, moustaches and brows stayed put while the face moved through expressions; the face is driven by morph targets (52 ARKit and 72 FACS shapes on MIMIC heads). Capcom's RE Engine strand system binds roots to triangles and evaluates per-triangle transforms including blend shapes ([RE:2023, Strands Physics](https://www.docswell.com/s/CAPCOM_RandD/K38NV1-RE2023)), and Unreal's groom binding follows the deformed skin, morphs included.
+
+**Decision:** `groom::select_morphs` keeps, of every morph target, the deltas of the vertices the bindings read (a merge of the target's ascending vertex list with the needed source vertices, done once per groom); targets that move none of them are dropped. Each frame `groom::morph_surface` adds the weighted deltas to the rest positions of those vertices, and the runtime skins the result instead of the rest positions. Weights are chosen as the mesh renderer chooses them: the entity's `MorphWeightsComponent`, else its parent's, else glTF node weights by name, else the mesh defaults. Unweighted frames cost nothing beyond the copy of the needed vertices.
+
+Also tried in this round and not adopted: volume preservation by a grid pressure solve (Frostbite 2019, [Hair rendering and simulation](https://advances.realtimerendering.com/s2019/hair_presentation_final.pdf); McAdams 2009). The guide density was splatted on the friction grid, compared with the rest pose's density times a slack, and a red-black Gauss-Seidel Poisson solve with Neumann walls inside the colliders gave a pressure whose gradient pushed hair apart. On the 224-guide scalp test, as a position-only push it lowered the mid-strand height above the scalp from 10.4 mm to 7.6 mm (gravity velocity kept building under the push), as a velocity change or a projection of the grid velocity (remove convergence in over-dense nodes plus a drift term) it flung tips out and curled them at every strength from 1 to 20 per second. The cause is the target: guides draped around a head are 10 times denser per 1.5 cm node than in the upright rest pose, so the rest density is not a usable target with this few guides. A density target in strand space (per guide neighbourhood) or on render strands is left for later.
+
+**Consequences:** Facial hair, brows and hairlines follow expressions for the cost of the bound vertices only. Corrective-shape weights driven by joint rotations (ADR-0220) are not added to the groom's weights yet, and the root normals still come from the morphed triangle's geometry (morph normal deltas are not used). Hair-hair interaction stays grid friction only. Tests: "select_morphs keeps the bound vertices of each target and morph_surface applies them" and "bound roots follow a morph target on the scalp" in `gamut_groom_tests`.
+
 ### ADR-0990: Sequencer keys on the system clipboard
 
 **Status:** Accepted
