@@ -639,3 +639,4 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   slips and the hand's extensor tendons, which the 1-3 cm vertex spacing cannot carry; flank pad
   and iliac furrow in the geometry.
 - 2026-12-24: ADR-0695 regional limb skin (darker, rougher elbows/knees/knuckles; paler palms and soles).
+- 2026-12-24: Nova rebuild started: harsh critique, research and body-first plan in [MIMIC_NOVA_REBUILD](MIMIC_NOVA_REBUILD.md).
