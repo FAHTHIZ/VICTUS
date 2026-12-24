@@ -843,6 +843,7 @@ proportion.hip_width 0.024600001
 girth.bust 0.2
 detail.ptosis -1
 detail.cleavage 1
+head_size 1
 face.nose_width 0.329
 face.nose_length 0.0533
 face.nose_projection -0.0325
@@ -994,7 +995,8 @@ std::optional<Pose> relic_pose(const Body& body, std::string_view id) {
     const int ua = J("UpperArm.R"), la = J("LowerArm.R"), ha = J("Hand.R"), head = J("Head");
     if (ua < 0 || la < 0 || ha < 0 || head < 0) return std::nullopt;
     const Vec3 hp = rest[std::size_t(head)].world_position;
-    arm_ik(rest, delta, ua, la, ha, hp + Vec3{-0.110f, -0.030f, 0.080f}, Vec3{-0.4f, -1.0f, 0.3f});
+    // The hand's offset from the head scales with the head (ADR-0681), so it stays at the temple.
+    arm_ik(rest, delta, ua, la, ha, hp + Vec3{-0.110f, -0.030f, 0.080f} * body.head_scale, Vec3{-0.4f, -1.0f, 0.3f});
     // Fingers loosely curled towards the palm, the index lifted to the glasses' temple.
     for (const auto& [fn, a1, a2] : {std::tuple{"Index", 18.0f, 30.0f}, {"Middle", 38.0f, 50.0f}, {"Ring", 48.0f, 55.0f}, {"Pinky", 55.0f, 55.0f}}) {
         turn(std::string(fn) + "1.R", Vec3{0, 0, 1}, a1);

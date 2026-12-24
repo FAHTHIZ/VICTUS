@@ -714,8 +714,30 @@ struct Term {
 };
 
 // One expression for `body` from a weighted sum of FACS shapes.
+// ADR-0681: per welded position, the factor a scaled head applies there (empty when unscaled), so
+// expression deltas scale with the head.
+std::vector<float> head_factors(const Body& body) {
+    std::vector<float> head_k;
+    if (body.head_scale == 1.0f) return head_k;
+    const Asset& A = asset();
+    std::vector<char> in(body.joints.size(), 0);
+    for (std::size_t j = 0; j < body.joints.size(); ++j)
+        in[j] = body.joints[j].name == "Head" || (body.joints[j].parent >= 0 && in[std::size_t(body.joints[j].parent)]);
+    head_k.assign(A.np, 1.0f);
+    for (std::uint32_t p = 0; p < A.np; ++p) {
+        if (A.render_start[p] == A.render_start[p + 1]) continue;
+        const std::uint32_t v = A.render_of[A.render_start[p]];
+        float w = 0;
+        for (std::size_t i = 0; i < 4; ++i)
+            if (body.skin_weights[v][i] > 0.0f && in[body.skin_joints[v][i]]) w += body.skin_weights[v][i];
+        head_k[p] = 1.0f + (body.head_scale - 1.0f) * std::min(w, 1.0f);
+    }
+    return head_k;
+}
+
+// head_k (empty, or one per welded position) scales the deltas with the head (ADR-0681).
 Expression make_expression(const Body& body, std::string_view name, std::span<const Term> terms, std::vector<Vec3>& dp,
-                           std::vector<char>& touched, std::vector<Vec3>& wp) {
+                           std::vector<char>& touched, std::vector<Vec3>& wp, std::span<const float> head_k = {}) {
     const Asset& A = asset();
     const float s = body.model_scale;
     std::vector<std::uint32_t> moved;
@@ -728,7 +750,7 @@ Expression make_expression(const Body& body, std::string_view name, std::span<co
                 touched[p] = 1;
                 moved.push_back(p);
             }
-            dp[p] = dp[p] + Vec3{float(sh.d[i][0]), float(sh.d[i][1]), float(sh.d[i][2])} * k;
+            dp[p] = dp[p] + Vec3{float(sh.d[i][0]), float(sh.d[i][1]), float(sh.d[i][2])} * (head_k.empty() ? k : k * head_k[p]);
         }
     }
     std::sort(moved.begin(), moved.end());
@@ -1637,10 +1659,11 @@ std::vector<Expression> mimic_expressions(const Body& body) {
     std::vector<char> touched(A.np, 0);
     const auto names = expression_names();
     out.reserve(names.size());
+    const std::vector<float> head_k = head_factors(body); // ADR-0681
     for (const std::string_view n : names) {
         std::vector<Term> terms;
         for (const mimic::ArkitTerm& t : mimic::arkit_recipe(n)) terms.push_back({int(mimic::kIdentityCount) + facs_index(t.facs), t.weight});
-        out.push_back(make_expression(body, n, terms, dp, touched, wp));
+        out.push_back(make_expression(body, n, terms, dp, touched, wp, head_k));
     }
     eye_expressions(body, out);
     eye_look_rows(body, out);
@@ -1711,9 +1734,10 @@ std::vector<Expression> facs(const Body& body) {
     std::vector<Vec3> dp(A.np, Vec3{0, 0, 0}), wp = welded_positions(body);
     std::vector<char> touched(A.np, 0);
     out.reserve(kFacsCount);
+    const std::vector<float> head_k = head_factors(body); // ADR-0681
     for (std::size_t i = 0; i < kFacsCount; ++i) {
         const Term t{int(kIdentityCount + i), 1.0f};
-        out.push_back(make_expression(body, kFacs[i], {&t, 1}, dp, touched, wp));
+        out.push_back(make_expression(body, kFacs[i], {&t, 1}, dp, touched, wp, head_k));
     }
     eye_expressions(body, out);
     if (detail::mimic_has_mouth(body)) detail::mimic_mouth_expressions(body, mouth_rig(), out);
@@ -2955,6 +2979,46 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
 
 namespace mimic {
 
+// ADR-0681: head size. Every vertex moves away from (or towards) the Head joint by its skin weight on
+// the Head joint and its descendants (jaw, eyes, ...), so the head itself, with its eyes, teeth,
+// lashes and brows, is a similarity copy (every fit inside it holds) and the neck blends between the
+// two scales where its weights do. Joints below Head and sockets on them scale with it; normals keep
+// their directions (exact inside the head, a small error in the neck blend).
+static void apply_head_size(Body& body, float k) {
+    if (!std::isfinite(k) || k == 0.0f) return;
+    const float s = 1.0f + 0.15f * std::clamp(k, -1.0f, 1.0f);
+    int head = -1;
+    for (std::size_t j = 0; j < body.joints.size(); ++j)
+        if (body.joints[j].name == "Head") head = int(j);
+    if (head < 0) return;
+    std::vector<char> in(body.joints.size(), 0);
+    in[std::size_t(head)] = 1;
+    // Joints are stored parents first, so one pass marks the whole subtree.
+    for (std::size_t j = 0; j < body.joints.size(); ++j)
+        if (body.joints[j].parent >= 0 && in[std::size_t(body.joints[j].parent)]) in[j] = 1;
+    const Vec3 h = body.joints[std::size_t(head)].world_position;
+    float top0 = -kInf, top1 = -kInf;
+    for (std::size_t v = 0; v < body.positions.size(); ++v) {
+        Vec3& p = body.positions[v];
+        top0 = std::max(top0, p.y);
+        float w = 0;
+        for (std::size_t i = 0; i < 4; ++i)
+            if (body.skin_weights[v][i] > 0.0f && in[body.skin_joints[v][i]]) w += body.skin_weights[v][i];
+        if (w > 0.0f) p = h + (p - h) * (1.0f + (s - 1.0f) * std::min(w, 1.0f));
+        top1 = std::max(top1, p.y);
+    }
+    for (std::size_t j = 0; j < body.joints.size(); ++j) {
+        if (!in[j] || int(j) == head) continue;
+        Joint& J = body.joints[j];
+        J.world_position = h + (J.world_position - h) * s;
+        J.translation = J.translation * s;
+    }
+    for (Socket& so : body.sockets)
+        if (so.parent >= 0 && in[std::size_t(so.parent)]) so.translation = so.translation * s;
+    body.height_m += top1 - top0;
+    body.head_scale = s;
+}
+
 Body generate(const Params& params) {
     const auto t0 = std::chrono::steady_clock::now();
     Body body = detail::mimic_generate_skin(params);
@@ -2971,6 +3035,7 @@ Body generate(const Params& params) {
         body.brows = params.brows.clamped();
         detail::mimic_add_brows(body);
     }
+    apply_head_size(body, params.head_size);
     body.stats.vertices = std::uint32_t(body.positions.size());
     body.stats.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return body;

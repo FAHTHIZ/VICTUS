@@ -139,6 +139,10 @@ struct Params {
     // from the lower sternum to the pubis (-1 removes the whole bulge beyond 4 mm), positive adds a
     // rounded belly up to 3 cm forward. The flanks, hips and back do not move.
     float belly{0};
+    // Head size (ADR-0681), -1 .. 1: the head, with its eyes, mouth, lashes and brows, scales about
+    // the Head joint by 1 + 0.15 x (0.85 .. 1.15 times), blended down the neck by the skin weights,
+    // as stylised characters' heads are larger than life. The standing height grows with it.
+    float head_size{0};
     float asymmetry{0};
     std::uint32_t asymmetry_seed{1};
     // Standing height in centimetres after identity; 0 keeps the identity's natural height.
@@ -422,7 +426,7 @@ struct Preset {
 
 // .gbody text, sharing the mannequin's "id value" lines: a "model mimic" line, then
 // "height", "identity.<name>", "proportion.<name>", "girth.<name>", "girth_side.<name>", "face.<name>",
-// "brow.<name>" (non-default values only), "detail.<name>", "belly" (ADR-0650), "asymmetry", "asymmetry_seed" and
+// "brow.<name>" (non-default values only), "detail.<name>", "belly" (ADR-0650), "head_size" (ADR-0681), "asymmetry", "asymmetry_seed" and
 // "slider.<name>", with
 // '#' comments; zero values are omitted and floats round-trip exactly.
 [[nodiscard]] std::string write_text(const Design& d);

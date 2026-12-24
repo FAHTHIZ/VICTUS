@@ -267,6 +267,7 @@ std::string write_text(const Design& d) {
     for (const auto& [name, field] : kDetailFields)
         if (p.detail.*field != 0.0f) out += std::format("detail.{} {}\n", name, number(p.detail.*field));
     if (p.belly != 0.0f) out += "belly " + number(p.belly) + "\n";
+    if (p.head_size != 0.0f) out += "head_size " + number(p.head_size) + "\n";
     if (p.asymmetry != 0.0f) out += "asymmetry " + number(p.asymmetry) + "\n";
     if (p.asymmetry_seed != Params{}.asymmetry_seed) out += std::format("asymmetry_seed {}\n", p.asymmetry_seed);
     const auto sl = sliders();
@@ -337,6 +338,10 @@ TextResult parse_text(std::string_view text) {
         }
         if (key == "belly") {
             set(r.design.raw.belly, -1.0f, 1.0f);
+            continue;
+        }
+        if (key == "head_size") {
+            set(r.design.raw.head_size, -1.0f, 1.0f);
             continue;
         }
         if (key == "asymmetry") {

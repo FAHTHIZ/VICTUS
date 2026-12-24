@@ -9074,6 +9074,25 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Evidence:** `MIMIC: cleavage pushes the breasts together and up, and keeps the sternum (ADR-0680)`: on average_female and slim_female the apex vertex moves over 4 mm towards the midline and over 2 mm up at +1, and over 4 mm outwards at -1. Skin within 5 mm of the midline moves under 2 mm, both meshes validate, the `.gbody` line round-trips, and athletic_male does not move. On Nova at chest + 11 cm, the front surface rises from 137 mm 2 cm off the midline to 203-205 mm 4-5 cm off it, against 168-181 mm there without the control.
 
+### ADR-0681: Head size control
+
+**Status:** Accepted (2026-12-24). Session mimic-relics.
+
+**Context:** Compared at the photo's scale, the Nova reference's head is larger than life: her shoulders are about 1.7 head-heights wide against MIMIC's 2.15, as is common in stylised and game characters. MHR's identity space keeps natural head-to-body ratios, and the older Gamut mannequin's `head_size` (ADR-0600) does not apply to MIMIC.
+
+**Decision:**
+- `Params::head_size` (`.gbody` `head_size`, -1..1, neutral 0) scales the head by 1 + 0.15 x about the Head joint, as the last step of `mimic::generate`, after the eyes, mouth, lashes and brows are fitted. Each vertex moves by its skin weight on Head and its descendants, so the head is a similarity copy (every fit inside it holds) and the neck blends where its weights do. Joints below Head, and sockets on them, scale with it. `Body::head_scale` records the factor, and `Body::height_m` grows by the change in the top of the head.
+- Expression and FACS deltas scale by the same per-vertex factor, so expressions keep their size relative to the face.
+- Hair, beard and accessories are fitted after it and follow. Nova's display pose scales the hand's offset from the head, so the fingers stay at the glasses' temple.
+- Nova's recipe uses `head_size 1`.
+
+**Consequences:**
+- Designs without the line are unchanged. No slider was added (the slider layout stays at 40).
+- Normals keep their directions. That is exact inside the head and a small error in the neck blend.
+- The standing height is not re-fitted: `height` sets the body before the head grows, so +1 adds about 3 cm.
+
+**Evidence:** `MIMIC: head_size scales the head, its eyes and its expressions, and not the body (ADR-0681)`: at +1 on average_female, the eye spacing is 1.15 times (to 1%), the Head joint, hips and feet do not move, skin 5 cm below the neck joint does not move, the head top rises by more than 1.5 cm, `height_m` follows it, jawOpen's largest delta is 1.15 times (to 3%), the mesh validates, and the `.gbody` line round-trips and clamps. The relic tests pass with Nova's `head_size 1`.
+
 ### ADR-0950: Draco bitstreams with metadata are refused
 
 **Status:** Accepted (2026-12-23). Amends ADR-0801 (Draco glTF decoding). Session engine-studio-ux-2.

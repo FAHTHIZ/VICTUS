@@ -447,6 +447,14 @@ and the lower ribs back towards the chord between them (negative) or adds a forw
 3 cm (positive), fading off at the flanks; the slim, athletic and average female presets use -0.7,
 -0.8 and -0.5. It is saved as `belly` in `.gbody`.
 
+Head size (`Params::head_size`, -1..1, ADR-0681, `.gbody` `head_size`) scales the head about the
+Head joint by 0.85 to 1.15 times, with its eyes, mouth, lashes, brows and expressions, blended down
+the neck by the skin weights; hair, beard and accessories are fitted after it. `Body::head_scale`
+records the factor. Stylised characters (Nova uses +1) have larger heads than MHR's scans.
+
+Cleavage (`detail.cleavage`, -1..1, ADR-0680) moves each breast mound towards the midline and up, the
+shape a push-up top gives, or sets the mounds apart; the sternum does not move.
+
 Pose presets are fitted to each body with `anatomy::pose(body, id)` (ADR-0649): an arm that hangs
 beside the body (relaxed, contrapposto, stride, the free arm in reach) opens just enough, at most 20°
 per side, for the forearm and hand to clear the hips and thighs by 4 mm, so wide-hipped and full

@@ -4017,6 +4017,49 @@ TEST_CASE("MIMIC: cleavage pushes the breasts together and up, and keeps the ste
     CHECK(moved < 1e-5f);
 }
 
+TEST_CASE("MIMIC: head_size scales the head, its eyes and its expressions, and not the body (ADR-0681)") {
+    mimic::Params p = mimic::find_preset("average_female")->design.resolve();
+    const Body a = mimic::generate(p);
+    p.head_size = 1;
+    const Body b = mimic::generate(p);
+    CHECK(validate(b).empty());
+    CHECK(b.head_scale == doctest::Approx(1.15f));
+    const auto jp = [](const Body& x, const char* n) { return x.joints[std::size_t(joint(x, n))].world_position; };
+    // Eye spacing and the eye-to-chin distance grow by the head's factor; the Head joint, the hips
+    // and the feet stay put.
+    CHECK(dist(jp(b, "Eye.L"), jp(b, "Eye.R")) == doctest::Approx(1.15f * dist(jp(a, "Eye.L"), jp(a, "Eye.R"))).epsilon(0.01));
+    CHECK(dist(jp(b, "Head"), jp(a, "Head")) < 1e-6f);
+    CHECK(dist(jp(b, "Hips"), jp(a, "Hips")) < 1e-6f);
+    CHECK(dist(jp(b, "Foot.L"), jp(a, "Foot.L")) < 1e-6f);
+    float top_a = -1, top_b = -1, low_moved = 0;
+    const float neck_y = jp(a, "Neck").y;
+    for (std::size_t v = 0; v < a.positions.size(); ++v) {
+        top_a = std::max(top_a, a.positions[v].y), top_b = std::max(top_b, b.positions[v].y);
+        if (a.positions[v].y < neck_y - 0.05f) low_moved = std::max(low_moved, dist(a.positions[v], b.positions[v]));
+    }
+    CHECK(top_b > top_a + 0.015f);
+    CHECK(low_moved < 1e-6f);
+    CHECK(b.height_m == doctest::Approx(a.height_m + (top_b - top_a)).epsilon(0.001));
+    // Expressions keep their size relative to the head: jawOpen's largest delta grows by about 1.15.
+    const auto jaw = [](const Body& x) {
+        for (const Expression& e : expressions(x))
+            if (e.name == "jawOpen") {
+                float m = 0;
+                for (const Vec3& d : e.position_deltas) m = std::max(m, std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z));
+                return m;
+            }
+        return 0.0f;
+    };
+    CHECK(jaw(b) == doctest::Approx(1.15f * jaw(a)).epsilon(0.03));
+    // The .gbody line round-trips and clamps.
+    mimic::Design d;
+    d.raw.head_size = 0.5f;
+    const std::string txt = mimic::write_text(d);
+    CHECK(txt.find("head_size 0.5") != std::string::npos);
+    CHECK(mimic::parse_text(txt).design.raw.head_size == doctest::Approx(0.5f));
+    CHECK(mimic::parse_text("model mimic\nhead_size 3\n").design.raw.head_size == doctest::Approx(1.0f));
+}
+
 TEST_CASE("MIMIC: lean abdomens show the tendinous intersections (ADR-0658)") {
     // The middle intersection: how far the landmarks push the rectus back 3-5 cm off the midline,
     // 19-21 cm above the hips, against the same body with the landmark slider at -1.

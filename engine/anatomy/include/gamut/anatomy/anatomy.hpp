@@ -246,6 +246,7 @@ struct Body {
     std::uint32_t beard_seed{0};
     float height_m{0};
     float model_scale{1.0f}; // uniform scale applied to the base model's units (MIMIC height fit)
+    float head_scale{1.0f};  // MIMIC head size (ADR-0681): the head's scale about the Head joint
     GenerateStats stats;
 };
 
