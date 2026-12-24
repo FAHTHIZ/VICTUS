@@ -372,7 +372,6 @@ TEST_CASE("dev console: game commands load scenes, pause, set gravity and print 
     std::vector<std::string> loads;
     std::vector<json::Value> load_params;
     math::Vec3 gravity{0, -9.81f, 0};
-    math::Vec2 gravity2{0, -9.81f};
     player::GameConsoleHooks hooks;
     hooks.current_scene = [&] { return running; };
     hooks.scenes = [] { return std::vector<std::string>{"scenes/main.vscene", "scenes/levels/cave.vscene"}; };

@@ -99,6 +99,7 @@ TEST_CASE("vcs: init, status, commit, head text, discard and pull against a real
     git_ok(dir, {"config", "user.name", "Gamut Test"});
     git_ok(dir, {"config", "user.email", "test@example.invalid"});
     git_ok(dir, {"config", "commit.gpgsign", "false"});
+    git_ok(dir, {"config", "core.autocrlf", "false"}); // Git for Windows defaults to CRLF checkouts
     auto driver = run_git(dir, {"config", "merge.gamut.driver"});
     REQUIRE(driver);
     CHECK(driver->output.find("merge %O %A %B") != std::string::npos);
@@ -167,6 +168,7 @@ TEST_CASE("vcs: init, status, commit, head text, discard and pull against a real
     git_ok(clone, {"config", "user.name", "Other"});
     git_ok(clone, {"config", "user.email", "other@example.invalid"});
     git_ok(clone, {"config", "commit.gpgsign", "false"});
+    git_ok(clone, {"config", "core.autocrlf", "false"}); // Git for Windows defaults to CRLF checkouts
     REQUIRE(fs::write_text_atomic(clone / "level2.vscene", "{}\n"));
     REQUIRE(vcs_commit(clone, "Level 2"));
     git_ok(clone, {"push", "-q"});
@@ -276,6 +278,7 @@ TEST_CASE("vcs: push, branches, history, restore and line diffs against a real g
     git_ok(dir, {"config", "user.name", "Gamut Test"});
     git_ok(dir, {"config", "user.email", "test@example.invalid"});
     git_ok(dir, {"config", "commit.gpgsign", "false"});
+    git_ok(dir, {"config", "core.autocrlf", "false"}); // Git for Windows defaults to CRLF checkouts
 
     // Nothing to push yet; empty history; a new file diffs as all-added lines.
     CHECK_FALSE(vcs_push(dir));
@@ -393,6 +396,7 @@ TEST_CASE("vcs: push, branches, history, restore and line diffs against a real g
     git_ok(clone, {"config", "user.name", "Other"});
     git_ok(clone, {"config", "user.email", "other@example.invalid"});
     git_ok(clone, {"config", "commit.gpgsign", "false"});
+    git_ok(clone, {"config", "core.autocrlf", "false"}); // Git for Windows defaults to CRLF checkouts
     REQUIRE(fs::write_text_atomic(clone / "theirs.txt", "t\n"));
     REQUIRE(vcs_commit(clone, "Theirs"));
     REQUIRE(vcs_push(clone));
@@ -421,6 +425,7 @@ TEST_CASE("vcs: merge branches, report and abort conflicts, delete branches agai
     git_ok(dir, {"config", "user.name", "Gamut Test"});
     git_ok(dir, {"config", "user.email", "test@example.invalid"});
     git_ok(dir, {"config", "commit.gpgsign", "false"});
+    git_ok(dir, {"config", "core.autocrlf", "false"}); // Git for Windows defaults to CRLF checkouts
     REQUIRE(fs::write_text_atomic(dir / "game.luau", "local speed = 4\nreturn speed\n"));
     REQUIRE(vcs_commit(dir, "First"));
     auto st = vcs_status(dir);
@@ -532,6 +537,7 @@ TEST_CASE("vcs: resolve merge conflicts by keeping mine, taking theirs or markin
     git_ok(dir, {"config", "user.name", "Gamut Test"});
     git_ok(dir, {"config", "user.email", "test@example.invalid"});
     git_ok(dir, {"config", "commit.gpgsign", "false"});
+    git_ok(dir, {"config", "core.autocrlf", "false"}); // Git for Windows defaults to CRLF checkouts
     for (const char* f : {"a.luau", "b.luau", "c.luau", "d.luau"})
         REQUIRE(fs::write_text_atomic(dir / f, std::string("return 1 -- ") + f + "\n"));
     REQUIRE(fs::write_text_atomic(dir / "calm.luau", "return 0\n"));
