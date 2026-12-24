@@ -106,6 +106,12 @@ layout(set = 1, binding = 1) uniform VertexMaterial {
     vec4 time;      // x: seconds (game time while playing), y: 1 in shadow passes, z: previous frame's seconds
     vec4 params[4]; // the material's shader_params, as i.params in surface()
     vec4 wind;      // xyz: scene wind velocity, m/s world (ADR-0807)
+    // ADR-0976: gusts, local wind zones and foliage benders.
+    vec4 gust;           // x: strength (fraction of the wind added at a gust peak), y: gusts per second, z: gust size (m), w: bend strength
+    vec4 counts;         // x: wind zones, y: benders
+    vec4 zone_pos[4];    // xyz: centre (world), w: radius (m)
+    vec4 zone_wind[4];   // x: main (m/s, outward), y: turbulence, z: pulse magnitude, w: pulse frequency (Hz)
+    vec4 benders[16];    // xyz: foot position (world), w: radius (m); bend strength in gust.w
 } vx_material;
 invariant gl_Position;
 #if defined(VX_MOTION)
@@ -142,6 +148,67 @@ struct Vertex {
     vec2 uv;
     vec4 color;
 };
+// Wind at a world position (ADR-0976): the scene wind, swelled by gusts that roll across the world
+// along the wind (bands `gust.z` metres apart, `gust.y` per second), plus every spherical wind zone
+// in range blowing outward with its own turbulence and pulse. VertexInput.wind is this at the
+// object's origin, so every vertex function sees local wind and gusts with no change.
+vec3 gamut_wind_at(vec3 p, float t) {
+    vec3 w = vx_material.wind.xyz;
+    float sp = length(w.xz);
+    if (vx_material.gust.x > 0.0 && sp > 0.01) {
+        vec2 dir = w.xz / sp;
+        float size = max(vx_material.gust.z, 1.0);
+        float along = dot(p.xz, dir) / size - t * vx_material.gust.y;
+        float across = dot(p.xz, vec2(-dir.y, dir.x)) / (size * 2.3);
+        float band = 0.5 + 0.5 * sin(6.2831853 * along + 1.7 * sin(across * 6.2831853 + 0.9));
+        float swell = band * band * (0.65 + 0.35 * sin(2.3 * along + 0.7));
+        w *= 1.0 + vx_material.gust.x * 2.0 * swell;
+    }
+    int zones = int(vx_material.counts.x);
+    for (int k = 0; k < 4; ++k) {
+        if (k >= zones) break;
+        vec3 d = p - vx_material.zone_pos[k].xyz;
+        float r = max(vx_material.zone_pos[k].w, 0.01);
+        float dist = length(d);
+        if (dist >= r) continue;
+        float fade = 1.0 - smoothstep(0.0, r, dist);
+        vec4 z = vx_material.zone_wind[k];
+        float pulse = 1.0 + z.z * sin(6.2831853 * z.w * t + float(k) * 1.3);
+        float turb = 1.0 + z.y * 0.35 * sin(t * 3.7 + dot(p, vec3(0.9, 0.0, 1.3)));
+        vec3 out_dir = dist > 1e-3 ? d / dist : vec3(0.0, 1.0, 0.0);
+        w += out_dir * (z.x * fade * pulse * turb);
+    }
+    return w;
+}
+// World offset that pushes a plant vertex `height` metres above its base away from nearby benders
+// (characters, vehicles) and flattens it under them (ADR-0976). Add it to v.world_position; zero
+// with no benders. Foliage shaders call it; other vertex functions are not affected.
+vec3 gamut_bend(vec3 world_pos, float height) {
+    int n = int(vx_material.counts.y);
+    float strength = vx_material.gust.w;
+    if (n <= 0 || strength <= 0.0 || height <= 0.0) return vec3(0.0);
+    vec3 off = vec3(0.0);
+    for (int k = 0; k < 16; ++k) {
+        if (k >= n) break;
+        vec4 b = vx_material.benders[k];
+        vec2 d = world_pos.xz - b.xz;
+        float dist = length(d);
+        float r = max(b.w, 0.05);
+        // Only plants around the bender's feet (a jumping character stops bending the grass).
+        float base = world_pos.y - height;
+        float vertical = 1.0 - smoothstep(r * 0.5, r * 1.5, abs(base - b.y));
+        float k_in = (1.0 - smoothstep(r * 0.35, r, dist)) * vertical;
+        if (k_in <= 0.0) continue;
+        vec2 away = dist > 1e-3 ? d / dist : vec2(1.0, 0.0);
+        float h = min(height, r * 2.0);
+        off.xz += away * (k_in * h * 0.8);
+        off.y -= k_in * h * 0.45;
+    }
+    float len = length(off.xz);
+    float cap = min(height, 1.5) * 0.9; // several benders do not tear a plant apart
+    if (len > cap) off *= cap / len;
+    return off * strength;
+}
 #define GAMUT_VERTEX_STAGE 1
 // GAMUT_VERTEX_CODE
 
@@ -157,7 +224,7 @@ Vertex gamut_run_vertex(mat4 model, mat3 normal_matrix, vec4 local, vec3 local_n
     vi.time = time;
     vi.shadow = vx_material.time.y > 0.5;
     vi.params = vx_material.params;
-    vi.wind = vx_material.wind.xyz;
+    vi.wind = gamut_wind_at(model[3].xyz, time);
     Vertex v;
     v.world_position = (model * local).xyz;
     v.normal = normalize(normal_matrix * local_normal);

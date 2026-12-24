@@ -484,6 +484,30 @@ struct EnvironmentComponent {
     float precipitation_splashes{1.0f};     // rain splashes 0..1 (ADR-0118)
 };
 
+// A local wind source (ADR-0976), modelled on Unity's WindZone. Directional: adds `main` m/s along
+// the entity's forward (-Z) to the scene wind everywhere and makes gusts roll across the world
+// (pulse_magnitude = gust strength, pulse_frequency = gusts per second). Spherical: blows outward
+// from the entity, fading to nothing at `radius`, pulsing on its own. The four spherical zones
+// nearest the camera are active; vertex functions see the result as VertexInput.wind.
+enum class WindZoneMode : std::uint8_t { Directional, Spherical };
+struct WindZoneComponent {
+    WindZoneMode mode{WindZoneMode::Directional};
+    float radius{20.0f};           // spherical only, metres
+    float main{1.0f};              // m/s
+    float turbulence{1.0f};        // spherical: random variation 0..; directional: scales gust size down
+    float pulse_magnitude{0.5f};   // 0..1
+    float pulse_frequency{0.1f};   // per second
+    bool enabled{true};
+};
+
+// Pushes grass and foliage aside around the entity's origin (its feet) (ADR-0976). The 16 benders
+// nearest the camera are active; foliage whose vertex function calls gamut_bend() (the starter
+// foliage material does) bends away and flattens under them.
+struct FoliageBenderComponent {
+    float radius{0.6f}; // metres
+    bool enabled{true};
+};
+
 // Box of extra volumetric fog centred on the entity (ADR-0098), size scaled by the entity's
 // transform; only visible while the scene's Environment has volumetric_fog on.
 struct FogVolumeComponent {

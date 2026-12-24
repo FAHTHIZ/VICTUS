@@ -23,6 +23,7 @@
 #include "gamut/project/project.hpp"
 #include "gamut/project/starter_materials.hpp"
 #include "gamut/runtime/surface_shader.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 #include "gamut/graph/material_graph.hpp"
 #include "gamut/script/script.hpp"
 #include "gamut/tilemap/tilemap.hpp"
@@ -3334,6 +3335,9 @@ TEST_CASE("studio: foliage species palette gives a layer its own density in one 
     auto trees = ed.add_foliage(t, -1);
     REQUIRE(grass.ok());
     REQUIRE(trees.ok());
+    // ADR-0976: with the starter materials in the project, the default grass sways and bends.
+    if (ed.assets()->find(project::starter_leaves_uuid()))
+        CHECK(s.world().get<procgen::TreeComponent>(*grass)->leaf_material == project::starter_leaves_uuid());
     const std::vector<Entity> layers = ed.foliage_layers(t);
     REQUIRE(layers.size() == 2);
     CHECK(ed.foliage_layers(s.create("Empty")).empty());
@@ -5443,4 +5447,60 @@ TEST_CASE("editor: Test Runner runs gamut test --json and streams results (ADR-0
     CHECK(ed.tests_status().starts_with("Stopped"));
     h.frames(1);
 #endif
+}
+
+TEST_CASE("wind zones and foliage benders feed the renderer environment (ADR-0976)") {
+    gameplay::register_components();
+    scene::Scene s;
+    const auto add = [&](const char* name, math::Vec3 at) {
+        const Entity e = s.create(name);
+        s.world().get<scene::Transform>(e)->position = at;
+        return e;
+    };
+    // A directional zone facing -Z (the default forward) adds its wind and sets the gusts.
+    auto& dz = s.world().add<gameplay::WindZoneComponent>(add("Wind", {0, 0, 0}));
+    dz.main = 4.0f;
+    dz.pulse_magnitude = 0.7f;
+    dz.pulse_frequency = 0.3f;
+    dz.turbulence = 0.5f;
+    // Six spherical zones: only the four nearest the camera (by distance to their edge) are active.
+    for (int i = 0; i < 6; ++i) {
+        auto& z = s.world().add<gameplay::WindZoneComponent>(add("Fan", {static_cast<float>(i) * 50.0f, 0, 0}));
+        z.mode = gameplay::WindZoneMode::Spherical;
+        z.radius = 5.0f;
+        z.main = 2.0f + static_cast<float>(i);
+    }
+    auto& off = s.world().add<gameplay::WindZoneComponent>(add("Off", {0, 0, 0}));
+    off.mode = gameplay::WindZoneMode::Spherical;
+    off.enabled = false;
+    // Twenty benders in a row; the 16 nearest the camera are sent.
+    for (int i = 0; i < 20; ++i) s.world().add<gameplay::FoliageBenderComponent>(add("Feet", {0, 0, static_cast<float>(i)})).radius = 0.5f;
+    s.update_transforms();
+
+    render::Environment env;
+    env.wind = {1, 0, 0};
+    runtime::apply_wind_sources(s, {0, 0, 0}, env);
+    CHECK(env.wind.x == doctest::Approx(1.0f));
+    CHECK(env.wind.z == doctest::Approx(-4.0f));
+    CHECK(env.wind_gust == doctest::Approx(0.7f));
+    CHECK(env.wind_gust_frequency == doctest::Approx(0.3f));
+    CHECK(env.wind_gust_size == doctest::Approx(20.0f));
+    REQUIRE(env.wind_zone_count == 4);
+    for (std::uint32_t i = 0; i < 4; ++i) CHECK(env.wind_zones[i].position.x == doctest::Approx(static_cast<float>(i) * 50.0f));
+    CHECK(env.wind_zones[1].main == doctest::Approx(3.0f));
+    REQUIRE(env.foliage_bender_count == 16);
+    for (std::uint32_t i = 0; i < 16; ++i) CHECK(env.foliage_benders[i].position.z < 16.0f);
+
+    // Both are reflected: serialized with the scene and listed in Add Component.
+    const auto* schema = scene::find_schema("WindZone");
+    REQUIRE(schema);
+    CHECK(scene::find_schema("FoliageBender"));
+
+    // No sources: the environment is untouched.
+    scene::Scene empty;
+    render::Environment still;
+    runtime::apply_wind_sources(empty, {}, still);
+    CHECK(still.wind_zone_count == 0);
+    CHECK(still.foliage_bender_count == 0);
+    CHECK(still.wind_gust == 0.0f);
 }

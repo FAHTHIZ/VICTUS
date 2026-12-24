@@ -599,11 +599,56 @@ struct Precipitation {
     float splashes{1.0f};           // rain splashes where drops land (ADR-0118; needs the occlusion map), 0..1
 };
 
+// A spherical wind zone (ADR-0976): air blowing outward from `position`, fading to nothing at
+// `radius`, like Unity's spherical WindZone (Main, Turbulence, Pulse Magnitude, Pulse Frequency).
+struct WindZoneData {
+    math::Vec3 position{};
+    float radius{10.0f};
+    float main{1.0f};             // m/s at the centre
+    float turbulence{1.0f};       // 0..: random variation
+    float pulse_magnitude{0.5f};  // 0..1: how strongly it pulses
+    float pulse_frequency{0.1f};  // pulses per second
+};
+// Something that pushes foliage aside (ADR-0976): a character's feet, a vehicle's wheels.
+struct FoliageBender {
+    math::Vec3 position{}; // ground contact, world
+    float radius{0.6f};    // metres
+};
+inline constexpr std::size_t kMaxWindZones = 4;
+inline constexpr std::size_t kMaxFoliageBenders = 16;
+
+struct Environment;
+// The VertexMaterial uniform block (set 1, binding 1) of every surface vertex shader; layout
+// matches templates/surface_vertex.glsl (std140, all vec4).
+struct VertexMaterialUniforms {
+    math::Vec4 time;                    // x seconds, y shadow pass, z previous seconds
+    std::array<math::Vec4, 4> params;   // Material::shader_params
+    math::Vec4 wind;                    // ADR-0807
+    math::Vec4 gust;                    // ADR-0976: strength, frequency, size, bend strength
+    math::Vec4 counts;                  // zones, benders
+    std::array<math::Vec4, kMaxWindZones> zone_pos;
+    std::array<math::Vec4, kMaxWindZones> zone_wind;
+    std::array<math::Vec4, kMaxFoliageBenders> benders;
+};
+// Packs the scene wind, gusts, wind zones and benders (clamped, non-finite values replaced).
+[[nodiscard]] VertexMaterialUniforms vertex_material_uniforms(const Environment& env, float time, float prev_time,
+                                                              const std::array<math::Vec4, 4>& params, bool shadow) noexcept;
+
 struct Environment {
     // Scene wind (ADR-0807): world-space air velocity in m/s, given to every vertex function as
     // VertexInput.wind so foliage, cloth cards and banners lean the same way. Zero = still air
     // (the starter foliage shader then falls back to its material's own direction).
     math::Vec3 wind{0.0f, 0.0f, 0.0f};
+    // Gusts (ADR-0976): bands of stronger wind rolling across the world along `wind`. Strength is
+    // the extra fraction at a peak (0 = none), frequency in gusts per second, size the band spacing.
+    float wind_gust{0.0f};
+    float wind_gust_frequency{0.15f};
+    float wind_gust_size{25.0f};
+    std::array<WindZoneData, kMaxWindZones> wind_zones{};
+    std::uint32_t wind_zone_count{0};
+    std::array<FoliageBender, kMaxFoliageBenders> foliage_benders{};
+    std::uint32_t foliage_bender_count{0};
+    float foliage_bend_strength{1.0f};
     math::Color sky_zenith{0.18f, 0.36f, 0.75f, 1};
     math::Color sky_horizon{0.62f, 0.72f, 0.85f, 1};
     math::Color ground{0.22f, 0.2f, 0.18f, 1};

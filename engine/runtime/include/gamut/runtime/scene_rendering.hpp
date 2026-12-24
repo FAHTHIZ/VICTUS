@@ -612,6 +612,11 @@ struct SceneViewSettings {
 void apply_environment(const gameplay::EnvironmentComponent& component, render::Environment& env,
                        render::DirectionalLight& sun);
 
+// Adds the scene's WindZone and FoliageBender components to env (ADR-0976): directional zones add
+// to env.wind and set the gusts; the kMaxWindZones spherical zones and kMaxFoliageBenders benders
+// nearest `camera_position` become active. Requires up-to-date WorldTransforms.
+void apply_wind_sources(scene::Scene& scene, math::Vec3 camera_position, render::Environment& env);
+
 // Requires up-to-date WorldTransforms (call scene.update_transforms() first). Calls
 // renderer.begin() and submits everything; the caller then calls renderer.render().
 ExtractStats extract_scene(scene::Scene& scene, GpuAssetCache& assets, render::SceneRenderer& renderer,

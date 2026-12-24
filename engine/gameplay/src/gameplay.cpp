@@ -600,6 +600,22 @@ void register_components() {
             .field(&E::precipitation_ripples, "precipitation_ripples", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Rain ripples on puddles and wet ground"})
             .field(&E::precipitation_splashes, "precipitation_splashes", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Rain splashes where drops land"})
             .commit();
+        using WZ = WindZoneComponent;
+        scene::Schema<WZ>("WindZone", "Rendering")
+            .enumeration(&WZ::mode, "mode", {"directional", "spherical"},
+                         {.tooltip = "Directional adds to the scene wind everywhere along the entity's forward (-Z); spherical blows outward within its radius"})
+            .field(&WZ::radius, "radius", {.min = 0.1f, .max = 10000, .speed = 0.1f, .tooltip = "Spherical zones: metres to where the wind fades out"})
+            .field(&WZ::main, "main", {.min = -100, .max = 100, .speed = 0.05f, .tooltip = "Wind speed in metres per second"})
+            .field(&WZ::turbulence, "turbulence", {.min = 0, .max = 10, .speed = 0.01f, .tooltip = "Random variation (directional zones: smaller, choppier gusts)"})
+            .field(&WZ::pulse_magnitude, "pulse_magnitude", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "How strongly the wind pulses; directional zones roll gusts across the world"})
+            .field(&WZ::pulse_frequency, "pulse_frequency", {.min = 0, .max = 10, .speed = 0.01f, .tooltip = "Pulses (gusts) per second"})
+            .field(&WZ::enabled, "enabled")
+            .commit();
+        using FB = FoliageBenderComponent;
+        scene::Schema<FB>("FoliageBender", "Rendering")
+            .field(&FB::radius, "radius", {.min = 0.05f, .max = 20, .speed = 0.01f, .tooltip = "Metres around the entity's origin in which grass and foliage bend away"})
+            .field(&FB::enabled, "enabled")
+            .commit();
         using FV = FogVolumeComponent;
         scene::Schema<FV>("FogVolume", "Rendering")
             .field(&FV::size, "size", {.min = 0.01f, .max = 10000, .speed = 0.05f, .tooltip = "Box size in metres (scaled by the entity)"})

@@ -1885,6 +1885,77 @@ static_assert(static_cast<int>(gameplay::EnvironmentComponent::Tonemapper::Agx) 
 static_assert(static_cast<int>(gameplay::EnvironmentComponent::Tonemapper::Neutral) ==
               static_cast<int>(render::Tonemapper::Neutral));
 
+void apply_wind_sources(scene::Scene& scene, math::Vec3 camera_position, render::Environment& env) {
+    using scene::WorldTransform;
+    auto& w = scene.world();
+    const auto finite = [](float v, float fallback) { return std::isfinite(v) ? v : fallback; };
+    struct Ranked {
+        float distance;
+        render::WindZoneData zone;
+    };
+    std::vector<Ranked> spheres;
+    float gust = 0.0f, gust_frequency = 0.0f, gust_size = 0.0f;
+    bool has_gust = false;
+    w.each<gameplay::WindZoneComponent, WorldTransform>([&](const gameplay::WindZoneComponent& z, const WorldTransform& wt) {
+        if (!z.enabled) return;
+        const float main = std::clamp(finite(z.main, 0.0f), -100.0f, 100.0f);
+        const float pulse = std::clamp(finite(z.pulse_magnitude, 0.0f), 0.0f, 1.0f);
+        const float freq = std::clamp(finite(z.pulse_frequency, 0.0f), 0.0f, 10.0f);
+        const float turb = std::clamp(finite(z.turbulence, 0.0f), 0.0f, 10.0f);
+        if (z.mode == gameplay::WindZoneMode::Directional) {
+            const math::Vec3 f = wt.matrix.transform_vector({0, 0, -1});
+            const float len = math::length(f);
+            if (len > 1e-6f) env.wind = env.wind + f * (main / len);
+            // The strongest directional zone sets the gusts (Unity blends them all the same way).
+            if (pulse > 0.0f && (!has_gust || pulse > gust)) {
+                has_gust = true;
+                gust = pulse;
+                gust_frequency = freq;
+                gust_size = 30.0f / (1.0f + turb);
+            }
+            return;
+        }
+        render::WindZoneData d;
+        d.position = wt.matrix.transform_point({});
+        d.radius = std::clamp(finite(z.radius, 20.0f), 0.1f, 10000.0f);
+        d.main = main;
+        d.turbulence = turb;
+        d.pulse_magnitude = pulse;
+        d.pulse_frequency = freq;
+        // Rank by distance to the zone's edge: the camera inside a big zone keeps it.
+        spheres.push_back({std::max(math::length(d.position - camera_position) - d.radius, 0.0f), d});
+    });
+    env.wind = {std::clamp(env.wind.x, -100.0f, 100.0f), std::clamp(env.wind.y, -100.0f, 100.0f), std::clamp(env.wind.z, -100.0f, 100.0f)};
+    if (has_gust) {
+        env.wind_gust = gust;
+        env.wind_gust_frequency = gust_frequency;
+        env.wind_gust_size = gust_size;
+    }
+    const auto by_distance = [](const auto& a, const auto& b) { return a.distance < b.distance; };
+    const std::size_t nz = std::min(spheres.size(), render::kMaxWindZones);
+    std::partial_sort(spheres.begin(), spheres.begin() + static_cast<std::ptrdiff_t>(nz), spheres.end(), by_distance);
+    env.wind_zone_count = static_cast<std::uint32_t>(nz);
+    for (std::size_t i = 0; i < nz; ++i) env.wind_zones[i] = spheres[i].zone;
+
+    struct RankedBender {
+        float distance;
+        render::FoliageBender bender;
+    };
+    std::vector<RankedBender> benders;
+    w.each<gameplay::FoliageBenderComponent, WorldTransform>([&](const gameplay::FoliageBenderComponent& b, const WorldTransform& wt) {
+        if (!b.enabled) return;
+        render::FoliageBender fb;
+        fb.position = wt.matrix.transform_point({});
+        if (!std::isfinite(fb.position.x) || !std::isfinite(fb.position.y) || !std::isfinite(fb.position.z)) return;
+        fb.radius = std::clamp(finite(b.radius, 0.6f), 0.05f, 20.0f);
+        benders.push_back({math::length(fb.position - camera_position), fb});
+    });
+    const std::size_t nb = std::min(benders.size(), render::kMaxFoliageBenders);
+    std::partial_sort(benders.begin(), benders.begin() + static_cast<std::ptrdiff_t>(nb), benders.end(), by_distance);
+    env.foliage_bender_count = static_cast<std::uint32_t>(nb);
+    for (std::size_t i = 0; i < nb; ++i) env.foliage_benders[i] = benders[i].bender;
+}
+
 void apply_environment(const gameplay::EnvironmentComponent& e, render::Environment& env, render::DirectionalLight& sun) {
     env.sky_zenith = e.sky_zenith;
     env.sky_horizon = e.sky_horizon;
@@ -2435,6 +2506,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
             }
         }
     });
+    apply_wind_sources(scene, camera.position, env);
     if (lightmap_path.empty()) { // no lightmap holds them: light them in real time
         points.insert(points.end(), baked_points.begin(), baked_points.end());
         spots.insert(spots.end(), baked_spots.begin(), baked_spots.end());

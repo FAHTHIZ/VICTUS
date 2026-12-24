@@ -3,6 +3,7 @@
 // (one undo entry per stroke holding the changed samples before and after), whole-terrain
 // generate / auto paint, and writing edited heightfields back on save.
 #include "gamut/procgen/tree.hpp"
+#include "gamut/project/starter_materials.hpp"
 #include "gamut/editor/editor.hpp"
 
 #include "gamut/core/fs.hpp"
@@ -97,6 +98,8 @@ Result<Entity> Editor::add_foliage(Entity terrain_entity, std::int32_t layer) {
     grass.leaf_color = {0.33f, 0.52f, 0.2f, 1};
     grass.cast_shadows = false; // thousands of thin blades: shadows cost more than they show
     grass.single_mesh = true;
+    // The starter leaves material sways in the wind and bends around FoliageBenders (ADR-0976).
+    if (db_ && db_->find(project::starter_leaves_uuid())) grass.leaf_material = project::starter_leaves_uuid();
     w.add<procgen::TreeComponent>(e) = grass;
     (void)procgen::build_trees(s);
     s.update_transforms();

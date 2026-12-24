@@ -1505,13 +1505,31 @@ const SurfaceVertexStage* SceneRenderer::strand_vertex_stage() {
     return &*strand_stage_;
 }
 
+VertexMaterialUniforms vertex_material_uniforms(const Environment& env, float time, float prev_time, const std::array<Vec4, 4>& params,
+                                                bool shadow) noexcept {
+    VertexMaterialUniforms u{};
+    u.time = Vec4(time, shadow ? 1.0f : 0.0f, prev_time, 0.0f);
+    u.params = params;
+    u.wind = Vec4(env.wind, 0.0f);
+    const auto fin = [](float v, float lo, float hi, float fallback) { return std::isfinite(v) ? std::clamp(v, lo, hi) : fallback; };
+    u.gust = Vec4(fin(env.wind_gust, 0.0f, 4.0f, 0.0f), fin(env.wind_gust_frequency, 0.0f, 10.0f, 0.15f),
+                  fin(env.wind_gust_size, 1.0f, 1000.0f, 25.0f), fin(env.foliage_bend_strength, 0.0f, 4.0f, 1.0f));
+    const std::uint32_t zones = std::min<std::uint32_t>(env.wind_zone_count, kMaxWindZones);
+    const std::uint32_t benders = std::min<std::uint32_t>(env.foliage_bender_count, kMaxFoliageBenders);
+    u.counts = Vec4(static_cast<float>(zones), static_cast<float>(benders), 0.0f, 0.0f);
+    for (std::uint32_t i = 0; i < zones; ++i) {
+        const WindZoneData& z = env.wind_zones[i];
+        u.zone_pos[i] = Vec4(z.position, fin(z.radius, 0.01f, 10000.0f, 10.0f));
+        u.zone_wind[i] = Vec4(fin(z.main, -100.0f, 100.0f, 0.0f), fin(z.turbulence, 0.0f, 10.0f, 0.0f), fin(z.pulse_magnitude, 0.0f, 1.0f, 0.0f),
+                              fin(z.pulse_frequency, 0.0f, 20.0f, 0.0f));
+    }
+    for (std::uint32_t i = 0; i < benders; ++i)
+        u.benders[i] = Vec4(env.foliage_benders[i].position, fin(env.foliage_benders[i].radius, 0.05f, 20.0f, 0.6f));
+    return u;
+}
+
 void SceneRenderer::push_vertex_material(rhi::CommandBuffer& cmd, const Material& m, bool shadow) const {
-    struct VertexMaterialUniforms {
-        Vec4 time;
-        std::array<Vec4, 4> params;
-        Vec4 wind; // ADR-0807
-    } u{Vec4(shader_time_, shadow ? 1.0f : 0.0f, motion_prev_time_, 0.0f), m.shader_params, Vec4(env_.wind, 0.0f)};
-    cmd.push_uniforms(rhi::ShaderStage::Vertex, 1, u);
+    cmd.push_uniforms(rhi::ShaderStage::Vertex, 1, vertex_material_uniforms(env_, shader_time_, motion_prev_time_, m.shader_params, shadow));
 }
 
 rhi::PipelineHandle SceneRenderer::surface_shadow_pipeline(const SurfaceVertexStage& stage, bool skinned, bool cut) {

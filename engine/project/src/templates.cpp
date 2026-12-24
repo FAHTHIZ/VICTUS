@@ -542,6 +542,8 @@ void build_3d(Scene& s, const TemplateOptions& options) {
         cc.radius = 0.7f;
         cc.height = 1.4f;
         cc.push_force = 400.0f;
+        // Grass and foliage bend away around the player's feet (ADR-0976).
+        s.world().add<gameplay::FoliageBenderComponent>(player).radius = 0.7f;
     }
     // The visible character is the chosen starter character (assets/models/characters/, 1.70 m)
     // scaled to the 1.4 m capsule; the player script feeds its animation controller (speed,

@@ -104,6 +104,8 @@ void vertex(VertexInput i, inout Vertex v) {
     vec3 w = v.world_position;
     float f = sin(i.time * i.params[1].z + dot(w, vec3(1.7, 2.3, 1.3))) * sin(i.time * i.params[1].z * 0.63 + dot(w, vec3(-2.1, 0.9, 1.9)));
     v.world_position += v.normal * (f * scale * i.params[1].y * clamp(h * 0.3, 0.0, 1.0));
+    // Characters and vehicles with a FoliageBender push the plant aside (ADR-0976).
+    v.world_position += gamut_bend(v.world_position, h);
 }
 )";
 
