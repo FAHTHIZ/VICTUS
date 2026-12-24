@@ -653,6 +653,8 @@ The outfit is made of shells cut from the skin along smooth hems and skinned lik
 
 `light=portrait` renders a soft key-light shadow map (the fringe, glasses, bust, top and jacket cast shadows); `shadow=0` turns it off, `shadow=1` turns it on for other rigs, and `keydir=x,y,z` points the key elsewhere. Only the key is shadowed. The fill and rims are not.
 
+Hair is shaded with two shifted Kajiya-Kay lobes whose shift and strength vary with a fibre pattern across the card (u), so highlights break into strands as on real hair rather than lighting a whole card segment at once.
+
 ## Forefoot transfer bake (ADR-0647)
 
 The toes take a per-vertex displacement baked from the MakeHuman CC0 base mesh

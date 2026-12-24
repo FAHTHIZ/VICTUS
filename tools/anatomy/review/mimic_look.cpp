@@ -609,14 +609,19 @@ int main(int argc, char** argv) {
                         Vec3 T = hair_t[id[0]] * w0 + hair_t[id[1]] * w1 + hair_t[id[2]] * w2;
                         T = math::length(T) > 1e-9f ? math::normalize(T - n * math::dot(n, T)) : math::normalize(dPdv);
                         Vec3 hc{};
+                        // Fibre variation across the card (u): each strand's highlight is
+                        // shifted and scaled on its own, so the lobes break into fine lines
+                        // instead of reading as one flat grey band per card segment.
+                        const float fib = std::sin(u * 157.0f + std::sin(u * 41.0f) * 2.0f) * 0.5f + 0.5f;
+                        const float fshift = (fib - 0.5f) * 0.16f, fgain = 0.35f + 0.9f * fib * fib;
                         const auto kk = [&](Vec3 L, Vec3 rad) {
                             const float tl = math::dot(T, L), nl = math::dot(n, L);
                             const float diff = std::sqrt(std::max(0.0f, 1 - tl * tl)) * std::clamp(0.35f + 0.65f * nl, 0.0f, 1.0f);
                             const Vec3 Hh = math::normalize(L + V);
-                            const Vec3 T1 = math::normalize(T + n * 0.08f), T2 = math::normalize(T - n * 0.12f);
+                            const Vec3 T1 = math::normalize(T + n * (0.08f + fshift)), T2 = math::normalize(T - n * (0.12f - fshift));
                             const float th1 = math::dot(T1, Hh), th2 = math::dot(T2, Hh);
-                            const float s1 = std::pow(std::sqrt(std::max(0.0f, 1 - th1 * th1)), 90.0f) * 0.07f;
-                            const float s2 = std::pow(std::sqrt(std::max(0.0f, 1 - th2 * th2)), 24.0f) * 0.22f;
+                            const float s1 = std::pow(std::sqrt(std::max(0.0f, 1 - th1 * th1)), 160.0f) * 0.09f * fgain;
+                            const float s2 = std::pow(std::sqrt(std::max(0.0f, 1 - th2 * th2)), 24.0f) * 0.22f * fgain;
                             const float vis = std::clamp(nl * 0.5f + 0.5f, 0.0f, 1.0f);
                             hc = hc + Vec3{rad.x * (alb.x * diff + (s1 + s2 * alb.x * 2.0f) * vis), rad.y * (alb.y * diff + (s1 + s2 * alb.y * 2.0f) * vis),
                                            rad.z * (alb.z * diff + (s1 + s2 * alb.z * 2.0f) * vis)};

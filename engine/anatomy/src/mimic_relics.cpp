@@ -899,7 +899,7 @@ hair.density 2
 hair.fringe 1.1
 hair.sides 1.6
 hair.layers 0.55
-hair.part 0.3
+hair.part 0
 hair.sweep -0.8
 hair.volume 0.8
 hair.bang_side -0.7
