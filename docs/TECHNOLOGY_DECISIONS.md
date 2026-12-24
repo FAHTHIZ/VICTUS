@@ -9268,6 +9268,18 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 - Evidence: `MIMIC muscles: the back carries the latissimus and teres (ADR-0699)` (over 2 mm on athletic_male 20-28 cm below the neck, less on heavy_male). Before/after back renders under a raking key: docs/images/mimic/back_muscles_2026-12-24.jpg.
 - Limits: static, view-stamped capsules (no scapular motion, the lats do not flare with arm abduction), one layout for every body, no rhomboid or serratus posterior detail, and the forms are a few millimetres, so frontal light still flattens them.
 
+### ADR-0720: MIMIC skin age
+
+- Status: accepted (2026-12-24). Session mimic-pipeline (claims ADR-0720 to ADR-0729).
+- Context: every MIMIC character had young skin; the known limitations listed "no age-driven static wrinkling". Scanned characters of older people show permanent forehead and frown lines, crow's feet and nasolabial folds even at rest, plus pigment changes. No scan or MetaHuman data is used.
+- Decision:
+  - `SkinLook::age` (0..1, `look.age` in the look text, default 0 and omitted from it). At 0 the bake is byte-identical to before.
+  - Permanent lines: `bake_materials` bakes the body's expression wrinkle maps (ADR-0696), composes them into the base normal map with `compose_wrinkles` at fixed fractions of age (brow raise 0.5, crow's feet 0.65, smile 0.55, brow lower and lips 0.4, lids 0.35, chin 0.15, nose and jaw 0.1), normals only (the blood-flow colour belongs to live expressions), then drops the temporary maps. With `BakeOptions::wrinkles` the animated maps are rebaked on the aged base.
+  - Shader: crease strength ×(1 + 0.6 age), pores ×(1 + 0.35 age), fine lines ×(1 + 0.8 age); a sallower tint, 70 % more mottling, a darker under-eye, and solar lentigines (cellular noise, 2-6 mm, patchy) on the face and the backs of the hands, weaker on deep skin.
+- Consequences: one control gives older faces; about 0.3 s more bake time (the expression bake) when age > 0.
+- Evidence: `MIMIC age: age 0 is the default bake; age 1 lines the face more than the torso (ADR-0720)` (head normal change 0.84 per channel at 1024², torso 0), `MIMIC age: look.age round-trips through the look text`. Comparison: docs/images/mimic/skin_age_2026-12-24.jpg.
+- Limits: texture only; no sagging (jowls, eye bags, nasolabial volume, thin lips, neck bands), no greying hair or brows, no thinning skin translucency; the lines are the expression wrinkles, so they share their placement and the weak lid lines; no age spots on forearms or shoulders.
+
 ### ADR-0680: Cleavage control and Nova's push-up top
 
 **Status:** Accepted (2026-12-24). Session mimic-relics.

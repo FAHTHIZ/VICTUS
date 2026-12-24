@@ -380,7 +380,11 @@ public:
                          (1.0f - smooth(0.0f, 0.35f,
                                         std::abs(n_(pm.x * (1 / 1.3f), pm.y * (1 / 6.0f), pm.z * (1 / 1.3f) + 17.0f))));
         }
-        return {(-0.5f * pore + 0.3f * lines + 0.25f * undul - 0.9f * furrow) * look_.pores, pore, undul};
+        // Age (ADR-0720): coarser pores and crepey fine lines.
+        const float age = clamp01(look_.age);
+        return {(-0.5f * pore * (1.0f + 0.35f * age) + 0.3f * lines * (1.0f + 0.8f * age) + 0.25f * undul - 0.9f * furrow) *
+                    look_.pores,
+                pore, undul};
     }
 
     // Upper-lid crease (supratarsal fold): where the levator's fibres insert into the lid skin, the
@@ -513,6 +517,26 @@ public:
             const float fr = smooth(0.62f - 0.25f * look_.freckles, 0.72f - 0.25f * look_.freckles, m_(pm * (1 / 1.6f))) *
                              smooth(0.0f, 0.4f, m_.fbm(pm * (1 / 25.0f), 2) + 0.2f) * std::max(f.cheek * 1.4f + f.nose, f.face * 0.6f);
             c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.72f, 0.62f, 0.52f}, clamp01(fr * look_.freckles)));
+        }
+        // Age (ADR-0720): sallower and more mottled, darker under the eyes, and solar lentigines
+        // (flat brown spots 2-6 mm across) where the sun reaches: the face and the backs of the hands.
+        if (look_.age > 0) {
+            const float age = clamp01(look_.age);
+            c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{1.0f, 0.965f, 0.90f}, 0.6f * age));
+            c = c * (1.0f + 0.10f * age * blot);
+            c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.93f, 0.88f, 0.92f}, age * f.under_eye));
+            float sun = f.face * (0.5f + 0.5f * clamp01(f.forehead + f.cheek + f.nose));
+            for (int k = 0; k < 2; ++k) {
+                const Landmarks::Limb& M = L_.limb[k];
+                if (M.ok && math::length(p - M.palm) < 120 * L_.mm)
+                    sun = std::max(sun, gauss(p - M.palm, 70 * L_.mm) * smooth(0.1f, 0.6f, math::dot(nrm, M.dorsal)));
+            }
+            if (sun > 0) {
+                const float lo = 0.66f - 0.10f * age;
+                const float lent = smooth(lo, lo + 0.06f, m_(pm * (1 / 3.5f) + Vec3{51, 23, 7})) *
+                                   smooth(-0.1f, 0.4f, m_.fbm(pm * (1 / 40.0f) + Vec3{2, 9, 4}, 2));
+                c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.74f, 0.60f, 0.46f}, clamp01(1.4f * lent * sun * age) * (1.0f - 0.5f * clamp01(look_.tone))));
+            }
         }
         // Lips: the vermilion, redder and darker, with vertical furrows.
         if (f.lip > 0) {
@@ -1012,7 +1036,7 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
     }
     // Skin creases, veins and moles (ADR-0697), gated per texel by the skin weights.
     detail::SkinCreases creases = detail::skin_creases(b, L.mm, look.seed);
-    creases.strength = std::clamp(look.creases, 0.0f, 2.0f);
+    creases.strength = std::clamp(look.creases * (1.0f + 0.6f * std::clamp(look.age, 0.0f, 1.0f)), 0.0f, 2.0f); // ADR-0720
     creases.mole_density = std::clamp(look.moles, 0.0f, 3.0f);
     if (creases.strength <= 0.0f && creases.mole_density <= 0.0f) creases.ok = false;
     const std::vector<detail::CreaseGate> cgate = creases.ok ? detail::crease_gates(b) : std::vector<detail::CreaseGate>{};
@@ -1410,6 +1434,32 @@ bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options
         }
     }
     for (auto& [p, k] : keep_parts) p->base_color_texture = add(keep[std::size_t(k)].name, keep[std::size_t(k)].width, std::move(keep[std::size_t(k)].rgba));
+    // Age (ADR-0720): permanent lines are the body's own expression wrinkles held partly in, composed
+    // into the base normal map (normals only: the blood-flow colour belongs to the live expression).
+    if (look.age > 0.0f) {
+        const std::size_t before = body.textures.size();
+        if (bake_wrinkles(body)) {
+            const float a = std::clamp(look.age, 0.0f, 1.0f);
+            std::array<float, kWrinkleRegions> w{};
+            const auto regions = wrinkle_regions();
+            for (std::size_t r = 0; r < regions.size(); ++r) {
+                const std::string_view n = regions[r].name;
+                const float k = n.starts_with("brow_raise")   ? 0.50f
+                                : n.starts_with("crows_feet") ? 0.65f
+                                : n.starts_with("smile")      ? 0.55f
+                                : n.starts_with("brow_lower") ? 0.40f
+                                : n == "lips_purse"           ? 0.40f
+                                : n.starts_with("lids")       ? 0.35f
+                                : n == "chin"                 ? 0.15f
+                                                              : 0.10f;
+                w[r] = k * a;
+            }
+            Texture aged;
+            if (compose_wrinkles(body, w, aged, nullptr)) body.textures[std::size_t(normal)].rgba = std::move(aged.rgba);
+        }
+        body.textures.resize(before);
+        body.wrinkles = {};
+    }
     if (options.wrinkles) (void)bake_wrinkles(body); // ADR-0696; the skin maps stay valid without them
     return true;
 }

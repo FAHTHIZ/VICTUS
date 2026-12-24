@@ -498,6 +498,11 @@ struct SkinLook {
     float pores{1.0f};    // normal-map relief (0..2)
     float creases{1.0f};  // joint creases, palm and neck lines, superficial veins (0..2; ADR-0697)
     float moles{1.0f};    // mole density (0..3; ADR-0697)
+    // ADR-0720: skin age, 0 a young adult (unchanged) .. 1 about 75: permanent forehead, frown,
+    // crow's-feet, smile and lip lines (the body's own wrinkle maps held partly in), deeper creases,
+    // coarser pores and crepey fine lines, age spots on the face and the backs of the hands, and a
+    // sallower, more mottled colour. Texture only: the face and body shape do not sag.
+    float age{0.0f};
     std::array<float, 3> hair_color{0.09f, 0.06f, 0.045f}; // linear RGB (brows)
     std::array<float, 3> iris_color{0.25f, 0.14f, 0.06f};  // linear RGB (stroma)
     std::uint64_t seed{1};

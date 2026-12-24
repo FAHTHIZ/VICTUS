@@ -313,6 +313,16 @@ around bones from the body's joints and gated by skin weights. `SkinDetail::musc
 -1..1) sets the definition; the Muscle slider drives it, and torso fat fades it. The back carries the
 trapezius, infraspinatus, teres major and latissimus dorsi as landmarks (ADR-0699).
 
+### Skin age (ADR-0720)
+
+`SkinLook::age` (`look.age`, 0..1, `age=` in `mimic_look`) ages the skin maps: 0 is a young adult
+(the bake is unchanged), 1 about 75. The bake composes the body's own expression wrinkle maps
+(ADR-0696) into the base normal map at fixed fractions (forehead about half, crow's feet 0.65, smile
+lines 0.55, frown and lip lines 0.4), raises crease strength by up to 60 %, coarsens pores and fine
+lines, darkens under the eyes, adds solar lentigines on the face and the backs of the hands and makes
+the colour slightly sallower and more mottled. Shape does not change: there are no jowls, eye bags,
+thinner lips or loose neck skin. Comparison: docs/images/mimic/skin_age_2026-12-24.jpg.
+
 ### Creases, veins and moles (ADR-0697)
 
 The skin bake also carries the body's fine detail: palm lines and the fine palmar crease network,
