@@ -166,8 +166,40 @@ void PhysicsWorld::sync(scene::Scene& scene, float dt) {
     impl_->w2->sync(scene, dt);
 }
 
+std::size_t apply_constant_forces(scene::Scene& scene, PhysicsWorld& world) {
+    std::size_t pushed = 0;
+    const auto finite = [](const math::Vec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); };
+    const auto zero = [](const math::Vec3& v) { return v.x == 0.0f && v.y == 0.0f && v.z == 0.0f; };
+    scene.world().each<ConstantForceComponent>([&](Entity e, ConstantForceComponent& c) {
+        if (!c.enabled || !world.has_body(e)) return;
+        const auto* rb = scene.world().get<RigidBodyComponent>(e);
+        const auto* rb2 = scene.world().get<RigidBody2DComponent>(e);
+        if ((rb && rb->type != BodyType::Dynamic) || (rb2 && rb2->type != BodyType::Dynamic)) return;
+        math::Vec3 f = c.force, t = c.torque;
+        if (!zero(c.relative_force) || !zero(c.relative_torque)) {
+            const math::Mat4 m = scene.world_matrix(e);
+            // Rotation only: the columns' directions, normalized so scale does not change the push.
+            const auto axis = [&](int col) { return math::normalize(math::Vec3{m.c[col].x, m.c[col].y, m.c[col].z}); };
+            const math::Vec3 ax = axis(0), ay = axis(1), az = axis(2);
+            f = f + ax * c.relative_force.x + ay * c.relative_force.y + az * c.relative_force.z;
+            t = t + ax * c.relative_torque.x + ay * c.relative_torque.y + az * c.relative_torque.z;
+        }
+        if (c.acceleration) {
+            const float mass = rb ? rb->mass : (rb2 ? rb2->mass : 1.0f);
+            f = f * mass;
+            t = t * mass; // an approximation: scales by mass, not by the inertia tensor
+        }
+        if (!finite(f) || !finite(t)) return;
+        if (!zero(f)) world.add_force(e, f);
+        if (!zero(t)) world.add_torque(e, t);
+        ++pushed;
+    });
+    return pushed;
+}
+
 void PhysicsWorld::step(scene::Scene& scene, float dt) {
     GAMUT_PROFILE_SCOPE("physics.step");
+    (void)apply_constant_forces(scene, *this);
     impl_->scratch.clear();
     detail::restore_fragments(scene, impl_->destruction, impl_->meshes);
     impl_->w3->step(scene, dt, impl_->scratch);

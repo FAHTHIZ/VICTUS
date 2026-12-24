@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <numbers>
 
 using namespace gamut;
 using namespace gamut::physics;
@@ -415,4 +417,52 @@ TEST_CASE("collider wireframes are generated without a simulation") {
     std::vector<DebugLine> lines;
     collider_lines(scene, lines);
     CHECK(lines.size() == 12 + 4);
+}
+
+TEST_CASE("ConstantForce pushes dynamic bodies every step, in world or local axes (ADR-0973)") {
+    Scene scene;
+    auto w = make_world();
+    w->set_gravity({0, 0, 0});
+    const Entity a = box_3d(scene, {0, 0, 0});
+    scene.world().get<RigidBodyComponent>(a)->linear_damping = 0;
+    scene.world().add<ConstantForceComponent>(a, ConstantForceComponent{.force = {2, 0, 0}});
+    // Heavy body, acceleration mode: mass does not matter.
+    const Entity b = box_3d(scene, {0, 0, 10});
+    scene.world().get<RigidBodyComponent>(b)->mass = 8;
+    scene.world().get<RigidBodyComponent>(b)->linear_damping = 0;
+    scene.world().add<ConstantForceComponent>(b, ConstantForceComponent{.force = {0, 3, 0}, .acceleration = true});
+    // Turned 90 degrees about Y: local +X thrust points along world -Z.
+    const Entity c = box_3d(scene, {10, 0, 0});
+    scene.world().get<Transform>(c)->rotation = math::Quat::axis_angle({0, 1, 0}, std::numbers::pi_v<float> * 0.5f);
+    scene.world().get<RigidBodyComponent>(c)->linear_damping = 0;
+    scene.world().get<RigidBodyComponent>(c)->lock_rotation = true;
+    scene.world().add<ConstantForceComponent>(c, ConstantForceComponent{.relative_force = {1, 0, 0}});
+    // Kinematic and disabled ones do nothing.
+    const Entity k = box_3d(scene, {-10, 0, 0}, BodyType::Kinematic);
+    scene.world().add<ConstantForceComponent>(k, ConstantForceComponent{.force = {0, 100, 0}});
+    const Entity off = box_3d(scene, {-10, 0, 10});
+    scene.world().add<ConstantForceComponent>(off, ConstantForceComponent{.enabled = false, .force = {0, 100, 0}});
+
+    w->sync(scene, 1.0f / 60);
+    CHECK(apply_constant_forces(scene, *w) == 3);
+    run(*w, scene, 60); // one second
+    CHECK(w->linear_velocity(a).x == doctest::Approx(2.0f).epsilon(0.05)); // F / m * t
+    CHECK(w->linear_velocity(b).y == doctest::Approx(3.0f).epsilon(0.05));
+    const math::Vec3 vc = w->linear_velocity(c);
+    CHECK(std::abs(vc.x) < 0.05f);
+    CHECK(std::abs(std::abs(vc.z) - 1.0f) < 0.05f);
+    CHECK(w->linear_velocity(off).y == doctest::Approx(0.0f));
+    CHECK(scene.world().get<Transform>(k)->position.y == doctest::Approx(0.0f));
+
+    // Non-finite values are ignored instead of poisoning the body.
+    scene.world().get<ConstantForceComponent>(a)->force = {std::numeric_limits<float>::quiet_NaN(), 0, 0};
+    run(*w, scene, 2);
+    CHECK(std::isfinite(w->linear_velocity(a).x));
+}
+
+TEST_CASE("ConstantForce is a reflected Physics 3D component") {
+    register_components();
+    const auto* info = scene::find_schema("ConstantForce");
+    REQUIRE(info);
+    CHECK(info->category == "Physics 3D");
 }

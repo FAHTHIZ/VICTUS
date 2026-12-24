@@ -128,6 +128,15 @@ void register_components() {
             .field(&RagdollBoneComponent::twist_max, "twist_max", {.min = -180, .max = 180, .speed = 0.5f, .hint = "degrees"})
             .field(&RagdollBoneComponent::strength, "strength", {.min = 0, .max = 10, .speed = 0.01f, .tooltip = "powered: motor torque scale"})
             .commit();
+        scene::Schema<ConstantForceComponent>("ConstantForce", "Physics 3D")
+            .field(&ConstantForceComponent::enabled, "enabled")
+            .field(&ConstantForceComponent::force, "force", {.speed = 0.5f, .tooltip = "N in world space"})
+            .field(&ConstantForceComponent::relative_force, "relative_force", {.speed = 0.5f, .tooltip = "N along the entity's own axes (thrust)"})
+            .field(&ConstantForceComponent::torque, "torque", {.speed = 0.1f, .tooltip = "N*m in world space"})
+            .field(&ConstantForceComponent::relative_torque, "relative_torque", {.speed = 0.1f, .tooltip = "N*m about the entity's own axes"})
+            .field(&ConstantForceComponent::acceleration, "acceleration",
+                   {.tooltip = "Values are accelerations (m/s^2): every mass speeds up alike"})
+            .commit();
         scene::Schema<DestructibleComponent>("Destructible", "Physics 3D")
             .field(&DestructibleComponent::pieces, "pieces", {.min = 2, .max = 256, .tooltip = "Voronoi fragments"})
             .field(&DestructibleComponent::seed, "seed", {.tooltip = "Same seed, same fragments"})

@@ -98,6 +98,7 @@ constexpr Blurb kBlurbs[] = {
     {"Perception", "Lets AI see and hear what is around it"},
     {"ReflectionProbe", "Captures the surroundings for shiny reflections"},
     {"RigidBody", "Falls, bounces and gets pushed by physics"},
+    {"ConstantForce", "Pushes its rigid body steadily every step (thrusters, balloons, downforce)"},
     {"RigidBody2D", "Falls, bounces and gets pushed by 2D physics"},
     {"SequencePlayer", "Plays a cinematic sequence (.vseq)"},
     {"SkinnedMesh", "Bends a mesh with a skeleton for character animation"},

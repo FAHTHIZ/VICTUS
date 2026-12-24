@@ -63,6 +63,21 @@ struct RigidBodyComponent {
     friend bool operator==(const RigidBodyComponent&, const RigidBodyComponent&) = default;
 };
 
+// A steady push on the entity's dynamic body every physics step (ADR-0973), like Unity's
+// ConstantForce: thrusters, balloons, wind on one object, a car's downforce. `force` and `torque`
+// are in world space; `relative_force` and `relative_torque` turn with the entity. With
+// `acceleration` the forces are taken as m/s^2 (and rad/s^2 for torques) and scaled by the
+// body's mass, so light and heavy bodies speed up alike. No effect without a dynamic body.
+struct ConstantForceComponent {
+    bool enabled{true};
+    math::Vec3 force;            // N in world space
+    math::Vec3 relative_force;   // N in the entity's local axes
+    math::Vec3 torque;           // N*m in world space
+    math::Vec3 relative_torque;  // N*m in the entity's local axes
+    bool acceleration{false};    // treat the values as accelerations (mass-independent)
+    friend bool operator==(const ConstantForceComponent&, const ConstantForceComponent&) = default;
+};
+
 // Convex and mesh shapes are built from triangle geometry: the model mesh named by `mesh_asset` /
 // `mesh_index`, or, when `mesh_asset` is nil, the entity's own ProceduralMesh, MeshRenderer model
 // or MeshRenderer primitive (see CollisionMeshCache). `convex` wraps the points in a convex hull
@@ -890,6 +905,9 @@ private:
 // scripts and gameplay systems can find it with scene.world().resource<PhysicsWorld*>().
 void add_physics_systems(gameplay::Simulation& sim, PhysicsWorld& world);
 
+// Adds every enabled ConstantForce to its body; PhysicsWorld::step calls it before stepping.
+// Returns the number of bodies pushed.
+std::size_t apply_constant_forces(scene::Scene& scene, PhysicsWorld& world);
 // Returns the physics world bound to a scene by add_physics_systems/bind, or null.
 [[nodiscard]] PhysicsWorld* world_of(scene::Scene& scene);
 void bind(scene::Scene& scene, PhysicsWorld* world);

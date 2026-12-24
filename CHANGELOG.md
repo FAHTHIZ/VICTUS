@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- ConstantForce component (ADR-0973): pushes its rigid body steadily every physics step, in world or local axes, optionally as an acceleration so every mass speeds up alike (thrusters, balloons, downforce).
 - Android benchmark APK (ADR-0972): CI also builds "Gamut Benchmark", which runs 1800 frames on the phone and then shows its CPU and GPU frame times, quality tier and device class on screen. Gradle builds take `-Pgamut.benchmarkFrames=N`.
 - Terrain stamp brush (ADR-0971): Terrain Tools > Stamp places a whole landform in one click (Mountain, Hill, Crater, Mesa, Volcano, Dune, or any greyscale heightmap image), with height, rotation and a variation seed. Shift-click digs the shape in. Luau: `terrain.brush(x, z, { mode = "stamp", shape = "crater" })`.
 - TrailRenderer component (ADR-0970): a fading ribbon along the path an entity moves (sword swings, tyre marks, comets), with width and colour from head to tail, a point budget and teleport breaks. It is under Add Component > Rendering and Place > Effects > Trail.

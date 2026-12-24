@@ -8725,6 +8725,19 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0973: ConstantForce component
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** The component audit against Unity's built-in list found ConstantForce missing. Unity's ConstantForce pushes a rigidbody steadily in world or local axes. Godot sets constant_force on RigidBody3D, and Unreal uses a thruster component. In Gamut a thruster, a balloon or a car's downforce needed a script calling `add_force` every fixed step.
+
+**Decision:**
+- `physics::ConstantForceComponent` holds enabled, force and torque (world space), relative_force and relative_torque (the entity's own axes, scale removed), and acceleration. With acceleration, values are m/s^2 and are multiplied by the body's mass.
+- `apply_constant_forces` runs at the start of every `PhysicsWorld::step`, so it follows the fixed step and works in 3D and 2D. Only dynamic bodies are pushed, and non-finite results are skipped.
+- It appears in Add Component under Physics 3D.
+
+**Consequences:** Steady pushes need no script. In acceleration mode the torque is scaled by mass, not by the inertia tensor, so it is only an approximation for long or flat bodies. Forces apply at the centre of mass; there is no force at a point.
+
 ### ADR-0972: Android benchmark APK
 
 **Status:** Accepted (2026-12-24). Extends ADR-0061 (frame profiler) and ADR-0127 (device classes).
