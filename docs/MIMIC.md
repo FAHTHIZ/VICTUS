@@ -551,6 +551,11 @@ shape a push-up top gives, or sets the mounds apart; the sternum does not move.
 Bust height (`detail.bust_height`, -1..1, ADR-0682) moves the whole breast with its fold up to 2.5 cm higher
 or lower, fading towards the sternum and under the arms.
 
+Buttocks (`detail.glutes`, -1..1, ADR-0732): every body's cheeks are rounded medially so they meet in
+a narrow intergluteal cleft, and their underside rounds into the gluteal fold over a slight undercut
+of the thigh (18 mm peak on the feminine form, 12 mm on the masculine one). The control scales the
+projection 0.4 to 1.6 times; skin in front of the Hips joint does not move.
+
 Pose presets are fitted to each body with `anatomy::pose(body, id)` (ADR-0649): an arm that hangs
 beside the body (relaxed, contrapposto, stride, the free arm in reach) opens just enough, at most 20°
 per side, for the forearm and hand to clear the hips and thighs by 4 mm, so wide-hipped and full

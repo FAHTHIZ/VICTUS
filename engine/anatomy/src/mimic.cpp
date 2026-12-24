@@ -2251,6 +2251,120 @@ void apply_belly(const Asset& A, float k, std::vector<Vec3>& P, const std::array
     }
 }
 
+// Buttock form (ADR-0732). MHR's mean averages the two cheeks into one mass: across the back of the
+// pelvis the skin falls in a straight V, 10 cm wide, to the midline, and down the side the buttock
+// is furthest back at the Hips joint's height and slopes forward in a straight ramp to the thigh,
+// with no rounded underside and no crease. Two steps, per side, on back-facing skin away from the
+// arms, scaled with the pelvis (the hip joints' spacing) and the torso's length:
+// 1. Rounding: in 1 cm bins from 4 cm above to 15 cm below the Hips joint, the cheek's crown (its
+//    most posterior point between 0.2 and 0.6 hip spacings out) and the cleft floor (the midline)
+//    are measured. Skin medial to the crown is pulled back onto an ellipse from the crown to the
+//    floor, so each cheek stays convex until it meets the other in a narrow crease; the cleft keeps
+//    its depth. Only skin in front of the ellipse moves, and only backwards.
+// 2. Projection: the cheek rises from the iliac crest to a peak 7.5 cm below the Hips joint, then
+//    rounds under in 5.5 cm to the gluteal fold (the line ADR-0654 stamps), with the top of the
+//    thigh just under the fold moved 4 mm forward so the fold reads as an undercut. The peak is
+//    18 mm on the feminine form and 12 mm on the masculine one; `k` (SkinDetail::glutes) scales
+//    it 0.4 .. 1.6 times and the rounding 0.5 .. 1 times.
+void apply_glutes(const Asset& A, float k, float form, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J) {
+    k = std::isfinite(k) ? std::clamp(k, -1.0f, 1.0f) : 0.0f;
+    form = std::isfinite(form) ? std::clamp(form, -1.0f, 1.0f) : 0.0f;
+    const Vec3 hips = J[std::size_t(layout_index("Hips"))], neck = J[std::size_t(layout_index("Neck"))];
+    const float spacing = std::fabs(J[std::size_t(layout_index("UpperLeg.L"))].x - J[std::size_t(layout_index("UpperLeg.R"))].x);
+    const float s = std::clamp((neck.y - hips.y) / 0.518f, 0.6f, 1.6f); // the mean torso is 0.518 m
+    if (spacing < 0.05f) return;
+    const auto smooth = [](float x) {
+        x = std::clamp(x, 0.0f, 1.0f);
+        return x * x * (3.0f - 2.0f * x);
+    };
+    static const std::array<int, 8> kArms = {layout_index("UpperArm.L"), layout_index("UpperArm.R"), layout_index("UpperArmTwist.L"),
+                                             layout_index("UpperArmTwist.R"), layout_index("LowerArm.L"), layout_index("LowerArm.R"),
+                                             layout_index("Hand.L"), layout_index("Hand.R")};
+    std::vector<Vec3> n;
+    position_normals(A, P, n);
+    std::vector<float> gate(A.np, 0.0f);
+    for (std::uint32_t p = 0; p < A.np; ++p) {
+        if (P[p].z >= hips.z) continue;
+        float arm = 0.0f;
+        for (std::size_t s4 = 0; s4 < 4; ++s4)
+            if (std::find(kArms.begin(), kArms.end(), int(A.joints[p][s4])) != kArms.end()) arm += A.weights[p][s4];
+        gate[p] = smooth((-n[p].z + 0.1f) / 0.5f) * (1.0f - smooth(arm / 0.2f));
+    }
+    const float y_top = hips.y + 0.04f * s, y_bot = hips.y - 0.15f * s, bin = 0.01f * s;
+    const int nb = int(std::ceil((y_top - y_bot) / bin)) + 1;
+    const float round = 0.75f + 0.25f * k;
+    for (int side = 0; side < 2; ++side) {
+        const float sx = side == 0 ? 1.0f : -1.0f;
+        // 1. Rounding.
+        std::vector<float> crown_z(std::size_t(nb), kInf), crown_u(std::size_t(nb), 0.0f), floor_z(std::size_t(nb), -kInf);
+        for (std::uint32_t p = 0; p < A.np; ++p) {
+            if (gate[p] <= 0.0f) continue;
+            const Vec3 q = P[p];
+            const float u = sx * (q.x - hips.x);
+            if (u < -0.004f || q.y < y_bot - bin || q.y > y_top + bin) continue;
+            const int b = std::clamp(int(std::lround((q.y - y_bot) / bin)), 0, nb - 1);
+            if (u > 0.2f * spacing && u < 0.6f * spacing && q.z < crown_z[std::size_t(b)]) {
+                crown_z[std::size_t(b)] = q.z;
+                crown_u[std::size_t(b)] = u;
+            }
+            if (u < 0.006f * s) floor_z[std::size_t(b)] = std::max(floor_z[std::size_t(b)], q.z);
+        }
+        // Bins without a midline vertex take their neighbours' floor; bins without either stay put.
+        for (int pass = 0; pass < 3; ++pass)
+            for (int b = 0; b < nb; ++b) {
+                if (std::isfinite(floor_z[std::size_t(b)])) continue;
+                const float lo = b > 0 ? floor_z[std::size_t(b - 1)] : -kInf, hi = b + 1 < nb ? floor_z[std::size_t(b + 1)] : -kInf;
+                if (std::isfinite(lo) && std::isfinite(hi)) floor_z[std::size_t(b)] = 0.5f * (lo + hi);
+                else if (std::isfinite(lo)) floor_z[std::size_t(b)] = lo;
+                else if (std::isfinite(hi)) floor_z[std::size_t(b)] = hi;
+            }
+        for (std::uint32_t p = 0; p < A.np; ++p) {
+            if (gate[p] <= 0.0f) continue;
+            const Vec3 q = P[p];
+            const float u = sx * (q.x - hips.x);
+            if (u <= 0.0f || q.y < y_bot || q.y > y_top) continue;
+            const float fb = (q.y - y_bot) / bin;
+            const int b = std::min(int(fb), nb - 2);
+            const float f = fb - float(b);
+            const std::size_t b0 = std::size_t(b), b1 = std::size_t(b + 1);
+            if (!std::isfinite(crown_z[b0]) || !std::isfinite(crown_z[b1]) || !std::isfinite(floor_z[b0]) || !std::isfinite(floor_z[b1])) continue;
+            const float cz = crown_z[b0] + (crown_z[b1] - crown_z[b0]) * f, cu = crown_u[b0] + (crown_u[b1] - crown_u[b0]) * f;
+            const float fz = floor_z[b0] + (floor_z[b1] - floor_z[b0]) * f;
+            if (u >= cu || cu <= 0.0f || fz <= cz) continue;
+            const float d = (cu - u) / cu;
+            const float target = cz + (fz - cz) * (1.0f - std::sqrt(std::max(0.0f, 1.0f - d * d)));
+            if (target >= q.z) continue;
+            // Full from 3 cm below the Hips joint to 13 cm below; fades out above (the sacrum) and below (the thighs part).
+            const float dy = (q.y - hips.y) / s;
+            const float vert = smooth((0.04f - dy) / 0.07f) * smooth((dy + 0.15f) / 0.02f);
+            P[p].z += (target - q.z) * vert * gate[p] * round;
+        }
+        // 2. Projection and fold.
+        const float amp = (0.015f - 0.003f * form) * (1.0f + 0.6f * k);
+        for (std::uint32_t p = 0; p < A.np; ++p) {
+            if (gate[p] <= 0.0f) continue;
+            const Vec3 q = P[p];
+            const float u = sx * (q.x - hips.x) / spacing;
+            if (u <= 0.0f) continue;
+            const float lat = smooth(u / 0.12f) * (1.0f - smooth((u - 0.55f) / 0.30f));
+            if (lat <= 0.0f) continue;
+            const float dy = (q.y - hips.y) / s;
+            const float fold = -0.127f + 0.22f * std::max(0.0f, u * spacing / s - 0.025f); // ADR-0654's fold line
+            const float peak = fold + 0.055f;
+            float v = 0.0f;
+            if (dy >= peak) v = smooth((0.03f - dy) / (0.03f - peak));
+            else if (dy >= fold) {
+                const float t = (peak - dy) / (peak - fold);
+                v = std::sqrt(std::max(0.0f, 1.0f - t * t)); // rounds under: an ellipse quadrant down to the fold
+                v = 1.0f - (1.0f - v) * 0.85f;
+                v *= 1.0f - smooth((t - 0.75f) / 0.25f);
+            } else if (dy > fold - 0.05f)
+                v = -(0.004f / std::max(amp, 1e-4f)) * std::sin(3.14159265f * (fold - dy) / 0.05f); // the thigh's top, 4 mm forward
+            P[p].z -= amp * v * lat * gate[p];
+        }
+    }
+}
+
 // ADR-0722: landmark relief narrower than the mesh shows its triangles (a hard V and a ridge across
 // the lower back, where MHR's rings around the sacrum change density). Where the mean edge to a
 // vertex's neighbours is longer than 8 mm (full at 16 mm), the relief added there is blended with its neighbours'
@@ -3098,6 +3212,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
                P, J, params.detail.clamped().ptosis, params.detail.clamped().cleavage, params.detail.clamped().bust_height);
     apply_belly(A, params.belly, P, J);
     const mimic::SkinDetail sd = params.detail.clamped();
+    apply_glutes(A, sd.glutes, sd.form, P, J);
     Body::LandmarkFade landmark_fade;
     const std::array<float, 2> softness =
         apply_landmarks(A, sd.landmarks, std::clamp(0.5f + 0.5f * sd.form, 0.0f, 1.0f), sd.muscle, P, J, &landmark_fade, &before_bust);

@@ -118,6 +118,7 @@ struct SkinDetail {
     float cleavage{0};  // ADR-0680: +1 pushed together and up (a push-up top) .. -1 set apart
     float bust_height{0}; // ADR-0682: the whole breast mound and its fold, -1 2.5 cm lower .. +1 2.5 cm higher
     float muscle{0};      // ADR-0698: limb muscle definition, -1 smooth .. +1 every belly and groove; the Muscle slider drives it
+    float glutes{0};      // ADR-0732: buttock form, -1 flat and low (no lift, 0.4 times) .. +1 full and lifted (1.6 times)
     [[nodiscard]] SkinDetail clamped() const noexcept;
     [[nodiscard]] bool operator==(const SkinDetail&) const noexcept = default;
 };
@@ -321,7 +322,7 @@ struct Constraint {
 };
 
 struct SolveOptions {
-    int max_iterations{10};
+    int max_iterations{16}; // ADR-0732: 10 until the buttock form; the seven-pin solve now takes 12
     float tolerance_cm{0.25f};
     // Regularise toward the start parameters instead of the population mean (keeps edits made
     // elsewhere, e.g. raw components, at the cost of MetaHuman's "unpinned follow" behaviour).

@@ -671,3 +671,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   mouth names (ten shapes had stayed at 0).
 - 2026-12-24: ADR-0731 per-limb flexion cross-sections (M6 item ticked): the correctives hold the thigh
   above a 120° knee at 1.07-1.12 of rest where LBS gives 0.60-0.70.
+- 2026-12-24: ADR-0732 buttock form: body review (both sexes, textured and clay, back and
+  three-quarter) found the cleft and gluteal fold invisible; the cheeks are now rounded into a cleft
+  with a rounded underside and fold, `detail.glutes` -1 .. 1.

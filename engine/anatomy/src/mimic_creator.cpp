@@ -175,7 +175,7 @@ constexpr std::pair<std::string_view, float SkinDetail::*> kDetailFields[] = {
     {"form", &SkinDetail::form},   {"areola", &SkinDetail::areola},       {"nipple", &SkinDetail::nipple},
     {"navel", &SkinDetail::navel}, {"landmarks", &SkinDetail::landmarks},
     {"ptosis", &SkinDetail::ptosis}, {"cleavage", &SkinDetail::cleavage}, {"bust_height", &SkinDetail::bust_height},
-    {"muscle", &SkinDetail::muscle},
+    {"muscle", &SkinDetail::muscle}, {"glutes", &SkinDetail::glutes},
 };
 int detail_field_index(std::string_view name) noexcept {
     for (std::size_t i = 0; i < std::size(kDetailFields); ++i)
