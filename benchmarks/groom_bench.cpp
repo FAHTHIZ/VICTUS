@@ -4,7 +4,7 @@
 // head sphere, items are guide points; "groom/deform_full" rebuilds every render strand at full
 // LOD, items are strand points; "groom/deform_lod50" keeps half the strands and 6 segments.
 // "groom/sim_step_field" is the same step colliding with the head's distance field instead of the
-// sphere. "groom/field_build" builds the head distance field, items are grid nodes.
+// sphere, "groom/sim_step_half" with the mid-distance simulation LOD (ADR-0995). "groom/field_build" builds the head distance field, items are grid nodes.
 // "_1thread" runs serially, "_jobs" on the job system.
 #include "bench_harness.hpp"
 
@@ -31,12 +31,14 @@ int main(int argc, char** argv) {
     for (const bool threaded : {false, true}) {
         const std::string suffix = threaded ? "_jobs" : "_1thread";
         jobs::JobSystem* js = threaded ? &workers : nullptr;
-        for (const bool use_field : {false, true}) {
-            const std::string name = std::string("groom/sim_step") + (use_field ? "_field" : "") + suffix;
+        for (const int variant : {0, 1, 2}) {
+            const bool use_field = variant == 1;
+            const std::string name = std::string("groom/sim_step") + (variant == 1 ? "_field" : variant == 2 ? "_half" : "") + suffix;
             if (!h.selected(name)) continue;
             groom::GuideSim sim;
             sim.reset(layer, groom::Attachment{});
             groom::SimSettings s;
+            if (variant == 2) s = groom::sim_lod_settings(s, groom::SimLod::Half);
             float t = 0;
             // The head sways so the simulation never comes to rest.
             const auto step = [&] {

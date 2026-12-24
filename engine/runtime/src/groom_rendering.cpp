@@ -470,6 +470,10 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                 inst.stepped = true;
             }
             dt = std::clamp(dt, 0.0f, 1.0f / 20.0f);
+            // Simulation LOD (ADR-0995): small heads step at half the substeps, tiny ones follow
+            // the rest pose; the hair_detail setting scales it as the strand LOD. Several views in
+            // one frame: the first one that steps decides.
+            if (step) inst.sim_lod = groom::select_sim_lod(px * detail, c.quality, c.sim_pixels, inst.sim_lod);
             const groom::Sphere head{head_centre, head_radius * 0.97f};
             for (std::size_t li = 0; li < inst.layers.size(); ++li) {
                 const groom::Layer& layer = inst.groom.layers[li];
@@ -477,7 +481,7 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                 const std::span<const groom::Attachment> roots =
                     inst.mesh ? std::span<const groom::Attachment>(ls.roots) : std::span<const groom::Attachment>(&at, 1);
                 if (step) {
-                    const groom::SimSettings ss = layer_settings(ls);
+                    const groom::SimSettings ss = groom::sim_lod_settings(layer_settings(ls), inst.sim_lod);
                     // A mesh head collides with its distance field; the fitted sphere would
                     // hold hair off its flat parts. The procedural head is that sphere.
                     const bool field = inst.mesh && !inst.mesh->field.empty();

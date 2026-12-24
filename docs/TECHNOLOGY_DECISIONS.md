@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0995: Groom simulation level of detail
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** ADR-0370's LOD trims render strands and segments with the projected head height, but every groom in view still ran the full guide simulation, 0.86 ms per step for the default scalp on the 2-core sandbox. A crowd of twenty distant characters would spend about 17 ms a frame moving hair that covers a few pixels. Unreal's groom LOD settings let a project switch simulation off per LOD, and ships it off at the far ones ([Unreal groom scalability](https://dev.epicgames.com/documentation/unreal-engine/groom-scalability-and-performance-with-unreal-engine?lang=en-US)). Our guide counts are already small, so the remaining lever is the time per guide.
+
+**Decision:** `select_sim_lod(pixels, quality, rest_pixels, previous)` picks a tier from the same projected head height as the strand LOD, scaled by `quality` and the `hair_detail` render setting. Below 100 px the tier is Half. Below the component's `sim_pixels` (default 24 px, about 8.5 m for a 1080p 60° camera) it is Rest. A tier is left only once the head is 25 % past its threshold, so a groom at a boundary does not flicker. `sim_lod_settings` maps Half to ceil(n / 2) substeps and Rest to kinematic (the guides snap to the rest pose under their moving roots). The global and local stiffness pulls apply per substep, so halving the substeps compounds them as 1 - (1 - k)^(n / n'). The follow fraction carries that share of each substep's root motion and sums to the same per frame, so it is left alone. Damping and drag already use h. Over two seconds of head turns with 10 cm of hair travel, half-tier hair stays 3.5 mm from full-tier hair on average. Without the compounding it is 7.7 mm. Half costs 0.58 ms instead of 0.86 ms (`groom/sim_step_half`): grid friction runs once per step whatever the substep count. Rest costs a copy.
+
+**Consequences:** Distant hair costs about a third less, and tiny hair costs nearly nothing, while close-ups are unchanged. Entering Rest snaps the hair to its rest pose, and leaving it resumes from there at zero velocity. That is a small pop at 24 px rather than a blend. `sim_pixels = 0` keeps simulating at any size, for hero characters that must keep moving at a distance. Studio's hair panel exposes it as "Still below".
+
 ### ADR-1002: PO and XLIFF exchange for string tables
 
 **Status:** Accepted (2026-12-24).

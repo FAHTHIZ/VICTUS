@@ -131,6 +131,73 @@ TEST_CASE("groom component: LOD follows the projected head size") {
     CHECK(select_lod(std::nanf(""), 1, 16).strands >= 0.02f);
 }
 
+TEST_CASE("groom component: simulation LOD tiers with hysteresis") {
+    // From full detail down: Full, then Half below 100 px, Rest below sim_pixels.
+    CHECK(select_sim_lod(400, 1, 24, SimLod::Full) == SimLod::Full);
+    CHECK(select_sim_lod(99, 1, 24, SimLod::Full) == SimLod::Half);
+    CHECK(select_sim_lod(23, 1, 24, SimLod::Half) == SimLod::Rest);
+    // Leaving a tier needs 25 % more: no flicker at the boundary.
+    CHECK(select_sim_lod(110, 1, 24, SimLod::Half) == SimLod::Half);
+    CHECK(select_sim_lod(126, 1, 24, SimLod::Half) == SimLod::Full);
+    CHECK(select_sim_lod(28, 1, 24, SimLod::Rest) == SimLod::Rest);
+    CHECK(select_sim_lod(31, 1, 24, SimLod::Rest) == SimLod::Half);
+    // Quality scales the distance; 0 keeps simulating however small; bad input is far away.
+    CHECK(select_sim_lod(60, 2, 24, SimLod::Full) == SimLod::Full);
+    CHECK(select_sim_lod(1, 1, 0, SimLod::Full) == SimLod::Half);
+    CHECK(select_sim_lod(std::nanf(""), 1, 24, SimLod::Full) == SimLod::Rest);
+
+    SimSettings s;
+    s.substeps = 4, s.global_stiffness = 0.1f, s.local_stiffness = 0.5f;
+    const SimSettings h = sim_lod_settings(s, SimLod::Half);
+    CHECK(h.substeps == 2);
+    CHECK(h.global_stiffness == doctest::Approx(1 - 0.9f * 0.9f));
+    CHECK(h.local_stiffness == doctest::Approx(0.75f));
+    CHECK_FALSE(h.kinematic);
+    s.substeps = 3;
+    CHECK(sim_lod_settings(s, SimLod::Half).substeps == 2);
+    CHECK(sim_lod_settings(s, SimLod::Half).global_stiffness == doctest::Approx(1 - std::pow(0.9f, 1.5f)));
+    s.substeps = 1;
+    CHECK(sim_lod_settings(s, SimLod::Half).global_stiffness == doctest::Approx(0.1f));
+    CHECK(sim_lod_settings(s, SimLod::Rest).kinematic);
+    CHECK(sim_lod_settings(s, SimLod::Full).substeps == 1);
+}
+
+TEST_CASE("groom component: half-rate simulation drapes and swings like the full one") {
+    GroomComponent c;
+    c.regions = "scalp";
+    c.density_scale = 0.25f;
+    const Groom g = build_component_groom(c);
+    REQUIRE(!g.layers.empty());
+    const SimSettings full;
+    const SimSettings half = sim_lod_settings(full, SimLod::Half);
+    REQUIRE(half.substeps == 1);
+    GuideSim a, b;
+    a.reset(g.layers[0], Attachment{});
+    b.reset(g.layers[0], Attachment{});
+    const Sphere head{{0, 0, 0}, c.head_radius * 0.97f};
+    float worst = 0, mean = 0, travel = 0;
+    std::size_t count = 0;
+    std::vector<Vec3> start(a.positions().begin(), a.positions().end());
+    for (int f = 0; f < 180; ++f) {
+        // Settle for a second, then turn the head back and forth for two.
+        const float t = static_cast<float>(f) / 60.0f;
+        const float yaw = t > 1 ? 0.6f * std::sin((t - 1) * 4.0f) : 0.0f;
+        const Attachment at{{}, math::Quat::axis_angle({0, 1, 0}, yaw), 1.0f};
+        a.step(1.0f / 60, at, full, std::span(&head, 1));
+        b.step(1.0f / 60, at, half, std::span(&head, 1));
+    }
+    const auto pa = a.positions(), pb = b.positions();
+    for (std::size_t i = 0; i < pa.size(); ++i) {
+        const float d = math::length(pa[i] - pb[i]);
+        worst = std::max(worst, d), mean += d, ++count;
+        travel = std::max(travel, math::length(pa[i] - start[i]));
+    }
+    mean /= static_cast<float>(count);
+    MESSAGE("half vs full: mean " << mean * 1000 << " mm, worst " << worst * 1000 << " mm, travel " << travel * 1000 << " mm");
+    CHECK(travel > 0.02f);  // the head turn really moved the hair
+    CHECK(mean < 0.05f * travel); // 3.5 mm of 102 mm; 7.7 mm without compounding the stiffness
+}
+
 TEST_CASE("groom component: parallel deform matches the serial result") {
     GroomComponent c;
     c.regions = "scalp";

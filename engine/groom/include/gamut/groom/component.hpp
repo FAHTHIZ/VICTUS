@@ -7,6 +7,7 @@
 #pragma once
 #include "gamut/core/math.hpp"
 #include "gamut/groom/groom.hpp"
+#include "gamut/groom/simulation.hpp"
 
 #include <cstdint>
 #include <string>
@@ -37,6 +38,7 @@ struct GroomComponent {
     math::Vec3 wind{0, 0, 0};    // m/s, world space
     float gravity{1.0f};         // scales -9.81 m/s^2
     float quality{1.0f};         // LOD bias: 2 keeps full detail twice as far, 0.5 half as far
+    float sim_pixels{24.0f};     // below this projected head height (px) hair follows its rest pose; 0 = always simulate
     float roughness{0.35f};
     float shift{0.05f};          // cuticle tilt (radians-ish) of the hair highlights
     float scatter{0.6f};         // light let through the strands
@@ -63,5 +65,17 @@ void register_components();
 // strand fraction falls with the square of the size (constant coverage per pixel) and the
 // segment count linearly, both scaled by `quality`.
 [[nodiscard]] Lod select_lod(float pixels, float quality, std::uint32_t full_segments);
+
+// Simulation level of detail (ADR-0995). Full below kSimHalfPixels of head height becomes Half
+// (half the substeps, same stiffness per frame) and below `rest_pixels` Rest (the guides follow
+// their rest pose under the roots, no dynamics). Both thresholds are scaled by `quality`, and a
+// tier is left only once the head is 25 % past its threshold, so a groom at the boundary does
+// not flicker between tiers.
+enum class SimLod : std::uint8_t { Full, Half, Rest };
+inline constexpr float kSimHalfPixels = 100.0f;
+[[nodiscard]] SimLod select_sim_lod(float pixels, float quality, float rest_pixels, SimLod previous);
+// `s` for a tier: Half halves the substeps (at least one) and compounds the per-substep stiffness
+// pulls so a frame pulls as far (1 - (1 - k)^(n / n')); Rest sets kinematic.
+[[nodiscard]] SimSettings sim_lod_settings(SimSettings s, SimLod lod);
 
 } // namespace gamut::groom

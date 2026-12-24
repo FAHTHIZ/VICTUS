@@ -126,6 +126,7 @@ private:
         std::unique_ptr<MeshSurface> mesh;
         std::chrono::steady_clock::time_point last_step{};
         bool stepped{false};
+        groom::SimLod sim_lod{groom::SimLod::Full}; // ADR-0995, from the projected head height
         bool failed{false}; // the mesh surface could not be built for `key` (warned once)
         Uuid tried_model;   // surface Mesh: the model and mesh the surface was last built from
         std::uint32_t tried_index{0};

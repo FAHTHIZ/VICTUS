@@ -40,6 +40,8 @@ void register_components() {
             .field(&G::gravity, "gravity", {.min = 0, .max = 4, .speed = 0.01f})
             .field(&G::quality, "quality",
                    {.min = 0.1f, .max = 4, .speed = 0.01f, .tooltip = "LOD bias: higher keeps full detail further away"})
+            .field(&G::sim_pixels, "sim_pixels",
+                   {.min = 0, .max = 400, .speed = 0.5f, .tooltip = "Hair stops simulating below this head height on screen (px); 0 = always"})
             .field(&G::roughness, "roughness", {.min = 0.05f, .max = 1, .speed = 0.01f})
             .field(&G::shift, "shift", {.min = -0.3f, .max = 0.3f, .speed = 0.005f, .tooltip = "Highlight tilt"})
             .field(&G::scatter, "scatter", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Light let through"})
@@ -127,6 +129,34 @@ Lod select_lod(float pixels, float quality, std::uint32_t full_segments) {
     const auto segs = static_cast<std::uint32_t>(std::ceil(px / 40.0f));
     lod.max_segments = std::clamp<std::uint32_t>(segs, std::min<std::uint32_t>(3, full_segments), std::max(full_segments, 1u));
     return lod;
+}
+
+SimLod select_sim_lod(float pixels, float quality, float rest_pixels, SimLod previous) {
+    const float q = std::isfinite(quality) && quality > 0 ? quality : 1.0f;
+    const float px = (std::isfinite(pixels) ? std::max(pixels, 0.0f) : 0.0f) * q;
+    const float rest = std::isfinite(rest_pixels) ? std::max(rest_pixels, 0.0f) : 0.0f;
+    constexpr float kHysteresis = 1.25f;
+    // A tier is kept while the head stays within 25 % past its threshold.
+    const float rest_at = previous == SimLod::Rest ? rest * kHysteresis : rest;
+    const float half_at = previous != SimLod::Full ? kSimHalfPixels * kHysteresis : kSimHalfPixels;
+    if (px < rest_at) return SimLod::Rest;
+    if (px < half_at) return SimLod::Half;
+    return SimLod::Full;
+}
+
+SimSettings sim_lod_settings(SimSettings s, SimLod lod) {
+    if (lod == SimLod::Rest) {
+        s.kinematic = true;
+    } else if (lod == SimLod::Half && s.substeps > 1) {
+        // n substeps become ceil(n / 2); each pull compounds n / n' times so a frame pulls as far.
+        const std::uint32_t n = s.substeps;
+        s.substeps = (n + 1) / 2;
+        const float r = static_cast<float>(n) / static_cast<float>(s.substeps);
+        const auto compound = [r](float k) { return 1.0f - std::pow(1.0f - std::clamp(k, 0.0f, 1.0f), r); };
+        s.global_stiffness = compound(s.global_stiffness);
+        s.local_stiffness = compound(s.local_stiffness);
+    }
+    return s;
 }
 
 } // namespace gamut::groom
