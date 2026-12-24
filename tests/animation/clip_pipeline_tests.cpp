@@ -140,7 +140,7 @@ const LoadedModel& model(const std::string& relative) {
 }
 
 const std::vector<std::string> kCharacters = {
-    "engine/project/data/characters/gamut_mannequin_m.glb", "engine/project/data/characters/gamut_mannequin_f.glb"};
+    "engine/project/data/characters/gamut_mannequin_m.glb"};
 const std::vector<std::string> kPacks = {
     "library/animations/gamut_anim_combat.glb", "library/animations/gamut_anim_emotes.glb",
     "library/animations/gamut_anim_interaction.glb", "library/animations/gamut_anim_locomotion.glb",

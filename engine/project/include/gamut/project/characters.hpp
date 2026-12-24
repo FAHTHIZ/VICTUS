@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Gamut starter characters (docs/CHARACTERS.md): Mannequin M and Mannequin F. Every starter
+// Gamut starter character (docs/CHARACTERS.md): Mannequin M. Every starter
 // shares one 60-joint skeleton layout (the original 21 core joints first, in their original
 // order, then twist, finger, jaw and eye joints), one clip library and one animation controller,
 // so any of them drops into the 3D and multiplayer templates without script or collision changes.
@@ -22,7 +22,7 @@ struct CookedModel;
 namespace gamut::project {
 
 struct StarterCharacter {
-    std::string_view id;           // "mannequin_m", "mannequin_f" (TemplateOptions::character)
+    std::string_view id;           // "mannequin_m" (TemplateOptions::character)
     std::string_view display_name; // "Mannequin M"
     std::string_view description;
     std::string_view model_path; // project-relative, "assets/models/characters/gamut_mannequin_m.glb"
@@ -47,7 +47,7 @@ inline constexpr const char* kCharacterControllerAsset = "anim/characters/gamut_
 inline constexpr std::uint32_t kCharacterJointCount = 60;
 inline constexpr std::uint32_t kCharacterCoreJointCount = 21;
 // Nominal height templates scale against (gameplay height / kCharacterHeight); the characters'
-// own heights (StarterCharacter::height) differ, so Mannequin M stays taller than Mannequin F in every template.
+// own heights (StarterCharacter::height) differ, so each character keeps its own height in every template.
 inline constexpr float kCharacterHeight = 1.70f;
 
 [[nodiscard]] const std::vector<StarterCharacter>& starter_characters();

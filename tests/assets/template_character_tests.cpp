@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The Mannequin M and Mannequin F starter characters (docs/CHARACTERS.md, ADR-0179): both GLBs import through
-// the asset database without warnings, share one 60-joint skeleton layout (the 21 core joints
+// The Mannequin M starter character (docs/CHARACTERS.md, ADR-0179, ADR-0689): the GLB imports through
+// the asset database without warnings, shares one 60-joint skeleton layout (the 21 core joints
 // first) and the clip library, carry the facial blend shapes, PBR texture sets and sockets, meet
 // the triangle budget, match the template scene's hierarchy, and the shared controller drives them.
 #include "doctest.h"
@@ -56,7 +56,7 @@ TEST_CASE("starter characters: the mannequins import cleanly with one shared ske
     REQUIRE(p.ok());
     auto db = assets::AssetDatabase::open(dir.path);
     REQUIRE(db.ok());
-    REQUIRE(project::starter_characters().size() == 2);
+    REQUIRE(project::starter_characters().size() == 1);
 
     std::vector<assets::CookedModel> models;
     for (const auto& c : project::starter_characters()) {
@@ -132,20 +132,10 @@ TEST_CASE("starter characters: the mannequins import cleanly with one shared ske
         models.push_back(std::move(model).value());
     }
 
-    // Same joint names, order and hierarchy in both variants: clips and scripts are shared. The
-    // bind poses differ (each character has its own proportions - skeleton profiles
-    // GamutHumanoid.MannequinM / GamutHumanoid.MannequinF); clips store rotations plus the Hips translation.
+    // One starter character since ADR-0689 (Mannequin F retired); its skeleton profile is
+    // GamutHumanoid.MannequinM and clips store rotations plus the Hips translation.
+    REQUIRE(models.size() == 1);
     const auto& a = models[0];
-    const auto& b = models[1];
-    REQUIRE(a.skins[0].joints.size() == b.skins[0].joints.size());
-    auto parent_name = [](const assets::CookedModel& m, std::uint32_t node) {
-        const int up = m.nodes[node].parent;
-        return up < 0 ? std::string() : m.nodes[static_cast<std::size_t>(up)].name;
-    };
-    for (std::size_t j = 0; j < a.skins[0].joints.size(); ++j) {
-        CHECK(a.nodes[a.skins[0].joints[j]].name == b.nodes[b.skins[0].joints[j]].name);
-        CHECK(parent_name(a, a.skins[0].joints[j]) == parent_name(b, b.skins[0].joints[j]));
-    }
     // The original 21-joint layout comes first, in its original order.
     const char* original[] = {"Hips",       "Spine",      "Chest",      "Neck",       "Head",       "Shoulder.L", "UpperArm.L",
                               "LowerArm.L", "Hand.L",     "Shoulder.R", "UpperArm.R", "LowerArm.R", "Hand.R",     "UpperLeg.L",
@@ -157,15 +147,14 @@ TEST_CASE("starter characters: the mannequins import cleanly with one shared ske
     for (const char* n : {"Thumb1.L", "Index3.L", "Pinky3.R", "UpperArmTwist.L", "LowerArmTwist.R", "UpperLegTwist.L", "Jaw",
                           "Eye.L", "Eye.R"})
         CHECK(extra.count(n) == 1);
-    // Mannequin M is the taller of the two.
-    CHECK(project::find_starter_character("mannequin_m")->height > project::find_starter_character("mannequin_f")->height);
+    // Mannequin M is the one starter character (ADR-0689); Mannequin F is gone.
+    CHECK(project::starter_characters().size() == 1);
+    CHECK(project::find_starter_character("mannequin_f") == nullptr);
     const std::set<std::string> core = {"Hips", "Spine", "Head", "UpperArm.L", "LowerArm.L", "UpperArm.R", "LowerArm.R",
                                         "UpperLeg.L", "LowerLeg.L", "UpperLeg.R", "LowerLeg.R"};
     std::set<std::string> joints;
     for (const auto j : a.skins[0].joints) joints.insert(a.nodes[j].name);
     for (const auto& n : core) CHECK(joints.count(n) == 1); // the template character's joint names survive
-    // The two variants are distinct designs, not recolours.
-    CHECK(a.triangle_count() != b.triangle_count());
 }
 
 TEST_CASE("starter characters: template scene mirrors the model and the shared controller drives it") {
@@ -213,7 +202,7 @@ TEST_CASE("starter characters: template scene mirrors the model and the shared c
     REQUIRE(animator);
     CHECK(animator->model == rec->uuid);
     CHECK(animator->controller == project::kCharacterControllerAsset);
-    // The companion is the other character (Mannequin F) at companion size.
+    // The companion is the same character (Mannequin M) at companion size.
     const scene::Entity buddy = s.find_by_name("Buddy");
     REQUIRE_FALSE(buddy.is_null());
     scene::Entity buddy_model;
@@ -221,7 +210,7 @@ TEST_CASE("starter characters: template scene mirrors the model and the shared c
         if (s.world().get<scene::Name>(c)->value == "Robot") buddy_model = c;
     REQUIRE_FALSE(buddy_model.is_null());
     CHECK(s.world().get<animation::AnimatorComponent>(buddy_model)->model.to_string() ==
-          project::find_starter_character("mannequin_f")->uuid);
+          project::find_starter_character("mannequin_m")->uuid);
 
     // The project's loader runs the shared controller: Locomotion by speed, Jump -> Fall while
     // airborne -> Land on touch-down -> Locomotion, and Interact from its trigger.
@@ -341,21 +330,27 @@ TEST_CASE("character validation: starters pass, broken skeletons, sockets and cl
     }
 }
 
-TEST_CASE("starter characters: template options pick Mannequin F or no character") {
+TEST_CASE("starter characters: template options pick Mannequin M, refuse Mannequin F, or no character") {
     project::register_components();
     {
         TempDir dir("gamut_tpl_mf");
         project::TemplateOptions o;
-        o.character = "mannequin_f";
-        auto p = project::Project::create(dir.path, "MannequinFGame", "3d", o);
+        o.character = "mannequin_f"; // retired by ADR-0689
+        CHECK_FALSE(project::Project::create(dir.path, "MannequinFGame", "3d", o).ok());
+    }
+    {
+        TempDir dir("gamut_tpl_mm");
+        project::TemplateOptions o;
+        o.character = "mannequin_m";
+        auto p = project::Project::create(dir.path, "MannequinMGame", "3d", o);
         REQUIRE(p.ok());
         scene::Scene s;
         REQUIRE(s.load_file(*p->startup_scene_path()).ok());
         const scene::Entity robot = s.find_by_name("Robot");
         REQUIRE_FALSE(robot.is_null());
         CHECK(s.world().get<animation::AnimatorComponent>(robot)->model.to_string() ==
-              project::find_starter_character("mannequin_f")->uuid);
-        CHECK_FALSE(s.find_by_name("MannequinF_Body").is_null());
+              project::find_starter_character("mannequin_m")->uuid);
+        CHECK_FALSE(s.find_by_name("MannequinM_Body").is_null());
         CHECK_FALSE(project::character_helmet(s, robot).has_value()); // the mannequins have no head variants
         CHECK(fs::exists(dir.path / "assets/models/characters/gamut_mannequin_m.glb")); // swap target ships too
     }

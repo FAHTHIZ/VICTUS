@@ -13,7 +13,7 @@ python3 tools/library/build_library.py --sheets /tmp/sheets   # stick-figure con
 
 ## Animation packs
 
-Each pack is one GLB with the Gamut humanoid skeleton (the 60-joint Mannequin M/F rig with its 8 sockets), a lightweight skinned "Gamut Puppet" so the file previews on its own, and every clip as a glTF animation. Install a pack and set an Animator's `clip_source` to it to play its clips on Mannequin M, Mannequin F or any humanoid whose bones match by name ([docs/ANIMATION.md](../docs/ANIMATION.md#retargeting)).
+Each pack is one GLB with the Gamut humanoid skeleton (the 60-joint Mannequin M rig with its 8 sockets), a lightweight skinned "Gamut Puppet" so the file previews on its own, and every clip as a glTF animation. Install a pack and set an Animator's `clip_source` to it to play its clips on Mannequin M, Mannequin F or any humanoid whose bones match by name ([docs/ANIMATION.md](../docs/ANIMATION.md#retargeting)).
 
 Clip metadata (length, loop, layer, tags, root motion speed, contact frames) is stored in the GLB under `extras.gamut.clips` and in `catalogue.json`. Cycles (walks, runs, crawls, climbs) are authored in place; their forward speed is in `rootMotion` so a controller can drive the character.
 

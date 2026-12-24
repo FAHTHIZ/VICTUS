@@ -1914,7 +1914,7 @@ public:
     // Writes tests/<name>.test.luau with an example case (numbered when taken) and returns its
     // project-relative path.
     Result<std::string> create_test_file(std::string_view name = "gameplay");
-    // Starter characters (Mannequin M "mannequin_m", Mannequin F "mannequin_f"): copies the model into the project
+    // Starter character (Mannequin M "mannequin_m"): copies the model into the project
     // when missing and adds it, optionally as a ragdoll in `mode`. One undo step when `record`.
     Result<Uuid> ensure_starter_character(std::string_view id);
     // Adds a ready-made particle effect (particles::create_effect, ADR-0348) as one undo step.
@@ -1922,7 +1922,7 @@ public:
     scene::Entity add_character(std::string_view id, scene::Entity parent, math::Vec3 position, bool ragdoll = false,
                                 physics::RagdollComponent::Mode mode = physics::RagdollComponent::Mode::Passive,
                                 bool record = true);
-    // Mannequin M and Mannequin F on a floor at the camera focus: Mannequin M floppy, Mannequin F powered. One undo step.
+    // Two Mannequin M ragdolls on a floor at the camera focus: "Limp Mannequin" floppy, "Powered Mannequin" powered. One undo step.
     scene::Entity add_ragdoll_lab();
 
     [[nodiscard]] float ui_scale() const noexcept { return ui_scale_; }

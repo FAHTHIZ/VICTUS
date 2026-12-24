@@ -9456,6 +9456,30 @@ Both jaw fields fade to nothing 15 cm below the eyes and 36 mm behind the head j
 
 **Consequences:** There is no finished MIMIC character in the repository until the face replica lands as a recipe. The hair-lean check under a posed head is gone with the display pose; the `HairOptions::down` check on a bare body stays. Garment shells, procedural leather and the outfit fitting are gone; clothing will come back as a generic system after the face, not as character-local code.
 
+### ADR-0689: One starter mannequin: Mannequin F retired
+
+**Status:** Accepted (2026-12-24)
+
+**Context:** The engine shipped two blockout mannequins, Mannequin M and Mannequin F, built from the
+same generator (tools/characters/basic.py) with different proportions. The project owner judged the
+old characters awkward and asked that only the most detailed mannequin stay, alongside the MIMIC
+body. Mannequin M is the default player and has the most triangles (24,436 against 24,408); MIMIC now
+covers feminine and any other body shape at far higher fidelity.
+
+**Decision:** Mannequin F is removed: its embedded GLB, its starter-character entry, the editor
+Add/command-palette items and the CLI `--character mannequin_f` choice. The template companion is a
+smaller copy of the player's character, the Ragdoll Lab places two Mannequin M ragdolls ("Limp
+Mannequin" and "Powered Mannequin"), and the Robot Arena enemies are red-tinted Mannequin M copies
+scaled to the same 1.28 m. Generated humans and MIMIC exports take their clip library from Mannequin
+M regardless of sex (the clips store rotations plus the Hips translation, so the result is the same).
+The legacy anatomy template keeps its baked Mannequin F target (data inside engine/anatomy, not the
+GLB).
+
+**Consequences:** Projects that reference Mannequin F's UUID (8723dc0e-...) keep their own copy of
+the GLB and still load; `gamut new --character mannequin_f` now fails with "mannequin_m or none".
+One less 2.9 MB GLB is embedded in every binary. Tests that compared the two mannequins now check the
+one starter character.
+
 ### ADR-0950: Draco bitstreams with metadata are refused
 
 **Status:** Accepted (2026-12-23). Amends ADR-0801 (Draco glTF decoding). Session engine-studio-ux-2.

@@ -143,7 +143,7 @@ struct TemplateInfo {
 // Choices made when creating a project from a template.
 struct TemplateOptions {
     // Starter character (gamut/project/characters.hpp) for templates with `characters`: "mannequin_m"
-    // (default), "mannequin_f", or "none" for a plain capsule body without a skinned character.
+    // (default, the one starter character) or "none" for a plain capsule body without a skinned character.
     std::string character{kDefaultCharacter};
     // The player character's head (ADR-0247): "auto" (the character's default), "on" (helmet) or "off" (bare head). Companions keep their defaults.
     std::string helmet{"auto"};

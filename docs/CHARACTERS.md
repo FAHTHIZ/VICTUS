@@ -1,32 +1,31 @@
 # Gamut Characters: the starter mannequins and the character pipeline
 
-The 3D and multiplayer templates ship two starter characters, **Mannequin M** (`mannequin_m`,
-the default) and **Mannequin F** (`mannequin_f`). They share one 60-joint skeleton layout, one
-clip library, one animation controller and one set of gameplay scripts; swapping one for the
-other changes the proportions, not the behaviour. Any humanoid that passes
+The 3D and multiplayer templates ship one starter character, **Mannequin M** (`mannequin_m`).
+It carries the 60-joint skeleton layout, the clip library, the animation controller and the
+gameplay scripts every Gamut humanoid shares. Mannequin F was retired (ADR-0689): MIMIC
+(docs/MIMIC.md) is the way to make a feminine or any other body. Any humanoid that passes
 `gamut character-check` can replace them.
 
 ## Basic mannequins
 
-Two plain mannequins, **Mannequin M** (`mannequin_m`, 1.80 m) and **Mannequin F** (`mannequin_f`,
-1.70 m), are smooth light-grey shell with graphite joint rings at the neck, shoulders, elbows,
+One plain mannequin, **Mannequin M** (`mannequin_m`, 1.80 m): a smooth light-grey shell with graphite joint rings at the neck, shoulders, elbows,
 wrists, waist, knees and ankles, knuckle grooves, a featureless head and an orange V on the chest.
 Use them for blockouts, previs, crowds and low-end targets.
 
-| | Mannequin M | Mannequin F |
-|---|---|---|
-| Model | `assets/models/characters/gamut_mannequin_m.glb` | `assets/models/characters/gamut_mannequin_f.glb` |
-| Stable UUID | `d3c0dd7a-09e5-4bf7-b5e0-590c03cb3d60` | `8723dc0e-5bcb-4620-8d9e-f0d3866cbb23` |
-| Triangles | 24,436 | 24,408 |
-| GLB size | 2.83 MB | 2.86 MB |
+| | Mannequin M |
+|---|---|
+| Model | `assets/models/characters/gamut_mannequin_m.glb` |
+| Stable UUID | `d3c0dd7a-09e5-4bf7-b5e0-590c03cb3d60` |
+| Triangles | 24,436 |
+| GLB size | 2.83 MB |
 
-Each is one skinned primitive with one material (`<Name>_Shell`, 1024² base colour, normal and ORM).
-They share one 60-joint skeleton, eight sockets and 41 clips, so every animation,
-script and ragdoll setup works on them unchanged. They have no head variants and no face blend
-shapes (the face clips only move the jaw). Build them with `tools/characters/basic.py`
+It is one skinned primitive with one material (`<Name>_Shell`, 1024² base colour, normal and ORM).
+It has the 60-joint skeleton, eight sockets and 41 clips, so every animation,
+script and ragdoll setup works on it unchanged. It has no head variants and no face blend
+shapes (the face clips only move the jaw). Build it with `tools/characters/basic.py`
 (about 4 minutes, writes `mannequins.build.json`).
 
-Both stand on Y = 0, face +Z with their left on +X, and are authored in the A-pose the earlier
+It stands on Y = 0, faces +Z with their left on +X, and is authored in the A-pose the earlier
 characters used (arms 40 degrees from vertical), so existing clips and ragdoll setups line up.
 
 ## Skeleton
@@ -130,10 +129,10 @@ prop in `Socket.Hand.R` is drawn where the GPU-skinned hand puts it in every pos
 
 ## LODs and budgets
 
-Each mannequin is about 24k triangles in one skinned primitive. The importer generates coarser
+The mannequin is about 24k triangles in one skinned primitive. The importer generates coarser
 LODs with meshoptimizer (`ModelImportSettings::lods`), and per-cascade shadow LOD applies as for
-any model. Templates scale the character to the gameplay capsule (player 1.45 m) uniformly,
-keeping Mannequin M taller than Mannequin F.
+any model. Templates scale the character to the gameplay capsule (player 1.45 m) uniformly
+(the companion is a smaller Mannequin M).
 
 ## How they are made
 
@@ -162,8 +161,8 @@ into new projects by the templates.
 
 ### Validating a character
 
-`gamut character-check <model>` imports a `.glb`, `.gltf` or `.fbx` (or `mannequin_m` / `mannequin_f`, the
-embedded starters) and checks that it can replace a starter character without script, controller
+`gamut character-check <model>` imports a `.glb`, `.gltf` or `.fbx` (or `mannequin_m`, the
+embedded starter) and checks that it can replace a starter character without script, controller
 or template changes:
 
 - errors: no skin; a core joint missing, out of the original order or under the wrong parent; a
@@ -229,10 +228,10 @@ verification.
 
 ## Choosing a character
 
-- CLI: `gamut new MyGame --template 3d --character mannequin_f` (`mannequin_m`, `mannequin_f` or
-  `none`). The companion is the other mannequin.
-- Studio: Add > Characters (or the command palette's "Entity: Add Mannequin M/Mannequin F") adds
-  either at the camera focus; Ragdoll Lab adds both as ragdolls.
+- CLI: `gamut new MyGame --template 3d --character mannequin_m` (`mannequin_m` or `none`). The
+  companion is a smaller Mannequin M.
+- Studio: Add > Characters (or the command palette's "Entity: Add Mannequin M") adds it at the
+  camera focus; Ragdoll Lab adds two as ragdolls ("Limp Mannequin" and "Powered Mannequin").
 - `none` keeps the capsule body and writes no character files.
 
 ## Licensing and provenance

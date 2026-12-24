@@ -74,19 +74,6 @@ assets::CookedModel synthetic(bool bulge) {
     return m;
 }
 
-const assets::CookedModel& mannequin_f() {
-    static const assets::CookedModel model = [] {
-        const project::StarterCharacter* c = project::find_starter_character("mannequin_f");
-        REQUIRE(c);
-        assets::ModelImportSettings s;
-        s.lods = 0;
-        auto m = assets::import_gltf_memory(project::starter_character_glb(*c), c->model_path, s);
-        REQUIRE(m.ok());
-        return std::move(m).value();
-    }();
-    return model;
-}
-
 std::vector<std::uint8_t> draw(scene::Scene& s, runtime::GpuAssetCache& cache, const render::Camera3D& cam, const char* save) {
     auto& dev = gpu().ctx->device();
     auto sr = render::SceneRenderer::create(*gpu().ctx);

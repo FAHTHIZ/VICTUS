@@ -1446,12 +1446,12 @@ TEST_CASE("studio ragdolls: Make Ragdoll on Mannequin M, behaviour buttons, undo
     h.ed->undo();
     CHECK(h.ed->ragdoll_bone_count(robot) == 16);
 
-    // Ragdoll Lab: Mannequin M and Mannequin F on a floor, one undo step; Mannequin M falls when played.
+    // Ragdoll Lab: two Mannequin M ragdolls on a floor, one undo step; the limp one falls when played.
     const std::size_t entities = s.size();
     const scene::Entity lab = h.ed->add_ragdoll_lab();
     REQUIRE_FALSE(lab.is_null());
-    const scene::Entity v01 = s.find_by_name("Mannequin M");
-    const scene::Entity v02 = s.find_by_name("Mannequin F");
+    const scene::Entity v01 = s.find_by_name("Limp Mannequin");
+    const scene::Entity v02 = s.find_by_name("Powered Mannequin");
     REQUIRE_FALSE(v01.is_null());
     REQUIRE_FALSE(v02.is_null());
     CHECK(s.parent(v01) == lab);
@@ -1466,14 +1466,14 @@ TEST_CASE("studio ragdolls: Make Ragdoll on Mannequin M, behaviour buttons, undo
     CHECK(s.size() > entities);
 
     // In play the limp Mannequin M's head drops towards the floor.
-    const scene::Entity lab_v01 = h.ed->edit_scene().find_by_name("Mannequin M");
+    const scene::Entity lab_v01 = h.ed->edit_scene().find_by_name("Limp Mannequin");
     REQUIRE_FALSE(lab_v01.is_null());
     h.ed->play();
     h.frames(2);
     scene::Scene& play = h.ed->active_scene();
     scene::Entity head;
     for (const scene::Entity c : [&] {
-             std::vector<scene::Entity> all, stack{play.find_by_name("Mannequin M")};
+             std::vector<scene::Entity> all, stack{play.find_by_name("Limp Mannequin")};
              while (!stack.empty()) {
                  const scene::Entity e = stack.back();
                  stack.pop_back();
@@ -1488,8 +1488,8 @@ TEST_CASE("studio ragdolls: Make Ragdoll on Mannequin M, behaviour buttons, undo
     h.frames(90);
     const float y1 = play.world_matrix(head).transform_point({}).y;
     CHECK(y1 < y0 - 0.3f);
-    // Get Up stands Mannequin M back up: kinematic, and after the blend the head is high again.
-    const scene::Entity play_v01 = play.find_by_name("Mannequin M");
+    // Get Up stands the limp mannequin back up: kinematic, and after the blend the head is high again.
+    const scene::Entity play_v01 = play.find_by_name("Limp Mannequin");
     h.ed->select(play_v01);
     h.frames(2); // the Get Up button draws
     CHECK(h.ed->ragdoll_get_up(play_v01));

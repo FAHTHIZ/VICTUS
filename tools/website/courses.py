@@ -75,7 +75,7 @@ def build(tutorial, code, note, shot, B, BLOB):
          table(['Group', 'Tiles'], [
              ['Shapes', 'Empty, Cube, Sphere, Plane, Cylinder'],
              ['Lights', 'Sun, Point, Spot and Area lights, Camera, Reflection Probe, Light Probe Volume, Post-Process Volume'],
-             ['Characters', 'Mannequin M, Mannequin F, Mannequin M and F, Ragdoll Lab, <strong>Create a Human...</strong>'],
+             ['Characters', 'Mannequin M, Ragdoll Lab, <strong>Create a Human...</strong>'],
              ['Gameplay', 'Player, First-Person Player, Enemy, Coin, Hazard, Checkpoint, Goal, Moving Platform, Jump Pad, Key, Door, Sign, Switch, Talker, Flashlight, Flickering Light, Battery, Scare Zone'],
              ['2D', 'Sprite, 2D Light, Tile Palette'],
              ['Effects', 'Decal, Fog Volume, Force Field, Line, Mirror, and the effect presets: Fire, Torch Flame, Embers, Smoke Column, Steam, Ground Mist, Sparks, Explosion, Impact Dust, Rain Shower, Snowfall, Falling Leaves, Fireflies, Magic Swirl, Portal, Healing Aura, Confetti and more'],

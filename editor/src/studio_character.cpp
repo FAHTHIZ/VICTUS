@@ -952,7 +952,7 @@ void Editor::draw_character_creator() {
         if (is_mimic && s.lods) mimic::build_lods(body);
         std::span<const std::uint8_t> clips;
         if (const project::StarterCharacter* c =
-                project::find_starter_character(is_mimic || p.sex >= 0.5f ? "mannequin_m" : "mannequin_f"))
+                project::find_starter_character("mannequin_m"))
             clips = project::starter_character_glb(*c);
         const math::Vec3 tint =
             is_mimic ? math::Vec3{s.look.flat_color[0], s.look.flat_color[1], s.look.flat_color[2]} : s.color;

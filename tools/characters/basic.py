@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The Gamut basic mannequins, Mannequin M and Mannequin F (docs/CHARACTERS.md#basic-mannequins).
+"""The Gamut basic mannequin, Mannequin M (Mannequin F retired by ADR-0689; docs/CHARACTERS.md#basic-mannequins).
 
 Low-cost stand-ins in the spirit of Unreal's Manny and Quinn: one skinned primitive, one material,
 no subdivision, a smooth featureless head and segmented joints, on the same 60-joint skeleton and
@@ -8,7 +8,7 @@ works on the Frame characters works on them. Use them for crowds, prototypes, mo
 low-tier hardware, retargeting previews and anywhere the armoured characters cost too much.
 
 Usage (Python 3.11 with NumPy, SciPy and Pillow):
-  python tools/characters/basic.py [--out engine/project/data/characters] [--only mannequin_m|mannequin_f]
+  python tools/characters/basic.py [--out engine/project/data/characters] [--only mannequin_m]
                                    [--size 1.0] [--no-ao]
 """
 from __future__ import annotations
@@ -52,16 +52,10 @@ SPECS = {
                             mh.Macro(gender=1.0, muscle=0.62, weight=0.50, african=1 / 3, asian=1 / 3, caucasian=1 / 3),
                             skull_top=1.80, profile="GamutHumanoid.MannequinM", head_scale=0.92, leg_scale=1.02,
                             neck_scale=0.92),
-    "mannequin_f": fit.Spec("mannequin_f", "MannequinF",
-                            mh.Macro(gender=0.0, muscle=0.55, weight=0.40, african=1 / 3, asian=1 / 3, caucasian=1 / 3),
-                            skull_top=1.70, profile="GamutHumanoid.MannequinF", head_scale=0.92, leg_scale=1.04,
-                            neck_scale=0.90),
 }
-DISPLAY = {"mannequin_m": "Mannequin M", "mannequin_f": "Mannequin F"}
+DISPLAY = {"mannequin_m": "Mannequin M"}
 LOOKS = {
     "mannequin_m": Look(shell=(0.50, 0.50, 0.52), joint=(0.035, 0.036, 0.040), accent=(0.80, 0.22, 0.04),
-                        rough=0.42, joint_rough=0.62),
-    "mannequin_f": Look(shell=(0.52, 0.50, 0.49), joint=(0.035, 0.036, 0.040), accent=(0.80, 0.22, 0.04),
                         rough=0.42, joint_rough=0.62),
 }
 

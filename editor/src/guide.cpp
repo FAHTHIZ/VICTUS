@@ -94,7 +94,7 @@ constexpr HelpTopic kTopics[] = {
      "press Make Ragdoll in the Inspector. Its body then gets physical bones. Choose Floppy to let it fall like a "
      "rag doll, Powered to let motors hold the animated pose, or Animated to turn physics off again.\n\n"
      "Select an object to see its collision shape; View > Physics Colliders shows them all.",
-     "physics rigid body collider gravity ragdoll fall bounce joint mannequin_m mannequin_f human pilot character"},
+     "physics rigid body collider gravity ragdoll fall bounce joint mannequin_m human pilot character"},
     {"Playing and testing", "Find and fix problems",
      "The Problems panel checks your scenes, scripts, materials and assets in the background and lists anything "
      "that would break the game, in plain words. Double-click a problem to jump to it.\n\n"

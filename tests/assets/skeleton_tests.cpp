@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Skeleton inspection, extension and versioned migration (assets/skeleton.hpp, ADR-0205), tested on
-// the real Mannequin M and Mannequin F models: extending them must not change a single deformed vertex of any
+// the real Mannequin M model: extending them must not change a single deformed vertex of any
 // existing pose, keep joint indices, sockets and clips, and pass character validation.
 #include "doctest.h"
 #include "gamut/assets/importers.hpp"
@@ -64,9 +64,8 @@ std::vector<BoneEdit> extension_edits() { return complex_humanoid_extension(); }
 
 } // namespace
 
-TEST_CASE("skeleton: Mannequin M's skeleton is described with roles, joints, sockets and one layout hash shared with Mannequin F") {
+TEST_CASE("skeleton: Mannequin M's skeleton is described with roles, joints, sockets and one layout hash") {
     const CookedModel& mannequin_m = starter("mannequin_m");
-    const CookedModel& mannequin_f = starter("mannequin_f");
     const SkeletonInfo info = describe_skeleton(mannequin_m);
     CHECK(info.joints == project::kCharacterJointCount);
     CHECK(info.sockets == 8);
@@ -84,7 +83,7 @@ TEST_CASE("skeleton: Mannequin M's skeleton is described with roles, joints, soc
     CHECK(hand->animated);
     CHECK(info.find("Socket.Hand.R")->joint == -1);
     CHECK(info.layout_hash != 0);
-    CHECK(info.layout_hash == skeleton_layout_hash(mannequin_f)); // one layout, two bind poses
+    CHECK(info.layout_hash == skeleton_layout_hash(mannequin_m));
     MESSAGE("Mannequin M skeleton: " << info.bones.size() << " bones, " << info.joints << " joints, " << info.sockets << " sockets, "
                                << info.helpers << " helpers, depth " << info.max_depth << ", unweighted joints "
                                << info.unweighted_joints);
@@ -156,9 +155,8 @@ TEST_CASE("skeleton: extending Mannequin M keeps every existing joint, socket, c
     CHECK(moved > 0.005f);
 }
 
-TEST_CASE("skeleton: versioned migrations round-trip as JSON, apply to Mannequin M and Mannequin F and refuse other skeletons") {
+TEST_CASE("skeleton: versioned migrations round-trip as JSON, apply to Mannequin M and refuse other skeletons") {
     const CookedModel& mannequin_m = starter("mannequin_m");
-    const CookedModel& mannequin_f = starter("mannequin_f");
     SkeletonMigration mig;
     mig.profile = "GamutHumanoid";
     mig.from_version = 1;
@@ -175,7 +173,7 @@ TEST_CASE("skeleton: versioned migrations round-trip as JSON, apply to Mannequin
     CHECK(parsed->edits[6].weights_from == "LowerArm.L");
     CHECK(write_skeleton_migration(*parsed) == text);
 
-    for (const CookedModel* src : {&mannequin_m, &mannequin_f}) {
+    for (const CookedModel* src : {&mannequin_m}) {
         CookedModel m = *src;
         auto r = apply_skeleton_migration(m, *parsed);
         REQUIRE(r.ok());

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The Inspector's ragdoll card (A.R.C., ADR-0091): turns a character such as Mannequin M or
-// Mannequin F into a ragdoll in one undoable step (physics::make_humanoid_ragdoll), switches how the body
+// a starter character into a ragdoll in one undoable step (physics::make_humanoid_ragdoll), switches how the body
 // behaves with four plain-language buttons and removes the ragdoll again.
 #include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
@@ -243,9 +243,11 @@ Entity Editor::add_ragdoll_lab() {
     ft->scale = {8, 0.2f, 8};
     s.world().add<physics::RigidBodyComponent>(floor).type = physics::BodyType::Static;
     s.world().add<physics::ColliderComponent>(floor);
-    // Mannequin M goes limp; Mannequin F keeps her muscles and stumbles. Both start slightly in the air.
+    // One Mannequin M goes limp; the other keeps its muscles and stumbles. Both start slightly in the air.
     const Entity a = add_character("mannequin_m", lab, {-0.9f, 0.4f, 0}, true, RagdollMode::Passive, false);
-    const Entity b = add_character("mannequin_f", lab, {0.9f, 0.0f, 0}, true, RagdollMode::Powered, false);
+    const Entity b = add_character("mannequin_m", lab, {0.9f, 0.0f, 0}, true, RagdollMode::Powered, false);
+    if (!a.is_null()) if (auto* n = s.world().get<scene::Name>(a)) n->value = "Limp Mannequin";
+    if (!b.is_null()) if (auto* n = s.world().get<scene::Name>(b)) n->value = "Powered Mannequin";
     if (!a.is_null()) s.world().get<Transform>(a)->rotation = math::Quat::euler(math::radians(12.0f), 0, math::radians(-8.0f));
     if (!b.is_null()) s.world().get<Transform>(b)->rotation = math::Quat::euler(0, math::radians(-20.0f), 0);
     s.update_transforms();
@@ -255,7 +257,7 @@ Entity Editor::add_ragdoll_lab() {
         update_title();
     }
     selection_ = {s.uuid(lab)};
-    notify("Ragdoll Lab added: press Play. Mannequin M is floppy, Mannequin F is powered.");
+    notify("Ragdoll Lab added: press Play. Limp Mannequin is floppy, Powered Mannequin is powered.");
     return lab;
 }
 

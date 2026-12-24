@@ -14,7 +14,6 @@ namespace gamut::project {
 
 namespace embedded {
 std::span<const std::uint8_t> kMannequin_mGlb();
-std::span<const std::uint8_t> kMannequin_fGlb();
 } // namespace embedded
 
 const std::vector<StarterCharacter>& starter_characters() {
@@ -24,12 +23,6 @@ const std::vector<StarterCharacter>& starter_characters() {
          "joint rings and a featureless head, about 24k triangles, one material. Same 60-joint skeleton, sockets and "
          "clip library as every Gamut humanoid, so it retargets 1:1.",
          "assets/models/characters/gamut_mannequin_m.glb", "d3c0dd7a-09e5-4bf7-b5e0-590c03cb3d60", 1.7989f, false,
-         false},
-        {"mannequin_f", "Mannequin F",
-         "Basic feminine mannequin for blockouts, previs and low-end targets: a smooth light-grey shell with graphite "
-         "joint rings and a featureless head, about 24k triangles, one material. Same 60-joint skeleton, sockets and "
-         "clip library as every Gamut humanoid, so it retargets 1:1.",
-         "assets/models/characters/gamut_mannequin_f.glb", "8723dc0e-5bcb-4620-8d9e-f0d3866cbb23", 1.6981f, false,
          false},
     };
     return list;
@@ -51,10 +44,8 @@ std::size_t index_of(const StarterCharacter& c) {
 } // namespace
 
 std::span<const std::uint8_t> starter_character_glb(const StarterCharacter& c) {
-    switch (index_of(c)) {
-    case 0: return embedded::kMannequin_mGlb();
-    default: return embedded::kMannequin_fGlb();
-    }
+    (void)index_of(c); // one starter character (ADR-0689)
+    return embedded::kMannequin_mGlb();
 }
 
 std::string starter_character_meta(const StarterCharacter& c) {

@@ -317,7 +317,7 @@ Using migrations:
   (one undo step each) and Reset pose restores every bone. For a socket, IK target or helper,
   "Save transform to model" writes its scene transform as a `move` edit in the next `.vrig`;
   moving a deforming joint is refused because it would change the bind pose.
-- CLI: `gamut skeleton <model|mannequin_m|mannequin_f> [--migration a.vrig,b.vrig] [--deformation] [--json]`
+- CLI: `gamut skeleton <model|mannequin_m> [--migration a.vrig,b.vrig] [--deformation] [--json]`
   prints the bone tree, applies migrations and reports compatibility (exit 1 when broken).
 
 ## Reference rigs
@@ -512,7 +512,7 @@ a fist in a cutscene, or pose hands in the editor without authoring finger clips
 | `spread` | custom knuckle spread: -1 together, 0 rest, 1 fanned out |
 
 It works on any rig whose finger joints are named `Thumb1.L` ... `Pinky3.R` (the Gamut humanoid,
-so Mannequin M, Mannequin F and both mannequins). The bend axes come from the rest pose: fingers curl toward the
+so Mannequin M and MIMIC bodies). The bend axes come from the rest pose: fingers curl toward the
 palm about the axis across each bone and spread about the palm normal, so presets look the same on
 every character. The pose is applied inside the Animator after the controller, layers and twist
 drivers and before skeleton LOD and IK. In C++, `animation::build_hand_rig` and

@@ -99,8 +99,6 @@ void Editor::draw_place_panel() {
          with_component("Post-Process Volume", "PostProcessVolume")},
         {PlaceGroup::Characters, "Mannequin M", "Blockout mannequin with the same rig and clips", kit::Icon::Model, c_char,
          [this, at] { (void)add_character("mannequin_m", kNullEntity, at); }, true},
-        {PlaceGroup::Characters, "Mannequin F", "Blockout mannequin with the same rig and clips", kit::Icon::Model, c_char,
-         [this, at] { (void)add_character("mannequin_f", kNullEntity, at); }, true},
         {PlaceGroup::Characters, "Ragdoll Lab", "Two ragdolls on a floor: press Play to watch them fall", kit::Icon::Physics, c_char,
          [this] { (void)add_ragdoll_lab(); }, true},
         {PlaceGroup::Characters, "Create a Human...", "Open the Character Creator: sliders for body, face and proportions", kit::Icon::Model,

@@ -1832,9 +1832,7 @@ void Editor::draw_create_entity_items(Entity parent) {
         const math::Vec3 at = parent.is_null() ? camera_.target : math::Vec3{};
         character("Mannequin M", "Basic masculine mannequin (same 60-joint rig and 41 clips, 24k triangles): for blockouts and previs",
                   [&] { (void)add_character("mannequin_m", parent, at); });
-        character("Mannequin F", "Basic feminine mannequin (same 60-joint rig and 41 clips, 24k triangles): for blockouts and previs",
-                  [&] { (void)add_character("mannequin_f", parent, at); });
-        character("Ragdoll Lab", "Mannequin M and Mannequin F as ragdolls on a floor: press Play to watch Mannequin M go limp and Mannequin F stumble",
+        character("Ragdoll Lab", "Two Mannequin M ragdolls on a floor: press Play to watch one go limp and the other stumble",
                   [&] { (void)add_ragdoll_lab(); });
     }
     ImGui::SeparatorText("2D");

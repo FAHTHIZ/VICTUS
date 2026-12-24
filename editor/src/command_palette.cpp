@@ -145,8 +145,6 @@ std::vector<EditorCommand> Editor::commands() {
 
     add("Entity: Add Mannequin M (character)", {}, has_db && editing,
         [this] { (void)add_character("mannequin_m", {}, camera_.target); });
-    add("Entity: Add Mannequin F (character)", {}, has_db && editing,
-        [this] { (void)add_character("mannequin_f", {}, camera_.target); });
     add("Entity: Add Ragdoll Lab", {}, has_db && editing, [this] { (void)add_ragdoll_lab(); });
     for (const particles::EffectPreset& fx : particles::effect_presets()) // ADR-0348
         add(std::format("Entity: Add Effect: {}", fx.name), {}, project_.has_value() && editing,

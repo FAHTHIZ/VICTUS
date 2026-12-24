@@ -107,7 +107,7 @@ constexpr const char* kUsage =
     "usage: gamut <command> [options]\n"
     "\n"
     "commands:\n"
-    "  new <folder> [--template 3d|2d|empty|empty2d|nocode|...] [--name NAME] [--character mannequin_m|mannequin_f|none]\n"
+    "  new <folder> [--template 3d|2d|empty|empty2d|nocode|...] [--name NAME] [--character mannequin_m|none]\n"
     "      [--helmet auto|on|off]                                 ...the player's head: helmet or bare\n"
     "  templates                                                  list project templates\n"
     "  info <project>                                             show project settings, scenes, assets\n"
@@ -142,10 +142,10 @@ constexpr const char* kUsage =
     "  bake-lighting <project> [--scene S] [--samples N] [--density T] [--mark-static]  bake lightmaps for Static Lighting meshes\n"
     "  library providers|search|install|import-zip|list|remove|credits ...  Asset Store: CC0/CC BY content into a project\n"
     "  diagnose [project] --out FILE.zip [--no-logs] [--keep-paths] ...  bundle crash reports, logs and checks\n"
-    "  character-check <model|mannequin_m|mannequin_f> [--json] [--any-joints] check a model can stand in for a starter character\n"
+    "  character-check <model|mannequin_m> [--json] [--any-joints] check a model can stand in for a starter character\n"
     "  body [params.txt] --out BODY.glb [--preset P] [--set id=v,...] [--sex S] [--height CM] [--pose P] [--expression E] [--list]  Gamut Anatomy body (ADR-0600)\n"
     "  human [file.mhm] --out MODEL.gltf [--height M] [--gender G] [--no-eyes] [--no-clips]  MIMIC human from MakeHuman sliders (ADR-0425)\n"
-    "  skeleton <model|mannequin_m|mannequin_f|quadruped|mech> [--migration F]... [--json]  bones, roles, weights; apply/check skeleton migrations\n"
+    "  skeleton <model|mannequin_m|quadruped|mech> [--migration F]... [--json]  bones, roles, weights; apply/check skeleton migrations\n"
     "  photo <image> --out MODEL.glb [--resolution N] [--width M] [--inflation X] [--detail M] [--unlit] ...  3D model from one photo\n"
     "  sprites pack <folder> --out ATLAS.png | import <export.json> --out SHEET.vsheet [--project P]  packed sprite atlases\n"
     "  merge <base> <ours> <theirs> [--output F] [--prefer ours|theirs] [--report F.json]  three-way merge of scenes and JSON assets\n"
@@ -179,7 +179,7 @@ int cmd_new(const std::vector<std::string>& a) {
     p.positional("folder", "new project folder", true)
         .option("template", "3d, 2d, empty, empty2d, hybrid, nocode, nocode3d, horror, firstperson, bodycam, simulation or multiplayer", "3d")
         .option("name", "project name (default: folder name)")
-        .option("character", "starter character for 3d/multiplayer: mannequin_m, mannequin_f or none", "mannequin_m")
+        .option("character", "starter character for 3d/multiplayer: mannequin_m or none", "mannequin_m")
         .option("helmet", "player character's head: auto (the character's own default), on or off", "auto")
         .flag("no-bake", "do not bake the template's static lighting (gamut bake-lighting can do it later)");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
@@ -254,7 +254,7 @@ int cmd_script_api(const std::vector<std::string>& a) {
 // linear and dual quaternion skinning of the largest skinned mesh under a twisted-limb pose.
 int cmd_skeleton(const std::vector<std::string>& a) {
     cli::Parser p("gamut skeleton", "Inspect a model's skeleton and check skeleton migrations");
-    p.positional("model", "a .glb, .gltf or .fbx file, a starter character id (mannequin_m, mannequin_f) or a reference rig (quadruped, mech)", true)
+    p.positional("model", "a .glb, .gltf or .fbx file, the starter character id (mannequin_m) or a reference rig (quadruped, mech)", true)
         .option("migration", "a gamut.skeleton_migration JSON file to apply (repeat in order: comma-separated)")
         .option("write", "also write the JSON report to this file")
         .flag("deformation", "measure LBS against DQS on a twisted, bent limb")
@@ -861,7 +861,7 @@ int cmd_body(const std::vector<std::string>& a) {
     std::span<const std::uint8_t> clips;
     if (!p.has("no-clips"))
         clips = project::starter_character_glb(
-            *project::find_starter_character(mimic_model || params.sex >= 0.5f ? "mannequin_m" : "mannequin_f"));
+            *project::find_starter_character("mannequin_m"));
     const std::string shown_pose = p.has("pose") ? p.get("pose") : std::string{};
     // Captured motion (ADR-0623): BVH body motion and / or ARKit face curves as one extra clip.
     std::vector<anatomy::MotionClip> motion;
@@ -973,7 +973,7 @@ int cmd_human(const std::vector<std::string>& a) {
 // controller or socket attachment. Exit 1 when there are errors.
 int cmd_character_check(const std::vector<std::string>& a) {
     cli::Parser p("gamut character-check", "Check that a model can replace a Gamut starter character");
-    p.positional("model", "a .glb, .gltf or .fbx file, or a starter character id (mannequin_m, mannequin_f)", true)
+    p.positional("model", "a .glb, .gltf or .fbx file, or the starter character id (mannequin_m)", true)
         .flag("json", "print the report as JSON")
         .flag("any-joints", "do not warn when the joint count differs from the Gamut skeleton")
         .flag("strict", "treat warnings as errors (exit 1)");

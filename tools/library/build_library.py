@@ -6,7 +6,7 @@
     python3 tools/library/build_library.py --sheets out/  # also writes stick-figure contact sheets
 
 Each pack is one GLB: the Gamut Humanoid skeleton (same 60 joint names and rest pose as Mannequin M and
-Mannequin F, plus the sockets), a skinned "Gamut Puppet" mannequin so the file previews on its own, and
+the retired Mannequin F, plus the sockets), a skinned "Gamut Puppet" mannequin so the file previews on its own, and
 every clip of the pack as a glTF animation. Apply the clips to any humanoid with an Animator's
 `clip_source` (ADR-0075 retargeting by bone name). Clip metadata (loop, tags, description, root
 motion, contact frames in descriptions) is in `extras.gamut.clips`.

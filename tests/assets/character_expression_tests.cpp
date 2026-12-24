@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Facial expressions and equipment on Mannequin M and Mannequin F. The 26 face-display blend shapes must move
+// Facial expressions and equipment on Mannequin M. The 26 face-display blend shapes must move
 // only the visor's glyphs, stay finite and mirror left to right; the starter controller's Face
 // layer must play expressions over locomotion without touching the body or popping; and props
 // attached to the eight sockets must stay on the deforming surface through every clip, also when
@@ -103,7 +103,7 @@ std::vector<float> weights_of(Rig& r, scene::Entity e) {
 } // namespace
 
 TEST_CASE("character equipment: props on the eight sockets stay on the deforming surface through every clip") {
-    for (const char* id : {"mannequin_m", "mannequin_f"}) {
+    for (const char* id : {"mannequin_m"}) {
         INFO(id);
         const CookedModel& m = model_of(id);
         REQUIRE(m.skins.size() == 1);
