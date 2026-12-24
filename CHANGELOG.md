@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC back muscles (ADR-0699): upper and lower trapezius, infraspinatus, teres major and latissimus dorsi on the back, fading with torso fat like the other landmarks.
 - MIMIC limb muscle definition (ADR-0698): deltoid, biceps, triceps, forearm, quadriceps, hamstring, adductor and calf bellies with their grooves on arms and legs, placed from the body's joints and driven by the Muscle slider through `detail.muscle`.
 
 - Tree growth presets (ADR-0977): branched procedural trees take a `shape` (default, oak, birch, pine, willow, bush) and `branch_density`, `gnarliness`, `droop`, `twist`, `leaf_size` and `leaf_density` adjustments; existing branched trees are unchanged.

@@ -501,6 +501,100 @@ constexpr Feature kFeatures[] = {
      9,
      1,
      false},
+    // Back muscles (ADR-0699): the upper trapezius slope from the neck to the acromion, the lower
+    // trapezius beside the spine, infraspinatus on the scapula, teres major from the inferior angle
+    // to the arm, and the latissimus dorsi wing down the side of the back.
+    {"upper trapezius",
+     DetailRegion::Back,
+     View::Back,
+     Group::Torso,
+     Set::Shoulder,
+     "Neck",
+     {0.030f, 0.020f, 0},
+     {0.130f, -0.030f, 0},
+     5.2f,
+     2.8f,
+     20,
+     1,
+     false},
+    {"lower trapezius",
+     DetailRegion::Back,
+     View::Back,
+     Group::Torso,
+     Set::Trunk,
+     "Chest",
+     {0.030f, 0.208f, 0},
+     {0.016f, 0.028f, 0},
+     3.4f,
+     3.0f,
+     16,
+     1,
+     false},
+    {"infraspinatus",
+     DetailRegion::Back,
+     View::Back,
+     Group::Torso,
+     Set::Shoulder,
+     "Neck",
+     {0.095f, -0.095f, 0},
+     {0.120f, -0.140f, 0},
+     3.2f,
+     2.8f,
+     16,
+     1,
+     false},
+    {"teres major",
+     DetailRegion::Back,
+     View::Back,
+     Group::Torso,
+     Set::Shoulder,
+     "Chest",
+     {0.108f, 0.128f, 0},
+     {0.126f, 0.138f, 0},
+     4.0f,
+     3.6f,
+     11,
+     1,
+     false},
+    {"latissimus dorsi",
+     DetailRegion::Lumbar,
+     View::Back,
+     Group::Torso,
+     Set::Trunk,
+     "Chest",
+     {0.124f, 0.078f, 0},
+     {0.110f, -0.012f, 0},
+     6.0f,
+     5.4f,
+     22,
+     1,
+     false},
+    {"latissimus dorsi, lower",
+     DetailRegion::Lumbar,
+     View::Back,
+     Group::Torso,
+     Set::Trunk,
+     "Chest",
+     {0.110f, -0.012f, 0},
+     {0.098f, -0.072f, 0},
+     5.4f,
+     1.6f,
+     20,
+     1,
+     false},
+    {"latissimus edge",
+     DetailRegion::Lumbar,
+     View::Back,
+     Group::Torso,
+     Set::Trunk,
+     "Chest",
+     {0.098f, 0.063f, 0},
+     {0.080f, -0.052f, 0},
+     -2.0f,
+     -1.8f,
+     10,
+     1,
+     false},
     // Knuckles (ADR-0661): the metacarpal heads and the proximal interphalangeal joints on the back of
     // the hand, which faces outward in the rest A-pose. They fade with the arm's soft tissue.
     {"index knuckle",
@@ -874,15 +968,18 @@ std::array<float, kDetailRegions> detail_thickness(std::span<const Vec3> pos, st
     const auto at = [&](int j) { return J[std::size_t(j)]; };
     std::array<float, kDetailRegions> t{};
     const float ty = s.torso_y;
+    // Depths are against the body's stature (torso plus leg length, ADR-0699), not the torso length
+    // alone: a 5 cm shorter torso read as 10 % deeper and faded every torso landmark to 0.17.
+    const float body = (0.518f * ty + 0.839f * s.leg) / (0.518f + 0.839f);
     // The torso probes sit on this side of the midline (ADR-0646; before, both sides read the left).
     const float sx = at(la).x >= at(hips).x ? 1.0f : -1.0f;
-    t[std::size_t(DetailRegion::Neck)] = probe(pos, at(neck) + Vec3{0, 0.03f * ty, 0}, {0, 0, 1}, 0.15f) / ty;
+    t[std::size_t(DetailRegion::Neck)] = probe(pos, at(neck) + Vec3{0, 0.03f * ty, 0}, {0, 0, 1}, 0.15f) / body;
     t[std::size_t(DetailRegion::Chest)] =
-        probe(pos, Vec3{sx * 0.07f * s.torso_x, at(neck).y - 0.05f * ty, at(chest).z}, {0, 0, 1}, 0.3f, 0.035f) / ty;
+        probe(pos, Vec3{sx * 0.07f * s.torso_x, at(neck).y - 0.05f * ty, at(chest).z}, {0, 0, 1}, 0.3f, 0.035f) / body;
     t[std::size_t(DetailRegion::Back)] =
-        probe(pos, Vec3{sx * 0.07f * s.torso_x, at(chest).y + 0.13f * ty, at(chest).z}, {0, 0, -1}, 0.25f, 0.035f) / ty;
+        probe(pos, Vec3{sx * 0.07f * s.torso_x, at(chest).y + 0.13f * ty, at(chest).z}, {0, 0, -1}, 0.25f, 0.035f) / body;
     t[std::size_t(DetailRegion::Lumbar)] =
-        probe(pos, Vec3{sx * 0.035f * s.torso_x, at(spine).y, at(spine).z}, {0, 0, -1}, 0.25f, 0.035f) / ty;
+        probe(pos, Vec3{sx * 0.035f * s.torso_x, at(spine).y, at(spine).z}, {0, 0, -1}, 0.25f, 0.035f) / body;
     t[std::size_t(DetailRegion::Elbow)] = probe(pos, at(la), {0, 0, -1}, 0.1f) / s.arm;
     t[std::size_t(DetailRegion::Knee)] = probe(pos, at(ll) + Vec3{0, 0.02f * s.leg, 0}, {0, 0, 1}, 0.12f) / s.leg;
     const Vec3 f = at(foot);

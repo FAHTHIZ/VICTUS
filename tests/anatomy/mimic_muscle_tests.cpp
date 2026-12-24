@@ -88,3 +88,24 @@ TEST_CASE("MIMIC muscles: detail.muscle round-trips and clamps") {
     s.muscle = 4;
     CHECK(s.clamped().muscle == doctest::Approx(1.0f));
 }
+
+TEST_CASE("MIMIC muscles: the back carries the latissimus and teres (ADR-0699)") {
+    // How far the landmarks push the side of the back out (backwards) 20-28 cm below the neck joint,
+    // 10-13 cm off the midline, against the same body with the landmark slider at -1.
+    const auto lift = [](const char* id) {
+        mimic::Params p = mimic::find_preset(id)->design.resolve();
+        const Body on = mimic::generate(p);
+        p.detail.landmarks = -1;
+        const Body off = mimic::generate(p);
+        const Vec3 n = at(on, "Neck");
+        float hi = 0;
+        for (std::size_t v = 0; v < on.positions.size(); ++v) {
+            const Vec3 q = off.positions[v];
+            if (q.z < n.z - 0.02f && q.x > n.x + 0.10f && q.x < n.x + 0.13f && q.y < n.y - 0.20f && q.y > n.y - 0.28f)
+                hi = std::max(hi, q.z - on.positions[v].z);
+        }
+        return hi;
+    };
+    CHECK(lift("athletic_male") > 0.002f);
+    CHECK(lift("heavy_male") < lift("athletic_male"));
+}

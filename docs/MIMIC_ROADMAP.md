@@ -651,3 +651,4 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: ADR-0696 animated wrinkle maps (M5); session mimic-pipeline claims ADR-0696..0699.
 - 2026-12-24: ADR-0697 skin creases, veins and moles (body detail: palm, finger, wrist, elbow, knee, ankle, neck).
 - 2026-12-24: ADR-0698 limb muscle definition (arm and leg bellies and grooves, Muscle slider driven).
+- 2026-12-24: ADR-0699 back muscles (trapezius, infraspinatus, teres major, latissimus). Session mimic-pipeline's claimed range 0696-0699 is used up; next MIMIC work claims a new range.

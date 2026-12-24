@@ -310,7 +310,8 @@ Arms and legs carry muscle bellies and the grooves between them: the deltoid's t
 brachialis and triceps, the forearm extensors and flexors, the quadriceps, sartorius line, IT band,
 hamstrings and adductors, and the calf's gastrocnemius heads, soleus and tibialis. They are placed
 around bones from the body's joints and gated by skin weights. `SkinDetail::muscle` (`detail.muscle`,
--1..1) sets the definition; the Muscle slider drives it, and torso fat fades it.
+-1..1) sets the definition; the Muscle slider drives it, and torso fat fades it. The back carries the
+trapezius, infraspinatus, teres major and latissimus dorsi as landmarks (ADR-0699).
 
 ### Creases, veins and moles (ADR-0697)
 
