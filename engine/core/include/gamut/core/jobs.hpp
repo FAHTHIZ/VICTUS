@@ -4,7 +4,6 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -39,7 +38,7 @@ struct JobSystemStats {
     std::uint32_t workers{0};
 };
 
-// Work-stealing thread pool. Each worker owns a deque (LIFO for locality); idle workers
+// Work-stealing thread pool. Each worker owns a double-ended queue (LIFO for locality); idle workers
 // steal FIFO from others. Threads waiting on a Counter help execute jobs instead of
 // blocking, so nested parallelism cannot deadlock the pool.
 class JobSystem {
@@ -66,11 +65,49 @@ public:
 private:
     struct Job {
         JobFn fn;
-        Counter* counter;
+        Counter* counter{nullptr};
+    };
+    // Double-ended ring buffer that keeps its capacity (ADR-1006): std::deque frees and
+    // reallocates a 512-byte block every dozen jobs, a malloc/free pair per ~12 submits.
+    class JobRing {
+    public:
+        [[nodiscard]] bool empty() const noexcept { return count_ == 0; }
+        [[nodiscard]] std::size_t size() const noexcept { return count_; }
+        void push_back(Job job) {
+            if (count_ == slots_.size()) grow();
+            slots_[(head_ + count_) & (slots_.size() - 1)] = std::move(job);
+            ++count_;
+        }
+        Job& back() noexcept { return slots_[(head_ + count_ - 1) & (slots_.size() - 1)]; }
+        Job& front() noexcept { return slots_[head_]; }
+        void pop_back() noexcept {
+            back().fn = nullptr;
+            --count_;
+        }
+        void pop_front() noexcept {
+            slots_[head_].fn = nullptr;
+            head_ = (head_ + 1) & (slots_.size() - 1);
+            --count_;
+        }
+
+    private:
+        void grow() {
+            std::vector<Job> bigger(slots_.empty() ? 64 : slots_.size() * 2);
+            for (std::size_t i = 0; i < count_; ++i) bigger[i] = std::move(slots_[(head_ + i) & (slots_.size() - 1)]);
+            slots_ = std::move(bigger);
+            head_ = 0;
+        }
+        std::vector<Job> slots_; // power-of-two size
+        std::size_t head_{0};
+        std::size_t count_{0};
     };
     struct Queue {
         std::mutex mutex;
-        std::deque<Job> jobs;
+        JobRing jobs;
+        // Mirrors jobs.size() (written under the mutex) so pollers skip empty queues without
+        // locking them (ADR-1006). A stale read only delays a job to the next poll: queued_ keeps
+        // idle workers awake until every job is taken.
+        std::atomic<std::size_t> size{0};
     };
     bool try_run_one(std::uint32_t self, bool allow_background = true);
     bool pop_local(std::uint32_t self, Job& out);

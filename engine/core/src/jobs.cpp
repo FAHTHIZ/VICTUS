@@ -60,6 +60,7 @@ void JobSystem::submit(JobFn fn, Counter* counter, Priority priority) {
     {
         std::lock_guard lock(q->mutex);
         q->jobs.push_back({std::move(fn), counter});
+        q->size.store(q->jobs.size(), std::memory_order_release);
     }
     // seq_cst pairs with the sleeper's seq_cst increment of sleepers_ (Dekker): either the
     // sleeper sees queued_ > 0 in its wait predicate, or we see it counted and wake it. Busy
@@ -75,10 +76,12 @@ void JobSystem::submit(JobFn fn, Counter* counter, Priority priority) {
 
 bool JobSystem::pop_local(std::uint32_t self, Job& out) {
     Queue& q = *local_[self];
+    if (q.size.load(std::memory_order_acquire) == 0) return false;
     std::lock_guard lock(q.mutex);
     if (q.jobs.empty()) return false;
     out = std::move(q.jobs.back());
     q.jobs.pop_back();
+    q.size.store(q.jobs.size(), std::memory_order_release);
     return true;
 }
 
@@ -88,10 +91,12 @@ bool JobSystem::steal(std::uint32_t self, Job& out) {
         const std::size_t victim = (self + k) % n;
         if (victim == self) continue;
         Queue& q = *local_[victim];
+        if (q.size.load(std::memory_order_acquire) == 0) continue;
         std::unique_lock lock(q.mutex, std::try_to_lock);
         if (!lock.owns_lock() || q.jobs.empty()) continue;
         out = std::move(q.jobs.front());
         q.jobs.pop_front();
+        q.size.store(q.jobs.size(), std::memory_order_release);
         stolen_.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
@@ -101,10 +106,12 @@ bool JobSystem::steal(std::uint32_t self, Job& out) {
 bool JobSystem::try_run_one(std::uint32_t self, bool allow_background) {
     Job job;
     auto take_from = [&](Queue& q) {
+        if (q.size.load(std::memory_order_acquire) == 0) return false;
         std::lock_guard lock(q.mutex);
         if (q.jobs.empty()) return false;
         job = std::move(q.jobs.front());
         q.jobs.pop_front();
+        q.size.store(q.jobs.size(), std::memory_order_release);
         return true;
     };
     if (take_from(high_) || pop_local(self, job) || steal(self, job) || (allow_background && take_from(background_))) {
