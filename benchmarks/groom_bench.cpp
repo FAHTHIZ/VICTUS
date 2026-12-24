@@ -4,7 +4,8 @@
 // head sphere, items are guide points; "groom/deform_full" rebuilds every render strand at full
 // LOD, items are strand points; "groom/deform_lod50" keeps half the strands and 6 segments.
 // "groom/sim_step_field" is the same step colliding with the head's distance field instead of the
-// sphere. "_1thread" runs serially, "_jobs" on the job system.
+// sphere. "groom/field_build" builds the head distance field, items are grid nodes.
+// "_1thread" runs serially, "_jobs" on the job system.
 #include "bench_harness.hpp"
 
 #include "gamut/core/jobs.hpp"
@@ -58,6 +59,10 @@ int main(int argc, char** argv) {
             groom::deform_strands(layer, guides, lod, out, js);
             h.run("groom/" + name + suffix, out.points.size(), [&] { groom::deform_strands(layer, guides, lod, out, js); });
         }
+    }
+    if (h.selected("groom/field_build")) {
+        const groom::Surface head_surface = groom::make_head_surface(c.head_radius);
+        h.run("groom/field_build", field.d.size(), [&] { (void)groom::build_distance_field(head_surface); });
     }
     if (h.selected("groom/cook_scalp")) {
         std::uint64_t strands = layer.strands.size();

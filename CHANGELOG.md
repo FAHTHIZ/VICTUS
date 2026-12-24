@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Groom head distance field off the frame (ADR-0994): mesh grooms build their head distance field on a background job (hair uses the head sphere until it is ready), and the build itself is 10 % faster (60 to 54 ms on the default head, new `groom/field_build` benchmark).
 - In-game developer console (ADR-1001): press the backquote key (`) in `gamut run` to open a drop-down console that sets console variables, runs commands with Tab completion and history, and shows the log; the game gets no input while it is open. The project setting `developer_console` (`off`, `development`, `always`) decides whether exported games have it.
 - Groom roots follow corrective shapes (ADR-0993): on models imported with joint-driven corrective shapes, hair roots now add the same corrective weights the mesh renderer computes from the posed joints, so roots stay on the skin when a corrective fires.
 - Groom head distance field (ADR-0992): hair on a character mesh collides with a signed distance field of the head instead of one fitted sphere, so it lies on long, flat-backed heads, brows and ears instead of sinking in (37 mm on a test head) or floating; open selections cut at the neck do not push hair hanging below the cut, and a per-point bound skips most samples (+0.2 ms per step on the default scalp).

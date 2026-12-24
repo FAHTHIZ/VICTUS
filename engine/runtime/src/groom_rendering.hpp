@@ -11,6 +11,7 @@
 #include "gamut/render/gpu_context.hpp"
 #include "gamut/render/mesh.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <span>
 #include <cstdint>
@@ -101,6 +102,14 @@ private:
         std::vector<math::Mat4> joints;       // this frame's skin matrices
         groom::Sphere rest_head;              // fitted to the selection, mesh space
         groom::DistanceField field;           // of the selection, mesh space (ADR-0992); hair collides with it
+        // The field being built on a background job (ADR-0994); shared so the job outlives a
+        // groom that is removed meanwhile. Until it is ready the hair collides with rest_head.
+        struct FieldBuild {
+            groom::Surface surface;
+            groom::DistanceField field;
+            std::atomic<bool> ready{false};
+        };
+        std::shared_ptr<FieldBuild> field_build;
         groom::Attachment field_at;           // this frame: mesh space -> world, from the head joint
         std::vector<GroomBodyCapsule> body;   // neck, chest, shoulders: long hair rests on them
         std::int32_t head_joint{-1};          // skin joint index of bind_joint, -1 = entity transform

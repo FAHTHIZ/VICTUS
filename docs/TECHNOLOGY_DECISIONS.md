@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-0994: Groom head distance field builds on a background job
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** ADR-0992 builds the head distance field inside `GroomCache::extract` on the frame a mesh groom loads. The new `groom/field_build` benchmark measures 60 ms for the 4 000-triangle default head on the 2-core sandbox (48 nodes on the long axis, 92 736 nodes): 12 ms exact band, 44 ms fast sweeping, 3 ms signs. That is three to four dropped frames whenever a character with hair streams in. Counting the sweep's work showed 2.18 M neighbour offers, 1.27 M closest-point tests and only 194 k improvements. Most tests repeat a node-triangle pair that the eight sweep orders offer again and again. All eight orders still improve nodes (68 k down to 1.6 k each), so none can be dropped. Wavefront-parallel sweeping (Detrixhe, Gibou and Min 2013) would give the same result on parallel diagonal planes, but it needs about 1 000 synchronisation points per build for at most a 2x gain on two cores.
+
+**Decision:** Each node remembers the last triangle it tested and rejected, and repeats are skipped. Distances are deterministic, so this cannot change the result: the improvement count stays at 194 405, and tests fall to 1.02 M. Triangle corners are packed contiguously, so a test reads one cache line instead of an index and three scattered vertices. Together these take the build from 60.0 to 54.0 ms. The runtime submits the build as a `Background` job on a copy of the selection surface, held in shared state so the job outlives a groom removed meanwhile. Each frame polls a release/acquire flag and moves the finished field in. Until then the sim collides with the fitted head sphere, which was the behaviour before ADR-0992. Without a job system the build stays synchronous.
+
+**Consequences:** Loading a mesh groom no longer stalls the frame on the field. For the first few frames (about 54 ms of one worker) hair collides with the sphere, so those frames depend on scheduling. Once the field is in, the simulation is deterministic again. Shutdown can wait for a pending build, because the job system drains its queue.
+
 ### ADR-1001: In-game developer console
 
 **Status:** Accepted (2026-12-24).

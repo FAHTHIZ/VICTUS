@@ -3,6 +3,7 @@
 
 #include "gamut/animation/animation.hpp"
 #include "gamut/assets/database.hpp"
+#include "gamut/core/jobs.hpp"
 #include "gamut/core/log.hpp"
 #include "gamut/render/scene_renderer.hpp"
 #include "gamut/render/strands.hpp"
@@ -317,7 +318,21 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                     inst.groom = groom::build_surface_groom(c, ms->selection.surface, c.face_forward, &ms->rest_head);
                     // The head's shape for collisions: brow, ears and a flat back of the skull,
                     // which the fitted sphere cannot follow (ADR-0992).
-                    ms->field = groom::build_distance_field(ms->selection.surface);
+                    // Built off the frame (ADR-0994): about 40 ms per 4 000 triangles would
+                    // otherwise stall the frame the groom loads on.
+                    if (jobs) {
+                        auto build = std::make_shared<MeshSurface::FieldBuild>();
+                        build->surface = ms->selection.surface;
+                        ms->field_build = build;
+                        jobs->submit(
+                            [build] {
+                                build->field = groom::build_distance_field(build->surface);
+                                build->ready.store(true, std::memory_order_release);
+                            },
+                            nullptr, jobs::Priority::Background);
+                    } else {
+                        ms->field = groom::build_distance_field(ms->selection.surface);
+                    }
                     if (ms->skinned) fit_body_capsules(md, in_tree, inst.groom, ms->rest_head, ms->body);
                     inst.layers.resize(inst.groom.layers.size());
                     for (std::size_t i = 0; i < inst.groom.layers.size(); ++i) {
@@ -423,6 +438,10 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                     math::Quat hr;
                     decompose(head_m, hp, hr, hs);
                     ms->field_at = {hp, hr, (hs.x + hs.y + hs.z) / 3.0f};
+                }
+                if (ms->field_build && ms->field_build->ready.load(std::memory_order_acquire)) {
+                    ms->field = std::move(ms->field_build->field);
+                    ms->field_build.reset();
                 }
                 head_centre = head_m.transform_point(ms->rest_head.centre);
                 head_radius = ms->rest_head.radius * s;

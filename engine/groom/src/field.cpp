@@ -153,6 +153,10 @@ DistanceField build_distance_field(const Surface& surface, const FieldSettings& 
     std::vector<std::int32_t> near(n, -1);
     // Bounding sphere per triangle: (|p - c| - r)^2 bounds the distance from below, so most
     // candidates that cannot beat a node's current best skip the closest-point test.
+    // Corners packed per triangle: the sweep's closest-point tests read one cache line instead of
+    // an index and three scattered vertices.
+    std::vector<Vec3> corners(tris * 3);
+    for (std::size_t i = 0; i < tris * 3; ++i) corners[i] = pos[idx[i]];
     std::vector<Vec3> bc(tris);
     std::vector<float> br(tris);
     for (std::size_t t = 0; t < tris; ++t) {
@@ -166,7 +170,8 @@ DistanceField build_distance_field(const Surface& surface, const FieldSettings& 
     };
     const auto tri_dist2 = [&](Vec3 p, std::size_t t) {
         int feature = 0;
-        const Vec3 q = closest_on_triangle(p, pos[idx[t * 3]], pos[idx[t * 3 + 1]], pos[idx[t * 3 + 2]], feature);
+        const Vec3* v = &corners[t * 3];
+        const Vec3 q = closest_on_triangle(p, v[0], v[1], v[2], feature);
         return math::dot(p - q, p - q);
     };
     // Exact distances within two cells of each triangle.
@@ -190,6 +195,9 @@ DistanceField build_distance_field(const Surface& surface, const FieldSettings& 
     // Fast sweeping: each node tries its already-visited axis neighbours' nearest triangles, in the
     // 8 diagonal orders. One round: later rounds only refine nodes far from the surface by
     // fractions of a millimetre (checked against the analytic sphere), at a third of the cost each.
+    // `lost` remembers the last triangle a node tested and rejected: the 8 sweeps offer the same
+    // neighbour triangles again and again, and a repeat cannot win (a fifth of the tests).
+    std::vector<std::int32_t> lost(n, -1);
     constexpr int kRounds = 1;
     for (int round = 0; round < kRounds; ++round) {
         bool changed = false;
@@ -206,9 +214,12 @@ DistanceField build_distance_field(const Surface& surface, const FieldSettings& 
                         const auto offer = [&](int ax, int ay, int az, std::ptrdiff_t step) {
                             if (ax < 0 || ay < 0 || az < 0 || ax >= f.nx || ay >= f.ny || az >= f.nz) return;
                             const std::int32_t t = near[static_cast<std::size_t>(static_cast<std::ptrdiff_t>(k) - step)];
-                            if (t < 0 || t == near[k] || beaten(p, static_cast<std::size_t>(t), dist[k])) return;
+                            if (t < 0 || t == near[k] || t == lost[k] || beaten(p, static_cast<std::size_t>(t), dist[k])) return;
                             const float d2 = tri_dist2(p, static_cast<std::size_t>(t));
-                            if (d2 < dist[k]) dist[k] = d2, near[k] = t, changed = true;
+                            if (d2 < dist[k])
+                                dist[k] = d2, near[k] = t, changed = true;
+                            else
+                                lost[k] = t;
                         };
                         offer(x - dx, y, z, dx);
                         offer(x, y - dy, z, dy * static_cast<std::ptrdiff_t>(sy));
