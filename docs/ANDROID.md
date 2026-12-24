@@ -53,7 +53,8 @@ its frame times (CPU mean/p50/p95/p99/max, GPU time when the device has timestam
 quality tier and device class in a message box; take a screenshot of it. The profiler JSON is
 also written to the app's internal storage as `benchmark.json` (ADR-0972). CI uploads one as
 `android-benchmark-debug-apk` (package `dev.gamut.benchmark`, 1800 frames of the 3D template), so
-it installs beside a game APK. Frames are capped by the display's vsync, so a phone that keeps up
+it installs beside a game APK. The "Android benchmark APK" workflow (Actions > Run workflow)
+builds one on demand with a chosen frame count and template. Frames are capped by the display's vsync, so a phone that keeps up
 reports about 16.7 ms on a 60 Hz screen.
 
 ## How it fits together
