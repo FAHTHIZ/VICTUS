@@ -9289,6 +9289,15 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 - Evidence: the `MIMIC wrinkle*` tests still pass (region placement, symmetry, crow's feet outside the lids). Aged faces before/after: docs/images/mimic/crows_feet_2026-12-24.jpg.
 - Limits: the fan still follows one procedural radial pattern; lid lines remain fine and are not cross-hatched like real crepey lids.
 
+### ADR-0722: MIMIC lower-back relief smoothing
+
+- Status: accepted (2026-12-24). Session mimic-pipeline.
+- Context: under a raking back light the lower back showed a hard-edged V and a horizontal ridge above the buttocks. MHR's skin there has concentric rings of triangles around the sacrum with 1-2 cm edges outside them, and landmark relief narrower than that (the sacral dimples, erector spinae ends, spinal furrow, 9-15 mm sigma) is sampled per vertex, so its displacement jumps across single triangles and their edges show. Widening the two features alone changed little.
+- Decision: after `apply_body_detail`, `smooth_coarse_relief` (`mimic.cpp`) blends the landmark displacement of each vertex with its one-ring neighbours' for three passes, by up to half, where the mean edge to its neighbours is over 8 mm (full at 16 mm), the skin faces backwards (normal z below -0.2, full at -0.6) and the vertex lies between 15 cm below the Hips joint and 6 cm below the Chest joint (clear of the chest tape: up to the Chest joint the far-from-mean measurement solve missed its chest pin by 0.32 cm). Limb muscles (ADR-0698) are applied afterwards and are not smoothed.
+- Consequences: the V is gone and the ridge is much weaker; the front of the torso (ASIS, tendinous intersections), the face, hands, neck and scalp are unchanged. A first version without the facing and height limits flattened the ASIS and the abdominal intersections and moved Nova's hair, so all three limits are needed.
+- Evidence: `MIMIC landmarks: relief on the coarse lower back is smooth across triangles (ADR-0722)` (athletic_male, 1794 back edges over 10 mm: the 98th percentile of relief change per edge length drops from 0.37 to 0.18; limit 0.25). Before/after clay renders of average_male and athletic_male: docs/images/mimic/lower_back_smoothing_2026-12-24.jpg.
+- Limits: a faint line remains where the base mesh's rings meet its rows (it is there with landmarks off too, so it comes from the topology, not the relief); the smoothing also softens the sacral dimples slightly; no retopology.
+
 ### ADR-0680: Cleavage control and Nova's push-up top
 
 **Status:** Accepted (2026-12-24). Session mimic-relics.

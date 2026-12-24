@@ -5,6 +5,7 @@
 #include <cmath>
 #include <string>
 #include <string_view>
+#include <vector>
 
 using namespace gamut;
 using namespace gamut::anatomy;
@@ -108,4 +109,38 @@ TEST_CASE("MIMIC muscles: the back carries the latissimus and teres (ADR-0699)")
     };
     CHECK(lift("athletic_male") > 0.002f);
     CHECK(lift("heavy_male") < lift("athletic_male"));
+}
+
+TEST_CASE("MIMIC landmarks: relief on the coarse lower back is smooth across triangles (ADR-0722)") {
+    // Landmark relief narrower than MHR's 1-2 cm back triangles used to show them as a hard V and a
+    // ridge over the sacrum. Across every back-facing skin edge longer than 10 mm, the relief
+    // (landmarks on minus off) changes along all but the steepest 2 % of those edges by under 0.25 mm per mm.
+    mimic::Params p = mimic::find_preset("athletic_male")->design.resolve();
+    const Body on = mimic::generate(p);
+    p.detail.landmarks = -1;
+    const Body off = mimic::generate(p);
+    REQUIRE(on.positions.size() == off.positions.size());
+    const auto& skin = off.parts[0];
+    const float hips = at(off, "Hips").y;
+    std::vector<float> slopes;
+    std::size_t edges = 0;
+    for (std::uint32_t t = 0; t + 2 < skin.index_count; t += 3)
+        for (int e = 0; e < 3; ++e) {
+            const std::uint32_t a = off.indices[skin.first_index + t + std::uint32_t(e)];
+            const std::uint32_t b = off.indices[skin.first_index + t + std::uint32_t((e + 1) % 3)];
+            const Vec3 pa = off.positions[a], pb = off.positions[b];
+            if (off.normals[a].z > -0.6f || off.normals[b].z > -0.6f) continue;
+            if (pa.y < hips - 0.02f || pa.y > hips + 0.2f) continue;
+            const float l = len(Vec3{pa.x - pb.x, pa.y - pb.y, pa.z - pb.z});
+            if (l < 0.010f) continue;
+            const Vec3 da{on.positions[a].x - pa.x, on.positions[a].y - pa.y, on.positions[a].z - pa.z};
+            const Vec3 db{on.positions[b].x - pb.x, on.positions[b].y - pb.y, on.positions[b].z - pb.z};
+            slopes.push_back(len(Vec3{da.x - db.x, da.y - db.y, da.z - db.z}) / l);
+            ++edges;
+        }
+    REQUIRE(edges > 50);
+    std::sort(slopes.begin(), slopes.end());
+    const float p98 = slopes[slopes.size() * 98 / 100];
+    MESSAGE("lower-back edges ", edges, " 98th percentile relief slope ", p98, " max ", slopes.back());
+    CHECK(p98 < 0.25f); // 0.37 without the smoothing, 0.18 with it
 }

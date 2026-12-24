@@ -2187,6 +2187,57 @@ void apply_belly(const Asset& A, float k, std::vector<Vec3>& P, const std::array
     }
 }
 
+// ADR-0722: landmark relief narrower than the mesh shows its triangles (a hard V and a ridge across
+// the lower back, where MHR's rings around the sacrum change density). Where the mean edge to a
+// vertex's neighbours is longer than 8 mm (full at 16 mm), the relief added there is blended with its neighbours'
+// (three passes, up to half), so the coarse patches carry it as a smooth form. The face and hands,
+// at 2-6 mm, and the front of the torso (whose ASIS and tendinous intersections are meant to be
+// crisp) are untouched: only back-facing skin between 15 cm below the Hips joint and the Chest
+// joint less 6 cm (clear of the chest tape) is blended.
+void smooth_coarse_relief(const Asset& A, const std::vector<Vec3>& n, float y0, float y1, const std::vector<Vec3>& before,
+                          std::vector<Vec3>& P) {
+    const std::size_t np = std::min<std::size_t>(A.np, P.size());
+    if (A.tri_start.size() < np + 1 || n.size() < np) return;
+    std::vector<Vec3> d(np), tmp(np);
+    std::vector<float> k(np, 0.0f);
+    for (std::size_t p = 0; p < np; ++p) d[p] = P[p] - before[p];
+    for (std::size_t p = 0; p < np; ++p) {
+        float sum = 0;
+        int cnt = 0;
+        for (std::uint32_t i = A.tri_start[p]; i < A.tri_start[p + 1]; ++i) {
+            const std::uint32_t t = A.tri_of[i];
+            for (int e = 0; e < 3; ++e) {
+                const std::uint32_t q = A.map[A.tri[3 * t + std::uint32_t(e)]];
+                if (q == p) continue;
+                sum += len(before[q] - before[p]), ++cnt;
+            }
+        }
+        if (cnt == 0) continue;
+        const float x = std::clamp((sum / float(cnt) - 0.008f) / 0.008f, 0.0f, 1.0f);
+        if (before[p].y < y0 || before[p].y > y1) continue;
+        const float back = std::clamp((-n[p].z - 0.2f) / 0.4f, 0.0f, 1.0f); // back-facing skin only
+        k[p] = 0.5f * x * x * (3.0f - 2.0f * x) * back * back * (3.0f - 2.0f * back);
+    }
+    for (int pass = 0; pass < 3; ++pass) {
+        for (std::size_t p = 0; p < np; ++p) {
+            tmp[p] = d[p];
+            if (k[p] <= 0.0f) continue;
+            Vec3 sum{0, 0, 0};
+            int cnt = 0;
+            for (std::uint32_t i = A.tri_start[p]; i < A.tri_start[p + 1]; ++i) {
+                const std::uint32_t t = A.tri_of[i];
+                for (int e = 0; e < 3; ++e) {
+                    const std::uint32_t q = A.map[A.tri[3 * t + std::uint32_t(e)]];
+                    if (q != p) sum = sum + d[q], ++cnt;
+                }
+            }
+            if (cnt) tmp[p] = d[p] * (1.0f - k[p]) + sum * (k[p] / float(cnt));
+        }
+        d.swap(tmp);
+    }
+    for (std::size_t p = 0; p < np; ++p) P[p] = before[p] + d[p];
+}
+
 // Body landmarks (ADR-0645, mimic_body_detail.cpp): clavicles, neck tendons, spine, scapulae,
 // elbows, knees and ankles, each region faded by this body's soft-tissue thickness against the
 // mean body's.
@@ -2219,7 +2270,9 @@ std::array<float, 2> apply_landmarks(const Asset& A, float strength, float mascu
     if (gain > 0.0f) {
         std::vector<Vec3> n;
         position_normals(A, P, n);
+        const std::vector<Vec3> before = P;
         detail::apply_body_detail(P, {n, A.joints, A.weights, J, masculine}, vis);
+        smooth_coarse_relief(A, n, J[std::size_t(layout_index("Hips"))].y - 0.15f, J[std::size_t(layout_index("Chest"))].y - 0.06f, before, P);
         // ADR-0698: limb muscle bellies, on the same normals. They fade only with torso fat
         // (softness), not with the limb probes: those also follow the skeleton (narrow shoulders
         // read as a thicker elbow), which would move the tape measurements.

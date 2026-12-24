@@ -656,3 +656,4 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: ADR-0699 back muscles (trapezius, infraspinatus, teres major, latissimus). Session mimic-pipeline's claimed range 0696-0699 is used up; next MIMIC work claims a new range.
 - 2026-12-24: Session mimic-pipeline claims ADR-0720 to ADR-0729. ADR-0720 skin age (permanent lines, spots, sallower colour; texture only).
 - 2026-12-24: ADR-0721 longer crow's feet and stronger lid lines.
+- 2026-12-24: ADR-0722 lower-back relief smoothing (removes the V and ridge over the sacrum).

@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC lower-back smoothing (ADR-0722): landmark relief on the coarse back-facing skin between the hips and the chest is blended with its neighbours, which removes a hard V and a ridge over the sacrum under raking light.
 - MIMIC longer crow's feet and stronger lid lines (ADR-0721): the crow's-feet zone reaches about 34 mm from the eye corner and the closed-lid lines are 60 % deeper.
 - MIMIC skin age (ADR-0720): `SkinLook::age` / `look.age` (0..1) adds permanent forehead, frown, crow's-feet, smile and lip lines from the body's own wrinkle maps, deeper creases, coarser pores, age spots on the face and hands and a sallower, more mottled colour.
 - MIMIC back muscles (ADR-0699): upper and lower trapezius, infraspinatus, teres major and latissimus dorsi on the back, fading with torso fat like the other landmarks.
