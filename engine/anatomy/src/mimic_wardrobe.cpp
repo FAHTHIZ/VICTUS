@@ -1168,6 +1168,30 @@ bool dress(Body& body, const Outfit& outfit, DressStats* stats) {
         }
         // Collide: stay `clear` outside the skin and `thick + 0.6 mm` outside garments worn under.
         const float clear = std::max(ease * 0.6f, 0.0005f);
+        // Stiff edges stand off (ADR-0775): leather near an open edge does not dip into the skin's
+        // own curvature between the shell's vertices, so the edge rings get up to 1.5 mm more
+        // clearance (fading over three rings) and the skin cannot show through along the cut.
+        std::vector<float> edge_clear(nv, 0.0f);
+        if (fabric == Fabric::Leather) {
+            std::vector<int> ring(nv, -1);
+            std::vector<std::uint32_t> front;
+            for (std::size_t i = 0; i < nv; ++i)
+                if (boundary[i]) ring[i] = 0, front.push_back(std::uint32_t(i));
+            std::vector<std::vector<std::uint32_t>> full(nv);
+            for (const auto& [key, n] : edge_use) {
+                const auto a = std::uint32_t(key >> 32), b = std::uint32_t(key & 0xffffffffu);
+                full[a].push_back(b), full[b].push_back(a);
+            }
+            for (int r = 1; r < 3 && !front.empty(); ++r) {
+                std::vector<std::uint32_t> nxt;
+                for (const std::uint32_t v : front)
+                    for (const std::uint32_t w : full[v])
+                        if (ring[w] < 0) ring[w] = r, nxt.push_back(w);
+                front = std::move(nxt);
+            }
+            for (std::size_t i = 0; i < nv; ++i)
+                if (ring[i] >= 0) edge_clear[i] = 0.0015f * (1.0f - float(ring[i]) / 3.0f);
+        }
         const auto collide = [&] {
         for (int pass = 0; pass < 3; ++pass)
             for (std::size_t i = 0; i < nv; ++i) {
@@ -1178,7 +1202,7 @@ bool dress(Body& body, const Outfit& outfit, DressStats* stats) {
                 // garment's own outward normal instead.
                 const auto dir = [&](Vec3 nn) { return math::dot(nn, N0[i]) < 0.3f ? N0[i] : nn; };
                 const float d = skin_grid.side(P[i], &n);
-                if (d < clear) P[i] = P[i] + dir(n) * (clear - d);
+                if (d < clear + edge_clear[i]) P[i] = P[i] + dir(n) * (clear + edge_clear[i] - d);
                 if (any_worn) {
                     float facing = 1;
                     const float dw = worn.side(P[i], &n, &facing);
@@ -1196,10 +1220,14 @@ bool dress(Body& body, const Outfit& outfit, DressStats* stats) {
             for (int it = 0; it < rounds; ++it) {
                 for (std::size_t i = 0; i < nv; ++i) {
                     next[i] = P[i];
-                    if (adj[i].empty() || boundary[i]) continue;
+                    if (adj[i].empty()) continue;
                     Vec3 avg{};
                     for (const std::uint32_t j : adj[i]) avg = avg + P[j];
-                    next[i] = P[i] + (avg * (1.0f / float(adj[i].size())) - P[i]) * 0.5f;
+                    // Open edges (necklines, a plunge, an open front, hems) are faired along their own
+                    // chain (adj holds only the boundary neighbours there), so the cut's zigzag across
+                    // the skin's triangles straightens into a clean line (ADR-0775).
+                    const float rate = boundary[i] ? (adj[i].size() == 2 ? 0.35f : 0.0f) : 0.5f;
+                    next[i] = P[i] + (avg * (1.0f / float(adj[i].size())) - P[i]) * rate;
                 }
                 std::swap(P, next);
             }

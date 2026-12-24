@@ -87,3 +87,9 @@ Research for the outfit and materials:
   choker; belts and straps are black on black with no buckles, so they vanish; the fringe covers
   the right eye in the tilted pose; the jacket reads as a vest (no visible lapels, no rim light on
   the leather); no sleeve patch.
+- 2026-12-24: ADR-0775: open garment edges faired along their chain and leather edges stood off the
+  skin (the halter's V and cup edges are clean, no skin showing through); the necklace is draped
+  under gravity with length constraints, so it hangs in a V to the pendant at the sternum instead of
+  looping over the trapezius (`height_mm 60`). Crop top `neck 0.13 plunge 0.27`. Remaining, worst
+  first: belts and straps vanish (no hardware); the jacket reads as a vest; fringe over the right
+  eye; no sleeve patch; trousers out of frame.

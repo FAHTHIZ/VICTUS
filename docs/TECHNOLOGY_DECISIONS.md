@@ -9811,3 +9811,13 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** One key gives halter, bandeau-with-straps and bikini-style tops. The straps end at the neck (no tie or ring round it; a choker hides the end), and the V's edge still follows the shell's triangles (no edge smoothing as in ADR-0773). Test: `mimic_wardrobe_tests.cpp` (nothing above the edge on the back or shoulders, straps in front, round trip).
 
+
+### ADR-0775: Faired garment edges, leather edge stand-off and a draped necklace
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** In the Nova replica the halter's open edges followed the shell's triangles in a zigzag, the skin showed through just inside the leather cup edges (stiff leather stands off the body at a free edge rather than clinging), and the necklace ran out horizontally onto the trapezius and folded back in loops, because its curve was laid out by hand from the neck section.
+
+**Decision:** (1) In the garment Laplacian, a vertex on an open boundary with exactly two boundary neighbours is smoothed along that chain only, at rate 0.35, so cut edges become fair curves without shrinking the shell. (2) Leather (and other stiff fabrics) get an extra clearance `edge_clear` of up to 1.5 mm, fading over 3 rings in from an open edge. (3) The necklace's laid-out curve is only a start: it is relaxed for 400 position-based steps of gravity (0.2 mm per step, doubled at the pendant), six rounds of segment-length constraints on a closed loop 16 % shorter than the start, a bending pull towards the neighbours' midpoint and skin collision along the full normal; four light smoothing passes with a final clear follow.
+
+**Consequences:** Edges read as cut leather, the cup edges no longer show skin, and the chain hangs in a smooth V from the neck sides to the pendant at any `height_mm`. The chain's length now follows from the start curve and the 0.84 factor, so `drop_mm` acts only through the start; there is no link-level collision between the two strands.

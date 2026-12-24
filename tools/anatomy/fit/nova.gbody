@@ -117,6 +117,7 @@ accessory.necklace 1
 accessory.necklace.wire_mm 2
 accessory.necklace.pendant_mm 26
 accessory.necklace.drop_mm 82
+accessory.necklace.height_mm 60
 brow.arch -0.2
 brow.tail 0.3
 makeup.lip_color 0.36 0.07 0.07
@@ -127,7 +128,7 @@ makeup.blush 0.6
 # Outfit (ADR-0770, 0771, 0773): open cropped leather jacket with collar and lapels, plunging
 # leather crop top, two belts under the bust, shoulder straps, fingerless gloves, low-rise
 # leather trousers with a belt.
-wear crop_top hem -0.36 neck 0.2 plunge 0.2 halter 0.028 gloss 0.55
+wear crop_top hem -0.36 neck 0.13 plunge 0.27 halter 0.028 gloss 0.55
 wear belt at 0.44 width 0.035 gloss 0.5
 wear belt at 0.385 width 0.035 gloss 0.5
 wear strap at 0.4 offset 0.075 width 0.022 gloss 0.5

@@ -429,23 +429,57 @@ bool add_necklace(Body& body, const NecklaceOptions& o) {
         const float y = y_back - o.drop_mm * mm * std::pow(std::sin(0.5f * kPi * s), 1.4f);
         path.push_back(onto_front(x, y, S.z * (1 - s)));
     }
-    // Hang straight across hollows (the sternal notch): smooth the curve, never letting it sink
-    // into the skin (points only move outward when they are cleared).
-    for (int pass = 0; pass < 12; ++pass) {
-        std::vector<Vec3> next = path;
-        for (int k = 0; k < kSeg; ++k) {
-            const Vec3 pa = path[std::size_t((k + kSeg - 1) % kSeg)], pb = path[std::size_t((k + 1) % kSeg)];
-            next[std::size_t(k)] = path[std::size_t(k)] * 0.5f + (pa + pb) * 0.25f;
+    // Drape (ADR-0775): the laid-out curve above is only a start. A chain is a fixed length under
+    // gravity resting on the body, so it is relaxed as one: position-based steps of gravity, segment
+    // length constraints (a closed loop 8 % shorter than the start, which takes up the slack the
+    // start leaves over the trapezius and the collarbones) and skin collision along the full
+    // normal. The old hand-built curve ran out onto the shoulders and folded back in a loop.
+    {
+        float total = 0;
+        for (int k = 0; k < kSeg; ++k) total += math::length(path[std::size_t((k + 1) % kSeg)] - path[std::size_t(k)]);
+        const float rest = 0.84f * total / float(kSeg);
+        std::size_t lo = 0;
+        for (std::size_t k = 0; k < path.size(); ++k)
+            if (path[k].y < path[lo].y) lo = k;
+        for (int it = 0; it < 400; ++it) {
+            for (std::size_t k = 0; k < path.size(); ++k) {
+                // The pendant weighs the lowest point down a little more.
+                const std::size_t dk = std::min((k + kSeg - lo) % kSeg, (lo + kSeg - k) % kSeg);
+                path[k].y -= 0.0002f * (dk < 4 && o.pendant ? 2.0f : 1.0f);
+            }
+            for (int c = 0; c < 6; ++c)
+                for (int k = 0; k < kSeg; ++k) {
+                    Vec3& a = path[std::size_t(k)];
+                    Vec3& b = path[std::size_t((k + 1) % kSeg)];
+                    const Vec3 d = b - a;
+                    const float len = math::length(d);
+                    if (len < 1e-7f) continue;
+                    const Vec3 corr = d * (0.5f * (len - rest) / len);
+                    a = a + corr, b = b - corr;
+                }
+            // Bending stiffness: a pull towards the neighbours' midpoint unknots hooks in the start.
+            {
+                std::vector<Vec3> next = path;
+                for (int k = 0; k < kSeg; ++k)
+                    next[std::size_t(k)] = path[std::size_t(k)] * 0.7f +
+                                           (path[std::size_t((k + kSeg - 1) % kSeg)] + path[std::size_t((k + 1) % kSeg)]) * 0.15f;
+                path = std::move(next);
+            }
+            for (Vec3& q : path) {
+                Vec3 nrm;
+                const float d = skin.signed_distance(q, &nrm);
+                if (d < gap && d < 0.5f) q = q + nrm * (gap - d);
+            }
         }
-        for (int k = 0; k < kSeg; ++k) {
-            Vec3 nrm;
-            const float d = skin.signed_distance(next[std::size_t(k)], &nrm);
-            // Pushed out level (the chain does not climb the neck): along the normal's horizontal part.
-            const Vec3 h = unit_or(Vec3{nrm.x, 0, nrm.z}, Vec3{0, 0, 1});
-            const float hn = std::max(0.35f, math::dot(h, nrm));
-            if (d < gap && d < 0.5f) next[std::size_t(k)] = next[std::size_t(k)] + h * ((gap - d) / hn);
+        // Light smoothing of the link-scale jitter the collision leaves, then a final clear.
+        for (int pass = 0; pass < 4; ++pass) {
+            std::vector<Vec3> next = path;
+            for (int k = 0; k < kSeg; ++k)
+                next[std::size_t(k)] = path[std::size_t(k)] * 0.5f +
+                                       (path[std::size_t((k + kSeg - 1) % kSeg)] + path[std::size_t((k + 1) % kSeg)]) * 0.25f;
+            path = std::move(next);
+            for (Vec3& q : path) q = skin.clear(q, gap);
         }
-        path = std::move(next);
     }
     Mesh m;
     // A fine chain: a twisted pair of strands reads as links at this size.
