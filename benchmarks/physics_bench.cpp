@@ -78,11 +78,13 @@ int main(int argc, char** argv) {
             const auto bodies = entities_with<physics::RigidBodyComponent>(s);
             h.run("physics3d/step_" + std::to_string(n) + "_boxes_sleeping" + suffix, static_cast<std::size_t>(n),
                   [&] { (*w)->step(s, kDt); });
-            h.run("physics3d/step_" + std::to_string(n) + "_boxes_awake" + suffix, static_cast<std::size_t>(n), [&] {
+            const std::string awake3d = "physics3d/step_" + std::to_string(n) + "_boxes_awake" + suffix;
+            h.run(awake3d, static_cast<std::size_t>(n), [&] {
                 for (const auto e : bodies) (*w)->add_impulse(e, {0, 1e-3f, 0});
                 (*w)->step(s, kDt);
             });
-            if ((*w)->stats().active_3d < static_cast<std::uint32_t>(n) / 2) return 2; // awake case must be awake
+            // The awake case must be awake (checked only when it ran, so --filter can pick one case).
+            if (h.selected(awake3d) && (*w)->stats().active_3d < static_cast<std::uint32_t>(n) / 2) return 2;
         }
         for (const int columns : {100, 400}) { // 10 rows: 1 000 / 4 000 bodies
             scene::Scene s;
@@ -96,11 +98,12 @@ int main(int argc, char** argv) {
             const auto bodies = entities_with<physics::RigidBody2DComponent>(s);
             h.run("physics2d/step_" + std::to_string(n) + "_boxes_sleeping" + suffix, static_cast<std::size_t>(n),
                   [&] { (*w)->step(s, kDt); });
-            h.run("physics2d/step_" + std::to_string(n) + "_boxes_awake" + suffix, static_cast<std::size_t>(n), [&] {
+            const std::string awake2d = "physics2d/step_" + std::to_string(n) + "_boxes_awake" + suffix;
+            h.run(awake2d, static_cast<std::size_t>(n), [&] {
                 for (const auto e : bodies) (*w)->add_impulse(e, {0, 1e-3f, 0});
                 (*w)->step(s, kDt);
             });
-            if ((*w)->stats().awake_2d < static_cast<std::uint32_t>(n) / 2) return 2;
+            if (h.selected(awake2d) && (*w)->stats().awake_2d < static_cast<std::uint32_t>(n) / 2) return 2;
         }
     }
     {

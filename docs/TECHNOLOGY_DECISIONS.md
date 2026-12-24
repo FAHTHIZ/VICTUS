@@ -10355,3 +10355,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** Iterate colliders with `World::each_archetype<ColliderComponent>` and resolve those optional columns once per archetype (archetypes with a CharacterController are skipped whole). `detail::world_pose` gains an overload taking the entity's Hierarchy and Transform directly; the per-body body creation, change detection and teleport logic is unchanged and iteration order is the same.
 
 **Consequences:** Sync drops from 81.6M to 53.6M instructions over the benchmark's 123k body syncs (callgrind, physics3d/step_4096_boxes_*). Interleaved wall time: physics3d/step_4096_boxes_sleeping_1thread 0.340 to 0.287 ms and step_1024_boxes_sleeping_1thread 0.076 to 0.063 ms; awake steps are dominated by the Jolt solver and unchanged. Physics tests pass unchanged.
+
+### ADR-1105: 2D physics sync resolves collider columns per archetype
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** `Box2DWorld::sync` had the same per-body lookups that ADR-1104 removed from the 3D sync: CharacterController2D, RigidBody2D, Hierarchy and Transform through `World::get` for every collider every step, which dominated a step of a settled 2D pile. The physics benchmark also exited early with code 2 when `--filter` selected a sleeping case without its awake case, so single cases could not be measured.
+
+**Decision:** Iterate with `World::each_archetype<Collider2DComponent>`, skip archetypes with a CharacterController2D whole, and pass the Hierarchy and Transform rows to the `detail::world_pose` overload from ADR-1104. Body creation, failure caching and change detection are unchanged, in the same order. The benchmark's "awake case must be awake" checks run only when that case was selected.
+
+**Consequences:** Box2DWorld::sync drops from 941.1M to 682.6M instructions over a full physics benchmark run (callgrind, --reps 3). Interleaved wall time: physics2d/step_4000_boxes_sleeping_1thread 0.341 to 0.246 ms and step_1000_boxes_sleeping_1thread 0.078 to 0.055 ms; awake steps are within noise. Physics tests pass unchanged.

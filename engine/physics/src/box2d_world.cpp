@@ -91,10 +91,9 @@ public:
     void sync(scene::Scene& scene, float dt) override {
         GAMUT_PROFILE_SCOPE("physics.sync2d");
         ++generation_;
-        scene.world().each<Collider2DComponent>([&](Entity e, Collider2DComponent& col) {
-            if (scene.world().get<CharacterController2DComponent>(e)) return; // the character owns its shape
-            const RigidBody2DComponent* rb = scene.world().get<RigidBody2DComponent>(e);
-            const Pose pose = world_pose(scene, e);
+        // Optional components are resolved once per archetype, as in the 3D sync (ADR-1104, ADR-1105).
+        const auto sync_body = [&](Entity e, const Collider2DComponent& col, const RigidBody2DComponent* rb,
+                                   const Pose& pose) {
             // Outline shapes keep the sign so mirrored copies stay mirrored.
             const bool outline = col.shape == Collider2DComponent::Shape::Polygon || col.shape == Collider2DComponent::Shape::Chain;
             const math::Vec3 scale = outline ? pose.scale : abs(pose.scale);
@@ -148,6 +147,19 @@ public:
             }
             b.position = p;
             b.angle = angle;
+        };
+        scene.world().each_archetype<Collider2DComponent>([&](ecs::Archetype& a) {
+            if (a.column_data<CharacterController2DComponent>()) return; // the character owns its shape
+            const Collider2DComponent* colliders = a.column_data<Collider2DComponent>();
+            const RigidBody2DComponent* rbs = a.column_data<RigidBody2DComponent>();
+            const scene::Hierarchy* hierarchy = a.column_data<scene::Hierarchy>();
+            const scene::Transform* transforms = a.column_data<scene::Transform>();
+            const Entity* entities = a.entities().data();
+            for (std::size_t r = 0, n = a.size(); r < n; ++r) {
+                const Pose pose = world_pose(scene, entities[r], hierarchy ? &hierarchy[r] : nullptr,
+                                             transforms ? &transforms[r] : nullptr);
+                sync_body(entities[r], colliders[r], rbs ? &rbs[r] : nullptr, pose);
+            }
         });
         for (auto it = bodies_.begin(); it != bodies_.end();) {
             if (it->second.seen != generation_) {
