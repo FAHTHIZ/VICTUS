@@ -117,3 +117,6 @@ Research for the outfit and materials:
   nose tip and cheekbone tops (the review tool now reflects a softbox around the key on skin).
   Remaining, worst first: the eyes are smaller and sleepier than the photo's large dark irises;
   brows still sit high at the tails; streaky crown cards; the nose is wider at the alae.
+- 2026-12-24: Face pass 3 (recipe only): `eye_open 1`, `look.iris 0.05 0.035 0.028`. Long-lens
+  RMS eyes 2.48 to 2.12, nose 2.38 to 1.67, oval 3.74 to 2.72 (lips 0.85 to 1.31). Remaining: lips
+  sit slightly off, the brow tails high, streaky crown cards, nose wide at the alae.
