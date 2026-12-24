@@ -30,7 +30,77 @@ std::string report_message(profiler::FrameReport report, std::size_t limit) {
     }
 }
 
+std::string scene_message(const scene::Scene& scene, std::size_t limit) {
+    for (std::size_t n = 4000;; n /= 2) {
+        json::Value msg = json::Value::object();
+        msg.set("type", "scene");
+        msg.set("scene", scene_tree_value(scene, n));
+        std::string text = json::stringify(msg, false);
+        if (text.size() <= limit || n == 0) return text;
+    }
+}
+
+std::string entity_message(const scene::Scene& scene, const Uuid& id, std::size_t limit) {
+    json::Value msg = json::Value::object();
+    msg.set("type", "entity");
+    msg.set("entity", entity_value(scene, id));
+    std::string text = json::stringify(msg, false);
+    if (text.size() <= limit) return text;
+    json::Value small = entity_value(scene, Uuid{});
+    small.set("id", id.to_string());
+    small.set("error", "the entity's components are larger than the link's packet limit");
+    msg.set("entity", std::move(small));
+    return json::stringify(msg, false);
+}
+
 } // namespace
+
+json::Value scene_tree_value(const scene::Scene& scene, std::size_t limit) {
+    json::Value list = json::Value::array();
+    std::size_t total = 0;
+    const auto& serializers = scene::SerializerRegistry::instance().all();
+    const auto visit = [&](auto&& self, scene::Entity e, std::int64_t parent) -> void {
+        ++total;
+        std::int64_t index = -1;
+        if (list.size() < limit) {
+            index = static_cast<std::int64_t>(list.size());
+            json::Value item = json::Value::object();
+            item.set("id", scene.uuid(e).to_string());
+            const auto* name = scene.world().get<scene::Name>(e);
+            item.set("name", name ? name->value : std::string());
+            item.set("parent", static_cast<double>(parent));
+            json::Value comps = json::Value::array();
+            for (const scene::ComponentSerializer& sc : serializers)
+                if (scene.world().get_raw(e, sc.id)) comps.push(json::Value(sc.name));
+            item.set("components", std::move(comps));
+            list.push(std::move(item));
+        }
+        for (const scene::Entity c : scene.children(e)) self(self, c, index);
+    };
+    for (const scene::Entity r : scene.roots()) visit(visit, r, -1);
+    json::Value out = json::Value::object();
+    out.set("entities", std::move(list));
+    out.set("total", static_cast<double>(total));
+    out.set("truncated", total > limit);
+    return out;
+}
+
+json::Value entity_value(const scene::Scene& scene, const Uuid& id) {
+    json::Value out = json::Value::object();
+    out.set("id", id.to_string());
+    const scene::Entity e = id.is_nil() ? scene::Entity{} : scene.find(id);
+    const bool found = !e.is_null() && scene.world().alive(e);
+    out.set("found", found);
+    json::Value comps = json::Value::object();
+    if (found) {
+        const auto* name = scene.world().get<scene::Name>(e);
+        out.set("name", name ? name->value : std::string());
+        for (const scene::ComponentSerializer& sc : scene::SerializerRegistry::instance().all())
+            if (const void* c = scene.world().get_raw(e, sc.id)) comps.set(sc.name, sc.save(c));
+    }
+    out.set("components", std::move(comps));
+    return out;
+}
 
 Result<std::unique_ptr<ProfileServer>> ProfileServer::listen(const ProfileServerOptions& options, std::unique_ptr<Transport> transport) {
     auto server = std::unique_ptr<ProfileServer>(new ProfileServer());
@@ -47,7 +117,9 @@ Result<std::unique_ptr<ProfileServer>> ProfileServer::listen(const ProfileServer
     return server;
 }
 
-void ProfileServer::update(double now, const std::function<profiler::FrameReport()>& make) {
+void ProfileServer::update(double now, const std::function<profiler::FrameReport()>& make) { update(now, make, nullptr); }
+
+void ProfileServer::update(double now, const std::function<profiler::FrameReport()>& make, const scene::Scene* scene) {
     events_.clear();
     transport_->poll(now, events_);
     for (TransportEvent& e : events_) {
@@ -62,10 +134,32 @@ void ProfileServer::update(double now, const std::function<profiler::FrameReport
             GAMUT_LOG_INFO("profile", "a profiler connected ({} watching)", viewers_.size());
         } else if (e.type == TransportEvent::Type::Disconnected) {
             std::erase(viewers_, e.peer);
+            std::erase(scene_requests_, e.peer);
+            std::erase_if(entity_requests_, [&](const auto& r) { return r.first == e.peer; });
         } else if (e.type == TransportEvent::Type::Received) {
             auto v = json::parse(std::string_view(reinterpret_cast<const char*>(e.data.data()), e.data.size()));
-            if (v && v->find("type") && v->find("type")->as_string_or("") == "reset") reset_requested_ = true;
+            const std::string type = v && v->find("type") ? v->find("type")->as_string_or("") : std::string();
+            if (type == "reset") reset_requested_ = true;
+            else if (type == "scene_request" && std::ranges::find(scene_requests_, e.peer) == scene_requests_.end())
+                scene_requests_.push_back(e.peer);
+            else if (type == "entity_request" && v->find("id")) {
+                Uuid id;
+                if (Uuid::parse(v->find("id")->as_string_or(""), id)) {
+                    std::erase_if(entity_requests_, [&](const auto& r) { return r.first == e.peer; }); // latest wins
+                    entity_requests_.emplace_back(e.peer, id);
+                }
+            }
         }
+    }
+    if (scene && (!scene_requests_.empty() || !entity_requests_.empty())) {
+        if (!scene_requests_.empty()) {
+            const std::string msg = scene_message(*scene, transport_->max_payload());
+            for (const PeerId p : scene_requests_) transport_->send(p, Channel::Reliable, bytes(msg));
+        }
+        for (const auto& [p, id] : entity_requests_) transport_->send(p, Channel::Reliable, bytes(entity_message(*scene, id, transport_->max_payload())));
+        scene_requests_.clear();
+        entity_requests_.clear();
+        transport_->poll(now, events_);
     }
     if (viewers_.empty() || !make || now - last_sent_ < options_.interval) return;
     last_sent_ = now;
@@ -121,9 +215,33 @@ void ProfileClient::update(double now) {
                     if (history_.size() > 600) history_.erase(history_.begin());
                     ++received_;
                 }
+            } else if (type == "scene") {
+                if (const json::Value* sc = v->find("scene")) {
+                    scene_ = *sc;
+                    ++scenes_received_;
+                }
+            } else if (type == "entity") {
+                if (const json::Value* en = v->find("entity")) entity_ = *en;
             }
         }
     }
+}
+
+bool ProfileClient::request_scene() {
+    if (!connected_) return false;
+    json::Value msg = json::Value::object();
+    msg.set("type", "scene_request");
+    transport_->send(server_, Channel::Reliable, bytes(json::stringify(msg, false)));
+    return true;
+}
+
+bool ProfileClient::request_entity(const Uuid& id) {
+    if (!connected_) return false;
+    json::Value msg = json::Value::object();
+    msg.set("type", "entity_request");
+    msg.set("id", id.to_string());
+    transport_->send(server_, Channel::Reliable, bytes(json::stringify(msg, false)));
+    return true;
 }
 
 void ProfileClient::request_reset() {
