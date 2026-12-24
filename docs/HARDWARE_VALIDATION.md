@@ -9,7 +9,7 @@ git clone https://github.com/FAHTHIZ/gamut && cd gamut
 tools/hardware/run_validation.sh
 ```
 
-The script installs the build packages (the same list CI uses, plus `vulkan-tools` and `mesa-utils`), builds Release with tests and benchmarks, and writes `build/hardware-results/<UTC time>-<revision>/` and a `.tar.gz` of it. Inside:
+The script installs the build packages (the same list CI uses, plus `vulkan-tools` and `mesa-utils`), builds Release with tests and benchmarks (with `-Werror`; `--no-werror` drops it so a warning from a newer or older compiler cannot block a GPU run), and writes `build/hardware-results/<UTC time>-<revision>/` and a `.tar.gz` of it. Inside:
 
 | File | Contents |
 |---|---|

@@ -3,7 +3,7 @@
 # Physical-GPU validation run for a rented or donated Linux machine (ADR-0459).
 #
 #   tools/hardware/run_validation.sh [--build-dir DIR] [--out DIR] [--skip-build] [--skip-deps]
-#                                    [--bench-reps N] [--allow-software]
+#                                    [--bench-reps N] [--allow-software] [--no-werror]
 #
 # Builds Release with tests and benchmarks, then records, into one results folder:
 #   - the machine (CPU, RAM, GPU, driver, Vulkan device list) and the exact revision,
@@ -12,6 +12,7 @@
 #   - gamut.bench.v1 JSON from every benchmark executable (compare with tools/perf/compare_bench.py).
 # It refuses to call a run "hardware" when Vulkan only reports a software device (lavapipe,
 # llvmpipe, SwiftShader), unless --allow-software is passed; then the summary says so.
+# --no-werror builds without -Werror, so a new compiler's warning cannot block a hardware run.
 # Nothing is uploaded: copy the results folder (or the .tar.gz next to it) wherever you keep them.
 set -uo pipefail
 
@@ -22,6 +23,7 @@ skip_build=0
 skip_deps=0
 bench_reps=15
 allow_software=0
+werror=ON
 while [ $# -gt 0 ]; do
     case "$1" in
         --build-dir) build="$2"; shift ;;
@@ -30,6 +32,7 @@ while [ $# -gt 0 ]; do
         --skip-deps) skip_deps=1 ;;
         --bench-reps) bench_reps="$2"; shift ;;
         --allow-software) allow_software=1 ;;
+        --no-werror) werror=OFF ;;
         -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 64 ;;
     esac
@@ -105,7 +108,7 @@ if [ "$skip_build" -eq 0 ]; then
     command -v ccache >/dev/null && launcher=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
     step "Configure (Release, tests, benchmarks)" configure.log \
         cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_BUILD_TESTS=ON \
-        -DGAMUT_BUILD_BENCHMARKS=ON -DGAMUT_WARNINGS_AS_ERRORS=ON "${launcher[@]}"
+        -DGAMUT_BUILD_BENCHMARKS=ON -DGAMUT_WARNINGS_AS_ERRORS=$werror "${launcher[@]}"
     start=$(date +%s)
     step "Build" build.log cmake --build "$build" --parallel "$(nproc)"
     echo "build_seconds: $(( $(date +%s) - start ))" >> "$out/machine.txt"
