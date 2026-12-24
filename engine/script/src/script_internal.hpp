@@ -382,8 +382,20 @@ struct ScriptHost::Impl {
     // Protected call with the time budget armed. On error the message is reported and popped.
     // Nested calls (a script's save.checkpoint calling other scripts' save_state) share the
     // outer call's budget.
-    bool pcall(int nargs, int nresults, std::string_view what) { return pcall_on(L, nargs, nresults, what); }
-    bool pcall_on(lua_State* T, int nargs, int nresults, std::string_view what) {
+    // Names a protected call in error reports. "path:method" labels keep their two parts and are
+    // only joined when the call fails: formatting them for every call was a sixth of the cost of
+    // a per-entity update (ADR-1103).
+    struct CallLabel {
+        std::string_view head, method;
+        bool joined{false};
+        CallLabel(std::string_view s) : head(s) {}
+        CallLabel(const std::string& s) : head(s) {}
+        CallLabel(const char* s) : head(s) {}
+        CallLabel(std::string_view path, std::string_view fn) : head(path), method(fn), joined(true) {}
+        [[nodiscard]] std::string str() const { return joined ? std::format("{}:{}", head, method) : std::string(head); }
+    };
+    bool pcall(int nargs, int nresults, CallLabel what) { return pcall_on(L, nargs, nresults, what); }
+    bool pcall_on(lua_State* T, int nargs, int nresults, CallLabel what) {
         const CallBudget outer = budget;
         if (!outer.armed()) {
             budget.arm(options.call_budget_seconds);
@@ -408,7 +420,7 @@ struct ScriptHost::Impl {
         ++counters.calls;
         if (st == LUA_OK) return true;
         const char* msg = lua_tostring(T, -1);
-        report(std::format("{}: {}", what, msg ? msg : "unknown error"));
+        report(std::format("{}: {}", what.str(), msg ? msg : "unknown error"));
         lua_pop(T, 1);
         return false;
     }
@@ -552,7 +564,7 @@ struct ScriptHost::Impl {
         }
         lua_pushvalue(L, -2);
         const int nargs = 1 + push();
-        const bool ok = pcall(nargs, 0, std::format("{}:{}", in.path, fn));
+        const bool ok = pcall(nargs, 0, CallLabel(in.path, fn));
         lua_pop(L, 1); // instance
         if (!ok) {
             in.faulted = true;
@@ -575,7 +587,7 @@ struct ScriptHost::Impl {
             lua_pushnumber(L, *dt);
             ++nargs;
         }
-        const bool ok = pcall(nargs, 0, std::format("{}:{}", in.path, fn));
+        const bool ok = pcall(nargs, 0, CallLabel(in.path, fn));
         lua_pop(L, 1); // instance
         if (!ok) {
             in.faulted = true;

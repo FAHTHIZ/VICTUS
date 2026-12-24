@@ -546,7 +546,7 @@ ai::NodeStatus run_script_task(ScriptHost::Impl& h, ai::ActionContext& c) {
         lua_pushboolean(L, c.first);
         nargs = 3;
     }
-    if (!h.pcall(nargs, 1, std::format("{}:{}", in.path, c.aborted ? "on_task_abort" : name))) {
+    if (!h.pcall(nargs, 1, {in.path, c.aborted ? "on_task_abort" : name})) {
         lua_pop(L, 1); // instance
         in.faulted = true;
         GAMUT_LOG_WARN("script", "{} disabled until it is reloaded", in.path);

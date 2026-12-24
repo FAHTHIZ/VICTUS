@@ -477,3 +477,15 @@ TEST_CASE("script debugger: DAP session answers inspection requests while stoppe
     fx.tick();
     CHECK(events("stopped").size() == 1);
 }
+
+TEST_CASE("script errors name the script and method that failed") {
+    Fixture fx(false, 0.25, 2);
+    fx.tick();
+    CHECK(fx.host->recent_errors().empty());
+    fx.tick();
+    REQUIRE(!fx.host->recent_errors().empty());
+    const std::string& err = fx.host->recent_errors().back();
+    INFO(err);
+    CHECK(err.rfind(std::string(kPath) + ":update: ", 0) == 0);
+    CHECK(err.find("boom 2") != std::string::npos);
+}

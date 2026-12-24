@@ -10302,3 +10302,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** A small `Writer` keeps a `std::string` that grows geometrically and is filled through a raw pointer with one bounds check per token; literals have compile-time lengths, indentation is one `memset`, a string with nothing to escape is quoted and copied in one step, and numbers are converted with `to_chars` straight into the buffer. The string is trimmed to its length and moved out at the end, so there is no extra copy.
 
 **Consequences:** Callgrind counts for `stringify` in the scene benchmark drop from 253.5 to 165.2 million instructions. Medians (three interleaved runs of 15 repetitions on the 2-vCPU Xeon, Release): `scene/stringify_10k` 12.9 to 11.9 ms, `json/stringify_20k_entities` 6.8 to 5.6 ms with 11 instead of 17 allocations. Output is byte-identical: 20 000 random documents (strings with every byte value, nested arrays and objects, integers, arbitrary doubles), pretty and compact, 110 MB in total, hash the same before and after.
+
+### ADR-1103: Script call labels are formatted only on error
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** Every script method call (`start`, `update`, task actions) built its error label with `std::format("{}:{}", path, method)` before calling `lua_pcall`, although the label is only read when the call fails. For a trivial per-entity `update` that was about a sixth of the host's instructions: a format-string parse, a heap string and its free per entity per frame.
+
+**Decision:** `pcall`/`pcall_on` take a `CallLabel` that holds either one string view or a path and a method name, and joins them only when it reports an error. Existing callers that pass a string are unchanged.
+
+**Consequences:** `script/update_10k_entities` goes from 178.8 to 139.2 million instructions (Callgrind, two updates) and from a median of 4.26 ms to 3.22 ms; `script/update_1k_entities` from 0.385 to 0.282 ms (three interleaved runs of 15 repetitions on the 2-vCPU Xeon, Release). Error reports read exactly as before; a new test checks the `path:update: message` form.
