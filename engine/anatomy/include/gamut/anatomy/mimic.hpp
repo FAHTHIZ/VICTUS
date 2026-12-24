@@ -72,8 +72,11 @@ enum class FaceShape : std::uint8_t {
     // ADR-0636: scales each eye region (lids, lid opening, socket) and the eyeball about the eye
     // joint, 8 % at +1.
     EyeSize,
+    // ADR-0679: opens (+) or narrows (-) the lid aperture: the upper lid rises and the lower lid
+    // falls, the canthi stay put, and the lid fit then lays the margins back on the eyeball.
+    EyeOpen,
 };
-inline constexpr std::size_t kFaceShapeCount = 20;
+inline constexpr std::size_t kFaceShapeCount = 21;
 struct FaceShapeInfo {
     std::string_view name;  // "nose_width", ...
     std::string_view label; // "Nose width", ...

@@ -8930,7 +8930,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 - Skin is warmer (`look.warmth 0.5`) and the flush is lower (`look.flush 0.4`).
 
 **Consequences:**
-- The fit is single-view and limited by the 20 symmetric face controls (ADR-0629). `eye_spacing` reached its +1 limit, and the reference's eye opening is still about 7 % larger than MIMIC can make it without a lid-aperture control.
+- The fit is single-view and limited by the 20 symmetric face controls (ADR-0629). `eye_spacing` reached its +1 limit, and the reference's eye opening is still about 7 % larger than MIMIC can make it without a lid-aperture control (added by ADR-0679).
 - MediaPipe is a review dependency only (`tools/anatomy/fit`), not a runtime one.
 
 **Evidence:** the relic tests pass on the new recipe (it parses with no warnings). The fit log is reproducible with `tools/anatomy/fit/likeness.py` on `mimic_look relic=nova pose=relic dist=0.62 ty=-0.01 yaw=19 pitch=7`.
@@ -8943,7 +8943,7 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Decision:**
 - New groom control `hair.wisp` (0..1, neutral 0, section Texture). It tapers the width of every cut card to 1 - 0.8·wisp over the last 55 % of its length, drops the bang tips by a per-card amount of up to 18 mm so the fringe ends unevenly, and removes outer-layer bang cards with probability 0.3·wisp so the forehead shows through. At 0 the groom is unchanged: the random draws only happen when wisp > 0.
-- Nova's recipe: `hair.wisp 0.6`, `hair.volume 0.8`, `hair.sides 1.6`, `hair.density 2`, `hair.fringe 1.35`, `hair.tuck 0.6`, giving a fuller bob that covers both cheeks down to the jaw, like the reference.
+- Nova's recipe: `hair.wisp 0.6`, `hair.volume 0.8`, `hair.sides 1.6`, `hair.density 2`, `hair.fringe 1.1`, `hair.tuck 0.6`, giving a fuller bob that covers both cheeks down to the jaw, like the reference.
 - Relic pose: the right hand's IK target is moved to the glasses temple (head-relative offset (-0.110, -0.030, 0.080) m, pole (-0.4, -1.0, 0.3)), and the hand is turned -50°.
 - Halter top: the straps run up into the choker (to its default height) instead of stopping on the collarbones, and the band continues down behind both under-bust straps, so the gap between them shows leather instead of skin.
 - Skin is warmer and slightly deeper (`look.tone 0.3`, `look.warmth 0.7`, `look.flush 0.3`), the bust is fuller (`slider.bust 1`, `girth.bust 0.2`), and the figure is slimmer, closer to the reference's fitted sleeves and narrow waist (`slider.waist -10`, `slider.shoulder_width -2`, `slider.upper_arm -7`, `slider.forearm -16`, `slider.wrist -1`).
@@ -8954,6 +8954,23 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 - The hair shading still reads grey-blue in patches under the portrait light (the specular lobe of ADR-0638). The reference's jet-black sheen is not matched yet.
 
 **Evidence:** `MIMIC groom (ADR-0678)` test: the mean tip width of a Bob falls by more than 10 % at wisp 1, and the neutral default is 0. All 109 anatomy test cases pass. Side-by-side renders with `mimic_look relic=nova pose=relic` against `docs/images/mimic/baseline_reference.jpg`.
+
+### ADR-0679: Eye opening face control
+
+**Status:** Accepted (2026-12-24). Session mimic-relics.
+
+**Context:** The Nova face fit (ADR-0677) found the reference's eye opening about 7 % larger than MIMIC could make it. `eye_size` (ADR-0636) scales the whole eye region and the eyeball together, so it cannot open the lids without also making the eyeball bigger. Character creators (MetaHuman Creator, Character Creator 4, the Sims-style "eye opening" slider) treat the lid aperture as a separate control.
+
+**Decision:**
+- A 21st face shape, `face.eye_open` (`FaceShape::EyeOpen`, group Eyes, -1..1, neutral 0). In front of each eye joint's equator, it moves skin above the joint's height up and skin below it down, by up to 2.5 mm at +1 near the margin (the lower lid a third as much: the levator raises the upper lid, and pushing the lower lid further turns its skin as the lid fit lays it on the eyeball). The move follows tanh(y / 3 mm), so the opening's mid-line is not torn, and it fades to nothing 17 mm across, so the canthi stay put, and 14 mm above and below. It runs inside the eye-region pass (ADR-0631), before the eyes are fitted, so the lid fit then lays the margins back on the eyeball, and the lashes, tear line and occlusion follow the moved rims. The eye joints and eyeballs do not move.
+- The natural-asymmetry pattern (ADR-0648) takes no random draw for the new shape, so existing seeds give the same bodies.
+- Nova's recipe uses `face.eye_open 1`.
+
+**Consequences:**
+- `kFaceShapeCount` is 21. `.gbody` files without the line read as 0, so existing designs are unchanged. The photo fit (ADR-0670) now includes the control.
+- The control is symmetric, and it shapes only the aperture's height, not the lid fold or the lid crease.
+
+**Evidence:** `MIMIC (ADR-0679)` test: at +1 the upper lid skin above each pupil rises and the lower lid falls (the reverse at -1), symmetric to 0.25 mm. The eye joints do not move, and skin 35 mm from the eyes stays put. The shared face-shape test passes, with its peak and symmetry checks and no turned triangles except the margin's slivers under 0.1 mm² (ADR-0651), which it skips for this shape only.
 
 ### ADR-0950: Draco bitstreams with metadata are refused
 

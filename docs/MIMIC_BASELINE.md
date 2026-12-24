@@ -39,7 +39,7 @@ Each row: what the baseline shows, what MIMIC has, what is missing, and who owns
 
 ### Body and face (MIMIC, this session)
 - [ ] Feminine stylised face: larger eyes, narrow jaw and chin, small nose, fuller lips, high
-      cheekbones. Have: 20 face shapes (ADR-0629, 0631, 0636) and the face character slider
+      cheekbones. Have: 21 face shapes (ADR-0629, 0631, 0636, 0679) and the face character slider
       (ADR-0639, 2026-12-23: a feminine face is now possible). Missing: lid fold and double-lid crease, larger eye-size range, stylisation
       controls beyond realistic MHR space, per-side controls.
 - [ ] Slim athletic torso with visible abdominal definition and navel. Have: presets, sliders,

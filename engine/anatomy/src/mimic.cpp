@@ -2284,8 +2284,8 @@ void apply_eye_region(const Asset& A, const std::array<float, kFaceShapeCount>& 
         return std::isfinite(v) ? std::clamp(v, -1.0f, 1.0f) : 0.0f;
     };
     const float spacing = at(FaceShape::EyeSpacing), height = at(FaceShape::EyeHeight), depth = at(FaceShape::EyeDepth),
-                tilt = at(FaceShape::EyeTilt), size = at(FaceShape::EyeSize);
-    if (spacing == 0.0f && height == 0.0f && depth == 0.0f && tilt == 0.0f && size == 0.0f) return;
+                tilt = at(FaceShape::EyeTilt), size = at(FaceShape::EyeSize), open = at(FaceShape::EyeOpen);
+    if (spacing == 0.0f && height == 0.0f && depth == 0.0f && tilt == 0.0f && size == 0.0f && open == 0.0f) return;
     const int jl = layout_index("Eye.L"), jr = layout_index("Eye.R"), jh = layout_index("Head"),
               jj = layout_index("Jaw");
     const Vec3 eye[2] = {J[std::size_t(jl)], J[std::size_t(jr)]};
@@ -2324,6 +2324,31 @@ void apply_eye_region(const Asset& A, const std::array<float, kFaceShapeCount>& 
         if (g <= 0.0f) continue;
         P[p] = q + move(s, q) * g;
     }
+    // Lid aperture (ADR-0679), on the rest positions before the region moves above: in front of
+    // the eye joint, points above the joint's height go up and points below go down, by up to
+    // 2.5 mm at +1 near the margin (tanh over 3 mm, so the opening's mid-line is not torn), fading
+    // to nothing 17 mm across (the canthi stay put) and 14 mm above and below.
+    if (open != 0.0f)
+        for (std::uint32_t p = 0; p < A.np; ++p) {
+            float w = 0;
+            for (std::size_t k = 0; k < 4; ++k) {
+                const int j = int(A.joints[p][k]);
+                if (j == jh || j == jj || j == jl || j == jr) w += A.weights[p][k];
+            }
+            const float hw = smooth(w / 0.8f);
+            if (hw <= 0.0f) continue;
+            const Vec3 q = P[p];
+            const std::size_t s = q.x >= cx ? 0 : 1;
+            const Vec3 e0 = eye[s] + move(s, eye[s]);
+            const float x = (q.x - e0.x) / mm, y = (q.y - e0.y) / mm, z = (q.z - e0.z) / mm;
+            const float front = smooth((z - 2.0f) / 6.0f); // the face in front of the eyeball's equator
+            const float across = 1.0f - smooth(std::abs(x) / 17.0f), updown = 1.0f - smooth((std::abs(y) - 4.0f) / 10.0f);
+            const float g = hw * front * across * across * updown;
+            if (g <= 0.0f) continue;
+            // The upper lid does most of the opening (the levator); the lower lid moves a third as
+            // much, as pushing it further down turns its skin as the lid fit lays it on the eyeball.
+            P[p].y += 2.5f * mm * open * std::tanh(y / 3.0f) * (y > 0 ? 1.0f : 0.35f) * g;
+        }
     for (const std::size_t s : {std::size_t(0), std::size_t(1)})
         J[std::size_t(s == 0 ? jl : jr)] = eye[s] + move(s, eye[s]);
 }
@@ -2636,6 +2661,8 @@ Asymmetry asymmetry_pattern(float strength, std::uint32_t seed) {
         // The lower face (jaw, chin, mouth) and the cheeks vary more; eye size barely does.
         float mm = kAsymFaceMm;
         if (f == F::JawWidth || f == F::ChinWidth || f == F::MouthWidth || f == F::Cheekbones || f == F::CheekFullness) mm *= 1.3f;
+        // Shapes added after the pattern was fixed take no draw, so older patterns are unchanged.
+        if (f == F::EyeOpen) continue;
         if (f == F::EyeSize) mm *= 0.3f;
         if (f == F::Forehead || f == F::BrowRidge) mm *= 0.6f;
         // Draws past 2.5 sigma are folded back so strength scales the pattern linearly.

@@ -858,6 +858,7 @@ face.eye_height 0.987
 face.eye_depth 0.41240528
 face.eye_tilt 0.26553953
 face.eye_size 0.783
+face.eye_open 1
 brow.density 0.9
 brow.thickness 0.75
 brow.arch 0.3
@@ -889,7 +890,7 @@ makeup.lip_color 0.45 0.1 0.09
 look.textures 2048
 hair.style bob
 hair.density 2
-hair.fringe 1.35
+hair.fringe 1.1
 hair.sides 1.6
 hair.layers 0.55
 hair.part 0.3

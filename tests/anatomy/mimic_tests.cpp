@@ -1298,6 +1298,9 @@ TEST_CASE("MIMIC: face shapes sculpt their feature, symmetrically, and leave the
                     math::cross(base.positions[c1] - base.positions[a], base.positions[c2] - base.positions[a]);
                 const Vec3 n1 = math::cross(b.positions[c1] - b.positions[a], b.positions[c2] - b.positions[a]);
                 const float l0 = std::sqrt(math::dot(n0, n0)), l1 = std::sqrt(math::dot(n1, n1));
+                // eye_open (ADR-0679) re-lays the lid margins on the eyeball, which turns the few
+                // sliver triangles of the margin (under 0.1 mm², ADR-0651); larger ones must not turn.
+                if (f == std::size_t(mimic::FaceShape::EyeOpen) && 0.5f * l0 < 1e-7f * scale * scale) continue;
                 if (l0 > 1e-12f && (l1 < 1e-12f || math::dot(n0, n1) / (l0 * l1) < 0.5f)) ++flipped;
             }
             CHECK(flipped == 0);
@@ -2266,6 +2269,56 @@ TEST_CASE("MIMIC: eyebrow hairs are planted on the brow skin, lie along it and m
             if (up->indices[i] >= v0) ++rows, rise += up->position_deltas[i].y;
         CHECK(rows > int(per) * 3 / 4);
         CHECK(rise > 0); // raising the inner brows lifts the hairs
+    }
+}
+
+TEST_CASE("MIMIC (ADR-0679): eye_open widens the lid aperture and leaves the eyes and canthi put") {
+    const Body base = mimic::generate();
+    const int eye_l = joint(base, "Eye.L"), eye_r = joint(base, "Eye.R");
+    REQUIRE(eye_l >= 0);
+    REQUIRE(eye_r >= 0);
+    const Vec3 el = base.joints[std::size_t(eye_l)].world_position, er = base.joints[std::size_t(eye_r)].world_position;
+    const float cx = 0.5f * (el.x + er.x), mm = std::abs(el.x - er.x) / 63.0f;
+    REQUIRE(mimic::face_shapes()[std::size_t(mimic::FaceShape::EyeOpen)].name == "eye_open");
+    for (const float k : {-1.0f, 1.0f}) {
+        mimic::Params p;
+        p.face[std::size_t(mimic::FaceShape::EyeOpen)] = k;
+        const Body b = mimic::generate(p);
+        INFO("eye_open " << k);
+        REQUIRE(b.positions.size() == base.positions.size());
+        CHECK(dist(b.joints[std::size_t(eye_l)].world_position, el) < 1e-6f);
+        CHECK(dist(b.joints[std::size_t(eye_r)].world_position, er) < 1e-6f);
+        const BodyPart& skin = b.parts[0];
+        std::vector<char> on_skin(b.positions.size(), 0);
+        for (std::uint32_t i = 0; i < skin.index_count; ++i) on_skin[b.indices[skin.first_index + i]] = 1;
+        // Mean vertical move of the lid skin above and below each pupil, and the largest move far
+        // from the eyes.
+        double up[2]{}, down[2]{};
+        int nu[2]{}, nd[2]{};
+        float far = 0;
+        for (std::size_t v = 0; v < base.positions.size(); ++v) {
+            if (!on_skin[v]) continue;
+            const Vec3 q = base.positions[v];
+            const int s = q.x >= cx ? 0 : 1;
+            const Vec3 e = s == 0 ? el : er, d = b.positions[v] - q;
+            const float x = (q.x - e.x) / mm, y = (q.y - e.y) / mm, z = (q.z - e.z) / mm;
+            if (std::abs(x) < 4 && z > 6) {
+                if (y > 3 && y < 9) up[s] += d.y / mm, ++nu[s];
+                if (y < -3 && y > -9) down[s] += d.y / mm, ++nd[s];
+            }
+            if (std::min(dist(q, el), dist(q, er)) > 0.035f * (63.0f * mm / 0.063f) && std::abs(q.y - el.y) < 0.15f)
+                far = std::max(far, std::sqrt(math::dot(d, d)));
+        }
+        for (int s = 0; s < 2; ++s) {
+            REQUIRE(nu[s] > 0);
+            REQUIRE(nd[s] > 0);
+            up[s] /= nu[s], down[s] /= nd[s];
+            MESSAGE("side " << s << " at " << k << ": upper lid " << up[s] << " mm, lower lid " << down[s] << " mm");
+            CHECK(up[s] * double(k) > 0.4);
+            CHECK(down[s] * double(k) < -0.2);
+        }
+        CHECK(std::abs(up[0] - up[1]) < 0.25); // symmetric
+        CHECK(far < 1e-5f);
     }
 }
 

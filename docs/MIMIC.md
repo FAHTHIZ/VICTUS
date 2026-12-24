@@ -133,7 +133,7 @@ together:
 | Jaw | `jaw_width` (5 mm per side), `chin_projection` (5 mm), `chin_height` (5 mm, down), `chin_width` (2.6 mm) |
 | Mouth | `upper_lip`, `lower_lip` (2.4 mm pout), `mouth_width` (2.6 mm per corner) |
 | Brow | `brow_ridge` (2.9 mm), `forehead` (4 mm) |
-| Eyes | `eye_spacing` (3 mm per eye), `eye_height` (3 mm), `eye_depth` (3 mm back), `eye_tilt` (canthal tilt, 1/6 rad, 3 mm peak), `eye_size` (8 % larger eyeball and eye region) |
+| Eyes | `eye_spacing` (3 mm per eye), `eye_height` (3 mm), `eye_depth` (3 mm back), `eye_tilt` (canthal tilt, 1/6 rad, 3 mm peak), `eye_size` (8 % larger eyeball and eye region), `eye_open` (lid aperture: upper lid up 2.5 mm, lower lid down, eyeball unchanged; ADR-0679) |
 
 Each control is a smooth \((1-r^2)^2\) bump centred on a landmark found on this face (nose tip,
 mouth rim, chin, cheekbones, jaw angles, brow) and scaled by its eye spacing; frontal features use an
@@ -596,7 +596,7 @@ API: `mimic::Look`, `write_look`, `parse_look`, `generate(design, look, textures
 
 ## Fitting a face to a photo (ADR-0670)
 
-`mimic::fit_photo` (`gamut/anatomy/mimic_fit.hpp`) fits the head identity components, the 20 face shapes, optional expression channels and the head pose to the 478 MediaPipe Face Mesh landmarks of a picture.
+`mimic::fit_photo` (`gamut/anatomy/mimic_fit.hpp`) fits the head identity components, the 21 face shapes, optional expression channels and the head pose to the 478 MediaPipe Face Mesh landmarks of a picture.
 
 ```sh
 python3 tools/anatomy/fit/detect_landmarks.py photo.png photo.landmarks --model face_landmarker.task
