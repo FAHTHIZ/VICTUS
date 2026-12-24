@@ -173,7 +173,7 @@ Run `gamut <command> --help` for options.
 | Releases | None tagged; `release.yml` builds archives when the first `v*` tag is pushed |
 | Not started | Consoles, iOS, XR, multi-user editing |
 
-Compared with Unreal or Unity, Gamut has broad features but little real-world use. What it lacks most is mileage: shipped games, physical-hardware validation, a community and prebuilt downloads. [Engine critique](docs/ENGINE_CRITIQUE.md) ranks these gaps, and the [roadmap](ROADMAP.md) orders the work.
+Compared with Unreal or Unity, Gamut has broad features but little real-world use. What it lacks most is mileage: shipped games, physical-hardware validation, a community and prebuilt downloads. [Engine critique](docs/ENGINE_CRITIQUE.md) ranks these gaps, and the [roadmap](ROADMAP.md) orders the work. [Release readiness](docs/RELEASE_READINESS.md) lists what blocks a first official release.
 
 ## Documentation
 
