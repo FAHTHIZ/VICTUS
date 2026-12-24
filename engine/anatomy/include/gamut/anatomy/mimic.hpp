@@ -105,6 +105,7 @@ struct SkinDetail {
     float navel{0};     // navel depth, 0.5 .. 1.5 times
     float landmarks{0}; // surface landmark strength (ADR-0645), 0 .. 2 times
     float ptosis{0};    // breast ptosis (ADR-0657): -1 lifted and firm .. +1 the lower pole and nipple fall
+    float cleavage{0};  // ADR-0680: +1 pushed together and up (a push-up top) .. -1 set apart
     [[nodiscard]] SkinDetail clamped() const noexcept;
     [[nodiscard]] bool operator==(const SkinDetail&) const noexcept = default;
 };

@@ -666,7 +666,10 @@ bool add_nova_outfit(Body& body) {
     for (const std::uint32_t v : verts) {
         const Vec3 p = body.positions[v];
         const float ax = std::abs(p.x);
-        const float v_edge = 0.004f + (p.y - under) * 0.32f;
+        // The cups' inner edges bow outwards along the inner breast (both ends stay put, so the
+        // straps still meet the cup tops), opening the V onto the cleavage as in the reference.
+        const float vt = std::clamp((p.y - under) / std::max(0.05f, cup_top - under), 0.0f, 1.0f);
+        const float v_edge = 0.004f + (p.y - under) * 0.32f + 0.016f * std::sin(vt * kPi);
         const float top_edge = ax < 0.05f ? cup_top : cup_top - (ax - 0.05f) * 1.2f;
         const float f_cup = std::min({p.y - under, (ax - v_edge) * 0.9f, top_edge - p.y, p.z + 0.02f});
         // The band runs down behind both under-bust straps, so the gap between them shows leather,
@@ -838,6 +841,8 @@ proportion.r_hands -0.013200001
 proportion.l_hands -0.013200001
 proportion.hip_width 0.024600001
 girth.bust 0.2
+detail.ptosis -1
+detail.cleavage 1
 face.nose_width 0.329
 face.nose_length 0.0533
 face.nose_projection -0.0325

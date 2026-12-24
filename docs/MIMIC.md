@@ -560,9 +560,8 @@ and animation export.
 - Scalp hair (ADR-0622) is alpha-masked cards in four styles: no strand rendering or hair dynamics, no curly, coily, braided or up styles, no helmet LOD. Hair is grown after the body, does not follow expressions or correctives, and must be regrown when the identity changes.
 - Captured motion (ADR-0623) is BVH only (export FBX from Blender as BVH), retargeted per joint with no IK, so feet can slide on very different proportions; twist joints stay at rest; face files' head and eye rotation columns are ignored (eyes turn through the eye-look shapes); pose correctives do not apply to captured clips in the engine yet.
 - Four baked LODs (ADR-0620), not MetaHuman's eight; the importer ignores them and builds its own.
-- Girths and the bust are symmetric (no per-side control yet). The bust is a sculpted profile, not
-  MHR scan data: it is faceted at MHR's 1.5 cm chest edges, has no nipple or areola (a non-explicit
-  default) and no firmness or ptosis control, and it keeps its standing form in every pose, with no volume preservation under pose (pose correctives, ADR-0621, restore volume but are not bust-specific).
+- The bust is a sculpted profile, not MHR scan data, faceted at MHR's 1.5 cm chest edges. Its shape controls are size, per-side size
+  (`girth_side`), ptosis (ADR-0657) and cleavage (ADR-0680); there is no firmness control, and it keeps its standing form in every pose, with no volume preservation under pose (pose correctives, ADR-0621, restore volume but are not bust-specific).
 - Every slider at its extreme at once leaves the plausible range: MHR's identity extremes give an
   under-chest crease and a groin bulge. Single sliders at their limits stay plausible.
 - `mimic::solve` drags live for a few pins (under 20 ms per step), but many far-off pins take up to

@@ -3966,6 +3966,57 @@ TEST_CASE("MIMIC: the ptosis control drops or lifts the breast and keeps the fol
     CHECK(moved < 1e-5f);
 }
 
+TEST_CASE("MIMIC: cleavage pushes the breasts together and up, and keeps the sternum (ADR-0680)") {
+    // The apex: the forward-most skin point 5-15 cm left of the midline between the hips and the neck.
+    // The same vertex is followed into the other shapes.
+    const auto apex = [](const Body& b) {
+        const float hy = b.joints[std::size_t(joint(b, "Hips"))].world_position.y;
+        const float ny = b.joints[std::size_t(joint(b, "Neck"))].world_position.y;
+        std::size_t best = 0;
+        for (std::size_t v = 0; v < b.positions.size(); ++v) {
+            const Vec3& q = b.positions[v];
+            if (q.x > 0.05f && q.x < 0.15f && q.y > hy + 0.15f && q.y < ny && q.z > b.positions[best].z) best = v;
+        }
+        return best;
+    };
+    for (const char* id : {"average_female", "slim_female"}) {
+        INFO(id);
+        mimic::Params p = mimic::find_preset(id)->design.resolve();
+        const Body mid = mimic::generate(p);
+        p.detail.cleavage = 1;
+        const Body together = mimic::generate(p);
+        p.detail.cleavage = -1;
+        const Body apart = mimic::generate(p);
+        CHECK(validate(together).empty());
+        CHECK(validate(apart).empty());
+        const std::size_t ai = apex(mid);
+        const Vec3 a0 = mid.positions[ai], a1 = together.positions[ai], a2 = apart.positions[ai];
+        INFO(a0.x << " " << a0.y << " " << a1.x << " " << a1.y << " " << a2.x);
+        CHECK(a1.x < a0.x - 0.004f);
+        CHECK(a1.y > a0.y + 0.002f);
+        CHECK(a2.x > a0.x + 0.004f);
+        // The midline (within 5 mm) does not move.
+        const float cx = mid.joints[std::size_t(joint(mid, "Chest"))].world_position.x;
+        float moved = 0;
+        for (std::size_t v = 0; v < mid.positions.size(); ++v)
+            if (std::fabs(mid.positions[v].x - cx) < 0.005f) moved = std::max(moved, dist(mid.positions[v], together.positions[v]));
+        CHECK(moved < 0.002f);
+    }
+    // The .gbody field round-trips; a masculine chest (no mound) ignores it.
+    mimic::Design d;
+    d.raw.detail.cleavage = 0.75f;
+    const std::string txt = mimic::write_text(d);
+    CHECK(txt.find("detail.cleavage 0.75") != std::string::npos);
+    CHECK(mimic::parse_text(txt).design.raw.detail.cleavage == doctest::Approx(0.75f));
+    mimic::Params m = mimic::find_preset("athletic_male")->design.resolve();
+    const Body a = mimic::generate(m);
+    m.detail.cleavage = 1;
+    const Body b = mimic::generate(m);
+    float moved = 0;
+    for (std::size_t v = 0; v < a.positions.size(); ++v) moved = std::max(moved, dist(a.positions[v], b.positions[v]));
+    CHECK(moved < 1e-5f);
+}
+
 TEST_CASE("MIMIC: lean abdomens show the tendinous intersections (ADR-0658)") {
     // The middle intersection: how far the landmarks push the rectus back 3-5 cm off the midline,
     // 19-21 cm above the hips, against the same body with the landmark slider at -1.

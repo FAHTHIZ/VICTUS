@@ -9058,6 +9058,21 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 - "Handsome" is a judgement: the clay comparison is in [leading_male_clay_2026-12-24.jpg](images/mimic/leading_male_clay_2026-12-24.jpg). The face is still limited by the symmetric face controls (several at their ±1 limits: nose width, cheekbones, lips, eye size) and the scan's soft lid fold; the buzz-cut hair cards still read speckled (ADR-0638).
 
 **Evidence:** `MIMIC (ADR-0665)` test: the preset validates, chest > 1.3x waist, waist more than 15 cm under and shoulders more than 1.5 cm over `average_male`, designed head identity and face shapes within range, and a `.gbody` round trip keeps the design. The anatomy suite passes (111 cases).
+### ADR-0680: Cleavage control and Nova's push-up top
+
+**Status:** Accepted (2026-12-24). Session mimic-relics.
+
+**Context:** The reference's halter top is a push-up: the bust sits higher and closer together, so the V neckline opens onto two rounded inner curves with a cleft between them. MIMIC's bust (ADR-0644) has the body's natural spacing (nipples about 19 cm apart), and ptosis (ADR-0657) only moves volume between the upper and lower poles, so Nova's top covered flat sternum skin. Character creators (Character Creator 4's "breast cleavage", MetaHuman's garment-driven compression) separate this from bust size.
+
+**Decision:**
+- A new `SkinDetail::cleavage` field (`.gbody` `detail.cleavage`, -1..1, neutral 0). For each growing mound, a smooth (1 - r^2)^2 field over the mound's footprint, widened 1.4 times towards the sternum, moves tissue towards the midline by up to 3 cm at +1 (scaled by the mound's spacing), up by 1.8 cm and forward by 1 cm. It fades to nothing within 6 cm of the midline, so the sternum stays put and the inner slopes steepen into a cleft, and its slope across x stays under 0.8, so the skin cannot fold. Arm, neck and back skin and downward-facing surfaces are masked out as in the bust pass. Negative values set the mounds apart, without lift. Bust sizes under 0.2 get a proportionally weaker field, and a chest without a mound is untouched.
+- Nova's recipe uses `detail.ptosis -1` and `detail.cleavage 1`, and the cups' inner edges bow outwards by up to 1.6 cm along the inner breast (both ends fixed, so the straps still meet the cup tops), opening the V onto the cleavage.
+
+**Consequences:**
+- Designs without the line are unchanged. No slider was added (the slider count and its layout stay at 40); the control is reached through `.gbody` and `SkinDetail`.
+- The shape is static: there is no garment-driven compression, so the bare body keeps the push-up form when the top is hidden.
+
+**Evidence:** `MIMIC: cleavage pushes the breasts together and up, and keeps the sternum (ADR-0680)`: on average_female and slim_female the apex vertex moves over 4 mm towards the midline and over 2 mm up at +1, and over 4 mm outwards at -1. Skin within 5 mm of the midline moves under 2 mm, both meshes validate, the `.gbody` line round-trips, and athletic_male does not move. On Nova at chest + 11 cm, the front surface rises from 137 mm 2 cm off the midline to 203-205 mm 4-5 cm off it, against 168-181 mm there without the control.
 
 ### ADR-0950: Draco bitstreams with metadata are refused
 

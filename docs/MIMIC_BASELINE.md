@@ -27,11 +27,11 @@ makeup, jewellery, eyewear, clothing, hand pose or night lighting.
 
 ### Nova relic (2026-12-24)
 
-The Nova relic (ADR-0674..0678), rendered with `mimic_look relic=nova pose=relic corr=0 bg=city light=portrait w=400 h=500 ss=2 dist=1.9 ty=-0.27 size=1024`:
+The Nova relic (ADR-0674..0680), rendered with `mimic_look relic=nova pose=relic corr=0 bg=city light=portrait w=400 h=500 ss=2 dist=1.9 ty=-0.27 size=1024`:
 
 ![Nova relic 2026-12-24](images/mimic/nova_relic_2026-12-24.jpg)
 
-Compared with the reference: the outfit pieces (cropped moto jacket with notched lapels, patch and shoulder strap, halter top with straps to the choker, two buckled under-bust straps, low-rise pants and belt, fingerless glove, choker, chain, earring, glasses) and the hand-at-glasses pose are all there. The head is turned 14 degrees towards her right, as in the photo; with that turn the landmark likeness score (`tools/anatomy/fit/likeness.py`, head-and-hand framing) is 3.1% of the eye spacing (eyes 2.5, brows 1.3, nose 3.5, lips 1.7, oval 4.5), against 8.4% with the face square to the camera. Still different: the bob's shading reads grey-blue in patches instead of jet black with a sheen, and the bust and waist are less stylised.
+Compared with the reference: the outfit pieces (cropped moto jacket with notched lapels, patch and shoulder strap, halter top with straps to the choker, two buckled under-bust straps, low-rise pants and belt, fingerless glove, choker, chain, earring, glasses) and the hand-at-glasses pose are all there. The head is turned 14 degrees towards her right, as in the photo; with that turn the landmark likeness score (`tools/anatomy/fit/likeness.py`, head-and-hand framing) is 3.1% of the eye spacing (eyes 2.5, brows 1.3, nose 3.5, lips 1.7, oval 4.5), against 8.4% with the face square to the camera. The halter is a push-up (`detail.cleavage 1`, ADR-0680) whose V opens onto the cleavage. Still different: the bob's shading reads grey-blue in patches instead of jet black with a sheen, and the bust and waist are less stylised.
 
 ## Gap checklist
 

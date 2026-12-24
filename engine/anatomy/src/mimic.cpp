@@ -1815,9 +1815,10 @@ constexpr float kBustLineMin = 0.085f, kBustLineMax = 0.115f;
 // the upper pole, let the lower pole fall further and drop the apex (so the nipple points slightly
 // down); negative values fill the upper pole and lift the apex. The inframammary fold stays put.
 void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J,
-                float ptosis) {
+                float ptosis, float cleavage) {
     if (kside[0] == 0.0f && kside[1] == 0.0f) return;
     ptosis = std::isfinite(ptosis) ? std::clamp(ptosis, -1.0f, 1.0f) : 0.0f;
+    cleavage = std::isfinite(cleavage) ? std::clamp(cleavage, -1.0f, 1.0f) : 0.0f;
     const Vec3 chest = J[std::size_t(layout_index("Chest"))];
     const bool left_is_plus_x = J[std::size_t(layout_index("UpperArm.L"))].x > chest.x;
     const auto smooth = [](float x) {
@@ -1951,6 +1952,33 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
                                                (ptosis >= 0.0f ? 0.25f : 0.1f) * ptosis * (1.0f - smooth(r2 / 0.9f)))
                                         : 0.0f;
             P[p] = q + Vec3{sx * 0.15f * std::max(0.0f, d) * std::max(0.0f, ramp(dx)), -fall, d};
+        }
+        // ADR-0680: cleavage, the shape a push-up top gives. A smooth field over the mound, its
+        // footprint widened towards the sternum, moves the tissue towards the midline (3 cm at +1
+        // on a 19 cm nipple spacing), up 1.8 cm and forward 1 cm; it fades to nothing within 6 cm of
+        // the midline, so the sternum stays put and the inner slopes steepen into a cleft. Negative
+        // values set the mounds apart instead (no lift). Its slope across x stays under 0.8, so the
+        // skin never folds over itself.
+        if (cleavage != 0.0f && k > 0.0f) {
+            const float rm = r_med * 1.4f, gain = std::min(1.0f, k / 0.2f);
+            for (std::uint32_t p = 0; p < A.np; ++p) {
+                const Vec3 q = P[p];
+                const float ax = (q.x - chest.x) * sx;
+                if (ax <= 0.0f) continue;
+                const float ex = ndiv((q.x - c.x) * sx, rm, r_lat), ey = ndiv(q.y - cy, r_down, r_up);
+                const float e2 = ex * ex + ey * ey;
+                if (e2 >= 1.0f) continue;
+                float w = 0;
+                for (std::size_t s = 0; s < 4; ++s) {
+                    const int j = int(A.joints[p][s]);
+                    if (std::find(kExclude.begin(), kExclude.end(), j) != kExclude.end()) w += A.weights[p][s];
+                }
+                const float mask = (1.0f - smooth(w / 0.35f)) * smooth((q.z - chest.z) / 0.06f) * smooth((n[p].z + 0.1f) / 0.6f);
+                const float h = (1.0f - e2) * (1.0f - e2) * mask * smooth(ax / 0.06f) * gain;
+                if (h <= 0.0f) continue;
+                const float lift = std::max(0.0f, cleavage);
+                P[p] = q + Vec3{-sx * cleavage * 0.03f * spread * h, lift * 0.018f * spread * h, lift * 0.01f * h};
+            }
         }
     }
 }
@@ -2748,7 +2776,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
     apply_girths(A, params.girth, girth_side, P, J);
     apply_bust(A, {side_girth(params.girth, girth_side, std::size_t(Girth::Bust), 0),
                    side_girth(params.girth, girth_side, std::size_t(Girth::Bust), 1)},
-               P, J, params.detail.clamped().ptosis);
+               P, J, params.detail.clamped().ptosis, params.detail.clamped().cleavage);
     apply_belly(A, params.belly, P, J);
     const mimic::SkinDetail sd = params.detail.clamped();
     Body::LandmarkFade landmark_fade;
