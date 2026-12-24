@@ -9060,6 +9060,20 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Evidence:** `MIMIC (ADR-0665)` test: the preset validates, chest > 1.3x waist, waist more than 15 cm under and shoulders more than 1.5 cm over `average_male`, designed head identity and face shapes within range, and a `.gbody` round trip keeps the design; the leading woman's test checks waist-to-hip below 0.72, waist 10 cm under `average_female`, neck over 29 cm. The anatomy suite passes.
 
+### ADR-0666: Upper-lid crease in the skin bake
+
+**Status:** Accepted (2026-12-24). Session mimic-anatomy.
+
+**Context:** Close-up renders of the leading presets showed a smooth, unbroken upper lid from lash line to brow; on real faces the levator aponeurosis inserts into the lid skin and forms the supratarsal crease, with the fold of skin above it. Its absence made the eyes read as a doll's. The face controls do not cover the lid fold and the mesh is too coarse there (a few mm per edge) to carry a 1 mm groove.
+
+**Decision:** `SkinShader::crease` places a groove along each upper lid, measured from the lid-margin arc: 2.5 mm above the lash line at the inner corner, rising to 6 mm at the middle of the lid and fading out before the outer canthus. The groove (Gaussian, 1.2 mm, 0.25 mm deep) and a 0.15 mm fold above it go into the normal map in physical millimetres like the fine relief; the albedo darkens and reddens slightly in the groove and the cavity term drops by up to 35 %. Geometry is unchanged.
+
+**Consequences:**
+- The crease is the same for every face (no hooded, double or monolid choice, no control) and does not follow blinks or expressions, because it is baked into the texture; a closed lid keeps the line in place.
+- Bake time and the skin/texture tests are unchanged.
+
+**Evidence:** Close-ups of `leading_male` and `leading_female` before and after ([lid_crease_2026-12-24.jpg](images/mimic/lid_crease_2026-12-24.jpg)); a first try at 8 mm and 0.35 mm read as a drawn line and was softened. The skin, texture and bake tests pass (18 cases).
+
 ### ADR-0680: Cleavage control and Nova's push-up top
 
 **Status:** Accepted (2026-12-24). Session mimic-relics.

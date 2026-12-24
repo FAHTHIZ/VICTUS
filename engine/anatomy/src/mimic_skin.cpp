@@ -309,6 +309,37 @@ public:
         return {(-0.5f * pore + 0.3f * lines + 0.25f * undul - 0.9f * furrow) * look_.pores, pore, undul};
     }
 
+    // Upper-lid crease (supratarsal fold): where the levator's fibres insert into the lid skin, the
+    // skin above folds over the tarsal plate. It follows the lash line about 8 mm above it at
+    // mid-lid (6-8 mm in men, 8-10 mm in women of European descent) and runs closer to the margin
+    // towards both canthi. Returns its height in metres (a groove about 0.35 mm deep with the fold
+    // above it rising 0.15 mm) and `groove` (0..1) for its shading. Zero away from the eyes.
+    float crease(Vec3 p, float& groove) const {
+        groove = 0;
+        float h = 0;
+        const float mm = L_.mm;
+        for (int k = 0; k < 2; ++k) {
+            const Landmarks::Rim& R = L_.eye_rim[k];
+            if (!R.ok) continue;
+            const Vec3 mid = (R.medial + R.lateral) * 0.5f;
+            if (math::length(p - mid) > 26 * mm || p.z < mid.z - 12 * mm || p.y < mid.y - 2 * mm) continue;
+            const float side = k == 0 ? 1.0f : -1.0f;
+            const float span = std::max(std::abs(R.lateral.x - R.medial.x), 10 * mm);
+            const float t = (p.x - R.medial.x) * side / span; // 0 medial .. 1 lateral (unclamped)
+            Vec3 at;
+            const float du = arc_distance(R.arc[0], p, at);
+            if (p.y < at.y) continue;
+            const float u = std::clamp(0.8f * t + 0.05f, 0.0f, 1.0f);
+            const float H = 2.5f + 3.5f * std::sin(3.14159265f * u); // mm above the lash line
+            const float ends = smooth(-0.05f, 0.12f, t) * smooth(1.08f, 0.85f, t);
+            const float g = std::exp(-std::pow((du - H) / 1.2f, 2.0f)) * ends;
+            const float fold = std::exp(-std::pow((du - H - 1.6f) / 1.4f, 2.0f)) * ends;
+            groove = std::max(groove, g);
+            h += (-0.25f * g + 0.15f * fold) * mm;
+        }
+        return h;
+    }
+
     Shade operator()(Vec3 p, Vec3 nrm, float footprint) const {
         const Vec3 pm = p * (1.0f / L_.mm);
         const Relief rf = relief(p, footprint);
@@ -346,6 +377,10 @@ public:
         c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.86f, 0.80f, 0.86f}, f.under_eye));
         // Upper eyelid: a touch darker and pinker.
         c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.93f, 0.85f, 0.85f}, f.lid));
+        // The lid crease: a soft, slightly pinker shadow line in the fold.
+        float crease_g = 0;
+        crease(p, crease_g);
+        c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.88f, 0.80f, 0.80f}, 0.5f * crease_g));
         // Freckles: small melanin spots on the face and shoulders.
         if (look_.freckles > 0) {
             const float fr = smooth(0.62f - 0.25f * look_.freckles, 0.72f - 0.25f * look_.freckles, m_(pm * (1 / 1.6f))) *
@@ -397,7 +432,7 @@ public:
         rough = lerp(rough, 0.70f, brow);
         rough = lerp(rough, 0.66f, 0.8f * follicle);
         rough += 0.06f * pore;
-        return {c, rf.height, std::clamp(rough, 0.2f, 0.95f), 1.0f - 0.25f * pore};
+        return {c, rf.height, std::clamp(rough, 0.2f, 0.95f), (1.0f - 0.25f * pore) * (1.0f - 0.35f * crease_g)};
     }
 
 private:
@@ -941,6 +976,15 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
                         const float to_units = 1.0f / 0.10f;
                         hx += to_units * (H(p + T * h) - H(p - T * h)) / (2.0f * h);
                         hy += to_units * (H(p + B * h) - H(p - B * h)) / (2.0f * h);
+                    }
+                    {
+                        // Lid crease relief, in metres like the fine relief above.
+                        float g = 0;
+                        if (shade.crease(p, g) != 0.0f || g > 0) {
+                            const float to_units = 1.0f / 0.10f;
+                            hx += to_units * (shade.crease(p + T * h, g) - shade.crease(p - T * h, g)) / (2.0f * h);
+                            hy += to_units * (shade.crease(p + B * h, g) - shade.crease(p - B * h, g)) / (2.0f * h);
+                        }
                     }
                     if (areola.any) {
                         const float pig = areola.pigment(p);
