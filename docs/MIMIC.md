@@ -618,6 +618,14 @@ python3 tools/anatomy/fit/likeness.py photo.landmarks fit.landmarks  # % of eye 
 
 The landmark table (`src/mimic_landmarks.inc`) is regenerated with `tools/anatomy/fit/bake_landmarks.py` when the head topology changes. Landmarks only constrain shape; skin, eyes, makeup and hair come from the look.
 
+`photo_fit` matches landmarks on a neutral head. `tools/anatomy/fit/likeness_tune.py` (ADR-0683) refines a finished design as it is shown, with its hair, glasses, makeup, pose and lighting. It tries each `face.*` line at plus and minus a step, renders it with `mimic_look recipe=`, scores it with the likeness metric, and keeps a change when the overall score falls by at least 0.02. The step halves after a pass that brings no improvement. The best design is written after every improvement.
+
+```sh
+python3 tools/anatomy/fit/likeness_tune.py nova.gbody photo.jpg --model face_landmarker.task \
+    --look build/rel/bin/mimic_look --out tuned.gbody --passes 2 \
+    --look-args "relic=nova pose=relic corr=0 light=portrait w=800 h=1000 ss=1 dist=2.0 ty=-0.22 size=512"
+```
+
 ## Makeup and groom side-sweep (ADR-0671, ADR-0672)
 
 `SkinLook::makeup` (`mimic::Makeup`) paints liner (with width, wing and lower liner), eye shadow, lipstick with gloss, blush and mascara into the skin albedo/roughness. The masks follow the real eyelid rims of the generated head (taken from the lash rig) and the lip landmarks, so they track the face shape. `mimic::makeup_controls()` lists the sliders. In `.gbody` the keys are `makeup.<name> = value` and `makeup.<name>_color = r g b`. `mimic::apply_mascara` darkens and thickens the lashes.

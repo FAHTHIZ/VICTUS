@@ -845,8 +845,8 @@ detail.ptosis -1
 detail.cleavage 1
 detail.bust_height 1
 head_size 1
-face.nose_width 0.329
-face.nose_length 0.0533
+face.nose_width 0.629
+face.nose_length 0.6533
 face.nose_projection -0.0325
 face.nose_bridge -0.22316583
 face.cheekbones 0.339
@@ -854,9 +854,9 @@ face.cheek_fullness 0.160758
 face.jaw_width -0.399
 face.chin_projection 0.04194131
 face.chin_height 0.00905
-face.chin_width -0.48
-face.upper_lip -0.129
-face.lower_lip 0.787
+face.chin_width -0.18
+face.upper_lip 0.171
+face.lower_lip 1
 face.mouth_width -0.145
 face.brow_ridge -0.51
 face.forehead -0.20871648

@@ -9187,6 +9187,16 @@ The new fields are in the settings hash, so a change rebuilds the layer's chunks
 
 **Consequences:** The test "MIMIC: bust_height moves the breast mound and its fold, not the sternum or the arms (ADR-0682)" checks that the apex rises and falls by more than 1.2 cm, the midline and upper arm move by less than 2 mm, the masculine chest stays put, and the field round-trips through `.gbody`. Clothing fitted afterwards (the halter top, jacket) follows the new shape. The nipple marks are placed after the shift and stay on the apex.
 
+### ADR-0683: Likeness tuner for finished designs
+
+**Status:** Accepted (2026-12-24). Session mimic-relics.
+
+**Context:** `photo_fit` (ADR-0670) fits the face to photo landmarks on a bare, neutral head. A finished relic is seen with hair over the brow, glasses, makeup, a turned head and portrait lighting, and the landmarks a detector finds on that render drift from the fit. Hand-tuning 21 face shapes against the likeness score is slow.
+
+**Decision:** `tools/anatomy/fit/likeness_tune.py` runs coordinate descent over a `.gbody`'s `face.*` lines (or any `--keys`). Each control is tried at plus and minus a step (0.3 by default, halved after a pass with no gain) and clamped to -1..1. The design is rendered with `mimic_look recipe=`, scored with likeness.py's metric (MediaPipe landmarks, similarity-aligned, RMS in percent of eye spacing), and a change is kept when the score falls by at least 0.02. The best design is written after every improvement.
+
+**Consequences:** Two passes over Nova at the review framing took her score from 4.26% to 3.56% (nose width 0.33 to 0.63, nose length 0.05 to 0.65, chin width -0.48 to -0.18, upper lip -0.13 to 0.17, lower lip 0.79 to 1). The face was checked by eye against the photo. The metric removes 2D position, scale and roll but not yaw, so the render must match the photo's head turn. It is a review tool with no unit test, and it needs mediapipe and a face_landmarker model.
+
 ### ADR-0950: Draco bitstreams with metadata are refused
 
 **Status:** Accepted (2026-12-23). Amends ADR-0801 (Draco glTF decoding). Session engine-studio-ux-2.
