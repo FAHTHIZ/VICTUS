@@ -306,7 +306,7 @@ struct FibreOptions {
     float tip_taper{0.25f};       // fraction of the fibre over which it tapers to a quarter of its radius
     float segment_mm{2.5f};       // target point spacing along a fibre
     float flyaways{1.0f};         // strays that leave the lock (0 none, 1 about 1.5 %)
-    float wander{1.0f};           // slow per-fibre wander about the lock (0 = rigid locks)
+    float wander{0.5f};           // slow per-fibre wander about the lock (0 = rigid locks)
     float color_variation{0.12f}; // per-fibre brightness variation (log-normal sigma)
     std::uint32_t max_fibres{400000};
     [[nodiscard]] bool operator==(const FibreOptions&) const noexcept = default;

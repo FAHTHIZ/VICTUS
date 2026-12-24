@@ -256,6 +256,9 @@ int main(int argc, char** argv) {
         else if (k == "hair_tilt") fibre_look.alpha_deg = f;
         else if (k == "hair_ms") fibre_look.ms = f;
         else if (k == "hair_shadow") fibre_look.shadow_k = f;
+        else if (k == "hair_wide") fibre_look.wide = f != 0.0f;
+        else if (k == "fibre_wander") fibre_opt.wander = f;
+        else if (k == "fibre_fly") fibre_opt.flyaways = f;
         else if (k == "hair_len") hair_len = f;
         else if (k == "hair_density") hair_density = f; // cards per area (HairOptions::density)
         else if (k == "hair_seed") hair_seed = std::uint32_t(f);
@@ -527,6 +530,8 @@ int main(int argc, char** argv) {
     }
     // ADR-0784: the scalp groom as fibres, grown from the same locks as the cards (which are hidden).
     mimic::HairFibres hair_fib;
+    std::vector<float> scalp_tint;
+    Vec3 scalp_rgb{};
     std::vector<Vec3> fib_pos;
     if (fibres && grown_hair) {
         const auto f0 = std::chrono::steady_clock::now();
@@ -534,6 +539,10 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "fibres %zu, %zu points, %.0f ms\n", hair_fib.fibres(), hair_fib.points.size(),
                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - f0).count());
         fib_pos = hair_fib.points;
+        // Under fibres, the scalp is painted with the root colour as productions do (a bare
+        // scalp shows through partings and the crown as bright skin).
+        scalp_tint = mimic::scalp_mask(body);
+        scalp_rgb = Vec3{grown_hair->color[0], grown_hair->color[1], grown_hair->color[2]};
         hide += hide.empty() ? ",hair_scalp,hair_strands," : "hair_scalp,hair_strands,";
     } else if (fibres) std::fprintf(stderr, "fibres=1 needs scalp hair (hair= or a recipe with hair.style)\n");
     if (pose_id == "none") pose_id.clear(), recipe_pose = {};
@@ -699,6 +708,29 @@ int main(int argc, char** argv) {
         return float(lit) / float(all);
     };
     const auto key_vis = [&](Vec3 p, Vec3 n) { return key_vis_opaque(p, n) * hair_vis(p); };
+    // The body's shadow on fibres: fibres lie within millimetres of the scalp at every angle to
+    // the light, so the surface kernel's 4 mm bias and coarse taps band them. Offset 12 mm toward
+    // the light (hair shadows itself through the deep maps) and filter bilinearly.
+    const auto fibre_opaque_vis = [&](Vec3 p) {
+        if (smap.empty()) return 1.0f;
+        const Vec3 q = p + key * 0.012f;
+        const float cx = (math::dot(q, lx) - sm_x0) * sm_scale - 0.5f, cy = (math::dot(q, ly) - sm_y0) * sm_scale - 0.5f;
+        const float d = math::dot(q, key);
+        float lit = 0, all = 0;
+        for (int j = -2; j <= 2; ++j)
+            for (int i = -2; i <= 2; ++i) {
+                const float sx = cx + float(i), sy = cy + float(j);
+                const int x0 = int(std::floor(sx)), y0 = int(std::floor(sy));
+                const float fx = sx - float(x0), fy = sy - float(y0);
+                for (int k = 0; k < 4; ++k) {
+                    const int x = x0 + (k & 1), y = y0 + (k >> 1);
+                    const float w = ((k & 1) ? fx : 1 - fx) * ((k >> 1) ? fy : 1 - fy);
+                    all += w;
+                    if (x < 0 || y < 0 || x >= kSM || y >= kSM || smap[std::size_t(y) * kSM + std::size_t(x)] <= d) lit += w;
+                }
+            }
+        return all > 0 ? lit / all : 1.0f;
+    };
     const auto project = [&](Vec3 p, float& sx, float& sy, float& z) {
         const Vec3 r = p - eye;
         z = math::dot(r, fwd);
@@ -798,6 +830,11 @@ int main(int argc, char** argv) {
                         alb = Vec3{alb.x * s2l(std::uint8_t(c[0] * 255)), alb.y * s2l(std::uint8_t(c[1] * 255)), alb.z * s2l(std::uint8_t(c[2] * 255))};
                     }
                     if (clay && part.name == "skin") alb = Vec3{0.42f, 0.42f, 0.42f};
+                    if (skin && !scalp_tint.empty() && id[0] < scalp_tint.size() && id[1] < scalp_tint.size() && id[2] < scalp_tint.size()) {
+                        const float m = std::clamp(scalp_tint[id[0]] * w0 + scalp_tint[id[1]] * w1 + scalp_tint[id[2]] * w2, 0.0f, 1.0f);
+                        const float k = 0.9f * m * m * (3 - 2 * m);
+                        alb = alb * (1 - k) + (scalp_rgb * 1.6f + Vec3{0.01f, 0.008f, 0.007f}) * k;
+                    }
                     float rough = part.roughness, ao = 1;
                     if (to.t) {
                         const auto o = to.at(u, v);
@@ -984,7 +1021,7 @@ int main(int argc, char** argv) {
         std::vector<review_fibre::Light> lts{{key, key_rad, true}, {fill, fill_rad, false}, {rim, rim_rad, false}};
         std::vector<const review_fibre::DeepMap*> mp{&fib_maps[0], &fib_maps[1], &fib_maps[2]};
         fibre_look.ambient = Vec3{ambient, ambient * 1.05f, ambient * 1.2f};
-        (void)review_fibre::render(hair_fib, fib_segs, cam, lts, mp, [&](Vec3 p) { return key_vis_opaque(p, Vec3{0, 0, 0}); }, fibre_look, col, depth);
+        (void)review_fibre::render(hair_fib, fib_segs, cam, lts, mp, fibre_opaque_vis, fibre_look, col, depth);
         std::fprintf(stderr, "fibres drawn %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - r0).count());
     }
     std::vector<std::uint8_t> rgb(std::size_t(OW * OH * 3));

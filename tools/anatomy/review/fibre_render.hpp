@@ -49,12 +49,13 @@ struct Camera {
 };
 
 struct Look {
-    float beta_m{0.28f}, beta_n{0.35f}, alpha_deg{2.5f};
-    float shadow_k{0.9f};   // optical depth per unit of projected fibre area
+    float beta_m{0.2f}, beta_n{0.35f}, alpha_deg{2.5f};
+    float shadow_k{0.4f};   // optical depth per unit of projected fibre area (fibres pass some light on)
     float ms{1.0f};         // multiple scattering strength
     Vec3 ambient{0.05f, 0.055f, 0.065f};
     float root_dark{0.35f}; // roots darker (scalp occlusion and the root tone)
     float tip_light{0.0f};  // tips lighter (from the groom's tips control)
+    bool wide{true};        // integrate h for sub-pixel fibres (noise-free; 8 BSDF taps)
 };
 
 // Deep opacity map along one light.
@@ -101,6 +102,8 @@ struct Segs {
     std::vector<float> R;    // radius per point
     std::vector<std::uint32_t> fibre_of_point;
     std::vector<std::uint32_t> seg; // segment start point index (segment = seg, seg + 1)
+    std::vector<Vec3> T;     // smooth tangent per point (central differences), so highlights do
+                             // not step from segment to segment
 };
 
 inline Segs segments(const gamut::anatomy::mimic::HairFibres& f, std::vector<Vec3> posed) {
@@ -113,6 +116,15 @@ inline Segs segments(const gamut::anatomy::mimic::HairFibres& f, std::vector<Vec
             s.fibre_of_point[k] = std::uint32_t(i);
             if (k + 1 < f.first[i + 1]) s.seg.push_back(k);
         }
+    s.T.resize(s.P.size());
+    for (std::size_t i = 0; i + 1 < f.first.size(); ++i) {
+        const std::uint32_t a = f.first[i], b = f.first[i + 1];
+        for (std::uint32_t k = a; k < b; ++k) {
+            const Vec3 d = s.P[std::min(k + 1, b - 1)] - s.P[k > a ? k - 1 : a];
+            const float l = std::sqrt(gamut::math::dot(d, d));
+            s.T[k] = l > 1e-12f ? d / l : Vec3{0, -1, 0};
+        }
+    }
     return s;
 }
 
@@ -276,7 +288,7 @@ inline std::vector<float> render(const gamut::anatomy::mimic::HairFibres& fib, c
                     // fibres any h in the pixel is equally likely, so it is drawn at random.
                     float h;
                     if (w > 1.5f) h = std::clamp(2.0f * d / w, -0.999f, 0.999f);
-                    else h = 2.0f * hash(si * 9781u + std::uint32_t(pi) * 6271u) - 1.0f;
+                    else h = look.wide ? 2.0f : 2.0f * hash(si * 9781u + std::uint32_t(pi) * 6271u) - 1.0f; // 2: integrate h
                     frags.push_back({std::uint32_t((y - py0) * TS + (x - px0)), z, cov, u, h, si});
                 }
         }
@@ -294,7 +306,7 @@ inline std::vector<float> render(const gamut::anatomy::mimic::HairFibres& fib, c
                 const std::uint32_t a = s.seg[fr.seg], b = a + 1;
                 const std::uint32_t fi = s.fibre_of_point[a];
                 const Vec3 P = s.P[a] + (s.P[b] - s.P[a]) * fr.u;
-                const Vec3 T = normalize(s.P[b] - s.P[a]);
+                const Vec3 T = normalize(s.T[a] * (1.0f - fr.u) + s.T[b] * fr.u);
                 const Vec3 V = normalize(cam.eye - P);
                 const fb::Lobes& L = lobes[fi];
                 const std::uint32_t f0 = fib.first[fi], f1 = fib.first[fi + 1];
@@ -307,7 +319,7 @@ inline std::vector<float> render(const gamut::anatomy::mimic::HairFibres& fib, c
                     const float ov = lt.opaque_shadow && opaque_vis ? opaque_vis(P) : 1.0f;
                     // Single scattering: blocked by the fibres in front of the light.
                     const float t_single = std::exp(-look.shadow_k * n);
-                    const fb::Rgb f = fb::eval(L, T, V, lt.dir, fr.h);
+                    const fb::Rgb f = fr.h > 1.5f ? fb::eval_wide(L, T, V, lt.dir, true) : fb::eval(L, T, V, lt.dir, fr.h);
                     // Multiple scattering (dual scattering in spirit): light forward-scattered
                     // through n fibres, each passing on about the colour's share, spread
                     // diffusely and returned with the colour.
@@ -319,7 +331,7 @@ inline std::vector<float> render(const gamut::anatomy::mimic::HairFibres& fib, c
                     c = c + fb::Rgb{tot.r * lt.rad.x, tot.g * lt.rad.y, tot.b * lt.rad.z} * ov;
                 }
                 // Environment: the colour's diffuse share plus a dim sky seen in the R lobe.
-                const fb::Rgb sky = fb::eval(L, T, V, normalize(Vec3{0, 1, 0.3f}), fr.h);
+                const fb::Rgb sky = fb::eval(L, T, V, normalize(Vec3{0, 1, 0.3f}), fr.h > 1.5f ? 0.0f : fr.h);
                 const float occl = 0.35f + 0.65f * tr; // fibres behind other fibres see less sky
                 c = c + fb::Rgb{look.ambient.x * (base.x + sky.r), look.ambient.y * (base.y + sky.g), look.ambient.z * (base.z + sky.b)} * occl;
                 // Roots sit in the scalp's shade and carry the darker root tone.

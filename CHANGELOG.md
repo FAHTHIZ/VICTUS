@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC fibre review renders are smoother and glossier (ADR-0785): smooth fibre tangents, shading integrated across sub-pixel fibres, lighter hair self-shadowing and a root-tinted scalp under the fibres.
 - Project tests drive analog sticks (`t:axis`), the mouse (`t:mouse_to`, `t:mouse_by`), the wheel (`t:scroll`) and typed text (`t:type`), and run at any frame rate (`T.fps`, `gamut test --fps`); scripts read typed text with `input.text()` (ADR-1056).
 - Trigger Show and Hide also switch particle emitters (Hide clears live particles) and 3D text under the target, and `entity:set_visible` works on an emitter (ADR-1055).
 - The in-game developer console has game commands: `scene.list`, `scene.load <name>`, `scene.reload`, `scene.current`, `game.paused`, `physics.gravity` and `stats` (ADR-1054).

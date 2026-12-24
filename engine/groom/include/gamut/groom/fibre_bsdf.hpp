@@ -197,12 +197,18 @@ inline float wrap_pi(float x) {
 }
 
 // Average over h of eval (Gauss-Legendre in h): the response of a whole fibre seen at a
-// distance where it is narrower than a pixel. 8 nodes are within 1 % of a fine quadrature.
-[[nodiscard]] inline Rgb eval_wide(const Lobes& L, math::Vec3 t, math::Vec3 wo, math::Vec3 wi) {
+// distance where it is narrower than a pixel. 8 nodes are within 1 % of a fine quadrature;
+// `fast` takes 4 (a few % off at grazing, a factor 2 cheaper).
+[[nodiscard]] inline Rgb eval_wide(const Lobes& L, math::Vec3 t, math::Vec3 wo, math::Vec3 wi, bool fast = false) {
     static constexpr float x[4] = {0.1834346425f, 0.5255324099f, 0.7966664774f, 0.9602898565f};
     static constexpr float w[4] = {0.3626837834f, 0.3137066459f, 0.2223810345f, 0.1012285363f};
+    static constexpr float x4[2] = {0.3399810436f, 0.8611363116f};
+    static constexpr float w4[2] = {0.6521451549f, 0.3478548451f};
     Rgb s{};
-    for (int k = 0; k < 4; ++k) s = s + (eval(L, t, wo, wi, x[k]) + eval(L, t, wo, wi, -x[k])) * w[k];
+    if (fast)
+        for (int k = 0; k < 2; ++k) s = s + (eval(L, t, wo, wi, x4[k]) + eval(L, t, wo, wi, -x4[k])) * w4[k];
+    else
+        for (int k = 0; k < 4; ++k) s = s + (eval(L, t, wo, wi, x[k]) + eval(L, t, wo, wi, -x[k])) * w[k];
     return s * 0.5f;
 }
 
