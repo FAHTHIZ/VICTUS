@@ -446,7 +446,7 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
                            "Assign an existing model to the Animator's clip_source, or clear it.", c.clip_source);
                 } else if (const auto src = anim_sets(c.clip_source), tgt = c.model.is_nil() ? nullptr : anim_sets(c.model);
                            src && tgt) {
-                    retargeted = animation::retarget_set(*src, *tgt);
+                    retargeted = animation::retarget_set(*src, *tgt, {.bone_map = animation::parse_bone_map(c.bone_map)});
                     if (!retargeted)
                         entity(Severity::Warning, e,
                                who(e) + ": no bone of clip_source " + c.clip_source.to_string() + " matches the model's bones",

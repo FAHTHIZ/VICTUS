@@ -299,6 +299,12 @@ void Editor::draw_animation_panel() {
             return;
         }
     }
+    draw_retarget_section(e);
+    a = s.world().get<animation::AnimatorComponent>(e);
+    if (!a) {
+        ImGui::End();
+        return;
+    }
     if (a->controller.empty()) {
         ImGui::TextDisabled("No controller: set the Animator's controller to a .vanim asset");
         ImGui::TextDisabled("(drag one from the Assets panel onto the field), or make one:");

@@ -56,6 +56,36 @@ Quat sign_align(Quat q, Quat ref) {
 
 } // namespace
 
+std::vector<std::pair<std::string, std::string>> parse_bone_map(std::string_view text) {
+    const auto trim = [](std::string_view v) {
+        while (!v.empty() && std::isspace(static_cast<unsigned char>(v.front()))) v.remove_prefix(1);
+        while (!v.empty() && std::isspace(static_cast<unsigned char>(v.back()))) v.remove_suffix(1);
+        return v;
+    };
+    std::vector<std::pair<std::string, std::string>> out;
+    while (!text.empty()) {
+        const std::size_t end = text.find_first_of(";\n");
+        const std::string_view entry = text.substr(0, end);
+        text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+        const std::size_t eq = entry.find('=');
+        if (eq == std::string_view::npos) continue;
+        const std::string_view to = trim(entry.substr(0, eq)), from = trim(entry.substr(eq + 1));
+        if (to.empty() || from.empty()) continue;
+        std::erase_if(out, [&](const auto& p) { return p.first == to; }); // last entry wins
+        out.emplace_back(std::string(to), std::string(from));
+    }
+    return out;
+}
+
+std::string format_bone_map(std::span<const std::pair<std::string, std::string>> map) {
+    std::string out;
+    for (const auto& [to, from] : map) {
+        if (!out.empty()) out += "; ";
+        out += to + "=" + from;
+    }
+    return out;
+}
+
 std::string normalize_bone_name(std::string_view name) {
     if (const auto cut = name.find_last_of(":|"); cut != std::string_view::npos) name.remove_prefix(cut + 1);
     std::string out;

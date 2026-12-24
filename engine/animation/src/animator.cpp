@@ -36,6 +36,8 @@ void register_components() {
             .field(&AnimatorComponent::model, "model", {.tooltip = "Model asset providing clips", .hint = "model"})
             .field(&AnimatorComponent::clip_source, "clip_source",
                    {.tooltip = "Optional model whose clips are retargeted onto this one by bone name", .hint = "model"})
+            .field(&AnimatorComponent::bone_map, "bone_map",
+                   {.tooltip = "Explicit retarget bones, 'Target=Source' pairs separated by ';' (checked before names)"})
             .field(&AnimatorComponent::clip, "clip", {.tooltip = "Clip to play (state with a controller); changing it cross-fades"})
             .field(&AnimatorComponent::controller, "controller",
                    {.tooltip = "Animation controller (.vanim) relative to the assets folder", .hint = "anim_controller"})
@@ -148,6 +150,7 @@ struct LayerRun {
 struct AnimatorState {
     Entity owner;
     Uuid model, source; // source: AnimatorComponent::clip_source the set was retargeted from
+    std::string bone_map; // AnimatorComponent::bone_map the set was retargeted with
     std::shared_ptr<const AnimationSet> set;
     std::string clip_name;      // clip name last applied (compared with the component)
     std::int32_t current{-1};
@@ -1420,6 +1423,7 @@ struct AnimationSystem::Impl {
     std::unordered_map<Uuid, std::shared_ptr<const AnimationSet>, UuidHash> cache;    // from provider
     struct Retargeted {
         Uuid model, source;
+        std::string bone_map;
         std::shared_ptr<const AnimationSet> set;
     };
     std::vector<Retargeted> retargeted; // model + clip_source -> merged set (ADR-0075)
@@ -1487,14 +1491,15 @@ struct AnimationSystem::Impl {
         auto target = resolve(a.model);
         if (a.clip_source.is_nil() || a.clip_source == a.model || !target) return target;
         for (const Retargeted& r : retargeted)
-            if (r.model == a.model && r.source == a.clip_source) return r.set;
+            if (r.model == a.model && r.source == a.clip_source && r.bone_map == a.bone_map) return r.set;
         std::shared_ptr<const AnimationSet> result = target;
         if (auto src = resolve(a.clip_source); !src) {
             GAMUT_LOG_WARN("animation", "model {}: clip source {} has no animation data (own clips only)",
                             a.model.to_string(), a.clip_source.to_string());
         } else {
             RetargetReport rep;
-            if (auto merged = retarget_set(*src, *target, {}, &rep)) {
+            const RetargetOptions options{.bone_map = parse_bone_map(a.bone_map)};
+            if (auto merged = retarget_set(*src, *target, options, &rep)) {
                 GAMUT_LOG_INFO("animation", "retargeted {} clips from {} onto {} ({}/{} bones mapped)", rep.clips,
                                 a.clip_source.to_string(), a.model.to_string(), rep.mapped_bones, rep.target_bones);
                 result = std::move(merged);
@@ -1503,7 +1508,7 @@ struct AnimationSystem::Impl {
                                 a.model.to_string(), a.clip_source.to_string());
             }
         }
-        retargeted.push_back({a.model, a.clip_source, result});
+        retargeted.push_back({a.model, a.clip_source, a.bone_map, result});
         return result;
     }
 
@@ -1513,12 +1518,13 @@ struct AnimationSystem::Impl {
 
     // Ensures `s` reflects the component (model, bindings, clip). Serial: may read the hierarchy.
     void prepare(Scene& scene, Entity e, AnimatorComponent& a, AnimatorState& s) {
-        if (s.model != a.model || s.source != a.clip_source || !s.set) {
+        if (s.model != a.model || s.source != a.clip_source || s.bone_map != a.bone_map || !s.set) {
             auto set = resolve_for(a);
-            if (set != s.set || s.model != a.model || s.source != a.clip_source) {
+            if (set != s.set || s.model != a.model || s.source != a.clip_source || s.bone_map != a.bone_map) {
                 s = AnimatorState{};
                 s.model = a.model;
                 s.source = a.clip_source;
+                s.bone_map = a.bone_map;
                 s.set = std::move(set);
             }
         }
