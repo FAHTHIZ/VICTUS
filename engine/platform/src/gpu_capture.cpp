@@ -2,7 +2,18 @@
 // RenderDoc in-application API wrapper (ADR-0979).
 #include "gamut/platform/gpu_capture.hpp"
 
+// renderdoc_app.h only knows Windows, Linux, the BSDs and Apple and stops with "Unknown platform"
+// elsewhere. It needs the platform only to pick the calling convention, which is the default
+// one on the web, so the web build borrows the Linux branch for the include (the header stays unmodified).
+#if defined(__EMSCRIPTEN__) && !defined(__linux__)
+#define __linux__ 1
+#define GAMUT_RENDERDOC_LINUX_SHIM
+#endif
 #include "renderdoc_app.h"
+#if defined(GAMUT_RENDERDOC_LINUX_SHIM)
+#undef __linux__
+#undef GAMUT_RENDERDOC_LINUX_SHIM
+#endif
 
 #include <algorithm>
 #include <filesystem>
@@ -35,7 +46,7 @@ void* find_symbol(void* module, const char* name) {
 }
 void* already_loaded(const char* name) { return GetModuleHandleA(name); }
 void* load(const std::string& name) { return LoadLibraryA(name.c_str()); }
-#else
+#elif !defined(__EMSCRIPTEN__) // the web build never loads RenderDoc (see connect)
 void* find_symbol(void* module, const char* name) { return dlsym(module, name); }
 void* already_loaded(const char* name) { return dlopen(name, RTLD_NOW | RTLD_NOLOAD); }
 void* load(const std::string& name) { return dlopen(name.c_str(), RTLD_NOW | RTLD_GLOBAL); }
@@ -76,6 +87,12 @@ std::vector<std::string> GpuCapture::library_candidates() {
 
 GpuCapture GpuCapture::connect(GpuCaptureLoad mode, const std::string& library) {
     GpuCapture out;
+#if defined(__EMSCRIPTEN__)
+    (void)mode;
+    (void)library;
+    out.status_ = "RenderDoc capture is not available in web builds";
+    return out;
+#else
     void* module = nullptr;
     std::string origin;
     for (const char* n : kAttachNames) {
@@ -112,6 +129,7 @@ GpuCapture GpuCapture::connect(GpuCaptureLoad mode, const std::string& library) 
     out = from_api_table(table, origin);
     out.loaded_ = origin.starts_with("loaded");
     return out;
+#endif
 }
 
 GpuCapture GpuCapture::from_api_table(void* table, std::string origin) {
