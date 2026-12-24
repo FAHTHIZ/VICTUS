@@ -623,6 +623,11 @@ public:
     // Viewport debug view (View > Overdraw): editor-only, never saved to the project.
     [[nodiscard]] render::DebugView debug_view() const noexcept { return debug_view_; }
     void set_debug_view(render::DebugView view);
+    // Texels per metre the Texel Density view shows green (ADR-1061; 1..16384, a Studio preference).
+    void set_texel_density_target(float texels_per_metre);
+    [[nodiscard]] float texel_density_target() const noexcept { return texel_density_target_; }
+    // The viewport renderer's current settings (quality tier, debug view, ...).
+    [[nodiscard]] const render::RenderSettings& viewport_render_settings() const;
     // Perspective or an orthographic Top/Front/... view (ADR-0954). Editor only, never saved.
     void set_viewport_view(ViewportView view);
     [[nodiscard]] ViewportView viewport_view() const noexcept { return camera_.view; }
@@ -2882,6 +2887,7 @@ private:
     // Points the database at the preview of texture_preview_ (or the cooked data).
     [[nodiscard]] Status apply_texture_preview();
     render::DebugView debug_view_{render::DebugView::None};
+    float texel_density_target_{512.0f}; // ADR-1061
     void apply_quality();
     void collect_collider_lines(scene::Scene& s); // ADR-0901
     std::vector<physics::DebugLine> collider_scratch_;

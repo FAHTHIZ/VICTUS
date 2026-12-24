@@ -156,3 +156,60 @@ TEST_CASE("gpu debug views: wireframe draws only edges, LOD colouring fills by l
     CHECK(lod_view_color(99).y == lod_view_color(6).y);
     ctx.destroy(cube);
 }
+
+TEST_CASE("gpu debug views: texel density is green on target, blue below, red above, grey untextured (ADR-1061)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    auto cube = ctx.create_mesh(make_cube(), "density_cube").value();
+    Image img;
+    img.width = img.height = 512;
+    img.pixels.assign(std::size_t{512} * 512 * 4, 200);
+    auto tex = ctx.create_texture(img);
+    REQUIRE(tex.ok());
+    // A 2 m face with 0..1 uvs over a 512-texel texture: 256 texels per metre.
+    const Camera3D cam = Camera3D::look_at({0, 0, 3}, {0, 0, 0});
+    const auto centre = [&](float target, bool textured, math::Vec2 uv_scale = {1, 1}) {
+        RenderSettings s = RenderSettings::preset(QualityTier::High);
+        s.debug_view = DebugView::TexelDensity;
+        s.texel_density_target = target;
+        r.set_settings(s);
+        r.reset_history(); // no TAA blend with the previous case
+        Material m;
+        m.base_color = {0.9f, 0.1f, 0.1f, 1}; // never shows in this view
+        if (textured) m.base_color_texture = *tex;
+        m.uv_scale = uv_scale;
+        auto out = test::make_target(W, H);
+        for (int i = 0; i < 2; ++i) {
+            r.begin(cam, DirectionalLight{}, Environment{});
+            r.submit(cube, m, math::Mat4::trs({0, 0, 0}, {}, {2, 2, 2}));
+            auto cmd = dev.begin_commands();
+            REQUIRE(r.render(cmd, out, W, H, rhi::Format::RGBA8_UNORM).ok());
+            cmd.submit_and_wait();
+        }
+        const std::vector<std::uint8_t> px = dev.read_texture(out).value();
+        test::save_output("debug_view_texel_density", W, H, px);
+        dev.destroy(out);
+        return test::pixel(px, W, W / 2, H / 2);
+    };
+    const std::uint32_t on = centre(256.0f, true);
+    CHECK(channel(on, 1) > channel(on, 0) + 60);
+    CHECK(channel(on, 1) > channel(on, 2) + 60);
+    const std::uint32_t low = centre(1024.0f, true); // a quarter of the target
+    CHECK(channel(low, 2) > channel(low, 1) + 60);
+    const std::uint32_t high = centre(64.0f, true); // four times the target
+    CHECK(channel(high, 0) > channel(high, 1) + 60);
+    const std::uint32_t tiled = centre(1024.0f, true, {4, 4}); // tiling 4x raises the density to 1024
+    CHECK(channel(tiled, 1) > channel(tiled, 2) + 60);
+    const std::uint32_t plain = centre(256.0f, false);
+    CHECK(std::abs(channel(plain, 0) - channel(plain, 1)) <= 4);
+    CHECK(std::abs(channel(plain, 1) - channel(plain, 2)) <= 4);
+    CHECK(channel(plain, 0) < 140);
+    CHECK(debug_view_name(DebugView::TexelDensity) == "texel density");
+    CHECK(is_material_debug_view(DebugView::TexelDensity));
+    dev.destroy(*tex);
+    ctx.destroy(cube);
+}

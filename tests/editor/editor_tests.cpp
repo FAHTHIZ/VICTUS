@@ -465,6 +465,29 @@ TEST_CASE("editor: overdraw view toggles the viewport debug view without touchin
     CHECK(h.ed->render_stats().main_batches > 0);
 }
 
+TEST_CASE("editor: Texel Density view mode with a saved target (ADR-1061)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Density", "Density", "3d").ok());
+    auto& ed = *h.ed;
+    CHECK(ed.texel_density_target() == doctest::Approx(512.0f));
+    ed.set_debug_view(render::DebugView::TexelDensity);
+    ed.set_texel_density_target(256.0f);
+    h.frames(2); // the legend in the viewport corner
+    CHECK(ed.viewport_render_settings().texel_density_target == doctest::Approx(256.0f));
+    CHECK(ed.viewport_render_settings().debug_view == render::DebugView::TexelDensity);
+    ed.set_texel_density_target(1e9f); // clamped
+    CHECK(ed.texel_density_target() == doctest::Approx(16384.0f));
+    ed.set_texel_density_target(256.0f);
+    const auto prefs = fs::read_text(ed.preferences_file());
+    REQUIRE(prefs);
+    CHECK(prefs->find("\"texel_density\"") != std::string::npos);
+    ed.set_debug_view(render::DebugView::None);
+    ed.set_texel_density_target(512.0f);
+    h.frames(1);
+}
+
 TEST_CASE("editor: input actions panel edits, captures bindings and saves the project") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;

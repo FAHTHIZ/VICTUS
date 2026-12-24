@@ -344,6 +344,8 @@ void Editor::load_preferences() {
         gizmo_.steps.rotate_degrees = std::clamp(sn["rotate"].as_float(gizmo_.steps.rotate_degrees), 0.1f, 180.0f);
         gizmo_.steps.scale = std::clamp(sn["scale"].as_float(gizmo_.steps.scale), 0.001f, 10.0f);
     }
+    if (const json::Value& td = (*doc)["texel_density"]; td.is_number()) // ADR-1061
+        texel_density_target_ = std::clamp(td.as_float(512.0f), 1.0f, 16384.0f);
     if (const json::Value& mp = (*doc)["material_preview"]; mp.is_object()) { // ADR-1060
         const int shape = static_cast<int>(mp["shape"].as_int(0)), light = static_cast<int>(mp["light"].as_int(0));
         if (shape >= 0 && shape < static_cast<int>(MaterialPreviewShape::Count))
@@ -414,6 +416,7 @@ void Editor::save_preferences() const {
         sn.set("scale", static_cast<double>(gizmo_.steps.scale));
         doc.set("snap", std::move(sn));
     }
+    if (texel_density_target_ != 512.0f) doc.set("texel_density", static_cast<double>(texel_density_target_));
     if (material_preview_shape_ != MaterialPreviewShape::Sphere || material_preview_light_ != MaterialPreviewLight::Studio) {
         json::Value mp = json::Value::object();
         mp.set("shape", static_cast<double>(material_preview_shape_));

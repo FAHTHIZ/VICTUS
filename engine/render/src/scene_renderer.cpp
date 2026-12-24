@@ -781,6 +781,7 @@ std::string_view debug_view_name(DebugView v) noexcept {
     case DebugView::LightingOnly: return "lighting only";
     case DebugView::Wireframe: return "wireframe";
     case DebugView::Lod: return "LOD colouring";
+    case DebugView::TexelDensity: return "texel density";
     }
     return "lit";
 }
@@ -959,7 +960,9 @@ RenderSettings RenderSettings::sanitized() const noexcept {
     s.foliage_distance_scale = std::isfinite(s.foliage_distance_scale) ? std::clamp(s.foliage_distance_scale, 0.25f, 1.0f) : 1.0f;
     s.foliage_shadow_fraction = std::isfinite(s.foliage_shadow_fraction) ? std::clamp(s.foliage_shadow_fraction, 0.0f, 1.0f) : 1.0f;
     s.shadow_lod_texels = std::isfinite(s.shadow_lod_texels) ? std::clamp(s.shadow_lod_texels, 0.0f, 8.0f) : 1.0f;
-    if (static_cast<std::uint8_t>(s.debug_view) > static_cast<std::uint8_t>(DebugView::Lod)) s.debug_view = DebugView::None;
+    if (static_cast<std::uint8_t>(s.debug_view) > static_cast<std::uint8_t>(DebugView::TexelDensity)) s.debug_view = DebugView::None;
+    s.texel_density_target =
+        std::isfinite(s.texel_density_target) ? std::clamp(s.texel_density_target, 1.0f, 16384.0f) : 512.0f;
     if (is_material_debug_view(s.debug_view)) {
         // Surface data views (ADR-0567) show raw values: nothing may add light or haze on top.
         s.bloom = false;
@@ -5168,6 +5171,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     // its colour and the hair behind it shows only where the front is sparse.
     lighting.view_params.y = hair_blend_active_ ? 1.0f : 0.0f;
     lighting.view_params.z = 1.0f / 0.004f;
+    lighting.view_params.w = S.texel_density_target; // ADR-1061
     lighting.cluster_grid = {static_cast<float>(clusters.grid.tiles_x), static_cast<float>(clusters.grid.tiles_y),
                              static_cast<float>(clusters.grid.slices), static_cast<float>(clusters.grid.max_lights_per_cluster)};
     lighting.cluster_depth = {clusters.z_near, static_cast<float>(clusters.grid.slices) / std::log(clusters.z_far / clusters.z_near), 0, 0};

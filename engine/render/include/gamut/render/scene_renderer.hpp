@@ -771,13 +771,17 @@ enum class QualityTier : std::uint8_t { Low, Medium, High, Ultra };
 // level of detail it draws this frame (0 white, 1 red, 2 green, 3 blue, 4 yellow, 5 magenta,
 // 6+ cyan), faceted for shape, with its edges on top. Both show meshes only (no particles, sky,
 // water or decals) and skip the lit passes.
-enum class DebugView : std::uint8_t { None, Overdraw, BaseColor, Normals, Roughness, Metallic, LightingOnly, Wireframe, Lod };
+// TexelDensity (ADR-1061): base-colour texels per metre against RenderSettings::texel_density_target,
+// blue below half, green on target, red above twice, with a checker of 32-texel cells; untextured
+// surfaces are grey.
+enum class DebugView : std::uint8_t { None, Overdraw, BaseColor, Normals, Roughness, Metallic, LightingOnly, Wireframe, Lod, TexelDensity };
 // The fill colour of the Lod view for a level (linear RGB).
 [[nodiscard]] math::Vec3 lod_view_color(std::uint32_t lod) noexcept;
 [[nodiscard]] std::string_view debug_view_name(DebugView v) noexcept;
 // True for the views that show raw surface data (BaseColor, Normals, Roughness, Metallic).
 [[nodiscard]] constexpr bool is_material_debug_view(DebugView v) noexcept {
-    return v == DebugView::BaseColor || v == DebugView::Normals || v == DebugView::Roughness || v == DebugView::Metallic;
+    return v == DebugView::BaseColor || v == DebugView::Normals || v == DebugView::Roughness || v == DebugView::Metallic ||
+           v == DebugView::TexelDensity;
 }
 [[nodiscard]] std::string_view quality_tier_name(QualityTier t) noexcept; // settings id: "low" .. "ultra"
 [[nodiscard]] std::string_view quality_tier_label(QualityTier t) noexcept; // for UI: "Low" .. "Ultra"
@@ -995,6 +999,9 @@ struct RenderSettings {
     // counts. Depth complexity, not shaded fragments: the depth pre-pass and early-z reject many of
     // these layers in the normal image.
     DebugView debug_view{DebugView::None};
+    // Texels per metre the TexelDensity view shows as green (ADR-1061; 1..16384). 512 is a common
+    // first-person target (Unreal's and most studios' 5.12 px/cm); third-person games often use 256.
+    float texel_density_target{512.0f};
     // Volumetric fog (ADR-0098; scenes enable it through Environment::volumetric_fog): froxel tile
     // size in render pixels (4..64; the grid is capped at 160x90) and depth slices (16..128).
     // Low: off. Medium 16 px / 48 slices, High 16 / 64, Ultra 8 / 96.

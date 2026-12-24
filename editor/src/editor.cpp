@@ -2349,6 +2349,7 @@ void Editor::apply_quality() {
     render::RenderSettings settings = render::RenderSettings::preset(quality_);
     if (project_ && project_->settings().render_scale > 0.0f) settings.render_scale = project_->settings().render_scale;
     settings.debug_view = debug_view_;
+    settings.texel_density_target = texel_density_target_;
     view_->renderer().set_settings(settings);
     view_->renderer().reset_adaptation();
 }
@@ -2357,6 +2358,15 @@ void Editor::set_debug_view(render::DebugView view) {
     if (debug_view_ == view) return;
     debug_view_ = view;
     apply_quality();
+}
+
+void Editor::set_texel_density_target(float texels_per_metre) {
+    if (!std::isfinite(texels_per_metre)) return;
+    texels_per_metre = std::clamp(texels_per_metre, 1.0f, 16384.0f);
+    if (texels_per_metre == texel_density_target_) return;
+    texel_density_target_ = texels_per_metre;
+    apply_quality();
+    save_preferences();
 }
 
 Result<render::OverdrawStats> Editor::read_overdraw() { return view_->renderer().read_overdraw(); }
@@ -2493,6 +2503,7 @@ bool Editor::capture_from(const gameplay::InputSource& input) {
 }
 
 const render::SceneStats& Editor::render_stats() const { return view_->renderer().stats(); }
+const render::RenderSettings& Editor::viewport_render_settings() const { return view_->renderer().settings(); }
 
 Status Editor::render(rhi::CommandBuffer& cmd) {
     GAMUT_PROFILE_SCOPE("editor.render");

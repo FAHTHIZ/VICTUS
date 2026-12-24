@@ -978,9 +978,20 @@ void Editor::draw_menu_bar() {
             static constexpr std::pair<const char*, DV> kViews[] = {
                 {"Lit", DV::None},          {"Base Colour", DV::BaseColor}, {"Normals", DV::Normals},
                 {"Roughness", DV::Roughness}, {"Metallic", DV::Metallic},   {"Lighting Only", DV::LightingOnly},
-                {"Overdraw", DV::Overdraw}, {"Wireframe", DV::Wireframe},       {"LOD Colouring", DV::Lod}};
+                {"Overdraw", DV::Overdraw}, {"Wireframe", DV::Wireframe},       {"LOD Colouring", DV::Lod},
+            {"Texel Density", DV::TexelDensity}};
             for (const auto& [label, v] : kViews)
                 if (ImGui::MenuItem(label, nullptr, debug_view_ == v)) set_debug_view(v);
+            if (ImGui::BeginMenu("Texel Density Target")) { // ADR-1061
+                for (const float t : {128.0f, 256.0f, 512.0f, 1024.0f, 2048.0f})
+                    if (ImGui::MenuItem(std::format("{:.0f} texels per metre", static_cast<double>(t)).c_str(), nullptr,
+                                        texel_density_target_ == t)) {
+                        set_texel_density_target(t);
+                        set_debug_view(render::DebugView::TexelDensity);
+                    }
+                ImGui::EndMenu();
+            }
+            kit::tooltip("The density the Texel Density view shows green: 512 suits first-person games, 256 third-person");
             ImGui::EndMenu();
         }
         kit::tooltip("Show one input of the lighting, the triangle edges or each mesh's level of detail instead of the lit image "
@@ -1449,6 +1460,9 @@ void Editor::draw_viewport() {
                 lines.push_back("overdraw view: layers per pixel, black 0  blue 1  green 2  yellow 3  orange 4  red 5-7  white 8+");
             if (!two_d && debug_view_ == render::DebugView::Lod)
                 lines.push_back("LOD colouring: level drawn, white 0  red 1  green 2  blue 3  yellow 4  magenta 5  cyan 6+");
+            if (!two_d && debug_view_ == render::DebugView::TexelDensity)
+                lines.push_back(std::format("texel density: {:.0f} texels/m green, blue below half, red above twice, grey untextured",
+                                            static_cast<double>(view_->renderer().settings().texel_density_target)));
             // A one-line summary sits in the top-right corner, away from the gizmo strip (top left)
             // and the game's own HUD and control hints (along the bottom); hovering it opens every
             // line above (Unity's Stats and Godot's View Information overlays work the same way).
@@ -1468,7 +1482,8 @@ void Editor::draw_viewport() {
             const float left_tools = (play_state_ == PlayState::Editing ? gizmo_strip_width() : 0.0f) + game_view_picker_width();
             const ImVec2 s0(std::max(origin.x + pad + left_tools, s1.x - s_size.x - pad * 2.0f), pill_y);
             const bool corner_hovered = ImGui::IsMouseHoveringRect(s0, s1);
-            const bool show_all = debug_view_ == render::DebugView::Overdraw || debug_view_ == render::DebugView::Lod || corner_hovered;
+            const bool show_all = debug_view_ == render::DebugView::Overdraw || debug_view_ == render::DebugView::Lod ||
+                                  debug_view_ == render::DebugView::TexelDensity || corner_hovered;
             // While playing, the game's own HUD owns the corners (score, lives, health bars): the
             // summary appears only when the pointer is in that corner (ADR-0397).
             // ADR-0402 moved the summary into the tool bar above the image, so it is shown in Play too.

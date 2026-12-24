@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1061: Texel density view mode
+
+**Status:** Accepted (2026-12-24). Extends ADR-0567 and ADR-0806; closes the texel-density part of audit R1.
+
+**Context.** View > View Mode had Lit, surface data, lighting only, overdraw, wireframe and LOD colouring, but no way to see whether textures are spread evenly across a level. Mismatched texel density (a sharp crate next to a blurry wall) is one of the most common art review notes. Unreal's texture streaming accuracy views, Unity's Mipmaps scene view and the checker materials studios assign during blockout all serve this.
+
+**Decision.** `DebugView::TexelDensity` (pbr.frag view 9) colours each pixel by base-colour texels per metre of surface: the texel coordinate's screen derivatives give the area in texels, the world position's give the area in square metres, and the square root of their ratio is the density. This includes the material's `uv_scale` and is the mean density of stretched UVs. Triplanar materials use texture size times repeats per metre. The colour is green at `RenderSettings::texel_density_target` (default 512, clamped 1 to 16384), shading to blue at half or less and red at twice or more on a log scale. A checker of 32-texel cells shows stretching and seams, and untextured surfaces are dark grey. It counts as a surface-data view, so exposure, tone mapping, bloom and fog are skipped. Studio adds it to View Mode, the viewport combo and the command palette, with View > View Mode > Texel Density Target (128 to 2048, a Studio preference) and a legend in the viewport corner.
+
+**Consequences.** Artists can check density across a scene at a glance. Not covered: per-mip streaming accuracy, density from the normal or other maps (only base colour is measured), and terrain, particles, water and decals, which draw as usual. Evidence: `gamut_gpu_tests` "gpu debug views: texel density is green on target, blue below, red above, grey untextured (ADR-1061)" renders a 512-texel texture on a 2 m face against targets of 256, 1024 and 64, with tiling and without a texture.
+
 ### ADR-1060: Material preview in the Material Editor
 
 **Status:** Accepted (2026-12-24). Closes audit R5; extends ADR-0514.

@@ -161,7 +161,8 @@ layout(set = 3, binding = 0) uniform Lighting {
     vec4 sun_cookie;     // ADR-0201: x atlas slot + 1 (0 none), y 1 / tile size (m), zw offset (m)
     vec4 sun_cookie_right; // xyz right axis across the sun (up = cross(right, sun_dir))
     vec4 ssgi_params;    // ADR-0564: x rays per pixel (0 off), y max distance (m), z intensity, w thickness (m)
-    vec4 view_params;    // ADR-0567: x debug view (0 lit, 2 base colour, 3 normals, 4 roughness, 5 metallic, 6 lighting only);
+    vec4 view_params;    // ADR-0567: x debug view (0 lit, 2 base colour, 3 normals, 4 roughness, 5 metallic, 6 lighting only,
+                         // 9 texel density); w texels per metre shown green (ADR-1061)
                          // ADR-0988: y strand mode (0 dither, 1 opaque core, 2 accumulate), z weight falloff (1/m)
     mat4 hair_vp;        // ADR-0986: world -> hair deep opacity map (orthographic, along the sun)
     vec4 hair_opacity;   // x on, y depth range (m), z end of layer 0 (m), w end of layer 1 (m)
@@ -1479,6 +1480,35 @@ void main() {
     vec3 tp_pos = object_space ? v_object.xyz : v_world_pos;
     vec3 tp_n = object_space ? normalize(transpose(to_world) * geometric_n) : geometric_n;
     Triplanar tp = triplanar_setup(tp_pos, tp_n, 1.0);
+    if (int(lighting.view_params.x + 0.5) == 9) {
+        // Texel density view (ADR-1061): base-colour texels per metre of surface, from the screen
+        // derivatives of the texel coordinate and of the world position (area ratio, so stretched
+        // UVs show their mean density). Triplanar mapping repeats uv_transform.xy times per metre.
+        vec2 size = vec2(textureSize(u_base_color, 0));
+        if (size.x * size.y <= 16.0) { // no texture (the 4x4 defaults): neutral grey, so textured surfaces stand out
+            out_color = vec4(vec3(0.18), 1.0);
+            return;
+        }
+        float density;
+        vec2 texel;
+        if (triplanar) {
+            density = size.x * abs(material.uv_transform.x);
+            vec3 an = abs(tp_n);
+            texel = (an.x > an.y && an.x > an.z ? tp.uv_x : an.y > an.z ? tp.uv_y : tp.uv_z) * size;
+        } else {
+            texel = uv * size;
+            vec2 tx = dFdx(texel), ty = dFdy(texel);
+            float uv_area = abs(tx.x * ty.y - tx.y * ty.x);
+            float world_area = length(cross(dFdx(v_world_pos), dFdy(v_world_pos)));
+            density = sqrt(uv_area / max(world_area, 1e-12));
+        }
+        float t = clamp(log2(max(density, 1e-6) / max(lighting.view_params.w, 1.0)), -1.0, 1.0);
+        vec3 heat = t < 0.0 ? mix(vec3(0.05, 0.85, 0.15), vec3(0.1, 0.25, 1.0), -t) : mix(vec3(0.05, 0.85, 0.15), vec3(1.0, 0.12, 0.08), t);
+        vec2 cell = floor(texel / 32.0);
+        float checker = mod(cell.x + cell.y, 2.0) < 1.0 ? 1.0 : 0.7;
+        out_color = vec4(heat * checker, 1.0);
+        return;
+    }
     vec4 base = triplanar ? triplanar_sample(u_base_color, tp) : texture(u_base_color, uv, lighting.camera_forward.w);
     float anti_tiling = material.mapping.z;
     if (anti_tiling > 0.0) {

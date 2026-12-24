@@ -261,7 +261,8 @@ std::vector<EditorCommand> Editor::commands() {
 
     for (const render::DebugView v : {render::DebugView::None, render::DebugView::BaseColor, render::DebugView::Normals,
                                       render::DebugView::Roughness, render::DebugView::Metallic, render::DebugView::LightingOnly,
-                                      render::DebugView::Wireframe, render::DebugView::Lod}) {
+                                      render::DebugView::Wireframe, render::DebugView::Lod,
+                                      render::DebugView::TexelDensity}) {
         std::string name(render::debug_view_name(v));
         name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
         add("View Mode: " + name, {}, true, [this, v] { set_debug_view(v); });

@@ -436,7 +436,8 @@ void Editor::draw_gizmo_toolbar(math::Vec2 origin, math::Vec2 size) {
         static constexpr std::pair<const char*, DV> kViews[] = {
             {"Lit", DV::None},          {"Base Colour", DV::BaseColor}, {"Normals", DV::Normals},
             {"Roughness", DV::Roughness}, {"Metallic", DV::Metallic},   {"Lighting Only", DV::LightingOnly},
-            {"Overdraw", DV::Overdraw}, {"Wireframe", DV::Wireframe},       {"LOD Colouring", DV::Lod}};
+            {"Overdraw", DV::Overdraw}, {"Wireframe", DV::Wireframe},       {"LOD Colouring", DV::Lod},
+            {"Texel Density", DV::TexelDensity}};
         const char* current = "Lit";
         for (const auto& [label, v] : kViews)
             if (v == debug_view_) current = label;
