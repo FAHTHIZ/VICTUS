@@ -780,3 +780,44 @@ TEST_CASE("Tissue: projected size fades tissue with hysteresis, and a hard time 
     t2.set_quality(t2.profile().quality);
     CHECK_FALSE(t2.stats().budget_off);
 }
+
+TEST_CASE("Tissue: an abrupt reversal and a jump landing stay bounded and settle (ADR-0744)") {
+    // The review scenes of tools/anatomy/review/mimic_tissue.cpp that the other cases do not cover.
+    const Body b = mimic::generate();
+    const tissue::Profile def = tissue::default_profile();
+    float cap = 0;
+    for (const tissue::Region& r : def.regions)
+        cap = std::max(cap, r.max_offset);
+    const auto turn = [&b](float t) {
+        const float z = t < 1.0f ? 2.5f * t : 2.5f - 2.5f * (std::min(t, 2.0f) - 1.0f);
+        return make_pose(b, {0, 0, z});
+    };
+    const auto jump = [&b](float t) {
+        float y = 0;
+        if (t > 0.5f && t < 1.0f) {
+            const float u = (t - 0.5f) / 0.5f;
+            y = 1.2f * u * (1 - u);
+        }
+        return make_pose(b, {0, y, 0});
+    };
+    struct Case {
+        std::string name;
+        std::function<Pose(float)> motion;
+        float seconds, end;
+    };
+    for (const Case& c : {Case{"turn", turn, 3.0f, 2.0f}, Case{"jump", jump, 2.5f, 1.0f}}) {
+        CAPTURE(c.name);
+        tissue::Simulator sim(b, def);
+        const Run r = simulate(b, sim, 60, c.seconds, c.motion);
+        CHECK(r.finite);
+        const float peak = *std::max_element(r.peak.begin(), r.peak.end());
+        CHECK(peak > 0.002f);
+        CHECK(peak <= cap * 1.001f);
+        // Within 0.6 s after the motion ends the response is under 5 % of its peak, and stays there.
+        const std::size_t from = std::size_t(std::lround((c.end + 0.6f) * 60));
+        const float late = *std::max_element(r.peak.begin() + std::ptrdiff_t(from), r.peak.end());
+        CHECK(late < 0.05f * peak);
+        MESSAGE(c.name << ": peak " << peak * 1000 << " mm (cap " << cap * 1000 << "), 0.6 s after the motion "
+                       << late * 1000 << " mm");
+    }
+}

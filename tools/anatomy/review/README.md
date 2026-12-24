@@ -20,6 +20,10 @@ Developer tools for reviewing MIMIC bodies by eye. CMake does not build them, an
   for an eye and lash close-up use `dist=0.16 ty=0 w=500 h=300`. `asym=STRENGTH[,SEED]` turns on natural
   left-right asymmetry (ADR-0648); `posefit=0` shows a `pose=` preset without the arm fit (ADR-0649); `clay=1` renders the skin neutral grey (keeping its normal and roughness maps) to judge shape alone. Build it like `mimic_dump`, adding
   `-pthread`.
+- `mimic_tissue.cpp` (ADR-0744) runs the soft-tissue review scenes (rest, walk, reversal, jump, face)
+  under off, conservative and lively profiles: `mimic_tissue OUT_DIR [seed=N] [preset=ID] [cell=300]` writes
+  `metrics.csv`, `metrics.md`, a side-view offset heat sheet `heat.ppm` and peak curves `curves.ppm`.
+  Build it like `mimic_look`.
 
 ```sh
 cmake --build build/rel --target gamut_anatomy

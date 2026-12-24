@@ -301,7 +301,7 @@ Design notes from the M3 survey (2026-12-22):
       hysteresis, opt-in hard time budget; open: low-end CPU numbers, an engine caller for set_view_pixels.)
 - [ ] Add tests for rest-pose stability, impulse response, damping, timestep variation, determinism, collision/penetration, identity extremes, asymmetric bodies, animation transitions, teleports, save/load of profiles, and budget enforcement.
       (ADR-0625, ADR-0627: all listed, in `tests/anatomy/tissue_tests.cpp`; open: visual regression.)
-- [ ] Add visual regression scenes and captures showing the same character at rest, during locomotion, abrupt direction changes, jumps/landings, and facial motion under multiple profiles. Report measured frame cost and limitations; do not claim realism from a single static render.
+- [x] (ADR-0744: `tools/anatomy/review/mimic_tissue.cpp` metrics, heat sheet and curves; reversal and jump in CI as numeric bounds; open: pixel-diff goldens, an engine-renderer capture) Add visual regression scenes and captures showing the same character at rest, during locomotion, abrupt direction changes, jumps/landings, and facial motion under multiple profiles. Report measured frame cost and limitations; do not claim realism from a single static render.
 - [ ] Record the architecture in a new ADR and update MIMIC docs, roadmap, known limitations, and the technology registry. Keep this subsystem modular so a future full soft-body solver can replace or augment the first implementation without changing character content formats.
 
 ### M7. LODs
@@ -694,3 +694,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-24: ADR-0743 (mimic-core): soft tissue fades by projected pixel height (`view_pixels 60 240`, stops
   below 60 px, restarts only above 69 px) and `budget_frames` makes the time budget hard. Walking peak 4.02 mm near,
   2.01 mm at 150 px, 0 at 30 px; off steps cost 0.006 ms. New tissue case.
+- 2026-12-24: ADR-0744 (mimic-core, M6 item ticked): soft-tissue review scenes (rest, walk, reversal, jump, face) under
+  off / conservative / lively profiles with metrics and captures; dead stops and the jump flight reach the 12 mm cap,
+  settling in 0.3 s (conservative). New case for the reversal and jump landing.

@@ -472,6 +472,14 @@ Distance and budgets (ADR-0743): pass the character's projected height each fram
 above 69 px. `budget_frames 30` turns `budget_ms` into a hard limit: after 30 steps over it the character
 fades out (`stats().budget_off`) until `reset_budget()` or `set_quality()`.
 
+Review scenes (ADR-0744): `tools/anatomy/review/mimic_tissue.cpp OUT_DIR [seed=N]` runs rest, walk, a dead
+reversal, a jump and a head shake with jaw chatter under off, conservative and lively profiles. On the mean
+body, the conservative profile peaks at 11-12 mm at stops and landings (the cap) and settles in about
+0.3 s, the face moves 1.3 mm, and a step costs 0.2-0.35 ms. Rows are scenes and columns are profiles:
+
+![Soft-tissue offsets at each scene's peak](images/mimic/tissue_scenes_heat.png)
+![Peak offset over time: grey off, blue conservative, orange lively](images/mimic/tissue_scenes_curves.png)
+
 Tissue does not sink into the rest of the body (ADR-0627). A profile names colliders, joint chains
 whose skinned skin is sampled each step, and each region lists the colliders it may touch:
 
@@ -657,9 +665,9 @@ local girths move only their limb; the bust projects two symmetric mounds and th
 extremes stay valid; presets and seeded Generate are valid and reproducible; `.gbody` round-trips
 every parameter; and generation and expressions stay inside their time budgets (skipped under
 sanitizers). `ExpressionEvaluator` (ADR-0624) matches `apply_expressions` within 2 µm and drives all 52
-channels in under 1 ms. Nine soft-tissue cases (ADR-0625, ADR-0627, ADR-0742, ADR-0743) cover rest stability, collision, gravity sag, impulse and decay,
+channels in under 1 ms. Ten soft-tissue cases (ADR-0625, ADR-0627, ADR-0742, ADR-0743, ADR-0744) cover rest stability, collision, gravity sag, impulse and decay,
 damping, frame-rate independence, determinism, teleports, seams, compression, identities, asymmetric
-bodies, transitions, profiles, quality tiers, significance, budgets, masks, per-region enablement and the projected-size fade. Six capture cases (ADR-0623) cover BVH and face-track import, retargeting
+bodies, transitions, profiles, quality tiers, significance, budgets, masks, per-region enablement, the projected-size fade, an abrupt reversal and a jump landing. Six capture cases (ADR-0623) cover BVH and face-track import, retargeting
 and animation export.
 
 ## Limits
