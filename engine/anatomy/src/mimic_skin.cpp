@@ -979,7 +979,7 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
                     if (!scalp.empty()) {
                         const float sm = scalp[i0] * w0 + scalp[i1] * w1 + scalp[i2] * w2;
                         if (sm > 0) {
-                            s.albedo = lerp(s.albedo, hair_tone, 0.9f * sm);
+                            s.albedo = lerp(s.albedo, hair_tone, 0.98f * sm); // 0.9 left a mid-brown scalp under black hair
                             s.roughness = lerp(s.roughness, 0.6f, sm);
                         }
                     }
