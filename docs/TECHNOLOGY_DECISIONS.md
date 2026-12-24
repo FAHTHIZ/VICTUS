@@ -8725,6 +8725,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1062: Scene params and 2D gravity in the developer console
+
+**Status:** Accepted (2026-12-24). Extends ADR-1054.
+
+**Context.** The game commands of ADR-1054 could switch scenes but not pass the params table a level reads through `scene.params()` (a spawn point, a difficulty, a carry-over flag), so testing "start the cave at door 2" still meant editing a script. `physics.gravity` set 3D gravity only, while 2D games use the physics world's separate 2D gravity.
+
+**Decision.** `scene.load <scene> [key=value ...]` and `scene.reload [key=value ...]` turn the pairs into the params object (`player::parse_scene_params`): `true`, `false`, `null` and decimal numbers keep their type, anything else (including hex such as `0x10` and empty values) is a string; a word without `=`, an empty key, a repeated key or more than 64 pairs is refused. `scene.reload` without pairs keeps the running scene's params (`GameConsoleHooks::scene_params`), so a level started with params restarts the same way. `physics.gravity2d [x y | y]` shows and sets `PhysicsWorld::gravity_2d` with the same checks as `physics.gravity`. Key=value words were chosen over inline JSON because console words are split on spaces and quotes, which JSON objects would need escaped.
+
+**Consequences.** Level testing from the console covers params and 2D games. Not covered: nested tables or arrays as params (scripts can still pass them), and params for `+set` launches (commands run from the console only). Evidence: `gamut_export_tests` "dev console: scene.load passes key=value params and physics.gravity2d sets 2D gravity (ADR-1062)".
+
 ### ADR-1061: Texel density view mode
 
 **Status:** Accepted (2026-12-24). Extends ADR-0567 and ADR-0806; closes the texel-density part of audit R1.

@@ -10,6 +10,7 @@
 #pragma once
 #include "gamut/core/cvar.hpp"
 #include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
 #include "gamut/core/log.hpp"
 
 #include "gamut/core/math.hpp"
@@ -161,19 +162,28 @@ void draw_fps_overlay(ImDrawList* dl, float fps, float frame_ms, float width, fl
 struct GameConsoleHooks {
     std::function<std::string()> current_scene;          // project-relative path of the running scene
     std::function<std::vector<std::string>()> scenes;    // every scene in the project (project-relative)
-    std::function<Status(std::string path)> load_scene;  // switch to `path` between frames
+    // Switch to `path` between frames, passing `params` (an object, or null) to `scene.params()`.
+    std::function<Status(std::string path, json::Value params)> load_scene;
+    std::function<json::Value()> scene_params;           // the running scene's params (null when none)
     std::function<math::Vec3()> gravity;                 // the physics world's 3D gravity
     std::function<void(math::Vec3)> set_gravity;
+    std::function<math::Vec2()> gravity_2d;              // the 2D physics gravity (ADR-1062)
+    std::function<void(math::Vec2)> set_gravity_2d;
     std::function<std::string()> stats;                  // one or more lines about the running game
 };
 // Registers the game's console commands and variables (ADR-1054) and returns their names (the
 // player removes them when the run ends):
-//   scene.current, scene.list [filter], scene.load <scene>, scene.reload  (a scene by its path, its
-//     path without ".vscene" or a unique file name: "scene.load forest" finds "scenes/forest.vscene")
+//   scene.current, scene.list [filter], scene.load <scene> [key=value ...], scene.reload [key=value ...]
+//     (a scene by its path, its path without ".vscene" or a unique file name: "scene.load forest"
+//     finds "scenes/forest.vscene"; key=value pairs become `scene.params()`, ADR-1062: numbers,
+//     true/false and null keep their type, anything else is a string; scene.reload without pairs
+//     keeps the running scene's params)
 //   game.paused (bool: freezes game time; the frame keeps drawing and the console keeps working)
-//   physics.gravity [x y z | y]   stats
+//   physics.gravity [x y z | y]   physics.gravity2d [x y | y]   stats
 [[nodiscard]] std::vector<std::string> register_game_commands(cvar::Registry& registry, GameConsoleHooks hooks);
 // The scene `query` names among `scenes` (see scene.load), or an error listing close matches.
+// Reads console `key=value` words into a params object (ADR-1062); empty `words` give null.
+[[nodiscard]] Result<json::Value> parse_scene_params(std::span<const std::string> words);
 [[nodiscard]] Result<std::string> resolve_scene_name(std::span<const std::string> scenes, std::string_view query);
 
 // Whether the console is available: "off" never, "development" in `gamut run` and Studio

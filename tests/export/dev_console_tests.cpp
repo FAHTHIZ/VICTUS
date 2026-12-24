@@ -370,12 +370,15 @@ TEST_CASE("dev console: game commands load scenes, pause, set gravity and print 
     cvar::Registry reg;
     std::string running = "scenes/main.vscene";
     std::vector<std::string> loads;
+    std::vector<json::Value> load_params;
     math::Vec3 gravity{0, -9.81f, 0};
+    math::Vec2 gravity2{0, -9.81f};
     player::GameConsoleHooks hooks;
     hooks.current_scene = [&] { return running; };
     hooks.scenes = [] { return std::vector<std::string>{"scenes/main.vscene", "scenes/levels/cave.vscene"}; };
-    hooks.load_scene = [&](std::string p) -> Status {
+    hooks.load_scene = [&](std::string p, json::Value params) -> Status {
         loads.push_back(std::move(p));
+        load_params.push_back(std::move(params));
         return {};
     };
     hooks.gravity = [&] { return gravity; };
@@ -420,4 +423,61 @@ TEST_CASE("dev console: game commands load scenes, pause, set gravity and print 
     const auto few = player::register_game_commands(bare, {});
     CHECK(few == std::vector<std::string>{"game.paused"});
     CHECK_FALSE(bare.has_command("scene.load"));
+}
+
+TEST_CASE("dev console: scene.load passes key=value params and physics.gravity2d sets 2D gravity (ADR-1062)") {
+    auto p = player::parse_scene_params(std::vector<std::string>{"spawn=door2", "lives=3", "hard=true", "seed=-1.5", "tag=0x10", "name="});
+    REQUIRE(p.ok());
+    REQUIRE(p->is_object());
+    CHECK(p->find("spawn")->as_string() == "door2");
+    CHECK(p->find("lives")->as_number() == doctest::Approx(3.0));
+    CHECK(p->find("hard")->as_bool());
+    CHECK(p->find("seed")->as_number() == doctest::Approx(-1.5));
+    CHECK(p->find("tag")->as_string() == "0x10");
+    CHECK(p->find("name")->as_string().empty());
+    CHECK(player::parse_scene_params({})->is_null());
+    CHECK_FALSE(player::parse_scene_params(std::vector<std::string>{"spawn"}).ok());
+    CHECK_FALSE(player::parse_scene_params(std::vector<std::string>{"=3"}).ok());
+    CHECK_FALSE(player::parse_scene_params(std::vector<std::string>{"a=1", "a=2"}).ok());
+
+    cvar::Registry reg;
+    std::string running = "scenes/main.vscene";
+    std::vector<std::pair<std::string, json::Value>> loads;
+    json::Value running_params = json::Value{json::Object{{"spawn", json::Value{"start"}}}};
+    math::Vec2 g2{0, -9.81f};
+    player::GameConsoleHooks hooks;
+    hooks.current_scene = [&] { return running; };
+    hooks.scenes = [] { return std::vector<std::string>{"scenes/main.vscene", "scenes/levels/cave.vscene"}; };
+    hooks.load_scene = [&](std::string path, json::Value params) -> Status {
+        loads.emplace_back(std::move(path), std::move(params));
+        return {};
+    };
+    hooks.scene_params = [&] { return running_params; };
+    hooks.gravity_2d = [&] { return g2; };
+    hooks.set_gravity_2d = [&](math::Vec2 g) { g2 = g; };
+    const auto names = player::register_game_commands(reg, hooks);
+    CHECK(std::find(names.begin(), names.end(), "physics.gravity2d") != names.end());
+    CHECK_FALSE(reg.has_command("physics.gravity")); // no 3D hooks
+
+    CHECK(*reg.execute("scene.load cave spawn=door2 lives=3") == "loading scenes/levels/cave.vscene with 2 params");
+    CHECK_FALSE(reg.execute("scene.load cave spawn").ok());
+    REQUIRE(reg.execute("scene.load cave").ok());
+    REQUIRE(reg.execute("scene.reload").ok());
+    REQUIRE(reg.execute("scene.reload spawn=boss").ok());
+    REQUIRE(loads.size() == 4);
+    CHECK(loads[0].second.find("spawn")->as_string() == "door2");
+    CHECK(loads[0].second.find("lives")->as_number() == doctest::Approx(3.0));
+    CHECK(loads[1].second.is_null());
+    CHECK(loads[2].first == "scenes/main.vscene");
+    CHECK(loads[2].second.find("spawn")->as_string() == "start"); // reload keeps the running params
+    CHECK(loads[3].second.find("spawn")->as_string() == "boss");
+
+    CHECK(reg.execute("physics.gravity2d")->find("-9.81") != std::string::npos);
+    REQUIRE(reg.execute("physics.gravity2d -4").ok());
+    CHECK(g2.x == doctest::Approx(0.0f));
+    CHECK(g2.y == doctest::Approx(-4.0f));
+    REQUIRE(reg.execute("physics.gravity2d 2 -1").ok());
+    CHECK(g2.x == doctest::Approx(2.0f));
+    CHECK_FALSE(reg.execute("physics.gravity2d 1 2 3").ok());
+    CHECK_FALSE(reg.execute("physics.gravity2d sideways").ok());
 }

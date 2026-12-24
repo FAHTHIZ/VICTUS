@@ -849,7 +849,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
                                 });
     }
     // Game commands (ADR-1054): scenes, pause, gravity and stats from the console or `+set`.
-    std::optional<std::string> console_scene_load;
+    std::optional<std::pair<std::string, json::Value>> console_scene_load;
     {
         player::GameConsoleHooks hooks;
         hooks.current_scene = [host = scripts->get()] { return host->current_scene(); };
@@ -869,12 +869,15 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             std::sort(out.begin(), out.end());
             return out;
         };
-        hooks.load_scene = [&console_scene_load](std::string next) -> Status {
-            console_scene_load = std::move(next); // between frames, like scene.load from a script
+        hooks.load_scene = [&console_scene_load](std::string next, json::Value params) -> Status {
+            console_scene_load.emplace(std::move(next), std::move(params)); // between frames, like scene.load from a script
             return {};
         };
+        hooks.scene_params = [host = scripts->get()] { return host->scene_params(); };
         hooks.gravity = [w = physics_world->get()] { return w->gravity(); };
         hooks.set_gravity = [w = physics_world->get()](math::Vec3 g) { w->set_gravity(g); };
+        hooks.gravity_2d = [w = physics_world->get()] { return w->gravity_2d(); };
+        hooks.set_gravity_2d = [w = physics_world->get()](math::Vec2 g) { w->set_gravity_2d(g); };
         hooks.stats = [&scene, &report] {
             const auto& g = gameplay::graphics_settings(scene);
             return std::format("{:.0f} fps, frame {}, {} entities, quality {} at {:.0f}% scale", g.fps, report.frames,
@@ -1039,9 +1042,9 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         if (game_paused && game_paused->get_bool() && !replay) dt = 0.0f;
         if (cvar_quit) break;
         if (console_scene_load) {
-            const std::string next = std::move(*console_scene_load);
+            auto [next, params] = std::move(*console_scene_load);
             console_scene_load.reset();
-            if (auto st = (*scripts)->load_scene(scene, next); !st)
+            if (auto st = (*scripts)->load_scene(scene, next, std::move(params)); !st)
                 GAMUT_LOG_WARN("player", "scene.load {}: {}", next, st.error().message);
             else
                 GAMUT_LOG_INFO("player", "loaded {}", next);

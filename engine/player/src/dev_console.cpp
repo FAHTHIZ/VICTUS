@@ -486,19 +486,27 @@ std::vector<std::string> register_game_commands(cvar::Registry& registry, GameCo
             return n ? out : std::string(args.empty() ? "the project has no scenes" : "no scene matches");
         });
     if (h->load_scene && h->scenes) {
-        command("scene.load", "switch to a scene: scene.load <path or name>", [h](std::span<const std::string> args) -> Result<std::string> {
-            if (args.empty()) return Error{ErrorCode::InvalidArgument, "usage: scene.load <scene> (scene.list shows them)"};
+        command("scene.load", "switch to a scene: scene.load <path or name> [key=value ...]",
+                [h](std::span<const std::string> args) -> Result<std::string> {
+            if (args.empty()) return Error{ErrorCode::InvalidArgument, "usage: scene.load <scene> [key=value ...] (scene.list shows them)"};
             const auto scenes = h->scenes();
             auto path = resolve_scene_name(scenes, args[0]);
             if (!path) return std::move(path).error();
-            GAMUT_TRY_STATUS(h->load_scene(*path));
-            return "loading " + *path;
+            auto params = parse_scene_params(args.subspan(1));
+            if (!params) return std::move(params).error();
+            const bool with = params->is_object();
+            GAMUT_TRY_STATUS(h->load_scene(*path, std::move(*params)));
+            return "loading " + *path + (with ? std::format(" with {} param{}", args.size() - 1, args.size() == 2 ? "" : "s") : "");
         });
         if (h->current_scene)
-            command("scene.reload", "restart the running scene", [h](std::span<const std::string>) -> Result<std::string> {
+            command("scene.reload", "restart the running scene: scene.reload [key=value ...] (no pairs keep its params)",
+                    [h](std::span<const std::string> args) -> Result<std::string> {
                 const std::string s = h->current_scene();
                 if (s.empty()) return Error{ErrorCode::InvalidArgument, "no scene is running"};
-                GAMUT_TRY_STATUS(h->load_scene(s));
+                auto params = parse_scene_params(args);
+                if (!params) return std::move(params).error();
+                json::Value p = args.empty() && h->scene_params ? h->scene_params() : std::move(*params);
+                GAMUT_TRY_STATUS(h->load_scene(s, std::move(p)));
                 return "reloading " + s;
             });
     }
@@ -520,11 +528,56 @@ std::vector<std::string> register_game_commands(cvar::Registry& registry, GameCo
             const math::Vec3 g = h->gravity();
             return std::format("gravity {:.3g} {:.3g} {:.3g} m/s2", g.x, g.y, g.z);
         });
+    if (h->gravity_2d && h->set_gravity_2d)
+        command("physics.gravity2d", "show or set 2D gravity: physics.gravity2d [x y | y]", [h](std::span<const std::string> args) -> Result<std::string> {
+            if (!args.empty()) {
+                if (args.size() > 2) return Error{ErrorCode::InvalidArgument, "usage: physics.gravity2d [x y] or physics.gravity2d <y>"};
+                float v[2] = {0, 0};
+                for (std::size_t i = 0; i < args.size(); ++i) {
+                    char* end = nullptr;
+                    v[i] = std::strtof(args[i].c_str(), &end);
+                    if (end == args[i].c_str() || *end != '\0' || !std::isfinite(v[i]) || std::fabs(v[i]) > 1000.0f)
+                        return Error{ErrorCode::InvalidArgument, std::format("physics.gravity2d: '{}' is not a number from -1000 to 1000", args[i])};
+                }
+                h->set_gravity_2d(args.size() == 1 ? math::Vec2{0, v[0]} : math::Vec2{v[0], v[1]});
+            }
+            const math::Vec2 g = h->gravity_2d();
+            return std::format("2D gravity {:.3g} {:.3g} m/s2", g.x, g.y);
+        });
     if (h->stats)
         command("stats", "print frame rate, entities and memory of the running game", [h](std::span<const std::string>) -> Result<std::string> {
             return h->stats();
         });
     return names;
+}
+
+Result<json::Value> parse_scene_params(std::span<const std::string> words) {
+    if (words.empty()) return json::Value{};
+    if (words.size() > 64) return Error{ErrorCode::InvalidArgument, "scene params: at most 64 key=value pairs"};
+    json::Object out;
+    for (const auto& w : words) {
+        const auto eq = w.find('=');
+        if (eq == std::string::npos || eq == 0)
+            return Error{ErrorCode::InvalidArgument, std::format("scene params: '{}' is not key=value", w)};
+        std::string key = w.substr(0, eq);
+        const std::string text = w.substr(eq + 1);
+        for (auto& [k, v] : out)
+            if (k == key) return Error{ErrorCode::InvalidArgument, std::format("scene params: '{}' is given twice", key)};
+        json::Value v;
+        if (text == "true") v = true;
+        else if (text == "false") v = false;
+        else if (text == "null") v = nullptr;
+        else {
+            char* end = nullptr;
+            const double d = text.empty() ? 0.0 : std::strtod(text.c_str(), &end);
+            if (!text.empty() && end && *end == '\0' && std::isfinite(d) && text.find_first_of("xXpP") == std::string::npos)
+                v = d;
+            else
+                v = text;
+        }
+        out.emplace_back(std::move(key), std::move(v));
+    }
+    return json::Value{std::move(out)};
 }
 
 Result<fs::Path> screenshot_path(const fs::Path& dir, std::string_view name) {
