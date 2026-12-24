@@ -304,6 +304,14 @@ All of it is generated from 3D noise and landmarks found on the body; no image d
 2048² the face has about 0.4 mm per texel, so pores fade out; use 4096² for close-ups (about 9 s
 on a 2-core machine). Review with `tools/anatomy/review/mimic_look.cpp`.
 
+### Limb muscles (ADR-0698)
+
+Arms and legs carry muscle bellies and the grooves between them: the deltoid's three heads, biceps,
+brachialis and triceps, the forearm extensors and flexors, the quadriceps, sartorius line, IT band,
+hamstrings and adductors, and the calf's gastrocnemius heads, soleus and tibialis. They are placed
+around bones from the body's joints and gated by skin weights. `SkinDetail::muscle` (`detail.muscle`,
+-1..1) sets the definition; the Muscle slider drives it, and torso fat fades it.
+
 ### Creases, veins and moles (ADR-0697)
 
 The skin bake also carries the body's fine detail: palm lines and the fine palmar crease network,

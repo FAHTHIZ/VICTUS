@@ -50,6 +50,11 @@ using DetailVisibility = std::array<std::array<float, kDetailRegions>, 2>;
 // Moves `pos` along the input normals by the landmark field, scaled per region by `vis`.
 void apply_body_detail(std::vector<math::Vec3>& pos, const BodyDetailInput& in, const DetailVisibility& vis);
 
+// Limb muscle bellies and the grooves between them (ADR-0698, mimic_muscles.cpp), scaled by
+// `definition` (muscle_definition of SkinDetail::muscle) and the limb regions of `vis`.
+[[nodiscard]] float muscle_definition(float muscle) noexcept;
+void apply_muscles(std::vector<math::Vec3>& pos, const BodyDetailInput& in, const DetailVisibility& vis, float definition);
+
 // Fine relief (ADR-0662): landmarks narrower than the skin's vertex spacing, for the normal map.
 // Each segment is resolved for one body and side; the skin bake gates it per texel by the skin
 // weights (fine_gate at the triangle's corners, interpolated) and takes the slope of fine_height.

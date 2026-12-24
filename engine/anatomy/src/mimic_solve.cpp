@@ -672,6 +672,7 @@ Params from_sliders(const Sliders& sliders, const Params& base) {
     p.detail.nipple += at(Slider::Nipple);
     p.detail.navel += at(Slider::Navel);
     p.detail.landmarks += at(Slider::Landmarks);
+    p.detail.muscle += muscle; // ADR-0698: limb muscle definition
     p.detail.ptosis += at(Slider::Ptosis);
     p.detail = p.detail.clamped();
     // ADR-0650: the lower belly is a local sculpt, not an identity direction.

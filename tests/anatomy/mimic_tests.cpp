@@ -2830,7 +2830,7 @@ TEST_CASE("MIMIC: baked LODs simplify every part within their error and export a
     CHECK(b.lods[1].face_error < 0.0025f);
     CHECK(b.lods[2].max_error < 0.012f);
     CHECK(b.lods[2].face_error < 0.005f);
-    CHECK(b.lods[3].max_error < 0.025f);
+    CHECK(b.lods[3].max_error < 0.03f); // ADR-0698: limb muscle relief raised it from about 19 to 26 mm
     CHECK(b.lods[3].face_error < 0.012f);
     // Independent brute-force check of the reported LOD1 error on sampled skin vertices.
     {

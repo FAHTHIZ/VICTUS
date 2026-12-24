@@ -2133,7 +2133,7 @@ void apply_belly(const Asset& A, float k, std::vector<Vec3>& P, const std::array
 // Body landmarks (ADR-0645, mimic_body_detail.cpp): clavicles, neck tendons, spine, scapulae,
 // elbows, knees and ankles, each region faded by this body's soft-tissue thickness against the
 // mean body's.
-std::array<float, 2> apply_landmarks(const Asset& A, float strength, float masculine, std::vector<Vec3>& P,
+std::array<float, 2> apply_landmarks(const Asset& A, float strength, float masculine, float muscle, std::vector<Vec3>& P,
                                      const std::array<Vec3, kLayoutJoints>& J, Body::LandmarkFade* fade = nullptr,
                                      const std::vector<Vec3>* probe = nullptr) {
     static const detail::BodyDetailRef ref = [&A] {
@@ -2163,6 +2163,16 @@ std::array<float, 2> apply_landmarks(const Asset& A, float strength, float mascu
         std::vector<Vec3> n;
         position_normals(A, P, n);
         detail::apply_body_detail(P, {n, A.joints, A.weights, J, masculine}, vis);
+        // ADR-0698: limb muscle bellies, on the same normals. They fade only with torso fat
+        // (softness), not with the limb probes: those also follow the skeleton (narrow shoulders
+        // read as a thicker elbow), which would move the tape measurements.
+        detail::DetailVisibility mvis{};
+        for (std::size_t k = 0; k < 2; ++k)
+            for (float& v : mvis[k]) {
+                const float x = std::clamp((1.4f - softness[k]) / 0.4f, 0.0f, 1.0f);
+                v = x * x * (3.0f - 2.0f * x);
+            }
+        detail::apply_muscles(P, {n, A.joints, A.weights, J, masculine}, mvis, detail::muscle_definition(muscle) * std::min(gain, 1.5f));
     }
     return softness;
 }
@@ -2883,7 +2893,7 @@ Body detail::mimic_generate_skin(const mimic::Params& params) {
     const mimic::SkinDetail sd = params.detail.clamped();
     Body::LandmarkFade landmark_fade;
     const std::array<float, 2> softness =
-        apply_landmarks(A, sd.landmarks, std::clamp(0.5f + 0.5f * sd.form, 0.0f, 1.0f), P, J, &landmark_fade, &before_bust);
+        apply_landmarks(A, sd.landmarks, std::clamp(0.5f + 0.5f * sd.form, 0.0f, 1.0f), sd.muscle, P, J, &landmark_fade, &before_bust);
     const Body::NippleMarks nipples = apply_micro(A, sd, softness, P, J);
     if (!asym.any) {
         apply_face(A, params.face, P, J);
