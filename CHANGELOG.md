@@ -6,6 +6,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC Nova relic midriff: toned abs like the reference (detail.landmarks 1 (ADR-0645), detail.navel 0.6, slider.muscle 0.45; 0.7 widened the shoulders enough to splay the bob and fail the ADR-0684 lean check).
+
 - MIMIC Nova relic bangs: wispier, finer clumps (hair.wisp 1, clump 0.95, width 0.8, frizz 0.08) break the fringe into pointed pieces with gaps like the reference instead of a flat sheet; likeness 3.87% -> 3.72% at ss=2 (ADR-0683 tool).
 
 - MIMIC Nova relic hair: no ear tuck, so the bob falls over the temples to the jaw like the reference instead of leaving a bare skin temple; face.* re-tuned for the new framing with likeness_tune (ADR-0683), 4.46% -> 3.52% at ss=1.

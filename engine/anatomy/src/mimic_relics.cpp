@@ -844,6 +844,8 @@ girth.bust 0.2
 detail.ptosis -1
 detail.cleavage 1
 detail.bust_height 1
+detail.landmarks 1
+detail.navel 0.6
 head_size 1
 face.nose_width 0.629
 face.nose_length 1
@@ -871,7 +873,7 @@ brow.thickness 1.15
 brow.length 1.2
 brow.arch 0
 slider.fullness -0.6
-slider.muscle 0.25
+slider.muscle 0.45
 slider.bust 1
 slider.waist -10
 slider.neck -3.5
