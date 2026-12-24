@@ -1149,6 +1149,41 @@ void mimic_tongue_out(const Body& body, const MouthRim& R, std::vector<Expressio
     }
 }
 
+namespace {
+
+// ADR-0741: a lip shape's bag rows are conformed with the jaw closed, so adding jawOpen could push
+// the cavity lining through the gums (most at the mouth corners). Each lip shape's bag vertex is
+// re-conformed in the jawOpen + shape pose and the push is kept only as far as the shape alone
+// still clears the closed teeth; two rounds settle the corners.
+void mimic_bag_over_open_jaw(const Body& body, std::uint32_t b0, std::uint32_t count, const Frame& F, Quat jq, Vec3 jca,
+                             Vec3 jcb, bool jaw_rigid, std::vector<Expression>& out) {
+    const Expression* J = nullptr;
+    for (const Expression& x : out)
+        if (x.name == "jawOpen") J = &x;
+    if (!J || !jaw_rigid) return;
+    std::vector<Vec3> jd(count, Vec3{0, 0, 0});
+    for (std::size_t k = 0; k < J->indices.size(); ++k)
+        if (J->indices[k] >= b0 && J->indices[k] < b0 + count) jd[J->indices[k] - b0] = J->position_deltas[k];
+    for (Expression& x : out) {
+        if (&x == J || x.name.starts_with("jaw")) continue;
+        for (std::size_t k = 0; k < x.indices.size(); ++k) {
+            const std::uint32_t v = x.indices[k];
+            if (v < b0 || v >= b0 + count) continue;
+            Vec3& d = x.position_deltas[k];
+            const Vec3 rest = body.positions[v], open = jd[v - b0];
+            for (int round = 0; round < 2; ++round) {
+                Vec3 p = rest + open + d;
+                if (!conform_teeth(F, p, true, jq, jca, jcb)) break;
+                Vec3 c = rest + (p - rest - open);
+                conform_teeth(F, c, false, Quat{0, 0, 0, 1}, Vec3{}, Vec3{});
+                d = c - rest;
+            }
+        }
+    }
+}
+
+} // namespace
+
 void mimic_mouth_expressions(const Body& body, const MouthRim& R, std::vector<Expression>& out) {
     if (!mimic_has_mouth(body) || !R.ok) return;
     const int jaw = joint(body, "Jaw");
@@ -1177,6 +1212,10 @@ void mimic_mouth_expressions(const Body& body, const MouthRim& R, std::vector<Ex
     std::vector<std::uint32_t> proxy;
     for (const std::uint32_t v : mouth_skin(body, Frame{F.origin, F.s * 2.0f}))
         if (jaw_weight(body, v, jaw) > 0.95f && body.positions[v].y < rim_y - 0.03f * body.model_scale) proxy.push_back(v);
+    // jawOpen's rigid jaw motion, for re-checking the other shapes' bag rows over an open jaw.
+    Quat jq{0, 0, 0, 1};
+    Vec3 jca{0, 0, 0}, jcb{0, 0, 0};
+    bool jaw_rigid = false;
     for (Expression& x : out) {
         const auto delta = [&](std::uint32_t v) {
             const auto it = std::lower_bound(x.indices.begin(), x.indices.end(), v);
@@ -1189,6 +1228,7 @@ void mimic_mouth_expressions(const Body& body, const MouthRim& R, std::vector<Ex
             std::vector<Vec3> a, b;
             for (const std::uint32_t v : proxy) a.push_back(body.positions[v]), b.push_back(body.positions[v] + delta(v));
             rigid = rigid_fit(a, b, q, ca, cb);
+            if (x.name == "jawOpen") jq = q, jca = ca, jcb = cb, jaw_rigid = rigid;
         }
         const auto jaw_delta = [&](Vec3 p) { return rigid ? q.rotate(p - ca) + cb - p : Vec3{0, 0, 0}; };
         // Lips and cheeks stay clear of the (moved) teeth.
@@ -1231,6 +1271,7 @@ void mimic_mouth_expressions(const Body& body, const MouthRim& R, std::vector<Ex
             if (normals) x.normal_deltas.push_back(r.dn);
         }
     }
+    mimic_bag_over_open_jaw(body, b0, std::uint32_t(kBagRings) * std::uint32_t(n), F, jq, jca, jcb, jaw_rigid, out);
 }
 
 } // namespace gamut::anatomy::detail

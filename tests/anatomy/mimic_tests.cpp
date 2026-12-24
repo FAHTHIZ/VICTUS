@@ -4522,3 +4522,68 @@ TEST_CASE("MIMIC: tongueOut parts the closed lips around the tongue") {
         CHECK(up + down > 0.003f);
     }
 }
+
+TEST_CASE("MIMIC: lip shapes over an open jaw keep the cavity out of the gums (ADR-0741)") {
+    for (const int seed : {0, 7}) {
+        CAPTURE(seed);
+        const Body b = seed == 0 ? mimic::generate() : mimic::generate(mimic::random(std::uint64_t(seed)).resolve());
+        const std::vector<Expression> ex = expressions(b);
+        const Expression* jaw = nullptr;
+        for (const Expression& e : ex)
+            if (e.name == "jawOpen") jaw = &e;
+        REQUIRE(jaw);
+        const auto delta = [](const Expression& x, std::uint32_t v) {
+            const auto it = std::lower_bound(x.indices.begin(), x.indices.end(), v);
+            return it != x.indices.end() && *it == v ? x.position_deltas[std::size_t(it - x.indices.begin())] : Vec3{0, 0, 0};
+        };
+        struct Box {
+            Vec3 lo, hi;
+        };
+        const auto box = [](const std::array<Vec3, 3>& t) {
+            return Box{Vec3{std::min({t[0].x, t[1].x, t[2].x}), std::min({t[0].y, t[1].y, t[2].y}), std::min({t[0].z, t[1].z, t[2].z})},
+                       Vec3{std::max({t[0].x, t[1].x, t[2].x}), std::max({t[0].y, t[1].y, t[2].y}), std::max({t[0].z, t[1].z, t[2].z})}};
+        };
+        const auto apart = [](const Box& a, const Box& c) {
+            return a.lo.x > c.hi.x || a.hi.x < c.lo.x || a.lo.y > c.hi.y || a.hi.y < c.lo.y || a.lo.z > c.hi.z || a.hi.z < c.lo.z;
+        };
+        std::size_t shapes = 0;
+        for (const Expression& lip : ex) {
+            // mouthClose closes the lips over the open jaw; its bag edges still graze the gum fronts.
+            if (!lip.name.starts_with("mouth") || lip.name == "mouthClose") continue;
+            CAPTURE(lip.name);
+            ++shapes;
+            std::vector<Vec3> p(b.positions.size());
+            for (std::size_t v = 0; v < p.size(); ++v)
+                p[v] = b.positions[v] + delta(*jaw, std::uint32_t(v)) + delta(lip, std::uint32_t(v));
+            std::vector<std::array<Vec3, 3>> dental;
+            std::vector<Box> boxes;
+            Box all{Vec3{1e9f, 1e9f, 1e9f}, Vec3{-1e9f, -1e9f, -1e9f}};
+            for (const BodyPart& part : b.parts) {
+                if (part.name != "teeth_upper" && part.name != "teeth_lower" && part.name != "gum_upper" && part.name != "gum_lower") continue;
+                for (std::uint32_t k = part.first_index; k + 2 < part.first_index + part.index_count; k += 3) {
+                    dental.push_back({p[b.indices[k]], p[b.indices[k + 1]], p[b.indices[k + 2]]});
+                    boxes.push_back(box(dental.back()));
+                    all.lo = Vec3{std::min(all.lo.x, boxes.back().lo.x), std::min(all.lo.y, boxes.back().lo.y), std::min(all.lo.z, boxes.back().lo.z)};
+                    all.hi = Vec3{std::max(all.hi.x, boxes.back().hi.x), std::max(all.hi.y, boxes.back().hi.y), std::max(all.hi.z, boxes.back().hi.z)};
+                }
+            }
+            REQUIRE(!dental.empty());
+            std::size_t crossing = 0;
+            for (const BodyPart& part : b.parts) {
+                if (part.name != "skin" && part.name != "mouth_bag") continue;
+                for (std::uint32_t k = part.first_index; k + 2 < part.first_index + part.index_count; k += 3) {
+                    const std::array<Vec3, 3> s{p[b.indices[k]], p[b.indices[k + 1]], p[b.indices[k + 2]]};
+                    const Box sb = box(s);
+                    if (apart(sb, all)) continue;
+                    for (std::size_t t = 0; t < dental.size(); ++t)
+                        if (!apart(sb, boxes[t]) && rest_tri_tri(s, dental[t])) {
+                            ++crossing;
+                            break;
+                        }
+                }
+            }
+            CHECK(crossing == 0);
+        }
+        CHECK(shapes > 15);
+    }
+}

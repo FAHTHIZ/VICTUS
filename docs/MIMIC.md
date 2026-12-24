@@ -662,9 +662,10 @@ and animation export.
 - Brows are 650 opaque strands each (ADR-0616) with a fixed shape and density; no brow styles yet. The eye-look shapes
   (ADR-0617) duplicate the eye joints, so drive one or the other. `tongueOut` on a closed jaw parts the
   lips around the tongue (ADR-0740), vertically only.
-- The mouth is checked at full expression weights. Blends of `jawOpen` with lip shapes (for
-  example `jawOpen` + `mouthClose`) are not re-conformed, so the lower lip can pass into the lower
-  gum by a few millimetres. Teeth have no wear, gaps or individual variation.
+- The mouth is checked at full expression weights. Lip shapes' cavity rows are also re-conformed over
+  the open jaw (ADR-0741), so `jawOpen` + a lip shape keeps the cavity out of the gums, except
+  `jawOpen` + `mouthClose`, whose cavity edges still graze the gum fronts (5-6 triangles). Lip skin
+  is not re-conformed in blends. Teeth have no wear, gaps or individual variation.
 - Skin and eye textures are procedural (`mimic::bake_materials`, ADR-0613); so are the teeth,
   gums, tongue and mouth cavity. The socket is a flat colour, and the brows are painted into the
   skin map. Lids are conformed to the eye at full expression weights, but
