@@ -10040,3 +10040,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** `HairShape::strands` (0..1, `.gbody` key `hair.strands`, Creator control "Strand bundles", default 0 = unchanged). When it is above zero, the innermost card layer stays as cards (`hair_scalp`) for coverage, and every outer-layer card is replaced by thin ribbons in a new `hair_strands` part: `clamp(width / 0.5 mm × strands, 2, 40)` per card, at least 8 segments each, spread across the card's tapering width with depth jitter, staggered lengths (wispy cut ends) and a random roll. Each ribbon is 0.24 mm half-width at the root and 0.05 mm at the tip, pushed 0.6 mm off the skin by the body SDF, skinned like the card it came from, and shaded by an opaque 128×64 "HairStrands" texture with roughness from `hair.shine`.
 
 **Consequences:** The outline and fringe break up into strands and the hair mass softens; Nova uses `hair.strands 1`. The vertex count grows about 9× for a bob (about 0.1 M to 0.93 M vertices), so the setting is for hero characters, not crowds; there is no LOD or dynamics for strands, and they are ribbons, not curves for the engine's strand renderer (ADR-0984). Test: `mimic_makeup_tests.cpp` (the part appears only when asked, inner cards stay, and the key round-trips).
+
+### ADR-0781: Painted iris size
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** The Nova reference, like most stylised portraits, has large irises that fill the lid opening, with the upper lid covering the top of the iris and the lower lid touching its bottom. MIMIC's limbus is anatomical (0.49 of the eyeball radius, 11.8 mm across), so opening the lids to show the iris exposes white above and below it, and the eyes read small and staring.
+
+**Decision:** `SkinLook::iris_size` (0..1, `.gbody` key `look.iris_size`, default 0 = unchanged) widens the iris painted in the eye map by up to 20 %. The extra ring falls on the sclera just outside the geometric limbus, under the corneal highlight. The eye geometry and the shared eye rig do not change.
+
+**Consequences:** Any recipe can ask for larger irises without re-rigging the eyes; the default bake is byte-identical. The extra ring is flat sclera, not a recessed iris under a refracting cornea, so it shows no parallax at grazing views. Test: `mimic_age_tests.cpp` (the iris area grows about 1.45×, and the key round-trips).

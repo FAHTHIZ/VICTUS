@@ -635,6 +635,9 @@ struct SkinLook {
     // glossier (roughness towards 0.3) and the rest of the face a little, so a portrait key light
     // draws highlights on the forehead, bridge, nose tip and cheekbones. Roughness only.
     float sheen{0.0f};
+    // Painted iris size (ADR-0781): 0 = anatomical 11.8 mm limbus, 1 = 20 % wider iris painted
+    // over the sclera next to the limbus (stylised large irises). Texture only; "look.iris_size".
+    float iris_size{0.0f};
     std::array<float, 3> hair_color{0.09f, 0.06f, 0.045f}; // linear RGB (brows)
     std::array<float, 3> iris_color{0.25f, 0.14f, 0.06f};  // linear RGB (stroma)
     std::uint64_t seed{1};

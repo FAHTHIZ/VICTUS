@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC iris size (ADR-0781): `look.iris_size` (0..1) paints up to a 20 % wider iris for stylised large-eyed faces; Nova uses 1 with `face.eye_open 0.6`.
 - MIMIC strand-bundle hair (ADR-0780): `hair.strands` (0..1) replaces outer hair cards with thin skinned strand ribbons in a `hair_strands` part for a soft, see-through outline; Nova uses 1.
 - MIMIC review renderer (ADR-0779): screen-space skin subsurface scattering with the six-Gaussian skin profile, dual-lobe skin specular and studio reflections on all dielectrics in `mimic_look`.
 - MIMIC skin sheen (ADR-0778): `look.sheen` (0..1) makes the T-zone, nose tip and cheekbone tops glossier for oily or dewy skin without changing colour; the face review tool reflects a softbox around the key light on skin. Nova uses 0.6.

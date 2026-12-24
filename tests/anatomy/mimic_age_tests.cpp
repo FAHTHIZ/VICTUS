@@ -119,3 +119,31 @@ TEST_CASE("MIMIC skin sheen: look.sheen lowers face roughness, not the torso's, 
     CHECK(r.warnings.empty());
     CHECK(r.look.skin.sheen == doctest::Approx(0.6f));
 }
+
+TEST_CASE("MIMIC iris size: look.iris_size paints a wider iris over the sclera and round-trips (ADR-0781)") {
+    const auto dark_texels = [](float s) {
+        Body b = mimic::generate({});
+        mimic::SkinLook look;
+        look.iris_size = s;
+        mimic::BakeOptions o;
+        o.skin_size = 256;
+        REQUIRE(mimic::bake_materials(b, look, o));
+        for (const Texture& t : b.textures)
+            if (t.name == "EyeColor") {
+                std::size_t n = 0;
+                for (std::size_t i = 0; i < t.rgba.size(); i += 4)
+                    if (t.rgba[i] + t.rgba[i + 1] + t.rgba[i + 2] < 300) ++n;
+                return n;
+            }
+        return std::size_t(0);
+    };
+    const std::size_t base = dark_texels(0), wide = dark_texels(1);
+    MESSAGE("iris texels " << base << " -> " << wide);
+    REQUIRE(base > 0);
+    CHECK(double(wide) > double(base) * 1.3); // about 1.2^2 = 1.44x the area
+    mimic::Look l;
+    l.skin.iris_size = 0.5f;
+    const mimic::LookResult r = mimic::parse_look(mimic::write_look(l));
+    CHECK(r.warnings.empty());
+    CHECK(r.look.skin.iris_size == doctest::Approx(0.5f));
+}

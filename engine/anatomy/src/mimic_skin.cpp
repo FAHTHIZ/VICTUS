@@ -1286,6 +1286,8 @@ Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uin
 // Eye: iris stroma (radial fibres, collarette, crypts, limbal ring) inside the limbus and sclera
 // (off-white with fine vessels toward the edge) outside, in the eye parts' planar UVs.
 std::vector<std::uint8_t> bake_eye(const SkinLook& look, std::uint32_t size, float limbus_uv, float pupil_uv) {
+    // ADR-0781: a wider painted iris spills onto the sclera just outside the geometric limbus.
+    limbus_uv *= 1.0f + 0.2f * std::clamp(look.iris_size, 0.0f, 1.0f);
     std::vector<std::uint8_t> px(std::size_t(size) * size * 4, 255);
     const Noise n(look.seed ^ 0xE7Eull);
     const Vec3 iris{look.iris_color[0], look.iris_color[1], look.iris_color[2]};

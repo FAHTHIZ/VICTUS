@@ -124,3 +124,5 @@ Research for the outfit and materials:
   GGX lobes, studio reflections on leather and glasses. ADR-0780 strand bundles: `hair.strands 1`
   turns the outer cards into thin ribbons; the fringe and outline now break into strands. Remaining:
   the crown silhouette is still too tall and spiky, gaze is down and away, lighting is not low-key.
+- 2026-12-24: ADR-0781 `look.iris_size 1` with `face.eye_open 0.6`: the irises fill the lid opening
+  like the photo; eyes RMS 2.27. Gaze toward the lens needs `eyeLookUp 0.15`, `eyeLookOut/In 0.3` in review.
