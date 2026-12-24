@@ -6,6 +6,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- MIMIC hair shine (ADR-0777): `hair.shine` (-1..1) makes scalp hair glossy (roughness down to 0.3) or dry; the face review tool takes `fov=` and `keyrgb=` for a long-lens, cool-key comparison with a portrait photo. The Nova recipe gets neutral skin warmth, lower and straighter dense brows, silver wire glasses and a shorter parted fringe with shine.
 - Groom simulation LOD (ADR-0995): hair on heads under 100 px tall simulates at half the substeps (a third cheaper, within 3.5 mm of full rate), and under the new `sim_pixels` (default 24 px, Studio "Still below") it holds its rest pose, so crowds of distant characters no longer pay full hair simulation each.
 - String tables exchange with translation tools as gettext PO (`.po`, `.pot`) and XLIFF (`.xlf`, `.xliff`; 1.2 written, 1.2 and 2.0 read) files, one language each, from `gamut strings-sheet --export fr.po` / `--import` and Studio's String Tables window (ADR-1002); fuzzy and untranslated entries are never imported.
 - Groom head distance field off the frame (ADR-0994): mesh grooms build their head distance field on a background job (hair uses the head sphere until it is ready), and the build itself is 10 % faster (60 to 54 ms on the default head, new `groom/field_build` benchmark).

@@ -640,6 +640,7 @@ std::span<const HairControlInfo> hair_controls() noexcept {
         {"grey", "Grey", "Colour", 0.0f, 1.0f, 0.0f, &HairShape::grey},
         {"roots", "Dark roots", "Colour", 0.0f, 1.0f, 0.0f, &HairShape::roots},
         {"tips", "Tips (darker / lighter)", "Colour", -1.0f, 1.0f, 0.0f, &HairShape::tips},
+        {"shine", "Shine (matte / glossy)", "Colour", -1.0f, 1.0f, 0.0f, &HairShape::shine}, // ADR-0777
     };
     return k;
 }
@@ -1097,7 +1098,12 @@ bool add_hair(Body& body, const HairOptions& options) {
     part.name = "hair_scalp";
     part.first_index = std::uint32_t(body.indices.size());
     part.base_color = {1.0f, 1.0f, 1.0f, 1.0f};
-    part.roughness = 0.6f; // with the anisotropic highlight (glb.cpp); glossier reads as wet plastic
+    // With the anisotropic highlight (glb.cpp). 0.6 by default (glossier reads as wet plastic on
+    // light hair); `shine` moves it 0.85 .. 0.3, since black hair reads through its highlights (ADR-0777).
+    {
+        const float sh = std::clamp(g.shine, -1.0f, 1.0f);
+        part.roughness = sh >= 0 ? 0.6f - 0.3f * sh : 0.6f - 0.25f * sh;
+    }
     part.double_sided = true;
     part.alpha_cutoff = 0.35f;
     const float neck_y = body.joints[std::size_t(neck)].world_position.y, chest_y = body.joints[std::size_t(chest)].world_position.y;

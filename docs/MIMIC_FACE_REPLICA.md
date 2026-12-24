@@ -97,3 +97,13 @@ Research for the outfit and materials:
   a slider on each shoulder strap; the trousers rise to `neck -0.06` with the hip belt at -0.085, and
   the comparison frames down to the hips (`dist 2.1 ty -0.3`). Remaining: the jacket reads as a
   vest; fringe over the right eye; no sleeve patch.
+- 2026-12-24: Face-only harsh pass (ADR-0777). New review camera: `fov=9 dist=2.0 pitch=10 roll=-10
+  yaw=14 exposure=0.5 keyrgb=1.3,1.4,1.6` (the old 24° lens enlarged forehead and nose). Fixed: the
+  skin read orange because a late `look.warmth 0.55` overrode the tone, now 0.25; brows lower,
+  straighter and denser (`height -0.8 arch -0.3 thickness 1.4 density 1.6`); glasses silver
+  wire; fringe shortened to 0.8 with a centre-left part so both eyes show; `hair.shine 0.6`.
+  Comparison: `docs/images/mimic/nova_face_2026-12-24.jpg`. Remaining, worst first: the face is
+  wide and puffy with a blunt chin (photo: slim V taper, small pointed chin); the mouth pouts and
+  the lips are orange-red and glossy (photo: dusty rose, slight smirk, defined cupid's bow); the
+  nose tip is a soft blob with no highlight; the skin is matte with flushed cheeks; the eyes read
+  sleepy (no double-lid crease, thin outer lash line); streaky hair cards on the crown.

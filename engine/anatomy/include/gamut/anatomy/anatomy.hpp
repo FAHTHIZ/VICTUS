@@ -159,6 +159,7 @@ struct HairShape {
     float grey{0.0f};  // 0 .. 1: fraction of grey and white strands
     float roots{0.0f}; // 0 .. 1: darker roots
     float tips{0.0f};  // -1 darker .. 1 lighter (sun-bleached) ends
+    float shine{0.0f}; // -1 matte .. 1 glossy: the hair part's roughness, 0.6 at 0 (ADR-0777)
     [[nodiscard]] HairShape clamped() const noexcept;
     [[nodiscard]] bool operator==(const HairShape&) const noexcept = default;
 };

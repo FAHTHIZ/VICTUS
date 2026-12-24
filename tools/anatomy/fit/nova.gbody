@@ -64,8 +64,6 @@ face.nose_size -0.7
 face.lower_face -0.2
 face.jaw_taper 0.05
 face.eye_scale 0.7
-brow.density 1.4
-brow.thickness 1.15
 brow.length 1.2
 slider.fullness -0.6
 slider.muscle 0.45
@@ -90,26 +88,13 @@ makeup.mascara 1
 look.textures 2048
 hair.style bob
 hair.density 2
-hair.fringe 0.9
-hair.sides 1.6
-hair.layers 0.55
-hair.part 0
-hair.sweep -0.8
-hair.volume 0.8
-hair.bang_side -0.5
-hair.tuck 0
 hair.frizz 0.08
-hair.width 0.8
-hair.clump 0.95
-hair.wisp 1
 accessory.glasses 1
 accessory.glasses.lens_color 0.3 0.32 0.35 0.05
-accessory.glasses.wire_mm 1.2
 accessory.glasses.roundness 0.75
 accessory.glasses.lift_mm -1.5
 accessory.glasses.lens_width_mm 55
 accessory.glasses.lens_height_mm 42
-accessory.glasses.frame_color 0.25 0.25 0.26
 accessory.earring 1
 accessory.choker 1
 accessory.choker.width_mm 18
@@ -118,12 +103,8 @@ accessory.necklace.wire_mm 2
 accessory.necklace.pendant_mm 26
 accessory.necklace.drop_mm 82
 accessory.necklace.height_mm 60
-brow.arch -0.2
-brow.tail 0.3
 makeup.lip_color 0.36 0.07 0.07
 makeup.lipstick 0.85
-look.tone 0.22
-look.warmth 0.55
 makeup.blush 0.6
 # Outfit (ADR-0770, 0771, 0773): open cropped leather jacket with collar and lapels, plunging
 # leather crop top, two belts under the bust, shoulder straps, fingerless gloves, low-rise
@@ -142,3 +123,30 @@ pose relaxed
 pose.turn Head z 8
 pose.turn Head x 10
 pose.reach Index3.R Head -0.09 0.085 0.04 pole -0.3 -1 0.6
+
+# Face pass (ADR-0777): long-lens side-by-side review. Neutral warmth to stop the orange cast,
+# lower, straighter, denser brows, silver wire glasses, and a shorter parted fringe with shine.
+brow.density 1.6
+brow.thickness 1.4
+hair.fringe 0.8
+hair.sides 1.15
+hair.layers 0.8
+hair.part 0.3
+hair.sweep -0.3
+hair.volume 0.7
+hair.bang_side -0.6
+hair.tuck -0.7
+hair.width 1.0
+hair.clump 0.8
+hair.wisp 0.6
+accessory.glasses.wire_mm 1.0
+accessory.glasses.frame_color 0.55 0.55 0.57
+brow.arch -0.3
+brow.tail 0.35
+look.tone 0.2
+look.warmth 0.25
+brow.height -0.8
+hair.frame 0.5
+hair.tips 0.3
+hair.back 1.0
+hair.shine 0.6

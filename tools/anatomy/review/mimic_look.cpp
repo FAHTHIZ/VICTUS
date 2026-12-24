@@ -128,6 +128,8 @@ int main(int argc, char** argv) {
     mimic::BakeOptions opt;
     float roll = 0;
     float keydir[3] = {0, 0, 0}; // keydir=x,y,z overrides the rig's key direction (towards the light)
+    float fov_deg = 24.0f; // fov=DEG: vertical field of view (a long portrait lens is about 10)
+    float keyrgb[3] = {-1, -1, -1}; // keyrgb=r,g,b overrides the rig's key radiance (linear)
     int shadow = -1; // key-light shadow map: -1 = on for light=portrait, 0 off, 1 on
     float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0, target_dz = 0, exposure = 1;
     std::string recipe_path;
@@ -171,6 +173,8 @@ int main(int argc, char** argv) {
         else if (k == "roll") roll = f; // camera roll about the view axis, degrees (ADR-0670 photo matching)
         else if (k == "dist") dist = f;
         else if (k == "keydir") std::sscanf(v.c_str(), "%f,%f,%f", &keydir[0], &keydir[1], &keydir[2]);
+        else if (k == "fov") fov_deg = std::clamp(f, 2.0f, 90.0f);
+        else if (k == "keyrgb") std::sscanf(v.c_str(), "%f,%f,%f", &keyrgb[0], &keyrgb[1], &keyrgb[2]);
         else if (k == "shadow") shadow = int(f); // 0 or 1: soft key-light shadows (default on for light=portrait)
         else if (k == "exposure")
             exposure = f;
@@ -478,7 +482,7 @@ int main(int argc, char** argv) {
     const Vec3 right0 = math::normalize(math::cross(fwd, Vec3{0, 1, 0})), up0 = math::cross(right0, fwd);
     const float ra = roll * 3.14159265f / 180.0f;
     const Vec3 right = right0 * std::cos(ra) + up0 * std::sin(ra), up = up0 * std::cos(ra) - right0 * std::sin(ra);
-    const float focal = 1.0f / std::tan(0.5f * 24.0f * 3.14159265f / 180.0f); // 24 degree vertical fov
+    const float focal = 1.0f / std::tan(0.5f * fov_deg * 3.14159265f / 180.0f); // vertical fov (default 24 degrees)
     std::vector<float> depth(std::size_t(W * H), 1e9f);
     std::vector<Vec3> col(std::size_t(W * H), Vec3{0.08f, 0.085f, 0.09f});
     for (int y = 0; y < H; ++y)
@@ -512,6 +516,7 @@ int main(int argc, char** argv) {
     // the bust, fringe, chin and jacket cast soft shadows as in a softbox portrait. Only the key
     // light is shadowed; the fill and rims stay unshadowed, as bounce light would be.
     if (keydir[0] != 0 || keydir[1] != 0 || keydir[2] != 0) key = math::normalize(Vec3{keydir[0], keydir[1], keydir[2]});
+    if (keyrgb[0] >= 0) key_rad = Vec3{keyrgb[0], keyrgb[1], keyrgb[2]};
     if (shadow < 0) shadow = light_rig == "portrait" ? 1 : 0;
     constexpr int kSM = 2048;
     std::vector<float> smap;
@@ -705,8 +710,10 @@ int main(int argc, char** argv) {
                             const Vec3 Hh = math::normalize(L + V);
                             const Vec3 T1 = math::normalize(T + n * (0.08f + fshift)), T2 = math::normalize(T - n * (0.12f - fshift));
                             const float th1 = math::dot(T1, Hh), th2 = math::dot(T2, Hh);
-                            const float s1 = std::pow(std::sqrt(std::max(0.0f, 1 - th1 * th1)), 160.0f) * 0.09f * fgain;
-                            const float s2 = std::pow(std::sqrt(std::max(0.0f, 1 - th2 * th2)), 24.0f) * 0.22f * fgain;
+                            // The part's roughness (hair.shine, ADR-0777) sharpens and brightens both lobes; 0.6 is neutral.
+                            const float gl = std::clamp((1.0f - part.roughness) / 0.4f, 0.3f, 2.0f);
+                            const float s1 = std::pow(std::sqrt(std::max(0.0f, 1 - th1 * th1)), 160.0f * gl) * 0.09f * fgain * gl * gl;
+                            const float s2 = std::pow(std::sqrt(std::max(0.0f, 1 - th2 * th2)), 24.0f * gl) * 0.22f * fgain * gl;
                             const float vis = std::clamp(nl * 0.5f + 0.5f, 0.0f, 1.0f);
                             hc = hc + Vec3{rad.x * (alb.x * diff + (s1 + s2 * alb.x * 2.0f) * vis), rad.y * (alb.y * diff + (s1 + s2 * alb.y * 2.0f) * vis),
                                            rad.z * (alb.z * diff + (s1 + s2 * alb.z * 2.0f) * vis)};

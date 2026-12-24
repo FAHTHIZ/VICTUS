@@ -9902,3 +9902,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** Belts and straps take a `buckle <metres>` wear key (the frame height). A belt gets one frame with a centre bar and prong at x = `offset` (new meaning of `offset` for belts) on its front; straps get a slider on each strap 12 cm above their lowest point. Each piece is built from boxes on the nearest front-facing shell vertex: level across, upright, its normal half way between the shell normal and forward (rigid metal does not follow the bust slope), lifted by the tilt so no edge sinks into the leather, and skinned with that vertex's weights. They go into a `cloth_<garment>_buckle` part: metallic 1, roughness 0.22, grey.
 
 **Consequences:** One key gives belts and harnesses visible hardware that follows every pose. The frames are square-section boxes (no rounded corners); the belt does not pass through its buckle and there are no holes or a tongue end; a strap's slider does not slide. Test: `mimic_wardrobe_tests.cpp` (buckle at the offset and height, one slider per strap, round trip, nothing without the key).
+
+### ADR-0777: Hair shine control and a long-lens face review camera
+
+**Status:** Accepted (2026-12-24).
+
+**Context:** Side by side with the Nova reference, the replica's black hair was a flat matte mass: the photo shows a blue-white sheen on the crown and on the separate fringe pieces. Hair cards had one fixed roughness, so no recipe could ask for glossy hair. The face review itself was misleading: at a 24° field of view and 0.6 m the forehead and nose were enlarged by perspective, and the warm key light pushed a neutral skin tone towards orange, so landmark scores and skin colour could not be compared with a photo taken with a long lens.
+
+**Decision:** (1) `HairShape::shine` (-1..1, `.gbody` key `hair.shine`, default 0) sets the roughness of the scalp hair part: `0.6 - 0.3*shine` for positive values (0.3 at full shine), `0.6 - 0.25*shine` for negative ones (0.85, dry). Renderers read the part roughness; the review tool's two hair lobes are scaled by `(1 - roughness)/0.4`, clamped to 0.3..2. (2) `mimic_look` takes `fov=DEG` (vertical field of view, default 24) and `keyrgb=r,g,b` (key light radiance), so a face can be reviewed with a portrait lens (`fov=9 dist=2.0`) under a cool key matching the reference.
+
+**Consequences:** One generic control gives glossy or dry hair to any style; it changes only the hair part's roughness, so hair geometry and colour are untouched. The shine is still a lobe on cards, not a per-strand Marschner model, so the highlight is a series of streaks rather than a continuous band. Landmark scores from different cameras are not comparable; the replica log records the camera used.
