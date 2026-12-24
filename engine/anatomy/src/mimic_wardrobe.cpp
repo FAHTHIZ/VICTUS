@@ -1701,9 +1701,9 @@ bool dress(Body& body, const Outfit& outfit, DressStats* stats) {
                 const Vec3 up = math::cross(n, rt);
                 const float bar = std::max(0.0025f, 0.14f * half_h * 2.0f), depth = 0.0022f;
                 // Tilted off the surface, its far edge would sink into the shell: lift it by the tilt.
-                const Vec3 nv = unit_or(N[v], Vec3{0, 0, 1});
-                const float tilt = math::length(math::cross(n, nv));
-                const Vec3 c0 = P[v] + nv * (0.0015f + std::max(half_w, half_h) * tilt) + n * (0.5f * depth);
+                const Vec3 vn = unit_or(N[v], Vec3{0, 0, 1});
+                const float tilt = math::length(math::cross(n, vn));
+                const Vec3 c0 = P[v] + vn * (0.0015f + std::max(half_w, half_h) * tilt) + n * (0.5f * depth);
                 std::array<std::pair<float, std::uint8_t>, 4> top{};
                 for (std::size_t j = 0; j < kJ; ++j) {
                     const float w = m.v[v].w[j];
