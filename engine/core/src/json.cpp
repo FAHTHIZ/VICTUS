@@ -88,7 +88,7 @@ const Value* Value::find(std::string_view key) const noexcept {
     // length (the common case for object keys) would still call memcmp.
     const std::size_t n = key.size();
     for (const auto& [k, v] : obj())
-        if (k.size() == n && std::char_traits<char>::compare(k.data(), key.data(), n) == 0) return &v;
+        if (k.size() == n && std::string_view(k).compare(0, n, key) == 0) return &v;
     return nullptr;
 }
 

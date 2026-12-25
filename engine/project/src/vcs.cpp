@@ -693,7 +693,6 @@ Result<std::vector<std::string>> vcs_conflicted_files(const fs::Path& root) {
 
 std::size_t vcs_conflict_marker_line(std::string_view text) {
     std::size_t line = 0;
-    bool open = false;
     std::size_t pos = 0;
     while (pos < text.size()) {
         std::size_t nl = text.find('\n', pos);
@@ -702,12 +701,8 @@ std::size_t vcs_conflict_marker_line(std::string_view text) {
         ++line;
         if (!l.empty() && l.back() == '\r') l.remove_suffix(1);
         const auto marker = [&](std::string_view m) { return l.starts_with(m) && (l.size() == m.size() || l[m.size()] == ' '); };
-        if (marker("<<<<<<<")) {
-            open = true;
-            return line;
-        }
-        if (marker(">>>>>>>")) return line;
-        if (open && marker("=======")) return line;
+        // The first marker wins; "=======" alone is a Markdown or reStructuredText underline.
+        if (marker("<<<<<<<") || marker(">>>>>>>")) return line;
         pos = nl + 1;
     }
     return 0;
