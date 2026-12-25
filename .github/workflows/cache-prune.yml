@@ -1,0 +1,26 @@
+name: Prune CI caches
+# Per-commit cache keys pile up past the 10 GB repository limit; after each CI run keep only
+# the newest cache of every lane (tools/ci/prune_caches.py).
+on:
+  workflow_run:
+    workflows: [Gamut CI]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  actions: write
+concurrency:
+  group: cache-prune
+  cancel-in-progress: false
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools/ci
+      - name: Delete superseded caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 tools/ci/prune_caches.py --keep 1
