@@ -32,6 +32,7 @@
 #include "gamut/assets/import_queue.hpp"
 #include "gamut/assets/size_audit.hpp"
 #include "gamut/assets/cooked.hpp"
+#include "gamut/gameplay/data_table.hpp"
 #include "gamut/assets/shipped_textures.hpp"
 #include "gamut/assets/skeleton.hpp"
 #include "gamut/assets/sprite_atlas.hpp"
@@ -292,6 +293,7 @@ enum class Panel : std::uint8_t {
     FindInFiles,    // ADR-1144
     AssetAudit,     // ADR-1145
     ReferenceViewer, // ADR-1152
+    DataTableEditor, // ADR-1154
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -2635,6 +2637,33 @@ public:
     void set_reference_viewer_depths(int users, int dependencies); // 0..6 each
     [[nodiscard]] const std::optional<assets::ReferenceGraph>& reference_viewer_graph() const noexcept { return ref_view_graph_; }
     [[nodiscard]] const std::string& reference_viewer_centre() const noexcept { return ref_view_centre_; }
+
+    // ---- Data Table Editor (ADR-1154) ----
+    // `.vtable` data tables (ADR-1153) as an editable grid. open_data_table loads an
+    // assets-relative table (InvalidArgument when it does not parse; the panel then shows the
+    // error and offers Edit as Text; also refused while another table has unsaved changes).
+    Status open_data_table(std::string_view path);
+    // Writes a starter table (data/Table.vtable, numbered when taken) and opens it.
+    Result<Uuid> create_data_table(std::string_view relative_path = {});
+    // Refused while any cell, key or column name is invalid (the message names the first).
+    Status save_data_table();
+    void revert_data_table();
+    [[nodiscard]] const gameplay::DataTable* data_table() const noexcept;
+    [[nodiscard]] const std::string& data_table_path() const noexcept { return dt_path_; }
+    [[nodiscard]] bool data_table_dirty() const noexcept { return dt_dirty_; }
+    // Edits; each is one undo step. set_data_table_cell stores the text and returns the cell's
+    // problem, if any (invalid cells are kept and shown in red).
+    Status set_data_table_cell(std::size_t row, std::size_t column, std::string text);
+    std::size_t add_data_table_row(std::size_t at = static_cast<std::size_t>(-1)); // returns its index
+    Status duplicate_data_table_row(std::size_t row);
+    Status remove_data_table_row(std::size_t row);
+    Status move_data_table_row(std::size_t row, int delta);
+    Status add_data_table_column(std::string name, gameplay::DataType type, std::size_t at = static_cast<std::size_t>(-1));
+    Status remove_data_table_column(std::size_t column); // not the key column
+    Status set_data_table_column(std::size_t column, std::string name, gameplay::DataType type);
+    Status sort_data_table(std::size_t column, bool descending = false);
+    bool undo_data_table();
+    bool redo_data_table();
     // Opens a result: scripts and shaders in the Script Editor (or code editor) at the match,
     // assets in the Assets panel.
     Status open_find_result(const text_search::Match& m);
@@ -3212,6 +3241,15 @@ private:
     std::string ref_view_centre_, ref_view_selected_;
     int ref_view_user_depth_{2}, ref_view_dependency_depth_{2};
     void draw_reference_viewer();
+    bool show_data_table_{false};
+    std::string dt_path_, dt_error_, dt_filter_, dt_new_column_, dt_rename_;
+    std::optional<gameplay::DataTable> dt_table_;
+    std::vector<gameplay::DataTable> dt_undo_, dt_redo_;
+    bool dt_dirty_{false}, dt_editing_{false};
+    int dt_new_type_{0}, dt_retype_{0};
+    std::size_t dt_select_row_{static_cast<std::size_t>(-1)};
+    void dt_checkpoint();
+    void draw_data_table_editor();
     std::array<double, static_cast<std::size_t>(BackgroundTaskKind::Count)> task_started_{}; // steady seconds, 0 = idle
     void draw_background_tasks_button(const std::vector<BackgroundTask>& tasks);
     std::optional<assets::SizeAudit> audit_;

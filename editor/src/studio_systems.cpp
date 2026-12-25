@@ -68,6 +68,8 @@ constexpr SystemInfo kSystems[] = {
      {nullptr}, Panel::ScriptDebugger, "Script Debugger"},
     {"Gameplay & Logic", "Gameplay Framework", "gameplay", "Attributes and effects, inventory, timers, tags, simulation LOD and game rules", Maturity::Usable,
      {"AttributeSet", "Tags", "SimulationLod", "GameRules", nullptr}, Panel::Gameplay, "Gameplay"},
+    {"Gameplay & Logic", "Data Tables", "gameplay", "Rows of typed values in CSV files, edited as a grid and read by key from scripts", Maturity::Usable,
+     {nullptr}, Panel::DataTableEditor, "Data Table Editor"},
     {"Gameplay & Logic", "Input Actions", "platform", "Named actions bound to keys, mouse and gamepads, remappable by players", Maturity::Usable,
      {nullptr}, Panel::InputActions, "Input Actions"},
     {"Gameplay & Logic", "Cinematics", "sequencer", "Timelines with camera cuts, animation, audio, events and property tracks", Maturity::Experimental,

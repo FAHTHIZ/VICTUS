@@ -11088,3 +11088,15 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 **Alternatives:** JSON tables (nested values for free, but painful in spreadsheets, which is the point); per-table schema files or struct types declared in C++ like Unreal (stronger typing, but a second file to keep in step; types in the header keep a table self-describing); a binary cooked form (faster loads, but tables are small and text keeps diffs and merges readable); `.csv` as the extension (opens on double-click, but any CSV under assets/ would become a validated table).
 
 **Consequences:** designers can own game data in a spreadsheet, scripts read it by key with typed values, and mistakes surface in the Problems panel and at export instead of at run time. Limits in docs/KNOWN_LIMITATIONS.md (scalar cells only, no inheritance, no Studio grid editor yet, a fresh Luau table per call).
+
+### ADR-1154: Data Table Editor
+
+**Status:** Accepted (2026-12-25). Completes the Studio side of ADR-1153 (data tables).
+
+**Context:** data tables are CSV so they can be edited in a spreadsheet, but a designer working in Studio should not need to leave it to change a number, and a spreadsheet does not know the column types or which assets exist, so mistakes only show up in the Problems panel later. Unreal's DataTable editor (a grid with a row list and per-row struct editing) is the reference.
+
+**Decision:** a Data Table Editor panel holds one parsed `gameplay::DataTable` with a dirty flag and its own undo/redo stack of whole-table snapshots (tables are small; at most 200 steps). Cells are edited in an ImGui table with a list clipper, so large tables stay responsive; every visible cell is checked each frame with `check_data_cell`, keys for emptiness and duplicates, and asset cells against the asset database, and failing cells are tinted with the reason in a tooltip. Invalid text is kept rather than rejected (so typing through an intermediate state works), but Save is refused while `problems()` is non-empty. Structural edits (rows, columns, sort) go through Editor methods that tests call directly. Saving uses `write_data_table`, which round-trips exactly, and the running game picks the change up through the data API's modification-time reload.
+
+**Alternatives:** joining the scene's undo history (one Edit > Undo for everything, but table edits are file edits, like the Script Editor's, and mixing them with scene commands makes both harder to follow); per-cell undo records (smaller, but snapshots are simpler and tables are rarely large); rejecting invalid input as typed (a `-` on the way to `-3` would be refused).
+
+**Consequences:** data tables can be created, edited and validated without leaving Studio, with the same checks as export. Limits in docs/KNOWN_LIMITATIONS.md (own undo history, 63 visible columns, no range copy/paste or formulas, no merge of outside edits).
