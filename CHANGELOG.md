@@ -9,6 +9,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Fixed: strand hair took the screen-space AO of the surface behind it (strands are not in the depth prepass), so hair over a crease, such as a head on a pillow, rendered charcoal; strand ambient now uses the groom's own occlusion (ADR-0988).
+
 - Fixed: strand hair rendered dark navy at High and Ultra quality: strands were written to the depth prepass, so SSAO read a groom as one deep crevice and the blended strand passes lost their fringe; strands now stay out of the prepass (ADR-0988).
 
 ## [0.2.0-rc.1] - 2026-12-25
