@@ -653,6 +653,7 @@ void Editor::draw_window_menu() {
     for (Panel p :
          {Panel::Viewport, Panel::Hierarchy, Panel::Inspector, Panel::Assets, Panel::Console, Panel::Problems})
         item(p);
+    draw_extra_viewport_menu(); // Quad View, Viewport 2-4 (ADR-1065)
     ImGui::Separator();
     ImGui::TextDisabled("Content");
     item(Panel::Place);

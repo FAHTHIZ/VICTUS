@@ -631,6 +631,30 @@ public:
     // Perspective or an orthographic Top/Front/... view (ADR-0954). Editor only, never saved.
     void set_viewport_view(ViewportView view);
     [[nodiscard]] ViewportView viewport_view() const noexcept { return camera_.view; }
+    // ---- extra viewports and Quad View (audit E7, ADR-1065, extra_viewports.cpp) ----
+    // Up to three more views of the scene, each with its own editor camera, shown as panels
+    // "Viewport 2".."Viewport 4". Quad View opens all three as Top, Front and Right and docks
+    // them around the main viewport. Remembered per project in .gamut/viewports.json.
+    static constexpr int kExtraViewports = 3;
+    void set_extra_viewport_open(int index, bool open);
+    [[nodiscard]] bool extra_viewport_open(int index) const noexcept;
+    [[nodiscard]] int extra_viewports_open() const noexcept;
+    void set_extra_viewport_view(int index, ViewportView view);
+    [[nodiscard]] ViewportView extra_viewport_view(int index) const noexcept;
+    [[nodiscard]] const EditorCamera* extra_viewport_camera(int index) const noexcept;
+    void set_extra_viewport_camera(int index, const EditorCamera& camera);
+    void set_quad_view(bool on);
+    [[nodiscard]] bool quad_view() const noexcept;
+    // Points the view at the main camera's focus (perspective views also copy angle and zoom).
+    void match_extra_viewport_to_main(int index);
+    void frame_selected_in_extra_viewport(int index);
+    // Entity under `pixel` (panel pixels from the top-left) of a `size` view seen by that camera.
+    [[nodiscard]] scene::Entity pick_in_extra_viewport(int index, math::Vec2 pixel, math::Vec2 size);
+    // Fixes the render size (headless tests); 0 x 0 follows the panel again.
+    void set_extra_viewport_size(int index, std::uint32_t w, std::uint32_t h);
+    // The last rendered frame (null before the first render).
+    [[nodiscard]] rhi::TextureHandle extra_viewport_texture(int index) const noexcept;
+    [[nodiscard]] std::uint64_t extra_viewport_renders(int index) const noexcept;
     [[nodiscard]] const EditorCamera& editor_camera() const noexcept { return camera_; }
     // Layer counts of the last viewport frame drawn with the overdraw view (waits for the GPU).
     [[nodiscard]] Result<render::OverdrawStats> read_overdraw();
@@ -2735,6 +2759,21 @@ private:
         void operator()(MaterialPreview* p) const noexcept;
     };
     std::unique_ptr<MaterialPreview, MaterialPreviewDeleter> material_preview_; // before cache_
+    // Extra viewports (extra_viewports.cpp, ADR-1065).
+    struct ExtraViewports;
+    struct ExtraViewportsDeleter {
+        void operator()(ExtraViewports* p) const noexcept;
+    };
+    std::unique_ptr<ExtraViewports, ExtraViewportsDeleter> extra_viewports_; // before cache_
+    std::uint64_t render_settings_revision_{0}; // bumped by apply_quality; extra views copy the settings
+    ExtraViewports& extra_viewports();
+    template <typename Fn> decltype(auto) with_extra_camera(int index, Fn&& fn);
+    [[nodiscard]] Status render_extra_viewports(rhi::CommandBuffer& cmd);
+    void draw_extra_viewports();
+    void draw_extra_viewport_menu();
+    void apply_quad_view_dock();
+    void load_extra_viewports();
+    void save_extra_viewports() const;
     MaterialPreviewShape material_preview_shape_{MaterialPreviewShape::Sphere};
     MaterialPreviewLight material_preview_light_{MaterialPreviewLight::Studio};
     std::uint64_t material_revision_{0}; // bumped by save_material: the preview re-renders

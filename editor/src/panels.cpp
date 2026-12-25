@@ -704,11 +704,13 @@ void Editor::draw_workspace(float) {
     }
     // No per-panel window-menu button on the tab strips (the "v" arrow on every tab bar): panels are
     // closed with their tab's x and reopened from Window, as in Unreal and Unity.
+    apply_quad_view_dock(); // Quad View splits the main viewport's dock node (ADR-1065)
     ImGui::DockSpace(dock_id, ImVec2(0, 0), static_cast<ImGuiDockNodeFlags>(ImGuiDockNodeFlags_NoWindowMenuButton));
     ImGui::End();
 
     ImGui::BeginDisabled(stopped);
     draw_viewport();
+    draw_extra_viewports(); // ADR-1065
     draw_hierarchy();
     draw_inspector();
     draw_assets();
