@@ -200,7 +200,7 @@ How to read the tables:
 | # | Feature | Unity | Unreal | Godot | Gamut status + evidence | Pri | Effort |
 |---|---|---|---|---|---|---|---|
 | U6 | Game accessibility kit: screen-reader names, subtitles, colour-vision filters, text scale | Yes (screen reader APIs; page not fetched) | Yes | Yes ([Godot 4.5 screen reader](https://godotengine.org/releases/4.5/)) | **Partial (ADR-0609, 2026-12-22).** `gamut/gameui/accessibility.hpp`: text scale, subtitles, colour-vision correction and simulation, high contrast, `UiAccessible` names with focus announcements, Luau `accessibility`; left: a bridge to OS screen readers and the colour filter on the 3D frame | P2 | M |
-| U7 | Editor accessibility: screen reader, high-contrast theme | No | Partial | Partial (4.5: Project Manager, inspector, standard controls) | **Partial.** Interface Size scaling (`editor.hpp`, `editor/src/guide.cpp:56`); one dark theme (`engine/ui/include/gamut/ui/ui.hpp:97`) | P2 | M |
+| U7 | Editor accessibility: screen reader, high-contrast theme | No | Partial | Partial (4.5: Project Manager, inspector, standard controls) | **Partial (ADR-1066, 2026-12-24).** Interface Size scaling (`editor.hpp`, `editor/src/guide.cpp:56`) and View > Theme > High Contrast (7:1 text, outlined fields, `editor/src/theme.cpp`); no Studio screen reader bridge or light theme yet | P2 | M |
 
 ### Notable others
 

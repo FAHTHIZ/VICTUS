@@ -109,6 +109,88 @@ TEST_CASE("studio tokens: text and accents meet WCAG contrast on every surface")
     CHECK(ui::tone(ui::Tone::Danger).x == tk::kDanger.x);
 }
 
+TEST_CASE("studio: the high contrast theme keeps every text pair at 7:1 (audit U7, ADR-1066)") {
+    ImGuiStyle st{};
+    ui::apply_gamut_theme(st);
+    const ImGuiStyle dark = st;
+    editor::Editor::apply_theme_colors(st, editor::Editor::Theme::Dark);
+    CHECK(std::memcmp(st.Colors, dark.Colors, sizeof(st.Colors)) == 0); // Dark is the base theme
+    editor::Editor::apply_theme_colors(st, editor::Editor::Theme::HighContrast);
+    const ImVec4* c = st.Colors;
+    const ImVec4 window = c[ImGuiCol_WindowBg];
+    // Every fill text is drawn on, as an opaque colour.
+    for (const ImGuiCol fill : {ImGuiCol_WindowBg, ImGuiCol_PopupBg, ImGuiCol_MenuBarBg, ImGuiCol_TitleBg, ImGuiCol_TitleBgActive,
+                                ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_Button,
+                                ImGuiCol_ButtonHovered, ImGuiCol_ButtonActive, ImGuiCol_Header, ImGuiCol_HeaderHovered,
+                                ImGuiCol_HeaderActive, ImGuiCol_Tab, ImGuiCol_TabHovered, ImGuiCol_TabSelected,
+                                ImGuiCol_TableHeaderBg, ImGuiCol_TextSelectedBg}) {
+        const std::string fill_name = ImGui::GetStyleColorName(fill);
+        CAPTURE(fill_name);
+        CHECK(c[fill].w == 1.0f);
+        CHECK(ui::contrast_ratio(c[ImGuiCol_Text], c[fill]) >= 7.0f);        // AAA text
+        CHECK(ui::contrast_ratio(c[ImGuiCol_TextDisabled], c[fill]) >= 4.5f); // disabled text still readable
+    }
+    // Outlines, focus and value marks are at least 3:1 (WCAG non-text contrast) against panels and fields.
+    for (const ImGuiCol mark : {ImGuiCol_Border, ImGuiCol_Separator, ImGuiCol_CheckMark, ImGuiCol_SliderGrab, ImGuiCol_NavCursor,
+                                ImGuiCol_TabSelectedOverline, ImGuiCol_ScrollbarGrab, ImGuiCol_TextLink, ImGuiCol_InputTextCursor})
+        for (const ImVec4 bg : {window, c[ImGuiCol_FrameBg]}) {
+            const std::string mark_name = ImGui::GetStyleColorName(mark);
+            CAPTURE(mark_name);
+            CHECK(ui::contrast_ratio(c[mark], bg) >= 3.0f);
+        }
+    CHECK(ui::contrast_ratio(c[ImGuiCol_Text], window) == doctest::Approx(21.0f)); // white on black
+    CHECK(st.FrameBorderSize >= 1.0f); // fields and buttons are outlined, not only shaded
+    CHECK(dark.FrameBorderSize == 0.0f);
+}
+
+TEST_CASE("studio: View > Theme switches the live style and is remembered (ADR-1066)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    sfs::path prefs_dir;
+    {
+        Studio h;
+        REQUIRE(h.init());
+        prefs_dir = h.dir;
+        CHECK(h.ed->theme() == editor::Editor::Theme::Dark);
+        h.frames(1);
+        ImGui::SetCurrentContext(h.ui->imgui());
+        CHECK(ImGui::GetStyle().Colors[ImGuiCol_WindowBg].x == doctest::Approx(tk::kSurfacePanel.x));
+        h.ed->set_theme(editor::Editor::Theme::HighContrast);
+        h.frames(2);
+        ImGui::SetCurrentContext(h.ui->imgui());
+        CHECK(ImGui::GetStyle().Colors[ImGuiCol_WindowBg].x == 0.0f);
+        CHECK(ImGui::GetStyle().Colors[ImGuiCol_Text].x == 1.0f);
+        CHECK(ImGui::GetStyle().FrameBorderSize >= 1.0f);
+        // Changing the interface size keeps the theme (both rebuild the style from the base).
+        h.ed->set_ui_scale(1.25f);
+        h.frames(2);
+        ImGui::SetCurrentContext(h.ui->imgui());
+        CHECK(ImGui::GetStyle().Colors[ImGuiCol_WindowBg].x == 0.0f);
+        CHECK(ImGui::GetStyle().FontScaleMain == doctest::Approx(1.25f));
+        auto text = fs::read_text(h.dir / "studio_preferences.json", 1u << 20);
+        REQUIRE(text.ok());
+        CHECK(text->find("\"high_contrast\"") != std::string::npos);
+        // Copy the preferences out before this Studio's folder is removed.
+        sfs::create_directories(prefs_dir.string() + "_keep");
+        sfs::copy_file(h.dir / "studio_preferences.json", prefs_dir.string() + "_keep/studio_preferences.json");
+    }
+    const sfs::path keep = prefs_dir.string() + "_keep";
+    {
+        Studio h;
+        REQUIRE(h.init({}, false, [&](editor::EditorOptions& o) { o.preferences_file = keep / "studio_preferences.json"; }));
+        CHECK(h.ed->theme() == editor::Editor::Theme::HighContrast);
+        h.frames(1);
+        ImGui::SetCurrentContext(h.ui->imgui());
+        CHECK(ImGui::GetStyle().Colors[ImGuiCol_WindowBg].x == 0.0f);
+        h.ed->set_theme(editor::Editor::Theme::Dark);
+        h.frames(1);
+        ImGui::SetCurrentContext(h.ui->imgui());
+        CHECK(ImGui::GetStyle().Colors[ImGuiCol_WindowBg].x == doctest::Approx(tk::kSurfacePanel.x));
+        CHECK(ImGui::GetStyle().FrameBorderSize == 0.0f);
+    }
+    std::error_code ec;
+    sfs::remove_all(keep, ec);
+}
+
 TEST_CASE("studio: Inter typography, toolbar and status bar, console counts") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

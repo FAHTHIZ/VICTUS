@@ -170,6 +170,8 @@ std::vector<EditorCommand> Editor::commands() {
     add("View: Bigger Interface", shortcuts_.label(ShortcutAction::ZoomIn), true, [this] { step_ui_scale(1); });
     add("View: Smaller Interface", shortcuts_.label(ShortcutAction::ZoomOut), true, [this] { step_ui_scale(-1); });
     add("View: Normal Interface Size", shortcuts_.label(ShortcutAction::ZoomReset), true, [this] { step_ui_scale(0); });
+    add(theme_ == Theme::HighContrast ? "View: Dark Theme" : "View: High Contrast Theme", {}, true,
+        [this] { set_theme(theme_ == Theme::HighContrast ? Theme::Dark : Theme::HighContrast); });
     add("Edit: Undo History", {}, project_.has_value(), [this] { show_panel(Panel::History); });
     add("Edit: Project Settings", {}, project_.has_value(), [this] { show_panel(Panel::ProjectSettings); });
     add("Edit: Preferences", {}, true, [this] { open_preferences(); });
