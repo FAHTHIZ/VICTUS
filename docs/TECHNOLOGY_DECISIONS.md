@@ -10820,3 +10820,13 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** On the 10 cm test head (548 guides, 49,445 strands, 18 cm hair) cards take 0.23 s: 548 cards, 27,948 vertices, 35,072 triangles, widths 10-40 mm (mean 18.7 mm), and 96 % of the strand points lie on their card. A rigid head turn moves the cards rigidly to within 0.05 µm, and simulated guides carry the card centres exactly. The atlas tiles have about 81 % coverage, densest in the middle of the card. A follow-up adds the clump-strand tier: `clump_strand_layer(layer, cards)` returns a layer with one uncurled strand per card on the card's guide, as wide as the card on average (exactly, on the test head), which the strand renderer and GPU deform draw unchanged and the same simulated guides drive. Runtime drawing of cards (a card material and the switch from strands to cards by screen size) is the next step.
 
+
+### ADR-1134: Tongue joints in the ARKit joint fit
+
+**Status:** Accepted (2026-12-25).
+
+**Context:** ADR-1131 added a four-joint tongue chain, but the face-joint expression fit (ADR-1122/1123) ignored it, so `tongueOut` could only be approximated by lip and jaw bones (captured 0.57, worst 21.7 mm). While extending the fit we also found that the Jacobian row buffer (40 entries) silently dropped influences for vertices bound to many joints after the eight-influence change (ADR-1132).
+
+**Decision:** When `TongueRoot` exists the fit adds the tongue bones as six unknowns each, after the eyes. Bones whose parent chain reaches `Jaw` are treated as jaw children, so their motion composes with the jaw motion both in the fit and in `face_joint_pose`, which now poses every fitted bone generically (world target, then local through forward kinematics). `FaceJointShape` carries `tongue_translation` and `tongue_rotation`. The Jacobian row buffer is 64 entries, enough for eight influences with jaw composition.
+
+**Consequences:** `tongueOut` captures 0.83 (worst 7.2 mm) and skins to 0.81; the tip moves forward most. The mean over 52 shapes rises from 0.560 to 0.565, and the rest pose with zero weights is unchanged. Bodies without a tongue chain behave as before.

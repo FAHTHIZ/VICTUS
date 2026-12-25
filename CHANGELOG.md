@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Anatomy: tongue joints join the ARKit face-joint fit, so `tongueOut` becomes a bone pose; fixed truncated fit rows for vertices with many influences (ADR-1134).
 - Clump-strand hair tier: one card-wide strand per clump for far LODs (ADR-1133).
 - Hair cards with a baked strand atlas generated from a strand groom, re-posed by the guide simulation (ADR-1133).
 - Bodies carry eight skin influences per vertex; GLB export writes JOINTS_1/WEIGHTS_1 for the face rig (ADR-1132).
