@@ -515,6 +515,15 @@ def workload_engine_test(ctx):
     if rc != 0:
         ctx.write_output("build_tail.log", _tail(log, 300))
         raise RuntimeError("build failed (see build_tail.log)")
+    # The artifact suite (docs/RENDERING_ARTIFACTS.md) labels its results with the revision and the
+    # device that produced them, so a results file can never be mistaken for another machine's.
+    env["GAMUT_REVISION"] = commit
+    env["GAMUT_GPU_DESCRIPTION"] = " ".join(
+        (sh("nvidia-smi --query-gpu=name,driver_version --format=csv,noheader | head -1") or "unknown").split())
+    if ctx.params.get("artifact_configs"):
+        env["GAMUT_ARTIFACT_CONFIGS"] = re.sub(r"[^a-z]", "", str(ctx.params["artifact_configs"]))
+    ctx.write_output("vulkaninfo.txt", sh("vulkaninfo --summary 2>&1 | head -80", timeout=60, env=env).encode())
+    ctx.write_output("nvidia-smi.txt", sh("nvidia-smi 2>&1 | head -40").encode())
     junit = os.path.join(ctx.outputs, "ctest.xml")
     rc, m["test_seconds"] = _run_logged(
         ctx, "ctest --test-dir %s -R '%s' --timeout %d --output-on-failure --output-junit %s"
@@ -526,6 +535,20 @@ def workload_engine_test(ctx):
                  "| tail -40" % log, timeout=30)
     m["summary"] = summary
     ctx.write_output("ctest_tail.log", _tail(log, 400))
+    # Test images and the artifact suite's metrics (test_output/artifacts/artifacts.json and its
+    # PNG strips), packed into one archive; capped so a job stays well inside Kaggle's output limits.
+    art = os.path.join(build, "test_output")
+    if os.path.isdir(art):
+        tar = os.path.join(ctx.outputs, "test_output.tar.gz")
+        _run_logged(ctx, "tar -czf %s -C %s ." % (tar, art), log, 300)
+        if os.path.exists(tar) and os.path.getsize(tar) <= 200 * 1024 * 1024:
+            ctx.add_output("test_output.tar.gz")
+        elif os.path.exists(tar):
+            os.remove(tar)
+        js = os.path.join(art, "artifacts", "artifacts.json")
+        if os.path.exists(js):
+            shutil.copy2(js, os.path.join(ctx.outputs, "artifacts.json"))
+            ctx.add_output("artifacts.json")
     ctx.write_output("summary.json", json.dumps(m, indent=2).encode())
 
 

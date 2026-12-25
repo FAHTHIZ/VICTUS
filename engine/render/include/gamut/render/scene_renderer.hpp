@@ -872,6 +872,10 @@ struct RenderSettings {
     // joints changed since the previous frame are drawn into a motion buffer the TAA resolve
     // follows, so moving and animated objects keep their history instead of ghosting. TAA only.
     bool motion_vectors{true};
+    // Alpha-tested draws (foliage cards, chain-link fences) get object motion vectors too
+    // (docs/RENDERING_ARTIFACTS.md D2), drawn with a depth-equal test so nothing leaks through their
+    // holes. Off: they have none and their history is clipped like untracked geometry (smears).
+    bool alpha_tested_motion{true};
     // Reactive mask (ADR-0143, FSR2/Arm ASR "reactive"): particles, water and precipitation also
     // write an R8 mask of how much of each pixel they cover; the TAA and temporal upscaling resolves
     // trust the current frame there (up to `reactive_max` of its weight), so effects without motion
@@ -887,6 +891,24 @@ struct RenderSettings {
     // neighbourhood (wires, fences, railings narrower than a pixel) keep their history unclipped for
     // one jitter period, so sub-pixel features stop breaking into flickering dashes. 0 off .. 1 full.
     float taa_thin_features{1.0f};
+    // Thin-feature lock shading check (docs/RENDERING_ARTIFACTS.md D3, FSR2's lock "shading change
+    // detection"): a locked pixel keeps its unclipped history only while that history's luma stays
+    // within this ratio of the current neighbourhood's range (both tonemapped, so 1.5 = 50 % brighter
+    // than its brightest or darker than its darkest tap). Checked only while the ridge is visible this
+    // frame, so jitter phases that miss a sub-pixel wire keep the lock. A light switched off or an
+    // untracked object moving off a wire then releases the lock instead of leaving a ghost; 0
+    // disables the check (the ADR-0148 behaviour). 1.5 measured best of 1.25/1.5/2/3/4 in the
+    // thin_lock artifact scene (docs/RENDERING_ARTIFACTS.md).
+    float taa_lock_luma_ratio{1.5f};
+    // Automatic camera-cut detection (docs/RENDERING_ARTIFACTS.md D1): history is discarded, as if
+    // reset_history() had been called, when the camera between two frames switches between
+    // perspective and orthographic, moves more than `taa_cut_distance` world units, turns more than
+    // `taa_cut_angle` radians, or changes its field of view (or ortho height) by more than 1.5x.
+    // No gameplay camera turns 60 degrees in one frame; a cinematic cut or a teleport does, and its
+    // first frames otherwise blend with the previous shot. 0 disables a criterion.
+    bool taa_cut_detection{true};
+    float taa_cut_distance{10.0f};
+    float taa_cut_angle{1.0472f}; // 60 degrees
     bool auto_exposure{true};             // allowed; scenes enable it through Environment
     bool instancing{true};                // merge identical mesh+material draws into instanced batches
     // Mesh levels of detail: each draw uses the coarsest level whose geometric error, projected
@@ -1091,6 +1113,7 @@ struct SceneStats {
     bool taa_history{false};           // ... with a valid history (false on the first frame / after a reset)
     bool taa_disocclusion{false};      // ... with the depth-history disocclusion test (ADR-0147)
     bool taa_thin_features{false};     // ... with thin-feature locks (ADR-0148)
+    bool camera_cut{false};            // this frame's camera was detected as a cut and history discarded
     bool temporal_upscale{false};      // ... reconstructed at output resolution from a lower render resolution
     bool spatial_upscale{false};       // ADR-0066: resampled to the output by the Catmull-Rom + RCAS pass
     bool sharpened{false};             // the upscale/sharpen pass ran this frame
@@ -1225,6 +1248,18 @@ public:
         history_valid_ = false;
         lod_history_valid_ = false;
         fog_history_valid_ = false;
+    }
+
+    // Identifies where this frame's camera comes from (an entity id, any non-zero value; 0 = unknown).
+    // A change of source between frames is a camera cut: history is discarded as by reset_history()
+    // (docs/RENDERING_ARTIFACTS.md D1). Sequencer camera cuts and gameplay camera switches go
+    // through this even when the two cameras are too close for the automatic taa_cut_* detection.
+    void set_camera_source(std::uint64_t source) noexcept {
+        if (source != 0 && camera_source_ != 0 && source != camera_source_) {
+            reset_history();
+            source_cut_ = true;
+        }
+        if (source != 0) camera_source_ = source;
     }
 
     void begin(const Camera3D& camera, const DirectionalLight& sun, const Environment& env);
@@ -1664,6 +1699,11 @@ private:
     bool reactive_valid_[2]{};
     std::uint32_t history_index_{0};
     bool history_valid_{false};
+    // Camera-cut detection (taa_cut_*): the previous frame's camera, valid after the first render.
+    Camera3D cut_prev_camera_{};
+    bool cut_prev_valid_{false};
+    std::uint64_t camera_source_{0};
+    bool source_cut_{false}; // set_camera_source() saw a cut; reported by the next render()
     bool history_is_capture_{false}; // history written by the ADR-0250 SSR capture, not by TAA
     math::Mat4 prev_view_proj_{math::Mat4::identity()};
     std::uint64_t frame_index_{0};
@@ -1688,6 +1728,8 @@ private:
     std::uint32_t occl_batches_{0}; // batches culled by the last frame (for read_occlusion_survivors)
     std::vector<math::Mat4> palette_;
     rhi::PipelineHandle motion_cull_, motion_double_, skin_motion_cull_, skin_motion_double_;
+    // Indexed by alpha-tested * 4 + skinned * 2 + double-sided; the alpha-tested ones compare depth Equal (D2).
+    std::array<rhi::PipelineHandle, 8> motion_pipelines_{};
     bool motion_failed_{false};
     rhi::BufferHandle motion_buffer_;
     std::uint32_t motion_capacity_{0}; // in instances
