@@ -472,6 +472,16 @@ int cmd_body(const std::vector<std::string>& a) {
         .option("spread", "MIMIC Human: how far --seed strays from the mean, 0 .. 2", "1")
         .option("heritage", "MIMIC Human: a whole person from a heritage mix (ADR-0792), e.g. west_african=0.5,east_asian=0.5; "
                             "--seed picks the person, --sex 0 female .. 1 male, --spread the individual variation (see --list --model mimic)")
+        .option("blend", "MIMIC Human: start from a weighted blend of .gbody designs (ADR-0794), e.g. a.gbody=0.7,b.gbody=0.3; "
+                         "--features limits it (the first file is the base)")
+        .option("parents", "MIMIC Human: a child of two .gbody designs (ADR-0794), e.g. mum.gbody,dad.gbody; --seed picks the child "
+                           "(another seed is a sibling), --sex 0 daughter .. 1 son, --likeness 0 like the first .. 1 like the second")
+        .option("likeness", "MIMIC Human --parents: 0 takes after the first parent .. 1 after the second", "0.5")
+        .option("features", "MIMIC Human: the features --blend, --exaggerate and --reroll act on, e.g. nose,eyes,mouth (or face, all)",
+                "all")
+        .option("mirror", "MIMIC Human: symmetric (remove left-right differences) or flip (swap the sides) (ADR-0794)")
+        .option("exaggerate", "MIMIC Human: caricature (> 1) or soften (0 .. 1) --features about the population mean, 0 .. 3")
+        .option("reroll", "MIMIC Human: re-roll --features from random(SEED), optionally partly: SEED or SEED,AMOUNT (ADR-0794)")
         .option("save-design", "MIMIC Human: also write the design as .gbody text to this file")
         .option("face-shape",
                 "MIMIC Human face shapes, -1 .. 1, e.g. nose_width=0.5,chin_projection=-0.3 (see --list --model mimic)")
@@ -667,6 +677,63 @@ int cmd_body(const std::vector<std::string>& a) {
             if (p.has("sex")) mix.sex = std::clamp(std::stof(p.get("sex")), 0.0f, 1.0f) * 2.0f - 1.0f;
             design = anatomy::mimic::heritage_design(mix);
             heritage_look = anatomy::mimic::heritage_look(mix);
+        } else if (p.has("blend") || p.has("parents")) {
+            // Design tools (ADR-0794): the starting body is made from other designs.
+            if (p.has("preset")) return error("--blend / --parents and --preset both choose the starting body; use one");
+            if (p.has("blend") && p.has("parents")) return error("--blend and --parents both choose the starting body; use one");
+            const auto load = [&](const std::string& path) -> std::optional<anatomy::mimic::Design> {
+                auto t = fs::read_text(fs::Path(path));
+                if (!t || !anatomy::mimic::is_mimic_text(t.value())) return std::nullopt;
+                const auto r = anatomy::mimic::parse_text(t.value());
+                for (const auto& w : r.warnings) std::fprintf(stderr, "warning: %s: %s\n", path.c_str(), w.c_str());
+                return r.design;
+            };
+            anatomy::mimic::FeatureMask features = anatomy::mimic::kAllFeatures;
+            if (const std::string e = anatomy::mimic::parse_features(p.get("features"), features); !e.empty())
+                return error("--features: " + e);
+            std::vector<anatomy::mimic::Design> designs;
+            std::vector<float> weights;
+            const std::string list = p.has("blend") ? p.get("blend") : p.get("parents");
+            for (std::size_t at = 0; at <= list.size();) {
+                const std::size_t end = std::min(list.find(',', at), list.size());
+                std::string item = list.substr(at, end - at);
+                at = end + 1;
+                if (item.empty()) continue;
+                float w = 1.0f;
+                if (const std::size_t eq = item.rfind('='); p.has("blend") && eq != std::string::npos) {
+                    char* stop = nullptr;
+                    w = std::strtof(item.c_str() + eq + 1, &stop);
+                    if (stop == item.c_str() + eq + 1 || *stop != 0 || !(w >= 0.0f)) return error(std::format("--blend: bad weight in '{}'", item));
+                    item = item.substr(0, eq);
+                }
+                const auto d = load(item);
+                if (!d) return error(std::format("'{}' is not a readable MIMIC .gbody design", item));
+                designs.push_back(*d);
+                weights.push_back(w);
+            }
+            if (p.has("blend")) {
+                if (designs.empty()) return error("--blend needs at least one design");
+                design = anatomy::mimic::blend(designs, weights, features);
+            } else {
+                if (designs.size() != 2) return error("--parents needs exactly two designs: a.gbody,b.gbody");
+                anatomy::mimic::InheritOptions io;
+                char* stop = nullptr;
+                const std::string like = p.get("likeness");
+                const float l = std::strtof(like.c_str(), &stop);
+                if (like.empty() || *stop != 0 || !(l >= 0.0f && l <= 1.0f)) return error("--likeness must be 0 .. 1");
+                io.likeness = l * 2.0f - 1.0f;
+                const std::string spread = p.get("spread");
+                io.variation = std::strtof(spread.c_str(), &stop);
+                if (spread.empty() || *stop != 0 || !(io.variation >= 0.0f && io.variation <= 2.0f)) return error("--spread must be 0 .. 2");
+                if (p.has("sex")) io.sex = std::clamp(std::stof(p.get("sex")), 0.0f, 1.0f) * 2.0f - 1.0f;
+                std::uint64_t seed = 1;
+                if (p.has("seed")) {
+                    const std::string sd = p.get("seed");
+                    seed = std::strtoull(sd.c_str(), &stop, 10);
+                    if (sd.empty() || *stop != 0) return error("--seed must be a whole number");
+                }
+                design = anatomy::mimic::inherit(designs[0], designs[1], seed, io);
+            }
         } else if (p.has("seed")) {
             if (p.has("preset")) return error("--seed and --preset both choose the starting body; use one");
             char* stop = nullptr;
@@ -794,6 +861,40 @@ int cmd_body(const std::vector<std::string>& a) {
         }
         design.raw = mimic_params;
         design.sliders = sliders;
+        // Design tools on the finished design (ADR-0794): mirror, then exaggerate, then re-roll.
+        {
+            anatomy::mimic::FeatureMask features = anatomy::mimic::kAllFeatures;
+            if (const std::string e = anatomy::mimic::parse_features(p.get("features"), features); !e.empty())
+                return error("--features: " + e);
+            if (p.has("mirror")) {
+                const std::string m = p.get("mirror");
+                if (m == "symmetric") design = anatomy::mimic::mirror(design, anatomy::mimic::MirrorMode::Symmetric);
+                else if (m == "flip") design = anatomy::mimic::mirror(design, anatomy::mimic::MirrorMode::Flip);
+                else return error("--mirror must be symmetric or flip");
+            }
+            if (p.has("exaggerate")) {
+                char* stop = nullptr;
+                const std::string ex = p.get("exaggerate");
+                const float k = std::strtof(ex.c_str(), &stop);
+                if (ex.empty() || *stop != 0 || !(k >= 0.0f && k <= 3.0f)) return error("--exaggerate must be 0 .. 3");
+                design = anatomy::mimic::exaggerate(design, k, features);
+            }
+            if (p.has("reroll")) {
+                const std::string rr = p.get("reroll");
+                char* stop = nullptr;
+                const unsigned long long seed = std::strtoull(rr.c_str(), &stop, 10);
+                float amount = 1.0f;
+                if (stop == rr.c_str()) return error("--reroll needs SEED or SEED,AMOUNT");
+                if (*stop == ',') {
+                    char* end = nullptr;
+                    amount = std::strtof(stop + 1, &end);
+                    if (end == stop + 1 || *end != 0 || !(amount >= 0.0f && amount <= 1.0f)) return error("--reroll amount must be 0 .. 1");
+                } else if (*stop != 0) {
+                    return error("--reroll needs SEED or SEED,AMOUNT");
+                }
+                design = anatomy::mimic::randomize(design, std::uint64_t(seed), features, amount);
+            }
+        }
         if (p.has("save-design")) {
             if (auto st = fs::write_text_atomic(fs::Path(p.get("save-design")), anatomy::mimic::write_text(design)); !st)
                 return error(st.error().message);
