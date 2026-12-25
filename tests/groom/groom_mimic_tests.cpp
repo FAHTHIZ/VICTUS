@@ -3,6 +3,7 @@
 #include "gamut/anatomy/mimic.hpp"
 #include "gamut/groom/mimic.hpp"
 #include "gamut/groom/simulation.hpp"
+#include "gamut/core/json.hpp"
 
 #include <doctest.h>
 
@@ -152,4 +153,38 @@ TEST_CASE("groom mimic (ADR-1128): MIMIC brows, lashes and beard become strand l
     }
     MESSAGE("face groom built in " << ms << " ms");
     CHECK(ms < 5000);
+}
+
+TEST_CASE("groom mimic (ADR-1130): a MIMIC scalp and face groom round-trips through .vgroom") {
+    anatomy::Body body = mimic::generate();
+    REQUIRE(mimic::add_beard(body, mimic::BeardOptions{.style = mimic::BeardStyle::Short}));
+    mimic::HairOptions h;
+    h.style = mimic::HairStyle::Afro; // 128-segment guides
+    auto scalp = mimic_groom(body, h, MimicGroomOptions{.strands_per_cm2 = 20});
+    auto face = mimic_face_groom(body);
+    REQUIRE(scalp.ok());
+    REQUIRE(face.ok());
+    Groom all;
+    all.name = "mimic";
+    for (Layer& l : scalp.value().groom.layers) all.layers.push_back(std::move(l));
+    for (Layer& l : face.value().groom.layers) all.layers.push_back(std::move(l));
+    REQUIRE(all.layers.size() == 4);
+    const std::string text = json::stringify(to_json(all));
+    auto doc = json::parse(text);
+    REQUIRE(doc.ok());
+    auto back = from_json(doc.value());
+    REQUIRE(back.ok());
+    REQUIRE(back.value().layers.size() == 4);
+    for (std::size_t i = 0; i < 4; ++i) {
+        const Layer& a = all.layers[i];
+        const Layer& b = back.value().layers[i];
+        CHECK(b.region == a.region);
+        CHECK(b.guides.size() == a.guides.size());
+        CHECK(b.style.segments == a.style.segments);
+        CHECK(b.style.sub_clump == doctest::Approx(a.style.sub_clump));
+        CHECK(b.style.curl_flatness == doctest::Approx(a.style.curl_flatness));
+        CHECK(b.guides.back().points.back().x == doctest::Approx(a.guides.back().points.back().x).epsilon(1e-5));
+    }
+    CHECK(back.value().layers[0].style.segments == kMaxGuideSegments);
+    MESSAGE(".vgroom of " << text.size() / 1024 << " KiB, " << stats(back.value()).guides << " guides");
 }
