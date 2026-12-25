@@ -69,6 +69,42 @@ TEST_CASE("groom curves (ADR-1110): curves become guides on their nearest triang
     CHECK_FALSE(layer_from_curves(Surface{}, CurveSet{pts, first, {}}, st, 3).ok());
 }
 
+TEST_CASE("groom curves (ADR-1113): curve widths deal the strands as locks") {
+    const Surface s = make_head_surface(0.1f, 24);
+    std::vector<Vec3> pts;
+    std::vector<std::uint32_t> first{0};
+    std::vector<float> widths;
+    for (int i = 0; i < 40; ++i) {
+        const float a = 6.2831853f * static_cast<float>(i) / 40.0f;
+        const Vec3 root{0.06f * std::cos(a), 0.075f, 0.06f * std::sin(a)};
+        const Vec3 out = math::normalize(Vec3{root.x, 0, root.z});
+        for (int k = 0; k < 5; ++k) pts.push_back(root + out * (0.01f * static_cast<float>(k)) + Vec3{0, -0.03f * static_cast<float>(k), 0});
+        first.push_back(static_cast<std::uint32_t>(pts.size()));
+        widths.push_back(i % 2 == 0 ? 0.004f : 0.016f); // narrow and wide locks alternate
+    }
+    Style st = region_style(Region::Scalp);
+    st.segments = 10;
+    auto plain = layer_from_curves(s, CurveSet{pts, first, {}}, st, 3);
+    auto l = layer_from_curves(s, CurveSet{pts, first, {}, widths}, st, 3);
+    REQUIRE(plain.ok());
+    REQUIRE(l.ok());
+    CHECK(l->strands.size() == plain->strands.size());
+    std::vector<int> count(40, 0);
+    for (const Strand& sd : l->strands) {
+        REQUIRE(sd.guides[0] < 40);
+        CHECK(sd.weights[0] == 1.0f);
+        ++count[sd.guides[0]];
+        CHECK(std::hypot(sd.offset.x, sd.offset.z) <= 0.5f * widths[sd.guides[0]] + 1e-6f);
+        CHECK(sd.offset.y == 0.0f);
+    }
+    double narrow = 0, wide = 0;
+    for (int i = 0; i < 40; ++i) (i % 2 == 0 ? narrow : wide) += count[static_cast<std::size_t>(i)];
+    MESSAGE(l->strands.size() << " strands: " << narrow / 20 << " per narrow lock, " << wide / 20 << " per wide lock");
+    CHECK(wide / narrow == doctest::Approx(4.0).epsilon(0.05));
+    std::vector<float> bad_widths(3, 0.01f);
+    CHECK_FALSE(layer_from_curves(s, CurveSet{pts, first, {}, bad_widths}, st, 3).ok());
+}
+
 TEST_CASE("groom curves (ADR-1110): a MIMIC Human's hair locks become a simulated, bound, brushable groom") {
     const anatomy::Body body = anatomy::mimic::generate();
     anatomy::mimic::HairOptions o;
@@ -95,7 +131,7 @@ TEST_CASE("groom curves (ADR-1110): a MIMIC Human's hair locks become a simulate
     REQUIRE(sel.ok());
     Style st = region_style(Region::Scalp);
     st.segments = 16;
-    auto l = layer_from_curves(sel.value().surface, CurveSet{locks.points, locks.first, locks.normals}, st, 1, "mimic_scalp");
+    auto l = layer_from_curves(sel.value().surface, CurveSet{locks.points, locks.first, locks.normals, locks.width}, st, 1, "mimic_scalp");
     REQUIRE(l.ok());
     Layer layer = std::move(l).value();
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -103,6 +139,19 @@ TEST_CASE("groom curves (ADR-1110): a MIMIC Human's hair locks become a simulate
     // Every lock was usable, so guide g is lock g: its root snaps onto the skin by the lock's
     // shell stand-off (outer layers grow a few millimetres out) and no further.
     REQUIRE(layer.guides.size() == locks.locks());
+    {   // ADR-1113: each lock holds strands in proportion to its card width.
+        std::vector<double> got(locks.locks(), 0.0);
+        for (const Strand& sd : layer.strands) got[sd.guides[0]] += 1.0;
+        double wsum = 0, off = 0;
+        for (const float w : locks.width) wsum += w;
+        float wmin = 1e9f, wmax = 0;
+        for (std::size_t g = 0; g < got.size(); ++g) {
+            off = std::max(off, std::abs(got[g] - static_cast<double>(layer.strands.size()) * locks.width[g] / wsum));
+            wmin = std::min(wmin, locks.width[g]), wmax = std::max(wmax, locks.width[g]);
+        }
+        MESSAGE("lock widths " << wmin * 1000 << " to " << wmax * 1000 << " mm; strands per lock within " << off << " of the width share");
+        CHECK(off <= 2.0); // stratified: within two of the exact share
+    }
     float root_gap = 0, worst_shell = 0;
     for (std::size_t g = 0; g < layer.guides.size(); ++g) {
         const float gap = math::length(layer.guides[g].root - locks.points[locks.first[g]]);

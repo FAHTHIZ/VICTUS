@@ -19,6 +19,11 @@ struct CurveSet {
     std::span<const std::uint32_t> first; // curve c is points[first[c], first[c + 1])
     // Optional per-curve root normal (the scalp normal); the surface normal at the root otherwise.
     std::span<const math::Vec3> normals;
+    // Optional per-curve width in metres (a MIMIC lock's card width, ADR-1113). When given, each
+    // curve gets render strands in proportion to its width, spread across a disc of that width
+    // around its root and following it alone: the curves act as locks, and the thin hairline
+    // locks of a MIMIC groom stay thin instead of taking an even share of the surface.
+    std::span<const float> widths;
 };
 
 // Builds the guides from `curves` on `surface` (roots are snapped onto their nearest triangle;
