@@ -154,14 +154,22 @@ TEST_CASE("gpu motion vectors: a moving object keeps a sharp TAA history") {
     CHECK(r->stats().motion_draws == 9);
     for (const auto& p : r->graph_info().executed_passes) has_motion_pass |= p == "motion_vectors";
     CHECK(has_motion_pass);
-    // Untracked draws (motion id 0) and alpha-tested draws never get object motion.
+    // Untracked draws (motion id 0) never get object motion.
     (void)render_frame(*r, [&](SceneRenderer& s) { comb(s, bar, 0.1f, false); });
     CHECK(r->stats().motion_draws == 0);
+    // Alpha-tested draws do (docs/RENDERING_ARTIFACTS.md D2), unless `alpha_tested_motion` is off.
     Material cutout = unlit({1, 1, 1, 1});
     cutout.alpha_cutoff = 0.5f;
     (void)render_frame(*r, [&](SceneRenderer& s) { s.submit(bar, cutout, math::Mat4::identity(), 7); });
     (void)render_frame(*r, [&](SceneRenderer& s) { s.submit(bar, cutout, math::Mat4::translation({0.2f, 0, 0}), 7); });
+    CHECK(r->stats().motion_draws == 1);
+    RenderSettings legacy = taa_settings(true, true);
+    legacy.alpha_tested_motion = false;
+    r->set_settings(legacy);
+    (void)render_frame(*r, [&](SceneRenderer& s) { s.submit(bar, cutout, math::Mat4::translation({0.4f, 0, 0}), 7); });
+    (void)render_frame(*r, [&](SceneRenderer& s) { s.submit(bar, cutout, math::Mat4::translation({0.6f, 0, 0}), 7); });
     CHECK(r->stats().motion_draws == 0);
+    r->set_settings(taa_settings(true, true));
     // A history reset drops the previous frame: nothing to compare against.
     r->reset_history();
     (void)render_frame(*r, [&](SceneRenderer& s) { comb(s, bar, 0.3f, true); });

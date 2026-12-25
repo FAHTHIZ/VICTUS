@@ -2362,8 +2362,11 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
         camera = *camera_override;
         stats.camera_found = true;
     } else {
-        w.each<CameraComponent, WorldTransform>([&](const CameraComponent& c, const WorldTransform& wt) {
+        w.each<CameraComponent, WorldTransform>([&](ecs::Entity e, const CameraComponent& c, const WorldTransform& wt) {
             if (stats.camera_found || !c.primary) return;
+            // A different primary camera is a cut (sequencer camera tracks, scripted switches) even
+            // when the two cameras are close: the renderer drops its temporal history.
+            renderer.set_camera_source(e.bits() + 1);
             math::Vec3 pos, scale;
             math::Quat rot;
             math::decompose(wt.matrix, pos, rot, scale);

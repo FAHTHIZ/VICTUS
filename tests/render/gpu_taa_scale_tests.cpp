@@ -44,12 +44,13 @@ const PathFeature* feature(const RenderPathReport& rep, std::string_view name) {
 }
 } // namespace
 
-TEST_CASE("render settings: Low switches to TAAU below 0.65 render scale, other tiers never need to") {
+TEST_CASE("render settings: Low and Medium switch to TAAU below 0.65 render scale, TAA tiers never need to") {
     const RenderSettings low = RenderSettings::preset(QualityTier::Low);
     CHECK_FALSE(low.taa);
     CHECK(low.taa_below_scale == doctest::Approx(0.65f));
     CHECK(low.render_scale > low.taa_below_scale); // the tier's own scale keeps MSAA + FXAA
-    CHECK(RenderSettings::preset(QualityTier::Medium).taa_below_scale == 0.0f);
+    CHECK(RenderSettings::preset(QualityTier::Medium).taa_below_scale == doctest::Approx(0.65f)); // docs/RENDERING_ARTIFACTS.md D6
+    CHECK_FALSE(RenderSettings::preset(QualityTier::Medium).taa);
     CHECK(RenderSettings::preset(QualityTier::High).taa);
     RenderSettings s;
     s.taa_below_scale = std::nanf("");
