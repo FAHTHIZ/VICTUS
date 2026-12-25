@@ -103,6 +103,17 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 Windows notes, the `release-lto`, `asan` and `tsan` presets and troubleshooting live in
 [Getting started](docs/GETTING_STARTED.md).
 
+Only working on one part? Download and build just that module and what it depends on. A physics
+checkout is under 3 MB and builds in a few minutes:
+
+```bash
+curl -LO https://raw.githubusercontent.com/FenXtD/gamut/main/tools/components/get_gamut.py
+python3 get_gamut.py clone physics && cd gamut
+cmake -S . -B build -G Ninja -DGAMUT_MODULES=physics && cmake --build build
+```
+
+`python3 get_gamut.py list` shows every module. See [Modules](docs/MODULES.md).
+
 ## Your first five minutes
 
 ```bash

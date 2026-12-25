@@ -38,9 +38,10 @@ def git(*args, cwd=None, capture=False):
 def load_manifest(dest=None, ref="main"):
     if dest is not None and (dest / MANIFEST_PATH).exists():
         return json.loads((dest / MANIFEST_PATH).read_text())
-    local = pathlib.Path(__file__).resolve().parents[2] / MANIFEST_PATH
-    if local.exists():
-        return json.loads(local.read_text())
+    # Inside a checkout (tools/components/get_gamut.py); standalone copies fetch it.
+    here = pathlib.Path(__file__).resolve()
+    if len(here.parents) > 2 and (here.parents[2] / MANIFEST_PATH).exists():
+        return json.loads((here.parents[2] / MANIFEST_PATH).read_text())
     with urllib.request.urlopen(RAW_MANIFEST.format(ref=ref), timeout=30) as r:
         return json.loads(r.read().decode())
 
