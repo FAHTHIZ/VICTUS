@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/assets/database.hpp"
+#include "gamut/assets/import_cancel.hpp"
 #include "gamut/assets/import_presets.hpp"
 #include "gamut/assets/shipped_textures.hpp"
 #include "gamut/assets/human_model.hpp"
@@ -491,7 +492,9 @@ Result<bool> AssetDatabase::is_up_to_date(const Uuid& uuid) const {
     return true;
 }
 
-Result<bool> AssetDatabase::import(const Uuid& uuid, std::vector<std::string>* messages) {
+Result<bool> AssetDatabase::import(const Uuid& uuid, std::vector<std::string>* messages, const std::atomic<bool>* cancel) {
+    const ImportCancelScope cancel_scope(cancel ? cancel : import_cancel_flag());
+    if (import_cancel_requested()) return import_cancelled_error();
     const AssetRecord* rec = find(uuid);
     if (!rec) return make_error(ErrorCode::NotFound, "unknown asset " + uuid.to_string());
     const AssetRecord r = *rec;
@@ -528,7 +531,8 @@ Result<bool> AssetDatabase::import(const Uuid& uuid, std::vector<std::string>* m
     const fs::Path src = source_path(r);
     if (r.importer == "texture") {
         auto tex = import_texture(src, TextureImportSettings::from_json(r.settings));
-        if (!tex) return make_error(tex.error().code, std::format("{}: {}", r.path, tex.error().message));
+        if (!tex) return tex.error().code == ErrorCode::Cancelled ? std::move(tex).error()
+                                                                 : make_error(tex.error().code, std::format("{}: {}", r.path, tex.error().message));
         bytes = serialize(header, *tex);
     } else {
         ImportResult result;
@@ -541,7 +545,8 @@ Result<bool> AssetDatabase::import(const Uuid& uuid, std::vector<std::string>* m
         clean = result.warnings.empty();
         if (messages)
             for (const auto& w : result.warnings) messages->push_back(std::format("{}: warning: {}", r.path, w));
-        if (!model) return make_error(model.error().code, std::format("{}: {}", r.path, model.error().message));
+        if (!model) return model.error().code == ErrorCode::Cancelled ? std::move(model).error()
+                                                                     : make_error(model.error().code, std::format("{}: {}", r.path, model.error().message));
         for (const auto& dep : result.dependencies) {
             auto h = hash_file(dep);
             if (!h) return std::move(h).error();
@@ -552,6 +557,8 @@ Result<bool> AssetDatabase::import(const Uuid& uuid, std::vector<std::string>* m
         }
         bytes = serialize(header, *model);
     }
+    // Last check before the cooked file is replaced: a cancelled import leaves the previous one.
+    if (import_cancel_requested()) return import_cancelled_error();
     if (auto st = fs::write_atomic(cooked_path(uuid), bytes); !st.ok()) return std::move(st).error();
     // Share clean, self-contained results worth sharing (small ones cook faster than they link).
     if (!shared.empty() && clean && header.dependencies.empty() && bytes.size() >= (std::size_t{256} << 10)) {

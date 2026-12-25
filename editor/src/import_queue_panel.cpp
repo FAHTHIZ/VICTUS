@@ -120,8 +120,8 @@ void Editor::draw_import_queue() {
         imports_->set_paused(!paused);
     kit::tooltip("While paused no new import starts (one already running finishes)");
     ImGui::SameLine();
-    if (kit::icon_text_button("Cancel", kit::Icon::Stop, false, p.queued > 0)) (void)imports_->cancel_all();
-    kit::tooltip("Drop everything still waiting; an import already running finishes");
+    if (kit::icon_text_button("Cancel", kit::Icon::Stop, false, p.queued + p.running > 0)) (void)imports_->cancel_all();
+    kit::tooltip("Drop everything still waiting and stop the imports running now (their previous results are kept)");
     ImGui::SameLine();
     if (kit::icon_text_button("Retry Failed", kit::Icon::Undo, false, p.failed + p.cancelled > 0)) (void)imports_->retry_failed();
     ImGui::SameLine();
@@ -166,7 +166,7 @@ void Editor::draw_import_queue() {
                                      : it.state == assets::ImportState::Imported  ? tk::kSuccess
                                      : it.state == assets::ImportState::Running   ? tk::kAccent
                                                                                    : tk::kTextMuted;
-                ImGui::TextColored(color, "%s", assets::import_state_name(it.state));
+                ImGui::TextColored(color, "%s", it.cancel_requested ? "stopping" : assets::import_state_name(it.state));
                 ImGui::TableNextColumn();
                 if (it.attempts > 0 && assets::import_finished(it.state)) ImGui::Text("%.2f s", it.seconds);
                 ImGui::TableNextColumn();
@@ -178,7 +178,7 @@ void Editor::draw_import_queue() {
                     ImGui::SetTooltip("%s", all.c_str());
                 }
                 ImGui::TableNextColumn();
-                if (it.state == assets::ImportState::Queued) {
+                if ((it.state == assets::ImportState::Queued || it.state == assets::ImportState::Running) && !it.cancel_requested) {
                     if (ImGui::SmallButton("Cancel")) (void)imports_->cancel(it.uuid);
                 } else if (it.state == assets::ImportState::Failed || it.state == assets::ImportState::Cancelled) {
                     if (ImGui::SmallButton("Retry")) (void)imports_->retry(it.uuid);

@@ -101,8 +101,11 @@ public:
     [[nodiscard]] RefreshReport refresh();
     // Imports every importable asset whose cooked entry is stale. Parallel when jobs != null.
     [[nodiscard]] ImportReport import_all(jobs::JobSystem* jobs = nullptr);
-    // Imports one asset if stale. Returns true when an import actually ran.
-    [[nodiscard]] Result<bool> import(const Uuid& uuid, std::vector<std::string>* messages = nullptr);
+    // Imports one asset if stale. Returns true when an import actually ran. Setting `*cancel`
+    // while it runs stops the importer at its next check and returns ErrorCode::Cancelled; the
+    // previous cooked file, if any, is kept (ADR-1143).
+    [[nodiscard]] Result<bool> import(const Uuid& uuid, std::vector<std::string>* messages = nullptr,
+                                      const std::atomic<bool>* cancel = nullptr);
     [[nodiscard]] Result<bool> is_up_to_date(const Uuid& uuid) const;
 
     [[nodiscard]] const AssetRecord* find(const Uuid& uuid) const;

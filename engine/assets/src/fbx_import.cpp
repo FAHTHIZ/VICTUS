@@ -7,6 +7,7 @@
 #include "gamut/assets/importers.hpp"
 #include "gamut/render/virtual_geometry.hpp"
 #include "gamut/assets/correctives.hpp"
+#include "gamut/assets/import_cancel.hpp"
 #include "gamut/assets/skeleton.hpp"
 
 #include "ufbx.h"
@@ -108,6 +109,7 @@ public:
                 n.scale = n.scale * settings_.scale;
             }
         if (auto st = import_meshes(); !st) return std::move(st).error();
+        if (import_cancel_requested()) return import_cancelled_error();
         if (model_.materials.empty() && !model_.meshes.empty()) default_material();
         import_animations();
         if (model_.meshes.empty() && model_.lights.empty() && model_.cameras.empty())
@@ -246,6 +248,7 @@ private:
     }
 
     std::int32_t texture(const ufbx_texture* t, bool srgb, const char* slot, float alpha_cutoff = 0.0f) {
+        if (import_cancel_requested()) return -1; // the import fails as cancelled after the meshes
         if (!t || !settings_.import_textures) return -1;
         if (t->type == UFBX_TEXTURE_LAYERED && t->layers.count) t = t->layers.data[0].texture;
         if (t->type != UFBX_TEXTURE_FILE) {
@@ -379,6 +382,7 @@ private:
         // ModelMeshes per (ufbx mesh, material list) so instances share their geometry.
         std::map<std::pair<const ufbx_mesh*, std::vector<const ufbx_material*>>, std::vector<std::uint32_t>> built;
         for (const auto& [node, node_index] : mesh_nodes_) {
+            if (import_cancel_requested()) return import_cancelled_error(); // ADR-1143
             const ufbx_mesh* mesh = node->mesh;
             std::vector<const ufbx_material*> mats;
             const ufbx_material_list& list = node->materials.count ? node->materials : mesh->materials;

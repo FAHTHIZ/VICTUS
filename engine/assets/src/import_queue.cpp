@@ -39,6 +39,7 @@ ImportQueue::~ImportQueue() {
         std::lock_guard lock(mutex_);
         stop_ = true;
         pending_.clear();
+        for (auto& [id, flag] : running_flags_) flag->store(true, std::memory_order_relaxed);
     }
     wake_.notify_all();
     for (auto& t : workers_) t.join();
@@ -51,6 +52,7 @@ ImportItem* ImportQueue::find_locked(const Uuid& uuid) {
 
 void ImportQueue::queue_locked(ImportItem& item) {
     item.state = ImportState::Queued;
+    item.cancel_requested = false;
     item.error.clear();
     item.messages.clear();
     pending_.push_back(item.uuid);
@@ -104,6 +106,12 @@ std::size_t ImportQueue::cancel_all() {
                 ++n;
             }
         pending_.clear();
+        for (auto& [id, flag] : running_flags_)
+            if (ImportItem* item = find_locked(id); item && item->state == ImportState::Running && !item->cancel_requested) {
+                item->cancel_requested = true;
+                flag->store(true, std::memory_order_relaxed);
+                ++n;
+            }
     }
     idle_.notify_all();
     return n;
@@ -113,6 +121,13 @@ bool ImportQueue::cancel(const Uuid& uuid) {
     {
         std::lock_guard lock(mutex_);
         ImportItem* item = find_locked(uuid);
+        if (item && item->state == ImportState::Running) {
+            if (item->cancel_requested) return false;
+            for (auto& [id, flag] : running_flags_)
+                if (id == uuid) flag->store(true, std::memory_order_relaxed);
+            item->cancel_requested = true;
+            return true;
+        }
         if (!item || item->state != ImportState::Queued) return false;
         item->state = ImportState::Cancelled;
         finished_.push_back(*item);
@@ -214,6 +229,7 @@ void ImportQueue::refresh_if_needed() {
 void ImportQueue::worker() {
     for (;;) {
         Uuid id;
+        auto cancel = std::make_shared<std::atomic<bool>>(false);
         {
             std::unique_lock lock(mutex_);
             wake_.wait(lock, [&] { return stop_ || (!paused_ && !pending_.empty()); });
@@ -223,8 +239,10 @@ void ImportQueue::worker() {
             ImportItem* item = find_locked(id);
             if (!item || item->state != ImportState::Queued) continue;
             item->state = ImportState::Running;
+            item->cancel_requested = false;
             ++item->attempts;
             ++running_;
+            running_flags_.emplace_back(id, cancel);
         }
         // Workers wait here while another one re-reads the project (exclusive lock).
         refresh_if_needed();
@@ -235,17 +253,21 @@ void ImportQueue::worker() {
         {
             std::shared_lock db_lock(db_mutex_);
             if (const AssetRecord* rec = db_->find(id)) path = rec->path;
-            result = db_->import(id, &messages);
+            result = db_->import(id, &messages, cancel.get());
         }
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         {
             std::lock_guard lock(mutex_);
             --running_;
+            std::erase_if(running_flags_, [&](const auto& f) { return f.second == cancel; });
             if (ImportItem* item = find_locked(id)) {
+                item->cancel_requested = false;
                 if (item->path.empty()) item->path = path.empty() ? id.to_string() : path;
                 item->seconds = seconds;
                 item->messages = std::move(messages);
-                if (!result) {
+                if (!result && result.error().code == ErrorCode::Cancelled) {
+                    item->state = ImportState::Cancelled;
+                } else if (!result) {
                     item->state = ImportState::Failed;
                     item->error = result.error().code == ErrorCode::NotFound && path.empty()
                                       ? "the asset is no longer in the project"

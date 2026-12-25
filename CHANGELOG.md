@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Assets: cancelling an import that has already started now stops it. `ImportQueue::cancel` and `cancel_all` (and Cancel in the Import Queue panel and the model import dialog) ask the running importer to stop at its next check, a texture block row or mip level, a mesh primitive or an FBX mesh; the item becomes Cancelled and the previous cooked file is kept. `AssetDatabase::import` takes the cancel flag, and closing a project no longer waits for a long import to finish (ADR-1143).
 - Capture: foot-contact cleanup for captured motion. `capture::fix_foot_contacts(body, clip)` finds planted feet from ankle height and speed and pins them with two-bone leg IK (lowering the hips where a pin is out of reach), so retargeted BVH and FBX takes stop sliding; `detect_foot_contacts` lists the spans, and `gamut body --mocap take.bvh --mocap-feet` does it from the command line (ADR-1142).
 
 ## [0.2.0-rc.1] - 2026-12-25
