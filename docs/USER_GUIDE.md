@@ -1,7 +1,8 @@
 # Gamut User Guide
 
 > Author's note: Everything Gamut does today, in plain words, from your first no-code level to
-> multiplayer. It is long. The contents line below is your friend.
+> multiplayer. It is long. The contents line below is your friend. If you want a guided route
+> through it with examples, [the journey](journey/README.md) is that route.
 
 How to use what Gamut ships today. Every feature described here is implemented and covered by automated tests; limitations are stated where they matter. For setup see [Getting started](GETTING_STARTED.md); for subsystem maturity see [Known limitations](KNOWN_LIMITATIONS.md).
 

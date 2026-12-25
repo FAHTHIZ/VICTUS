@@ -13,6 +13,7 @@
 
 <p align="center">
   <a href="docs/GETTING_STARTED.md">Getting started</a> ·
+  <a href="docs/journey/README.md">The journey</a> ·
   <a href="docs/USER_GUIDE.md">User guide</a> ·
   <a href="docs/README.md">All docs</a> ·
   <a href="docs/KNOWN_LIMITATIONS.md">Known limitations</a> ·
@@ -272,8 +273,10 @@ blocks a first official release.
 The [documentation index](docs/README.md) lists every page with a one-line summary. The usual
 starting points:
 
-- New to Gamut: [Getting started](docs/GETTING_STARTED.md), then the [User guide](docs/USER_GUIDE.md)
-  and the lessons on the [website](https://fenxtd.github.io/gamut/).
+- New to Gamut: [the journey](docs/journey/README.md), eleven chapters that take you from installing
+  Gamut to shipping a big game. [Getting started](docs/GETTING_STARTED.md), the
+  [User guide](docs/USER_GUIDE.md) and the lessons on the [website](https://fenxtd.github.io/gamut/)
+  fill in the details.
 - Writing gameplay: [Luau script reference](docs/SCRIPT_REFERENCE.md), [Script API](docs/SCRIPT_API.md),
   [AI](docs/AI.md), [Animation](docs/ANIMATION.md), [Dialogue](docs/DIALOGUE.md).
 - Extending the engine: [Architecture](docs/ARCHITECTURE.md), [Plugins](docs/PLUGINS.md) and the
