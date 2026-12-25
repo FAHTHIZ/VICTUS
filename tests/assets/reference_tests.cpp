@@ -303,3 +303,70 @@ TEST_CASE("asset folders: rename and move a folder with path rewrites, IDs and c
     CHECK(sfs::exists(p.root / "assets/props/door.bin"));
     CHECK(d.find_path("props/door.gltf"));
 }
+
+TEST_CASE("reference graph: users to the left, dependencies to the right, nearest depth, limits (ADR-1152)") {
+    Proj p;
+    p.write("assets/textures/brick.png", "\x89PNG not really");
+    p.write("assets/audio/hit.wav", "RIFF");
+    auto db = assets::AssetDatabase::open(p.root);
+    REQUIRE(db.ok());
+    auto& d = **db;
+    const Uuid brick = d.find_path("textures/brick.png")->uuid;
+    p.write("assets/materials/wall.vmat", "{\"gamut_material\":1,\"base_color_texture\":\"" + brick.to_string() + "\"}");
+    REQUIRE(d.refresh().errors.empty());
+    const Uuid wall = d.find_path("materials/wall.vmat")->uuid;
+    p.write("assets/prefabs/house.vprefab", "{\"entities\":[{\"material\":\"" + wall.to_string() + "\",\"sound\":\"audio/hit.wav\"}]}");
+    REQUIRE(d.refresh().errors.empty());
+    const Uuid house = d.find_path("prefabs/house.vprefab")->uuid;
+    p.write("scenes/main.vscene", "{\"entities\":[{\"prefab\":\"" + house.to_string() + "\",\"material\":\"" + wall.to_string() + "\"}]}");
+    REQUIRE(d.refresh().errors.empty());
+    const auto idx = assets::ReferenceIndex::build(d);
+
+    // Centred on the material: the prefab and the scene use it (the scene directly, so depth -1
+    // even though it also reaches it through the prefab); it uses the texture.
+    auto g = assets::reference_graph(idx, d, "assets/materials/wall.vmat");
+    REQUIRE_FALSE(g.nodes.empty());
+    CHECK(g.nodes[0].file == "assets/materials/wall.vmat");
+    CHECK(g.nodes[0].asset == wall);
+    CHECK(g.nodes[0].depth == 0);
+    const std::size_t house_i = g.find("assets/prefabs/house.vprefab");
+    const std::size_t scene_i = g.find("scenes/main.vscene");
+    const std::size_t brick_i = g.find("assets/textures/brick.png");
+    REQUIRE(house_i != static_cast<std::size_t>(-1));
+    REQUIRE(scene_i != static_cast<std::size_t>(-1));
+    REQUIRE(brick_i != static_cast<std::size_t>(-1));
+    CHECK(g.nodes[house_i].depth == -1);
+    CHECK(g.nodes[scene_i].depth == -1);
+    CHECK(g.nodes[scene_i].asset.is_nil()); // scenes/ is not under assets/
+    CHECK(g.nodes[brick_i].depth == 1);
+    CHECK(g.find("assets/audio/hit.wav") == static_cast<std::size_t>(-1)); // a sibling dependency, not on either side
+    CHECK(g.min_depth() == -1);
+    CHECK(g.max_depth() == 1);
+    const auto has_edge = [&](std::size_t u, std::size_t t) {
+        return std::any_of(g.edges.begin(), g.edges.end(), [&](const assets::ReferenceGraphEdge& e) { return e.user == u && e.target == t; });
+    };
+    CHECK(has_edge(house_i, 0));
+    CHECK(has_edge(scene_i, 0));
+    CHECK(has_edge(scene_i, house_i)); // found while walking users two steps out
+    CHECK(has_edge(0, brick_i));
+    CHECK_FALSE(g.truncated);
+
+    // Centred on the scene: two levels of dependencies, sound by path.
+    auto s = assets::reference_graph(idx, d, "scenes/main.vscene", 2, 2);
+    CHECK(s.nodes.size() == 5);
+    CHECK(s.nodes[s.find("assets/textures/brick.png")].depth == 2);
+    CHECK(s.nodes[s.find("assets/audio/hit.wav")].depth == 2);
+    CHECK(s.min_depth() == 0);
+    const auto by_path = std::find_if(s.edges.begin(), s.edges.end(),
+                                      [&](const assets::ReferenceGraphEdge& e) { return e.target == s.find("assets/audio/hit.wav"); });
+    REQUIRE(by_path != s.edges.end());
+    CHECK(by_path->by_path);
+
+    // Depth limits and the node cap.
+    CHECK(assets::reference_graph(idx, d, "scenes/main.vscene", 0, 1).nodes.size() == 3);
+    auto capped = assets::reference_graph(idx, d, "scenes/main.vscene", 2, 2, 2);
+    CHECK(capped.nodes.size() == 2);
+    CHECK(capped.truncated);
+    // A file nothing names is a graph of one.
+    CHECK(assets::reference_graph(idx, d, "assets/nothing.txt").nodes.size() == 1);
+}

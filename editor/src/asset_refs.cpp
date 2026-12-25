@@ -270,6 +270,8 @@ void Editor::begin_delete_asset(const Uuid& asset) {
 
 void Editor::draw_asset_context_items(const assets::AssetRecord& r) {
     if (ImGui::MenuItem("Find References")) open_asset_references(r.uuid);
+    if (ImGui::MenuItem("Reference Viewer"))
+        if (auto st = open_reference_viewer(assets::project_relative(r)); !st) notify(st.error().message, true);
     if (ImGui::MenuItem("Rename or Move...", "F2")) begin_rename_asset(r.uuid);
     if (ImGui::MenuItem("Delete...", "Delete")) begin_delete_asset(r.uuid);
     if (db_ && !db_->packaged()) {

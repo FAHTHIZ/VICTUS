@@ -70,6 +70,33 @@ struct FolderRenameReport {
 };
 [[nodiscard]] Result<FolderRenameReport> rename_folder(AssetDatabase& db, std::string_view from, std::string_view to);
 
+// ---- reference graph (ADR-1152) --------------------------------------------------------------
+// The files around one file of the project: who uses it (negative depths, up to `user_depth`
+// steps away) and what it uses (positive depths, up to `dependency_depth`), for Studio's
+// Reference Viewer. Breadth first, so a file sits at its nearest depth; a file reached both ways
+// keeps the side found first (users). At most `max_nodes` nodes (`truncated` when cut).
+struct ReferenceGraphNode {
+    std::string file; // project-relative ("assets/x.vmat", "scenes/main.vscene")
+    Uuid asset;       // nil for files that are not assets (scenes/, gamut.project)
+    AssetKind kind{AssetKind::Unknown};
+    int depth{0};     // 0 is the centre
+};
+struct ReferenceGraphEdge {
+    std::size_t user{0}, target{0}; // node indices: `user` refers to `target`
+    bool by_path{false};
+    std::uint32_t count{1};
+};
+struct ReferenceGraph {
+    std::vector<ReferenceGraphNode> nodes; // nodes[0] is the centre
+    std::vector<ReferenceGraphEdge> edges;
+    bool truncated{false};
+    [[nodiscard]] int min_depth() const noexcept;
+    [[nodiscard]] int max_depth() const noexcept;
+    [[nodiscard]] std::size_t find(std::string_view file) const noexcept; // npos when absent
+};
+[[nodiscard]] ReferenceGraph reference_graph(const ReferenceIndex& index, const AssetDatabase& db, std::string_view centre_file,
+                                             int user_depth = 2, int dependency_depth = 2, std::size_t max_nodes = 200);
+
 // Deletes an asset's source, .meta and cooked data, then refreshes the database. References to
 // it are left as they are (callers show ReferenceIndex::users first).
 [[nodiscard]] Status delete_asset(AssetDatabase& db, const Uuid& asset);

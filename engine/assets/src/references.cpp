@@ -517,4 +517,92 @@ Status purge_trash(AssetDatabase& db, std::string_view id) {
     return {};
 }
 
+// ---- reference graph (ADR-1152) --------------------------------------------------------------
+
+int ReferenceGraph::min_depth() const noexcept {
+    int d = 0;
+    for (const auto& n : nodes) d = std::min(d, n.depth);
+    return d;
+}
+
+int ReferenceGraph::max_depth() const noexcept {
+    int d = 0;
+    for (const auto& n : nodes) d = std::max(d, n.depth);
+    return d;
+}
+
+std::size_t ReferenceGraph::find(std::string_view file) const noexcept {
+    for (std::size_t i = 0; i < nodes.size(); ++i)
+        if (nodes[i].file == file) return i;
+    return static_cast<std::size_t>(-1);
+}
+
+ReferenceGraph reference_graph(const ReferenceIndex& index, const AssetDatabase& db, std::string_view centre_file, int user_depth,
+                               int dependency_depth, std::size_t max_nodes) {
+    ReferenceGraph g;
+    std::map<std::string, std::size_t, std::less<>> at;
+    const auto node_for = [&](std::string_view file, int depth) -> std::size_t {
+        if (const auto it = at.find(file); it != at.end()) return it->second;
+        if (g.nodes.size() >= std::max<std::size_t>(max_nodes, 1)) {
+            g.truncated = true;
+            return static_cast<std::size_t>(-1);
+        }
+        ReferenceGraphNode n;
+        n.file = std::string(file);
+        n.depth = depth;
+        if (n.file.starts_with("assets/"))
+            if (const AssetRecord* r = db.find_path(std::string_view(n.file).substr(7))) {
+                n.asset = r->uuid;
+                n.kind = r->kind;
+            }
+        at.emplace(n.file, g.nodes.size());
+        g.nodes.push_back(std::move(n));
+        return g.nodes.size() - 1;
+    };
+    std::set<std::pair<std::size_t, std::size_t>> seen_edges;
+    const auto add_edge = [&](std::size_t user, std::size_t target, const AssetReference& ref) {
+        if (user == target || !seen_edges.emplace(user, target).second) return;
+        g.edges.push_back({user, target, ref.by_path, ref.count});
+    };
+    (void)node_for(centre_file, 0);
+
+    // Users, outwards to the left.
+    std::vector<std::size_t> frontier{0};
+    for (int depth = 1; depth <= user_depth && !frontier.empty(); ++depth) {
+        std::vector<std::size_t> next;
+        for (const std::size_t t : frontier) {
+            const Uuid asset = g.nodes[t].asset;
+            if (asset.is_nil()) continue; // only assets can be referred to
+            for (const AssetReference& ref : index.users(asset)) {
+                const bool fresh = !at.contains(ref.file);
+                const std::size_t u = node_for(ref.file, -depth);
+                if (u == static_cast<std::size_t>(-1)) continue;
+                add_edge(u, t, ref);
+                if (fresh) next.push_back(u);
+            }
+        }
+        frontier = std::move(next);
+    }
+    // Dependencies, outwards to the right.
+    frontier = {0};
+    for (int depth = 1; depth <= dependency_depth && !frontier.empty(); ++depth) {
+        std::vector<std::size_t> next;
+        for (const std::size_t u : frontier) {
+            const std::string file = g.nodes[u].file; // node_for may reallocate g.nodes
+            for (const AssetReference& ref : index.dependencies(file)) {
+                const AssetRecord* r = db.find(ref.target);
+                if (!r) continue;
+                const std::string target_file = project_relative(*r);
+                const bool fresh = !at.contains(target_file);
+                const std::size_t t = node_for(target_file, depth);
+                if (t == static_cast<std::size_t>(-1)) continue;
+                add_edge(u, t, ref);
+                if (fresh) next.push_back(t);
+            }
+        }
+        frontier = std::move(next);
+    }
+    return g;
+}
+
 } // namespace gamut::assets
