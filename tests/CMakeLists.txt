@@ -151,6 +151,7 @@ gamut_add_test(gamut_render_tests
         render/render_graph_tests.cpp
         render/image_mesh_tests.cpp
         render/quality_settings_tests.cpp
+        render/artifact_metrics_tests.cpp
         render/shader_compiler_tests.cpp
         render/environment_map_tests.cpp
         render/atmosphere_tests.cpp
@@ -256,6 +257,19 @@ gamut_add_test(gamut_gpu_tests
     DEPS GAMUT::Runtime GAMUT::Platform GAMUT::Ui GAMUT::Procgen GAMUT::Project
     LABELS gpu)
 target_compile_definitions(gamut_gpu_tests PRIVATE GAMUT_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"
+    GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+
+# Rendering-artifact suite (docs/RENDERING_ARTIFACTS.md): ghosting, shimmer, aliasing, disocclusion,
+# reflection and history metrics against supersampled references, per quality preset and render
+# scale. Its own small target so the Kaggle T4 and CI build it without the whole GPU suite.
+gamut_add_test(gamut_artifact_gpu_tests
+    SOURCES
+        render/gpu_fixture.cpp
+        render/artifact/artifact_harness.cpp
+        render/gpu_artifact_tests.cpp
+    DEPS GAMUT::Runtime GAMUT::Platform
+    LABELS gpu)
+target_compile_definitions(gamut_artifact_gpu_tests PRIVATE GAMUT_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"
     GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 # MIMIC through the engine renderer (M10): small so review runs and the Kaggle T4 build it fast.
