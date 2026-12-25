@@ -13,6 +13,7 @@ add_library(gamut_editor_core STATIC
     src/panels.cpp
     src/network_panel.cpp
     src/profiler_panel.cpp
+    src/remote_inspector.cpp
     src/command_palette.cpp
     src/autosave.cpp
     src/selection.cpp

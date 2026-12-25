@@ -201,6 +201,7 @@ void Editor::draw_profiler() {
             ImGui::TextDisabled("%s  -  %llu reports", rc->target().empty() ? rc->address().c_str() : rc->target().c_str(),
                                 static_cast<unsigned long long>(rc->reports_received()));
         }
+        if (rc && rc->connected()) draw_remote_inspector();
         if (!rc || !rc->latest()) {
             ImGui::End();
             return;

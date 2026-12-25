@@ -954,7 +954,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
                 profiler::FrameReport r = frame_profiler->report();
                 add_profile_counters(r);
                 return r;
-            });
+            }, &scene); // the live scene answers Studio's remote inspector (ADR-1069)
             if (profile_server->take_reset_request()) frame_profiler->reset();
         }
         if ((*plat)->quit_requested()) break;

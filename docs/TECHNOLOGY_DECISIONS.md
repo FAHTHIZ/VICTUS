@@ -8729,6 +8729,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1069: Remote inspector over the profile link
+
+**Status:** Accepted (2026-12-24). Partly closes audit D6 (docs/STUDIO_GAP_AUDIT.md). Builds on ADR-0964 (remote profile link).
+
+**Context.** Play-in-editor runs in-process, so Hierarchy and Inspector already show the live scene there. An exported or device build had no such view: the only window into it was the Profiler's Remote Player target, which carries frame reports.
+
+**Decision.** The profile link gains two requests on the same reliable channel. `{"type":"scene_request"}` is answered with the running scene's entity tree (uuid, name, parent index, component names; parents before children; trimmed to fit the link's packet limit with `total` and `truncated` saying so), and `{"type":"entity_request","id":"<uuid>"}` with that entity's components as the scene serializer saves them (`found` false once it is destroyed). `ProfileServer::update` takes an optional `const scene::Scene*`; the Player passes its scene, and requests wait while no scene is offered. Studio's Profiler shows a "Remote Scene" section when the Remote Player target is connected: a tree to pick from, the selected entity's component values, Refresh, and an Auto option that refreshes once a second. `Editor::request_remote_scene` and `Editor::request_remote_entity` drive it from code and tests.
+
+**Consequences.** A build started with `--profile-port` can be browsed from Studio. Read-only: values cannot be edited or pushed back, nothing is streamed (each refresh is a full snapshot), very large scenes or entities are trimmed to one packet, and the link stays unencrypted with no password (ADR-0964). Tests: "profile link answers scene and entity requests for the remote inspector (ADR-1069)" and "editor: remote inspector browses a running player's scene (ADR-1069)".
+
 ### ADR-1068: Every panel in the Window menu
 
 **Status:** Accepted (2026-12-24). Closes audit U3 (docs/STUDIO_GAP_AUDIT.md).

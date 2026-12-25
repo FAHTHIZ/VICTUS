@@ -1703,6 +1703,12 @@ public:
     // The Profiler then shows the player's report (Target: Remote) until disconnected.
     Status connect_remote_profiler(std::string_view address, std::unique_ptr<net::Transport> transport = nullptr);
     void disconnect_remote_profiler() noexcept;
+    // Remote inspector (ADR-1069): ask the connected Player for its scene tree or one entity's
+    // component values; the answers land in remote_profiler()->scene() / entity(). False while
+    // no Player is connected.
+    bool request_remote_scene();
+    bool request_remote_entity(const Uuid& id);
+    [[nodiscard]] const Uuid& remote_inspected_entity() const noexcept { return remote_inspect_selected_; }
     [[nodiscard]] const net::ProfileClient* remote_profiler() const noexcept { return remote_profiler_.get(); }
     // Profiler > Memory (ADR-0565): what Studio holds now, by category (GPU textures and meshes by
     // asset, other GPU memory, decoded audio clips, ECS component storage per scene, script heaps)
@@ -3077,6 +3083,7 @@ private:
     [[nodiscard]] Status start_hosting();
     void draw_network();
     void draw_profiler();
+    void draw_remote_inspector();
     void draw_command_palette();
     void update_autosave(float dt);
     void check_recovery();
@@ -3120,6 +3127,9 @@ private:
     std::unique_ptr<net::ProfileClient> remote_profiler_;
     std::string remote_profiler_address_{"127.0.0.1"};
     bool profiler_remote_{false};  // Target: Remote selected
+    Uuid remote_inspect_selected_{};
+    bool remote_inspect_auto_{false};
+    double remote_inspect_last_{0.0};
     void draw_memory_snapshots();
     std::vector<memory::MemorySnapshot> memory_snapshots_;
     int memory_view_{-1}, memory_baseline_{-1}; // profiler UI: shown snapshot and compare target
