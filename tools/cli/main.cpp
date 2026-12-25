@@ -3168,7 +3168,7 @@ int cmd_ci(const std::vector<std::string>& a) {
     cli::Parser p("gamut ci", "Write a CI workflow that builds Gamut and checks, simulates, replays and exports this game");
     p.positional("project", "project folder", true)
         .option("provider", "github (.github/workflows/gamut.yml) or gitlab (.gitlab-ci.yml)", "github")
-        .option("engine-repo", "Gamut repository to build the tool from", "https://github.com/FAHTHIZ/gamut.git")
+        .option("engine-repo", "Gamut repository to build the tool from", "https://github.com/FenXtD/gamut.git")
         .option("engine-ref", "Gamut commit, tag or branch (pin a commit so builds repeat)", "main")
         .option("frames", "headless gameplay frames for `gamut simulate` (0 skips it)", "600")
         .option("artifact", "export folder and artifact name (default: from the project name)")

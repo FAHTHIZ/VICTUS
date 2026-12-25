@@ -4,8 +4,8 @@
 > doesn't exist". You do not need to read them all. Start with the first section, then jump to
 > whatever you are trying to do today.
 
-Everything here is also on the [website](https://fahthiz.github.io/gamut/docs/), with search, and
-the [wiki](https://github.com/FAHTHIZ/gamut/wiki) has a shorter guided tour.
+Everything here is also on the [website](https://fenxtd.github.io/gamut/docs/), with search, and
+the [wiki](https://github.com/FenXtD/gamut/wiki) has a shorter guided tour.
 
 ## Start here
 

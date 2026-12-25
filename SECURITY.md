@@ -8,7 +8,7 @@ Gamut is early-stage software. Don't assume production security guarantees yet.
 
 ## Reporting a vulnerability
 
-Use GitHub's [private vulnerability reporting](https://github.com/FAHTHIZ/gamut/security/advisories/new).
+Use GitHub's [private vulnerability reporting](https://github.com/FenXtD/gamut/security/advisories/new).
 Please don't open a public issue or publish exploit details for something that isn't fixed yet.
 
 A useful report includes:

@@ -11,9 +11,9 @@
 | Extend the engine or Studio | [Plugins](docs/PLUGINS.md) and [Architecture](docs/ARCHITECTURE.md) |
 | Know what works today | [Known limitations](docs/KNOWN_LIMITATIONS.md) and [Platform support](docs/PLATFORM_SUPPORT.md) |
 | Diagnose a crash | [Diagnostics](docs/DIAGNOSTICS.md) |
-| Ask a question or show what you made | [Discussions](https://github.com/FAHTHIZ/gamut/discussions) |
-| Report a bug | [Bug report](https://github.com/FAHTHIZ/gamut/issues/new?template=bug_report.yml) |
-| Suggest a feature | [Feature idea](https://github.com/FAHTHIZ/gamut/issues/new?template=feature_request.yml) |
+| Ask a question or show what you made | [Discussions](https://github.com/FenXtD/gamut/discussions) |
+| Report a bug | [Bug report](https://github.com/FenXtD/gamut/issues/new?template=bug_report.yml) |
+| Suggest a feature | [Feature idea](https://github.com/FenXtD/gamut/issues/new?template=feature_request.yml) |
 | Report a vulnerability | Privately, as described in [SECURITY.md](SECURITY.md) |
 
 A good bug report has the commit (`gamut version` prints it), your OS and GPU, and the shortest

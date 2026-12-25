@@ -1,14 +1,14 @@
 <p align="center">
-  <a href="https://fahthiz.github.io/gamut/">
+  <a href="https://fenxtd.github.io/gamut/">
     <img src="assets/brand/png/readme-hero.png" alt="Gamut: the Gamut identity mark beside the GAMUT wordmark" width="880">
   </a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/FAHTHIZ/gamut/actions/workflows/ci.yml"><img src="https://github.com/FAHTHIZ/gamut/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/FenXtD/gamut/actions/workflows/ci.yml"><img src="https://github.com/FenXtD/gamut/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-C2410C" alt="License: Apache-2.0"></a>
   <a href="docs/PLATFORM_SUPPORT.md"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android%20%7C%20Web-3A3D45" alt="Platforms: Linux, Windows, macOS, Android, Web (experimental)"></a>
-  <a href="https://github.com/FAHTHIZ/gamut/wiki"><img src="https://img.shields.io/badge/docs-wiki-3A3D45" alt="Wiki"></a>
+  <a href="https://github.com/FenXtD/gamut/wiki"><img src="https://img.shields.io/badge/docs-wiki-3A3D45" alt="Wiki"></a>
 </p>
 
 <p align="center">
@@ -85,7 +85,7 @@ There are no prebuilt downloads yet, so you build from source. CMake fetches eve
 pinned, hash-verified archives, which means no SDK sign-ins and no "works on my machine" versions.
 
 ```bash
-git clone https://github.com/FAHTHIZ/gamut.git && cd gamut
+git clone https://github.com/FenXtD/gamut.git && cd gamut
 tools/setup/install_deps.sh          # Linux or macOS toolchain (Windows: Visual Studio 2022, see the guide)
 python3 tools/setup/check_env.py     # tells you what is missing
 cmake --preset release && cmake --build --preset release
@@ -273,20 +273,20 @@ The [documentation index](docs/README.md) lists every page with a one-line summa
 starting points:
 
 - New to Gamut: [Getting started](docs/GETTING_STARTED.md), then the [User guide](docs/USER_GUIDE.md)
-  and the lessons on the [website](https://fahthiz.github.io/gamut/).
+  and the lessons on the [website](https://fenxtd.github.io/gamut/).
 - Writing gameplay: [Luau script reference](docs/SCRIPT_REFERENCE.md), [Script API](docs/SCRIPT_API.md),
   [AI](docs/AI.md), [Animation](docs/ANIMATION.md), [Dialogue](docs/DIALOGUE.md).
 - Extending the engine: [Architecture](docs/ARCHITECTURE.md), [Plugins](docs/PLUGINS.md) and the
   [decision records](docs/TECHNOLOGY_DECISIONS.md), which the code cites as ADR numbers.
 
-The [wiki](https://github.com/FAHTHIZ/gamut/wiki) has a shorter guided tour of the same material.
+The [wiki](https://github.com/FenXtD/gamut/wiki) has a shorter guided tour of the same material.
 
 ## Community and contributing
 
 Bug reports, ideas and pull requests are all welcome, including "this paragraph confused me".
 [CONTRIBUTING.md](CONTRIBUTING.md) covers the build, the tests and how commits are written, and
 [SUPPORT.md](SUPPORT.md) says where to ask what. Questions and show-and-tell go to
-[Discussions](https://github.com/FAHTHIZ/gamut/discussions). Please report security problems
+[Discussions](https://github.com/FenXtD/gamut/discussions). Please report security problems
 privately, as described in [SECURITY.md](SECURITY.md). Everyone is expected to follow the
 [Code of Conduct](CODE_OF_CONDUCT.md). The name, mark and colours are described in [Brand](docs/BRAND.md).
 

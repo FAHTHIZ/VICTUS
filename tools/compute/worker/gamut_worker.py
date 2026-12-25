@@ -438,7 +438,7 @@ def _setup_nvidia_vulkan(ctx, log):
 
 
 def workload_engine_test(ctx):
-    repo = ctx.params.get("repo", "https://github.com/FAHTHIZ/gamut.git")
+    repo = ctx.params.get("repo", "https://github.com/FenXtD/gamut.git")
     commit = ctx.params.get("commit", "")
     if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
         raise ValueError("commit must be a git SHA (params.commit)")
