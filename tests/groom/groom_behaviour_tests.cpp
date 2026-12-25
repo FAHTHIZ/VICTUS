@@ -4,7 +4,9 @@
 
 #include <doctest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <vector>
 
 using namespace gamut;
 using namespace gamut::groom;
@@ -213,5 +215,78 @@ TEST_CASE("groom behaviour: hair at rest stays still and swings alike at every s
             lo = std::min(lo, peak), hi = std::max(hi, peak);
         }
         CHECK(hi < lo * 1.7f);
+    }
+}
+
+TEST_CASE("groom curl types (ADR-1119): each De La Mettrie type grows strands with its measured curve diameter and curl index") {
+    for (int k = 0; k < 8; ++k) {
+        const auto t = static_cast<CurlType>(k);
+        CurlType back{};
+        REQUIRE(parse_curl_type(curl_type_name(t), back));
+        CHECK(back == t);
+        CHECK(curl_type_of(curl_measure(t)) == t);
+    }
+    const Surface s = make_head_surface(0.1f, 24);
+    for (int k = 1; k < 8; ++k) {
+        const auto t = static_cast<CurlType>(k);
+        Style st = region_style(Region::Scalp);
+        st.length = 0.06f; // the measured length of the method
+        st.length_variation = 0, st.droop = 0, st.lift = 1, st.clump = 0, st.frizz = 0;
+        st.guide_spacing = 0.03f, st.max_strands = 40, st.density = 2;
+        const float per_turn = apply_curl(st, t);
+        CHECK(st.segments <= 64);
+        const CurlMeasure want = curl_measure(t), back = curl_measure(st);
+        CHECK(back.curve_diameter == doctest::Approx(want.curve_diameter).epsilon(1e-3));
+        CHECK(back.curl_index == doctest::Approx(want.curl_index).epsilon(1e-3));
+        if (per_turn < 6.0f) {
+            // Too tight for 64 points over 6 cm: the strands would alias. A shorter cut fits.
+            MESSAGE("type " << curl_type_name(t) << ": " << per_turn << " points per turn at 6 cm");
+            st.length = 64.0f / (6.5f * st.curl_frequency);
+            st.segments = 12;
+            CHECK(apply_curl(st, t) >= 6.0f);
+        }
+        auto layer = grow_layer(s, Region::Scalp, st, 7);
+        REQUIRE(layer.ok());
+        const Layer& l = layer.value();
+        StrandBuffer buf;
+        deform_strands(l, guide_points(l), Lod{}, buf);
+        REQUIRE(buf.strands > 0);
+        const std::uint32_t n = buf.points_per_strand;
+        // Curvature diameters (circle through three neighbours) and the arc over the path's
+        // length, past the root's curl ramp.
+        std::vector<float> diam;
+        double arc = 0, path = 0;
+        const std::uint32_t j0 = n * 3 / 10, j1 = n - 2;
+        // Points per turn: the strand averaged over one turn is its path.
+        const auto w = static_cast<std::uint32_t>(std::max(1.0f, std::round(static_cast<float>(n - 1) / (st.curl_frequency * st.length))));
+        for (std::uint32_t sd = 0; sd < buf.strands; ++sd) {
+            const auto P = [&](std::uint32_t j) { const math::Vec4 v = buf.points[std::size_t(sd) * n + j]; return Vec3{v.x, v.y, v.z}; };
+            for (std::uint32_t j = j0; j < j1; ++j) {
+                const Vec3 a = P(j - 1), b = P(j), c = P(j + 1);
+                const float ab = math::length(b - a), bc = math::length(c - b), ca = math::length(a - c);
+                const float area2 = math::length(math::cross(b - a, c - a));
+                if (area2 > 1e-14f) diam.push_back(ab * bc * ca / area2); // 2R = abc / (2 area)
+            }
+            if (j0 + 2 * w >= j1) continue;
+            const auto mean = [&](std::uint32_t j) {
+                Vec3 m{};
+                for (std::uint32_t q = 0; q < w; ++q) m = m + P(j + q);
+                return m * (1.0f / static_cast<float>(w));
+            };
+            // Arc and path over whole turns: from j0 to j0 + m w.
+            const std::uint32_t turns = (j1 - j0 - w) / w;
+            for (std::uint32_t j = j0; j < j0 + turns * w; ++j) arc += math::length(P(j + 1) - P(j));
+            path += math::length(mean(j0 + turns * w) - mean(j0));
+        }
+        std::sort(diam.begin(), diam.end());
+        const float cd = diam[diam.size() / 2];
+        MESSAGE("type " << curl_type_name(t) << ": curve diameter " << cd * 1000 << " mm (wanted " << want.curve_diameter * 1000
+                        << "), helix radius " << st.curl_radius * 1000 << " mm, " << st.curl_frequency << " turns/m, "
+                        << n << " points");
+        CHECK(cd == doctest::Approx(want.curve_diameter).epsilon(0.12));
+        if (path > 0) {
+            MESSAGE("  curl index " << arc / path << " (wanted " << want.curl_index << ")");
+            CHECK(arc / path == doctest::Approx(want.curl_index).epsilon(0.12));
+        }
     }
 }
