@@ -46,6 +46,7 @@ Measured on 2026-12-24 (2-core Linux VM, GCC 15, Debug):
 ## Build less
 
 - `cmake --preset studio && cmake --build --preset studio` builds only the Studio, the player and the CLI: no tests, samples or benchmarks. That skips about a third of a full build: on 2026-12-25, tests were 1,660 of about 5,030 compile CPU-seconds, the Studio 900, third-party code 850 and the engine libraries about 1,600.
+- `cmake --preset engine && cmake --build --preset engine` builds the engine libraries only, which is what a game that links Gamut needs: 1,346 build steps instead of 1,982, with no Studio, player, CLI, tests, samples or benchmarks.
 - Building one module and what it depends on: `-DGAMUT_MODULES=physics`, or a sparse checkout of just that module (see [MODULES.md](MODULES.md)).
 - Build only the target you are working on, for example `cmake --build build/release --target gamut_editor` or `--target gamut_physics_tests`.
 - Use the `dev` preset (Debug, `-O0`) while iterating. At `-O3`, the optimiser accounts for most of the time in large files such as `panels.cpp`; `-O2` saves almost nothing there.
