@@ -78,7 +78,8 @@ def check(root: Path) -> list[str]:
             "INTERNAL_ADRS in tools/lint/check_docs.py with the reason it is not user-visible)")
 
     link = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
-    for md in sorted(list(root.glob("*.md")) + list((root / "docs").glob("*.md"))):
+    for md in sorted(list(root.glob("*.md")) + list((root / "docs").glob("*.md"))
+                     + list((root / "docs" / "journey").glob("*.md"))):
         for target in link.findall(md.read_text(encoding="utf-8")):
             if "://" in target or target.startswith("mailto:"):
                 continue
