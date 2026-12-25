@@ -5842,6 +5842,10 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     const bool never_discards = vx ? !vx->fragment_may_discard : d->material->surface_never_discards;
                     const bool may_discard = d->material->surface_shader && msaa <= 1 && !never_discards;
                     if (d->material->alpha_cutoff > 0.0f || may_discard || d->lod_fade != 0.0f) continue;
+                    // Strands (ADR-0988) stay out: their sub-pixel ribbons cover far less than the prepass
+                    // footprint, so SSAO read the whole groom as one deep crevice and blacked it out, and
+                    // the blended strand passes lost their fringe against the strands' own depth.
+                    if (d->material->hair) continue;
                     rhi::PipelineHandle want = d->skinned ? (d->material->double_sided ? skin_prepass_double_ : skin_prepass_cull_)
                                                           : (d->material->double_sided ? prepass_double_ : prepass_cull_);
                     if (vx) {
