@@ -9,6 +9,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Fixed: strand hair rendered dark navy at High and Ultra quality: strands were written to the depth prepass, so SSAO read a groom as one deep crevice and the blended strand passes lost their fringe; strands now stay out of the prepass (ADR-0988).
+
 ## [0.2.0-rc.1] - 2026-12-25
 
 - Editor plugins can expose draggable gizmo handles: `handle_point` in `gamut.editor.2` shows a square at a point stored in the plugin component, and dragging it in the viewport edits the point as one undo step (ADR-1071).
