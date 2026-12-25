@@ -131,6 +131,8 @@ private:
     std::vector<math::Vec3> shape_;  // groom space shape targets (rest_ unless settle_rest ran)
     std::vector<float> rest_len_;    // per point (segment ending at the point), groom space
     std::vector<float> phase_;       // per guide wind phase
+    std::vector<std::uint32_t> tie_; // per guide: points 0..tie held to the attachment (ADR-1116)
+    std::uint32_t max_tie_{0};
     std::vector<math::Vec3> pos_, prev_;
     std::vector<math::Vec3> fix_;    // per point length correction scratch (DFTL)
     std::vector<math::Vec3> out_;    // positions(): pos_ carried over the time the substeps trail the frame

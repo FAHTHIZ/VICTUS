@@ -127,6 +127,8 @@ Result<Layer> layer_from_curves(const Surface& surface, const CurveSet& curves, 
         return bad(name, "curve normals must be one per curve");
     if (!curves.widths.empty() && curves.widths.size() + 1 != curves.first.size())
         return bad(name, "curve widths must be one per curve");
+    if (!curves.ties.empty() && curves.ties.size() + 1 != curves.first.size())
+        return bad(name, "curve ties must be one per curve");
 
     // Per triangle: centroid and bounding radius, so most triangles are rejected with one length.
     const std::size_t tris = surface.indices.size() / 3;
@@ -191,6 +193,8 @@ Result<Layer> layer_from_curves(const Surface& surface, const CurveSet& curves, 
                 const float fade = 1.0f - static_cast<float>(i) / static_cast<float>(g.points.size() - 1);
                 g.points[i] += shift * fade;
             }
+        if (!curves.ties.empty() && std::isfinite(curves.ties[c]))
+            g.tie = static_cast<std::uint32_t>(std::lround(std::clamp(curves.ties[c], 0.0f, 1.0f) * static_cast<float>(points - 1)));
         longest = std::max(longest, len);
         if (!curves.widths.empty()) kept_width.push_back(std::isfinite(curves.widths[c]) ? std::max(curves.widths[c], 0.0f) : 0.0f);
         layer.guides.push_back(std::move(g));

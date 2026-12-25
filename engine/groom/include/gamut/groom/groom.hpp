@@ -82,6 +82,9 @@ struct Guide {
     std::uint32_t triangle{0};
     math::Vec3 bary; // root barycentric in `triangle`
     std::vector<math::Vec3> points; // rest shape, points[0] = root
+    // Points 0..tie are held to the head: the simulation moves them rigidly with the root's
+    // attachment (a band, a braid woven to the scalp, gel). 0 holds only the root (ADR-1116).
+    std::uint32_t tie{0};
 };
 
 struct Strand {
