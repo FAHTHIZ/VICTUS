@@ -98,6 +98,14 @@ jobs:
             -DGAMUT_WARNINGS_AS_ERRORS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build --parallel
           ctest --test-dir build --output-on-failure --parallel 2
+      - name: Embed Gamut in a game with add_subdirectory
+        # tests/embed: as a subproject Gamut defaults to libraries only (no tests, samples,
+        # benchmarks or tools) and resolves its own source tree, not the game's.
+        run: |
+          cmake -S tests/embed -B "$RUNNER_TEMP/embed" -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_DIR="$PWD" \
+            -DGAMUT_MODULES=physics -DGAMUT_WARNINGS_AS_ERRORS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build "$RUNNER_TEMP/embed" --parallel
+          "$RUNNER_TEMP/embed/embed_game"
 
   clang-tidy:
     runs-on: ubuntu-latest
