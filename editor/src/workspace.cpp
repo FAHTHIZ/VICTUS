@@ -640,6 +640,24 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
     ImGui::DockBuilderFinish(dockspace_id);
 }
 
+std::span<const Editor::WindowMenuGroup> Editor::window_menu_groups() {
+    // Every panel is here, so any panel is two clicks away (Window, then the panel; audit U3).
+    static const WindowMenuGroup groups[] = {
+        {"Panels", {Panel::Viewport, Panel::Hierarchy, Panel::Inspector, Panel::Assets, Panel::Console, Panel::Problems}},
+        {"Content", {Panel::Place, Panel::AssetStore, Panel::ImportQueue}},
+        {"Tools",
+         {Panel::ScriptEditor, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face, Panel::AudioMixer, Panel::World,
+          Panel::Animation, Panel::Sequencer, Panel::GraphEditor, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::MaterialEditor,
+          Panel::TilePalette, Panel::TerrainTools, Panel::InputActions, Panel::Gameplay, Panel::StringTables, Panel::Plugins,
+          Panel::ProjectSettings, Panel::History, Panel::VersionControl}},
+        {"Debug",
+         {Panel::Systems, Panel::TestRunner, Panel::Profiler, Panel::FrameDebugger, Panel::ScriptDebugger, Panel::AndroidDevice,
+          Panel::Network, Panel::AiDebugger, Panel::Navigation, Panel::Physics}},
+        {"Learn", {Panel::GettingStarted, Panel::Help}},
+    };
+    return groups;
+}
+
 void Editor::draw_window_menu() {
     if (!ImGui::BeginMenu("Window")) return;
     const auto item = [this](Panel p, const char* shortcut = nullptr) {
@@ -649,33 +667,19 @@ void Editor::draw_window_menu() {
         if (ImGui::MenuItem(panel_title(p), shortcut, open)) show_panel(p);
         kit::tooltip(panel_hint(p));
     };
-    ImGui::TextDisabled("Panels");
-    for (Panel p :
-         {Panel::Viewport, Panel::Hierarchy, Panel::Inspector, Panel::Assets, Panel::Console, Panel::Problems})
-        item(p);
-    draw_extra_viewport_menu(); // Quad View, Viewport 2-4 (ADR-1065)
-    ImGui::Separator();
-    ImGui::TextDisabled("Content");
-    item(Panel::Place);
-    item(Panel::AssetStore);
-    item(Panel::ImportQueue);
-    ImGui::Separator();
-    ImGui::TextDisabled("Tools");
-    for (Panel p : {Panel::ScriptEditor, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face, Panel::AudioMixer, Panel::World, Panel::Animation, Panel::Sequencer,
-                    Panel::GraphEditor, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::MaterialEditor, Panel::TilePalette,
-                    Panel::TerrainTools, Panel::InputActions, Panel::Gameplay, Panel::StringTables, Panel::Plugins, Panel::ProjectSettings, Panel::History, Panel::VersionControl})
-        item(p);
-    ImGui::Separator();
-    ImGui::TextDisabled("Debug");
-    for (Panel p : {Panel::Systems, Panel::TestRunner, Panel::Profiler, Panel::FrameDebugger, Panel::AndroidDevice, Panel::Network, Panel::AiDebugger, Panel::Navigation, Panel::Physics})
-        item(p);
-    if (ImGui::MenuItem("Capture GPU Frame (RenderDoc)", nullptr, false, gpu_capture_available()))
-        if (auto st = capture_gpu_frame(); !st) notify("GPU capture: " + st.error().message, true);
-    kit::tooltip(gpu_capture_available() ? "Record the next frame with RenderDoc (ADR-0979)" : gpu_capture_status().c_str());
-    ImGui::Separator();
-    ImGui::TextDisabled("Learn");
-    for (Panel p : {Panel::GettingStarted, Panel::Help})
-        item(p);
+    bool first = true;
+    for (const WindowMenuGroup& g : window_menu_groups()) {
+        if (!first) ImGui::Separator();
+        first = false;
+        ImGui::TextDisabled("%s", g.label);
+        for (const Panel p : g.panels) item(p);
+        if (g.label == std::string_view("Panels")) draw_extra_viewport_menu(); // Quad View, Viewport 2-4 (ADR-1065)
+        if (g.label == std::string_view("Debug")) {
+            if (ImGui::MenuItem("Capture GPU Frame (RenderDoc)", nullptr, false, gpu_capture_available()))
+                if (auto st = capture_gpu_frame(); !st) notify("GPU capture: " + st.error().message, true);
+            kit::tooltip(gpu_capture_available() ? "Record the next frame with RenderDoc (ADR-0979)" : gpu_capture_status().c_str());
+        }
+    }
     ImGui::Separator();
     if (ImGui::BeginMenu("Layout")) {
         for (int i = 0; i < static_cast<int>(Layout::Count); ++i) {
