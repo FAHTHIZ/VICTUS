@@ -85,6 +85,12 @@ A `.vgraph` file is a script made of nodes instead of text (Assets > New Visual 
 - Comments: right-click the canvas > Add Comment Here, or right-click a node > Add Comment Around. Drag a frame's header to move it and every node inside it; drag its corner to resize it. Edit the text and colour in the side panel.
 - Breakpoints: select a node and press F9 (or right-click > Toggle Breakpoint). A red dot marks it. In Play mode the game stops before the node runs, the node gets a yellow outline and arrow, and the values on its pins and the graph's variables appear on the canvas and in the side panel. Continue (F5) or step (F10) in the Script Debugger.
 
+### Checking what makes the game big
+
+Assets > Asset Audit lists every asset with what it adds to the exported game, largest first: cooked textures and models as the export packs them, other assets (scripts, sounds, scenes, materials) as their files. A coloured bar splits the total by kind. Assets no scene or project file reaches are marked unused; that follows chains, so a texture used only by an unused material is unused too, and textures that a glTF, OBJ or FBX file names beside it count as used. Tick "Unused only" to list just those, and Select Unused to select them in the Assets panel, where you can review, move or delete them. An asset a script loads by a path built while the game runs looks unused too, so check before deleting. Click Refresh after importing or adding assets.
+
+From a terminal, `gamut size <project>` prints the same totals, a breakdown by kind and the 20 largest assets (`--top N` for more, `--unused` for only the unused ones, `--json` for everything). Textures and models that were never imported count at their source size; `--import` imports them first.
+
 ### Finding text in the project
 
 Edit > Find in Files (Ctrl+Shift+F) searches every text file of the project: scripts, shaders, scenes, prefabs, visual scripts, string tables and `.meta` files. Type the text and press Enter. Aa matches case, W matches whole words only, and `.*` reads the query as a regular expression (ECMAScript syntax, one line at a time). "Files to include" narrows the search to patterns such as `*.luau, *.vscene`. Results are grouped by file; click one to open a script or shader in the Script Editor at that line, or to select the asset in the Assets panel.

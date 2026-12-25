@@ -30,6 +30,7 @@
 #include "gamut/assets/correctives.hpp"
 #include "gamut/assets/database.hpp"
 #include "gamut/assets/import_queue.hpp"
+#include "gamut/assets/size_audit.hpp"
 #include "gamut/assets/shipped_textures.hpp"
 #include "gamut/assets/skeleton.hpp"
 #include "gamut/assets/sprite_atlas.hpp"
@@ -287,6 +288,7 @@ enum class Panel : std::uint8_t {
     ScriptEditor,   // ADR-0978
     AndroidDevice,  // ADR-0980
     FindInFiles,    // ADR-1144
+    AssetAudit,     // ADR-1145
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -2559,6 +2561,12 @@ public:
     // the open scene while it has unsaved changes and scripts with unsaved edits in the Script
     // Editor (listed in `skipped`); open scripts without edits follow the file.
     Result<text_search::ReplaceReport> replace_in_project(std::vector<std::string>* skipped = nullptr);
+    // Asset Audit (ADR-1145): what each asset adds to an export and which assets nothing uses.
+    // refresh_asset_audit rebuilds it (the panel does on open and from its Refresh button).
+    void refresh_asset_audit();
+    [[nodiscard]] const std::optional<assets::SizeAudit>& asset_audit() const noexcept { return audit_; }
+    // Selects every unused asset in the Assets panel (to review, move or delete); returns how many.
+    std::size_t select_unused_assets();
     // Opens a result: scripts and shaders in the Script Editor (or code editor) at the match,
     // assets in the Assets panel.
     Status open_find_result(const text_search::Match& m);
@@ -3109,6 +3117,11 @@ private:
     bool show_frame_debugger_{false};
     bool show_test_runner_{false};
     bool show_find_in_files_{false};
+    bool show_asset_audit_{false};
+    std::optional<assets::SizeAudit> audit_;
+    bool audit_unused_only_{false};
+    std::string audit_filter_;
+    void draw_asset_audit();
     FindInFilesState find_;
     void draw_find_in_files();
     bool show_script_editor_{false};

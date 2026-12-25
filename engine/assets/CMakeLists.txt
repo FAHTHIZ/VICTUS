@@ -32,6 +32,7 @@ gamut_add_module(assets
         src/export_profile.cpp
         src/shipped_textures.cpp
         src/references.cpp
+        src/size_audit.cpp
         src/import_queue.cpp
         src/import_cancel.cpp
         src/photo_mesh.cpp

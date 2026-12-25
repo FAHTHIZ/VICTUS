@@ -10979,3 +10979,17 @@ Studio's Find in Files panel (Edit menu and Ctrl+Shift+F, docked beside Problems
 
 **Consequences:** text in scripts, scenes, prefabs, graphs and string tables is searchable and replaceable from Studio and scripts/CI. Limits: no multi-line matches; non-ASCII letters are not case folded; `std::regex` is slow on big files and lacks lookbehind; columns are UTF-8 bytes; Replace All is outside Studio's undo history and does not reload other in-memory documents (open visual scripts, sequences, UI documents).
 
+### ADR-1145: Asset size audit
+
+**Status:** Accepted (2026-12-25). Item 6 (asset size map / audit) of the day-to-day Studio gaps in [research/2026-12/STUDIO_UX.md](research/2026-12/STUDIO_UX.md); builds on ADR-0175 (asset references).
+
+**Context:** An export packs every asset record, used or not (textures and models in cooked form, everything else verbatim; see `player/export.hpp`). Mobile builds have size budgets, yet nothing showed which assets cost the most or which ones nothing uses. `ReferenceIndex::unreferenced` lists assets with no direct users, which misses an asset used only by another unused asset and wrongly flags textures that a `.gltf` names by a folder-relative URI.
+
+**Decision:** `assets::audit_sizes(db, refs)` measures each record: source bytes, cooked bytes (`.vcooked` plus `.vskel`) for the texture and glTF importers, and packed bytes (cooked when imported, else source, flagged `not_imported`). Users come from the reference index plus a sibling pass: the bytes of each `.gltf`, `.obj`, `.mtl` and `.fbx` (up to 64 MiB) are searched for the folder-relative path of every asset in or under its folder. Used is reachability: starting from files that are not assets (`scenes/`, `gamut.project`), scenes, string tables (loaded by locale) and unknown files (may be read by name), following file-to-asset references; everything else is unused, so cycles with no way in are unused and `used_only_by_unused` marks assets whose only users are unused. Results are sorted by packed bytes, with totals per kind and for unused assets.
+
+Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the totals, a stacked bar by kind in status colours (the accent stays reserved for actions), and a table (size, kind, path, users, notes) with an "Unused only" toggle, a path filter, Refresh, and Select Unused, which selects them in the Assets panel without deleting anything. The audit is built when the panel opens and dropped when it closes. `gamut size <project> [--top N] [--unused] [--import] [--json]` prints the same.
+
+**Alternatives:** sizing the real pack by running an export (exact, including the texture profile and zstd, but slow and it writes files); a treemap like Unreal's Size Map (useful later; a sorted table answers "what is big" first); stripping unused assets from exports automatically (unsafe while scripts can load assets by computed paths); a dependency graph view (next step, the reachability data is already here).
+
+**Consequences:** the largest and the unused assets of a project are one click or one command away. Limits: sizes are before compression and the target's texture profile, so the pack is smaller; never-imported textures and models count at source size; assets a script loads by a path built at runtime look unused; no treemap or graph view yet.
+

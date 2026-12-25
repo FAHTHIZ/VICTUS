@@ -5,6 +5,8 @@
 #include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
+#include "gamut/ui/style.hpp"
+
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
@@ -200,7 +202,7 @@ void Editor::draw_find_in_files() {
 
     ImGui::Separator();
     if (!f.error.empty()) {
-        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", f.error.c_str());
+        ImGui::TextColored(ui::tokens::kDanger, "%s", f.error.c_str());
     } else if (f.report) {
         const text_search::Report& r = *f.report;
         ImGui::TextDisabled("%zu match%s in %zu of %zu files%s", r.matches.size(), r.matches.size() == 1 ? "" : "es", r.files_matched,
