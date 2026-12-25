@@ -131,6 +131,8 @@ Status Editor::vcs_refresh() {
     vcs_diffs_.clear();
     vcs_line_diffs_.clear();
     vcs_history_.clear();
+    vcs_blames_.clear();
+    vcs_conflict_cache_.clear();
     vcs_branches_loaded_ = false;
     if (!project_) {
         vcs_.reset();
@@ -446,6 +448,150 @@ Result<project::LineDiff> Editor::vcs_line_diff(std::string_view repo_path) {
     return d;
 }
 
+// ---- conflict blocks and blame (ADR-1151) ------------------------------------------------------
+
+Result<std::vector<project::ConflictBlock>> Editor::vcs_conflict_blocks(std::string_view repo_path) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    return project::vcs_conflict_blocks(project_->root(), repo_path);
+}
+
+Result<std::size_t> Editor::vcs_pick_conflict(std::string_view repo_path, std::size_t index, project::ConflictPick pick) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop Play before resolving conflicts");
+    const bool open_scene_file = !scene_path_.empty() && vcs_ && (vcs_->prefix + scene_path_) == repo_path;
+    if (open_scene_file && dirty())
+        return make_error(ErrorCode::InvalidArgument, "the open scene has unsaved edits; save or undo them first");
+    auto left = project::vcs_pick_conflict(project_->root(), repo_path, index, pick);
+    if (!left) return left;
+    if (open_scene_file && *left == 0) {
+        std::error_code ec;
+        if (auto p = project_->resolve(scene_path_); p && sfs::exists(*p, ec)) (void)open_scene(scene_path_);
+    }
+    vcs_message_ = *left == 0 ? std::format("{}: no conflicts left; Mark Resolved to stage it", repo_path)
+                              : std::format("{}: took {} ({} conflict{} left)", repo_path, project::to_string(pick), *left, *left == 1 ? "" : "s");
+    vcs_message_is_error_ = false;
+    vcs_line_diffs_.erase(std::string(repo_path));
+    vcs_conflict_cache_.erase(std::string(repo_path));
+    return left;
+}
+
+Result<std::vector<project::BlameLine>> Editor::vcs_blame(std::string_view repo_path) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (auto it = vcs_blames_.find(std::string(repo_path)); it != vcs_blames_.end()) return it->second;
+    auto b = project::vcs_blame(project_->root(), repo_path);
+    if (!b) return std::move(b).error();
+    vcs_blames_[std::string(repo_path)] = *b;
+    return b;
+}
+
+void Editor::draw_conflict_blocks(const std::string& repo_path) {
+    auto it = vcs_conflict_cache_.find(repo_path);
+    if (it == vcs_conflict_cache_.end()) {
+        auto blocks = vcs_conflict_blocks(repo_path);
+        if (!blocks) {
+            ImGui::Indent();
+            ImGui::TextColored(tk::kWarning, "%s", blocks.error().message.c_str());
+            ImGui::Unindent();
+            return;
+        }
+        it = vcs_conflict_cache_.emplace(repo_path, std::move(*blocks)).first;
+    }
+    const std::vector<project::ConflictBlock>& blocks = it->second;
+    ImGui::Indent();
+    if (blocks.empty()) {
+        ImGui::TextColored(tk::kSuccess, "No conflict markers left; Mark Resolved stages the file.");
+        ImGui::Unindent();
+        return;
+    }
+    std::optional<std::pair<std::size_t, project::ConflictPick>> pick;
+    const float h = std::min(8.0f, 1.0f + static_cast<float>(std::ranges::count(blocks.front().mine, '\n'))) * ImGui::GetTextLineHeightWithSpacing();
+    for (std::size_t i = 0; i < blocks.size(); ++i) {
+        const project::ConflictBlock& b = blocks[i];
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::TextColored(tk::kTextMuted, "Conflict %zu of %zu, lines %zu-%zu", i + 1, blocks.size(), b.first_line, b.last_line);
+        if (ImGui::BeginTable("##sides", 2, ImGuiTableFlags_BordersOuter | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchSame)) {
+            ImGui::TableSetupColumn(std::format("Mine ({})", b.mine_label.empty() ? "this branch" : b.mine_label).c_str());
+            ImGui::TableSetupColumn(std::format("Theirs ({})", b.theirs_label.empty() ? "merged branch" : b.theirs_label).c_str());
+            ImGui::TableHeadersRow();
+            ImGui::TableNextRow();
+            const auto side = [&](const char* id, const std::string& text) {
+                if (ImGui::BeginChild(id, ImVec2(0, std::max(h, ImGui::GetTextLineHeightWithSpacing() * 2.0f)), ImGuiChildFlags_None,
+                                      ImGuiWindowFlags_HorizontalScrollbar)) {
+                    if (text.empty()) ImGui::TextColored(tk::kTextMuted, "(nothing: removed on this side)");
+                    else ImGui::TextUnformatted(text.data(), text.data() + text.size());
+                }
+                ImGui::EndChild();
+            };
+            ImGui::TableSetColumnIndex(0);
+            side("##mine", b.mine);
+            ImGui::TableSetColumnIndex(1);
+            side("##theirs", b.theirs);
+            ImGui::EndTable();
+        }
+        if (b.has_base && ImGui::TreeNode("Before both changes")) {
+            ImGui::TextUnformatted(b.base.data(), b.base.data() + b.base.size());
+            ImGui::TreePop();
+        }
+        if (ImGui::SmallButton("Keep Mine")) pick.emplace(i, project::ConflictPick::Mine);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Take Theirs")) pick.emplace(i, project::ConflictPick::Theirs);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Both, Mine First")) pick.emplace(i, project::ConflictPick::MineThenTheirs);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Both, Theirs First")) pick.emplace(i, project::ConflictPick::TheirsThenMine);
+        ImGui::PopID();
+    }
+    ImGui::Unindent();
+    if (pick)
+        if (auto r = vcs_pick_conflict(repo_path, pick->first, pick->second); !r) {
+            vcs_message_ = r.error().message;
+            vcs_message_is_error_ = true;
+        }
+}
+
+void Editor::draw_blame(const std::string& repo_path) {
+    auto blame = vcs_blame(repo_path);
+    if (!blame) {
+        ImGui::TextColored(tk::kWarning, "%s", blame.error().message.c_str());
+        return;
+    }
+    const std::vector<project::BlameLine>& lines = *blame;
+    const float h = std::min(16.0f, static_cast<float>(lines.size()) + 1.5f) * ImGui::GetTextLineHeightWithSpacing();
+    constexpr ImGuiTableFlags kFlags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
+                                       ImGuiTableFlags_SizingFixedFit;
+    if (!ImGui::BeginTable("##blame", 5, kFlags, ImVec2(0, h))) return;
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("Line");
+    ImGui::TableSetupColumn("Commit");
+    ImGui::TableSetupColumn("Author");
+    ImGui::TableSetupColumn("Date");
+    ImGui::TableSetupColumn("Text", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableHeadersRow();
+    ImGuiListClipper clip;
+    clip.Begin(static_cast<int>(lines.size()));
+    while (clip.Step()) {
+        for (int r = clip.DisplayStart; r < clip.DisplayEnd; ++r) {
+            const project::BlameLine& l = lines[static_cast<std::size_t>(r)];
+            // A commit's first line names it; the rest of its run stays quiet, like other blame views.
+            const bool first = r == 0 || lines[static_cast<std::size_t>(r - 1)].hash != l.hash;
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            ImGui::TextColored(tk::kTextMuted, "%zu", l.line);
+            ImGui::TableSetColumnIndex(1);
+            if (l.uncommitted) ImGui::TextColored(tk::kWarning, "%s", first ? "not committed" : "");
+            else ImGui::TextColored(first ? tk::kInfo : tk::kTextMuted, "%s", first ? l.short_hash.c_str() : "");
+            if (!l.uncommitted && ImGui::IsItemHovered()) kit::tooltip(std::format("{}\n{} on {}", l.summary, l.author, l.date).c_str());
+            ImGui::TableSetColumnIndex(2);
+            ImGui::TextUnformatted(first && !l.uncommitted ? l.author.c_str() : "");
+            ImGui::TableSetColumnIndex(3);
+            ImGui::TextColored(tk::kTextMuted, "%s", first && !l.uncommitted ? l.date.c_str() : "");
+            ImGui::TableSetColumnIndex(4);
+            ImGui::TextUnformatted(l.text.c_str());
+        }
+    }
+    ImGui::EndTable();
+}
+
 void Editor::draw_version_control_panel() {
     if (!show_version_control_) {
         vcs_.reset(); // re-read when the panel opens again
@@ -520,6 +666,14 @@ void Editor::draw_version_control_panel() {
             if (ImGui::SmallButton("Mark Resolved")) resolve.emplace(f, project::VcsResolve::AsIs);
             kit::tooltip("Keeps the file as it is now, after you fixed it by hand (scenes and prefabs: as the Gamut "
                          "merge wrote them, with your values where both changed)");
+            ImGui::SameLine();
+            const bool shown = vcs_conflicts_shown_.contains(f);
+            if (ImGui::SmallButton(shown ? "Hide Conflicts" : "Show Conflicts")) {
+                if (shown) vcs_conflicts_shown_.erase(f);
+                else vcs_conflicts_shown_.insert(f);
+            }
+            kit::tooltip("Lists each conflicting part of the file with both versions side by side, to pick one part at a time");
+            if (shown) draw_conflict_blocks(f);
             ImGui::PopID();
         }
         if (resolve)
@@ -844,6 +998,11 @@ void Editor::draw_version_control_panel() {
                     ImGui::PopID();
                 }
                 ImGui::EndChild();
+                // ADR-1151: who last changed each line.
+                if (!path.empty() && ImGui::TreeNode("Blame")) {
+                    draw_blame(path);
+                    ImGui::TreePop();
+                }
             }
         }
     }

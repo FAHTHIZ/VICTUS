@@ -585,3 +585,156 @@ TEST_CASE("vcs: resolve merge conflicts by keeping mine, taking theirs or markin
     CHECK_FALSE(vcs_merge_in_progress(dir));
     CHECK(*fs::read_text(dir / "c.luau") == "return 5 -- c.luau\n");
 }
+
+TEST_CASE("vcs: conflict blocks parse and resolve one at a time (ADR-1151)") {
+    const std::string text = "local a = 1\n"
+                             "<<<<<<< HEAD\n"
+                             "local speed = 3\n"
+                             "=======\n"
+                             "local speed = 2\n"
+                             "local boost = 1\n"
+                             ">>>>>>> tuning\n"
+                             "-- calm\n"
+                             "<<<<<<< ours\n"
+                             "x = 1\n"
+                             "||||||| base\n"
+                             "x = 0\n"
+                             "=======\n"
+                             ">>>>>>> theirs\n"
+                             "return a\n";
+    const auto blocks = parse_conflict_blocks(text);
+    REQUIRE(blocks.size() == 2);
+    CHECK(blocks[0].first_line == 2);
+    CHECK(blocks[0].last_line == 7);
+    CHECK(blocks[0].mine_label == "HEAD");
+    CHECK(blocks[0].theirs_label == "tuning");
+    CHECK(blocks[0].mine == "local speed = 3\n");
+    CHECK(blocks[0].theirs == "local speed = 2\nlocal boost = 1\n");
+    CHECK_FALSE(blocks[0].has_base);
+    CHECK(blocks[1].has_base);
+    CHECK(blocks[1].base == "x = 0\n");
+    CHECK(blocks[1].theirs.empty());
+
+    auto mine = resolve_conflict_block(text, 0, ConflictPick::Mine);
+    REQUIRE(mine);
+    CHECK(mine->starts_with("local a = 1\nlocal speed = 3\n-- calm\n<<<<<<< ours\n"));
+    CHECK(parse_conflict_blocks(*mine).size() == 1);
+    auto both = resolve_conflict_block(*mine, 0, ConflictPick::TheirsThenMine);
+    REQUIRE(both);
+    CHECK(*both == "local a = 1\nlocal speed = 3\n-- calm\nx = 1\nreturn a\n");
+    CHECK(parse_conflict_blocks(*both).empty());
+    auto first = resolve_conflict_block(text, 0, ConflictPick::MineThenTheirs);
+    REQUIRE(first);
+    CHECK(first->find("local speed = 3\nlocal speed = 2\nlocal boost = 1\n-- calm") != std::string::npos);
+    CHECK_FALSE(resolve_conflict_block(text, 2, ConflictPick::Mine));
+
+    // CRLF files keep their endings; a last line without newline still gets one between sides.
+    const std::string crlf = "<<<<<<< a\r\none\r\n=======\r\ntwo\r\n>>>>>>> b\r\n";
+    REQUIRE(parse_conflict_blocks(crlf).size() == 1);
+    CHECK(*resolve_conflict_block(crlf, 0, ConflictPick::Theirs) == "two\r\n");
+    const std::string tail = "<<<<<<< a\none\n=======\ntwo\n>>>>>>> b";
+    REQUIRE(parse_conflict_blocks(tail).size() == 1);
+    // Unterminated blocks and a lone "=======" (a Markdown underline) are not conflicts.
+    CHECK(parse_conflict_blocks("<<<<<<< a\none\n=======\n").empty());
+    CHECK(parse_conflict_blocks("Title\n=======\n").empty());
+    CHECK(std::string(to_string(ConflictPick::MineThenTheirs)) == "both, mine first");
+}
+
+TEST_CASE("vcs: git blame porcelain parsing (ADR-1151)") {
+    const std::string h1(40, 'a');
+    const std::string zero(40, '0');
+    const std::string porcelain = h1 + " 1 1 2\n"
+                                       "author Ada\n"
+                                       "author-mail <ada@example.invalid>\n"
+                                       "author-time 1766620800\n" // 2025-12-25 00:00 UTC
+                                       "author-tz +0600\n"
+                                       "committer Ada\n"
+                                       "summary First version\n"
+                                       "filename a.luau\n"
+                                       "\tlocal a = 1\n" +
+                                  h1 + " 2 2\n"
+                                       "\treturn a\n" +
+                                  zero + " 3 3 1\n"
+                                         "author Not Committed Yet\n"
+                                         "author-time 1766700000\n"
+                                         "author-tz -0500\n"
+                                         "summary Version of a.luau from a.luau\n"
+                                         "filename a.luau\n"
+                                         "\t-- new\n";
+    const auto lines = parse_git_blame_porcelain(porcelain);
+    REQUIRE(lines.size() == 3);
+    CHECK(lines[0].line == 1);
+    CHECK(lines[0].author == "Ada");
+    CHECK(lines[0].date == "2025-12-25");
+    CHECK(lines[0].summary == "First version");
+    CHECK(lines[0].short_hash == "aaaaaaaa");
+    CHECK(lines[0].text == "local a = 1");
+    CHECK(lines[1].line == 2);
+    CHECK(lines[1].author == "Ada"); // repeated commits carry no header
+    CHECK(lines[1].date == "2025-12-25");
+    CHECK(lines[2].uncommitted);
+    CHECK_FALSE(lines[0].uncommitted);
+    CHECK(lines[2].date == "2025-12-25"); // 22:00 UTC is 17:00 at -05:00
+    CHECK(parse_git_blame_porcelain("").empty());
+    CHECK(parse_git_blame_porcelain("garbage\n\tline\n").empty());
+}
+
+TEST_CASE("vcs: pick conflict sides and blame against a real git (ADR-1151)") {
+    if (!process::find_executable("git")) {
+        MESSAGE("git not on PATH; skipped");
+        return;
+    }
+    const sfs::path dir = fresh("blame");
+    REQUIRE(vcs_init(dir, "/usr/bin/gamut"));
+    git_ok(dir, {"config", "user.name", "Gamut Test"});
+    git_ok(dir, {"config", "user.email", "test@example.invalid"});
+    git_ok(dir, {"config", "commit.gpgsign", "false"});
+    git_ok(dir, {"config", "core.autocrlf", "false"});
+    REQUIRE(fs::write_text_atomic(dir / "a.luau", "local a = 1\nlocal b = 1\nreturn a\n"));
+    REQUIRE(vcs_commit(dir, "First"));
+    auto st = vcs_status(dir);
+    REQUIRE(st);
+    const std::string main_branch = st->branch;
+
+    // Blame: committed lines carry the commit, edited ones are not committed yet.
+    REQUIRE(fs::write_text_atomic(dir / "a.luau", "local a = 1\nlocal b = 5\nreturn a\n"));
+    auto blame = vcs_blame(dir, "a.luau");
+    REQUIRE(blame);
+    REQUIRE(blame->size() == 3);
+    CHECK_FALSE((*blame)[0].author.empty()); // git config or GIT_AUTHOR_NAME, whichever the machine sets
+    CHECK((*blame)[0].summary == "First");
+    CHECK_FALSE((*blame)[0].uncommitted);
+    CHECK((*blame)[1].uncommitted);
+    CHECK((*blame)[1].text == "local b = 5");
+    CHECK_FALSE(vcs_blame(dir, "missing.luau"));
+    CHECK_FALSE(vcs_blame(dir, "../a.luau"));
+    REQUIRE(fs::write_text_atomic(dir / "a.luau", "local a = 1\nlocal b = 1\nreturn a\n"));
+
+    // A merge with two conflicting hunks, resolved one block at a time.
+    REQUIRE(vcs_create_branch(dir, "tuning"));
+    REQUIRE(fs::write_text_atomic(dir / "a.luau", "local a = 2\nlocal b = 1\nreturn a -- t\n"));
+    REQUIRE(vcs_commit(dir, "Theirs"));
+    REQUIRE(vcs_switch_branch(dir, main_branch));
+    REQUIRE(fs::write_text_atomic(dir / "a.luau", "local a = 3\nlocal b = 1\nreturn a -- m\n"));
+    REQUIRE(vcs_commit(dir, "Mine"));
+    auto m = vcs_merge(dir, "tuning");
+    REQUIRE(m);
+    REQUIRE(m->conflicts.size() == 1);
+    auto blocks = vcs_conflict_blocks(dir, "a.luau");
+    REQUIRE(blocks);
+    REQUIRE_FALSE(blocks->empty());
+    std::size_t left = blocks->size();
+    CHECK((*blocks)[0].mine.find("local a = 3") != std::string::npos);
+    CHECK((*blocks)[0].theirs.find("local a = 2") != std::string::npos);
+    while (left > 0) {
+        auto n = vcs_pick_conflict(dir, "a.luau", 0, ConflictPick::Mine);
+        REQUIRE(n);
+        CHECK(*n == left - 1);
+        left = *n;
+    }
+    CHECK_FALSE(vcs_pick_conflict(dir, "a.luau", 0, ConflictPick::Mine));
+    CHECK(vcs_conflict_marker_line(*fs::read_text(dir / "a.luau")) == 0);
+    REQUIRE(vcs_resolve_conflict(dir, "a.luau", VcsResolve::AsIs));
+    REQUIRE(vcs_commit(dir, "Merge tuning"));
+    CHECK(*fs::read_text(dir / "a.luau") == "local a = 3\nlocal b = 1\nreturn a -- m\n");
+}

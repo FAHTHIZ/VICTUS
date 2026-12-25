@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: Version Control conflict view and blame. During a merge, Show Conflicts lists each conflicting part of a text file with mine and theirs side by side (and the base with diff3 markers); Keep Mine, Take Theirs or Both settles one part at a time, then Mark Resolved stages the file. History > Blame shows who last changed each line of a file, with commit, author and date. `project::parse_conflict_blocks`, `resolve_conflict_block`, `vcs_pick_conflict`, `parse_git_blame_porcelain` and `vcs_blame` (ADR-1151).
 - Studio: Script Editor hover documentation and signature help. Resting the mouse on an engine function, Entity member or callback (`scene.find`, `self.entity:get`, `entity.position`, `function M:update`) shows its signature and description, and typing inside the parentheses of an engine call shows its signature with the current argument highlighted. Both read docs/SCRIPT_REFERENCE.md, embedded at build time, so Studio shows the same lint-checked page (ADR-1150).
 - Build: `engine` CMake preset builds the engine libraries only (1,346 of 1,982 build steps), for games that link Gamut.
 - Build: Gamut works as a CMake subproject (`add_subdirectory`, FetchContent). It then builds its libraries only (tests, samples, benchmarks and tools default to OFF), finds its modules in its own source tree and shares precompiled headers correctly; `tests/embed` is a minimal example built on CI.
