@@ -532,6 +532,13 @@ add_test(NAME gamut_reference_scenes
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/reference_scenes.cmake)
 set_tests_properties(gamut_reference_scenes PROPERTIES LABELS "cli;gpu" SKIP_REGULAR_EXPRESSION "GAMUT_REFERENCE_SKIPPED"
     TIMEOUT 600)
+# Both render projects from samples/, which a sparse Studio checkout leaves out (docs/MODULES.md).
+if(NOT EXISTS ${PROJECT_SOURCE_DIR}/samples/arena)
+    set_tests_properties(gamut_cli_determinism PROPERTIES DISABLED TRUE)
+endif()
+if(NOT EXISTS ${PROJECT_SOURCE_DIR}/samples/reference_scenes)
+    set_tests_properties(gamut_reference_scenes PROPERTIES DISABLED TRUE)
+endif()
 
 # Device loss: the player recreates the device and keeps running (ADR-0157); with recovery off
 # it and the editor exit cleanly with a clear message when GPU operations keep failing
