@@ -3715,6 +3715,7 @@ private:
     bool show_animation_{false};
     void draw_controller_editor(scene::Entity e, const std::string& path);
     void draw_animation_inspect(scene::Entity e);
+    // Bodies of the Animation window's Retargeting and Clip Keys tabs (sections without a controller).
     void draw_retarget_section(scene::Entity e); // retarget_panel.cpp (ADR-1067)
     void draw_clip_keys_section(scene::Entity e); // clip_keys_panel.cpp (ADR-1070)
     void controller_live_edit(const std::function<void(animation::Controller&)>& fn); // drag = one undo step
