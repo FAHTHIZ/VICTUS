@@ -11148,3 +11148,15 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 **Alternatives:** reusing sequence files (a timeline asset with tracks bound to entities, far more than a lookup needs); a fixed-size baked table (cheaper lookups, but loses exact keys and editing); separate float, vector and colour asset types like Unreal (three formats and editors for what named channels already express).
 
 **Consequences:** tuning curves are data the Studio Curve Editor and source control see, not numbers inside scripts. Limits in docs/KNOWN_LIMITATIONS.md (no weighted tangents, float channels only, a file-time check per script call).
+
+### ADR-1159: Studio Curve Editor
+
+**Status:** Accepted (2026-12-25). Completes the Studio side of ADR-1158 (curve assets).
+
+**Context:** a curve asset is only useful if a designer can shape it by eye; nobody tunes Hermite slopes in JSON. Unreal's Curve Editor, Unity's AnimationCurve window and Godot's Curve editor all show the curve as a graph with draggable keys and tangent handles. Gamut's Sequencer has a curve view (ADR-0190), but it is bound to sequence tracks and entities.
+
+**Decision:** a dockable Curve Editor panel (`Panel::CurveEditor`) that opens `.vcurve` files from the Assets panel (double-click, or Assets > New Curve). It draws every visible channel across the view, dimmed outside its keys so wrapping is visible, with the active channel's keys as squares and the selected key's tangent handles. Dragging a key moves it within its neighbours (Shift locks time, Ctrl locks value); dragging a handle sets a User slope, or a Broken one with Alt; double-click adds a key on the curve so the shape does not change; right-click picks segment and tangent modes; a key bar edits exact numbers. The toolbar manages channels (with an RGBA shortcut), presets (linear, ease in, ease out, ease in-out, bell, step), the active channel's wrap modes and framing. The document API (`open_curve`, `curve_add_key`, `curve_set_key`, `curve_apply_preset`, ... ) is public on `Editor` so tests and plugins drive it without the UI. Edits keep their own snapshot undo like the Data Table Editor (ADR-1154), one step per drag or field edit; Save refuses an invalid curve and writes `gameplay::write_curve`, which a running game reloads on its next `curve.*` call.
+
+**Alternatives:** reusing the Sequencer curve view (tied to tracks, entities and a timeline duration); an Inspector-only key list (exact but blind to shape); a shared graph widget for both (the right end state, but the Sequencer view also handles rotations, events and multi-track selection, so it is a refactor of its own).
+
+**Consequences:** designers shape falloffs and ramps visually and scripts read the result by path. Limits in docs/KNOWN_LIMITATIONS.md (one key selected at a time, no snapping, own undo history).

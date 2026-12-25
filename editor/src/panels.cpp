@@ -749,6 +749,7 @@ void Editor::draw_workspace(float) {
     draw_asset_audit();
     draw_reference_viewer();
     draw_data_table_editor();
+    draw_curve_editor();
     draw_frame_debugger();
     draw_plugins_panel();
     draw_plugin_panels();
@@ -928,6 +929,9 @@ void Editor::draw_menu_bar() {
         if (ImGui::MenuItem("New Data Table", nullptr, false, db_ != nullptr))
             if (auto id = create_data_table(); !id) notify("cannot create data table: " + id.error().message, true);
         kit::tooltip("Rows of typed values (CSV) that scripts read by key with data.get");
+        if (ImGui::MenuItem("New Curve", nullptr, false, db_ != nullptr))
+            if (auto id = create_curve(); !id) notify("cannot create curve: " + id.error().message, true);
+        kit::tooltip("A curve of keys that scripts sample by time with curve.eval");
         if (ImGui::MenuItem("Copy Assets Folder Path") && platform_) platform_->set_clipboard(project_->assets_dir().string());
         ImGui::EndMenu();
     }
@@ -2898,6 +2902,8 @@ void Editor::draw_asset_item(const assets::AssetRecord& r) {
             if (auto st = open_graph_editor(r.uuid); !st.ok()) notify(st.error().message, true);
         } else if (r.kind == assets::AssetKind::DataTable) {
             if (auto st = open_data_table(r.path); !st.ok()) notify(st.error().message, true);
+        } else if (r.kind == assets::AssetKind::Curve) {
+            if (auto st = open_curve(r.path); !st.ok()) notify(st.error().message, true);
         } else if (r.path.ends_with(".vbt")) {
             if (auto st = open_behavior_tree(r.uuid); !st.ok()) notify(st.error().message, true);
         } else if (r.kind == assets::AssetKind::Script) {
@@ -2944,7 +2950,7 @@ void Editor::draw_asset_item(const assets::AssetRecord& r) {
                                                   : r.kind == assets::AssetKind::Script
                                                       ? (selected().is_null() ? "open in your code editor" : "attach to selected entity")
                                                   : r.kind == assets::AssetKind::Audio  ? "preview"
-                                                  : r.kind == assets::AssetKind::Material || r.kind == assets::AssetKind::DataTable ? "edit"
+                                                  : r.kind == assets::AssetKind::Material || r.kind == assets::AssetKind::DataTable || r.kind == assets::AssetKind::Curve ? "edit"
                                                   : r.kind == assets::AssetKind::Shader ? "use in the open material"
                                                   : r.kind == assets::AssetKind::SpriteSheet ? "animate the selected entity"
                                                   : r.kind == assets::AssetKind::Tileset ? "paint with it on the selected (or a new) entity"
