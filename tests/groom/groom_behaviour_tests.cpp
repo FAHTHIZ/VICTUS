@@ -169,3 +169,49 @@ TEST_CASE("groom behaviour (ADR-1109): in the simulation wet hair hangs lower, t
 }
 
 
+// ADR-1111: follow-the-leader gains energy faster the shorter the substep, and the DFTL reaction
+// that removes it was taken from the last iteration's length fix only (nearly zero with two or
+// more). Soft hair at rest then flailed at several metres a second from four substeps up. The
+// reaction now sums the substep's length and bend fixes: hair at rest stays still at any substep
+// count, and a head move swings and settles alike.
+TEST_CASE("groom behaviour: hair at rest stays still and swings alike at every substep count (ADR-1111)") {
+    const Layer l = layer(0.2f);
+    for (const float loc : {0.0f, 0.1f, 0.38f}) {
+        float lo = 1e30f, hi = 0;
+        for (const std::uint32_t sub : {1u, 2u, 4u, 6u, 8u}) {
+            SimSettings s;
+            s.local_stiffness = loc, s.hair_friction = 0, s.substeps = sub;
+            GuideSim sim;
+            Attachment at{{0, 1.6f, 0}, {}, 1.0f};
+            sim.reset(l, at);
+            for (int i = 0; i < 300; ++i) sim.step(1.0f / 60.0f, at, s);
+            std::vector<Vec3> rest(sim.positions().begin(), sim.positions().end()), last = rest;
+            float still = 0;
+            for (int i = 0; i < 60; ++i) {
+                sim.step(1.0f / 60.0f, at, s);
+                const auto p = sim.positions();
+                for (std::size_t q = 0; q < p.size(); ++q) still += math::length(p[q] - last[q]);
+                last.assign(p.begin(), p.end());
+            }
+            still = still / static_cast<float>(rest.size()); // metres a point travels in 1 s
+            rest = last;
+            float peak = 0, settle = 0;
+            for (int i = 1; i <= 240; ++i) {
+                if (i <= 6) at.position.x += 0.1f / 6.0f;
+                sim.step(1.0f / 60.0f, at, s);
+                const auto p = sim.positions();
+                float d = 0;
+                for (std::size_t q = 0; q < p.size(); ++q) d += math::length(p[q] - (rest[q] + Vec3{0.1f, 0, 0}));
+                d /= static_cast<float>(p.size());
+                if (i > 6) peak = std::max(peak, d);
+                if (d > 0.002f) settle = static_cast<float>(i) / 60.0f;
+            }
+            MESSAGE("local " << loc << ", substeps " << sub << ": at rest " << still * 1000.0f << " mm/s, swing " << peak * 1000.0f
+                             << " mm, settled (mean under 2 mm) at " << settle << " s");
+            CHECK(still < 0.5e-3f);
+            CHECK(settle < 1.2f);
+            lo = std::min(lo, peak), hi = std::max(hi, peak);
+        }
+        CHECK(hi < lo * 1.7f);
+    }
+}

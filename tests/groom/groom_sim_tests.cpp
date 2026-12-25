@@ -417,11 +417,18 @@ TEST_CASE("groom sim: the hair grid smooths velocities between neighbouring guid
         MESSAGE("friction " << f << ": neighbour tip relative speed " << o.relative << " m/s, tip speed " << o.speed
                             << " m/s, ratio " << o.relative / o.speed);
     }
-    // Coupled hair moves as a mass: relative to how fast the tips move, neighbours differ less.
-    // Friction 0.6, not 0.3: at 0.3 the ratio sits within 1 % of the bound, so a rounding change
-    // in the solver flips the check (1.272 against 1.279, then 1.282 against 1.274).
-    const Out loose = run(0.0f), coherent = run(0.6f);
-    CHECK(coherent.relative / coherent.speed < loose.relative / loose.speed * 0.9f);
+    // Coupled hair moves as a mass: neighbours differ less, absolutely and relative to how fast the
+    // tips move, and the coupling only takes energy out. Before ADR-1111 friction 1 sped the tips
+    // up from 0.04 to 0.3 m/s (the smoothing fed the length corrections back), which is what made
+    // the earlier ratio check pass; here the per-guide gusts keep driving neighbours apart every
+    // substep, so a 1/60 s smoothing narrows the gap by about a fifth, not by half.
+    const Out loose = run(0.0f), coherent = run(0.6f), full = run(1.0f);
+    CHECK(coherent.relative < loose.relative * 0.9f);
+    CHECK(full.relative < loose.relative * 0.8f);
+    CHECK(coherent.relative / coherent.speed < loose.relative / loose.speed);
+    CHECK(full.relative / full.speed < loose.relative / loose.speed * 0.97f);
+    CHECK(coherent.speed <= loose.speed * 1.02f);
+    CHECK(full.speed <= loose.speed * 1.02f);
 }
 
 TEST_CASE("groom sim: sag-free styling holds the authored shape under gravity") {

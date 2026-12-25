@@ -188,7 +188,7 @@ void bend_row(float* GAMUT_R px, float* GAMUT_R py, float* GAMUT_R pz, const flo
 }
 
 // Follow-the-leader: parent + unit(p - parent) * seg, rounded exactly as that expression. Keeps the
-// point before the fix (b) and the fix itself (f) for the DFTL correction.
+// point before the fix (b) and adds the fix to f, the substep's total for the DFTL correction.
 void length_row(float* GAMUT_R px, float* GAMUT_R py, float* GAMUT_R pz, const float* GAMUT_R qx, const float* GAMUT_R qy,
                 const float* GAMUT_R qz, const float* GAMUT_R seg, float* GAMUT_R bx, float* GAMUT_R by, float* GAMUT_R bz,
                 float* GAMUT_R fx, float* GAMUT_R fy, float* GAMUT_R fz) noexcept {
@@ -201,7 +201,7 @@ void length_row(float* GAMUT_R px, float* GAMUT_R py, float* GAMUT_R pz, const f
         const float ux = ok * (ex * ei), uy = ok * (ey * ei) + (1.0f - ok), uz = ok * (ez * ei);
         const float x = qx[l] + ux * seg[l], y = qy[l] + uy * seg[l], z = qz[l] + uz * seg[l];
         px[l] = x, py[l] = y, pz[l] = z;
-        fx[l] = x - bx[l], fy[l] = y - by[l], fz[l] = z - bz[l];
+        fx[l] += x - bx[l], fy[l] += y - by[l], fz[l] += z - bz[l];
     }
 }
 
@@ -444,6 +444,8 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
     const float drag = 1.0f - std::exp(-std::max(s.drag, 0.0f) * h);
     const float vmax = s.max_speed * h;
     const float gs = std::clamp(s.global_stiffness, 0.0f, 1.0f), ls = std::clamp(s.local_stiffness, 0.0f, 1.0f);
+    // The root segment's 0.9 pull per 1/120 s, compounded like the others (ADR-1111).
+    const float root_ls = 1.0f - std::pow(0.1f, h * kReferenceSubstepRate);
     const float margin = s.collision_margin;
     const float fric = std::clamp(s.friction, 0.0f, 1.0f);
     const bool windy = math::dot(s.wind, s.wind) > 0;
@@ -567,6 +569,10 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
             integrate_row(px + o, py + o, pz + o, qx + o, qy + o, qz + o, wx, wy, wz, keep, windy ? drag : 0.0f, vmax, gh2);
         }
         const float ld = s.length_damping;
+        // The DFTL correction needs the whole length fix of the substep, summed over the
+        // iterations (ADR-1111): the last iteration's alone is nearly zero, and FTL without its
+        // correction gains energy faster the shorter the substep.
+        std::fill(fx, fx + per * kL, 0.0f), std::fill(fy, fy + per * kL, 0.0f), std::fill(fz, fz + per * kL, 0.0f);
         for (std::uint32_t it = 0; it < iters; ++it) {
             // Shape: global pull to the attached rest pose (stronger at the root) and local pull of
             // each segment toward its rest bend relative to its parent segment.
@@ -576,7 +582,7 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
                 const std::size_t o = j * kL, op = o - kL;
                 const float u = static_cast<float>(j) / last;
                 const float gj = gs * (1.0f + (s.global_tip - 1.0f) * u);
-                const float lj = ls > 0 ? (j == 1 ? std::max(ls, 0.9f) : ls) : 0.0f;
+                const float lj = ls > 0 ? (j == 1 ? std::max(ls, root_ls) : ls) : 0.0f;
                 float rx[kL], ry[kL], rz[kL], bad[kL];
                 shape_row(px + o, py + o, pz + o, ax + o, ay + o, az + o, sx + o, sy + o, sz + o, prx, pry, prz, pnx, pny, pnz, gj, rx,
                           ry, rz, bad);
@@ -586,8 +592,11 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
                         const Vec3 rr = rotate_between({prx[l], pry[l], prz[l]}, {pnx[l], pny[l], pnz[l]}, {sx[k], sy[k], sz[k]});
                         rx[l] = rr.x, ry[l] = rr.y, rz[l] = rr.z;
                     }
+                float b0x[kL], b0y[kL], b0z[kL];
+                for (std::size_t l = 0; l < kL; ++l) b0x[l] = px[o + l], b0y[l] = py[o + l], b0z[l] = pz[o + l];
                 bend_row(px + o, py + o, pz + o, px + op, py + op, pz + op, rx, ry, rz, lj, dx + o, dy + o, dz + o, prx, pry, prz, pnx,
                          pny, pnz);
+                for (std::size_t l = 0; l < kL; ++l) fx[o + l] += px[o + l] - b0x[l], fy[o + l] += py[o + l] - b0y[l], fz[o + l] += pz[o + l] - b0z[l];
             }
             // Inextensibility (follow-the-leader from the root) with collisions resolved point by
             // point, so a contact bends the strand instead of stretching the segments after it.
@@ -633,7 +642,6 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
                     if (hit[l] == 0) continue;
                     const std::size_t k = o + l;
                     Vec3 pj{px[k], py[k], pz[k]};
-                    const Vec3 before{bx[l], by[l], bz[l]};
                     const Vec3 parent{px[op + l], py[op + l], pz[op + l]};
                     const Vec3 push = collide(pj, margin, spheres, capsules, field);
                     if (math::dot(push, push) > 0) {
@@ -651,8 +659,9 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
                             qx[k] += dq.x, qy[k] += dq.y, qz[k] += dq.z;
                         }
                     }
+                    // The contact's move joins the length fix (fx already holds this iteration's).
+                    fx[k] += pj.x - px[k], fy[k] += pj.y - py[k], fz[k] += pj.z - pz[k];
                     px[k] = pj.x, py[k] = pj.y, pz[k] = pj.z;
-                    fx[k] = pj.x - before.x, fy[k] = pj.y - before.y, fz[k] = pj.z - before.z;
                 }
             }
         }
@@ -681,13 +690,10 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
 void GuideSim::interact(float dt, const SimSettings& s, jobs::JobSystem* jobs) {
     const float fr = std::clamp(s.hair_friction, 0.0f, 1.0f);
     if (fr <= 0 || guides_ < 2 || per_ < 2 || !(dt > 0)) return;
-    // The last substep's velocity without the DFTL bias stored in prev_ (the child's length fix):
-    // smoothing the biased value would feed the length corrections back as energy.
-    const float ld = s.length_damping;
-    const auto true_velocity = [&](std::size_t i) {
-        const std::size_t j = i % per_;
-        return j + 1 < per_ && ld > 0 ? pos_[i] - prev_[i] + fix_[i + 1] * ld : pos_[i] - prev_[i];
-    };
+    // The velocity the next substep carries, DFTL reactions included (ADR-1111). Smoothing it
+    // without them left each guide's reaction unsmoothed, and with the bend reaction in the fix
+    // that cancelled the friction almost entirely.
+    const auto true_velocity = [&](std::size_t i) { return pos_[i] - prev_[i]; };
     Vec3 lo = pos_[0], hi = pos_[0];
     for (const Vec3 v : pos_) {
         lo = {std::min(lo.x, v.x), std::min(lo.y, v.y), std::min(lo.z, v.z)};
