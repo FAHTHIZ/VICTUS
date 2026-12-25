@@ -1,6 +1,20 @@
 # Contributing to Gamut
 
-Read [ROADMAP.md](ROADMAP.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md) and the relevant decision records in [TECHNOLOGY_DECISIONS.md](docs/TECHNOLOGY_DECISIONS.md) first. Inspect `main` and the existing code before changing anything; extend or replace what is there rather than adding a parallel implementation. Prefer focused vertical slices: runtime, serialization, editor, scripting access, tests and docs together.
+> Author's note: thank you for even opening this file. Gamut is mostly built by one person right
+> now, so every bug report, typo fix and "why does this work like that?" genuinely helps. The rules
+> below look strict. They exist because a game engine that silently breaks your save files is worse
+> than no engine at all.
+
+Before you change anything, skim the [roadmap](ROADMAP.md), the [architecture](docs/ARCHITECTURE.md)
+and the decision records ([TECHNOLOGY_DECISIONS.md](docs/TECHNOLOGY_DECISIONS.md)) for the area you
+are touching. Then read the code on `main`. Extend or replace what is there instead of adding a
+second implementation next to it; the engine already has enough of those in its past.
+
+Good changes are small vertical slices: the runtime part, serialisation, the Studio UI, scripting
+access, tests and docs, together in one go.
+
+Not sure where to start? Docs fixes are always welcome, and so are bug reports with steps that
+reproduce the problem. Questions go to [Discussions](https://github.com/FAHTHIZ/gamut/discussions).
 
 ## Setup
 
@@ -22,7 +36,9 @@ ctest --preset dev -L editor                           # one label
 
 On a headless Linux machine use `SDL_VIDEO_DRIVER=offscreen` and install Mesa's Vulkan driver so GPU suites run; set `GAMUT_REQUIRE_GPU=1` to make a missing device a failure instead of a skip. Run the `asan` or `tsan` preset for memory or threading changes and the `release` preset before performance claims (record hardware, OS, driver and build as described in [PERFORMANCE_STRATEGY.md](docs/PERFORMANCE_STRATEGY.md)).
 
-## Checks CI runs (run them before pushing)
+## Checks CI runs
+
+Run these before you push. CI will run them anyway, but it takes an hour to tell you.
 
 | Check | Command | Notes |
 |---|---|---|
@@ -71,3 +87,26 @@ C++20; RAII and explicit ownership; no hidden global mutable state; return `Resu
 Use focused Conventional Commits, e.g. `feat(physics): add hinge motors`, `fix(assets): reject overflowing accessors`, `test(net): cover reconnect`, `docs: update platform matrix`. Each commit must build and pass the tests it touches. After a verified unit of work, add a CHANGELOG.md entry, update docs/KNOWN_LIMITATIONS.md if limits changed, and remove finished items from ROADMAP.md. Commits go directly to `main`.
 
 User-visible changes also add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md). Cite the ADR in that line; CTest `gamut_docs_lint` (`python3 tools/lint/check_docs.py`) fails when a new ADR is not cited in CHANGELOG.md or a new `engine/` module is missing from the ARCHITECTURE.md module map. Releases are cut by tagging `vX.Y.Z`; see [docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md).
+
+## Branches
+
+- `main` is the only long-lived branch. Normal development lands on `main` after `git pull --rebase`.
+- Please don't push feature, WIP, results or temporary branches to this repository. If you need to
+  hand work over for review, a patch, an Actions artifact, an issue or a comment works better.
+- Pull requests from forks are welcome. Pull requests from new branches in this repository need the
+  maintainer's go-ahead first.
+- Release tags are fine. Never force-push or delete `main`, and don't rewrite published history.
+
+## Commit authorship
+
+Commits are authored by the person responsible for them. Keep genuine human co-authors and
+sign-offs. Don't add tool or service attribution trailers (`Co-authored-by`, `Assisted-by`,
+`Generated-by` and similar) for software that helped you write the change; you are the author.
+The optional hook in `.githooks/` strips them for you:
+
+~~~bash
+chmod +x .githooks/commit-msg && git config --local core.hooksPath .githooks
+~~~
+
+Check `git show -s --format=%B HEAD` before pushing. Commits made through the GitHub web UI or the
+API skip local hooks.
