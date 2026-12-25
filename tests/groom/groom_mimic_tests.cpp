@@ -17,6 +17,20 @@ using math::Vec3;
 namespace mimic = gamut::anatomy::mimic;
 
 namespace {
+// Sanitizer builds run this code 10-40x slower, so the timing budget scales with them
+// (as in groom_sim_tests.cpp).
+#if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
+constexpr double kTimeScale = 10.0;
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer)
+constexpr double kTimeScale = 10.0;
+#else
+constexpr double kTimeScale = 1.0;
+#endif
+#else
+constexpr double kTimeScale = 1.0;
+#endif
+
 // Arc length over end-to-end distance of a polyline.
 // Arc length: the guide keeps the lock's path (curl) when it samples densely enough. Chord-based
 // ratios are useless here: tight afro locks have chords of a few mm, which the root snap moves.
@@ -152,7 +166,7 @@ TEST_CASE("groom mimic (ADR-1128): MIMIC brows, lashes and beard become strand l
         CHECK(bind_layer(l, f.layers[i].surface.surface).ok());
     }
     MESSAGE("face groom built in " << ms << " ms");
-    CHECK(ms < 5000);
+    CHECK(ms < 5000 * kTimeScale);
 }
 
 TEST_CASE("groom mimic (ADR-1130): a MIMIC scalp and face groom round-trips through .vgroom") {

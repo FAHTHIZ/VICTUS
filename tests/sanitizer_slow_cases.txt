@@ -1,0 +1,44 @@
+# Test cases the sanitizer CI jobs skip (one doctest pattern per line; # starts a comment).
+# Each takes 2 s or more in a Release build, and AddressSanitizer/ThreadSanitizer Debug builds
+# run this geometry code about 26x slower, which pushed gamut_anatomy_tests past 84 minutes and
+# the sanitizer jobs past their 120-minute limit. The Release, Debug and GPU jobs still run
+# every case. Patterns must not contain commas (doctest splits filters on them).
+MIMIC: the mouth has teeth*
+Tissue: authored masks limit a region*
+MIMIC: scalp hair cards grow on the scalp of any identity*
+MIMIC photo fit: recovers a face and head pose from its own*
+MIMIC: near LODs stay within their error in every expression*
+MIMIC: body sliders follow their meaning and every slider ex*
+MIMIC: face shapes sculpt their feature*
+MIMIC: hair fibres grow from the scalp*
+MIMIC age: age 0 is the default bake; age 1 lines the face m*
+MIMIC wardrobe: an outfit adds one shell per garment outside*
+MIMIC: every exported clip frame skins without exploding and*
+MIMIC groom (ADR-0638): controls change the hair measurably*
+MIMIC groom (ADR-0638): every style grows*
+MIMIC: baked materials texture the skin and eyes and embed i*
+MIMIC: baked LODs simplify every part within their error and*
+MIMIC creases: left and right hands match; strength scales t*
+MIMIC makeup: liner darkens the lash line*
+MIMIC look: the areolae are pigmented (ADR-0652)*
+MIMIC skin sheen: look.sheen lowers face roughness*
+MIMIC: presets and seeded Generate give valid*
+MIMIC creases: the hands get relief; the torso does not*
+MIMIC creases: moles appear on the torso and the bake is det*
+MIMIC wrinkles: baked maps sit beside the skin maps and reba*
+Tissue: damping*
+MIMIC: measurement sliders move their own tape measurement a*
+MIMIC: the normal map carries serratus slips and hand tendon*
+MIMIC: pinned measurements solve like MetaHuman's body param*
+MIMIC: lip shapes over an open jaw keep the cavity out of th*
+MIMIC wardrobe: cut overrides and the jacket*
+MIMIC: eyes are open*
+MIMIC groom: bangs fall to the chosen side and a tuck clears*
+MIMIC look: dressed bodies and preview colours*
+MIMIC: fingertips carry glossy nail plates on the back*
+MIMIC: the brow groom sets hair count*
+MIMIC iris size: look.iris_size paints a wider iris over the*
+MIMIC: fibre roots cover the lock patches and leave a partin*
+MIMIC: baby hairs soften the hairline: short*
+MIMIC: limbs keep their cross-sections at 120 degrees of elb*
+groom mimic (ADR-1127): every MIMIC hairstyle becomes a vali*
