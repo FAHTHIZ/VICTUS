@@ -610,6 +610,8 @@ int cmd_body(const std::vector<std::string>& a) {
                         std::string(i.label).c_str(), double(i.min), double(i.max), double(i.neutral));
         return 0;
     }
+    // Before the output check, so `body --mocap-feet` alone names the missing option.
+    if (p.has("mocap-feet") && !p.has("mocap")) return error("--mocap-feet needs --mocap");
     if (!p.has("out") && !p.has("measure") && !p.has("groom")) return error("--out, --measure or --groom is required\n" + p.help());
     anatomy::BodyParams params;
     if (p.has("preset") && !mimic_model) {
@@ -1058,7 +1060,6 @@ int cmd_body(const std::vector<std::string>& a) {
     const std::string shown_pose = p.has("pose") ? p.get("pose") : std::string{};
     // Captured motion (ADR-0623): BVH body motion and / or ARKit face curves as one extra clip.
     std::vector<anatomy::MotionClip> motion;
-    if (p.has("mocap-feet") && !p.has("mocap")) return error("--mocap-feet needs --mocap");
     if (p.has("mocap") || p.has("face")) {
         anatomy::capture::Clip clip;
         if (p.has("mocap")) {
