@@ -871,6 +871,7 @@ RenderSettings RenderSettings::preset(QualityTier tier) noexcept {
         s.bloom_levels = 4;
         s.fxaa = true;
         s.taa = false;
+        s.taa_below_scale = 0.65f; // as Low (ADR-0188); docs/RENDERING_ARTIFACTS.md D6
         s.max_point_lights = 256;
         s.lod_error_pixels = 1.5f;
         s.hair_detail = 0.6f;
