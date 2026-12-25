@@ -31,6 +31,7 @@
 #include "gamut/assets/database.hpp"
 #include "gamut/assets/import_queue.hpp"
 #include "gamut/assets/size_audit.hpp"
+#include "gamut/assets/cooked.hpp"
 #include "gamut/assets/shipped_textures.hpp"
 #include "gamut/assets/skeleton.hpp"
 #include "gamut/assets/sprite_atlas.hpp"
@@ -290,6 +291,7 @@ enum class Panel : std::uint8_t {
     AndroidDevice,  // ADR-0980
     FindInFiles,    // ADR-1144
     AssetAudit,     // ADR-1145
+    ReferenceViewer, // ADR-1152
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -2626,6 +2628,13 @@ public:
     [[nodiscard]] const std::optional<assets::SizeAudit>& asset_audit() const noexcept { return audit_; }
     // Selects every unused asset in the Assets panel (to review, move or delete); returns how many.
     std::size_t select_unused_assets();
+    // Reference Viewer (ADR-1152): the graph of files using `project_file` ("assets/x.vmat",
+    // "scenes/main.vscene") and the assets it uses, a few steps each way. Opens the panel.
+    Status open_reference_viewer(std::string_view project_file);
+    void refresh_reference_viewer();
+    void set_reference_viewer_depths(int users, int dependencies); // 0..6 each
+    [[nodiscard]] const std::optional<assets::ReferenceGraph>& reference_viewer_graph() const noexcept { return ref_view_graph_; }
+    [[nodiscard]] const std::string& reference_viewer_centre() const noexcept { return ref_view_centre_; }
     // Opens a result: scripts and shaders in the Script Editor (or code editor) at the match,
     // assets in the Assets panel.
     Status open_find_result(const text_search::Match& m);
@@ -3197,6 +3206,12 @@ private:
     bool show_test_runner_{false};
     bool show_find_in_files_{false};
     bool show_asset_audit_{false};
+    bool show_reference_viewer_{false};
+    std::optional<assets::ReferenceIndex> ref_view_index_;
+    std::optional<assets::ReferenceGraph> ref_view_graph_;
+    std::string ref_view_centre_, ref_view_selected_;
+    int ref_view_user_depth_{2}, ref_view_dependency_depth_{2};
+    void draw_reference_viewer();
     std::array<double, static_cast<std::size_t>(BackgroundTaskKind::Count)> task_started_{}; // steady seconds, 0 = idle
     void draw_background_tasks_button(const std::vector<BackgroundTask>& tasks);
     std::optional<assets::SizeAudit> audit_;

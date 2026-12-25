@@ -6623,3 +6623,40 @@ TEST_CASE("studio script hover documentation and signature help (ADR-1150)") {
     CHECK(h.ed->script_signature_help("scripts/docs.luau").doc == nullptr);
     h.frames(2);
 }
+
+TEST_CASE("studio reference viewer: graph of users and dependencies (ADR-1152)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Ref View", "Ref View", "3d").ok());
+    const sfs::path root = h.ed->project()->root();
+    sfs::create_directories(root / "assets" / "scripts");
+    std::ofstream(root / "assets" / "scripts" / "spin.luau") << "return {}\n";
+    REQUIRE(h.ed->reimport_assets().ok());
+    const auto e = h.ed->create_entity(editor::Primitive::Empty);
+    auto& w = h.ed->active_scene().world();
+    w.add<script::ScriptComponent>(e);
+    w.get<script::ScriptComponent>(e)->script = "scripts/spin.luau";
+    REQUIRE(h.ed->save_scene().ok());
+
+    CHECK(std::string_view(editor::panel_title(editor::Panel::ReferenceViewer)) == "Reference Viewer");
+    CHECK_FALSE(h.ed->open_reference_viewer("").ok());
+    REQUIRE(h.ed->open_reference_viewer("assets/scripts/spin.luau").ok());
+    REQUIRE(h.ed->reference_viewer_graph());
+    const auto& g = *h.ed->reference_viewer_graph();
+    REQUIRE_FALSE(g.nodes.empty());
+    CHECK(g.nodes[0].file == "assets/scripts/spin.luau");
+    CHECK(g.find(h.ed->scene_path()) != std::string::npos);
+    CHECK(g.min_depth() < 0);
+    h.frames(2);
+
+    // No user steps: only the script and what it uses remain.
+    h.ed->set_reference_viewer_depths(0, 2);
+    REQUIRE(h.ed->reference_viewer_graph());
+    CHECK(h.ed->reference_viewer_graph()->find(h.ed->scene_path()) == std::string::npos);
+    h.ed->refresh_reference_viewer();
+    h.frames(1);
+    h.ed->set_panel_open(editor::Panel::ReferenceViewer, false);
+    h.frames(1);
+}

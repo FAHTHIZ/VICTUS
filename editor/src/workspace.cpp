@@ -110,6 +110,8 @@ const char* window_id(Panel p) noexcept {
         return "Find in Files";
     case Panel::AssetAudit:
         return "Asset Audit";
+    case Panel::ReferenceViewer:
+        return "Reference Viewer";
     case Panel::Count:
         break;
     }
@@ -190,6 +192,8 @@ const char* panel_hint(Panel p) noexcept {
         return "Build, install and start the game on a phone over USB, and read its log while it runs";
     case Panel::ScriptEditor:
         return "Edit scripts and shaders inside Studio: errors while you type, autocomplete for the engine API, breakpoints and hot reload on save";
+    case Panel::ReferenceViewer:
+        return "A graph of the files that use an asset and the assets it uses; double-click a file to centre on it";
     case Panel::AssetAudit:
         return "What every asset adds to the exported game, largest first, by kind, and which assets nothing uses";
     case Panel::FindInFiles:
@@ -365,6 +369,8 @@ bool* Editor::panel_flag(Panel p) noexcept {
         return &show_find_in_files_;
     case Panel::AssetAudit:
         return &show_asset_audit_;
+    case Panel::ReferenceViewer:
+        return &show_reference_viewer_;
     default:
         return nullptr;
     }
@@ -543,7 +549,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all({Panel::Inspector, Panel::TerrainTools, Panel::TilePalette, Panel::MaterialEditor, Panel::AiDebugger,
                   Panel::Navigation, Panel::Physics, Panel::Gameplay, Panel::InputActions},
                  right);
-        dock_all({Panel::Assets, Panel::Console, Panel::Problems, Panel::FindInFiles, Panel::TestRunner, Panel::ImportQueue, Panel::AssetAudit, Panel::Animation, Panel::Sequencer,
+        dock_all({Panel::Assets, Panel::Console, Panel::Problems, Panel::FindInFiles, Panel::TestRunner, Panel::ImportQueue, Panel::AssetAudit, Panel::ReferenceViewer, Panel::Animation, Panel::Sequencer,
                   Panel::Profiler, Panel::Network, Panel::ScriptDebugger, Panel::AudioMixer, Panel::World, Panel::Systems, Panel::StringTables},
                  bottom);
         dock_all({Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::VersionControl, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face}, right);
@@ -555,7 +561,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.22f, nullptr, &center);
         ImGuiID left_bottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.45f, nullptr, &left);
         dock_all({Panel::Hierarchy, Panel::World}, left);
-        dock_all({Panel::Place, Panel::Assets, Panel::Console, Panel::Problems, Panel::FindInFiles, Panel::ImportQueue, Panel::AssetAudit}, left_bottom);
+        dock_all({Panel::Place, Panel::Assets, Panel::Console, Panel::Problems, Panel::FindInFiles, Panel::ImportQueue, Panel::AssetAudit, Panel::ReferenceViewer}, left_bottom);
         dock_all(
             {Panel::Inspector, Panel::TerrainTools, Panel::TilePalette, Panel::MaterialEditor, Panel::InputActions},
             right);
@@ -576,7 +582,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all(
             {Panel::Inspector, Panel::MaterialEditor, Panel::TerrainTools, Panel::TilePalette, Panel::InputActions},
             right);
-        dock_all({Panel::Animation, Panel::Assets, Panel::Console, Panel::Problems, Panel::FindInFiles, Panel::ImportQueue, Panel::AssetAudit}, bottom);
+        dock_all({Panel::Animation, Panel::Assets, Panel::Console, Panel::Problems, Panel::FindInFiles, Panel::ImportQueue, Panel::AssetAudit, Panel::ReferenceViewer}, bottom);
         dock_all({Panel::Sequencer, Panel::Profiler, Panel::FrameDebugger, Panel::Network, Panel::AiDebugger, Panel::ScriptDebugger, Panel::AudioMixer,
                   Panel::World, Panel::Systems, Panel::AndroidDevice},
                  bottom_right);
@@ -595,7 +601,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all(
             {Panel::Inspector, Panel::MaterialEditor, Panel::InputActions, Panel::TerrainTools, Panel::TilePalette},
             right);
-        dock_all({Panel::ScriptDebugger, Panel::Console, Panel::Problems, Panel::FindInFiles, Panel::TestRunner, Panel::ImportQueue, Panel::AssetAudit, Panel::Profiler, Panel::Animation,
+        dock_all({Panel::ScriptDebugger, Panel::Console, Panel::Problems, Panel::FindInFiles, Panel::TestRunner, Panel::ImportQueue, Panel::AssetAudit, Panel::ReferenceViewer, Panel::Profiler, Panel::Animation,
                   Panel::Sequencer, Panel::Network, Panel::AiDebugger, Panel::AudioMixer, Panel::World, Panel::Systems},
                  bottom);
         dock(Panel::Place, left_bottom);
@@ -612,7 +618,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all({Panel::Inspector, Panel::AiDebugger, Panel::Network, Panel::MaterialEditor, Panel::InputActions,
                   Panel::TerrainTools, Panel::TilePalette},
                  right);
-        dock_all({Panel::ScriptDebugger, Panel::Console, Panel::Problems, Panel::FindInFiles, Panel::TestRunner, Panel::ImportQueue, Panel::AssetAudit, Panel::Assets, Panel::Animation,
+        dock_all({Panel::ScriptDebugger, Panel::Console, Panel::Problems, Panel::FindInFiles, Panel::TestRunner, Panel::ImportQueue, Panel::AssetAudit, Panel::ReferenceViewer, Panel::Assets, Panel::Animation,
                   Panel::Sequencer, Panel::AudioMixer, Panel::World},
                  bottom);
         dock_all({Panel::Profiler, Panel::Systems}, bottom_right);
@@ -641,7 +647,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all({Panel::Inspector, Panel::MaterialEditor, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face, Panel::AudioMixer,
                   Panel::TerrainTools, Panel::TilePalette, Panel::InputActions, Panel::AiDebugger, Panel::Navigation, Panel::Physics, Panel::Gameplay},
                  right);
-        dock_all({Panel::Assets, Panel::Animation, Panel::Sequencer, Panel::Console, Panel::Problems, Panel::FindInFiles, Panel::ImportQueue, Panel::AssetAudit, Panel::Profiler,
+        dock_all({Panel::Assets, Panel::Animation, Panel::Sequencer, Panel::Console, Panel::Problems, Panel::FindInFiles, Panel::ImportQueue, Panel::AssetAudit, Panel::ReferenceViewer, Panel::Profiler,
                   Panel::Network, Panel::ScriptDebugger, Panel::Systems},
                  bottom);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::VersionControl}, right);
@@ -656,7 +662,7 @@ std::span<const Editor::WindowMenuGroup> Editor::window_menu_groups() {
     // Every panel is here, so any panel is two clicks away (Window, then the panel; audit U3).
     static const WindowMenuGroup groups[] = {
         {"Panels", {Panel::Viewport, Panel::Hierarchy, Panel::Inspector, Panel::Assets, Panel::Console, Panel::Problems, Panel::FindInFiles}},
-        {"Content", {Panel::Place, Panel::AssetStore, Panel::ImportQueue, Panel::AssetAudit}},
+        {"Content", {Panel::Place, Panel::AssetStore, Panel::ImportQueue, Panel::AssetAudit, Panel::ReferenceViewer}},
         {"Tools",
          {Panel::ScriptEditor, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face, Panel::AudioMixer, Panel::World,
           Panel::Animation, Panel::Sequencer, Panel::GraphEditor, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::MaterialEditor,

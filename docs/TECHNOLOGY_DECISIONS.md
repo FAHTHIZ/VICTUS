@@ -11064,3 +11064,15 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 **Alternatives:** a three-pane merge editor with editable result (the full Unity/VS Code experience, but a text editor inside the panel and much more state; block picks cover the common case and the Script Editor stays available for hand edits); libgit2 for blame and merge data (a new dependency; the panel already drives the `git` program); running blame in the background (blame of a single file is fast on typical projects; it can move to the background-task centre of ADR-1147 if large repositories need it).
 
 **Consequences:** text conflicts can be settled per block without leaving Studio, and line history is one click away; both are unit tested against real git repositories. Limits: no editing inside the conflict view and no merging within a block; the base is shown only when git wrote it (`merge.conflictStyle=diff3` or `zdiff3`); binary files keep the whole-file choices; blame runs on the UI thread and follows the work tree, not a chosen commit.
+
+### ADR-1152: Reference Viewer
+
+**Status:** Accepted (2026-12-25). Part of the day-to-day Studio gaps in [research/2026-12/STUDIO_UX.md](research/2026-12/STUDIO_UX.md) (ROADMAP "a dependency graph view"); builds on ADR-0175 (asset references) and ADR-1145 (asset audit).
+
+**Context:** Find References answers "who uses this asset" one step at a time as a flat list. Deciding whether a material can be changed or a texture deleted safely often needs the whole chain: the texture is used by a material, which is used by a prefab, which three scenes place. Unreal Engine's Reference Viewer shows that chain as a graph with referencers on the left and dependencies on the right; Gamut had no equivalent.
+
+**Decision:** `assets::reference_graph(index, db, centre_file, user_depth, dependency_depth, max_nodes)` walks the existing `ReferenceIndex` breadth first in both directions and returns nodes (file, asset, kind, signed depth: negative for users, positive for dependencies, 0 for the centre) and directed edges (user to target, by path or by ID, count), merged so a file reached both ways appears once, capped at 200 nodes with a `truncated` flag. The Studio panel lays nodes out in columns by depth, draws edges as curves, highlights the selected node's links, and offers Users/Uses steps (0 to 6), Refresh, centre-on-double-click and Open for scenes. It opens from the asset context menu and the Assets menu.
+
+**Alternatives:** a force-directed layout (looks organic, but jitters and is harder to read than columns for a tree-like question); reusing the node-graph editor widget (pan and zoom for free, but it is built around editable pins and links, not a read-only view); a live index updated on file events (always fresh, but the index build is cheap enough to redo on open or Refresh).
+
+**Consequences:** the chain of users and dependencies of any project file is visible and navigable in one panel, and the graph builder is unit tested without a window. Limits are listed in docs/KNOWN_LIMITATIONS.md (UI-thread rebuild, 200-node cap, no pan/zoom, text files only).
