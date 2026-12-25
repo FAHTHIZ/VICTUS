@@ -22,6 +22,18 @@ set(golden "${project}/golden/lavapipe_ultra_320x180")
 # tile 0.019 / tile SSIM 0.966 (low quality: mean 0.12 / 0.21). A different rasteriser (another
 # Mesa or a hardware GPU) can exceed them; regenerate with GAMUT_UPDATE_GOLDENS=1 for that device.
 set(limits --max-flip 0.005 --max-tile-flip 0.01 --min-tile-ssim 0.99 --max-temporal 0.005)
+# GAMUT_REFERENCE_TOLERANCE=cross_device scores another device against the same lavapipe
+# goldens with limits from the first hardware run (Tesla T4, NVIDIA 580.178, 2026-12-25; see
+# docs/HARDWARE_VALIDATION.md): worst scene mean FLIP 0.0188 (photoreal), worst tile 0.039 and
+# tile SSIM 0.9865 (effects), temporal 0.0014. They catch a broken pass on a real GPU (a scene
+# losing bloom scores mean 0.025 / tile 0.043 here) but not subtle drift, which the tight
+# same-driver limits above are for. The remote engine.test job sets it.
+if("$ENV{GAMUT_REFERENCE_TOLERANCE}" STREQUAL "cross_device")
+    set(limits --max-flip 0.025 --max-tile-flip 0.05 --min-tile-ssim 0.98 --max-temporal 0.005)
+    message(STATUS "reference scenes: cross-device tolerances (${limits})")
+elseif(NOT "$ENV{GAMUT_REFERENCE_TOLERANCE}" STREQUAL "")
+    message(FATAL_ERROR "GAMUT_REFERENCE_TOLERANCE must be empty or cross_device")
+endif()
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 

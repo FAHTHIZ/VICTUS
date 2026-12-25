@@ -486,6 +486,11 @@ def workload_engine_test(ctx):
     # The CLI's GPU suites (reference scenes, render compare, device loss) skip unless told a GPU
     # is required; this workload exists to run them on one.
     env["GAMUT_REQUIRE_GPU"] = "1"
+    # The reference scenes' goldens come from lavapipe; another device is scored with the
+    # cross-device limits (tests/cli/reference_scenes.cmake) unless params.reference_tolerance
+    # is "same_driver" (e.g. after re-blessing goldens on this GPU).
+    if str(ctx.params.get("reference_tolerance", "cross_device")) != "same_driver":
+        env["GAMUT_REFERENCE_TOLERANCE"] = "cross_device"
     env["XDG_RUNTIME_DIR"] = "/tmp/xdg"
     os.makedirs("/tmp/xdg", mode=0o700, exist_ok=True)
     subprocess.Popen("Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp", shell=True,
