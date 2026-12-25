@@ -649,11 +649,15 @@ std::vector<std::uint8_t> write_glb(const Head& head, std::span<const Expression
     while (json.size() % 4) json.push_back(' ');
     while (bin.bytes.size() % 4) bin.bytes.push_back(0);
 
-    std::vector<std::uint8_t> out;
-    const auto u32 = [&](std::uint32_t v) {
-        for (int i = 0; i < 4; ++i) out.push_back(std::uint8_t(v >> (8 * i)));
-    };
     const std::uint32_t total = 12 + 8 + std::uint32_t(json.size()) + 8 + std::uint32_t(bin.bytes.size());
+    // Sized up front: one allocation, and GCC 15's -Wstringop-overflow no longer misreads the
+    // first push_back into an empty vector.
+    std::vector<std::uint8_t> out;
+    out.reserve(total);
+    const auto u32 = [&](std::uint32_t v) {
+        const std::uint8_t b[4] = {std::uint8_t(v), std::uint8_t(v >> 8), std::uint8_t(v >> 16), std::uint8_t(v >> 24)};
+        out.insert(out.end(), b, b + 4);
+    };
     u32(0x46546C67), u32(2), u32(total);
     u32(std::uint32_t(json.size())), u32(0x4E4F534A);
     out.insert(out.end(), json.begin(), json.end());
