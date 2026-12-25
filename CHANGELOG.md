@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Added: render strands can be four times finer than their guides. `Style::render_segments` (up to 255; strands up to 256 points, was 64) carries tight curls while the simulation keeps few guide points, `apply_curl` raises it instead of the guide count, and the projected-size LOD keeps enough segments for a curl the screen still resolves (ADR-1120).
 - Added: measured curl types for the groom. `apply_curl(style, CurlType::VI)` sets a style's curl from the De La Mettrie hair shape types I-VIII (curve diameter and curl index); the grown strands measure within 1-3 % of the published geometry (ADR-1119).
 - Added: braids, ponytails, buns and locs on a MIMIC Human's real head. `mimic::hair_scalp` exports the groomed scalp's roots, head frame and skin distance; `HeadFrame::skin` keeps structure hair off the actual skin and `head_path` lays French-braid and cornrow spines over it (ADR-1118).
 - Added: groom leader guides (`Guide::leader`). Braids, braided tails and locs get a simulated core that their fibres ride, so a plait stays woven when the head moves fast (ADR-1117).

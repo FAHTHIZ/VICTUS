@@ -2,6 +2,7 @@
 // Gamut MIMIC Groom component (ADR-0370): head masks, procedural head, component grooms,
 // projected-size LOD and the parallel deform.
 #include "gamut/core/jobs.hpp"
+#include "gamut/groom/behaviour.hpp"
 #include "gamut/groom/component.hpp"
 #include "gamut/scene/reflect.hpp"
 
@@ -130,6 +131,37 @@ TEST_CASE("groom component: LOD follows the projected head size") {
     // Quality is a distance bias.
     CHECK(select_lod(300, 2, 16).strands == doctest::Approx(1.0f));
     CHECK(select_lod(std::nanf(""), 1, 16).strands >= 0.02f);
+}
+
+TEST_CASE("groom component: render strands outresolve guides and keep visible curls (ADR-1120)") {
+    Style st = region_style(Region::Scalp);
+    st.length = 0.06f;
+    st.segments = 16;
+    apply_curl(st, CurlType::VI);
+    CHECK(st.segments == 16);
+    CHECK(st.render_segments > 64);
+    CHECK(strand_segments(st) <= kMaxRenderSegments);
+    const float turns = st.curl_frequency * st.length;
+    // Close up, the curl gets its full render resolution; the plain size rule would cut it.
+    const Lod plain = select_lod(300, 1, strand_segments(st)), curl = select_lod(300, 1, st);
+    CHECK(curl.max_segments > plain.max_segments);
+    CHECK(static_cast<float>(curl.max_segments) >= 6.0f * turns - 1.0f);
+    // Far away the helix is sub-pixel and the size rule wins again.
+    CHECK(select_lod(10, 1, st).max_segments == select_lod(10, 1, strand_segments(st)).max_segments);
+    // Straight hair is unchanged.
+    Style flat = region_style(Region::Scalp);
+    flat.curl_radius = 0;
+    CHECK(select_lod(300, 1, flat).max_segments == select_lod(300, 1, flat.segments).max_segments);
+    // Round trip through the groom document.
+    Groom g;
+    g.layers.push_back({});
+    g.layers[0].name = "curly";
+    g.layers[0].style = st;
+    auto back = from_json(to_json(g));
+    REQUIRE(back);
+    CHECK(back->layers[0].style.render_segments == st.render_segments);
+    g.layers[0].style.render_segments = 300;
+    CHECK_FALSE(validate(g));
 }
 
 TEST_CASE("groom component: simulation LOD tiers with hysteresis") {

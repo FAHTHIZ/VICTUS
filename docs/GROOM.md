@@ -66,9 +66,13 @@ ADR-1117. With `bundle` set (default for braids and locs, always for a braided t
 
 ADR-1118. On a MIMIC Human, `mimic::hair_scalp(body, options, scalp)` gives the roots inside the groomed hairline, the head frame and the skin's signed distance. Put the distance in `HeadFrame::skin` and the generators keep `clearance` off the real skin rather than the fitted sphere; `head_path(head, from, to, offset)` lays a spine over the scalp for a French braid or cornrow.
 
+## Render resolution
+
+ADR-1120. Render strands resample their guides, so `Style::render_segments` (0 = same as `segments`, up to 255) sets their points independently: a type VI curl on 6 cm hair draws 115 segments from 16 guide segments, and the simulation cost does not change. `strand_segments(style)` gives the effective count. The renderer's chunk mesh takes up to 256 points per strand. `select_lod(pixels, quality, style)` keeps 6 points per curl turn while the helix is wider than about a pixel on screen, fading back to the plain size rule as it shrinks.
+
 ## Curl types
 
-ADR-1119. `apply_curl(style, CurlType::V)` sets a style's curl from the De La Mettrie hair shape types (I straight to VIII tightest), or `apply_curl(style, CurlMeasure{cd, i})` from a measured curve diameter (metres) and curl index. It returns the points per turn the strands get under the 64-segment limit; below about 6 the curl aliases, so tight types need short hair until render strands can carry more points than guides. `curl_measure(style)` and `curl_type_of(measure)` go the other way.
+ADR-1119. `apply_curl(style, CurlType::V)` sets a style's curl from the De La Mettrie hair shape types (I straight to VIII tightest), or `apply_curl(style, CurlMeasure{cd, i})` from a measured curve diameter (metres) and curl index. It raises the render strands' `render_segments` (ADR-1120; up to 255, the guides keep `segments`) and returns the points per turn the strands get; below about 6 the curl aliases. At 6 cm types II-VII fit; type VIII (about 79 turns) needs hair under about 2.5 cm or accepts a looser look. `curl_measure(style)` and `curl_type_of(measure)` go the other way.
 
 ## Rendering
 
@@ -139,6 +143,7 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Leader guides: woven fibres ride a simulated core (ADR-1117) | done |
 | Structures on a MIMIC Human's real scalp: scalp export, skin clearance, scalp spines (ADR-1118) | done |
 | Measured curl types I-VIII (curve diameter, curl index) with `apply_curl` (ADR-1119) | done |
+| Render strands finer than guides (`render_segments` up to 255, 256-point strands) with curl-aware LOD (ADR-1120) | done |
 | Behaviour presets per hair type and length; wet hair for motion, shape and shading (ADR-1109) | done |
 | Guide brushes: comb, cut, length, lift, smooth, puff, clump, curl, straighten, frizz, relax, density paint (ADR-1108) | done |
 | Studio: in-panel preview, viewport brush tool, live LOD readout | planned |

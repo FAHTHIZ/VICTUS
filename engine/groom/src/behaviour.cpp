@@ -227,8 +227,10 @@ float apply_curl(Style& style, CurlMeasure m, float points_per_turn) {
     style.curl_frequency = 1.0f / (kTau * c);
     const float turns = style.curl_frequency * std::max(style.length, 0.0f);
     const float want = std::ceil(turns * std::clamp(std::isfinite(points_per_turn) ? points_per_turn : 8.0f, 3.0f, 64.0f));
-    style.segments = std::clamp<std::uint32_t>(std::max(style.segments, static_cast<std::uint32_t>(std::clamp(want, 1.0f, 64.0f))), 1, 64);
-    return turns > 0 ? static_cast<float>(style.segments) / turns : 0.0f;
+    // Render strands carry the curl (ADR-1120); guides keep their resolution for the simulation.
+    const std::uint32_t segs = std::max(strand_segments(style), static_cast<std::uint32_t>(std::clamp(want, 1.0f, static_cast<float>(kMaxRenderSegments))));
+    style.render_segments = segs > style.segments ? segs : 0;
+    return turns > 0 ? static_cast<float>(strand_segments(style)) / turns : 0.0f;
 }
 
 CurlMeasure curl_measure(const Style& style) noexcept {

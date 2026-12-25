@@ -21,8 +21,9 @@ namespace gamut::render {
 
 // Strands per chunk. A multiple of four, so every chunk starts on a palette matrix.
 inline constexpr std::uint32_t kStrandChunkStrands = 64;
-// Points per strand the chunk mesh supports (segments + 1).
-inline constexpr std::uint32_t kMinStrandPoints = 2, kMaxStrandPoints = 64;
+// Points per strand the chunk mesh supports (render segments + 1; ADR-1120 raised 64 to 256 for
+// tight curls: a chunk of 256-point strands is 64 x 257 vec4s, 263 KB of palette).
+inline constexpr std::uint32_t kMinStrandPoints = 2, kMaxStrandPoints = 256;
 
 [[nodiscard]] constexpr std::uint32_t strand_stride(std::uint32_t points) noexcept { return points + 1; }
 // Palette matrices one chunk of kStrandChunkStrands strands occupies.

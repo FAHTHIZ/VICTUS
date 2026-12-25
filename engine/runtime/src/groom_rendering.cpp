@@ -157,8 +157,8 @@ GroomCache::GpuStrands::~GpuStrands() {
 bool GroomCache::build_gpu(render::GpuContext& ctx, LayerState& ls, const groom::Layer& layer) {
     const groom::Style& st = layer.style;
     const auto strands = static_cast<std::uint32_t>(layer.strands.size());
-    const std::uint32_t points = std::clamp(st.segments + 1, render::kMinStrandPoints, render::kMaxStrandPoints);
-    if (strands == 0 || st.segments + 1 > render::kMaxStrandPoints) return false;
+    const std::uint32_t points = std::clamp(groom::strand_segments(st) + 1, render::kMinStrandPoints, render::kMaxStrandPoints);
+    if (strands == 0 || groom::strand_segments(st) + 1 > render::kMaxStrandPoints) return false;
     auto g = std::make_unique<GpuStrands>();
     rhi::Device& dev = ctx.device();
     g->device = &dev;
@@ -562,7 +562,7 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                         continue;
                     }
                 }
-                const groom::Lod lod = groom::select_lod(px * detail, c.quality, layer.style.segments);
+                const groom::Lod lod = groom::select_lod(px * detail, c.quality, layer.style);
                 render::Material m;
                 m.base_color = {1, 1, 1, 1};
                 m.roughness = std::clamp(c.roughness, 0.05f, 1.0f);

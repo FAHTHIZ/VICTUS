@@ -466,7 +466,8 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
     const float keep = std::clamp(lod.strands, 0.0f, 1.0f);
     const auto n = static_cast<std::size_t>(std::ceil(static_cast<float>(layer.strands.size()) * keep));
     if (n == 0) return;
-    const std::uint32_t segs = lod.max_segments ? std::min(lod.max_segments, st.segments) : st.segments;
+    const std::uint32_t full = strand_segments(st);
+    const std::uint32_t segs = lod.max_segments ? std::min(lod.max_segments, full) : full;
     const std::uint32_t pts = std::max<std::uint32_t>(segs, 1) + 1;
     const LodFade fade = lod_fade(layer.strands.size(), keep);
     const float width_scale = fade.width_scale;
@@ -640,7 +641,8 @@ GpuDeformParams gpu_deform_params(const Layer& layer, const Lod& lod) {
     const float keep = std::clamp(lod.strands, 0.0f, 1.0f);
     const auto n = static_cast<std::uint32_t>(std::ceil(static_cast<float>(layer.strands.size()) * keep));
     if (layer.strands.empty() || n == 0) return p;
-    const std::uint32_t segs = lod.max_segments ? std::min(lod.max_segments, st.segments) : st.segments;
+    const std::uint32_t full = strand_segments(st);
+    const std::uint32_t segs = lod.max_segments ? std::min(lod.max_segments, full) : full;
     const LodFade fade = lod_fade(layer.strands.size(), keep);
     const float width_scale = fade.width_scale;
     p.strands = n;
@@ -734,7 +736,7 @@ GroomStats stats(const Groom& groom) {
     for (const Layer& l : groom.layers) {
         s.guides += static_cast<std::uint32_t>(l.guides.size());
         s.strands += static_cast<std::uint32_t>(l.strands.size());
-        s.points += static_cast<std::uint32_t>(l.strands.size()) * (l.style.segments + 1);
+        s.points += static_cast<std::uint32_t>(l.strands.size()) * (strand_segments(l.style) + 1);
     }
     return s;
 }
@@ -745,6 +747,7 @@ Result<void> validate(const Groom& groom) {
         const Style& s = l.style;
         if (l.name.empty()) return err("?", "a layer needs a name");
         if (s.segments == 0 || s.segments > 64) return err(l.name, "segments must be 1..64");
+        if (s.render_segments > kMaxRenderSegments) return err(l.name, "render_segments must be 0..255");
         if (!(s.length > 0) || !std::isfinite(s.length)) return err(l.name, "length must be positive");
         if (!(s.guide_spacing > 0)) return err(l.name, "guide_spacing must be positive");
         if (!(s.density >= 0) || !std::isfinite(s.density)) return err(l.name, "density must be zero or positive");
@@ -800,6 +803,7 @@ json::Value to_json(const Groom& groom) {
         st.set("root_width", s.root_width);
         st.set("tip_width", s.tip_width);
         st.set("segments", s.segments);
+        if (s.render_segments) st.set("render_segments", s.render_segments);
         st.set("comb", vec(s.comb));
         st.set("lift", s.lift);
         st.set("droop", s.droop);
@@ -857,6 +861,7 @@ Result<Groom> from_json(const json::Value& doc) {
         s.root_width = st["root_width"].as_float(s.root_width);
         s.tip_width = st["tip_width"].as_float(s.tip_width);
         s.segments = static_cast<std::uint32_t>(std::clamp<std::int64_t>(st["segments"].as_int(s.segments), 0, 1000));
+        s.render_segments = static_cast<std::uint32_t>(std::clamp<std::int64_t>(st["render_segments"].as_int(0), 0, 1000));
         s.comb = vec_of(st["comb"], s.comb);
         s.lift = st["lift"].as_float(s.lift);
         s.droop = st["droop"].as_float(s.droop);
