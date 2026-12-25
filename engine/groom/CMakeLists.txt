@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 gamut_add_module(groom
-    SOURCES src/groom.cpp src/simulation.cpp src/binding.cpp src/component.cpp src/field.cpp src/edit.cpp src/behaviour.cpp src/curves.cpp
+    SOURCES src/groom.cpp src/simulation.cpp src/binding.cpp src/component.cpp src/field.cpp src/edit.cpp src/behaviour.cpp src/curves.cpp src/flyaways.cpp
     DEPS GAMUT::Core GAMUT::Scene)
 # The simulation and strand deform loops are written to vectorise across guides and strands; with
 # errno-setting sqrt GCC and Clang keep a branch per square root and vectorise none of them.
