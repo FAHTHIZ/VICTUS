@@ -133,7 +133,10 @@ TEST_CASE("MIMIC: fibre roots cover the lock patches and leave a parting a line,
         const Vec3 r = f.points[f.first[i]];
         ymax = std::max(ymax, r.y), cx += r.x, cz += r.z;
     }
-    cx /= float(f.fibres()), cz /= float(f.fibres());
+    REQUIRE(f.fibres() > 0);
+    // At least one, so MSVC's /W4 sees no division by zero (C4723) after inlining fibres().
+    const float fibre_count = float(std::max<std::size_t>(f.fibres(), 1));
+    cx /= fibre_count, cz /= fibre_count;
     // Front of the crown, on top: roots by x in 1 mm bins over 40 mm around the centre line.
     int bins[40]{};
     for (std::size_t i = 0; i < f.fibres(); ++i) {
