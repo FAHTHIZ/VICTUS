@@ -445,7 +445,7 @@ void build_lods(Body& body, const LodOptions& options) {
     std::vector<char> head(body.positions.size(), 0);
     for (std::size_t v = 0; v < body.positions.size(); ++v) {
         float w = 0;
-        for (int k = 0; k < 4; ++k)
+        for (int k = 0; k < kSkinInfluences; ++k)
             if (std::find(head_joint.begin(), head_joint.end(), int(body.skin_joints[v][std::size_t(k)])) != head_joint.end())
                 w += body.skin_weights[v][std::size_t(k)];
         head[v] = w > 0.5f;

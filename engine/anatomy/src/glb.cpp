@@ -34,7 +34,7 @@ struct Writer {
     Value views = Value::array();
     Value accessors = Value::array();
 
-    int view(const void* data, std::size_t bytes, int target = 0) {
+    int view(const void* data, std::size_t bytes, int target = 0, int stride = 0) {
         while (bin.size() % 4) bin.push_back(0);
         const std::size_t off = bin.size();
         bin.resize(off + bytes);
@@ -44,12 +44,15 @@ struct Writer {
         v.set("byteOffset", std::uint64_t(off));
         v.set("byteLength", std::uint64_t(bytes));
         if (target) v.set("target", target);
+        if (stride) v.set("byteStride", stride);
         views.push(std::move(v));
         return int(views.size() - 1);
     }
-    int accessor(int view_index, int component, std::size_t count, const char* type, bool normalized = false) {
+    int accessor(int view_index, int component, std::size_t count, const char* type, bool normalized = false,
+                 std::size_t offset = 0) {
         Value a = Value::object();
         a.set("bufferView", view_index);
+        if (offset) a.set("byteOffset", std::uint64_t(offset));
         a.set("componentType", component);
         a.set("count", std::uint64_t(count));
         a.set("type", type);
@@ -163,28 +166,58 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     }
     // JOINTS_0 is unsigned bytes up to 256 joints, unsigned shorts beyond (ADR-1121).
     const bool wide_joints = body.joints.size() > 256;
-    std::vector<std::uint8_t> wq(nv * 4);
-    std::vector<std::uint16_t> jq(nv * 4);
+    // Up to eight influences (ADR-1132): slots 4..7 become JOINTS_1/WEIGHTS_1 when any vertex uses them.
+    bool eight = false;
+    for (std::size_t v = 0; v < nv && !eight; ++v)
+        for (std::size_t i = 4; i < std::size_t(kSkinInfluences); ++i) eight |= body.skin_weights[v][i] > 0.5f / 255.0f;
+    const std::size_t K = eight ? 8 : 4;
+    std::vector<std::uint8_t> wq(nv * K);
+    std::vector<std::uint16_t> jq(nv * K);
     for (std::size_t v = 0; v < nv; ++v) {
-        // Quantise to bytes that sum to exactly 255.
-        int sum = 0, best = 0;
-        for (int i = 0; i < 4; ++i) {
-            const int q = int(std::lround(body.skin_weights[v][std::size_t(i)] * 255.0f));
-            wq[v * 4 + std::size_t(i)] = std::uint8_t(std::clamp(q, 0, 255));
-            sum += wq[v * 4 + std::size_t(i)];
-            if (wq[v * 4 + std::size_t(i)] > wq[v * 4 + std::size_t(best)]) best = i;
+        // Quantise to bytes that sum to exactly 255 over every slot written: floor, then hand the
+        // remaining units to the largest remainders (error under 1/255 per slot).
+        std::uint8_t* q8 = wq.data() + v * K;
+        std::array<float, std::size_t(kSkinInfluences)> rem{};
+        int sum = 0;
+        for (std::size_t i = 0; i < K; ++i) {
+            const float x = std::clamp(body.skin_weights[v][i], 0.0f, 1.0f) * 255.0f;
+            q8[i] = std::uint8_t(std::floor(x));
+            rem[i] = x - float(q8[i]);
+            sum += q8[i];
         }
-        wq[v * 4 + std::size_t(best)] = std::uint8_t(int(wq[v * 4 + std::size_t(best)]) + 255 - sum);
+        for (; sum < 255; ++sum) {
+            std::size_t best = 0;
+            for (std::size_t i = 1; i < K; ++i)
+                if (rem[i] > rem[best]) best = i;
+            if (rem[best] < 0) { // more units than remainders (weights summing below 1): the heaviest
+                for (std::size_t i = 1; i < K; ++i)
+                    if (q8[i] > q8[best]) best = i;
+            }
+            q8[best] = std::uint8_t(std::min(int(q8[best]) + 1, 255));
+            rem[best] = -1.0f;
+        }
+        for (; sum > 255; --sum) { // weights summing above 1
+            std::size_t best = 0;
+            for (std::size_t i = 1; i < K; ++i)
+                if (q8[i] > q8[best]) best = i;
+            --q8[best];
+        }
         // A slot that quantises to zero names joint 0 (glTF ACCESSOR_JOINTS_USED_ZERO_WEIGHT).
-        for (int i = 0; i < 4; ++i)
-            jq[v * 4 + std::size_t(i)] = wq[v * 4 + std::size_t(i)] ? body.skin_joints[v][std::size_t(i)] : std::uint16_t(0);
+        for (std::size_t i = 0; i < K; ++i) jq[v * K + i] = q8[i] ? body.skin_joints[v][i] : std::uint16_t(0);
     }
+    // One accessor per four slots: interleaved views (stride K) keep a single buffer per stream.
     std::vector<std::uint8_t> jq8;
     if (!wide_joints) jq8.assign(jq.begin(), jq.end());
-    const int jview = wide_joints ? w.view(jq.data(), jq.size() * 2, 34962) : w.view(jq8.data(), jq8.size(), 34962);
+    const int jstride = eight ? int((wide_joints ? 2 : 1) * K) : 0; // tightly packed with four
+    const int jview = wide_joints ? w.view(jq.data(), jq.size() * 2, 34962, jstride) : w.view(jq8.data(), jq8.size(), 34962, jstride);
     const int ja = w.accessor(jview, wide_joints ? 5123 : 5121, nv, "VEC4");
-    const int wview = w.view(wq.data(), wq.size(), 34962);
+    const int wview = w.view(wq.data(), wq.size(), 34962, eight ? int(K) : 0);
     const int wa = w.accessor(wview, 5121, nv, "VEC4", true);
+    int ja1 = -1, wa1 = -1;
+    if (eight) {
+        ja1 = w.accessor(jview, wide_joints ? 5123 : 5121, nv, "VEC4", false, std::size_t(4 * (wide_joints ? 2 : 1)));
+        wa1 = w.accessor(wview, 5121, nv, "VEC4", true, 4);
+    }
     const bool wide = nv > 65535;
     // Material ranges: the skin first, then any parts (MIMIC eyes); one primitive each.
     std::vector<BodyPart> parts = body.parts;
@@ -376,6 +409,10 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     if (ta >= 0) attrs.set("TEXCOORD_0", ta);
     attrs.set("JOINTS_0", ja);
     attrs.set("WEIGHTS_0", wa);
+    if (ja1 >= 0) {
+        attrs.set("JOINTS_1", ja1);
+        attrs.set("WEIGHTS_1", wa1);
+    }
     // Face expressions as sparse morph targets (only the moved vertices are stored).
     Value target_names = Value::array(), target_weights = Value::array(), shared_targets = Value::array();
     const auto sparse = [&](const std::vector<std::uint32_t>& idx, const std::vector<math::Vec3>& d, bool bounds) {

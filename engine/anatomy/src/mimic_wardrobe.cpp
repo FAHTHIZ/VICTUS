@@ -297,7 +297,7 @@ Skin weld_skin(const Body& b, const Landmarks& L, const Groups& G) {
         if (fresh) {
             Point pt;
             pt.p = b.positions[v];
-            for (int k = 0; k < 4; ++k)
+            for (int k = 0; k < kSkinInfluences; ++k)
                 if (b.skin_joints[v][std::size_t(k)] < kJ) pt.w[b.skin_joints[v][std::size_t(k)]] += b.skin_weights[v][std::size_t(k)];
             S.pts.push_back(pt);
             S.render_of.push_back(v);
@@ -1580,7 +1580,7 @@ bool dress(Body& body, const Outfit& outfit, DressStats* stats) {
             float sum = 0;
             for (const auto& [w, j] : top) sum += w;
             SkinJoints js{};
-            std::array<float, 4> ws{};
+            SkinWeights ws{};
             for (std::size_t q = 0; q < 4; ++q) {
                 js[q] = top[q].first > 0 ? top[q].second : 0;
                 ws[q] = sum > 0 ? top[q].first / sum : (q == 0 ? 1.0f : 0.0f);
@@ -1714,7 +1714,7 @@ bool dress(Body& body, const Outfit& outfit, DressStats* stats) {
                 float sum = 0;
                 for (const auto& [w, j] : top) sum += w;
                 SkinJoints js{};
-                std::array<float, 4> ws{};
+                SkinWeights ws{};
                 for (std::size_t q = 0; q < 4; ++q) {
                     js[q] = top[q].first > 0 ? top[q].second : 0;
                     ws[q] = sum > 0 ? top[q].first / sum : (q == 0 ? 1.0f : 0.0f);

@@ -754,7 +754,7 @@ void Simulator::build() {
         for (std::uint32_t v = 0; v < V; ++v) {
             if (!is_skin[v]) continue;
             float w = 0;
-            for (std::size_t k = 0; k < 4; ++k)
+            for (std::size_t k = 0; k < kSkinInfluences; ++k)
                 if (const std::size_t jn = b.skin_joints[v][k];
                     jn < on_chain.size() && (on_chain[jn] || int(jn) == fi->second))
                     w += b.skin_weights[v][k];
@@ -821,7 +821,7 @@ void Simulator::build() {
         for (std::size_t v = 0; v < V; ++v) {
             if (!is_skin[v] || (!mask_w.empty() && mask_w[v] <= 0)) continue;
             float w = 0;
-            for (int k = 0; k < 4; ++k)
+            for (int k = 0; k < kSkinInfluences; ++k)
                 if (b.skin_weights[v][std::size_t(k)] > 0 &&
                     std::find(joints.begin(), joints.end(), int(b.skin_joints[v][std::size_t(k)])) != joints.end())
                     w += b.skin_weights[v][std::size_t(k)];

@@ -187,7 +187,7 @@ std::optional<Pose> pose_fitted(const Body& body, std::string_view id, std::vect
             if (body.skin_weights[v][std::size_t(k)] > body.skin_weights[v][std::size_t(best)]) best = k;
         // A vertex belongs to an arm when most of its weight is on that arm's joints.
         float on[4] = {0, 0, 0, 0};
-        for (int k = 0; k < 4; ++k) {
+        for (int k = 0; k < kSkinInfluences; ++k) {
             const int js = joint_side[body.skin_joints[v][std::size_t(k)]];
             if (js >= 0) on[js] += body.skin_weights[v][std::size_t(k)];
         }
@@ -386,7 +386,7 @@ void skin(const Body& body, const Pose& P, std::vector<Vec3>& positions, std::ve
     normals.resize(nv);
     for (std::size_t v = 0; v < nv; ++v) {
         Vec3 pos{}, nrm{};
-        for (int k = 0; k < 4; ++k) {
+        for (int k = 0; k < kSkinInfluences; ++k) {
             const float w = body.skin_weights[v][std::size_t(k)];
             if (w <= 0.0f) continue;
             const Xf& x = xf[body.skin_joints[v][std::size_t(k)]];

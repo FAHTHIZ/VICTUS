@@ -660,7 +660,8 @@ int main(int argc, char** argv) {
         for (std::size_t v = 0; v < P.size(); ++v) {
             const auto& w = body.skin_weights[v];
             const auto& j = body.skin_joints[v];
-            const float s = w[0] + w[1] + w[2] + w[3];
+            float s = 0;
+            for (const float x : w) s += x;
             if (std::abs(s - 1) > 1e-3f) ++bad_sum;
             int best = 0, used = 0;
             for (int k = 0; k < 4; ++k) {

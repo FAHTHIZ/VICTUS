@@ -286,7 +286,7 @@ Body subdivide_once(const Body& b, SubdivisionLevel& L) {
             std::size_t na = 0;
             for (std::uint32_t r = L.start[i]; r < L.start[i + 1]; ++r) {
                 const std::uint32_t s = L.src[r];
-                for (int j = 0; j < 4; ++j) {
+                for (int j = 0; j < kSkinInfluences; ++j) {
                     const float w = b.skin_weights[s][std::size_t(j)] * L.weight[r];
                     if (w <= 0.0f) continue;
                     const std::uint16_t jt = b.skin_joints[s][std::size_t(j)];
@@ -301,10 +301,10 @@ Body subdivide_once(const Body& b, SubdivisionLevel& L) {
             }
             std::sort(acc.begin(), acc.begin() + std::ptrdiff_t(na), [](const auto& x, const auto& y) { return x.first > y.first; });
             float sum = 0;
-            for (std::size_t q = 0; q < std::min<std::size_t>(4, na); ++q) sum += acc[q].first;
+            for (std::size_t q = 0; q < std::min<std::size_t>(kSkinInfluences, na); ++q) sum += acc[q].first;
             SkinJoints jo{};
-            std::array<float, 4> wo{};
-            for (std::size_t q = 0; q < std::min<std::size_t>(4, na); ++q) {
+            SkinWeights wo{};
+            for (std::size_t q = 0; q < std::min<std::size_t>(kSkinInfluences, na); ++q) {
                 jo[q] = acc[q].second;
                 wo[q] = sum > 0 ? acc[q].first / sum : 0.0f;
             }

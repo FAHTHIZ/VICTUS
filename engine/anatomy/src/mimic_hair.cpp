@@ -667,7 +667,7 @@ std::vector<float> scalp_mask_for(const Body& body, const HairShape& groom) {
     const int head = joint_index(body, "Head");
     for (std::uint32_t v = 0; v < info().vertices; ++v) {
         float hw = 0; // weight on Head and its descendants (jaw, eyes, face joints)
-        for (int k = 0; k < 4; ++k) {
+        for (int k = 0; k < kSkinInfluences; ++k) {
             int j = int(body.skin_joints[v][std::size_t(k)]);
             while (j >= 0 && j != head) j = body.joints[std::size_t(j)].parent;
             if (j == head) hw += body.skin_weights[v][std::size_t(k)];
@@ -1159,7 +1159,7 @@ bool add_hair(Body& body, const HairOptions& options) {
     const float neck_y = body.joints[std::size_t(neck)].world_position.y, chest_y = body.joints[std::size_t(chest)].world_position.y;
     const float head_y = body.joints[std::size_t(head)].world_position.y;
     const float strand_amt = std::clamp(g.strands, 0.0f, 1.0f);
-    const auto weights_at = [&](Vec3 P, SkinJoints& j, std::array<float, 4>& wt) {
+    const auto weights_at = [&](Vec3 P, SkinJoints& j, SkinWeights& wt) {
         j = {std::uint16_t(head), std::uint16_t(neck), std::uint16_t(chest), 0};
         const float below = smooth(neck_y + 0.25f * (head_y - neck_y), neck_y - 0.02f, P.y);
         const float chest_w = smooth(neck_y - 0.02f, chest_y + 0.05f, P.y);
@@ -1196,7 +1196,7 @@ bool add_hair(Body& body, const HairOptions& options) {
             SkinJoints j{std::uint16_t(head), std::uint16_t(neck), std::uint16_t(chest), 0};
             const float below = smooth(neck_y + 0.25f * (head_y - neck_y), neck_y - 0.02f, P.y);
             const float chest_w = smooth(neck_y - 0.02f, chest_y + 0.05f, P.y);
-            std::array<float, 4> wt{1.0f - below, below * (1.0f - chest_w), below * chest_w, 0};
+            SkinWeights wt{1.0f - below, below * (1.0f - chest_w), below * chest_w, 0};
             // Unused influences point at joint 0 (glTF: no joint with zero weight).
             for (int q = 0; q < 4; ++q)
                 if (wt[std::size_t(q)] <= 0.0f) wt[std::size_t(q)] = 0.0f, j[std::size_t(q)] = 0;
@@ -1283,7 +1283,7 @@ bool add_hair(Body& body, const HairOptions& options) {
                     if (math::dot(n, sdf.grad(P)) < 0) n = n * -1.0f;
                     n = unit_or(n * 0.4f + sdf.grad(P) * 0.6f, n);
                     SkinJoints j{};
-                    std::array<float, 4> wt{};
+                    SkinWeights wt{};
                     weights_at(P, j, wt);
                     for (int k = 0; k < 2; ++k) {
                         body.positions.push_back(P + side * (k == 0 ? -hw : hw));
@@ -1357,7 +1357,7 @@ bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& 
     const double target = std::min(double(fo.max_fibres), 1.0e5 * double(density));
     const float neck_y = body.joints[std::size_t(G.neck)].world_position.y, chest_y = body.joints[std::size_t(G.chest)].world_position.y;
     const float head_y = body.joints[std::size_t(G.head)].world_position.y;
-    const auto weights_at = [&](Vec3 P, SkinJoints& j, std::array<float, 4>& wt) {
+    const auto weights_at = [&](Vec3 P, SkinJoints& j, SkinWeights& wt) {
         j = {std::uint8_t(G.head), std::uint8_t(G.neck), std::uint8_t(G.chest), 0};
         const float below = smooth(neck_y + 0.25f * (head_y - neck_y), neck_y - 0.02f, P.y);
         const float chest_w = smooth(neck_y - 0.02f, chest_y + 0.05f, P.y);
@@ -1490,7 +1490,7 @@ bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& 
                 out.points.push_back(Q);
                 out.radius.push_back(rad);
                 SkinJoints j{};
-                std::array<float, 4> wt{};
+                SkinWeights wt{};
                 weights_at(Q, j, wt);
                 out.skin_joints.push_back(j);
                 out.skin_weights.push_back(wt);
@@ -1567,7 +1567,7 @@ bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& 
                 out.points.push_back(Q);
                 out.radius.push_back(rad0 * (1.0f - 0.75f * tf));
                 SkinJoints j{};
-                std::array<float, 4> wt{};
+                SkinWeights wt{};
                 weights_at(Q, j, wt);
                 out.skin_joints.push_back(j);
                 out.skin_weights.push_back(wt);

@@ -162,7 +162,7 @@ std::vector<CreaseGate> crease_gates(const Body& b) {
         role[i] = {r, side};
     }
     for (std::size_t v = 0; v < b.positions.size(); ++v)
-        for (std::size_t q = 0; q < 4; ++q) {
+        for (std::size_t q = 0; q < kSkinInfluences; ++q) {
             const std::size_t ji = b.skin_joints[v][q];
             const float w = b.skin_weights[v][q];
             if (ji >= role.size() || w <= 0) continue;

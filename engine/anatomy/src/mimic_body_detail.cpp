@@ -1323,7 +1323,7 @@ FineRelief fine_relief(std::span<const Vec3> J, const DetailVisibility& vis, flo
     return r;
 }
 
-float fine_gate(const FineRelief::Seg& g, const SkinJoints& joints, const std::array<float, 4>& weights) {
+float fine_gate(const FineRelief::Seg& g, const SkinJoints& joints, const SkinWeights& weights) {
     float w = 0;
     for (std::size_t k = 0; k < 4; ++k)
         if (g.mask >> joints[k] & 1u) w += weights[k];

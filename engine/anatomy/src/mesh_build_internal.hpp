@@ -4,6 +4,7 @@
 #pragma once
 
 #include "gamut/anatomy/anatomy.hpp"
+#include "skin_internal.hpp"
 
 #include <algorithm>
 #include <array>
@@ -205,7 +206,7 @@ inline void append_part(Body& body, std::string name, const Mesh& m, Bind bind, 
         body.normals.push_back(unit_or(m.n[i], Vec3{0, 0, 1}));
         body.uvs.push_back(m.uv[i]);
         SkinJoints j{};
-        std::array<float, 4> w{};
+        SkinWeights w{};
         bind(m.p[i], j, w);
         body.skin_joints.push_back(j);
         body.skin_weights.push_back(w);
@@ -225,9 +226,10 @@ inline void append_part(Body& body, std::string name, const Mesh& m, Bind bind, 
     body.parts.push_back(std::move(part));
 }
 inline auto rigid(int joint) {
-    return [joint](Vec3, SkinJoints& j, std::array<float, 4>& w) {
-        j = {std::uint8_t(std::max(joint, 0)), 0, 0, 0};
-        w = {1, 0, 0, 0};
+    return [joint](Vec3, SkinJoints& j, SkinWeights& w) {
+        j = {}, w = {};
+        j[0] = std::uint16_t(std::max(joint, 0));
+        w[0] = 1.0f;
     };
 }
 inline std::array<float, 4> rgba(std::array<float, 3> c, float a = 1.0f) { return {c[0], c[1], c[2], a}; }
