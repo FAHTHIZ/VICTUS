@@ -490,7 +490,8 @@
         "luau"
       ],
       "paths": [
-        "engine/script"
+        "engine/script",
+        "docs/SCRIPT_REFERENCE.md"
       ],
       "tests": [
         "tests/script"
