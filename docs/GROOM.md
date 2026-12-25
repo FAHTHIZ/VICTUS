@@ -85,6 +85,8 @@ ADR-1125. Real hair clumps at more than one scale: wet or oiled hair, curls and 
 
 `mimic_groom(body, hair)` (ADR-1127) grows the MIMIC Human hairstyle's locks, takes the skin above the hairline as the scalp and returns a groom with `strands_per_cm2` strands per cm² (150 by default). The style comes from `hair_texture`: clumping, sub-clumps, curl flatness and afro strand curl follow the MIMIC curl, and the root and tip colours follow the hair shape. Guides keep at least six points per curl turn, up to `kMaxGuideSegments` (128).
 
+`mimic_face_groom(body)` (ADR-1128) does the same for the face. Each brow hair and lash becomes one strand on its exact path, and each beard card becomes a lock of strands. `card_curves` reads any ribbon card part back as curves.
+
 ## Rendering
 
 ADR-0369. Strands render through the existing skinned-instance path:
@@ -159,6 +161,7 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Two-level clumping: sub-clumps toward seed strands inside guide clumps, CPU and GPU (ADR-1125) | done |
 | Wind eddies: divergence-free travelling turbulence sampled per point (ADR-1126) | done |
 | MIMIC hairstyle to strand groom in one call (`mimic_groom`, ADR-1127) | done |
+| MIMIC brows, lashes and beard as strand layers (`mimic_face_groom`, ADR-1128) | done |
 | Behaviour presets per hair type and length; wet hair for motion, shape and shading (ADR-1109) | done |
 | Guide brushes: comb, cut, length, lift, smooth, puff, clump, curl, straighten, frizz, relax, density paint (ADR-1108) | done |
 | Studio: in-panel preview, viewport brush tool, live LOD readout | planned |
