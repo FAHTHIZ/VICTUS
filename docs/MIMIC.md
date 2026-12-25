@@ -484,6 +484,12 @@ moves rigidly with its root triangle, so the beard follows the jaw and mouth exp
 `beard.style full` and `beard.<control> value`. Review renders:
 `mimic_look out.ppm hair=bob groom=sweep:-1,fringe:0.6 beard=full bgroom=length:0.4`.
 
+Strand hair: the cards above are for real-time LODs. For the engine's strand groom,
+`groom::mimic_groom(body, hair)` (ADR-1127) and `groom::mimic_face_groom(body)` (ADR-1128) build the
+same hairstyle, brows, lashes and beard as simulated strands. From the command line,
+`gamut body out.glb --model mimic --hair afro --beard short --groom out.vgroom` writes them as one
+`.vgroom` (ADR-1130; `--groom-density` sets the scalp strands per cm², 150 by default).
+
 ## Live expressions
 
 `ExpressionEvaluator ev(body, shapes); ev.evaluate(weights);` (ADR-0624) is the per-frame path for

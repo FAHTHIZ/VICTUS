@@ -16,6 +16,7 @@
 #include "gamut/core/crash.hpp"
 #include "gamut/core/log.hpp"
 #include "gamut/core/json.hpp"
+#include "gamut/groom/mimic.hpp"
 #include "gamut/core/pack.hpp"
 #include "gamut/core/fs.hpp"
 #include "gamut/render/image.hpp"
@@ -510,6 +511,9 @@ int cmd_body(const std::vector<std::string>& a) {
         .option("hair", "MIMIC: grow scalp hair cards: crop, side_part, bob or long (ADR-0622)")
         .option("hair-color", "MIMIC hair colour as linear r,g,b in 0..1 (also the brows and lashes with --textures)")
         .option("hair-length", "MIMIC hair length scale, 0.3..2", "1")
+        .option("beard", "MIMIC facial hair: moustache, goatee, chin_strap, short, full or long")
+        .option("groom", "MIMIC: also write the hair as a strand groom (.vgroom): scalp, brows, lashes and beard (ADR-1130)")
+        .option("groom-density", "strands per cm^2 of scalp for --groom", "150")
         .flag("lods", "MIMIC: bake four LODs into the GLB as MSFT_lod (ADR-0620; about 2 s)")
         .option("mocap", "retarget a BVH capture (RGB MoCap, Mixamo, SMPL, Unreal names) into a clip")
         .option("face", "add a face capture: Live Link Face CSV or RGB MoCap face TXT")
@@ -592,7 +596,7 @@ int cmd_body(const std::vector<std::string>& a) {
                         std::string(i.label).c_str(), double(i.min), double(i.max), double(i.neutral));
         return 0;
     }
-    if (!p.has("out") && !p.has("measure")) return error("--out or --measure is required\n" + p.help());
+    if (!p.has("out") && !p.has("measure") && !p.has("groom")) return error("--out, --measure or --groom is required\n" + p.help());
     anatomy::BodyParams params;
     if (p.has("preset") && !mimic_model) {
         const auto* pr = anatomy::find_preset(p.get("preset"));
@@ -911,6 +915,7 @@ int cmd_body(const std::vector<std::string>& a) {
         hair_color = c;
     }
     std::optional<anatomy::mimic::Look> random_look;
+    std::optional<anatomy::mimic::HairOptions> groom_hair; // --groom: the hairstyle grown (ADR-1130)
     if (p.has("random-look")) {
         if (!mimic_model) return error("--random-look needs --model mimic");
         char* stop = nullptr;
@@ -933,6 +938,7 @@ int cmd_body(const std::vector<std::string>& a) {
         hair.shape = random_look->hair; // the groom: parting, curl texture, grey (ADR-0638, ADR-0792)
         hair.color = *hair_color;
         if (!anatomy::mimic::add_hair(body, hair)) return error("could not grow hair on this body");
+        groom_hair = hair;
     }
     if (p.has("hair")) {
         if (!mimic_model) return error("--hair needs --model mimic");
@@ -945,6 +951,37 @@ int cmd_body(const std::vector<std::string>& a) {
         hair.length_scale = std::strtof(p.get("hair-length").c_str(), nullptr);
         if (hair_color) hair.color = *hair_color;
         if (hair.style != anatomy::mimic::HairStyle::None && !anatomy::mimic::add_hair(body, hair)) return error("could not grow hair on this body");
+        groom_hair = hair;
+    }
+    if (p.has("beard")) {
+        if (!mimic_model) return error("--beard needs --model mimic");
+        const auto names = anatomy::mimic::beard_style_names();
+        const auto it = std::find(names.begin(), names.end(), p.get("beard"));
+        if (it == names.end() || it == names.begin()) return error(std::format("unknown --beard style '{}'", p.get("beard")));
+        anatomy::mimic::BeardOptions beard;
+        beard.style = anatomy::mimic::BeardStyle(it - names.begin());
+        if (!anatomy::mimic::add_beard(body, beard)) return error("could not grow a beard on this body");
+    }
+    if (p.has("groom")) {
+        // Strand hair for the engine (ADR-1130): the same hairstyle as strands on the rest body.
+        if (!mimic_model) return error("--groom needs --model mimic");
+        groom::Groom out;
+        out.name = "mimic";
+        if (groom_hair && groom_hair->style != anatomy::mimic::HairStyle::None) {
+            groom::MimicGroomOptions go;
+            go.strands_per_cm2 = std::strtof(p.get("groom-density").c_str(), nullptr);
+            if (!(go.strands_per_cm2 > 0)) return error("--groom-density must be positive");
+            auto scalp = groom::mimic_groom(body, *groom_hair, go);
+            if (!scalp) return error(scalp.error().message);
+            for (groom::Layer& l : scalp.value().groom.layers) out.layers.push_back(std::move(l));
+        }
+        if (auto face = groom::mimic_face_groom(body))
+            for (groom::Layer& l : face.value().groom.layers) out.layers.push_back(std::move(l));
+        if (out.layers.empty()) return error("--groom: this body has no hair, brows, lashes or beard");
+        const groom::GroomStats gs = groom::stats(out);
+        if (auto st = fs::write_safely(fs::Path(p.get("groom")), json::stringify(groom::to_json(out), false)); !st) return error(st.error().message);
+        std::printf("%s: %u layers, %u guides, %u strands\n", p.get("groom").c_str(), gs.layers, gs.guides, gs.strands);
+        if (!p.has("out") && !p.has("measure")) return 0;
     }
     if (p.has("textures")) {
         anatomy::mimic::SkinLook look = random_look ? random_look->skin : anatomy::mimic::SkinLook{};

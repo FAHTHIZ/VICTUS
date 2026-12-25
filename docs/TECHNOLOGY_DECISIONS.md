@@ -10774,3 +10774,14 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** `SimSettings::volume` (0 to 1, off by default in the solver) and `volume_tolerance` (0.15) reuse the friction pass's grid, whose weight channel is the guide-point density. The rest density of every point is measured once on the rest pose, on a lattice of the same cell size, and measured again when the cell size changes or the sim resets. Each 1/60 s, a point whose density exceeds \\(\\rho_0 (1 + \\text{tol})\\) moves down the trilinear field's exact density gradient, projected across its strand, by \\(\\min(\\text{volume} \\cdot (\\rho - \\text{limit}) / \\rho,\\ 0.25)\\) of a cell. 30 % of the push becomes velocity and the rest is a position projection, so packed hair springs back out without adding energy. The `Groom` component's `volume` (0.4 by default, off for kinematic layers) drives it in the runtime, and the editor's hair panel has a Volume slider.
 
 **Consequences:** On the test scalp in 6 m/s wind, packing (the mean number of points sharing a point's 1 cm cell, relative to rest) drops from ×1.28 to ×1.08. Sagging under gravity alone drops from ×1.105 to ×1.05, and hair at rest does not move more. Stretch stays at \\(5 \\times 10^{-6}\\). The rest density is a one-off splat, and each tick costs one gradient gather per point. The term works on guides, so render strands keep their volume through their guides.
+
+
+### ADR-1130: `gamut body --groom` writes a MIMIC character's strand groom
+
+**Status:** Accepted (2026-12-25).
+
+**Context:** ADR-1127 and ADR-1128 made MIMIC hair into strand layers through the library API only. Making a character on the command line (`gamut body`) gave a GLB with card hair, and the CLI had no option for MIMIC beards at all.
+
+**Decision:** `gamut body` gains `--beard STYLE` (`add_beard`), `--groom FILE.vgroom` and `--groom-density` (scalp strands per cm², 150 by default). `--groom` combines the `mimic_groom` scalp layer of the hairstyle grown by `--hair` or `--random-look` with the `mimic_face_groom` brow, lash and beard layers. It writes them as one compact `.vgroom` JSON, built on the rest body before any pose. `--groom` alone, without `--out` or `--measure`, is enough. The CLI links `GAMUT::Groom`.
+
+**Consequences:** A test builds an afro scalp with 128-segment guides, brows, lashes and a short beard (four layers, 12,293 guides), writes it to `.vgroom` and reads it back. Regions, guide counts, segments, sub-clumps, curl flatness and guide points survive. The pretty-printed file is 26 MiB, so the CLI writes it compact. The `.vgroom` stores guides only, and render strands are dealt again on load (ADR-0367).
