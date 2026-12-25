@@ -741,7 +741,9 @@ Body generate(const BodyParams& params, const GenerateOptions& options) {
 
     // Deform through the skin weights.
     body.positions.resize(nv);
-    body.skin_joints = T.joints;
+    body.skin_joints.resize(T.joints.size());
+    for (std::size_t v = 0; v < T.joints.size(); ++v)
+        for (std::size_t k = 0; k < 4; ++k) body.skin_joints[v][k] = T.joints[v][k];
     body.skin_weights.resize(nv);
     for (std::size_t v = 0; v < nv; ++v) {
         Vec3 acc{0, 0, 0};

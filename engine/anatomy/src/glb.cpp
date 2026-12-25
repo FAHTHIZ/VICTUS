@@ -161,7 +161,10 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         const int tview = w.view(body.uvs.data(), nv * 8, 34962);
         ta = w.accessor(tview, 5126, nv, "VEC2");
     }
-    std::vector<std::uint8_t> wq(nv * 4), jq(nv * 4);
+    // JOINTS_0 is unsigned bytes up to 256 joints, unsigned shorts beyond (ADR-1121).
+    const bool wide_joints = body.joints.size() > 256;
+    std::vector<std::uint8_t> wq(nv * 4);
+    std::vector<std::uint16_t> jq(nv * 4);
     for (std::size_t v = 0; v < nv; ++v) {
         // Quantise to bytes that sum to exactly 255.
         int sum = 0, best = 0;
@@ -174,10 +177,12 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         wq[v * 4 + std::size_t(best)] = std::uint8_t(int(wq[v * 4 + std::size_t(best)]) + 255 - sum);
         // A slot that quantises to zero names joint 0 (glTF ACCESSOR_JOINTS_USED_ZERO_WEIGHT).
         for (int i = 0; i < 4; ++i)
-            jq[v * 4 + std::size_t(i)] = wq[v * 4 + std::size_t(i)] ? body.skin_joints[v][std::size_t(i)] : std::uint8_t(0);
+            jq[v * 4 + std::size_t(i)] = wq[v * 4 + std::size_t(i)] ? body.skin_joints[v][std::size_t(i)] : std::uint16_t(0);
     }
-    const int jview = w.view(jq.data(), jq.size(), 34962);
-    const int ja = w.accessor(jview, 5121, nv, "VEC4");
+    std::vector<std::uint8_t> jq8;
+    if (!wide_joints) jq8.assign(jq.begin(), jq.end());
+    const int jview = wide_joints ? w.view(jq.data(), jq.size() * 2, 34962) : w.view(jq8.data(), jq8.size(), 34962);
+    const int ja = w.accessor(jview, wide_joints ? 5123 : 5121, nv, "VEC4");
     const int wview = w.view(wq.data(), wq.size(), 34962);
     const int wa = w.accessor(wview, 5121, nv, "VEC4", true);
     const bool wide = nv > 65535;

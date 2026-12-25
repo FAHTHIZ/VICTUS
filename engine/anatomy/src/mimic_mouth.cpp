@@ -328,7 +328,7 @@ void normals_of(const std::vector<Vec3>& p, const std::vector<std::uint32_t>& tr
     for (Vec3& v : n) v = unit(v);
 }
 
-std::array<float, 4> merge_weights(const Body& body, std::uint32_t v, int j_to, float t, std::array<std::uint8_t, 4>& joints_out) {
+std::array<float, 4> merge_weights(const Body& body, std::uint32_t v, int j_to, float t, SkinJoints& joints_out) {
     std::array<std::pair<int, float>, 5> acc{};
     int n = 0;
     const auto put = [&](int j, float w) {
@@ -795,7 +795,7 @@ void mimic_add_mouth(Body& body, const MouthRim& R) {
     const Vec3 pole_local{0, -2.0f, zb - 1.5f - 8.0f - 1.5f};
 
     // Append: bag first (its vertices come before the dental parts), then the dental parts.
-    const auto add = [&](Vec3 p, Vec3 nrm, std::array<std::uint8_t, 4> j, std::array<float, 4> w) {
+    const auto add = [&](Vec3 p, Vec3 nrm, SkinJoints j, std::array<float, 4> w) {
         body.positions.push_back(p);
         body.normals.push_back(nrm);
         const Vec3 l = (p - F.origin) * (1.0f / F.s);
@@ -811,11 +811,11 @@ void mimic_add_mouth(Body& body, const MouthRim& R) {
             const std::uint32_t m = R.rim[i];
             const float lw = smooth(0.2f, 0.8f, R.lower[i]);
             // Skin: blend from the rim's weights to Head / Jaw by depth and side.
-            std::array<std::uint8_t, 4> j{};
+            SkinJoints j{};
             std::array<float, 4> w = merge_weights(body, m, lw > 0.5f ? jaw : head, kBagFollow[std::size_t(r)], j);
             add(F.world(rings[std::size_t(r)][i]), Vec3{0, 0, 1}, j, w);
         }
-    std::array<std::uint8_t, 4> hj{std::uint8_t(head), 0, 0, 0}, jj{std::uint8_t(jaw), 0, 0, 0};
+    SkinJoints hj{std::uint16_t(head), 0, 0, 0}, jj{std::uint16_t(jaw), 0, 0, 0};
     const std::array<float, 4> one{1, 0, 0, 0};
     const std::uint32_t pole = add(F.world(pole_local), Vec3{0, 0, 1}, hj, one);
     // The cavity's UVs run around the rim (u) and inward by ring (v = 0 at the lips, 1 at the

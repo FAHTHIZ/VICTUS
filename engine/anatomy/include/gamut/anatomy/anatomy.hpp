@@ -82,6 +82,11 @@ struct ParseResult {
 };
 [[nodiscard]] ParseResult parse_params(std::string_view text);
 
+// Joint indices of one skinned vertex (ADR-1121): 16-bit, so a body can carry up to 65,536 joints
+// (face, muscle and helper joints on top of the 60-joint layout), as glTF's JOINTS_0 allows.
+using SkinJoints = std::array<std::uint16_t, 4>;
+inline constexpr std::uint32_t kMaxBodyJoints = 65536;
+
 struct Joint {
     std::string name;
     int parent{-1};
@@ -234,11 +239,11 @@ struct WrinkleTextures {
 
 struct Body {
     Model model{Model::Mannequin};
-    std::vector<Joint> joints; // the 60-joint layout, in starter order
+    std::vector<Joint> joints; // the 60-joint layout in starter order, then any added joints (ADR-1121)
     std::vector<math::Vec3> positions, normals;
     std::vector<std::array<float, 2>> uvs;    // the template's UV layout (stable across bodies)
     std::vector<std::uint32_t> indices;       // triangles, counter-clockwise from outside
-    std::vector<std::array<std::uint8_t, 4>> skin_joints;
+    std::vector<SkinJoints> skin_joints;
     std::vector<std::array<float, 4>> skin_weights; // sum 1
     std::vector<BodyPart> parts;                    // material ranges of `indices` (see BodyPart)
     std::vector<Texture> textures;                  // images the parts sample (empty = flat colours)

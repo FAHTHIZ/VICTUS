@@ -74,7 +74,7 @@ struct Asset {
     bool genital{false}; // the ADR-0790 variant (refined groin); only bodies with genitals use it
     std::uint32_t np{0}, nr{0}, nt{0};
     std::vector<Vec3> pos;
-    std::vector<std::array<std::uint8_t, 4>> joints;
+    std::vector<SkinJoints> joints;
     std::vector<std::array<float, 4>> weights;
     std::vector<std::uint32_t> map; // render vertex -> position
     std::vector<std::array<float, 2>> uv;
@@ -165,7 +165,7 @@ void csr(std::size_t n, const std::vector<std::pair<std::uint32_t, std::uint32_t
 // shoulder then tugs the other side's skin. Contralateral limb weight fades into the joint's
 // nearest midline ancestor (Chest, Hips) from 1.5 cm to 3.5 cm off the midline, so each
 // vertex's total is unchanged (ADR-0641).
-void midline_weights(const std::vector<Vec3>& pos, std::vector<std::array<std::uint8_t, 4>>& joints,
+void midline_weights(const std::vector<Vec3>& pos, std::vector<SkinJoints>& joints,
                      std::vector<std::array<float, 4>>& weights) {
     std::array<int, kLayoutJoints> side{}, central{};
     for (int j = 0; j < kLayoutJoints; ++j) {
@@ -220,7 +220,7 @@ void midline_weights(const std::vector<Vec3>& pos, std::vector<std::array<std::u
 // parents' averages. UV seams are kept: midpoints are shared per position edge but split per
 // render edge.
 
-void merge_weights(const Asset& a, std::uint32_t p, std::uint32_t q, std::array<std::uint8_t, 4>& jo, std::array<float, 4>& wo) {
+void merge_weights(const Asset& a, std::uint32_t p, std::uint32_t q, SkinJoints& jo, std::array<float, 4>& wo) {
     std::array<float, kLayoutJoints> acc{};
     for (int k = 0; k < 4; ++k) {
         acc[a.joints[p][std::size_t(k)]] += 0.5f * a.weights[p][std::size_t(k)];
@@ -276,7 +276,7 @@ void refine_pass(Asset& a, const std::vector<char>& mark) {
             pm = std::uint32_t(a.pos.size());
             pmid.emplace(pk, pm);
             a.pos.push_back((a.pos[pa] + a.pos[pb]) * 0.5f);
-            std::array<std::uint8_t, 4> jo{};
+            SkinJoints jo{};
             std::array<float, 4> wo{};
             merge_weights(a, pa, pb, jo, wo);
             a.joints.push_back(jo);
@@ -639,8 +639,11 @@ Asset load(bool genitals) {
     std::vector<float> f(std::size_t(a.np) * 3);
     r.read(f.data(), f.size());
     for (std::uint32_t i = 0; i < a.np; ++i) a.pos[i] = Vec3{f[3 * i], f[3 * i + 1], f[3 * i + 2]};
+    std::vector<std::array<std::uint8_t, 4>> j8(a.np);
+    r.read(j8.data(), a.np);
     a.joints.resize(a.np);
-    r.read(a.joints.data(), a.np);
+    for (std::uint32_t i = 0; i < a.np; ++i)
+        for (std::size_t k = 0; k < 4; ++k) a.joints[i][k] = j8[i][k];
     std::vector<std::array<std::uint8_t, 4>> w8(a.np);
     r.read(w8.data(), a.np);
     a.weights.resize(a.np);
@@ -1475,7 +1478,7 @@ void add_eyes(Body& body, float eye_scale) {
         if (!R.cover[t] && !(M.ok && M.cover[t])) skin.insert(skin.end(), {A.tri[3 * t], A.tri[3 * t + 1], A.tri[3 * t + 2]});
     std::vector<std::uint32_t> socket_idx, sclera, iris, pupil, cornea;
     const auto push = [&](std::vector<std::uint32_t>& to, std::uint32_t a, std::uint32_t b, std::uint32_t c) { to.insert(to.end(), {a, b, c}); };
-    const auto add = [&](Vec3 p, Vec3 n, std::array<float, 2> uv, std::array<std::uint8_t, 4> j, std::array<float, 4> w) {
+    const auto add = [&](Vec3 p, Vec3 n, std::array<float, 2> uv, SkinJoints j, std::array<float, 4> w) {
         body.positions.push_back(p);
         body.normals.push_back(n);
         body.uvs.push_back(uv);
@@ -1561,7 +1564,7 @@ void add_eyes(Body& body, float eye_scale) {
             }
         for (std::size_t i = 0; i < n; ++i) push(socket_idx, ring(kSocketRings, i), ring(kSocketRings, i + 1), pole);
         // Eyeball, skinned rigidly to the eye joint.
-        const std::array<std::uint8_t, 4> ej{std::uint8_t(eye_joint(side)), 0, 0, 0};
+        const SkinJoints ej{std::uint16_t(eye_joint(side)), 0, 0, 0};
         const std::array<float, 4> ew{1, 0, 0, 0};
         const Vec3 ex{1, 0, 0}, ey{0, 1, 0}, ez = e.f;
         const auto at = [&](float rho, float z, float a) { return c + ex * (rho * std::cos(a)) + ey * (rho * std::sin(a)) + ez * z; };

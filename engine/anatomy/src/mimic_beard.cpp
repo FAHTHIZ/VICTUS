@@ -237,7 +237,7 @@ Layout layout(const Body& body, mimic::BeardStyle style, const BeardShape& shape
 }
 
 // Weights of the root point: the triangle's three vertices blended by barycentrics, top four kept.
-void root_weights(const Body& body, const std::uint32_t* ix, float b1, float b2, std::array<std::uint8_t, 4>& j, std::array<float, 4>& w) {
+void root_weights(const Body& body, const std::uint32_t* ix, float b1, float b2, SkinJoints& j, std::array<float, 4>& w) {
     std::array<float, 256> acc{};
     std::array<std::uint8_t, 12> seen{};
     int ns = 0;
@@ -366,7 +366,7 @@ bool add_beard(Body& body, const BeardOptions& options) {
     for (const detail::Card& c : L.cards) {
         const std::uint32_t* ix = &body.indices[c.tri];
         const detail::TriFrame F = detail::frame(body.positions, body.normals, ix, c.b1, c.b2);
-        std::array<std::uint8_t, 4> j{};
+        SkinJoints j{};
         std::array<float, 4> w{};
         detail::root_weights(body, ix, c.b1, c.b2, j, w);
         const auto first = std::uint32_t(body.positions.size());

@@ -282,14 +282,14 @@ Body subdivide_once(const Body& b, SubdivisionLevel& L) {
     if (has_skin) {
         for (std::uint32_t i = 0; i < m; ++i) {
             if (L.start[i + 1] - L.start[i] == 1 && L.src[L.start[i]] == i) continue; // unchanged original
-            std::array<std::pair<float, std::uint8_t>, 64> acc{};
+            std::array<std::pair<float, std::uint16_t>, 64> acc{};
             std::size_t na = 0;
             for (std::uint32_t r = L.start[i]; r < L.start[i + 1]; ++r) {
                 const std::uint32_t s = L.src[r];
                 for (int j = 0; j < 4; ++j) {
                     const float w = b.skin_weights[s][std::size_t(j)] * L.weight[r];
                     if (w <= 0.0f) continue;
-                    const std::uint8_t jt = b.skin_joints[s][std::size_t(j)];
+                    const std::uint16_t jt = b.skin_joints[s][std::size_t(j)];
                     std::size_t q = 0;
                     while (q < na && acc[q].second != jt) ++q;
                     if (q == na) {
@@ -302,7 +302,7 @@ Body subdivide_once(const Body& b, SubdivisionLevel& L) {
             std::sort(acc.begin(), acc.begin() + std::ptrdiff_t(na), [](const auto& x, const auto& y) { return x.first > y.first; });
             float sum = 0;
             for (std::size_t q = 0; q < std::min<std::size_t>(4, na); ++q) sum += acc[q].first;
-            std::array<std::uint8_t, 4> jo{};
+            SkinJoints jo{};
             std::array<float, 4> wo{};
             for (std::size_t q = 0; q < std::min<std::size_t>(4, na); ++q) {
                 jo[q] = acc[q].second;
