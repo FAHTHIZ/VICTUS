@@ -98,6 +98,7 @@ gamut_add_test(gamut_asset_tests
         assets/asset_tests.cpp
         assets/import_preset_tests.cpp
         assets/reference_tests.cpp
+        assets/size_audit_tests.cpp
         assets/import_queue_tests.cpp
         assets/async_loader_tests.cpp
         assets/animation_asset_tests.cpp

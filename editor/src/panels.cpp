@@ -744,6 +744,7 @@ void Editor::draw_workspace(float) {
     draw_version_control_panel();
     draw_test_runner();
     draw_find_in_files();
+    draw_asset_audit();
     draw_frame_debugger();
     draw_plugins_panel();
     draw_plugin_panels();
@@ -882,6 +883,8 @@ void Editor::draw_menu_bar() {
         if (ImGui::MenuItem("Reimport All")) (void)reimport_assets();
         if (ImGui::MenuItem("Import Queue...", nullptr, show_import_queue_)) show_panel(Panel::ImportQueue);
         kit::tooltip("Background imports: progress, errors per file, cancel and retry");
+        if (ImGui::MenuItem("Asset Audit...", nullptr, show_asset_audit_, db_ != nullptr)) show_panel(Panel::AssetAudit);
+        kit::tooltip("What every asset adds to the exported game, and which assets nothing uses");
         if (ImGui::MenuItem(baking_lighting() ? "Baking Lighting..." : "Bake Lighting", nullptr, false,
                             editing && project_ && !baking_lighting()))
             if (auto st = start_lighting_bake(); !st.ok()) notify("Bake Lighting: " + st.error().message, true);

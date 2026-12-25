@@ -103,6 +103,7 @@ constexpr SystemInfo kSystems[] = {
     {"Platform & Tools", "Frame Debugger", "render", "Render passes of a frame and what each one drew", Maturity::Usable, {nullptr}, Panel::FrameDebugger, "Frame Debugger"},
     {"Platform & Tools", "Android Device", "player", "One click from Studio to a phone: export, build the APK, install, start and read the game's log", Maturity::Experimental, {nullptr}, Panel::AndroidDevice, "Android Device"},
     {"Platform & Tools", "Script Editor", "script", "Edit Luau scripts and shaders in Studio: every syntax error and API typo while typing, autocomplete, breakpoints, hot reload on save", Maturity::Usable, {nullptr}, Panel::ScriptEditor, "Script Editor"},
+    {"Platform & Tools", "Asset Audit", "assets", "Export size per asset and kind, largest first, and the assets no scene reaches", Maturity::Usable, {nullptr}, Panel::AssetAudit, "Asset Audit"},
     {"Platform & Tools", "Find in Files", "core", "Search and replace across every script, scene and text file of the project, with match case, whole word and regular expressions", Maturity::Usable, {nullptr}, Panel::FindInFiles, "Find in Files"},
     {"Platform & Tools", "Test Runner", "project", "Luau test cases and recorded sessions run headless, with failures at their line", Maturity::Usable, {nullptr}, Panel::TestRunner, "Test Runner"},
     {"Platform & Tools", "Plugins", "plugin", "Native plugins with Studio commands", Maturity::Usable, {nullptr}, Panel::Plugins, "Plugins"},

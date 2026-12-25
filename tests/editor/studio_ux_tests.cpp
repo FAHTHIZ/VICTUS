@@ -6379,3 +6379,31 @@ TEST_CASE("studio find in files: search the project, open a match, replace in al
     CHECK_FALSE(f.error.empty());
     h.frames(1);
 }
+
+TEST_CASE("studio asset audit: sizes, unused assets and selecting them (ADR-1145)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    const sfs::path proj = h.dir / "Audit";
+    REQUIRE(h.ed->create_project(proj, "Audit", "3d").ok());
+    h.frames(2);
+    CHECK(std::string_view(editor::panel_title(editor::Panel::AssetAudit)) == "Asset Audit");
+    h.ed->show_panel(editor::Panel::AssetAudit);
+    h.frames(2); // the panel builds the audit when it opens
+    REQUIRE(h.ed->asset_audit());
+    const auto& a = *h.ed->asset_audit();
+    CHECK(a.assets.size() > 0);
+    CHECK(a.packed_bytes > 0);
+    for (std::size_t i = 1; i < a.assets.size(); ++i) CHECK(a.assets[i - 1].packed_bytes >= a.assets[i].packed_bytes);
+
+    const std::size_t unused = a.unused;
+    const std::size_t picked = h.ed->select_unused_assets();
+    CHECK(picked == unused);
+    if (unused > 0) CHECK(h.ed->selected_assets().size() == unused);
+    h.frames(1);
+
+    // Closing the panel drops the audit; it is measured again on the next open.
+    h.ed->set_panel_open(editor::Panel::AssetAudit, false);
+    h.frames(1);
+    CHECK_FALSE(h.ed->asset_audit());
+}

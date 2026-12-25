@@ -20,6 +20,8 @@
 #include "gamut/groom/mimic.hpp"
 #include "gamut/core/pack.hpp"
 #include "gamut/core/text_search.hpp"
+#include "gamut/assets/size_audit.hpp"
+#include "gamut/core/memory_snapshot.hpp"
 #include "gamut/core/fs.hpp"
 #include "gamut/render/image.hpp"
 #include "gamut/render/image_compare.hpp"
@@ -156,6 +158,7 @@ constexpr const char* kUsage =
     "  ci <project> [--provider github|gitlab] [--engine-ref REF] [--frames N] [--no-export] [--force] [--print]  write a CI workflow\n"
     "  find <project> <text> [--regex] [--case] [--word] [--include *.luau,...] [--json]  search the project's text files\n"
     "       [--replace TEXT [--write]]                            ...replace every match (a preview without --write)\n"
+    "  size <project> [--top N] [--unused] [--import] [--json]  what each asset adds to an export; unused assets\n"
     "  lock <project> [path] [--unlock] [--force] [--json]  list, take or release Git LFS file locks\n"
     "  merge install [project]                                    use `gamut merge` as git's merge driver for Gamut files\n"
     "  script-api [--out FILE] [--write DIR] [--check DIR]        print, freeze or check the versioned Luau API\n"
@@ -3409,6 +3412,88 @@ int cmd_ci(const std::vector<std::string>& a) {
 
 // Find in files (ADR-1144): grep-style results (path:line:column: text), exit 0 when something
 // matched, 1 when nothing did, 2 on errors.
+// Asset size audit (ADR-1145): what each asset adds to an export and which assets nothing uses.
+int cmd_size(const std::vector<std::string>& a) {
+    cli::Parser p("gamut size", "Show what every asset adds to an exported game (largest first) and which assets nothing uses");
+    p.positional("project", "project folder or gamut.project", true)
+        .option("top", "how many assets to list", "20")
+        .flag("unused", "list only assets no scene or project file reaches")
+        .flag("import", "import assets that need it first, so textures and models show their cooked size")
+        .flag("json", "print every asset as JSON");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help()), 2;
+    std::size_t top = 0;
+    const std::string top_text = p.get("top");
+    if (const auto res = std::from_chars(top_text.data(), top_text.data() + top_text.size(), top);
+        res.ec != std::errc{} || res.ptr != top_text.data() + top_text.size() || top == 0)
+        return error("--top must be a positive number"), 2;
+    auto proj = project::Project::open(p.get("project"));
+    if (!proj) return error(proj.error().message), 2;
+    auto db = assets::AssetDatabase::open(proj->root());
+    if (!db) return error(db.error().message), 2;
+    if (p.has("import")) {
+        jobs::JobSystem jobs;
+        const auto r = (*db)->import_all(&jobs);
+        for (const auto& m : r.messages) std::fprintf(stderr, "%s\n", m.c_str());
+        if (r.failed) std::fprintf(stderr, "%zu asset(s) failed to import; they are counted at their source size\n", r.failed);
+    }
+    const assets::SizeAudit audit = assets::audit_sizes(**db);
+    const bool only_unused = p.has("unused");
+    if (p.has("json")) {
+        json::Value arr = json::Value::array();
+        for (const auto& s : audit.assets) {
+            if (only_unused && !s.unused) continue;
+            json::Value v = json::Value::object();
+            v.set("path", json::Value(s.path));
+            v.set("uuid", json::Value(s.uuid.to_string()));
+            v.set("kind", json::Value(std::string(assets::to_string(s.kind))));
+            v.set("packed_bytes", json::Value(static_cast<double>(s.packed_bytes)));
+            v.set("source_bytes", json::Value(static_cast<double>(s.source_bytes)));
+            v.set("cooked_bytes", json::Value(static_cast<double>(s.cooked_bytes)));
+            v.set("cooked", json::Value(s.cooked));
+            v.set("not_imported", json::Value(s.not_imported));
+            v.set("users", json::Value(static_cast<double>(s.users)));
+            v.set("unused", json::Value(s.unused));
+            arr.push(std::move(v));
+        }
+        json::Value out = json::Value::object();
+        out.set("assets", std::move(arr));
+        out.set("packed_bytes", json::Value(static_cast<double>(audit.packed_bytes)));
+        out.set("source_bytes", json::Value(static_cast<double>(audit.source_bytes)));
+        out.set("unused_bytes", json::Value(static_cast<double>(audit.unused_bytes)));
+        out.set("unused", json::Value(static_cast<double>(audit.unused)));
+        out.set("not_imported", json::Value(static_cast<double>(audit.not_imported)));
+        std::printf("%s\n", json::stringify(out, true).c_str());
+        return 0;
+    }
+    const auto mb = [](std::uint64_t b) { return memory::format_bytes(static_cast<double>(b)); };
+    std::printf("%s in %zu assets before pack compression (sources %s)\n", mb(audit.packed_bytes).c_str(), audit.assets.size(),
+                mb(audit.source_bytes).c_str());
+    std::printf("%zu unused: %s\n", audit.unused, mb(audit.unused_bytes).c_str());
+    if (audit.not_imported)
+        std::printf("%zu texture/model asset(s) not imported yet are counted at their source size (add --import)\n", audit.not_imported);
+    if (!only_unused) {
+        std::printf("\nby kind:\n");
+        std::vector<std::size_t> kinds;
+        for (std::size_t k = 0; k < audit.kind_bytes.size(); ++k)
+            if (audit.kind_count[k]) kinds.push_back(k);
+        std::ranges::sort(kinds, [&](std::size_t x, std::size_t y) { return audit.kind_bytes[x] > audit.kind_bytes[y]; });
+        for (const std::size_t k : kinds)
+            std::printf("  %-14s %10s  %zu\n", assets::to_string(static_cast<assets::AssetKind>(k)), mb(audit.kind_bytes[k]).c_str(),
+                        audit.kind_count[k]);
+    }
+    std::printf("\n%s:\n", only_unused ? "unused assets, largest first" : "largest assets");
+    std::size_t shown = 0;
+    for (const auto& s : audit.assets) {
+        if (only_unused && !s.unused) continue;
+        if (shown++ == top) break;
+        std::printf("  %10s  %-14s %s%s%s\n", mb(s.packed_bytes).c_str(), assets::to_string(s.kind), s.path.c_str(),
+                    s.unused ? (s.used_only_by_unused ? "  (unused: only unused assets refer to it)" : "  (unused)") : "",
+                    s.not_imported ? "  (not imported)" : "");
+    }
+    return 0;
+}
+
 int cmd_find(const std::vector<std::string>& a) {
     cli::Parser p("gamut find", "Search (and optionally replace) text in the project's scripts, scenes and other text files");
     p.positional("project", "project folder", true)
@@ -3671,6 +3756,7 @@ int main(int argc, char** argv) {
     if (cmd == "ci") return cmd_ci(args);
     if (cmd == "lock") return cmd_lock(args);
     if (cmd == "find") return cmd_find(args);
+    if (cmd == "size") return cmd_size(args);
     if (cmd == "script-api") return cmd_script_api(args);
     if (cmd == "character-check") return cmd_character_check(args);
     if (cmd == "body") return cmd_body(args);
