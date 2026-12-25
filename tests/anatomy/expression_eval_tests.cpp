@@ -21,6 +21,18 @@
 #ifndef GAMUT_EVAL_SLOW
 #define GAMUT_EVAL_SLOW 0
 #endif
+// Sanitizer builds (Debug + instrumentation, run beside other suites in CI) measured 21-54 ms
+// and 12-16 ms here, past the plain-Debug allowance: their budget scales by 10.
+#if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
+#define GAMUT_EVAL_SANITIZER_SCALE 10.0
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer) || __has_feature(memory_sanitizer)
+#define GAMUT_EVAL_SANITIZER_SCALE 10.0
+#endif
+#endif
+#ifndef GAMUT_EVAL_SANITIZER_SCALE
+#define GAMUT_EVAL_SANITIZER_SCALE 1.0
+#endif
 
 using namespace gamut;
 using namespace gamut::anatomy;
@@ -109,7 +121,7 @@ TEST_CASE("MIMIC: the expression evaluator matches apply_expressions and drives 
     // release runner measured 1.18 ms with apply_expressions at 1.61 ms), so the absolute check
     // allows 2 ms there and the evaluator must also beat the full apply on the same machine.
     const bool ci = std::getenv("CI") != nullptr;
-    CHECK(ms < (GAMUT_EVAL_SLOW ? 20.0 : ci ? 2.0 : 1.0));
+    CHECK(ms < (GAMUT_EVAL_SLOW ? 20.0 * GAMUT_EVAL_SANITIZER_SCALE : ci ? 2.0 : 1.0));
     if (!GAMUT_EVAL_SLOW) CHECK(ms < full_ms);
 
     // On a job system: identical results, and faster when there is more than one core.
@@ -127,5 +139,5 @@ TEST_CASE("MIMIC: the expression evaluator matches apply_expressions and drives 
     const double par_ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t2).count() / kFrames;
     MESSAGE("with 2 workers: " << par_ms << " ms per frame");
-    CHECK(par_ms < (GAMUT_EVAL_SLOW ? 20.0 : 1.0));
+    CHECK(par_ms < (GAMUT_EVAL_SLOW ? 20.0 * GAMUT_EVAL_SANITIZER_SCALE : 1.0));
 }
