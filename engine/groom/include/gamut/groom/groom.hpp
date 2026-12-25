@@ -50,7 +50,11 @@ struct Style {
     float length{0.07f};           // metres
     float length_variation{0.25f}; // strands are shortened by up to this fraction
     float root_width{0.00009f}, tip_width{0.00003f};
-    std::uint32_t segments{12};    // per strand (points = segments + 1)
+    std::uint32_t segments{12};    // per guide (points = segments + 1), 1..64
+    // Render strand segments (ADR-1120): 0 renders strands at the guides' resolution. Strands
+    // resample their guides, so tight curls can be drawn with up to kMaxRenderSegments while the
+    // simulation keeps few points.
+    std::uint32_t render_segments{0};
     math::Vec3 comb{0, -1, -0.35f}; // flow direction, projected onto the surface
     float lift{0.3f};              // 0 lies along the comb, 1 stands out along the normal
     float droop{0.35f};            // bend of the rest shape toward -Y (negative curls up)
@@ -64,6 +68,10 @@ struct Style {
     float color_variation{0.12f};
     friend bool operator==(const Style&, const Style&) = default;
 };
+
+inline constexpr std::uint32_t kMaxRenderSegments = 255;
+// Segments of a render strand: render_segments, or segments when 0.
+[[nodiscard]] inline std::uint32_t strand_segments(const Style& s) noexcept { return s.render_segments ? s.render_segments : s.segments; }
 
 // Preset styles per region (density, length, widths, comb, lift, droop, clump...).
 [[nodiscard]] Style region_style(Region r);

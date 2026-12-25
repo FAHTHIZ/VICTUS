@@ -66,6 +66,10 @@ void register_components();
 // strand fraction falls with the square of the size (constant coverage per pixel) and the
 // segment count linearly, both scaled by `quality`.
 [[nodiscard]] Lod select_lod(float pixels, float quality, std::uint32_t full_segments);
+// The same for a layer's style (ADR-1120): a curl the screen resolves (its helix wider than about
+// a pixel, for a head 0.23 m tall) keeps enough segments for 6 points per turn, so coils do not
+// alias into zig-zags when the plain size rule would drop them.
+[[nodiscard]] Lod select_lod(float pixels, float quality, const Style& style);
 
 // Simulation level of detail (ADR-0995). Full below kSimHalfPixels of head height becomes Half
 // (half the substeps, same stiffness per frame) and below `rest_pixels` Rest (the guides follow

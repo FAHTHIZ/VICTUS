@@ -57,9 +57,10 @@ struct CurlMeasure {
 // curvature diameter is 2 (R^2 + c^2) / R with c = p / 2 pi, and its arc length per unit of path
 // sqrt((2 pi R)^2 + p^2) / p, so a measure maps to R = CD (i^2 - 1) / (2 i^2) and
 // c = CD sqrt(i^2 - 1) / (2 i^2). Writes curl_radius and curl_frequency (turns per metre of path)
-// and raises `segments` so a turn gets at least `points_per_turn` points, up to the 64 a layer
-// allows. Returns the points per turn the strands get: below about 6 a curl is undersampled (tight
-// types on long hair; shorten the hair or accept a looser look).
+// and raises the render strands' segments (`render_segments`, ADR-1120) so a turn gets at least
+// `points_per_turn` points, up to kMaxRenderSegments; the guides keep `segments`. Returns the points
+// per turn the strands get: below about 6 a curl is undersampled (the tightest types past about
+// 2-5 cm; shorten the hair or accept a looser look).
 float apply_curl(Style& style, CurlMeasure m, float points_per_turn = 8.0f);
 inline float apply_curl(Style& style, CurlType t, float points_per_turn = 8.0f) { return apply_curl(style, curl_measure(t), points_per_turn); }
 // The measure a style's curl produces (the inverse of apply_curl).

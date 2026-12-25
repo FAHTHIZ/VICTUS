@@ -235,13 +235,14 @@ TEST_CASE("groom curl types (ADR-1119): each De La Mettrie type grows strands wi
         st.guide_spacing = 0.03f, st.max_strands = 40, st.density = 2;
         const float per_turn = apply_curl(st, t);
         CHECK(st.segments <= 64);
+        CHECK(strand_segments(st) <= kMaxRenderSegments);
         const CurlMeasure want = curl_measure(t), back = curl_measure(st);
         CHECK(back.curve_diameter == doctest::Approx(want.curve_diameter).epsilon(1e-3));
         CHECK(back.curl_index == doctest::Approx(want.curl_index).epsilon(1e-3));
         if (per_turn < 6.0f) {
-            // Too tight for 64 points over 6 cm: the strands would alias. A shorter cut fits.
+            // Too tight for 255 render segments over 6 cm: the strands would alias. A shorter cut fits.
             MESSAGE("type " << curl_type_name(t) << ": " << per_turn << " points per turn at 6 cm");
-            st.length = 64.0f / (6.5f * st.curl_frequency);
+            st.length = static_cast<float>(kMaxRenderSegments) / (6.5f * st.curl_frequency);
             st.segments = 12;
             CHECK(apply_curl(st, t) >= 6.0f);
         }

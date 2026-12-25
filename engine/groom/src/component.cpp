@@ -133,6 +133,19 @@ Lod select_lod(float pixels, float quality, std::uint32_t full_segments) {
     return lod;
 }
 
+Lod select_lod(float pixels, float quality, const Style& style) {
+    const std::uint32_t full = strand_segments(style);
+    Lod lod = select_lod(pixels, quality, full);
+    if (style.curl_radius > 0 && style.curl_frequency > 0 && std::isfinite(pixels) && pixels > 0) {
+        const float q = std::isfinite(quality) && quality > 0 ? quality : 1.0f;
+        const float curl_px = 2.0f * style.curl_radius / 0.23f * pixels * q;
+        const float need = std::ceil(6.0f * style.curl_frequency * style.length * std::clamp(curl_px - 0.5f, 0.0f, 1.0f));
+        if (need > static_cast<float>(lod.max_segments))
+            lod.max_segments = std::min(full, static_cast<std::uint32_t>(std::min(need, 1e6f)));
+    }
+    return lod;
+}
+
 SimLod select_sim_lod(float pixels, float quality, float rest_pixels, SimLod previous) {
     const float q = std::isfinite(quality) && quality > 0 ? quality : 1.0f;
     const float px = (std::isfinite(pixels) ? std::max(pixels, 0.0f) : 0.0f) * q;
