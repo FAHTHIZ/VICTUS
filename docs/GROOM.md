@@ -64,6 +64,8 @@ Every curve records how much of it is held to the head (`CurveBuffer::ties`): th
 
 ADR-1117. With `bundle` set (default for braids and locs, always for a braided tail) each structure adds a zero-width core curve first and its fibres follow it (`Guide::leader`). `GuideSim` simulates only the core; each follower is carried piecewise rigidly in the core's transported frame, so the weave cannot come apart in motion.
 
+ADR-1118. On a MIMIC Human, `mimic::hair_scalp(body, options, scalp)` gives the roots inside the groomed hairline, the head frame and the skin's signed distance. Put the distance in `HeadFrame::skin` and the generators keep `clearance` off the real skin rather than the fitted sphere; `head_path(head, from, to, offset)` lays a spine over the scalp for a French braid or cornrow.
+
 ## Rendering
 
 ADR-0369. Strands render through the existing skinned-instance path:
@@ -131,6 +133,7 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | MIMIC baby hairs at the hairline; parting slopes into the mass (ADR-1115) | done |
 | Hair structures: plaits, rope twists, French and Dutch braids, ponytails, braided tails, buns, locs; tied guides in the simulation (ADR-1116) | done |
 | Leader guides: woven fibres ride a simulated core (ADR-1117) | done |
+| Structures on a MIMIC Human's real scalp: scalp export, skin clearance, scalp spines (ADR-1118) | done |
 | Behaviour presets per hair type and length; wet hair for motion, shape and shading (ADR-1109) | done |
 | Guide brushes: comb, cut, length, lift, smooth, puff, clump, curl, straighten, frizz, relax, density paint (ADR-1108) | done |
 | Studio: in-panel preview, viewport brush tool, live LOD readout | planned |

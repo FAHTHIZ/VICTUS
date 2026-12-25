@@ -12,6 +12,7 @@
 #include "gamut/groom/groom.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <vector>
 
@@ -44,7 +45,17 @@ struct HeadFrame {
     math::Vec3 up{0, 1, 0};
     math::Vec3 forward{0, 0, 1};
     float clearance{0.003f};
+    // Optional signed distance to the real skin (metres, + outside; ADR-1118). When set, curves
+    // keep `clearance` off the skin itself (ears, nape, a non-round skull) instead of off `head`,
+    // which then only orients them. mimic::hair_scalp provides one for a MIMIC Human.
+    std::function<float(math::Vec3)> skin;
 };
+
+// A path over the head from direction `from` to direction `to` (seen from the head's centre, a
+// great circle), `offset` off the skin (or the sphere when there is no skin field): the spine of a
+// French braid or cornrow laid along the scalp (ADR-1118).
+[[nodiscard]] std::vector<math::Vec3> head_path(const HeadFrame& head, math::Vec3 from, math::Vec3 to, float offset,
+                                                std::uint32_t samples = 48);
 
 enum class Weave : std::uint8_t {
     Twist, // two strands wound round each other (rope twist, Senegalese twist)

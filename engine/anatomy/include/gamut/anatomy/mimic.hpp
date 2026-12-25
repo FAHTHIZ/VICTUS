@@ -381,6 +381,24 @@ struct HairLocks {
 };
 bool grow_hair_locks(const Body& body, const HairOptions& options, HairLocks& out);
 
+// The scalp as a base for woven and gathered hair (ADR-1118): what groom::braid, gather and locs
+// (gamut/groom/structure.hpp) need to build braids, ponytails, buns and locs on THIS body rather
+// than on a sphere. Roots cover the groom's scalp mask (hairline, recession and crown included) at
+// about `spacing_mm` apart; `distance` is the signed distance to the body's skin (metres, + outside,
+// exact within about 20 head mm of it; deep inside, the distance into a core sphere), so curves can keep clear of the real head,
+// ears and neck. Rest space.
+struct HairScalp {
+    math::Vec3 centre{};         // least-squares sphere through the scalp
+    float radius{0};
+    math::Vec3 up{0, 1, 0}, forward{0, 0, 1};
+    math::Vec3 eyes{};           // between the eyes
+    float mm{0.001f};            // metres per head millimetre (interpupillary distance / 63)
+    std::vector<math::Vec3> roots, normals;
+    std::vector<float> mask;     // per root: scalp coverage (0..1), 1 well inside the hairline
+    std::function<float(math::Vec3)> distance;
+};
+bool hair_scalp(const Body& body, const HairOptions& options, HairScalp& out, float spacing_mm = 6.0f);
+
 // ---- Wardrobe (ADR-0770) ----------------------------------------------------------------
 // Clothing made for THIS body, the way MetaHuman Creator resizes an outfit to any body: each
 // garment is a pattern of cut lines defined on the body's own landmarks (neck, shoulders, hip
