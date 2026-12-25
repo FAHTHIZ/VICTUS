@@ -297,7 +297,7 @@ target_compile_definitions(gamut_editor_tests PRIVATE GAMUT_TEST_OUTPUT_DIR="${C
 # crashed inside the driver; the split also keeps a margin below that limit.
 add_test(NAME gamut_editor_tests COMMAND gamut_editor_tests "-sf=*editor_tests.cpp")
 add_test(NAME gamut_studio_tests COMMAND gamut_editor_tests "-sf=*studio_ux_tests.cpp,*studio2_tests.cpp")
-add_test(NAME gamut_editor_tools_tests COMMAND gamut_editor_tests "-sf=*gizmo_tests.cpp,*asset_store_tests.cpp,*code_editor_tests.cpp,*android_run_tests.cpp")
+add_test(NAME gamut_editor_tools_tests COMMAND gamut_editor_tests "-sf=*gizmo_tests.cpp,*asset_store_tests.cpp,*code_editor_tests.cpp,*android_run_tests.cpp,*shortcut_tests.cpp")
 set_tests_properties(gamut_editor_tests gamut_studio_tests gamut_editor_tools_tests PROPERTIES LABELS "editor;gpu")
 endif()
 endif()
@@ -409,20 +409,23 @@ add_test(NAME gamut_cli_body_face COMMAND gamut_cli character-check ${CMAKE_BINA
 set_tests_properties(gamut_cli_body_face PROPERTIES LABELS "cli" FIXTURES_REQUIRED anatomy_body
     PASS_REGULAR_EXPRESSION "\"ok\": true.*\"lods\": [1-9].*\"morph_targets\": 43")
 # MIMIC Human (ADR-0610): the scan-derived body through the same writer, importer and checks.
+# The triangle count depends on the design (refined skin patches, eyes, hair), so only the
+# joints, clips and height are pinned; mesh topology has its own tests in gamut_anatomy_tests.
 add_test(NAME gamut_cli_body_mimic COMMAND gamut_cli body --model mimic --identity body00=1,head02=-1
     --proportion uparms=0.3,r_hands=0.1,l_index2_length=-0.2 --slider frame=0.4,waist=-3,calf=2,index_length=0.3
     --height 181 --expression smile --out ${CMAKE_BINARY_DIR}/test_output/mimic.glb)
 set_tests_properties(gamut_cli_body_mimic PROPERTIES LABELS "cli" FIXTURES_SETUP mimic_body
-    PASS_REGULAR_EXPRESSION "mimic\\.glb: 60 joints, 68096 triangles, 48 clips, 1\\.810 m tall"
+    PASS_REGULAR_EXPRESSION "mimic\\.glb: 60 joints, [0-9]+ triangles, 48 clips, 1\\.810 m tall"
     FAIL_REGULAR_EXPRESSION "warning|\\[error\\]|\\[warning\\]")
+# At least the 52 ARKit face shapes (ADR-0427); body correctives add more.
 add_test(NAME gamut_cli_body_mimic_check COMMAND gamut_cli character-check ${CMAKE_BINARY_DIR}/test_output/mimic.glb --json)
 set_tests_properties(gamut_cli_body_mimic_check PROPERTIES LABELS "cli" FIXTURES_REQUIRED mimic_body
-    PASS_REGULAR_EXPRESSION "\"ok\": true.*\"morph_targets\": 52")
+    PASS_REGULAR_EXPRESSION "\"ok\": true.*\"morph_targets\": (5[2-9]|[6-9][0-9])[,\n]")
 # Baked skin/eye textures (ADR-0613) embed as PNGs and survive the importer round trip.
 add_test(NAME gamut_cli_body_mimic_textures COMMAND gamut_cli body --model mimic --textures 256
     --look tone=0.6,warmth=0.4,freckles=0.3,seed=3 --no-clips --out ${CMAKE_BINARY_DIR}/test_output/mimic_tex.glb)
 set_tests_properties(gamut_cli_body_mimic_textures PROPERTIES LABELS "cli"
-    PASS_REGULAR_EXPRESSION "mimic_tex\\.glb: 60 joints, 68096 triangles"
+    PASS_REGULAR_EXPRESSION "mimic_tex\\.glb: 60 joints, [0-9]+ triangles"
     FAIL_REGULAR_EXPRESSION "warning|\\[error\\]|\\[warning\\]")
 add_test(NAME gamut_cli_body_mimic_bad_textures COMMAND gamut_cli body --model mimic --textures 300 --out x.glb)
 set_tests_properties(gamut_cli_body_mimic_bad_textures PROPERTIES LABELS "cli" WILL_FAIL TRUE)
@@ -440,7 +443,7 @@ set_tests_properties(gamut_cli_body_mimic_design PROPERTIES LABELS "cli" FIXTURE
 add_test(NAME gamut_cli_body_mimic_design_load COMMAND gamut_cli body ${CMAKE_BINARY_DIR}/test_output/mimic_seed.gbody
     --preset athletic_female --out ${CMAKE_BINARY_DIR}/test_output/mimic_design.glb)
 set_tests_properties(gamut_cli_body_mimic_design_load PROPERTIES LABELS "cli" FIXTURES_REQUIRED mimic_design
-    PASS_REGULAR_EXPRESSION "mimic_design\\.glb: 60 joints, 68096 triangles" FAIL_REGULAR_EXPRESSION "warning:")
+    PASS_REGULAR_EXPRESSION "mimic_design\\.glb: 60 joints, [0-9]+ triangles" FAIL_REGULAR_EXPRESSION "warning:")
 add_test(NAME gamut_cli_body_mimic_bad_slider COMMAND gamut_cli body --model mimic --slider waist=40 --out x.glb)
 set_tests_properties(gamut_cli_body_mimic_bad_slider PROPERTIES LABELS "cli" WILL_FAIL TRUE)
 # `--expression` sets the mesh's default blend-shape weights; an unknown shape or a weight

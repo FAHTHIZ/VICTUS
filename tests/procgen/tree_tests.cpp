@@ -310,7 +310,12 @@ TEST_CASE("trees: the default branched shape is unchanged by the growth presets 
         CHECK(p.topology == g.topology);
         CHECK(p.vertices == g.vertices);
         const double tol = 1e-5 * std::max<double>(1.0, double(g.vertices));
-        for (int k = 0; k < 3; ++k) CHECK(p.sum[k] == doctest::Approx(g.sum[k]).epsilon(1e-6).scale(tol));
+        // Absolute: about 1e-5 per vertex of float drift between compilers and libm versions
+        // (doctest's Approx::scale only widens the relative margin, which failed by ~0.004 on CI).
+        for (int k = 0; k < 3; ++k) {
+            CAPTURE(k);
+            CHECK(std::abs(p.sum[k] - g.sum[k]) <= tol + 1e-6 * std::abs(g.sum[k]));
+        }
         CHECK(p.sum_sq == doctest::Approx(g.sum_sq).epsilon(1e-6));
     }
 }
