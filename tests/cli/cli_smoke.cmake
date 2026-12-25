@@ -13,6 +13,24 @@ function(run_ok)
     set(LAST_OUTPUT "${out}" PARENT_SCOPE)
 endfunction()
 
+# Auto quality (ADR-0127, ADR-0953) after run_ok of a `run`: a software rasterizer (lavapipe,
+# SwiftShader) resolves to Low; a desktop GPU (the Tesla T4 of docs/HARDWARE_VALIDATION.md) keeps
+# the project's default tier. Either way the run names the device class it chose from.
+function(expect_auto_quality what)
+    if(NOT LAST_OUTPUT MATCHES "device class: ([^\n]+)")
+        message(FATAL_ERROR "${what}: no device class reported: ${LAST_OUTPUT}")
+    endif()
+    set(_class "${CMAKE_MATCH_1}")
+    if(_class MATCHES "^software rasterizer")
+        set(_want "at low quality")
+    else()
+        set(_want "at (low|medium|high|ultra) quality")
+    endif()
+    if(NOT LAST_OUTPUT MATCHES "${_want}")
+        message(FATAL_ERROR "${what} (${_class}): ${LAST_OUTPUT}")
+    endif()
+endfunction()
+
 run_ok("${GAMUT_CLI}" version)
 if(NOT LAST_OUTPUT MATCHES "Gamut [0-9]+\\.[0-9]+")
     message(FATAL_ERROR "unexpected version output: ${LAST_OUTPUT}")
@@ -78,11 +96,9 @@ foreach(t 3d 2d simulation multiplayer)
         if(NOT EXISTS "${WORK}/run_${t}.png")
             message(FATAL_ERROR "run did not write a screenshot for ${t}")
         endif()
-        # Projects default to Auto quality (ADR-0953); on lavapipe (a software rasterizer) Auto
-        # resolves to Low, so the default run reports the device class it chose from.
-        if(NOT LAST_OUTPUT MATCHES "at low quality" OR NOT LAST_OUTPUT MATCHES "device class: software rasterizer")
-            message(FATAL_ERROR "run did not resolve the project's default Auto quality for ${t}: ${LAST_OUTPUT}")
-        endif()
+        # Projects default to Auto quality (ADR-0953): the default run reports the device class
+        # it chose from.
+        expect_auto_quality("run did not resolve the project's default Auto quality for ${t}")
         run_ok("${GAMUT_CLI}" run "${dir}" --strict --frames 3 --width 320 --height 180 --quality high
                --screenshot "${WORK}/run_${t}_high.png")
         if(NOT LAST_OUTPUT MATCHES "at high quality" OR NOT EXISTS "${WORK}/run_${t}_high.png")
@@ -108,11 +124,9 @@ foreach(t 3d 2d simulation multiplayer)
                 message(FATAL_ERROR "run --quality ${q} used the wrong HDR format for ${t}: ${LAST_OUTPUT}")
             endif()
         endforeach()
-        # Device-class selection (ADR-0127): lavapipe is a software rasterizer, so "auto" means Low.
+        # Device-class selection (ADR-0127).
         run_ok("${GAMUT_CLI}" run "${dir}" --strict --frames 2 --width 160 --height 90 --quality auto)
-        if(NOT LAST_OUTPUT MATCHES "at low quality" OR NOT LAST_OUTPUT MATCHES "device class: software rasterizer")
-            message(FATAL_ERROR "run --quality auto did not pick Low on a software rasterizer for ${t}: ${LAST_OUTPUT}")
-        endif()
+        expect_auto_quality("run --quality auto picked the wrong tier for ${t}")
         execute_process(COMMAND "${GAMUT_CLI}" run "${dir}" --frames 1 --quality cinematic
                         RESULT_VARIABLE rc OUTPUT_QUIET ERROR_VARIABLE err)
         if(rc EQUAL 0 OR NOT err MATCHES "unknown quality tier")
