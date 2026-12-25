@@ -6660,3 +6660,69 @@ TEST_CASE("studio reference viewer: graph of users and dependencies (ADR-1152)")
     h.ed->set_panel_open(editor::Panel::ReferenceViewer, false);
     h.frames(1);
 }
+
+TEST_CASE("studio data table editor: edit, validate, undo and save (ADR-1154)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Tables", "Tables", "3d").ok());
+    h.frames(1);
+    CHECK(std::string_view(editor::panel_title(editor::Panel::DataTableEditor)) == "Data Table Editor");
+    const auto id = h.ed->create_data_table("data/items");
+    REQUIRE(id);
+    CHECK(h.ed->data_table_path() == "data/items.vtable");
+    REQUIRE(h.ed->data_table());
+    CHECK(h.ed->data_table()->columns.size() == 3);
+    h.frames(2);
+
+    REQUIRE(h.ed->add_data_table_column("damage", gameplay::DataType::Int).ok());
+    CHECK_FALSE(h.ed->add_data_table_column("damage", gameplay::DataType::Int).ok());
+    CHECK_FALSE(h.ed->add_data_table_column("2x", gameplay::DataType::Int).ok());
+    const std::size_t row = h.ed->add_data_table_row();
+    CHECK(row == 1);
+    REQUIRE(h.ed->set_data_table_cell(row, 0, "sword").ok());
+    CHECK_FALSE(h.ed->set_data_table_cell(row, 3, "lots").ok()); // kept, shown red
+    CHECK(h.ed->data_table_dirty());
+    CHECK_FALSE(h.ed->save_data_table().ok());                  // refused while invalid
+    REQUIRE(h.ed->set_data_table_cell(row, 3, "12").ok());
+    h.frames(2);
+
+    CHECK(h.ed->undo_data_table());
+    CHECK(h.ed->data_table()->rows[row].cells[3] == "lots");
+    CHECK(h.ed->redo_data_table());
+    CHECK(h.ed->data_table()->rows[row].cells[3] == "12");
+    REQUIRE(h.ed->sort_data_table(0).ok());
+    CHECK(h.ed->data_table()->rows[0].key() == "first");
+    REQUIRE(h.ed->move_data_table_row(1, -1).ok());
+    CHECK(h.ed->data_table()->rows[0].key() == "sword");
+    REQUIRE(h.ed->duplicate_data_table_row(0).ok());
+    CHECK(h.ed->data_table()->rows[1].key() == "sword_2");
+    REQUIRE(h.ed->remove_data_table_row(1).ok());
+    CHECK_FALSE(h.ed->remove_data_table_column(0).ok());
+    CHECK_FALSE(h.ed->set_data_table_column(0, "id", gameplay::DataType::Int).ok());
+    REQUIRE(h.ed->set_data_table_column(2, "weight", gameplay::DataType::Number).ok());
+
+    REQUIRE(h.ed->save_data_table().ok());
+    CHECK_FALSE(h.ed->data_table_dirty());
+    auto text = fs::read_text(h.ed->project()->root() / "assets" / "data" / "items.vtable");
+    REQUIRE(text);
+    auto back = gameplay::parse_data_table(*text);
+    REQUIRE(back);
+    CHECK(*back == *h.ed->data_table());
+    CHECK(back->find("sword")->cells[3] == "12");
+    CHECK(back->columns[2].name == "weight");
+
+    // Another table cannot open over unsaved edits; a broken file opens with its error shown.
+    REQUIRE(h.ed->set_data_table_cell(0, 1, "Sword").ok());
+    REQUIRE(fs::write_text_atomic(h.ed->project()->root() / "assets" / "data" / "bad.vtable", "id,n:int\na,x\n").ok());
+    REQUIRE(h.ed->reimport_assets().ok());
+    CHECK_FALSE(h.ed->open_data_table("data/bad.vtable").ok());
+    CHECK(h.ed->data_table_path() == "data/items.vtable");
+    h.ed->revert_data_table();
+    CHECK(h.ed->open_data_table("data/bad.vtable").error().message.find("bad.vtable:2") != std::string::npos);
+    CHECK_FALSE(h.ed->data_table());
+    h.frames(2);
+    h.ed->set_panel_open(editor::Panel::DataTableEditor, false);
+    h.frames(1);
+}

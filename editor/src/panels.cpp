@@ -747,6 +747,7 @@ void Editor::draw_workspace(float) {
     draw_find_in_files();
     draw_asset_audit();
     draw_reference_viewer();
+    draw_data_table_editor();
     draw_frame_debugger();
     draw_plugins_panel();
     draw_plugin_panels();
@@ -923,6 +924,9 @@ void Editor::draw_menu_bar() {
             if (auto id = create_behavior_tree(); !id) notify("cannot create behaviour tree: " + id.error().message, true);
         }
         ImGui::MenuItem("Sequencer", nullptr, &show_sequencer_);
+        if (ImGui::MenuItem("New Data Table", nullptr, false, db_ != nullptr))
+            if (auto id = create_data_table(); !id) notify("cannot create data table: " + id.error().message, true);
+        kit::tooltip("Rows of typed values (CSV) that scripts read by key with data.get");
         if (ImGui::MenuItem("Copy Assets Folder Path") && platform_) platform_->set_clipboard(project_->assets_dir().string());
         ImGui::EndMenu();
     }
@@ -2890,6 +2894,8 @@ void Editor::draw_asset_item(const assets::AssetRecord& r) {
         else if ((r.kind == assets::AssetKind::Script && r.path.ends_with(".vgraph")) ||
                  (r.kind == assets::AssetKind::Shader && r.path.ends_with(".vmatgraph"))) {
             if (auto st = open_graph_editor(r.uuid); !st.ok()) notify(st.error().message, true);
+        } else if (r.kind == assets::AssetKind::DataTable) {
+            if (auto st = open_data_table(r.path); !st.ok()) notify(st.error().message, true);
         } else if (r.path.ends_with(".vbt")) {
             if (auto st = open_behavior_tree(r.uuid); !st.ok()) notify(st.error().message, true);
         } else if (r.kind == assets::AssetKind::Script) {
@@ -2936,7 +2942,7 @@ void Editor::draw_asset_item(const assets::AssetRecord& r) {
                                                   : r.kind == assets::AssetKind::Script
                                                       ? (selected().is_null() ? "open in your code editor" : "attach to selected entity")
                                                   : r.kind == assets::AssetKind::Audio  ? "preview"
-                                                  : r.kind == assets::AssetKind::Material ? "edit"
+                                                  : r.kind == assets::AssetKind::Material || r.kind == assets::AssetKind::DataTable ? "edit"
                                                   : r.kind == assets::AssetKind::Shader ? "use in the open material"
                                                   : r.kind == assets::AssetKind::SpriteSheet ? "animate the selected entity"
                                                   : r.kind == assets::AssetKind::Tileset ? "paint with it on the selected (or a new) entity"

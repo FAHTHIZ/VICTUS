@@ -85,6 +85,7 @@ add_library(gamut_editor_core STATIC
     src/find_in_files_panel.cpp
     src/asset_audit_panel.cpp
     src/reference_viewer_panel.cpp
+    src/data_table_panel.cpp
     src/viewport_icons.cpp
     src/background_tasks.cpp
     src/notifications.cpp
