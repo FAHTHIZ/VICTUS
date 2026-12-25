@@ -484,6 +484,11 @@ moves rigidly with its root triangle, so the beard follows the jaw and mouth exp
 `beard.style full` and `beard.<control> value`. Review renders:
 `mimic_look out.ppm hair=bob groom=sweep:-1,fringe:0.6 beard=full bgroom=length:0.4`.
 
+Face and tongue joints: `gamut body --model mimic --face-joints` adds the 52 face joints of
+ADR-1122 (brows, lids, cheeks, nose, lips, chin, jaw line) and a four-joint tongue chain,
+TongueRoot > Tongue1 > Tongue2 > TongueTip under Jaw (ADR-1131), so faces and speech can be posed
+with bones as well as with the FACS shapes. The rest pose is unchanged.
+
 Strand hair: the cards above are for real-time LODs. For the engine's strand groom,
 `groom::mimic_groom(body, hair)` (ADR-1127) and `groom::mimic_face_groom(body)` (ADR-1128) build the
 same hairstyle, brows, lashes and beard as simulated strands. From the command line,

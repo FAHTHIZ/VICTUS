@@ -511,4 +511,100 @@ Pose face_joint_pose(const Body& body, std::span<const FaceJointShape> shapes, s
     return p;
 }
 
+std::span<const std::string_view> tongue_joint_names() noexcept {
+    static constexpr std::string_view kNames[] = {"TongueRoot", "Tongue1", "Tongue2", "TongueTip"};
+    return kNames;
+}
+
+TongueJointResult add_tongue_joints(Body& body) {
+    TongueJointResult r;
+    if (body.model != Model::Mimic) return r.error = "tongue joints need a MIMIC body", r;
+    if (body.subdivision != 0) return r.error = "add tongue joints on the cage, before subdivide()", r;
+    if (build::joint_index(body, "TongueRoot") >= 0) return r.error = "the body already has tongue joints", r;
+    const int jaw = build::joint_index(body, "Jaw"), head = build::joint_index(body, "Head");
+    if (jaw < 0 || head < 0) return r.error = "the body has no Jaw or Head joint", r;
+    const std::size_t nv = body.positions.size();
+    if (body.skin_joints.size() != nv || body.skin_weights.size() != nv) return r.error = "the body's vertex streams differ in length", r;
+    if (body.joints.size() + 4 > kMaxBodyJoints) return r.error = "too many joints", r;
+    std::vector<std::uint32_t> verts;
+    for (const BodyPart& part : body.parts) {
+        if (part.name != "tongue") continue;
+        const std::size_t a = std::min<std::size_t>(part.first_index, body.indices.size());
+        const std::size_t b = std::min<std::size_t>(a + part.index_count, body.indices.size());
+        for (std::size_t i = a; i < b; ++i)
+            if (body.indices[i] < nv) verts.push_back(body.indices[i]);
+    }
+    std::sort(verts.begin(), verts.end());
+    verts.erase(std::unique(verts.begin(), verts.end()), verts.end());
+    if (verts.size() < 8) return r.error = "the body has no tongue", r;
+    // The tongue's axis: front to back along the face's forward direction (+Z, glTF), in its
+    // midline (x of the centroid), at mid height of each cross-section.
+    const Vec3 fwd{0, 0, 1};
+    float z0 = 1e9f, z1 = -1e9f;
+    Vec3 c{};
+    for (const std::uint32_t v : verts) {
+        const float z = math::dot(body.positions[v], fwd);
+        z0 = std::min(z0, z), z1 = std::max(z1, z);
+        c = c + body.positions[v];
+    }
+    c = c * (1.0f / float(verts.size()));
+    const float L = z1 - z0;
+    if (!(L > 1e-3f)) return r.error = "the tongue is degenerate", r;
+    constexpr float kAt[4] = {0.12f, 0.42f, 0.70f, 0.92f}; // back to tip, fraction of the length
+    std::array<Vec3, 4> at{};
+    for (int k = 0; k < 4; ++k) {
+        // Mid height of the vertices within 4 % of the length of this station.
+        const float z = z0 + L * kAt[k];
+        float lo = 1e9f, hi = -1e9f;
+        for (const std::uint32_t v : verts)
+            if (std::abs(body.positions[v].z - z) < 0.04f * L + 1e-4f) lo = std::min(lo, body.positions[v].y), hi = std::max(hi, body.positions[v].y);
+        at[std::size_t(k)] = {c.x, lo <= hi ? 0.5f * (lo + hi) : c.y, z};
+    }
+    const std::size_t first = body.joints.size();
+    const Quat head_rot = body.joints[std::size_t(head)].world_rotation;
+    for (int k = 0; k < 4; ++k) {
+        Joint j;
+        j.name = std::string(tongue_joint_names()[std::size_t(k)]);
+        j.parent = k == 0 ? jaw : int(first) + k - 1;
+        const Joint& par = body.joints[std::size_t(j.parent)];
+        j.world_position = at[std::size_t(k)];
+        j.world_rotation = head_rot;
+        j.rotation = math::normalize(par.world_rotation.conjugate() * head_rot);
+        j.translation = par.world_rotation.conjugate().rotate(j.world_position - par.world_position);
+        body.joints.push_back(std::move(j));
+    }
+    for (const std::uint32_t v : verts) {
+        float wj = 0;
+        std::vector<std::pair<float, std::uint16_t>> inf;
+        for (int s = 0; s < 4; ++s) {
+            const int j = body.skin_joints[v][std::size_t(s)];
+            const float w = body.skin_weights[v][std::size_t(s)];
+            if (w <= 0) continue;
+            if (j == jaw) wj += w;
+            else inf.emplace_back(w, std::uint16_t(j));
+        }
+        if (wj <= 0) continue;
+        // Hat functions over the stations: all root behind the first, all tip past the last.
+        const float u = (body.positions[v].z - z0) / L;
+        int a = 0;
+        while (a < 2 && u > kAt[a + 1]) ++a;
+        const float f = std::clamp((u - kAt[a]) / (kAt[a + 1] - kAt[a]), 0.0f, 1.0f);
+        if (1 - f > 0) inf.emplace_back(wj * (1 - f), std::uint16_t(first + std::size_t(a)));
+        if (f > 0) inf.emplace_back(wj * f, std::uint16_t(first + std::size_t(a) + 1));
+        std::sort(inf.begin(), inf.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+        if (inf.size() > 4) inf.resize(4);
+        float sum = 0;
+        for (const auto& e : inf) sum += e.first;
+        SkinJoints js{};
+        std::array<float, 4> ws{};
+        for (std::size_t i = 0; i < inf.size(); ++i) js[i] = inf[i].second, ws[i] = inf[i].first / sum;
+        body.skin_joints[v] = js;
+        body.skin_weights[v] = ws;
+        ++r.vertices;
+    }
+    r.joints = 4;
+    r.length = math::length(at[3] - at[0]);
+    return r;
+}
+
 } // namespace gamut::anatomy::mimic
