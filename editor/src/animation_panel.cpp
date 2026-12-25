@@ -299,12 +299,15 @@ void Editor::draw_animation_panel() {
             return;
         }
     }
-    draw_retarget_section(e);
-    draw_clip_keys_section(e);
-    a = s.world().get<animation::AnimatorComponent>(e);
-    if (!a) {
-        ImGui::End();
-        return;
+    if (a->controller.empty()) {
+        // No controller graph to make room for: Retargeting and Clip Keys are sections here.
+        if (ImGui::CollapsingHeader("Retargeting")) draw_retarget_section(e);
+        if (ImGui::CollapsingHeader("Clip Keys")) draw_clip_keys_section(e);
+        a = s.world().get<animation::AnimatorComponent>(e);
+        if (!a) {
+            ImGui::End();
+            return;
+        }
     }
     if (a->controller.empty()) {
         ImGui::TextDisabled("No controller: set the Animator's controller to a .vanim asset");
@@ -329,6 +332,16 @@ void Editor::draw_animation_panel() {
             anim_edit_tab_drawn_ = true;
             if (play_scene_) ImGui::TextDisabled("Stop the game to edit the controller.");
             else draw_controller_editor(e, path);
+            ImGui::EndTabItem();
+        }
+        // Tabs, not sections above the tab bar: rows there take height from the Edit tab's graph,
+        // which then falls out of a bottom-docked panel and stops taking the mouse (ADR-0712).
+        if (ImGui::BeginTabItem("Retargeting")) {
+            draw_retarget_section(e);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Clip Keys")) {
+            draw_clip_keys_section(e);
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();

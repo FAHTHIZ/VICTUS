@@ -146,7 +146,6 @@ Status Editor::clear_retarget_bone_map(Entity e) {
 }
 
 void Editor::draw_retarget_section(Entity e) {
-    if (!ImGui::CollapsingHeader("Retargeting")) return;
     Scene& s = active_scene();
     const auto* a = s.world().get<animation::AnimatorComponent>(e);
     if (!a) return;
