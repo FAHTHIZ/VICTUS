@@ -713,3 +713,7 @@ written down below as an interface request instead of being changed quietly.
 - 2026-12-24: ADR-0791 (foundation D8 partly fixed): render subdivision. `subdivide()` applies Loop subdivision to the skin,
   eye sockets and mouth cavity: levels 1-2, creased part seams, rows pre-sharpened so the measurements hold, and a
   linear stencil (`Subdivision::apply`, `subdivide_expressions`) for shapes and correctives. New `subdivide:` cases.
+- 2026-12-25: ADR-0792: heritage generator. `heritage_design` / `heritage_look` blend 15 population-average
+  recipes (face shapes, height, limb proportions, skin range, iris and hair palettes, hair texture) on top of
+  `random()`'s individual variation; `gamut body --heritage` and a Creator Heritage card. New `mimic_heritage_tests`
+  cases (table, parsing, reproducibility and range, anthropometric directions, blending, height, looks, a valid body).

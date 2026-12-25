@@ -470,6 +470,8 @@ int cmd_body(const std::vector<std::string>& a) {
                 "MIMIC Human skeletal proportions in MHR units, e.g. uparms=0.5,r_hands=0.1 (see --list --model mimic)")
         .option("seed", "MIMIC Human: start from a random but plausible body with this seed (Generate)")
         .option("spread", "MIMIC Human: how far --seed strays from the mean, 0 .. 2", "1")
+        .option("heritage", "MIMIC Human: a whole person from a heritage mix (ADR-0792), e.g. west_african=0.5,east_asian=0.5; "
+                            "--seed picks the person, --sex 0 female .. 1 male, --spread the individual variation (see --list --model mimic)")
         .option("save-design", "MIMIC Human: also write the design as .gbody text to this file")
         .option("face-shape",
                 "MIMIC Human face shapes, -1 .. 1, e.g. nose_width=0.5,chin_projection=-0.3 (see --list --model mimic)")
@@ -541,6 +543,9 @@ int cmd_body(const std::vector<std::string>& a) {
         std::printf("MIMIC Human presets:\n");
         for (const auto& pr : anatomy::mimic::presets())
             std::printf("  %-18s %s\n", std::string(pr.id).c_str(), std::string(pr.label).c_str());
+        std::printf("MIMIC Human heritages (--heritage name=weight,...; ADR-0792):\n");
+        for (const auto& h : anatomy::mimic::heritages())
+            std::printf("  %-22s %-9s %s\n", std::string(h.name).c_str(), std::string(h.region).c_str(), std::string(h.label).c_str());
         std::printf("MIMIC Human sliders (added to identity and proportions; positive is bigger or longer):\n");
         for (const auto& sl : anatomy::mimic::sliders())
             std::printf("  %-15s %-13s %6.2f .. %-6.2f %-3s %s\n", std::string(sl.name).c_str(), std::string(sl.group).c_str(), double(sl.min),
@@ -635,6 +640,8 @@ int cmd_body(const std::vector<std::string>& a) {
     if (p.has("sex")) params.sex = std::stof(p.get("sex"));
     if (p.has("height")) params.height_cm = std::stof(p.get("height"));
     anatomy::mimic::Params mimic_params;
+    std::optional<anatomy::mimic::Look> heritage_look; // --heritage: the person's appearance (ADR-0792)
+    if (p.has("heritage") && !mimic_model) return error("--heritage needs --model mimic");
     if (mimic_model) {
         // Design order: preset or --seed, then the design file, then the flags.
         anatomy::mimic::Design design;
@@ -643,7 +650,24 @@ int cmd_body(const std::vector<std::string>& a) {
             if (!pr) return error(std::format("unknown MIMIC preset '{}' (see gamut body --list --model mimic)", p.get("preset")));
             design = pr->design;
         }
-        if (p.has("seed")) {
+        if (p.has("heritage")) {
+            if (p.has("preset")) return error("--heritage and --preset both choose the starting body; use one");
+            anatomy::mimic::HeritageMix mix;
+            if (const std::string e = anatomy::mimic::parse_heritage(p.get("heritage"), mix); !e.empty())
+                return error(std::format("--heritage: {} (see gamut body --list --model mimic)", e));
+            char* stop = nullptr;
+            if (p.has("seed")) {
+                const std::string seed = p.get("seed");
+                mix.seed = std::strtoull(seed.c_str(), &stop, 10);
+                if (seed.empty() || *stop != 0) return error("--seed must be a whole number");
+            }
+            const std::string spread = p.get("spread");
+            mix.variation = std::strtof(spread.c_str(), &stop);
+            if (spread.empty() || *stop != 0 || !(mix.variation >= 0.0f && mix.variation <= 2.0f)) return error("--spread must be 0 .. 2");
+            if (p.has("sex")) mix.sex = std::clamp(std::stof(p.get("sex")), 0.0f, 1.0f) * 2.0f - 1.0f;
+            design = anatomy::mimic::heritage_design(mix);
+            heritage_look = anatomy::mimic::heritage_look(mix);
+        } else if (p.has("seed")) {
             if (p.has("preset")) return error("--seed and --preset both choose the starting body; use one");
             char* stop = nullptr;
             const std::string seed = p.get("seed"), spread = p.get("spread");
@@ -795,12 +819,17 @@ int cmd_body(const std::vector<std::string>& a) {
         random_look = anatomy::mimic::random_look(std::uint64_t(n));
         if (!hair_color) hair_color = random_look->skin.hair_color;
     }
+    if (!random_look && heritage_look) {
+        random_look = heritage_look;
+        if (!hair_color) hair_color = random_look->skin.hair_color;
+    }
     if (random_look && !p.has("hair") && random_look->hair_style != anatomy::mimic::HairStyle::None) {
         anatomy::mimic::HairOptions hair;
         hair.style = random_look->hair_style;
         hair.length_scale = random_look->hair_length;
         hair.density = random_look->hair_density;
         hair.seed = random_look->hair_seed;
+        hair.shape = random_look->hair; // the groom: parting, curl texture, grey (ADR-0638, ADR-0792)
         hair.color = *hair_color;
         if (!anatomy::mimic::add_hair(body, hair)) return error("could not grow hair on this body");
     }

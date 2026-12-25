@@ -248,6 +248,36 @@ and proportions are what they were before face shapes existed.
 flush, freckles, stubble, iris and hair colours weighted by the tone, and a hair style, length and
 density (`gamut body --random-look SEED`).
 
+### Heritage (ADR-0792)
+
+`mimic::heritage_design(mix)` and `mimic::heritage_look(mix, keep)` make a whole person from a mix
+of ancestral regions, for users who do not sculpt. `mimic::heritages()` lists 15: West, East,
+Southern and North African; Northern, Eastern and Southern European; Middle Eastern, South, Central,
+East and Southeast Asian; Indigenous American; Pacific Islander; Aboriginal Australian.
+`HeritageMix` holds a relative weight per heritage (any mix, for mixed heritage; weights are
+normalised), `sex` (-1 female .. +1 male), `strength` (0 .. 1.5, how strongly the averages show),
+`variation` (0 the blended average face .. 2) and the person's `seed`.
+
+Each heritage is a population average from published anthropometry, not a type: moderate face-shape
+offsets (nose width, bridge, projection, hump and tip, nostril flare, lips, cheekbones, jaw and chin,
+brow ridge, eye depth, spacing and tilt, the upper-lid fold) after Farkas et al. 2005, adult heights
+after NCD-RisC 2016, relative leg and torso length after Bogin and Varela-Silva 2010, skin tone and
+warmth ranges after Jablonski and Chaplin 2000, iris and hair colour palettes, and the share of
+straight, wavy, curly and tightly coiled hair after Loussouarn et al. 2007. The individual variation
+of `random()` stays on top at full size, because the variation inside any population is larger than
+the difference between population means; the averages shift where faces start, and two people of
+the same heritage still differ. Stylisation shapes stay at 0.
+
+The look draws skin tone and warmth in the blended range, iris and hair colours from the blended
+palettes, a hair texture and then a style that suits it and the sex (coily hair gets afro, curly,
+buzz, crop or ponytail styles with a tight curl; straight hair never curls), freckles, brow density
+and, for men only, stubble and facial hair as often and as dense as the heritage's beard growth.
+Nothing about heritage is stored: the result is an ordinary `Design` and `Look`, saved and edited
+like any other. `gamut body --model mimic --heritage west_african=0.5,east_asian=0.5 --seed 7
+--sex 0` makes one from the command line (`--spread` sets the variation; `--list` lists the names),
+and the Character Creator's Heritage card blends live: every change regenerates the same person with
+the new mix, and New person draws another.
+
 A `mimic::Design` (raw params plus sliders) saves as `.gbody` text (`mimic::write_text`,
 `mimic::parse_text`): a `model mimic` line, then `height`, `identity.<name>`, `proportion.<name>`,
 `girth.<name>` and `slider.<name>` lines with only non-default values. Unknown keys are errors with

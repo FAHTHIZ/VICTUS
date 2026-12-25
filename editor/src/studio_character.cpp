@@ -61,6 +61,7 @@ struct CreatorState {
     anatomy::mimic::Design design;
     anatomy::mimic::Look look;
     bool randomize_look{true};    // Randomize also draws a look (ADR-0632)
+    anatomy::mimic::HeritageMix heritage; // the Heritage card's mix, sex and person seed (ADR-0792)
     bool preview_textures{false}; // bake small maps for the preview (about 0.2 s per change)
     bool lods{false};             // save with baked LODs (MSFT_lod)
     // What the MIMIC preview body was built from; hair and maps only follow on release.
@@ -204,6 +205,50 @@ bool mimic_controls(CreatorState& s) {
     kit::begin_props();
     committed |= float_row("Variety", spread, 0.0f, 2.0f, 1.0f, "%.2f", "How far Randomize strays from the average");
     kit::end_props();
+
+    // Heritage (ADR-0792): a whole person from a mix of ancestral regions, for users who do not
+    // sculpt. Every change regenerates the same person (seed) with the new mix, as MetaHuman's
+    // blend does; New person draws another seed. The result is an ordinary design: edit freely.
+    {
+        mimic::HeritageMix& h = s.heritage;
+        int mixed = 0;
+        for (const float w : h.weight) mixed += w > 0.0f;
+        const std::string badge = mixed ? std::format("{} mixed", mixed) : std::string{};
+        if (kit::component_card("Heritage", kit::Icon::Entity, tk::kAccent, nullptr, badge, false)) {
+            bool regen = false;
+            ImGui::TextWrapped("Population averages to start from; every person keeps their own individual variation.");
+            kit::begin_props();
+            regen |= float_row("Sex", h.sex, -1.0f, 1.0f, 0.0f, "%.2f", "-1 female .. +1 male body frame, face and hair");
+            regen |= float_row("Features", h.strength, 0.0f, 1.5f, 1.0f, "%.2f", "How strongly the heritage's average features show");
+            regen |= float_row("Individuality", h.variation, 0.0f, 2.0f, 1.0f, "%.2f", "0 gives the blended average face");
+            std::string_view region;
+            const auto list = mimic::heritages();
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                if (list[i].region != region) {
+                    region = list[i].region;
+                    kit::end_props();
+                    kit::section_label(region);
+                    kit::begin_props();
+                }
+                const std::string label(list[i].label);
+                regen |= float_row(label.c_str(), h.weight[i], 0.0f, 1.0f, 0.0f, "%.2f");
+            }
+            kit::end_props();
+            if (ImGui::Button("New person")) {
+                static std::mt19937_64 rng{std::random_device{}()};
+                h.seed = rng() >> 11;
+                regen = true;
+            }
+            kit::tooltip("Another person with the same heritage mix");
+            ImGui::SameLine();
+            if (ImGui::Button("Clear mix")) h.weight = {};
+            if (regen) {
+                d = mimic::heritage_design(h);
+                if (s.randomize_look) s.look = mimic::heritage_look(h, s.look);
+                committed = true;
+            }
+        }
+    }
 
     // Measurement sliders, grouped as mimic::sliders() names them.
     (void)kit::search_input("##mimicfilter", "Filter controls", s.filter, -1);
