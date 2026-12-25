@@ -718,3 +718,4 @@ written down below as an interface request instead of being changed quietly.
   `random()`'s individual variation; `gamut body --heritage` and a Creator Heritage card. New `mimic_heritage_tests`
   cases (table, parsing, reproducibility and range, anthropometric directions, blending, height, looks, a valid body).
 - 2026-12-25: ADR-0793 structural facial ageing (`face_age`: jowls, malar descent, thin lips, eye bags, brow and tip droop, temple hollows).
+- 2026-12-25: ADR-0794 design tools: `blend`, `mix`, `inherit` / `inherit_look` (children and siblings), `mirror`, `exaggerate`, feature-masked `randomize`, and the matching `gamut body` flags.

@@ -445,6 +445,17 @@ add_test(NAME gamut_cli_body_mimic_design_load COMMAND gamut_cli body ${CMAKE_BI
     --preset athletic_female --out ${CMAKE_BINARY_DIR}/test_output/mimic_design.glb)
 set_tests_properties(gamut_cli_body_mimic_design_load PROPERTIES LABELS "cli" FIXTURES_REQUIRED mimic_design
     PASS_REGULAR_EXPRESSION "mimic_design\\.glb: 60 joints, [0-9]+ triangles" FAIL_REGULAR_EXPRESSION "warning:")
+# Design tools (ADR-0794): a child of two designs, a blend and an exaggerated, re-rolled design.
+add_test(NAME gamut_cli_body_mimic_parents COMMAND gamut_cli body --model mimic --parents ${CMAKE_BINARY_DIR}/test_output/mimic_seed.gbody,${CMAKE_BINARY_DIR}/test_output/mimic_seed.gbody
+    --seed 7 --sex 1 --measure -)
+set_tests_properties(gamut_cli_body_mimic_parents PROPERTIES LABELS "cli" FIXTURES_REQUIRED mimic_design
+    PASS_REGULAR_EXPRESSION "measurement,cm.*waist," FAIL_REGULAR_EXPRESSION "warning")
+add_test(NAME gamut_cli_body_mimic_design_tools COMMAND gamut_cli body --model mimic --blend ${CMAKE_BINARY_DIR}/test_output/mimic_seed.gbody=1
+    --mirror symmetric --exaggerate 1.4 --features face --reroll 3,0.5 --measure -)
+set_tests_properties(gamut_cli_body_mimic_design_tools PROPERTIES LABELS "cli" FIXTURES_REQUIRED mimic_design
+    PASS_REGULAR_EXPRESSION "measurement,cm.*waist," FAIL_REGULAR_EXPRESSION "warning")
+add_test(NAME gamut_cli_body_mimic_bad_mirror COMMAND gamut_cli body --model mimic --mirror sideways --measure -)
+set_tests_properties(gamut_cli_body_mimic_bad_mirror PROPERTIES LABELS "cli" WILL_FAIL TRUE)
 add_test(NAME gamut_cli_body_mimic_bad_slider COMMAND gamut_cli body --model mimic --slider waist=40 --out x.glb)
 set_tests_properties(gamut_cli_body_mimic_bad_slider PROPERTIES LABELS "cli" WILL_FAIL TRUE)
 # `--expression` sets the mesh's default blend-shape weights; an unknown shape or a weight
@@ -604,7 +615,7 @@ gamut_add_test(gamut_animation_tests
 target_compile_definitions(gamut_animation_tests PRIVATE GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 gamut_add_test(gamut_anatomy_tests
-    SOURCES anatomy/anatomy_tests.cpp anatomy/mimic_tests.cpp anatomy/capture_tests.cpp anatomy/expression_eval_tests.cpp anatomy/tissue_tests.cpp anatomy/mimic_appearance_tests.cpp anatomy/mimic_photo_fit_tests.cpp anatomy/mimic_makeup_tests.cpp anatomy/mimic_accessories_tests.cpp anatomy/mimic_wrinkle_tests.cpp anatomy/mimic_crease_tests.cpp anatomy/mimic_muscle_tests.cpp anatomy/mimic_age_tests.cpp anatomy/mimic_face_side_tests.cpp anatomy/mimic_flexion_tests.cpp anatomy/mimic_glutes_tests.cpp anatomy/mimic_lid_tests.cpp anatomy/mimic_wardrobe_tests.cpp anatomy/mimic_fibre_tests.cpp anatomy/mimic_genitals_tests.cpp anatomy/mimic_heritage_tests.cpp anatomy/subdivide_tests.cpp anatomy/pose_edit_tests.cpp
+    SOURCES anatomy/anatomy_tests.cpp anatomy/mimic_tests.cpp anatomy/capture_tests.cpp anatomy/expression_eval_tests.cpp anatomy/tissue_tests.cpp anatomy/mimic_appearance_tests.cpp anatomy/mimic_photo_fit_tests.cpp anatomy/mimic_makeup_tests.cpp anatomy/mimic_accessories_tests.cpp anatomy/mimic_wrinkle_tests.cpp anatomy/mimic_crease_tests.cpp anatomy/mimic_muscle_tests.cpp anatomy/mimic_age_tests.cpp anatomy/mimic_face_side_tests.cpp anatomy/mimic_flexion_tests.cpp anatomy/mimic_glutes_tests.cpp anatomy/mimic_lid_tests.cpp anatomy/mimic_wardrobe_tests.cpp anatomy/mimic_fibre_tests.cpp anatomy/mimic_genitals_tests.cpp anatomy/mimic_heritage_tests.cpp anatomy/mimic_design_tools_tests.cpp anatomy/subdivide_tests.cpp anatomy/pose_edit_tests.cpp
     DEPS GAMUT::Anatomy
     LABELS anatomy)
 target_compile_definitions(gamut_anatomy_tests PRIVATE GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

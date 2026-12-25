@@ -684,6 +684,93 @@ struct HeritageMix {
 [[nodiscard]] Design heritage_design(const HeritageMix& mix);
 // heritage_look() (declared after Look) gives the appearance that goes with it.
 
+// ---- Design tools (ADR-0794) -----------------------------------------------------------
+// The operations a character artist reaches for after a preset or Generate, so a person can be
+// built inside the Creator instead of round-tripping through a sculpting package: blend several
+// designs (MetaHuman's blend wheel), make a child or sibling of two people (inheritance), mirror or
+// symmetrise, caricature or soften a face (exaggerate about the population mean), re-roll only some
+// features (partial randomise) and measure how alike two people are per feature. Each operation
+// acts on feature groups, so "take the nose and eyes from B" or "re-roll only the mouth" is one
+// call. Everything is deterministic for its inputs and seed, and the results are ordinary Designs.
+enum class Feature : std::uint8_t {
+    Body,      // body and hand identity components, skeletal proportions, girths, belly, the body sliders
+    Head,      // head identity components (overall skull and face shape), head size, face character
+    Nose,      // nose shapes and nose detail
+    Eyes,      // eye placement, size, opening, canthal tilt and lid fold
+    Mouth,     // lips, mouth width and height, corners, philtrum
+    Jaw,       // jaw and chin shapes, chin cleft, under-chin fullness
+    Cheeks,    // cheekbones, cheek fullness and hollows
+    Forehead,  // brow ridge, forehead slope, temples
+    Ears,      // ear size and protrusion
+    Brows,     // the eyebrow groom (BrowShape)
+    Detail,    // surface detail (SkinDetail) and its sliders
+    Stylize,   // the stylisation face shapes (nose size, lower face, V jaw, eye scale)
+    Age,       // structural facial ageing (face_age)
+    Asymmetry, // per-side face shapes and girths, the side sliders, natural asymmetry
+    Height,    // the standing-height override
+};
+inline constexpr std::size_t kFeatureCount = 15;
+using FeatureMask = std::uint32_t;
+inline constexpr FeatureMask kAllFeatures = (1u << kFeatureCount) - 1u;
+[[nodiscard]] constexpr FeatureMask feature_bit(Feature f) noexcept { return 1u << unsigned(f); }
+// "body", "head", "nose", "eyes", "mouth", "jaw", "cheeks", "forehead", "ears", "brows", "detail",
+// "stylize", "age", "asymmetry", "height" (indexed by Feature).
+[[nodiscard]] std::span<const std::string_view> feature_names() noexcept;
+// Parses "nose,eyes" (or "all", "face": every face feature, "none") into a mask. Returns an empty
+// string or the error (unknown name).
+[[nodiscard]] std::string parse_features(std::string_view spec, FeatureMask& out);
+// The feature a face shape belongs to (FaceShape order).
+[[nodiscard]] Feature face_shape_feature(std::size_t face_shape) noexcept;
+
+// Weighted blend of `designs` (weights >= 0, renormalised; an all-zero or mismatched weight list
+// returns designs[0]). Only the features in `features` are blended; the others are taken from
+// designs[0], the base. Every value is blended linearly (the identity space is linear), then
+// clamped to its range. The asymmetry pattern seed comes from the heaviest design; explicit
+// heights blend among the designs that set one (0 = natural height stays 0 when none does).
+// Genitals and other opt-in detail stay the base's. An empty span returns Design{}.
+[[nodiscard]] Design blend(std::span<const Design> designs, std::span<const float> weights,
+                           FeatureMask features = kAllFeatures);
+// blend({a, b}, {1 - t, t}, features): t = 0 is a, 1 is b (t may run -1 .. 2 to extrapolate).
+[[nodiscard]] Design mix(const Design& a, const Design& b, float t, FeatureMask features = kAllFeatures);
+
+struct InheritOptions {
+    float sex{0};        // -1 female .. +1 male: the child's sex characteristics and height
+    float likeness{0};   // -1 takes after parent a .. +1 after parent b (0: either, feature by feature)
+    float variation{1};  // 0 the parents' blend only .. 2: individual (segregation) variation on top
+    [[nodiscard]] bool operator==(const InheritOptions&) const noexcept = default;
+};
+// A child (or, with another seed, a sibling) of `a` and `b`. Each feature group takes its own share
+// of the two parents, drawn around 0.5 (shifted by likeness), so a child can have one parent's nose
+// and the other's jaw, as real children do; within-family variation is added on top at half the
+// population spread (additive polygenic traits vary within a family by about half the population
+// variance). The child's sex characteristics follow `sex` (the parents' own are removed first),
+// and its height is the sex-adjusted mid-parental height (Tanner: 13 cm between the sexes) with a
+// 5 cm within-family spread, measured on the parents' bodies when they carry no explicit height.
+// The asymmetry pattern is new. Same parents, options and seed, same child.
+[[nodiscard]] Design inherit(const Design& a, const Design& b, std::uint64_t seed, const InheritOptions& options = {});
+
+enum class MirrorMode : std::uint8_t {
+    Symmetric, // remove every left-right difference: per-side shapes and girths, the side sliders,
+               // natural asymmetry, and left/right proportion pairs averaged
+    Flip,      // swap the sides: per-side values negated and left/right proportion pairs swapped
+               // (the seeded natural-asymmetry pattern is a pattern, not a side, and is kept)
+};
+[[nodiscard]] Design mirror(const Design& d, MirrorMode mode = MirrorMode::Symmetric);
+
+// Caricature (factor > 1) or soften (0 .. 1) a design about the population mean: every value in
+// `features` moves its distance from neutral times `factor` (0 gives the average person in those
+// features), then is clamped. Heights are left as they are. factor is clamped to 0 .. 3.
+[[nodiscard]] Design exaggerate(const Design& d, float factor, FeatureMask features = kAllFeatures);
+
+// Re-rolls only `features`: the values move `amount` (0 .. 1) of the way to random(seed)'s person,
+// so 1 replaces those features and 0.3 nudges them. Height is never re-rolled (random() has none).
+[[nodiscard]] Design randomize(const Design& d, std::uint64_t seed, FeatureMask features, float amount = 1.0f);
+
+// How different two designs are per feature: the RMS difference of the feature's values in units
+// of each value's population spread (random()'s), so about 1.4 separates two random people and 0
+// is identical. Indexed by Feature.
+[[nodiscard]] std::array<float, kFeatureCount> feature_distance(const Design& a, const Design& b);
+
 // .gbody text, sharing the mannequin's "id value" lines: a "model mimic" line, then
 // "height", "identity.<name>", "proportion.<name>", "girth.<name>", "girth_side.<name>", "face.<name>", "face_side.<name>" (ADR-0723),
 // "brow.<name>" (non-default values only), "detail.<name>", "belly" (ADR-0650), "head_size" (ADR-0681), "asymmetry", "asymmetry_seed" and
@@ -932,6 +1019,14 @@ struct Look {
 // style that suits the texture and sex, freckles, brow density and facial hair. texture_size is
 // taken from `keep`. Same mix, same look.
 [[nodiscard]] Look heritage_look(const HeritageMix& mix, const Look& keep = {});
+// The appearance of an inherit() child (ADR-0794): skin tone, warmth, flush and freckles between
+// the parents' with a little variation, eye colour from one parent (the darker one three times in
+// four, as brown is largely dominant) lightly mixed with the other's, hair colour blended in
+// log (melanin-like) space, hair texture (curl and curl size) between the parents', the cut of one
+// parent, and facial hair and stubble only for a male child (options.sex > 0.3). Clothing,
+// accessories, makeup, pose and texture_size come from `keep`. Same inputs and seed, same look.
+[[nodiscard]] Look inherit_look(const Look& a, const Look& b, std::uint64_t seed, const InheritOptions& options = {},
+                                const Look& keep = {});
 struct LookResult {
     Look look;
     bool any{false};                   // the text had at least one look / hair line

@@ -864,6 +864,21 @@ accessory.necklace 1
 
 `mimic_look acc="glasses;earring;choker;necklace;glasses.wire_mm:1.0"` previews them.
 
+## Design tools (ADR-0794)
+
+Make people from other people. Every tool returns an ordinary `Design`, and a `FeatureMask` (`parse_features("nose,eyes")`, `face`, `all`) limits it to chosen features.
+
+- `blend(designs, weights, features)` and `mix(a, b, t)`: weighted mixes of saved designs.
+- `inherit(a, b, seed, {sex, likeness, variation})` and `inherit_look`: a child of two designs; another seed is a sibling. Height follows the mid-parental target.
+- `mirror(d, Symmetric | Flip)`: remove or swap left-right differences.
+- `exaggerate(d, k, features)`: caricature (k > 1) or soften (k < 1) about the population mean.
+- `randomize(d, seed, features, amount)`: re-roll only the chosen features.
+
+```sh
+gamut body --parents mum.gbody,dad.gbody --seed 3 --sex 1 --likeness 0.3 --save-design son.gbody --out son.glb
+gamut body son.gbody --features nose --reroll 9,0.6 --exaggerate 1.3 --out son_v2.glb
+```
+
 ## Portrait renders
 
 The Nova relic (ADR-0674) was removed (ADR-0688). `mimic_look recipe=FILE.gbody` renders a full recipe (design, hair, makeup, accessories) as `mimic::generate` makes it, for face-likeness work in the T-pose.
