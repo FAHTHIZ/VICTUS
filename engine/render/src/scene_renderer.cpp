@@ -6983,7 +6983,10 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             stats_.taa_disocclusion = strength > 0.0f;
             // ADR-0148: a lock lasts 8 frames unless the ridge is seen again (FSR2: one jitter period;
             // the upscaler's longer periods, 32 frames at half resolution, held vanished wires too long).
-            const bool lockable = have_prev && depth_history_[prev] && depth_history_format_ != rhi::Format::RGBA8_UNORM;
+            // Only where the depth disocclusion test above can run: it is what drops a lock on a surface
+            // the feature uncovered. Orthographic views (Top, Front, Side) have no perspective linear
+            // depth, so a small object that moved away kept its unclipped history for the whole lock.
+            const bool lockable = usable;
             const float lock = lockable ? S.taa_thin_features : 0.0f;
             tu.lock = {lock, 1.0f / 8.0f, 1.05f, 0.0f};
             stats_.taa_thin_features = lock > 0.0f;

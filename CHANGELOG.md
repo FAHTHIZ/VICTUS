@@ -36,9 +36,6 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Added: per-curve widths for `layer_from_curves`. Strands are dealt to curves in proportion to width and stay with their lock, and MIMIC Human hair locks pass their card widths, so hairline locks stay fine and crown locks full (ADR-1113).
 - Added: groom flyaways. `make_flyaways` builds a sparse layer of fine stray hairs that follow the base hair, then break away and arc off the mass, with lift, wander, frizz, width and seed controls, plus looser simulation settings from `flyaway_sim` (ADR-1112).
 - Fixed: hair moved more with more simulation substeps. Soft hair at rest flailed at up to 4.9 m/s from 4 substeps up, because the length-damping reaction used only the last iteration's fix and the bend pull had no reaction. Both now sum over the substep: hair at rest stays under 0.16 mm/s and swings alike at 1 to 8 substeps, and hair friction no longer adds energy (ADR-1111).
-- Fixed: strand hair took the screen-space AO of the surface behind it (strands are not in the depth prepass), so hair over a crease, such as a head on a pillow, rendered charcoal; strand ambient now uses the groom's own occlusion (ADR-0988).
-
-- Fixed: strand hair rendered dark navy at High and Ultra quality: strands were written to the depth prepass, so SSAO read a groom as one deep crevice and the blended strand passes lost their fringe; strands now stay out of the prepass (ADR-0988).
 
 - MIMIC heritage generator: pick one or more of 15 ancestral regions (any mix), a sex and a seed to get a whole plausible person (face shapes, height, limb proportions, skin tone, eye and hair colour, hair texture and style, facial hair) from population averages with full individual variation on top; `gamut body --heritage west_african=0.5,east_asian=0.5` and a Heritage card in the Character Creator (ADR-0792).
 
@@ -54,6 +51,12 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [0.2.0-rc.1] - 2026-12-25
 
+- Fixed: strand hair took the screen-space AO of the surface behind it (strands are not in the depth prepass), so hair over a crease, such as a head on a pillow, rendered charcoal; strand ambient now uses the groom's own occlusion (ADR-0988).
+- Fixed: strand hair rendered dark navy at High and Ultra quality: strands were written to the depth prepass, so SSAO read a groom as one deep crevice and the blended strand passes lost their fringe; strands now stay out of the prepass (ADR-0988).
+- Fixed: the controller graph stopped taking the mouse in a bottom-docked Animation window (dragging, box selection, transition picking and pasting at the mouse all did nothing). The Retargeting and Clip Keys sections sat above the Inspect/Edit tabs and took enough height that the graph fell back to its stacked 260 px layout below the window's visible area; they are now tabs beside Inspect and Edit (sections only when the Animator has no controller), so the graph keeps its height again (ADR-0712, ADR-1067, ADR-1070).
+- Fixed: at High and Ultra, a small object that moved away in an orthographic Quad View pane (Top, Front, Side) left its colour behind for several frames, because TAA thin-feature locks stayed on where the depth disocclusion test cannot run; locks now follow that test (ADR-0148, ADR-1065).
+- Fixed: the controller graph paste test pressed raw Ctrl+V, which macOS behaviours turn into Control+V instead of the Cmd+V shortcut; it now presses the platform shortcut modifier like the Material Editor undo test (ADR-0985).
+- Fixed: MSVC RelWithDebInfo builds of `gamut_editor_tests` failed with C1128 (too many sections in `studio_ux_tests.cpp`); the target now compiles with `/bigobj`.
 - Editor plugins can expose draggable gizmo handles: `handle_point` in `gamut.editor.2` shows a square at a point stored in the plugin component, and dragging it in the viewport edits the point as one undo step (ADR-1071).
 - The Animation window has a Clip Keys section: a dopesheet for one bone of an imported clip and bone key layers (keyed move and turn offsets) that are saved in the model's clip list and baked on re-import (ADR-1070).
 - The Profiler's Remote Player target has a Remote Scene section: browse a running build's entity tree and read the selected entity's component values (ADR-1069).

@@ -6133,14 +6133,17 @@ TEST_CASE("studio controller graph: copy, paste and duplicate states (ADR-0985)"
     ImGuiIO& io = ImGui::GetIO();
     io.AddMousePosEvent(node->x + node->z * 0.5f, node->y + node->w + 24.0f);
     h.frames(1);
-    io.AddKeyEvent(ImGuiMod_Ctrl, true);
-    io.AddKeyEvent(ImGuiKey_LeftCtrl, true);
+    // With macOS behaviours ImGui swaps raw Ctrl and Cmd, so the shortcut's Ctrl is Cmd there.
+    const ImGuiKey shortcut_mod = io.ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl;
+    const ImGuiKey shortcut_key = io.ConfigMacOSXBehaviors ? ImGuiKey_LeftSuper : ImGuiKey_LeftCtrl;
+    io.AddKeyEvent(shortcut_mod, true);
+    io.AddKeyEvent(shortcut_key, true);
     h.frames(1);
     io.AddKeyEvent(ImGuiKey_V, true);
     h.frames(1);
     io.AddKeyEvent(ImGuiKey_V, false);
-    io.AddKeyEvent(ImGuiKey_LeftCtrl, false);
-    io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    io.AddKeyEvent(shortcut_key, false);
+    io.AddKeyEvent(shortcut_mod, false);
     h.frames(1);
     CHECK(h.ed->edited_controller()->states.size() == states + 1);
     CHECK(h.ed->edited_controller()->find_state("Wave 2") >= 0);
