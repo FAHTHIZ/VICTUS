@@ -32,7 +32,7 @@ cmake --build --preset dev
 ctest --preset dev                 # all suites; GPU suites skip when no Vulkan/Metal device exists
 ~~~
 
-Other presets: `release` (optimised, used for benchmarks), `asan` (AddressSanitizer + UBSan) and `tsan` (ThreadSanitizer). Without presets (for example with the Visual Studio generator):
+Other presets: `release` (optimised, used for benchmarks), `asan` (AddressSanitizer + UBSan) and `tsan` (ThreadSanitizer). Sanitizer builds run the anatomy and groom geometry about 26x slower, so the CI sanitizer jobs skip the cases listed in `tests/sanitizer_slow_cases.txt` (to do the same locally: `./bin/gamut_anatomy_tests -tce="$(grep -v '^#' ../../tests/sanitizer_slow_cases.txt | paste -sd, -)"`). Without presets (for example with the Visual Studio generator):
 
 ~~~bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
