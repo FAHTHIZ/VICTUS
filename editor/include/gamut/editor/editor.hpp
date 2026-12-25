@@ -83,6 +83,7 @@
 #include <map>
 #include <memory>
 #include <array>
+#include <deque>
 #include <chrono>
 #include <future>
 #include <optional>
@@ -2762,6 +2763,19 @@ public:
 
     [[nodiscard]] const std::vector<std::string>& messages() const noexcept { return status_messages_; }
     void notify(std::string message, bool error = false);
+    // Notification history (ADR-1148): the last 200 notify() messages with their time, newest
+    // last, for the status bar's Notifications popup. Unread counts what arrived since the
+    // popup was last opened (mark_notifications_read).
+    struct Notification {
+        std::string text;
+        bool error{false};
+        std::chrono::system_clock::time_point at{};
+    };
+    [[nodiscard]] const std::deque<Notification>& notifications() const noexcept { return notifications_; }
+    [[nodiscard]] std::size_t unread_notifications() const noexcept { return unread_notifications_; }
+    [[nodiscard]] std::size_t unread_notification_errors() const noexcept { return unread_notification_errors_; }
+    void mark_notifications_read() noexcept { unread_notifications_ = unread_notification_errors_ = 0; }
+    void clear_notifications() noexcept;
 
     // ---- Asset Store (asset_store.cpp, ADR-0174) ----
     // The store behind Window > Asset Store, created on first use with the network transport.
@@ -4002,6 +4016,9 @@ private:
     void gizmo_shortcuts();
 
     std::vector<std::string> status_messages_;
+    std::deque<Notification> notifications_;
+    std::size_t unread_notifications_{0}, unread_notification_errors_{0};
+    void draw_notifications_button();
     std::string status_line_;
     double status_time_{0};
     float fps_{0};
