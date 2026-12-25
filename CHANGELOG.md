@@ -9,6 +9,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+## [0.2.0-rc.1] - 2026-12-25
+
 - Editor plugins can expose draggable gizmo handles: `handle_point` in `gamut.editor.2` shows a square at a point stored in the plugin component, and dragging it in the viewport edits the point as one undo step (ADR-1071).
 - The Animation window has a Clip Keys section: a dopesheet for one bone of an imported clip and bone key layers (keyed move and turn offsets) that are saved in the model's clip list and baked on re-import (ADR-1070).
 - The Profiler's Remote Player target has a Remote Scene section: browse a running build's entity tree and read the selected entity's component values (ADR-1069).
@@ -818,4 +820,5 @@ No Gamut version has been released yet. The first tagged release will be 0.2.0 (
 - Monocypher 4.0.2 → 4.0.3, which fixes a timing leak in Ed25519 signatures (used to sign `.vpak` packs).
 - Untrusted-input hardening for glTF, archives, project files and network packets is described in [SECURITY.md](SECURITY.md) and docs/THIRD_PARTY_AND_LICENSES.md (cgltf advisories are mitigated, not fixed upstream).
 
-[Unreleased]: https://github.com/FenXtD/gamut/commits/main
+[Unreleased]: https://github.com/FenXtD/gamut/compare/v0.2.0-rc.1...main
+[0.2.0-rc.1]: https://github.com/FenXtD/gamut/commits/v0.2.0-rc.1
