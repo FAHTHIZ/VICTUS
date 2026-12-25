@@ -22,7 +22,12 @@ import sys
 
 HIGHER = ("psnr", "ssim")
 RATIO = ("ratio",)  # coverage_ratio, detail_ratio_*: best at 1.0
-INFO = ("path.", "mem.", "water_pixels", "planar_reflection", "reference_step")
+# cut_mae/cut_excess/cut_ghost_max/prev_shot describe the first frames after a camera cut. A
+# correct reset makes them *worse* than a leaking one (a history-less frame is aliased, while a
+# leak blends in an anti-aliased previous shot that may resemble the new one): `leak_*`, the
+# difference to an explicit reset, is the gated metric (docs/RENDERING_ARTIFACTS.md D1).
+INFO = ("path.", "mem.", "water_pixels", "planar_reflection", "reference_step",
+        "cut_mae", "cut_excess", "cut_ghost_max", "prev_shot")
 FLOOR = 0.25  # display units / ratio points below which a change is noise
 
 

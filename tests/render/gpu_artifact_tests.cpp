@@ -339,6 +339,7 @@ TEST_CASE("gpu artifacts: ghosting behind moving objects") {
     };
     for (const Config& c : configs()) {
         std::map<std::string, TrailResult> got;
+        bool temporal = false;
         for (const Variant v : {Variant{"tracked", 7, false, false}, Variant{"untracked", 0, false, false},
                                 Variant{"alpha_tested_legacy", 7, true, true}, Variant{"alpha_tested", 7, true, false}}) {
             Rig rig(c, W, H, [&](RenderSettings& s) {
@@ -359,11 +360,15 @@ TEST_CASE("gpu artifacts: ghosting behind moving objects") {
             const TrailResult t = trail_test(rig, 20, [](int) { return front_view(); }, bg, obj, c.name() + "_moving_" + v.name);
             record_trail("moving_object", v.name, c, rig, t);
             got[v.name] = t;
+            temporal = rig.path_stats()["path.taa"] > 0.0;
         }
         // Regression gates relative to the same run (device-independent): motion vectors reconstruct
         // the object, and D2 keeps doing so for alpha-tested draws.
-        CHECK(got["tracked"].object_mae < 0.5 * got["untracked"].object_mae);
-        CHECK(got["alpha_tested"].object_mae < 0.8 * got["alpha_tested_legacy"].object_mae);
+        // Only where history is used: without TAA motion vectors change nothing.
+        if (temporal) {
+            CHECK(got["tracked"].object_mae < 0.5 * got["untracked"].object_mae);
+            CHECK(got["alpha_tested"].object_mae < 0.8 * got["alpha_tested_legacy"].object_mae);
+        }
     }
 }
 
@@ -408,8 +413,10 @@ TEST_CASE("gpu artifacts: thin-feature locks after a background change") {
             (legacy ? before : after_fix) = m;
         }
         // D3 gate: less stale-lock residue than the unchecked locks, and no worse once converged.
-        CHECK(after_fix["lock_excess_f3"] < 0.85 * before["lock_excess_f3"]);
-        CHECK(after_fix["converged_mae"] < 1.05 * before["converged_mae"]);
+        if (before["path.taa"] > 0.0) { // locks exist only in the TAA resolve
+            CHECK(after_fix["lock_excess_f3"] < 0.85 * before["lock_excess_f3"]);
+            CHECK(after_fix["converged_mae"] < 1.05 * before["converged_mae"]);
+        }
     }
 }
 

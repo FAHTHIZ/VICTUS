@@ -283,6 +283,10 @@ void main() {
         covered_moving = dot(own, own) > 0.0;
     }
     out_depth.y = covered_moving ? -1.0 : lifetime;
+    // Pixels reprojected along an object's motion (its dilated ring and the holes of alpha-tested
+    // cut-outs) took the object's history: record the object's depth for them, so the frame they
+    // are uncovered the disocclusion test sees what their history really holds (D5, cut-out trail).
+    if (moving) out_depth.x = linear_depth(closest);
     hw = mix(hw, hw_unclipped, clamp(4.0 * lifetime, 0.0, 1.0) * u.lock.x * (1.0 - dis));
     vec3 r = from_ycocg(mix(hw, to_ycocg(cur_w), alpha));
     r = r / max(1.0 - luma(r), 1e-4);
