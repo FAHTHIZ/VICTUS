@@ -2553,6 +2553,11 @@ public:
     // F2: renames a local, or a global the script defines, everywhere in the open tab as one
     // undo step (save to apply). Returns how many occurrences changed.
     Result<std::size_t> rename_script_symbol(std::string_view file, int line, int column, std::string_view new_name);
+    // Hover documentation and signature help (ADR-1150): the reference entry for the name at
+    // `line`/`column` (1-based, UTF-8 bytes) of an open Luau script, and the engine call the
+    // caret is inside (doc is null when there is none).
+    [[nodiscard]] const script::ApiDoc* script_doc_at(std::string_view file, int line, int column) const;
+    [[nodiscard]] script::SignatureHelp script_signature_help(std::string_view file) const;
     // Find in Files (ADR-1144): search every text file of the project, open a result, replace in all.
     struct FindInFilesState {
         std::string query, replacement, include;

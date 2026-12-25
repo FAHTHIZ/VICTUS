@@ -92,6 +92,33 @@ struct SymbolInfo {
 // that is not a keyword.
 [[nodiscard]] Result<std::string> rename_symbol(std::string_view source, int line, int column, std::string_view new_name);
 
+// Hover documentation and signature help (ADR-1150). Entries are the `- \`symbol...\`: text`
+// lines of docs/SCRIPT_REFERENCE.md, embedded at build time; check_docs keeps that page in step
+// with the API snapshot, so every engine function has one.
+struct ApiDoc {
+    std::string symbol;    // "scene.find", "entity:get", "entity.position", "M:update", "require"
+    std::string signature; // the code span, for example "scene.find(name) -> Entity?"
+    std::string text;      // the description after the colon (may be empty)
+};
+// The embedded reference page as Markdown.
+[[nodiscard]] std::string_view script_reference_markdown() noexcept;
+// Every entry of the reference, in page order.
+[[nodiscard]] const std::vector<ApiDoc>& api_docs();
+// The entry for `symbol`, or nullptr.
+[[nodiscard]] const ApiDoc* find_api_doc(std::string_view symbol);
+// The entry for the name under 1-based byte `column` of `line_text`: `scene.find` resolves the
+// library member, `x:get` an Entity (then Bridge) method, an unknown `x.position` an Entity
+// property, `function M:update` a callback and a bare name a global.
+[[nodiscard]] const ApiDoc* api_doc_at(std::string_view line_text, int column);
+struct SignatureHelp {
+    const ApiDoc* doc = nullptr;
+    int argument = 0;           // 0-based index of the argument the caret is in
+    std::string_view parameter; // that argument's name in the signature (may be empty)
+};
+// The innermost unclosed call of an engine function before 1-based byte `column` of
+// `line_text` (calls spanning lines are not followed), with the active argument.
+[[nodiscard]] SignatureHelp signature_help_at(std::string_view line_text, int column);
+
 // Levenshtein distance capped at `cap` + 1 (used for "did you mean" suggestions).
 [[nodiscard]] std::size_t edit_distance(std::string_view a, std::string_view b, std::size_t cap = 3) noexcept;
 

@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: Script Editor hover documentation and signature help. Resting the mouse on an engine function, Entity member or callback (`scene.find`, `self.entity:get`, `entity.position`, `function M:update`) shows its signature and description, and typing inside the parentheses of an engine call shows its signature with the current argument highlighted. Both read docs/SCRIPT_REFERENCE.md, embedded at build time, so Studio shows the same lint-checked page (ADR-1150).
 - Build: `engine` CMake preset builds the engine libraries only (1,346 of 1,982 build steps), for games that link Gamut.
 - Build: Gamut works as a CMake subproject (`add_subdirectory`, FetchContent). It then builds its libraries only (tests, samples, benchmarks and tools default to OFF), finds its modules in its own source tree and shares precompiled headers correctly; `tests/embed` is a minimal example built on CI.
 - Studio: Script Editor navigation. F12 (Go > Go to Definition) jumps to where the name under the caret is declared: a local in the same script (shadowing respected), the module a `require("./...")` names, or the project script that defines a function or field of that name; Shift+F12 lists every use in the script; F2 renames a local, or a global the script defines, as one undo step. `script::symbol_at`, `script::rename_symbol` (ADR-1149).
