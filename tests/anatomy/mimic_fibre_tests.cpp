@@ -155,3 +155,33 @@ TEST_CASE("MIMIC: fibre roots cover the lock patches and leave a parting a line,
     CHECK(median >= 20.0f); // 43 now; 6 before, as the top of the head rooted few fibres
     CHECK(total > 800);
 }
+
+TEST_CASE("MIMIC: baby hairs soften the hairline: short, fine, on the skin, and optional (ADR-1115)") {
+    const Body base = mimic::generate();
+    mimic::HairOptions o;
+    o.style = mimic::HairStyle::Long;
+    mimic::FibreOptions fo;
+    fo.density = 0.1f;
+    mimic::HairFibres with, without;
+    REQUIRE(mimic::grow_hair_fibres(base, o, with, fo));
+    fo.baby_hairs = 0;
+    REQUIRE(mimic::grow_hair_fibres(base, o, without, fo));
+    REQUIRE(with.fibres() > without.fibres());
+    const std::size_t babies = with.fibres() - without.fibres();
+    MESSAGE("baby hairs " << babies);
+    CHECK(babies >= 250); // 3 000 at full density
+    CHECK(babies <= 300);
+    // The lock fibres are unchanged: the baby hairs come after them.
+    CHECK(std::equal(without.points.begin(), without.points.end(), with.points.begin(),
+                     [](Vec3 a, Vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }));
+    float longest = 0, thickest = 0;
+    for (std::size_t f = without.fibres(); f < with.fibres(); ++f) {
+        float len = 0;
+        for (std::uint32_t i = with.first[f] + 1; i < with.first[f + 1]; ++i) len += math::length(with.points[i] - with.points[i - 1]);
+        longest = std::max(longest, len);
+        thickest = std::max(thickest, with.radius[with.first[f]]);
+    }
+    MESSAGE("longest " << longest * 1000 << " mm, thickest root " << thickest * 1e6 << " um");
+    CHECK(longest < 0.025f);
+    CHECK(thickest < 0.6f * 0.04e-3f * 1.15f + 1e-9f);
+}

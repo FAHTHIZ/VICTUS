@@ -347,6 +347,7 @@ struct FibreOptions {
     float flyaways{1.0f};         // strays that leave the lock (0 none, 1 about 1.5 %)
     float wander{0.5f};           // slow per-fibre wander about the lock (0 = rigid locks)
     float color_variation{0.12f}; // per-fibre brightness variation (log-normal sigma)
+    float baby_hairs{1.0f};       // fine short hairs over the hairline's soft band (0 none, 1 about 3 000, ADR-1115)
     std::uint32_t max_fibres{400000};
     [[nodiscard]] bool operator==(const FibreOptions&) const noexcept = default;
 };

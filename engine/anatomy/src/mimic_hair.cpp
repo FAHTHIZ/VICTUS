@@ -1426,6 +1426,8 @@ bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& 
             // parting, where they read as a bald strip. A fibre roots anywhere in its lock's patch
             // of scalp, up to a width back against the comb, and runs flat on the skin into the lock.
             // At a parting it stops 0.4-0.9 mm short of the line, so the part stays a line.
+            Vec3 O{0, 0, 0};
+            float fade_len = 1.0f;
             {
                 Vec3 P0, T0, B0;
                 spine(0.0f, P0, T0, B0);
@@ -1446,17 +1448,13 @@ bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& 
                     if (on > 0.3f && U.x * dp < 0 && (dpe * dp <= 0 || std::abs(dpe) < std::abs(gap)))
                         d0 = std::max(0.0f, (gap - dp) / U.x * mm);
                 }
-                const int k = d0 > 0.25f * mm ? int(std::ceil(d0 / seg_len)) : 0;
-                for (int i = 0; i < k; ++i) {
-                    Vec3 Q = Q0 + U * (d0 * (1.0f - float(i) / float(k)));
-                    for (int it = 0; it < 2; ++it) Q = Q - G.sdf.grad(Q) * (G.sdf.sample(Q) - 0.25f * mm);
-                    out.points.push_back(Q);
-                    out.radius.push_back(rad0);
-                    std::array<std::uint8_t, 4> j{};
-                    std::array<float, 4> wt{};
-                    weights_at(Q, j, wt);
-                    out.skin_joints.push_back(j);
-                    out.skin_weights.push_back(wt);
+                // The fibre is the lock's path displaced by O, which fades out along the lock, so
+                // it rises with the mass beside it (a part slopes up; a flat fill read as a trench).
+                if (d0 > 0.25f * mm) {
+                    Vec3 R = Q0 + U * d0;
+                    for (int it = 0; it < 2; ++it) R = R - G.sdf.grad(R) * G.sdf.sample(R);
+                    O = R - Q0;
+                    fade_len = std::max(3.0f * d0, 20.0f * mm);
                 }
             }
             for (int i = 0; i < pts; ++i) {
@@ -1473,6 +1471,7 @@ bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& 
                 const float grow = smooth(0.0f, 0.25f, t);
                 const float w1 = std::sin(sl / wl1 * 6.2831853f + ph1) * wa1 * grow, w2 = std::sin(sl / wl2 * 6.2831853f + ph2) * wa2 * grow;
                 Vec3 Q = P + B * (lat * spread + w1 * std::cos(wr) - w2 * std::sin(wr)) + N * (dep * depth + w1 * std::sin(wr) + w2 * std::cos(wr));
+                Q = Q + O * smooth(fade_len, 0.0f, sl);
                 if (frz > 0) Q = Q + Vec3{frand(fs) - 0.5f, frand(fs) - 0.5f, frand(fs) - 0.5f} * (frz * t);
                 if (stray) {
                     // Flyaway: leaves the mass outward and to one side, more toward its end.
@@ -1499,6 +1498,93 @@ bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& 
             out.color.push_back({fc.x, fc.y, fc.z});
             out.layer.push_back(std::uint8_t(c.layer));
             out.first.push_back(std::uint32_t(out.points.size()));
+        }
+    }
+    // Baby hairs (ADR-1115): a real hairline is not the edge of the lock mass but a band a few mm
+    // wide of fine, short, lighter hairs that lie on the skin in the local growth direction and
+    // curl a little. They root over the scalp mask's soft band, densest where it is half on, and
+    // take their direction from the nearest lock root.
+    const float baby = std::clamp(fo.baby_hairs, 0.0f, 4.0f);
+    if (baby > 0 && !G.cards.empty()) {
+        const std::vector<float> mask = scalp_mask_for(body, G.g);
+        const BodyPart& skin = body.parts[0];
+        std::vector<std::uint32_t> tri;
+        std::vector<double> cdf;
+        double tot = 0;
+        for (std::uint32_t t = 0; t + 2 < skin.index_count; t += 3) {
+            const std::uint32_t a = body.indices[skin.first_index + t], b = body.indices[skin.first_index + t + 1], c = body.indices[skin.first_index + t + 2];
+            const float lo = std::min({mask[a], mask[b], mask[c]}), hi = std::max({mask[a], mask[b], mask[c]});
+            if (hi <= 0.02f || lo >= 0.97f) continue; // the band: neither bare skin nor full scalp
+            tot += double(math::length(math::cross(body.positions[b] - body.positions[a], body.positions[c] - body.positions[a])) * 0.5f);
+            tri.push_back(t);
+            cdf.push_back(tot);
+        }
+        // Lock roots and their growth directions on the skin.
+        std::vector<Vec3> lr, ld;
+        for (const Card& c : G.cards) {
+            if (c.p.size() < 3) continue;
+            const Vec3 n = G.sdf.grad(c.p[1]);
+            const Vec3 d = c.p[2] - c.p[1];
+            lr.push_back(c.p[1]);
+            ld.push_back(unit_or(d - n * math::dot(d, n), Vec3{0, -1, 0}));
+        }
+        std::uint32_t bs = 0xBAB1u + options.seed * 104729u;
+        const int want = int(std::round(3000.0f * baby * density));
+        for (int tries = 0, made = 0; !tri.empty() && made < want && tries < want * 12 && out.fibres() < fo.max_fibres; ++tries) {
+            const double pick = double(frand(bs)) * tot;
+            const std::size_t k = std::min<std::size_t>(std::size_t(std::lower_bound(cdf.begin(), cdf.end(), pick) - cdf.begin()), tri.size() - 1);
+            const std::uint32_t t = tri[k];
+            const std::uint32_t ia = body.indices[skin.first_index + t], ib = body.indices[skin.first_index + t + 1], ic = body.indices[skin.first_index + t + 2];
+            float u = frand(bs), v = frand(bs);
+            if (u + v > 1) u = 1 - u, v = 1 - v;
+            const float w = 1 - u - v;
+            const float m = mask[ia] * w + mask[ib] * u + mask[ic] * v;
+            if (m <= 0.02f || frand(bs) > 4.0f * m * (1.0f - m) + 0.1f * m) continue;
+            Vec3 X = body.positions[ia] * w + body.positions[ib] * u + body.positions[ic] * v;
+            X = X - G.sdf.grad(X) * G.sdf.sample(X);
+            std::size_t best = 0;
+            float bd = 1e30f;
+            for (std::size_t i = 0; i < lr.size(); ++i) {
+                const Vec3 e = lr[i] - X;
+                const float d2 = math::dot(e, e);
+                if (d2 < bd) bd = d2, best = i;
+            }
+            Vec3 n = G.sdf.grad(X);
+            Vec3 d = unit_or(ld[best] - n * math::dot(ld[best], n), Vec3{0, -1, 0});
+            // Fan a little about the flow, shorter toward the bare edge.
+            const float fan = (frand(bs) - 0.5f) * 0.9f;
+            d = unit_or(d * std::cos(fan) + math::cross(n, d) * std::sin(fan), d);
+            const float len = (3.0f + 12.0f * m + 6.0f * frand(bs)) * mm;
+            const float bend = (frand(bs) - 0.5f) * 2.0f / ((8.0f + 14.0f * frand(bs)) * mm); // signed curvature
+            const float rise = 0.05f + 0.2f * frand(bs);
+            const float rad0 = r_root * (0.4f + 0.2f * frand(bs));
+            const float step = std::min(seg_len, 1.0f * mm);
+            const int pts = std::max(4, int(std::ceil(len / step)) + 1);
+            for (int i = 0; i < pts; ++i) {
+                const float sl = len * float(i) / float(pts - 1), tf = float(i) / float(pts - 1);
+                const Vec3 Q = X + n * (0.2f * mm + rise * sl);
+                out.points.push_back(Q);
+                out.radius.push_back(rad0 * (1.0f - 0.75f * tf));
+                std::array<std::uint8_t, 4> j{};
+                std::array<float, 4> wt{};
+                weights_at(Q, j, wt);
+                out.skin_joints.push_back(j);
+                out.skin_weights.push_back(wt);
+                // March along the skin, turning by the curvature.
+                const float h = len / float(pts - 1);
+                X = X + d * h;
+                X = X - G.sdf.grad(X) * G.sdf.sample(X);
+                n = G.sdf.grad(X);
+                const Vec3 side = math::cross(n, d);
+                d = unit_or(d + side * (bend * h), d);
+                d = unit_or(d - n * math::dot(d, n), d);
+            }
+            const float bright = std::exp(cvar * gauss()) * 1.12f; // finer hair reads lighter
+            const Vec3 col = base * bright;
+            out.color.push_back({col.x, col.y, col.z});
+            out.layer.push_back(0);
+            out.first.push_back(std::uint32_t(out.points.size()));
+            ++made;
         }
     }
     // Roots and tips (ADR-0638) are per point in the cards' atlas; per fibre here they are left to
