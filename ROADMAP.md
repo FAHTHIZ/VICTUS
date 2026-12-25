@@ -3,9 +3,9 @@
 > Author's note: This is the honest to-do list. If something you need is not here, it is either done
 > (check the changelog) or nobody has asked for it yet, so please ask.
 
-What is still missing, in priority order. Finished work is not listed: what each subsystem does today is in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md), what changed is in [CHANGELOG.md](CHANGELOG.md), and why is in the [decision records](docs/TECHNOLOGY_DECISIONS.md).
+What is still missing, in priority order. Items that were finished recently keep their place with an [x] so the numbering stays stable; everything else that is done has moved out: what each subsystem does today is in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md), what changed is in [CHANGELOG.md](CHANGELOG.md), and why is in the [decision records](docs/TECHNOLOGY_DECISIONS.md).
 
-Legend: **[~]** in progress · **[ ]** not started · **[!]** needs hardware or access only the maintainer has.
+Legend: **[x]** done · **[~]** in progress · **[ ]** not started · **[!]** needs hardware or access only the maintainer has.
 
 ## Direction
 
@@ -16,7 +16,7 @@ Legend: **[~]** in progress · **[ ]** not started · **[!]** needs hardware or 
 
 Ranked by how many developer workflows a gap blocks and how much it erodes trust, from the code on `main` rather than older status pages. Each item lists what "done" means.
 
-1. [!] **Physical-hardware evidence.** Nothing has run on a physical Android phone, Windows GPU PC or Apple Silicon Mac, so every platform claim is unproven. Done: `tools/hardware/run_validation.sh` results for each device in [docs/HARDWARE_VALIDATION.md](docs/HARDWARE_VALIDATION.md), with frame-time captures. Outranks everything else because it decides whether the engine is usable on its targets at all; it needs devices this environment does not have.
+1. [!] **Physical-hardware evidence.** Nothing has run on a physical Android phone, Windows GPU PC or Apple Silicon Mac, so every platform claim is unproven. Done: `tools/hardware/run_validation.sh` results for each device in [docs/HARDWARE_VALIDATION.md](docs/HARDWARE_VALIDATION.md), with frame-time captures. Outranks everything else because it decides whether the engine is usable on its targets at all; it needs real devices, which is where you come in.
 2. [~] **GPU cost visibility.** Per-pass GPU milliseconds in Studio's Profiler and `gamut run --profile` on builds with the SDL 3.6 preview (ADR-0500), tested on lavapipe in the `sdl-preview` CI lane. Remaining: move the default SDL pin to 3.6.0 once released and the full suite passes on it (then timings are in every build); record a Metal run and a physical-GPU capture; optionally feed GPU time into dynamic resolution.
 3. [x] **Asset import workflow in Studio.** Model import settings got a dialog (ADR-0499), a clip list to rename, split and skip clips (ADR-0574), re-imports on the background queue (ADR-0575), applies changes to several models (ADR-0576), a per-clip loop flag that Animators and controller states follow (ADR-0588) and multi-selection in the Assets panel with bulk move, delete and import settings (ADR-0589). Open: cancelling an import that has started, ping-pong clips.
 4. [x] **Same memory in Studio as in the shipped game.** Studio and `gamut run` sample uncompressed textures while exports compress them (ADR-0435), so memory and look differ between editing and shipping. Done: a project setting that previews export compression in Studio, with a memory comparison test. Shipped in ADR-0501 (`rendering.preview_textures`, View > Texture Preview; 256 px material texture 349,524 B cooked vs 87,408 B shipped, same as the export uploads). Open: encoding the first preview off the main thread.
