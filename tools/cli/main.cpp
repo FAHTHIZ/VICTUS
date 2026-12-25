@@ -1050,6 +1050,7 @@ int cmd_body(const std::vector<std::string>& a) {
     const std::string shown_pose = p.has("pose") ? p.get("pose") : std::string{};
     // Captured motion (ADR-0623): BVH body motion and / or ARKit face curves as one extra clip.
     std::vector<anatomy::MotionClip> motion;
+    if (p.has("mocap-feet") && !p.has("mocap")) return error("--mocap-feet needs --mocap");
     if (p.has("mocap") || p.has("face")) {
         anatomy::capture::Clip clip;
         if (p.has("mocap")) {
@@ -1088,7 +1089,6 @@ int cmd_body(const std::vector<std::string>& a) {
                              double(cr.hips_drop) * 1000.0);
             }
         }
-        if (p.has("mocap-feet") && !p.has("mocap")) return error("--mocap-feet needs --mocap");
         if (p.has("face")) {
             if (p.has("no-face")) return error("--face needs the expression blend shapes (drop --no-face)");
             auto t = fs::read_text(fs::Path(p.get("face")));
