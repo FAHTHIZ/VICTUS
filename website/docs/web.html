@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web · Gamut documentation</title>
+<meta name="description" content="The experimental WebAssembly and WebGL 2 export">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Web · Gamut documentation">
+<meta property="og:description" content="The experimental WebAssembly and WebGL 2 export">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/gamut-mark.svg" alt="" width="34" height="34">Gamut <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/gamut">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="web">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a><a href="unreal-editor-parity.html" data-doc="unreal-editor-parity">Unreal editor parity</a><a href="engine-critique.html" data-doc="engine-critique">Engine critique</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="script-reference.html" data-doc="script-reference">Luau script reference</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">Gamut Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="web.html" data-doc="web">Web</a><a href="remote-compute.html" data-doc="remote-compute">Remote compute</a><a href="release-readiness.html" data-doc="release-readiness">Release readiness</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="vast.html" data-doc="vast">VAST</a><a href="technology-registry.html" data-doc="technology-registry">Technology registry</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/gamut/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/gamut/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>Web</h1>
+      <p>The experimental WebAssembly and WebGL 2 export.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/gamut/blob/main/docs/WEB.md">View the source on GitHub</a></div>
+    </header>
+    
+<blockquote>
+<p>Author's note: Send someone a link and they play your game. That is the idea. It works in headless
+Chromium today, and nowhere else has been tried yet.</p>
+</blockquote>
+<p>Gamut games can be exported as a folder that runs in a web browser (ADR-0902). Players open a link; nothing is installed.</p>
+<p>Status: <strong>experimental</strong>. The player has run the 2D and No-Code 3D templates in headless Chromium on SwiftShader (CPU WebGL 2) only. It has never been run on a real GPU, on Firefox or Safari, on a phone, or uploaded to itch.io. See &quot;Limits&quot; below.</p>
+<h2 id="export-a-game">Export a game</h2>
+<p>From Studio: File &gt; Export, choose <strong>Web browsers</strong>, pick an empty folder and press Export. The option is greyed out when this copy of Gamut has no web player (the <code>web</code> folder beside the Studio program).</p>
+<p>From the command line:</p>
+<div class="code"><pre><code>gamut<span class="w"> </span><span class="nb">export</span><span class="w"> </span>MyGame<span class="w"> </span>--out<span class="w"> </span>MyGame-web<span class="w"> </span>--target<span class="w"> </span>web
+<span class="c1"># or, with a web player from a custom build:</span>
+gamut<span class="w"> </span><span class="nb">export</span><span class="w"> </span>MyGame<span class="w"> </span>--out<span class="w"> </span>MyGame-web<span class="w"> </span>--target<span class="w"> </span>web<span class="w"> </span>--player<span class="w"> </span>build/web/bin/web
+</code></pre></div>
+<p>The folder holds <code>index.html</code>, <code>gamut_web.js</code>, <code>gamut_web.wasm</code> (about 28 MB, about 10 MB gzip-compressed) and <code>game/game.vpak</code>, plus <code>export.json</code> and the third-party notices.</p>
+<h2 id="test-it-locally">Test it locally</h2>
+<p>Browsers refuse to load WebAssembly from <code>file://</code>, so double-clicking <code>index.html</code> shows nothing. Serve the folder:</p>
+<div class="code"><pre><code>python3<span class="w"> </span>-m<span class="w"> </span>http.server<span class="w"> </span>-d<span class="w"> </span>MyGame-web<span class="w"> </span><span class="m">8000</span>
+</code></pre></div>
+<p>Then open <a href="http://localhost:8000">http://localhost:8000</a>.</p>
+<h2 id="publish-it">Publish it</h2>
+<ul>
+<li><strong>itch.io:</strong> zip the contents of the folder (with <code>index.html</code> at the top of the zip), create a project of kind &quot;HTML&quot;, upload the zip and tick &quot;This file will be played in the browser&quot;. Set the viewport to 1280x720 or enable full screen.</li>
+<li><strong>Any static host</strong> (GitHub Pages, Netlify, your own server): upload the folder as it is. Serving <code>.wasm</code> with <code>Content-Type: application/wasm</code> and gzip or brotli compression makes it start faster.</li>
+</ul>
+<p>The web player needs no special headers: it uses no threads, so <code>SharedArrayBuffer</code> and cross-origin isolation are not required.</p>
+<h2 id="build-the-web-player">Build the web player</h2>
+<p>You only need this to change the engine; release downloads include the player.</p>
+<div class="code"><pre><code>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/emscripten-core/emsdk.git<span class="w"> </span>~/emsdk
+~/emsdk/emsdk<span class="w"> </span>install<span class="w"> </span>latest<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>~/emsdk/emsdk<span class="w"> </span>activate<span class="w"> </span>latest
+<span class="nb">source</span><span class="w"> </span>~/emsdk/emsdk_env.sh
+emcmake<span class="w"> </span>cmake<span class="w"> </span>-S<span class="w"> </span>.<span class="w"> </span>-B<span class="w"> </span>build/web<span class="w"> </span>-G<span class="w"> </span>Ninja<span class="w"> </span>-DCMAKE_BUILD_TYPE<span class="o">=</span>Release<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-DGAMUT_BUILD_TOOLS<span class="o">=</span>OFF<span class="w"> </span>-DGAMUT_BUILD_TESTS<span class="o">=</span>OFF<span class="w"> </span>-DGAMUT_BUILD_SAMPLES<span class="o">=</span>OFF<span class="w"> </span>-DGAMUT_BUILD_BENCHMARKS<span class="o">=</span>OFF
+ninja<span class="w"> </span>-C<span class="w"> </span>build/web<span class="w"> </span>gamut_web
+</code></pre></div>
+<p>The output is <code>build/web/bin/web/gamut_web.{html,js,wasm}</code>. Copy that <code>web</code> folder next to <code>gamut_editor</code> (or pass it with <code>--player</code>) so Studio and <code>gamut export</code> can find it. Built and tested with Emscripten 7.0.5.</p>
+<h2 id="how-it-works">How it works</h2>
+<ul>
+<li><code>apps/web/main.cpp</code> runs the normal player (<code>player::run</code>) on <code>/game/game.vpak</code>. <code>apps/web/shell.html</code> downloads the pack with a progress bar and writes it into Emscripten's in-memory file system before <code>main</code> starts.</li>
+<li>Rendering uses the OpenGL ES 3.0 back end (ADR-0144) on WebGL 2. Shaders are the same GLSL ES 3.00 that back end generates on Android.</li>
+<li>There are no threads. The job system runs jobs inline, packs and navigation build on one thread, and the frame loop yields to the browser with <code>emscripten_sleep(0)</code> (ASYNCIFY) every frame.</li>
+<li><code>fs::user_data_dir()</code> is <code>/persist/gamut</code>, an IDBFS mount that the page loads before <code>main</code> and writes back to IndexedDB every 3 s, so saves survive a reload.</li>
+<li>The texture profile is <code>web</code>: levels above 2048 px are dropped, ASTC variants are removed, and large model textures are compressed to BC7. Where the browser has no <code>EXT_texture_compression_bptc</code> (most phones), the back end decodes BC7 on the CPU at load.</li>
+</ul>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>Only checked in headless Chromium with SwiftShader. There the 2D template matches the native player; the 3D template takes about 70 s to its first frame and runs at a few frames per second, because every pixel is shaded on the CPU. Real-GPU frame rates are unknown.</li>
+<li>Loading a scene blocks the page: without threads, asset decoding and shader compilation run on the browser's main thread.</li>
+<li>Audio starts only after the player clicks or presses a key (browser autoplay rules).</li>
+<li>No networking: ENet uses UDP, which browsers do not allow. Multiplayer templates export but cannot connect.</li>
+<li>Escape does not quit (a browser tab cannot close itself).</li>
+<li>Save games and settings are kept in the browser's IndexedDB (<code>/persist</code>), written every 3 s and when the tab is hidden. Games served from the same site (all itch.io HTML games share one origin) share that store, each in its own folder. Clearing site data deletes the saves.</li>
+<li>Native plugins are not loaded. The download is large (about 10 MB of compressed engine plus the game pack).</li>
+</ul>
+
+    <nav class="pager" aria-label="Next and previous"><a href="android.html"><span>Previous</span>Android</a><a class="next" href="remote-compute.html"><span>Next</span>Remote compute</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#export-a-game">Export a game</a></li><li class="h2"><a href="#test-it-locally">Test it locally</a></li><li class="h2"><a href="#publish-it">Publish it</a></li><li class="h2"><a href="#build-the-web-player">Build the web player</a></li><li class="h2"><a href="#how-it-works">How it works</a></li><li class="h2"><a href="#limits">Limits</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/gamut">Source code</a>
+      <a href="https://github.com/FAHTHIZ/gamut/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>
