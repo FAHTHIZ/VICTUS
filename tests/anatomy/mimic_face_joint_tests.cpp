@@ -74,14 +74,14 @@ std::size_t nearest(const Body& b, Vec3 at, std::size_t limit) {
 
 } // namespace
 
-TEST_CASE("MIMIC face joints: 42 joints on the face's own landmarks (ADR-1122)") {
+TEST_CASE("MIMIC face joints: 52 joints on the face's own landmarks (ADR-1122)") {
     const Body base = mimic::generate({});
     Body b = base;
     const auto r = mimic::add_face_joints(b);
     REQUIRE(r.ok());
-    CHECK(r.joints == 42);
-    CHECK(mimic::face_joint_names().size() == 42);
-    CHECK(b.joints.size() == base.joints.size() + 42);
+    CHECK(r.joints == 52);
+    CHECK(mimic::face_joint_names().size() == 52);
+    CHECK(b.joints.size() == base.joints.size() + 52);
     CHECK(mimic::has_face_joints(b));
     CHECK_FALSE(mimic::has_face_joints(base));
     CHECK(validate(b).empty());
@@ -159,7 +159,7 @@ TEST_CASE("MIMIC face joints: rest is unchanged, body poses match and joints mov
         return math::length(p[v] - b.positions[v]);
     };
     const Vec3 bl = b.joints[std::size_t(brow)].world_position;
-    CHECK(moved(up, bl) > 0.003f);
+    CHECK(moved(up, bl) > 0.002f); // neighbouring brow joints share the skin
     CHECK(moved(up, Vec3{-bl.x, bl.y, bl.z}) < 1e-4f);
     CHECK(moved(up, b.joints[std::size_t(find(b, "NoseTip"))].world_position) < 1e-4f);
     float most = 0;
@@ -167,7 +167,7 @@ TEST_CASE("MIMIC face joints: rest is unchanged, body poses match and joints mov
     CHECK(most < 0.0051f);
     // Pulling the lips apart moves the lips but not the teeth.
     const std::vector<Vec3> lip = skinned(b, posed(b, find(b, "LowerLip"), {}, Vec3{0, -0.004f, 0}));
-    CHECK(moved(lip, b.joints[std::size_t(find(b, "LowerLip"))].world_position) > 0.002f);
+    CHECK(moved(lip, b.joints[std::size_t(find(b, "LowerLip"))].world_position) > 0.0012f);
     float teeth = 0;
     for (const BodyPart& part : b.parts) {
         if (!part.name.starts_with("teeth") && !part.name.starts_with("gum")) continue;
@@ -175,7 +175,7 @@ TEST_CASE("MIMIC face joints: rest is unchanged, body poses match and joints mov
             teeth = std::max(teeth, math::length(lip[b.indices[i]] - b.positions[b.indices[i]]));
     }
     CHECK(teeth < 1e-5f);
-    // Neighbouring skin moves smoothly: no edge stretches by more than 2 mm under a 5 mm brow lift.
+    // Neighbouring skin moves smoothly: no edge stretches by more than 1.2 mm under a 5 mm brow lift.
     float stretch = 0;
     for (std::uint32_t i = 0; i + 2 < b.parts[0].index_count; i += 3)
         for (int e = 0; e < 3; ++e) {
@@ -183,5 +183,64 @@ TEST_CASE("MIMIC face joints: rest is unchanged, body poses match and joints mov
             stretch = std::max(stretch, std::fabs(math::length(up[p] - up[q]) - math::length(b.positions[p] - b.positions[q])));
         }
     MESSAGE("largest edge change under a 5 mm brow lift: " << stretch * 1000 << " mm");
-    CHECK(stretch < 0.002f);
+    CHECK(stretch < 0.0012f);
+}
+
+TEST_CASE("MIMIC face joints: ARKit expressions as joint poses (ADR-1123)") {
+    Body b = mimic::generate({});
+    REQUIRE(mimic::add_face_joints(b).ok());
+    const std::vector<Expression> ex = expressions(b);
+    const std::vector<mimic::FaceJointShape> fj = mimic::face_joint_shapes(b, ex);
+    REQUIRE(fj.size() == ex.size());
+    float mean = 0;
+    for (const auto& s : fj) mean += s.captured / float(fj.size());
+    const auto shape = [&](std::string_view n) -> const mimic::FaceJointShape& {
+        for (const auto& s : fj)
+            if (s.name == n) return s;
+        FAIL("missing " << n);
+        return fj.front();
+    };
+    for (const std::string_view n : {std::string_view("jawOpen"), std::string_view("mouthSmileLeft"), std::string_view("browInnerUp"),
+                                     std::string_view("eyeBlinkLeft"), std::string_view("mouthPucker"), std::string_view("eyeLookInLeft")})
+        MESSAGE(n << ": captured " << shape(n).captured << ", worst " << shape(n).max_error * 1000 << " mm");
+    MESSAGE("mean captured over " << fj.size() << " shapes: " << mean);
+    // The jaw opens by turning (about the x axis, chin down), not by sliding the lip joints.
+    const auto& jo = shape("jawOpen");
+    CHECK(std::fabs(jo.jaw_rotation.x) > 0.05f);
+    CHECK(std::fabs(jo.jaw_rotation.x) > 3.0f * std::fabs(jo.jaw_rotation.y));
+    CHECK(jo.captured > 0.4f);
+    CHECK(shape("browInnerUp").captured > 0.5f);
+    CHECK(shape("mouthSmileLeft").captured > 0.4f);
+    CHECK(shape("eyeBlinkLeft").captured > 0.4f);
+    CHECK(mean > 0.5f);
+    // A smile on the left lifts the left lip corner and leaves the right one nearly still.
+    const auto names = mimic::face_joint_names();
+    const auto idx = [&](std::string_view n) {
+        return std::size_t(std::find(names.begin(), names.end(), n) - names.begin());
+    };
+    const auto& sm = shape("mouthSmileLeft");
+    CHECK(sm.translation[idx("LipCorner.L")].y > 0.001f);
+    CHECK(math::length(sm.translation[idx("LipCorner.R")]) < 0.5f * math::length(sm.translation[idx("LipCorner.L")]));
+    // Skinning the joint pose reproduces the shape's deltas to the fit's accuracy.
+    std::vector<float> w(fj.size(), 0.0f);
+    const std::size_t smile = std::size_t(&sm - fj.data());
+    w[smile] = 1;
+    const std::vector<Vec3> p = skinned(b, mimic::face_joint_pose(b, fj, w));
+    const Expression& e = ex[smile];
+    double err = 0, tot = 0;
+    for (std::size_t i = 0; i < e.indices.size(); ++i) {
+        const Vec3 d = p[e.indices[i]] - b.positions[e.indices[i]] - e.position_deltas[i];
+        err += double(math::dot(d, d));
+        tot += double(math::dot(e.position_deltas[i], e.position_deltas[i]));
+    }
+    MESSAGE("skinned smile captured " << 1.0 - std::sqrt(err / tot) << " (linear fit " << sm.captured << ")");
+    CHECK(1.0 - std::sqrt(err / tot) > double(sm.captured) - 0.1);
+    // No weights: the rest pose.
+    std::fill(w.begin(), w.end(), 0.0f);
+    const std::vector<Vec3> r0 = skinned(b, mimic::face_joint_pose(b, fj, w));
+    float worst = 0;
+    for (std::size_t v = 0; v < r0.size(); ++v) worst = std::max(worst, math::length(r0[v] - b.positions[v]));
+    CHECK(worst < 1e-4f);
+    // Without face joints there is nothing to fit.
+    CHECK(mimic::face_joint_shapes(mimic::generate({}), ex).empty());
 }

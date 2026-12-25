@@ -1096,8 +1096,9 @@ struct ArkitTerm {
 
 // Face joints (ADR-1122): a joint-based face rig on top of the 60-joint layout, for animators who
 // pose faces with joints (as in MetaHuman or game face rigs) instead of, or as well as, the FACS
-// shapes. add_face_joints appends face_joint_names() (42 joints: brows, forehead, lids, eye
-// corners, cheeks, nose, nostrils, nasolabial folds, lips, lip corners, chin and jaw line) after
+// shapes. add_face_joints appends face_joint_names() (52 joints: brows, forehead, three upper and
+// three lower lid joints per eye, eye corners, cheeks, nose, nostrils, nasolabial folds, lips, lip
+// corners, mouth sides, chin and jaw line; ADR-1123 widened their reach) after
 // the existing joints, each under one of this face's MediaPipe landmarks, oriented like Head and
 // parented to Head or Jaw (lower lip, chin, jaw line). Their skin weights are carved out of the
 // Head and Jaw weights with smooth bumps scaled by the face's width, so the rest pose is unchanged;
@@ -1119,5 +1120,27 @@ struct FaceJointResult {
 [[nodiscard]] std::span<const std::string_view> face_joint_names() noexcept;
 [[nodiscard]] bool has_face_joints(const Body& body);
 FaceJointResult add_face_joints(Body& body, const FaceJointOptions& options = {});
+
+// Joint-driven expressions (ADR-1123): each expression as face joint moves and turns plus jaw and
+// eye turns, the least-squares fit of its vertex deltas under the body's own skin weights
+// (linearised: a bone moves a vertex by w (t + omega x (p - c))), so game runtimes can play ARKit
+// faces through bones alone or bake blend shapes for only the residual. A ridge of `smoothing`
+// times each unknown's own curvature keeps unused bones still. `translation[i]` is face joint i's
+// (face_joint_names() order) world offset, `rotation[i]` its world rotation vector (radians) about
+// its rest position; `jaw_rotation` and `eye_rotation` (0 = Eye.L) turn those joints and
+// `jaw_translation` moves the jaw (a turn about the jaw hinge is a turn plus a move). Empty
+// without face joints.
+struct FaceJointShape {
+    std::string name;
+    std::vector<math::Vec3> translation, rotation;
+    math::Vec3 jaw_rotation{}, jaw_translation{};
+    std::array<math::Vec3, 2> eye_rotation{};
+    float captured{0};  // 1 - |residual| / |deltas| over the shape's vertices and the rig's
+    float max_error{0}; // metres, worst vertex
+};
+[[nodiscard]] std::vector<FaceJointShape> face_joint_shapes(const Body& body, std::span<const Expression> shapes,
+                                                            float smoothing = 1e-3f);
+// The rest pose with weighted shapes applied (weights[i] for shapes[i]); skin() it.
+[[nodiscard]] Pose face_joint_pose(const Body& body, std::span<const FaceJointShape> shapes, std::span<const float> weights);
 
 } // namespace gamut::anatomy::mimic
