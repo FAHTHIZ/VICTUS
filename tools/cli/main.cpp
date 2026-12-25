@@ -513,6 +513,7 @@ int cmd_body(const std::vector<std::string>& a) {
         .option("hair-length", "MIMIC hair length scale, 0.3..2", "1")
         .option("beard", "MIMIC facial hair: moustache, goatee, chin_strap, short, full or long")
         .flag("face-joints", "MIMIC: add the 52 face joints and the 4-joint tongue chain (ADR-1122, ADR-1131)")
+        .flag("face-detail", "MIMIC with --face-joints: also the 27 detail face joints, 79 in all (ADR-1135)")
         .option("groom", "MIMIC: also write the hair as a strand groom (.vgroom): scalp, brows, lashes and beard (ADR-1130)")
         .option("groom-density", "strands per cm^2 of scalp for --groom", "150")
         .flag("lods", "MIMIC: bake four LODs into the GLB as MSFT_lod (ADR-0620; about 2 s)")
@@ -966,7 +967,9 @@ int cmd_body(const std::vector<std::string>& a) {
     if (p.has("face-joints")) {
         // Joint face rig after the cards so brows, lashes and beard follow the joints (ADR-1131).
         if (!mimic_model) return error("--face-joints needs --model mimic");
-        if (const auto fj = anatomy::mimic::add_face_joints(body); !fj.ok()) return error(fj.error);
+        anatomy::mimic::FaceJointOptions fo;
+        fo.detail = p.has("face-detail");
+        if (const auto fj = anatomy::mimic::add_face_joints(body, fo); !fj.ok()) return error(fj.error);
         if (const auto tj = anatomy::mimic::add_tongue_joints(body); !tj.ok()) return error(tj.error);
     }
     if (p.has("groom")) {

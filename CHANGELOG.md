@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Anatomy: `FaceJointOptions::detail` (CLI `--face-detail`) adds 27 detail face joints, 79 in all; the ARKit joint fit captures 0.620 instead of 0.560 on average and no shape gets worse (ADR-1135).
 - Anatomy: tongue joints join the ARKit face-joint fit, so `tongueOut` becomes a bone pose; fixed truncated fit rows for vertices with many influences (ADR-1134).
 - Clump-strand hair tier: one card-wide strand per clump for far LODs (ADR-1133).
 - Hair cards with a baked strand atlas generated from a strand groom, re-posed by the guide simulation (ADR-1133).

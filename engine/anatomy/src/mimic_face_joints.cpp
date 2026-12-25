@@ -62,6 +62,40 @@ constexpr FaceJointDef kDefs[] = {
     {"Jawline", 397, 172, Pool::Jaw, 50, 8},
 };
 
+// The detail tier (ADR-1135, FaceJointOptions::detail): a second lip ring (outer and inner lip
+// between the existing joints), the inner lip corners, cheekbone, lower cheek, temple, nose wing,
+// lid crease, under-eye, glabella, philtrum, chin tip and jaw angle.
+constexpr FaceJointDef kDetailDefs[] = {
+    {"Glabella", 9, 9, Pool::Head, 22, 3},
+    {"Philtrum", 164, 164, Pool::Head, 12, 2},
+    {"ChinTip", 152, 152, Pool::Jaw, 24, 5},
+    {"UpperLipOuter", 270, 40, Pool::Head, 12, 2.5f},
+    {"LowerLipOuter", 321, 91, Pool::Jaw, 12, 2.5f},
+    {"UpperLipInnerSide", 311, 81, Pool::Head, 9, 1.5f},
+    {"LowerLipInnerSide", 402, 178, Pool::Jaw, 9, 1.5f},
+    {"LipCornerInner", 308, 78, Pool::Head, 9, 2},
+    {"CheekBone", 352, 123, Pool::Head, 30, 5},
+    {"CheekLow", 367, 138, Pool::Head, 30, 6},
+    {"Temple", 389, 162, Pool::Head, 30, 4},
+    {"NoseSide", 456, 236, Pool::Head, 12, 2},
+    {"LidCrease", 257, 27, Pool::Head, 12, 1.5f},
+    {"UnderEye", 450, 230, Pool::Head, 16, 2.5f},
+    {"JawAngle", 365, 136, Pool::Jaw, 34, 7},
+};
+
+std::vector<std::string> def_names(std::span<const FaceJointDef> defs) {
+    std::vector<std::string> v;
+    for (const FaceJointDef& d : defs) {
+        if (d.left == d.right) {
+            v.emplace_back(d.name);
+        } else {
+            v.push_back(std::string(d.name) + ".L");
+            v.push_back(std::string(d.name) + ".R");
+        }
+    }
+    return v;
+}
+
 struct Placed {
     std::string name;
     Pool pool;
@@ -69,7 +103,7 @@ struct Placed {
     float radius;
 };
 
-std::vector<Placed> layout(const Body& body, float radius_scale, float* face_width) {
+std::vector<Placed> layout(const Body& body, float radius_scale, bool detail, float* face_width) {
     const auto anchors = photo_landmarks();
     const std::size_t nr = body.positions.size();
     const auto surface = [&](std::uint16_t k, Vec3& n) {
@@ -91,7 +125,9 @@ std::vector<Placed> layout(const Body& body, float radius_scale, float* face_wid
     if (face_width) *face_width = width;
     const float s = std::clamp(width / 0.096f, 0.6f, 1.6f) * 0.001f;
     std::vector<Placed> out;
-    for (const FaceJointDef& d : kDefs) {
+    std::vector<FaceJointDef> defs(std::begin(kDefs), std::end(kDefs));
+    if (detail) defs.insert(defs.end(), std::begin(kDetailDefs), std::end(kDetailDefs));
+    for (const FaceJointDef& d : defs) {
         const bool centre = d.left == d.right;
         for (int side = 0; side < (centre ? 1 : 2); ++side) {
             const Vec3 p = surface(side ? d.right : d.left, n);
@@ -106,18 +142,13 @@ std::vector<Placed> layout(const Body& body, float radius_scale, float* face_wid
 } // namespace
 
 std::span<const std::string_view> face_joint_names() noexcept {
-    static const std::vector<std::string> owned = [] {
-        std::vector<std::string> v;
-        for (const FaceJointDef& d : kDefs) {
-            if (d.left == d.right) {
-                v.emplace_back(d.name);
-            } else {
-                v.push_back(std::string(d.name) + ".L");
-                v.push_back(std::string(d.name) + ".R");
-            }
-        }
-        return v;
-    }();
+    static const std::vector<std::string> owned = def_names(kDefs);
+    static const std::vector<std::string_view> names(owned.begin(), owned.end());
+    return names;
+}
+
+std::span<const std::string_view> detail_face_joint_names() noexcept {
+    static const std::vector<std::string> owned = def_names(kDetailDefs);
     static const std::vector<std::string_view> names(owned.begin(), owned.end());
     return names;
 }
@@ -134,12 +165,12 @@ FaceJointResult add_face_joints(Body& body, const FaceJointOptions& options) {
     const std::size_t nv = body.positions.size();
     if (body.skin_joints.size() != nv || body.skin_weights.size() != nv || body.normals.size() != nv)
         return r.error = "the body's vertex streams differ in length", r;
-    const auto names = face_joint_names();
-    if (body.joints.size() + names.size() > kMaxBodyJoints) return r.error = "too many joints", r;
+    const std::size_t count = face_joint_names().size() + (options.detail ? detail_face_joint_names().size() : 0);
+    if (body.joints.size() + count > kMaxBodyJoints) return r.error = "too many joints", r;
 
     const float radius_scale = std::clamp(std::isfinite(options.radius) ? options.radius : 1.0f, 0.25f, 3.0f);
     const float strength = std::clamp(std::isfinite(options.strength) ? options.strength : 1.0f, 0.0f, 1.0f);
-    const std::vector<Placed> placed = layout(body, radius_scale, &r.face_width);
+    const std::vector<Placed> placed = layout(body, radius_scale, options.detail, &r.face_width);
 
     // Joints: oriented like the Head joint, children of Head or Jaw.
     const std::size_t first = body.joints.size();
@@ -329,6 +360,12 @@ FaceModel face_model(const Body& body) {
         if (j < 0) return {};
         add_bone(j, true);
     }
+    if (build::joint_index(body, detail_face_joint_names().front()) >= 0)
+        for (const std::string_view n : detail_face_joint_names()) {
+            const int j = build::joint_index(body, n);
+            if (j < 0) return {};
+            add_bone(j, true);
+        }
     m.face = m.bones.size();
     const int jaw = build::joint_index(body, "Jaw");
     if (jaw < 0) return {};

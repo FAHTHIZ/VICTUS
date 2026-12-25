@@ -1120,6 +1120,10 @@ struct ArkitTerm {
 struct FaceJointOptions {
     float radius{1.0f};   // scales every joint's reach (0.25 .. 3)
     float strength{1.0f}; // share of the Head/Jaw weight the joints may take (0 .. 1)
+    // ADR-1135: also add detail_face_joint_names() (27 joints: a second outer and inner lip ring,
+    // inner lip corners, cheekbones, lower cheeks, temples, nose wings, lid creases, under-eyes,
+    // glabella, philtrum, chin tip and jaw angles), 79 face joints in all, as film face rigs use.
+    bool detail{false};
 };
 struct FaceJointResult {
     std::uint32_t joints{0};   // joints added (0 on error)
@@ -1131,6 +1135,7 @@ struct FaceJointResult {
     [[nodiscard]] bool ok() const noexcept { return error.empty(); }
 };
 [[nodiscard]] std::span<const std::string_view> face_joint_names() noexcept;
+[[nodiscard]] std::span<const std::string_view> detail_face_joint_names() noexcept;
 [[nodiscard]] bool has_face_joints(const Body& body);
 FaceJointResult add_face_joints(Body& body, const FaceJointOptions& options = {});
 
@@ -1153,7 +1158,7 @@ TongueJointResult add_tongue_joints(Body& body);
 // (linearised: a bone moves a vertex by w (t + omega x (p - c))), so game runtimes can play ARKit
 // faces through bones alone or bake blend shapes for only the residual. A ridge of `smoothing`
 // times each unknown's own curvature keeps unused bones still. `translation[i]` is face joint i's
-// (face_joint_names() order) world offset, `rotation[i]` its world rotation vector (radians) about
+// (face_joint_names() order, then detail_face_joint_names() when rigged) world offset, `rotation[i]` its world rotation vector (radians) about
 // its rest position; `jaw_rotation` and `eye_rotation` (0 = Eye.L) turn those joints and
 // `jaw_translation` moves the jaw (a turn about the jaw hinge is a turn plus a move). Empty
 // without face joints.
