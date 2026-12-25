@@ -81,7 +81,7 @@ The main fidelity gaps relative to Humanoit and MetaHuman:
    `jawOpen` cannot part the lips (documented in `anatomy.hpp`).
 2. **Identity space.** The sliders are hand-tuned bone scales and girth bells, not a statistical shape
    space. Faces cannot vary like real people.
-3. **Facial rig.** There are no face joints; the expressions are procedural offsets on a closed mouth.
+3. **Facial rig.** There are no face joints; the expressions are procedural offsets on a closed mouth. (Since ADR-1122 `mimic::add_face_joints` adds a 42-joint face rig.)
 4. **Materials.** One flat PBR material; no skin maps, eye, teeth or tongue shading profiles.
 5. **Hair.** The groom system exists but is not bound to generated bodies (brows, lashes, scalp).
 
