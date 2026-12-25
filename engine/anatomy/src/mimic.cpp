@@ -3016,6 +3016,35 @@ void apply_face(const Asset& A, const std::array<float, kFaceShapeCount>& face, 
             const Vec3 c{cx, chin.y - 24.0f * mm, chin.z - 34.0f * mm};
             d = d + Vec3{0, -3.0f * mm, 1.2f * mm} * (k * bump(q, c, {30, 16, 22}) * jaw_mask_at());
         }
+        // ADR-0793 structural ageing (Mendelson and Wong 2012; Coleman and Grover 2006): the
+        // facial fat compartments deflate and descend while the retaining ligaments hold, so
+        // tissue gathers in front of the mandibular ligament (jowls), the malar pad slides down
+        // towards the nasolabial line, the lips lose volume and the upper lip lengthens, the
+        // orbital fat bulges below the lower lid, the lateral brow and the nose tip drop and the
+        // temples hollow. Each part is a small field; -1 runs them the other way (lifted, full).
+        if (const float k = at(FaceShape::FaceAge); k != 0.0f) {
+            // Jowls: down and out, beside the chin just above the jaw line.
+            const float jw = sheet(q, cx + sx * (mh + 13.0f) * mm, mouth.y - 24.0f * mm, 15, 13, mouth.z - 34.0f * mm, 12);
+            d = d + Vec3{sx * 1.8f * mm, -3.6f * mm, 0.8f * mm} * (k * jw * jaw_mask_at());
+            // Malar descent: the cheek pad under the cheekbone slides down and slightly forward.
+            const Vec3& z = zyg[si];
+            const float ml = sheet(q, cx + sx * 0.75f * std::abs(z.x - cx), z.y - 12.0f * mm, 16, 14, z.z - 26.0f * mm, 10);
+            d = d + Vec3{0, -3.0f * mm, 0.6f * mm} * (k * ml);
+            // Lips: flatter and set back; the upper lip's skin lengthens; the corners turn down.
+            const float lip = sheet(q, cx, mouth.y - 1.0f * mm, mh + 3.0f, 10, mouth.z - 12.0f * mm, 7);
+            d = d + Vec3{0, -0.6f * mm, -1.4f * mm} * (k * lip);
+            d.y -= k * 1.2f * mm * sheet(q, cx + sx * (mh + 2.0f) * mm, mouth.y, 12, 10, mouth.z - 22.0f * mm, 8);
+            // Lower-lid bags: forward and down below each eye (the socket mask fades them at the lid).
+            const Vec3& e = eye[si];
+            const float bag = sheet(q, e.x + sx * 2.0f * mm, e.y - 21.0f * mm, 15, 8, e.z - 4.0f * mm, 8);
+            d = d + Vec3{0, -0.8f * mm, 1.6f * mm} * (k * bag);
+            // The outer brow drops; the temples hollow; the nose tip droops.
+            const Vec3& b = brow[si];
+            d.y -= k * 1.8f * mm * sheet(q, b.x + sx * 12.0f * mm, b.y, 16, 12, b.z - 22.0f * mm, 10);
+            const Vec3 t{cx + sx * 58.0f * mm, ec.y + 14.0f * mm, ec.z - 22.0f * mm};
+            d.x -= k * sx * 1.6f * mm * bump(q, t, {14, 22, 24});
+            d.y -= k * 1.6f * mm * sheet(q, cx, nose.y - 3.0f * mm, 10, 10, nose.z - 14.0f * mm, 6);
+        }
         P[p] = q + d * g;
     }
 }

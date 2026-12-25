@@ -56,6 +56,7 @@ constexpr FaceShapeInfo kFaceShapes[kFaceShapeCount] = {
     {"chin_cleft", "Chin cleft", "Face detail", 1.2f},
     {"temples", "Temples", "Face detail", 2.8f},
     {"double_chin", "Under-chin fullness", "Face detail", 3.2f},
+    {"face_age", "Facial ageing", "Age", 4.2f},
 };
 
 struct SliderValue {
