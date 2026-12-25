@@ -10691,3 +10691,13 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** `gamut_anatomy_tests` (184 cases) pass unchanged. A new case appends a 300-joint helper chain, binds vertices to joint 359, validates, exports 16-bit JOINTS_0 whose first index reads back as 359, rejects an index past the end, and checks a plain body still exports bytes. Joint arrays sized to the 60-joint layout inside the MIMIC builders (wardrobe transfer, regressors) still apply to the layout only; joints added later must be skinned by their own tools.
 
+### ADR-1122: MIMIC face joints
+
+**Status:** Accepted (2026-12-25).
+
+**Context:** MIMIC faces move only through 72 FACS shapes and the Jaw and eye joints. Game and film pipelines also pose faces with joints: MetaHuman's head carries hundreds of facial joints driven by RigLogic, and most game face rigs are 30-60 joints that animation, retargeting and motion-capture tools key directly. ADR-1121 removed the 256-joint ceiling, so a MIMIC body can carry such a rig on top of the 60-joint layout.
+
+**Decision:** `mimic::add_face_joints(body, {radius, strength})` appends `face_joint_names()`: 42 joints (8 central, 17 per side) named like the layout (`BrowMid.L`, `LipCorner.R`, `Chin`). Each sits under one MediaPipe canonical landmark of this face (`photo_landmarks()`), pushed into the skin along the interpolated normal by 1.5-8 mm, oriented like Head and parented to Head or, for the lower lip, chin and jaw line, to Jaw. A joint's weight is the bump \\((1 - t^2)^2\\), \\(t = d / r\\), with \\(r\\) 5-30 mm scaled by the outer eye corner distance over 96 mm, carved out of its parent's weight only, so rest, head and jaw poses are unchanged. When a vertex ends up with more than four influences the lightest face joint folds back into its parent, which preserves the Head:Jaw split; teeth, gums, tongue, the mouth bag and the eyeballs stay rigid. Bodies must be MIMIC cages without face joints.
+
+**Consequences:** `gamut_anatomy_tests` (2 new cases): 42 joints validate on the mean body (face width 90 mm, 13,890 vertices bound, no influence dropped), mirror within 4 mm and stack in anatomical order (brow over lids over nostrils, nose tip over upper lip over lower lip over chin). Rest moves no vertex by more than float rounding; opening the jaw 17 degrees and turning the head or neck skin within 0.006 mm of the body without the rig. Lifting `BrowMid.L` 5 mm lifts the skin over it more than 3 mm, leaves the right brow and the nose tip still and changes no edge by more than 1.5 mm; pulling `LowerLip` down leaves the teeth still. The joints are rest-pose only so far: FACS shapes and lip sync do not drive them yet.
+

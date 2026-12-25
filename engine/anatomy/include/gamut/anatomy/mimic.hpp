@@ -1094,4 +1094,30 @@ struct ArkitTerm {
 };
 [[nodiscard]] std::span<const ArkitTerm> arkit_recipe(std::string_view arkit_name) noexcept;
 
+// Face joints (ADR-1122): a joint-based face rig on top of the 60-joint layout, for animators who
+// pose faces with joints (as in MetaHuman or game face rigs) instead of, or as well as, the FACS
+// shapes. add_face_joints appends face_joint_names() (42 joints: brows, forehead, lids, eye
+// corners, cheeks, nose, nostrils, nasolabial folds, lips, lip corners, chin and jaw line) after
+// the existing joints, each under one of this face's MediaPipe landmarks, oriented like Head and
+// parented to Head or Jaw (lower lip, chin, jaw line). Their skin weights are carved out of the
+// Head and Jaw weights with smooth bumps scaled by the face's width, so the rest pose is unchanged;
+// teeth, gums, tongue, mouth bag and eyeballs stay rigid. Call on the cage (before subdivide()),
+// after any brows, lashes and beard so their cards follow the joints too.
+struct FaceJointOptions {
+    float radius{1.0f};   // scales every joint's reach (0.25 .. 3)
+    float strength{1.0f}; // share of the Head/Jaw weight the joints may take (0 .. 1)
+};
+struct FaceJointResult {
+    std::uint32_t joints{0};   // joints added (0 on error)
+    std::uint32_t vertices{0}; // vertices bound to at least one face joint
+    float face_width{0};       // outer eye corner to outer eye corner, metres
+    float folded_weight{0};    // the largest face-joint weight folded back into Head/Jaw (four-influence limit)
+    float dropped_weight{0};   // the largest other influence cut by the limit
+    std::string error;         // why nothing was added
+    [[nodiscard]] bool ok() const noexcept { return error.empty(); }
+};
+[[nodiscard]] std::span<const std::string_view> face_joint_names() noexcept;
+[[nodiscard]] bool has_face_joints(const Body& body);
+FaceJointResult add_face_joints(Body& body, const FaceJointOptions& options = {});
+
 } // namespace gamut::anatomy::mimic

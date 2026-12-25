@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Added: MIMIC face joints. `mimic::add_face_joints(body)` adds a 42-joint face rig (brows, forehead, lids, eye corners, cheeks, nose, nostrils, nasolabial folds, lips, lip corners, chin, jaw line) placed on the face's own landmarks, with weights carved from the Head and Jaw so rest, head and jaw poses skin as before within 0.01 mm (ADR-1122).
 - Changed: a body's skin joint indices are 16-bit (`anatomy::SkinJoints`), so MIMIC and mannequin bodies can carry up to 65,536 joints instead of 256; `write_glb` writes JOINTS_0 as unsigned shorts once a body has more than 256 joints and keeps bytes otherwise (ADR-1121).
 - Added: render strands can be four times finer than their guides. `Style::render_segments` (up to 255; strands up to 256 points, was 64) carries tight curls while the simulation keeps few guide points, `apply_curl` raises it instead of the guide count, and the projected-size LOD keeps enough segments for a curl the screen still resolves (ADR-1120).
 - Added: measured curl types for the groom. `apply_curl(style, CurlType::VI)` sets a style's curl from the De La Mettrie hair shape types I-VIII (curve diameter and curl index); the grown strands measure within 1-3 % of the published geometry (ADR-1119).
