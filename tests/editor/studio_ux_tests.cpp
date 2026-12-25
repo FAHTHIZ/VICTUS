@@ -6377,20 +6377,20 @@ TEST_CASE("studio find in files: search the project, open a match, replace in al
     sfs::create_directories(proj / "assets/gameplay");
     {
         std::ofstream f(proj / "assets/gameplay/door.luau", std::ios::binary);
-        f << "local speed = 2\nlocal SPEED_MAX = 9\nreturn { speed = speed }\n";
+        f << "local glide = 2\nlocal GLIDE_MAX = 9\nreturn { glide = glide }\n";
     }
     {
         std::ofstream f(proj / "assets/gameplay/lift.luau", std::ios::binary);
-        f << "local speed = 4\n";
+        f << "local glide = 4\n";
     }
 
-    h.ed->open_find_in_files("speed");
+    h.ed->open_find_in_files("glide");
     CHECK(h.ed->panel_open(editor::Panel::FindInFiles));
     auto& f = h.ed->find_in_files();
     f.include = "*.luau";
     REQUIRE(h.ed->run_find_in_files().ok());
     REQUIRE(f.report);
-    CHECK(f.report->matches.size() == 5); // case folded: SPEED_MAX too
+    CHECK(f.report->matches.size() == 5); // case folded: GLIDE_MAX too (a word the 3d template scripts never use)
     CHECK(f.report->files_matched == 2);
     h.frames(2); // the panel draws its results
 
@@ -6409,7 +6409,7 @@ TEST_CASE("studio find in files: search the project, open a match, replace in al
     CHECK(h.ed->script_cursor("gameplay/door.luau").first == 1);
 
     // A tab with unsaved edits is skipped; the other file is rewritten.
-    REQUIRE(h.ed->set_script_text("gameplay/door.luau", "local speed = 3\n").ok());
+    REQUIRE(h.ed->set_script_text("gameplay/door.luau", "local glide = 3\n").ok());
     f.replacement = "velocity";
     std::vector<std::string> skipped;
     auto r = h.ed->replace_in_project(&skipped);
@@ -6427,7 +6427,7 @@ TEST_CASE("studio find in files: search the project, open a match, replace in al
     CHECK(skipped.empty());
     sfs::last_write_time(proj / "assets/gameplay/door.luau", sfs::file_time_type::clock::now() + std::chrono::seconds(2));
     h.ed->poll_script_files();
-    CHECK(h.ed->script_text("gameplay/door.luau") == "local velocity = 2\nlocal SPEED_MAX = 9\nreturn { velocity = velocity }\n");
+    CHECK(h.ed->script_text("gameplay/door.luau") == "local velocity = 2\nlocal GLIDE_MAX = 9\nreturn { velocity = velocity }\n");
     CHECK(f.report->matches.empty());
 
     // An invalid pattern is an error shown in the panel, not a crash.
