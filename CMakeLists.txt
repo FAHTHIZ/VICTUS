@@ -12,14 +12,17 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 
-option(GAMUT_BUILD_TESTS "Build Gamut automated tests" ON)
-option(GAMUT_BUILD_SAMPLES "Build Gamut sample applications" ON)
-option(GAMUT_BUILD_BENCHMARKS "Build Gamut benchmark executables" ON)
+# A game that adds Gamut with add_subdirectory or FetchContent gets the engine only: Gamut's own
+# tests, samples and benchmarks are a third of a full build's compile time (docs/BUILDING.md).
+option(GAMUT_BUILD_TESTS "Build Gamut automated tests" ${PROJECT_IS_TOP_LEVEL})
+option(GAMUT_BUILD_SAMPLES "Build Gamut sample applications" ${PROJECT_IS_TOP_LEVEL})
+option(GAMUT_BUILD_BENCHMARKS "Build Gamut benchmark executables" ${PROJECT_IS_TOP_LEVEL})
 option(GAMUT_WARNINGS_AS_ERRORS "Treat project warnings as errors" OFF)
 option(GAMUT_WITH_GRAPHICS "Build platform, RHI, renderer and graphical tools (requires SDL3)" ON)
 # The editor, standalone player and `gamut` CLI are host tools; mobile builds ship only the engine libraries
 # that a game links into its own shared library (docs/ANDROID.md).
-if(ANDROID OR IOS OR EMSCRIPTEN)
+# A parent project that embeds Gamut links its libraries; it can turn the tools back on.
+if(ANDROID OR IOS OR EMSCRIPTEN OR NOT PROJECT_IS_TOP_LEVEL)
     set(_gamut_tools_default OFF)
 else()
     set(_gamut_tools_default ON)

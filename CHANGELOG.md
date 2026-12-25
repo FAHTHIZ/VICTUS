@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Build: Gamut works as a CMake subproject (`add_subdirectory`, FetchContent). It then builds its libraries only (tests, samples, benchmarks and tools default to OFF), finds its modules in its own source tree and shares precompiled headers correctly; `tests/embed` is a minimal example built on CI.
 - Studio: Script Editor navigation. F12 (Go > Go to Definition) jumps to where the name under the caret is declared: a local in the same script (shadowing respected), the module a `require("./...")` names, or the project script that defines a function or field of that name; Shift+F12 lists every use in the script; F2 renames a local, or a global the script defines, as one undo step. `script::symbol_at`, `script::rename_symbol` (ADR-1149).
 - Studio: notification history. The latest notification stays in the status bar (dimmed after a few seconds, with the number of newer unread ones); click it for the last 200 with their time, errors in red, Copy and Clear. `Editor::notifications` (ADR-1148).
 - Studio: background tasks. While Studio imports, checks the project, bakes lighting, exports, creates a diagnostics bundle, runs tests, pulls or pushes, or runs on Android, the status bar shows a button (the task, or "N background tasks"); its popup lists each one with how long it has run, progress where known, Show (opens its panel or dialog) and Cancel for imports, tests and the Android run. `Editor::background_tasks` (ADR-1147).

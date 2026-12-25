@@ -45,9 +45,21 @@ Measured on 2026-12-24 (2-core Linux VM, GCC 15, Debug):
 
 ## Build less
 
-- `cmake --preset studio && cmake --build --preset studio` builds only the Studio, the player and the CLI: no tests, samples or benchmarks. That skips about a quarter of a full build.
+- `cmake --preset studio && cmake --build --preset studio` builds only the Studio, the player and the CLI: no tests, samples or benchmarks. That skips about a third of a full build: on 2026-12-25, tests were 1,660 of about 5,030 compile CPU-seconds, the Studio 900, third-party code 850 and the engine libraries about 1,600.
+- Building one module and what it depends on: `-DGAMUT_MODULES=physics`, or a sparse checkout of just that module (see [MODULES.md](MODULES.md)).
 - Build only the target you are working on, for example `cmake --build build/release --target gamut_editor` or `--target gamut_physics_tests`.
 - Use the `dev` preset (Debug, `-O0`) while iterating. At `-O3`, the optimiser accounts for most of the time in large files such as `panels.cpp`; `-O2` saves almost nothing there.
+
+## Using Gamut from your own CMake project
+
+A game can add Gamut as a subproject instead of building it separately:
+
+```cmake
+add_subdirectory(path/to/gamut gamut)        # or FetchContent_MakeAvailable(gamut)
+target_link_libraries(my_game PRIVATE GAMUT::Runtime)
+```
+
+As a subproject, Gamut builds its libraries only. `GAMUT_BUILD_TESTS`, `GAMUT_BUILD_SAMPLES`, `GAMUT_BUILD_BENCHMARKS` and `GAMUT_BUILD_TOOLS` default to OFF; set any of them to ON before `add_subdirectory` to get them back. `GAMUT_MODULES` works the same way, so `set(GAMUT_MODULES physics)` builds core, ecs, scene, gameplay and physics: 266 build steps instead of about 1,980 for a full top-level build (2-core VM, 2026-12-25). Without `GAMUT_MODULES`, the default subproject build is about 1,350 steps. [tests/embed](../tests/embed/CMakeLists.txt) is a minimal example, and CI builds and runs it.
 
 ## Known remaining costs
 
