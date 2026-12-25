@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Build: pick engine modules with `-DGAMUT_MODULES=physics,audio` (dependencies are added and only their third-party libraries are fetched), and download only those folders with `tools/components/get_gamut.py clone physics`; a physics checkout is 2.6 MB and 315 build steps instead of 224 MB and about 1,970 (ADR-1139, docs/MODULES.md).
 - Anatomy: GNM Head, Google's Apache-2.0 scan-learned head (skin, eyes, teeth, gums, tongue; 126 identity and 68 FACS shapes plus the 52 ARKit shapes) baked into the engine as `gamut::anatomy::gnm`, with skinned GLB export; verified against GNM's own forward pass (ADR-1138).
 - Fixed: `gamut body --parents ... --sex 1` and `--heritage ... --sex` were rejected as mannequin options although the child's or person's sex is a MIMIC design-tool input (ADR-0794, ADR-0792).
 - Groom: elliptical hair fibres in the reference fibre BSDF (`Params::ellipse`, `ellipse_angle`; Marschner 2003 TRT index), so glints vary fibre to fibre; used by the MIMIC review renderer (ADR-1136).

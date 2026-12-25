@@ -10877,3 +10877,15 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** Gamut has a second, higher-detail, permissively licensed head with mouth interior and eyes that is verified against GNM's forward pass (mean under 0.06 mm, max under 0.25 mm after quantisation; case 0 exact). It is C++ API only until the CLI and Creator use it; it has no textures or hair, and its jaw is expression-driven. Limits are in KNOWN_LIMITATIONS.md. Next steps: `gamut head --model gnm`, a Creator tab, and GNM Prediction as a remote-compute job feeding identity and expression.
 
+### ADR-1139: Selectable engine modules and sparse downloads
+
+**Status:** Accepted (2026-12-25). Related to BUILDING.md; user guide in [MODULES.md](MODULES.md).
+
+**Context:** A full checkout is about 224 MB of files plus 420 MB of git history, and a full build is about 1,970 Ninja steps (roughly 35 minutes on 2 cores) with 23 fetched libraries. A developer who works on physics or audio needed all of it, because the top-level CMakeLists.txt added every module unconditionally.
+
+**Decision:** One manifest, `cmake/gamut_modules.json`, lists each module's dependencies, the third-party libraries it fetches and the folders it needs. `tools/components/manifest.py check` (CI and ctest) keeps the dependencies equal to the `gamut_add_module` DEPS. CMake reads it: `-DGAMUT_MODULES=physics,audio` configures only those modules and their dependencies and fetches only their libraries; test suites whose modules or sources are missing stay as disabled tests. `tools/components/get_gamut.py` uses the same manifest for a blob-less sparse clone of just those folders, and `add` widens it later. Studio, the player and the CLI still need every module.
+
+**Alternatives:** separate repositories or git submodules per module (history and atomic changes across modules are lost); a package manager such as vcpkg or Conan ports per module (heavier for contributors; can be layered on later); hand-maintained `GAMUT_WITH_<X>` options (36 options that drift from the graph).
+
+**Consequences:** A physics checkout is 2.6 MB of files and 3.7 MB of git data; it configures in about a second and builds in 315 steps with 5 libraries. CI builds and tests that sparse checkout in the `modules` job, so a module that reaches into a folder it does not declare fails there. A new folder a module needs must be added to its `paths` or `tests`.
+

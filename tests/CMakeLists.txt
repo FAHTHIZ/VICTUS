@@ -617,7 +617,7 @@ target_compile_definitions(gamut_audio_tests PRIVATE GAMUT_MINIAUDIO_DATA_DIR="$
 set(_gamut_anim_extra_sources)
 set(_gamut_anim_extra_deps)
 # The clip pipeline tests read the shipped GLBs with cgltf (the graphical build already has it).
-if(NOT TARGET gamut_cgltf)
+if(NOT TARGET gamut_cgltf AND EXISTS ${PROJECT_SOURCE_DIR}/engine/assets/src/cgltf_impl.c)
     add_library(gamut_cgltf STATIC ${PROJECT_SOURCE_DIR}/engine/assets/src/cgltf_impl.c)
     target_include_directories(gamut_cgltf PUBLIC ${PROJECT_SOURCE_DIR}/third_party/cgltf)
 endif()
@@ -708,14 +708,23 @@ gamut_add_test(gamut_sequencer_tests
 # packaging with split debug symbols (Linux only part), build-id-checked symbol lookup.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-    add_test(NAME gamut_release_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release_tests.py)
-    set_tests_properties(gamut_release_tools PROPERTIES LABELS "tools")
+    # Sparse checkouts (tools/components/get_gamut.py) may leave out the tools and docs.
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tools/release_tests.py AND EXISTS ${PROJECT_SOURCE_DIR}/tools/release)
+        add_test(NAME gamut_release_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release_tests.py)
+        set_tests_properties(gamut_release_tools PROPERTIES LABELS "tools")
+    endif()
     # Documentation drift (GAP-42): module map, ADR numbering, ADR citations in CHANGELOG.md.
-    add_test(NAME gamut_docs_lint COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/lint/check_docs.py ${PROJECT_SOURCE_DIR})
-    set_tests_properties(gamut_docs_lint PROPERTIES LABELS "tools")
+    if(EXISTS ${PROJECT_SOURCE_DIR}/tools/lint/check_docs.py AND EXISTS ${PROJECT_SOURCE_DIR}/docs)
+        add_test(NAME gamut_docs_lint COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/lint/check_docs.py ${PROJECT_SOURCE_DIR})
+        set_tests_properties(gamut_docs_lint PROPERTIES LABELS "tools")
+    endif()
+    # Module manifest (docs/MODULES.md) matches the gamut_add_module dependencies.
+    add_test(NAME gamut_module_manifest COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/components/manifest.py check)
+    set_tests_properties(gamut_module_manifest PROPERTIES LABELS "tools")
 endif()
 
 # Native plugin SDK (ADR-0078): one C source built as several plugin libraries.
+if(TARGET GAMUT::PluginSdk)
 foreach(mode IN ITEMS OK FAIL_INIT NEWER_API NO_ENTRY PARALLEL)
     string(TOLOWER ${mode} mode_lower)
     add_library(gamut_test_plugin_${mode_lower} MODULE plugin/test_plugin.c)
@@ -723,17 +732,20 @@ foreach(mode IN ITEMS OK FAIL_INIT NEWER_API NO_ENTRY PARALLEL)
     target_compile_definitions(gamut_test_plugin_${mode_lower} PRIVATE TEST_PLUGIN_MODE=MODE_${mode})
     set_target_properties(gamut_test_plugin_${mode_lower} PROPERTIES C_VISIBILITY_PRESET hidden PREFIX "")
 endforeach()
+endif()
 gamut_add_test(gamut_plugin_tests
     SOURCES
         plugin/plugin_tests.cpp
     DEPS GAMUT::Plugin
     LABELS plugin)
+if(TARGET GAMUT::PluginSdk)
 foreach(mode IN ITEMS OK FAIL_INIT NEWER_API NO_ENTRY PARALLEL)
     string(TOLOWER ${mode} mode_lower)
     add_dependencies(gamut_plugin_tests gamut_test_plugin_${mode_lower})
     target_compile_definitions(gamut_plugin_tests PRIVATE
         GAMUT_TEST_PLUGIN_${mode}="$<TARGET_FILE:gamut_test_plugin_${mode_lower}>")
 endforeach()
+endif()
 if(TARGET gamut_editor_tests)
     # Studio plugin loading (ADR-0192) runs the same test library inside the editor.
     add_dependencies(gamut_editor_tests gamut_test_plugin_ok)
