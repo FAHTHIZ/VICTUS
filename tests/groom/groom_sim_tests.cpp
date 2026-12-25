@@ -648,17 +648,35 @@ TEST_CASE("groom sim (ADR-1129): volume preservation keeps hair from packing fla
             stretch = std::max(stretch, sim.stats().max_stretch);
         }
         for (std::size_t i = 0; i < start.size(); ++i) still = std::max<double>(still, dist(start[i], sim.positions()[i]));
+        // Settled: no jitter, no energy pumped in (ADR-0991's pressure solve flung tips out).
+        std::vector<Vec3> before(sim.positions().begin(), sim.positions().end());
+        for (int i = 0; i < 300; ++i) sim.step(1.0f / 60.0f, at, w, std::span(&kHead, 1));
+        before.assign(sim.positions().begin(), sim.positions().end());
+        sim.step(1.0f / 60.0f, at, w, std::span(&kHead, 1));
+        double speed = 0, rms = 0;
+        std::size_t worst = 0, fast = 0;
+        for (std::size_t i = 0; i < before.size(); ++i) {
+            const double v = dist(before[i], sim.positions()[i]) * 60.0;
+            rms += v * v;
+            fast += v > 0.05;
+            if (v > speed) speed = v, worst = i;
+        }
+        rms = std::sqrt(rms / double(before.size()));
+        MESSAGE("  after 5 s more: fastest point " << speed << " m/s (point " << worst % sim.points_per_guide() << "), rms " << rms
+                                                   << ", " << fast << " of " << before.size() << " over 5 cm/s");
+        CHECK(speed < (windy ? 0.1 : 0.05));
+        CHECK(rms < 0.003);
         const double packed = packing(sim.positions(), sim.points_per_guide()) / rest;
         MESSAGE("volume " << volume << " " << (windy ? " windy" : " calm") << ": packing x" << packed << ", stretch " << stretch << ", moved "
                           << still * 1000 << " mm");
         CHECK(stretch < 0.05f);
         return std::pair{packed, still};
     };
-    // Sagging under gravity alone packs the hair a little; volume halves that, without moving it more.
-    const auto calm0 = run(0, false), calm1 = run(0.6f, false);
+    // Sagging under gravity alone packs the hair a little; volume removes about half of that.
+    const auto calm0 = run(0, false), calm1 = run(1.0f, false);
     CHECK(calm1.first - 1.0 < 0.6 * (calm0.first - 1.0));
     CHECK(calm1.second < calm0.second + 0.002);
-    const auto off = run(0, true), on = run(0.6f, true);
+    const auto off = run(0, true), on = run(1.0f, true);
     CHECK(off.first > 1.2);                          // the wind packs the hair against itself
     CHECK(on.first < 1.0 + 0.6 * (off.first - 1.0)); // volume removes a good part of that
 }

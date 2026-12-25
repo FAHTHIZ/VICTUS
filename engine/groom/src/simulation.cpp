@@ -334,6 +334,7 @@ void GuideSim::reset(const Layer& layer, std::span<const Attachment> roots) {
     guides_ = static_cast<std::uint32_t>(layer.guides.size());
     per_ = guides_ ? static_cast<std::uint32_t>(layer.guides[0].points.size()) : 0;
     rest_rho_.clear(); // volume: measured again on the new rest pose
+    push_.clear(), want_.clear();
     rest_.clear();
     rest_.reserve(std::size_t(guides_) * per_);
     for (const Guide& g : layer.guides) {
@@ -868,6 +869,8 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
     }
 }
 
+constexpr float kVolumeGain = 2.0f; // volume: push per unit of excess density (ADR-1129)
+
 void GuideSim::interact(float dt, const SimSettings& s, jobs::JobSystem* jobs) {
     const float fr = std::clamp(s.hair_friction, 0.0f, 1.0f);
     const float vol = std::clamp(s.volume, 0.0f, 1.0f);
@@ -1009,7 +1012,8 @@ void GuideSim::interact(float dt, const SimSettings& s, jobs::JobSystem* jobs) {
     }
     // Push each over-dense point down the density gradient (the trilinear field's exact gradient),
     // across its strand, by the excess as a fraction of a cell (at most a quarter cell).
-    push_.assign(pos_.size(), Vec3{});
+    if (push_.size() != pos_.size()) push_.assign(pos_.size(), Vec3{});
+    if (want_.size() != pos_.size()) want_.assign(pos_.size(), Vec3{});
     const float tol = std::max(s.volume_tolerance, 0.0f);
     const auto press = [&](std::size_t g0, std::size_t g1) {
         for (std::size_t g = g0; g < g1; ++g)
@@ -1020,6 +1024,7 @@ void GuideSim::interact(float dt, const SimSettings& s, jobs::JobSystem* jobs) {
                 float rho = 0;
                 for (int c = 0; c < 8; ++c) rho += cb[corner[c] * kC] * w[c];
                 const float limit = rest_rho_[i] * (1.0f + tol);
+                want_[i] = Vec3{};
                 if (!(rest_rho_[i] > 0) || rho <= limit) continue;
                 const Vec3 l = (pos_[i] - origin) * inv;
                 const float fx = std::clamp(l.x - std::floor(l.x), 0.0f, 1.0f), fy = std::clamp(l.y - std::floor(l.y), 0.0f, 1.0f),
@@ -1036,8 +1041,15 @@ void GuideSim::interact(float dt, const SimSettings& s, jobs::JobSystem* jobs) {
                 grad = grad - tg * math::dot(grad, tg);
                 const float gl = len(grad);
                 if (!(gl > 1e-6f)) continue;
+                // Eased in over the first tolerance band, so a point at the threshold is not
+                // pushed one frame and left alone the next.
+                const float over = (rho - limit) / std::max(rest_rho_[i] * std::max(tol, 0.05f), 1e-6f);
+                const float ease = std::min(over, 1.0f) * std::min(over, 1.0f);
                 const float excess = (rho - limit) / rho;
-                push_[i] = grad * (-std::min(vol * excess, 0.25f) * cell / gl);
+                // Near a density peak the gradient turns over between cells: there the push has
+                // no clear way out, so it fades instead of flipping a point back and forth.
+                const float clear = std::min(gl * cell / (rho * 0.05f), 1.0f);
+                want_[i] = grad * (-std::min(kVolumeGain * vol * excess * ease, 0.25f) * clear * cell / gl);
             }
     };
     if (jobs && guides_ >= 128)
@@ -1046,9 +1058,15 @@ void GuideSim::interact(float dt, const SimSettings& s, jobs::JobSystem* jobs) {
         press(0, guides_);
     // Mostly a position projection: 30 % of the push becomes velocity, so packed hair springs
     // back out without the push pumping energy into the groom.
+    // The push is low-passed over a few ticks: on its own it flips direction between
+    // neighbouring tips frame to frame and keeps settled hair chattering.
     for (std::size_t i = 0; i < pos_.size(); ++i) {
+        push_[i] = push_[i] + (want_[i] - push_[i]) * 0.15f;
         pos_[i] = pos_[i] + push_[i];
-        prev_[i] = prev_[i] + push_[i] * 0.7f;
+        prev_[i] = prev_[i] + push_[i] * 0.85f;
+        // Hair-hair contact is inelastic: points being pressed lose part of their velocity, which
+        // stops packed tips oscillating about the density they are pushed to.
+        if (math::dot(want_[i], want_[i]) > 0) prev_[i] = prev_[i] + (pos_[i] - prev_[i]) * (0.3f * vol);
     }
 }
 

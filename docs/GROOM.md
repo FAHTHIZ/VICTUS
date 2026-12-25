@@ -169,7 +169,7 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Studio: in-panel preview, viewport brush tool, live LOD readout | planned |
 | Head follow, grid hair friction, sag-free styling, body capsules (ADR-0981) | done |
 | Roots follow morph targets and expressions (ADR-0991) | done |
-| Volume preservation (grid pressure solve) | tried, not adopted (ADR-0991); needs strand-space density targets |
+| Volume preservation (grid pressure solve) | tried, not adopted (ADR-0991); per-point rest-density targets adopted in ADR-1129 |
 | GPU interpolation from guides (ADR-0982) | done |
 | Release benchmarks per tier on GPU hardware | planned |
 | Deep opacity map for strand sun shadows (ADR-0986) | done |
