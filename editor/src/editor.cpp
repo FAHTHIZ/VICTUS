@@ -2558,7 +2558,21 @@ Status Editor::render(rhi::CommandBuffer& cmd) {
     }
     HiddenDrawables hidden; // editor-only hide (audit E2), restored when this frame is recorded
     hide_editor_hidden(hidden);
+    // Per-draw Frame Debugger (ADR-1156): record the viewport's draws while the panel is open.
+    const bool record_draws = show_frame_debugger_;
+    if (record_draws) {
+        rhi::DrawCaptureDesc cap;
+        if (frame_debug_draw_) {
+            cap.stop_pass = frame_debug_pass_;
+            cap.stop_after = *frame_debug_draw_;
+        }
+        gpu_.device().begin_draw_capture(std::move(cap));
+    }
     auto stats = view_->render(cmd, s, *cache_, viewport_tex_, w, h, opt);
+    if (record_draws) {
+        rhi::DrawCapture drawn = gpu_.device().end_draw_capture();
+        if (!frame_draws_frozen_) frame_draws_ = std::move(drawn);
+    }
     if (!stats) return std::move(stats).error();
     last_view_stats_ = *stats;
     GAMUT_TRY_STATUS(render_extra_viewports(cmd)); // ADR-1065

@@ -2120,6 +2120,17 @@ public:
     void set_frame_debug_frozen(bool frozen);
     [[nodiscard]] bool frame_debug_captured() const;
     [[nodiscard]] rhi::TextureHandle frame_debug_texture() const;
+    // Per-draw Frame Debugger (ADR-1156). While the panel is open every viewport draw is
+    // recorded (frozen with the pass list). Selecting a draw of the selected pass steps through
+    // it: later draws of that pass are skipped, so the pass's captured target, and the viewport,
+    // show the frame up to and including that draw. nullopt draws the whole pass again.
+    [[nodiscard]] const rhi::DrawCapture& frame_draws() const noexcept { return frame_draws_; }
+    [[nodiscard]] std::vector<const rhi::DrawRecord*> frame_pass_draws(std::string_view pass) const;
+    void frame_debug_select_draw(std::optional<std::uint32_t> index);
+    [[nodiscard]] std::optional<std::uint32_t> frame_debug_draw() const noexcept { return frame_debug_draw_; }
+    // Moves the selected draw by `delta` within the selected pass (clamped; selects the first or
+    // last draw when none is selected).
+    void frame_debug_step(int delta);
     [[nodiscard]] bool vcs_error() const noexcept { return vcs_message_is_error_; }
     // The open scene's file as a repository path ("" without a scene or repository).
     [[nodiscard]] std::string vcs_scene_path() const;
@@ -3324,9 +3335,13 @@ private:
     std::string android_adb_override_, android_gradle_override_;
     void draw_android_device();
     void draw_frame_debugger();
+    void draw_frame_debug_draws(const std::vector<const rhi::DrawRecord*>& draws);
     std::string frame_debug_pass_, frame_debug_resource_, frame_debug_filter_;
     std::optional<render::CompiledGraphInfo> frame_debug_frozen_;
     bool frame_debug_show_culled_{false};
+    rhi::DrawCapture frame_draws_;
+    std::optional<std::uint32_t> frame_debug_draw_;
+    bool frame_draws_frozen_{false};
     std::optional<project::VcsStatus> vcs_;
     std::chrono::steady_clock::time_point vcs_refreshed_{};
     std::string vcs_message_, vcs_commit_message_, vcs_selected_;

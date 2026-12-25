@@ -36,6 +36,7 @@
 #include <thread>
 
 #include <algorithm>
+#include <map>
 #include <iterator>
 #include <chrono>
 #include <filesystem>
@@ -5667,6 +5668,52 @@ TEST_CASE("editor: Frame Debugger lists the viewport's render passes and capture
     h.frames(2);
     CHECK(ed.frame_debug_pass().empty());
     CHECK_FALSE(ed.frame_graph().captured);
+}
+
+TEST_CASE("editor: Frame Debugger lists each pass's draws and steps through them (ADR-1156)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    auto& ed = *h.ed;
+    REQUIRE(ed.create_project(h.dir / "FrameDraws", "FrameDraws", "3d").ok());
+    h.frames(2);
+    CHECK(ed.frame_draws().draws.empty()); // closed: nothing recorded
+    ed.show_panel(editor::Panel::FrameDebugger);
+    h.frames(3);
+    const rhi::DrawCapture& cap = ed.frame_draws();
+    REQUIRE_FALSE(cap.draws.empty());
+    // The pass with the most draws.
+    std::map<std::string, std::uint32_t> per_pass;
+    for (const auto& d : cap.draws) ++per_pass[d.pass];
+    const auto busiest = std::max_element(per_pass.begin(), per_pass.end(),
+                                          [](const auto& a, const auto& b) { return a.second < b.second; });
+    const std::string pass = busiest->first;
+    const std::uint32_t count = busiest->second;
+    INFO(pass << " " << count);
+    CHECK(ed.frame_pass_draws(pass).size() == count);
+    ed.frame_debug_select_draw(0u);
+    CHECK_FALSE(ed.frame_debug_draw()); // no pass selected yet
+    ed.frame_debug_select(pass);
+    ed.frame_debug_step(1);
+    REQUIRE(ed.frame_debug_draw());
+    CHECK(*ed.frame_debug_draw() == 0);
+    ed.frame_debug_step(-5);
+    CHECK(*ed.frame_debug_draw() == 0);
+    ed.frame_debug_step(1000);
+    CHECK(*ed.frame_debug_draw() == count - 1);
+    ed.frame_debug_select_draw(0u);
+    h.frames(2);
+    CHECK(ed.frame_draws().skipped == count - 1);
+    ed.frame_debug_select_draw(std::nullopt);
+    h.frames(2);
+    CHECK(ed.frame_draws().skipped == 0);
+    // Changing pass forgets the draw; closing the panel clears the list.
+    ed.frame_debug_select_draw(0u);
+    ed.frame_debug_select({});
+    CHECK_FALSE(ed.frame_debug_draw());
+    ed.set_panel_open(editor::Panel::FrameDebugger, false);
+    h.frames(2);
+    CHECK(ed.frame_draws().draws.empty());
 }
 
 TEST_CASE("editor: keyboard shortcuts can be rebound, recorded, conflict-checked and persist (ADR-0582, audit E3)") {

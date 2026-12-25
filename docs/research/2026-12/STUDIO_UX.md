@@ -23,7 +23,7 @@ Inputs: `docs/images/studio-*.jpg` (CI captures at 1600x900, Xvfb + lavapipe, `.
   5. VCS conflict/blame/visual scene diff
   6. Asset size map/audit
   7. Data tables and curve assets
-  8. Per-draw frame debugger
+  8. Per-draw frame debugger (done, ADR-1156; remote trace download open)
   9. Device simulator
   10. Blender `.blend` import/live-link
 

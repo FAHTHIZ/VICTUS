@@ -299,6 +299,52 @@ struct DeviceHealth {
     bool lost{false};
 };
 
+// Per-draw capture for the Frame Debugger (ADR-1156). While a capture is on, every draw
+// recorded through a RenderPass is described here: the pass label (the render graph pass name,
+// set through CommandBuffer::set_timing_label), the pipeline, the counts and the state bound at
+// that moment. Recording costs a few allocations per draw, so it is off unless a tool asks.
+enum class DrawKind : std::uint8_t { Draw, Indexed, Indirect };
+[[nodiscard]] const char* to_string(DrawKind k) noexcept;
+struct DrawTextureBinding {
+    ShaderStage stage{ShaderStage::Fragment};
+    std::uint32_t slot{0};
+    std::string name; // TextureDesc::name; empty for unnamed or unknown textures
+    std::uint32_t width{0}, height{0};
+    Format format{Format::RGBA8_UNORM};
+};
+struct DrawRecord {
+    std::string pass;            // label of the pass the draw belongs to ("pass" when unlabelled)
+    std::uint32_t render_pass{0}; // render pass number in this capture, from 0
+    std::uint32_t index{0};      // draw number within its labelled pass, from 0
+    std::string pipeline;        // PipelineDesc::name of the bound pipeline
+    DrawKind kind{DrawKind::Draw};
+    std::uint32_t count{0};      // vertices or indices (indirect: 0, the GPU decides)
+    std::uint32_t instances{1};
+    std::uint32_t first{0};      // first vertex or index
+    std::int32_t vertex_offset{0};
+    std::uint32_t indirect_draws{0};
+    bool viewport_set{false}, scissor_set{false};
+    Viewport viewport;
+    Rect scissor;
+    std::uint32_t vertex_buffers{0}; // vertex buffer slots bound in this render pass
+    bool index_buffer{false};
+    IndexType index_type{IndexType::U16};
+    std::vector<DrawTextureBinding> textures; // sorted by stage, then slot
+    bool skipped{false};                      // dropped by DrawCaptureDesc::stop_after
+};
+struct DrawCaptureDesc {
+    // Step-through: in the pass labelled `stop_pass`, draws after number `stop_after` are
+    // recorded but not executed, so the pass's target shows the frame up to that draw.
+    std::string stop_pass;
+    std::uint32_t stop_after{~0u};
+    std::uint32_t max_records{20000}; // later draws still run, but are only counted
+};
+struct DrawCapture {
+    std::vector<DrawRecord> draws;
+    std::uint32_t dropped{0}; // draws past max_records
+    std::uint32_t skipped{0}; // draws not executed because of stop_after
+};
+
 class Device;
 class CommandBuffer;
 
@@ -379,6 +425,7 @@ public:
     void blit(TextureHandle src, TextureHandle dst, Filter filter = Filter::Linear);
     // Name for the GPU timings of the passes begun after this call (ADR-0500). Free when GPU
     // timing is off; the render graph sets it to each pass name.
+    // The same label names the draws of a per-draw capture (ADR-1156).
     void set_timing_label(std::string_view label);
     void submit();
     void submit_and_wait();
@@ -468,6 +515,11 @@ public:
     bool set_gpu_timing(bool enabled);
     [[nodiscard]] bool gpu_timing() const noexcept;
     [[nodiscard]] std::vector<GpuPassTiming> take_gpu_timings();
+    // Per-draw capture (ADR-1156): begin, record and render, then end to take the records.
+    // Beginning again restarts the capture. Works on every backend.
+    void begin_draw_capture(DrawCaptureDesc desc = {});
+    [[nodiscard]] DrawCapture end_draw_capture();
+    [[nodiscard]] bool draw_capture_active() const noexcept;
     // Synchronous readback of mip 0 / layer 0 (tests, screenshots, thumbnails).
     [[nodiscard]] Result<std::vector<std::uint8_t>> read_texture(TextureHandle texture);
     // Synchronous readback of `size` bytes at `offset` (0 = to the end) of a buffer (tests, debug stats).
