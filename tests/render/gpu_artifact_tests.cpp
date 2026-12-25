@@ -338,6 +338,7 @@ TEST_CASE("gpu artifacts: ghosting behind moving objects") {
         bool legacy;
     };
     for (const Config& c : configs()) {
+        std::map<std::string, TrailResult> got;
         for (const Variant v : {Variant{"tracked", 7, false, false}, Variant{"untracked", 0, false, false},
                                 Variant{"alpha_tested_legacy", 7, true, true}, Variant{"alpha_tested", 7, true, false}}) {
             Rig rig(c, W, H, [&](RenderSettings& s) {
@@ -357,7 +358,12 @@ TEST_CASE("gpu artifacts: ghosting behind moving objects") {
             };
             const TrailResult t = trail_test(rig, 20, [](int) { return front_view(); }, bg, obj, c.name() + "_moving_" + v.name);
             record_trail("moving_object", v.name, c, rig, t);
+            got[v.name] = t;
         }
+        // Regression gates relative to the same run (device-independent): motion vectors reconstruct
+        // the object, and D2 keeps doing so for alpha-tested draws.
+        CHECK(got["tracked"].object_mae < 0.5 * got["untracked"].object_mae);
+        CHECK(got["alpha_tested"].object_mae < 0.8 * got["alpha_tested_legacy"].object_mae);
     }
 }
 
@@ -370,6 +376,7 @@ TEST_CASE("gpu artifacts: thin-feature locks after a background change") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Assets a;
     for (const Config& c : configs()) {
+        std::map<std::string, double> before, after_fix;
         for (const bool legacy : {true, false}) {
             Rig rig(c, W, H, [&](RenderSettings& s) {
                 plain_settings(s);
@@ -398,7 +405,11 @@ TEST_CASE("gpu artifacts: thin-feature locks after a background change") {
             m["converged_mae"] = converged;
             save_strip(c.name() + "_lock_" + (legacy ? "legacy" : "checked"), {&after[1], &after[3], &after[6], &ref});
             record({"thin_lock", legacy ? "background_change_legacy" : "background_change", c, m});
+            (legacy ? before : after_fix) = m;
         }
+        // D3 gate: less stale-lock residue than the unchecked locks, and no worse once converged.
+        CHECK(after_fix["lock_excess_f3"] < 0.85 * before["lock_excess_f3"]);
+        CHECK(after_fix["converged_mae"] < 1.05 * before["converged_mae"]);
     }
 }
 
@@ -503,6 +514,7 @@ TEST_CASE("gpu artifacts: disocclusion behind a moving occluder") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Assets a;
     for (const Config& c : configs()) {
+        bool perspective_active = false;
         for (const bool ortho : {false, true}) {
             Rig rig(c, W, H, plain_settings);
             const auto view = [ortho](int) {
@@ -522,6 +534,10 @@ TEST_CASE("gpu artifacts: disocclusion behind a moving occluder") {
             m["occluder_mae"] = t.object_mae;
             m["static_mae"] = t.static_mae;
             record({"disocclusion", ortho ? "orthographic" : "perspective", c, m});
+            // D4 gate: wherever the device runs the perspective disocclusion test, orthographic does too.
+            const bool active = rig.renderer().stats().taa_disocclusion;
+            if (!ortho) perspective_active = active;
+            else if (perspective_active) CHECK(active);
         }
     }
 }
