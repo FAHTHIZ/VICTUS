@@ -6526,3 +6526,59 @@ TEST_CASE("studio notification history: messages are kept with their time and un
     CHECK(h.ed->notifications().empty());
     h.frames(1);
 }
+
+TEST_CASE("studio script navigation: go to definition, references and rename (ADR-1149)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Nav", "Nav", "empty").ok());
+    const sfs::path proj = h.ed->project()->root();
+    sfs::create_directories(proj / "assets/scripts/lib");
+    REQUIRE(fs::write_text_atomic(proj / "assets/scripts/lib/util.luau", "local M = {}\nfunction M.clamp_speed(v)\n    return v\nend\nreturn M\n").ok());
+    REQUIRE(fs::write_text_atomic(proj / "assets/scripts/enemy.luau", "local Enemy = {}\n\nfunction Enemy:chase(target)\n    return target\nend\n\nreturn Enemy\n").ok());
+    const std::string mover = "local util = require(\"./lib/util\")\n"
+                              "local speed = 2\n"
+                              "local function step(dt)\n"
+                              "    return util.clamp_speed(dt * speed)\n"
+                              "end\n"
+                              "function update(self, dt)\n"
+                              "    self.enemy:chase(step(dt))\n"
+                              "end\n";
+    REQUIRE(fs::write_text_atomic(proj / "assets/scripts/mover.luau", mover).ok());
+    REQUIRE(h.ed->edit_in_studio("scripts/mover.luau").ok());
+    h.frames(1);
+
+    // A local in the same script: the caret moves to its declaration.
+    auto def = h.ed->go_to_definition("scripts/mover.luau", 4, 34);
+    REQUIRE(def.ok());
+    CHECK(*def == "scripts/mover.luau");
+    h.frames(1);
+    CHECK(h.ed->script_cursor("scripts/mover.luau") == std::pair(2, 7));
+
+    // A member another script defines opens that script at the function.
+    auto other = h.ed->go_to_definition("scripts/mover.luau", 7, 17);
+    REQUIRE(other.ok());
+    CHECK(*other == "scripts/enemy.luau");
+    h.frames(1);
+    CHECK(h.ed->script_cursor("scripts/enemy.luau").first == 3);
+
+    // require("./lib/util") opens the module.
+    auto mod = h.ed->go_to_definition("scripts/mover.luau", 1, 26);
+    REQUIRE(mod.ok());
+    CHECK(*mod == "scripts/lib/util.luau");
+    CHECK_FALSE(h.ed->go_to_definition("scripts/mover.luau", 4, 5).ok()); // the `return` keyword
+
+    // References and rename.
+    auto refs = h.ed->script_symbol_at("scripts/mover.luau", 2, 8);
+    REQUIRE(refs.ok());
+    CHECK(refs->references.size() == 2);
+    auto n = h.ed->rename_script_symbol("scripts/mover.luau", 2, 8, "top_speed");
+    REQUIRE(n.ok());
+    CHECK(*n == 2);
+    CHECK(h.ed->script_text("scripts/mover.luau").find("dt * top_speed") != std::string::npos);
+    CHECK(h.ed->script_modified("scripts/mover.luau"));
+    CHECK_FALSE(h.ed->rename_script_symbol("scripts/mover.luau", 7, 17, "follow").ok()); // a member
+    CHECK_FALSE(h.ed->rename_script_symbol("scripts/mover.luau", 2, 8, "local").ok());   // a keyword
+    h.frames(2);
+}

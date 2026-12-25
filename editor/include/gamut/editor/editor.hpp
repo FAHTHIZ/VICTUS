@@ -2543,6 +2543,16 @@ public:
     [[nodiscard]] std::vector<std::string> open_scripts() const;
     [[nodiscard]] std::string active_script() const;
     [[nodiscard]] bool script_modified(std::string_view file) const;
+    // Symbol navigation (ADR-1149) in an open tab; 1-based line and UTF-8 byte column.
+    Status set_script_cursor(std::string_view file, int line, int column);
+    [[nodiscard]] Result<script::SymbolInfo> script_symbol_at(std::string_view file, int line, int column) const;
+    // F12: moves to the definition in the same script, opens the module a require("...") names,
+    // or opens the project script that defines a function or field of that name. Returns the
+    // tab key it went to.
+    Result<std::string> go_to_definition(std::string_view file, int line, int column);
+    // F2: renames a local, or a global the script defines, everywhere in the open tab as one
+    // undo step (save to apply). Returns how many occurrences changed.
+    Result<std::size_t> rename_script_symbol(std::string_view file, int line, int column, std::string_view new_name);
     // Find in Files (ADR-1144): search every text file of the project, open a result, replace in all.
     struct FindInFilesState {
         std::string query, replacement, include;
@@ -2622,7 +2632,8 @@ public:
     Status revert_script(std::string_view file);
     // Diagnostics and outline of an open tab, as of its current text.
     [[nodiscard]] script::ScriptAnalysis script_analysis(std::string_view file) const;
-    // 1-based caret line and column of an open tab ({0, 0} when not open).
+    // 1-based caret line and column (UTF-8 bytes, as the Luau parser counts) of an open tab
+    // ({0, 0} when not open).
     [[nodiscard]] std::pair<int, int> script_cursor(std::string_view file) const;
     // True when the file on disk changed since the tab read or saved it. Unmodified tabs
     // reload by themselves; modified ones show a bar offering Reload or Keep Mine.

@@ -8,6 +8,7 @@
 #include "widgets.hpp"
 
 #include "gamut/core/fs.hpp"
+#include "gamut/script/analysis.hpp"
 #include "gamut/script/api.hpp"
 
 #include <imgui.h>
@@ -30,6 +31,22 @@ namespace tk = ui::tokens;
 namespace sfs = std::filesystem;
 
 namespace {
+
+// TextEditor positions count glyphs; the Luau parser counts UTF-8 bytes.
+std::size_t glyph_to_byte(std::string_view line, std::size_t glyph) {
+    std::size_t b = 0;
+    for (std::size_t g = 0; g < glyph && b < line.size(); ++g) {
+        ++b;
+        while (b < line.size() && (static_cast<unsigned char>(line[b]) & 0xC0u) == 0x80u) ++b;
+    }
+    return b;
+}
+std::size_t byte_to_glyph(std::string_view line, std::size_t byte) {
+    std::size_t g = 0;
+    for (std::size_t b = 0; b < byte && b < line.size(); ++b)
+        if ((static_cast<unsigned char>(line[b]) & 0xC0u) != 0x80u) ++g;
+    return g;
+}
 
 double now_seconds() {
     using clock = std::chrono::steady_clock;
@@ -125,6 +142,11 @@ struct Editor::ScriptEditorState {
     std::string goto_text, symbol_filter;
     bool open_goto{false}, open_symbols{false};
     std::string confirm_close; // key of a modified tab waiting for Save / Don't Save
+    // Symbol navigation (ADR-1149): the symbol the References and Rename popups are about.
+    bool open_refs{false}, open_rename{false};
+    script::SymbolInfo nav;
+    int nav_line{0}, nav_column{0};
+    std::string rename_text, rename_error;
     bool show_problems{true};
 
     const std::set<std::string>& script_api() {
@@ -412,7 +434,8 @@ std::pair<int, int> Editor::script_cursor(std::string_view file) const {
     auto* t = script_editor_->find(file);
     if (!t) return {0, 0};
     const auto p = t->editor.GetMainCursorPosition();
-    return {static_cast<int>(p.line) + 1, static_cast<int>(p.index) + 1};
+    const std::string text = t->editor.GetLineText(p.line);
+    return {static_cast<int>(p.line) + 1, static_cast<int>(glyph_to_byte(text, p.index)) + 1};
 }
 
 bool Editor::script_changed_on_disk(std::string_view file) const {
@@ -460,6 +483,7 @@ void Editor::draw_script_editor() {
     }
     ScriptEditorState::Tab* cur =
         st.active >= 0 && st.active < static_cast<int>(st.tabs.size()) ? st.tabs[static_cast<std::size_t>(st.active)].get() : nullptr;
+    bool go_definition_at_cursor = false; // F12 or Go > Go to Definition (ADR-1149)
 
     // Menu bar: file actions, edit, navigation.
     if (ImGui::BeginMenuBar()) {
@@ -502,6 +526,12 @@ void Editor::draw_script_editor() {
         if (ImGui::BeginMenu("Go", cur != nullptr)) {
             if (ImGui::MenuItem("Go to Line...", "Ctrl+G")) st.open_goto = true;
             if (ImGui::MenuItem("Go to Symbol...", "Ctrl+Shift+O", false, cur && cur->luau)) st.open_symbols = true;
+            ImGui::Separator();
+            if (ImGui::MenuItem("Go to Definition", "F12", false, cur && cur->luau)) go_definition_at_cursor = true;
+            kit::tooltip("Jump to where the name under the cursor is declared: in this script, the module a require names, or another project script");
+            if (ImGui::MenuItem("Find References", "Shift+F12", false, cur && cur->luau)) st.open_refs = true;
+            if (ImGui::MenuItem("Rename Symbol...", "F2", false, cur && cur->luau)) st.open_rename = true;
+            kit::tooltip("Rename a local or a global this script defines, everywhere in this script");
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("View", cur != nullptr)) {
@@ -545,6 +575,67 @@ void Editor::draw_script_editor() {
         if (io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_G, false)) st.open_goto = true;
         if (io.KeyCtrl && io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_O, false) && cur->luau) st.open_symbols = true;
         if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_W, false)) st.confirm_close = cur->key;
+        if (cur->luau && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F12, false)) {
+            if (io.KeyShift) st.open_refs = true;
+            else go_definition_at_cursor = true;
+        }
+        if (cur->luau && !io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_F2, false)) st.open_rename = true;
+    }
+    if (cur && go_definition_at_cursor) {
+        if (const auto at = script_cursor(cur->key); at.first > 0)
+            if (auto r = go_to_definition(cur->key, at.first, at.second); !r) notify(r.error().message, true);
+    }
+    // Find References and Rename are about the symbol under the cursor when they open.
+    if (cur && (st.open_refs || st.open_rename)) {
+        const auto at = script_cursor(cur->key);
+        auto sym = script_symbol_at(cur->key, at.first, at.second);
+        if (!sym || sym->scope == script::SymbolScope::None) {
+            notify("No name under the cursor", true);
+        } else {
+            st.nav = std::move(*sym);
+            st.nav_line = at.first;
+            st.nav_column = at.second;
+            st.rename_text = st.nav.name;
+            st.rename_error.clear();
+            ImGui::OpenPopup(st.open_refs ? "References" : "Rename Symbol");
+        }
+        st.open_refs = st.open_rename = false;
+    }
+    if (cur && ImGui::BeginPopup("References")) {
+        const char* scope = st.nav.scope == script::SymbolScope::Local    ? "local"
+                            : st.nav.scope == script::SymbolScope::Global ? "global"
+                                                                          : "member (matched by name)";
+        ImGui::TextColored(tk::kTextMuted, "%s, %s: %zu in this script", st.nav.name.c_str(), scope, st.nav.references.size());
+        ImGui::Separator();
+        for (const script::SourceRange& r : st.nav.references) {
+            const std::string text = cur->editor.GetLineText(static_cast<std::size_t>(r.line - 1));
+            std::string_view trimmed(text);
+            while (!trimmed.empty() && (trimmed.front() == ' ' || trimmed.front() == '\t')) trimmed.remove_prefix(1);
+            const bool def = st.nav.definition && *st.nav.definition == r;
+            const std::string row = std::format("{:>5}  {}{}##{}:{}", r.line, def ? "(definition) " : "", trimmed.substr(0, 90), r.line, r.column);
+            if (ImGui::Selectable(row.c_str())) {
+                (void)set_script_cursor(cur->key, r.line, r.column);
+                cur->editor.SetFocus();
+            }
+        }
+        ImGui::EndPopup();
+    }
+    if (cur && ImGui::BeginPopup("Rename Symbol")) {
+        ImGui::Text("Rename '%s' (%zu in this script)", st.nav.name.c_str(), st.nav.references.size());
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        const bool enter = ImGui::InputText("##rename", &st.rename_text, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+        if (!st.rename_error.empty()) ImGui::TextColored(tk::kDanger, "%s", st.rename_error.c_str());
+        if (enter || ImGui::Button("Rename")) {
+            if (auto r = rename_script_symbol(cur->key, st.nav_line, st.nav_column, st.rename_text); !r) {
+                st.rename_error = r.error().message;
+            } else {
+                notify(std::format("Renamed {} to {} ({} place{}); save to apply", st.nav.name, st.rename_text, *r, *r == 1 ? "" : "s"));
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
     }
 
     // Tabs.
@@ -715,6 +806,103 @@ void Editor::draw_script_editor() {
         ImGui::EndPopup();
     }
     ImGui::End();
+}
+
+// ---- symbol navigation (ADR-1149) ----------------------------------------------------------------
+
+Status Editor::set_script_cursor(std::string_view file, int line, int column) {
+    auto* t = script_editor_state().find(file);
+    if (!t) return make_error(ErrorCode::NotFound, std::format("{} is not open in the Script Editor", file));
+    const auto l = static_cast<std::size_t>(std::max(line, 1) - 1);
+    const std::string text = t->editor.GetLineText(l);
+    t->editor.SetCursor(TextEditor::DocPos(l, byte_to_glyph(text, static_cast<std::size_t>(std::max(column, 1) - 1))));
+    t->editor.ScrollToLine(l);
+    t->focus = true;
+    return {};
+}
+
+Result<script::SymbolInfo> Editor::script_symbol_at(std::string_view file, int line, int column) const {
+    if (!script_editor_) return make_error(ErrorCode::NotFound, "the Script Editor has no open files");
+    auto* t = script_editor_->find(file);
+    if (!t) return make_error(ErrorCode::NotFound, std::format("{} is not open in the Script Editor", file));
+    if (!t->luau) return make_error(ErrorCode::Unsupported, "symbol navigation works in Luau scripts");
+    return script::symbol_at(t->editor.GetText(), line, column);
+}
+
+Result<std::string> Editor::go_to_definition(std::string_view file, int line, int column) {
+    auto sym = script_symbol_at(file, line, column);
+    if (!sym) return std::move(sym).error();
+    ScriptEditorState::Tab* tab = script_editor_state().find(file);
+    // require("./module"): the file next to the script, or under assets/.
+    if (!sym->require_path.empty()) {
+        std::vector<fs::Path> candidates;
+        const fs::Path rel(sym->require_path);
+        for (const fs::Path& base : {tab->path.parent_path(), db_ ? db_->assets_dir() : fs::Path{}}) {
+            if (base.empty()) continue;
+            const fs::Path p = (base / rel).lexically_normal();
+            candidates.push_back(p);
+            candidates.push_back(fs::Path(p.string() + ".luau"));
+            candidates.push_back(fs::Path(p.string() + ".lua"));
+            candidates.push_back(p / "init.luau");
+        }
+        std::error_code ec;
+        for (const fs::Path& c : candidates)
+            if (sfs::is_regular_file(c, ec)) {
+                GAMUT_TRY_STATUS(edit_in_studio(c.string(), 1, 1));
+                return active_script();
+            }
+        return make_error(ErrorCode::NotFound, std::format("no module file for require(\"{}\")", sym->require_path));
+    }
+    if (sym->scope == script::SymbolScope::None) return make_error(ErrorCode::NotFound, "no name under the cursor");
+    if (sym->definition) {
+        GAMUT_TRY_STATUS(set_script_cursor(file, sym->definition->line, sym->definition->column));
+        return std::string(file);
+    }
+    // A global or member defined in another project script.
+    if (db_ && sym->scope != script::SymbolScope::Local) {
+        std::error_code ec;
+        std::size_t files = 0;
+        for (auto it = sfs::recursive_directory_iterator(db_->assets_dir(), sfs::directory_options::skip_permission_denied, ec);
+             it != sfs::recursive_directory_iterator() && files < 4000; it.increment(ec)) {
+            if (ec) break;
+            const fs::Path& p = it->path();
+            if (!it->is_regular_file(ec) || (p.extension() != ".luau" && p.extension() != ".lua")) continue;
+            if (sfs::equivalent(p, tab->path, ec)) continue;
+            ++files;
+            auto text = fs::read_text(p, 4u << 20);
+            if (!text) continue;
+            for (const script::ScriptSymbol& s : script::analyze_script(*text, {}).symbols) {
+                const bool match = sym->scope == script::SymbolScope::Global
+                                       ? s.name == sym->name
+                                       : s.name.size() > sym->name.size() &&
+                                             s.name.ends_with(sym->name) &&
+                                             (s.name[s.name.size() - sym->name.size() - 1] == ':' ||
+                                              s.name[s.name.size() - sym->name.size() - 1] == '.');
+                if (!match) continue;
+                GAMUT_TRY_STATUS(edit_in_studio(p.string(), s.line, 1));
+                return active_script();
+            }
+        }
+    }
+    return make_error(ErrorCode::NotFound, std::format("'{}' is not defined in this project's scripts (an engine API?)", sym->name));
+}
+
+Result<std::size_t> Editor::rename_script_symbol(std::string_view file, int line, int column, std::string_view new_name) {
+    auto sym = script_symbol_at(file, line, column);
+    if (!sym) return std::move(sym).error();
+    ScriptEditorState& st = script_editor_state();
+    ScriptEditorState::Tab* t = st.find(file);
+    auto renamed = script::rename_symbol(t->editor.GetText(), line, column, new_name);
+    if (!renamed) return std::move(renamed).error();
+    const auto [cursor_line, cursor_column] = script_cursor(file);
+    if (*renamed != t->editor.GetText()) {
+        t->editor.ReplaceAllText(*renamed); // one undo step
+        st.sync(*t);
+        t->analysis_stale = true;
+    }
+    // The caret stays on its line; a longer or shorter name before it shifts it a little.
+    (void)set_script_cursor(file, cursor_line, cursor_column);
+    return sym->references.size();
 }
 
 } // namespace gamut::editor
