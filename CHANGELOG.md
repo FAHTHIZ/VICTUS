@@ -13,6 +13,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 - Fixed: strand hair rendered dark navy at High and Ultra quality: strands were written to the depth prepass, so SSAO read a groom as one deep crevice and the blended strand passes lost their fringe; strands now stay out of the prepass (ADR-0988).
 
+- MIMIC heritage generator: pick one or more of 15 ancestral regions (any mix), a sex and a seed to get a whole plausible person (face shapes, height, limb proportions, skin tone, eye and hair colour, hair texture and style, facial hair) from population averages with full individual variation on top; `gamut body --heritage west_african=0.5,east_asian=0.5` and a Heritage card in the Character Creator (ADR-0792).
+
 ## [0.2.0-rc.1] - 2026-12-25
 
 - Editor plugins can expose draggable gizmo handles: `handle_point` in `gamut.editor.2` shows a square at a point stored in the plugin component, and dragging it in the viewport edits the point as one undo step (ADR-1071).

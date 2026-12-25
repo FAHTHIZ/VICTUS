@@ -642,6 +642,41 @@ struct Preset {
 // natural height. spread 0 gives the mean body.
 [[nodiscard]] Design random(std::uint64_t seed, float spread = 1.0f);
 
+// ---- Heritage (ADR-0792) ----------------------------------------------------------------
+// A people generator for users who are not sculptors: pick one or more ancestral regions (any mix,
+// for mixed heritage), a sex characteristic and a seed, and get a whole plausible person: body,
+// face, skin, eyes and hair texture. Each heritage is a population-average starting point drawn
+// from published anthropometry (facial proportions after Farkas et al. 2005, adult heights after
+// NCD-RisC 2016, skin reflectance after Jablonski and Chaplin 2000); a mix blends those averages by
+// weight. Individual variation (the seeded random() draw) is kept on top at full size, because the
+// variation inside any population is larger than the difference between population averages; a
+// heritage shifts where faces start, it does not fix them. The result is an ordinary Design and
+// Look: every value stays editable afterwards and nothing about heritage is stored in the .gbody.
+inline constexpr std::size_t kHeritageCount = 15;
+struct HeritageInfo {
+    std::string_view name;   // "west_african", ...
+    std::string_view label;  // "West African", ...
+    std::string_view region; // "Africa", "Europe", "Asia", "Americas", "Oceania"
+    float height_male_cm{0}, height_female_cm{0}; // adult means (NCD-RisC, born 1996)
+};
+[[nodiscard]] std::span<const HeritageInfo> heritages() noexcept;
+[[nodiscard]] int heritage_index(std::string_view name) noexcept; // -1 if unknown
+struct HeritageMix {
+    std::array<float, kHeritageCount> weight{}; // relative weights (>= 0); all 0 = the unbiased random() person
+    float sex{0};        // -1 female .. +1 male sex characteristics (body frame, face character, height, hair)
+    float strength{1};   // 0 .. 1.5: how strongly the blended heritage's average features show
+    float variation{1};  // 0 the blended average face .. 2: individual variation (random() spread)
+    std::uint64_t seed{1};
+    [[nodiscard]] bool operator==(const HeritageMix&) const noexcept = default;
+};
+// Parses "west_african=0.6,east_asian=0.4" (a bare name is weight 1) into mix.weight. Returns an
+// empty string or the error (unknown name, bad or negative number).
+[[nodiscard]] std::string parse_heritage(std::string_view spec, HeritageMix& mix);
+// The body and face of a person of `mix`: random(seed) for the individual, with the heritage's face
+// shapes, height and limb proportions blended in and the sex sliders set. Same seed, same person.
+[[nodiscard]] Design heritage_design(const HeritageMix& mix);
+// heritage_look() (declared after Look) gives the appearance that goes with it.
+
 // .gbody text, sharing the mannequin's "id value" lines: a "model mimic" line, then
 // "height", "identity.<name>", "proportion.<name>", "girth.<name>", "girth_side.<name>", "face.<name>", "face_side.<name>" (ADR-0723),
 // "brow.<name>" (non-default values only), "detail.<name>", "belly" (ADR-0650), "head_size" (ADR-0681), "asymmetry", "asymmetry_seed" and
@@ -885,6 +920,11 @@ struct Look {
 // on about a third, a hair style, length and density, and flat_color from the tone. The texture
 // size is taken from `keep`, so a preview stays as fast as it was.
 [[nodiscard]] Look random_look(std::uint64_t seed, const Look& keep = {});
+// The appearance of a heritage_design() person (ADR-0792): skin tone and warmth in the heritage's
+// range, iris and hair colours from its palettes, hair texture (straight, wavy, curly or coily), a
+// style that suits the texture and sex, freckles, brow density and facial hair. texture_size is
+// taken from `keep`. Same mix, same look.
+[[nodiscard]] Look heritage_look(const HeritageMix& mix, const Look& keep = {});
 struct LookResult {
     Look look;
     bool any{false};                   // the text had at least one look / hair line
