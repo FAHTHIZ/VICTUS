@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: Apache-2.0
+// Background Tasks (ADR-1147): one place in the status bar that lists everything Studio is doing
+// in the background (imports, the project check, the lighting bake, exports, diagnostics bundles,
+// tests, VCS pull and push, the Android pipeline), how long each has run, its progress where it
+// is known, and Show / Cancel buttons. Built from each job's own state every frame.
+#include "gamut/editor/editor.hpp"
+#include "widgets.hpp"
+
+#include "gamut/ui/style.hpp"
+
+#include <imgui.h>
+
+#include <chrono>
+#include <cfloat>
+#include <format>
+
+namespace gamut::editor {
+
+namespace tk = ui::tokens;
+
+namespace {
+
+double steady_seconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+std::string elapsed(double s) {
+    const auto t = static_cast<long long>(s);
+    if (t < 60) return std::format("{}s", t);
+    if (t < 3600) return std::format("{}m {:02}s", t / 60, t % 60);
+    return std::format("{}h {:02}m", t / 3600, (t / 60) % 60);
+}
+
+} // namespace
+
+const char* Editor::background_task_name(BackgroundTaskKind kind) noexcept {
+    switch (kind) {
+    case BackgroundTaskKind::Import: return "Importing assets";
+    case BackgroundTaskKind::ProjectCheck: return "Checking the project";
+    case BackgroundTaskKind::LightingBake: return "Baking lighting";
+    case BackgroundTaskKind::Export: return "Exporting the game";
+    case BackgroundTaskKind::DiagnosticsBundle: return "Creating a diagnostics bundle";
+    case BackgroundTaskKind::Tests: return "Running tests";
+    case BackgroundTaskKind::VcsPull: return "Pulling changes";
+    case BackgroundTaskKind::VcsPush: return "Pushing commits";
+    case BackgroundTaskKind::Android: return "Running on Android";
+    case BackgroundTaskKind::Count: break;
+    }
+    return "Background task";
+}
+
+std::vector<Editor::BackgroundTask> Editor::background_tasks() {
+    using K = BackgroundTaskKind;
+    std::vector<BackgroundTask> out;
+    const double now = steady_seconds();
+    const auto note = [&](K kind, bool running, std::string detail = {}, float fraction = -1.0f, bool cancellable = false) {
+        double& since = task_started_[static_cast<std::size_t>(kind)];
+        if (!running) {
+            since = 0.0;
+            return;
+        }
+        if (since <= 0.0) since = now;
+        out.push_back({kind, background_task_name(kind), std::move(detail), fraction, now - since, cancellable});
+    };
+    {
+        std::string detail;
+        float fraction = -1.0f;
+        bool busy = false;
+        if (imports_) {
+            const assets::ImportProgress ip = imports_->progress();
+            busy = ip.busy();
+            if (busy) {
+                fraction = ip.fraction();
+                detail = std::format("{} of {}", ip.total - ip.queued - ip.running, ip.total);
+                if (!ip.current.empty()) detail += ": " + ip.current.front();
+                if (ip.failed) detail += std::format(" ({} failed)", ip.failed);
+            }
+        }
+        note(K::Import, busy, std::move(detail), fraction, true);
+    }
+    note(K::ProjectCheck, checking_project(), "scenes, scripts and assets");
+    note(K::LightingBake, baking_lighting(), bake_scene_);
+    note(K::Export, exporting(), std::format("{} to {}", export_target_, export_output_));
+    note(K::DiagnosticsBundle, creating_bundle(), bundle_output_);
+    note(K::Tests, tests_running(), test_status_, -1.0f, true);
+    note(K::VcsPull, vcs_pulling());
+    note(K::VcsPush, vcs_pushing());
+    {
+        const bool busy = android_busy();
+        note(K::Android, busy, busy ? android_phase_name(android_phase()) : std::string{}, -1.0f, true);
+    }
+    return out;
+}
+
+Status Editor::cancel_background_task(BackgroundTaskKind kind) {
+    switch (kind) {
+    case BackgroundTaskKind::Import:
+        if (!imports_ || !imports_->progress().busy()) return make_error(ErrorCode::NotFound, "no import is running");
+        (void)imports_->cancel_all();
+        return {};
+    case BackgroundTaskKind::Tests:
+        if (!tests_running()) return make_error(ErrorCode::NotFound, "no test run is running");
+        stop_tests();
+        return {};
+    case BackgroundTaskKind::Android:
+        if (!android_busy()) return make_error(ErrorCode::NotFound, "nothing is running on Android");
+        stop_android_run(false);
+        return {};
+    default:
+        return make_error(ErrorCode::Unsupported, std::format("{} cannot be cancelled", background_task_name(kind)));
+    }
+}
+
+void Editor::show_background_task(BackgroundTaskKind kind) {
+    switch (kind) {
+    case BackgroundTaskKind::Import: show_panel(Panel::ImportQueue); break;
+    case BackgroundTaskKind::ProjectCheck: show_panel(Panel::Problems); break;
+    case BackgroundTaskKind::Export: show_export_ = true; break;
+    case BackgroundTaskKind::DiagnosticsBundle: show_bundle_ = true; break;
+    case BackgroundTaskKind::Tests: show_panel(Panel::TestRunner); break;
+    case BackgroundTaskKind::VcsPull:
+    case BackgroundTaskKind::VcsPush: show_panel(Panel::VersionControl); break;
+    case BackgroundTaskKind::Android: show_panel(Panel::AndroidDevice); break;
+    case BackgroundTaskKind::LightingBake: // progress and result go to the Console
+    case BackgroundTaskKind::Count: focus_console(); break;
+    }
+}
+
+void Editor::draw_background_tasks_button(const std::vector<BackgroundTask>& tasks) {
+    if (tasks.empty()) return;
+    std::string label;
+    if (tasks.size() == 1) {
+        const BackgroundTask& t = tasks.front();
+        label = t.kind == BackgroundTaskKind::Import && t.fraction >= 0.0f
+                    ? std::format("Importing {}", t.detail.substr(0, t.detail.find(':')))
+                    : std::format("{}...", t.label);
+    } else {
+        label = std::format("{} background tasks", tasks.size());
+    }
+    label += "##background_tasks";
+    if (ImGui::SmallButton(label.c_str())) ImGui::OpenPopup("Background Tasks");
+    kit::tooltip("What Studio is doing in the background - click for progress, Show and Cancel");
+
+    ImGui::SetNextWindowSizeConstraints(ImVec2(ImGui::GetFontSize() * 24.0f, 0), ImVec2(ImGui::GetFontSize() * 40.0f, FLT_MAX));
+    if (!ImGui::BeginPopup("Background Tasks")) return;
+    ImGui::TextColored(tk::kTextMuted, "Background Tasks");
+    ImGui::Separator();
+    for (const BackgroundTask& t : tasks) {
+        ImGui::PushID(static_cast<int>(t.kind));
+        ImGui::TextUnformatted(t.label.c_str());
+        ImGui::SameLine();
+        ImGui::TextColored(tk::kTextMuted, "%s", elapsed(t.seconds).c_str());
+        if (!t.detail.empty()) {
+            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 38.0f);
+            ImGui::TextColored(tk::kTextMuted, "%s", t.detail.c_str());
+            ImGui::PopTextWrapPos();
+        }
+        if (t.fraction >= 0.0f) ImGui::ProgressBar(t.fraction, ImVec2(-1.0f, 0.0f));
+        if (ImGui::SmallButton("Show")) {
+            show_background_task(t.kind);
+            ImGui::CloseCurrentPopup();
+        }
+        if (t.cancellable) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Cancel"))
+                if (auto st = cancel_background_task(t.kind); !st) notify(st.error().message, true);
+        }
+        ImGui::Spacing();
+        ImGui::PopID();
+    }
+    ImGui::EndPopup();
+}
+
+} // namespace gamut::editor

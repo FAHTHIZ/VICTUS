@@ -2576,6 +2576,28 @@ public:
     [[nodiscard]] std::vector<ViewportIcon> viewport_icons(math::Vec2 size);
     [[nodiscard]] bool show_viewport_icons() const noexcept { return show_icons_; }
     void set_show_viewport_icons(bool on) noexcept { show_icons_ = on; }
+    // Background Tasks (ADR-1147): every job Studio runs off the main thread or in a child
+    // process (imports, the project check, the lighting bake, exports, diagnostics bundles,
+    // tests, VCS pull and push, the Android pipeline), for the status bar's task button and
+    // popup. Built from the jobs' own state, so nothing has to register.
+    enum class BackgroundTaskKind : std::uint8_t {
+        Import, ProjectCheck, LightingBake, Export, DiagnosticsBundle, Tests, VcsPull, VcsPush, Android, Count
+    };
+    struct BackgroundTask {
+        BackgroundTaskKind kind{BackgroundTaskKind::Import};
+        std::string label;    // "Importing assets"
+        std::string detail;   // "3 of 10: textures/rock.png", a phase or a status line
+        float fraction{-1.0f}; // 0..1, negative when unknown
+        double seconds{0.0};  // how long it has been running
+        bool cancellable{false};
+    };
+    [[nodiscard]] static const char* background_task_name(BackgroundTaskKind kind) noexcept;
+    // Running tasks, in BackgroundTaskKind order. Also notes when each one started.
+    [[nodiscard]] std::vector<BackgroundTask> background_tasks();
+    // Stops imports (cancel_all), tests and the Android pipeline; the others cannot be stopped.
+    Status cancel_background_task(BackgroundTaskKind kind);
+    // Opens the panel or dialog that shows the task.
+    void show_background_task(BackgroundTaskKind kind);
     // Asset Audit (ADR-1145): what each asset adds to an export and which assets nothing uses.
     // refresh_asset_audit rebuilds it (the panel does on open and from its Refresh button).
     void refresh_asset_audit();
@@ -3137,6 +3159,8 @@ private:
     bool show_test_runner_{false};
     bool show_find_in_files_{false};
     bool show_asset_audit_{false};
+    std::array<double, static_cast<std::size_t>(BackgroundTaskKind::Count)> task_started_{}; // steady seconds, 0 = idle
+    void draw_background_tasks_button(const std::vector<BackgroundTask>& tasks);
     std::optional<assets::SizeAudit> audit_;
     bool audit_unused_only_{false};
     std::string audit_filter_;

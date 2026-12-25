@@ -6445,3 +6445,51 @@ TEST_CASE("studio viewport icons: lights and cameras are drawn and clicked as ic
     h.ed->set_show_viewport_icons(true);
     CHECK_FALSE(h.ed->viewport_icons(size).empty());
 }
+
+TEST_CASE("studio background tasks: running jobs are listed with progress, shown and cancelled (ADR-1147)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Tasks", "Tasks", "empty").ok());
+    auto* q = h.ed->import_queue();
+    REQUIRE(q != nullptr);
+    CHECK(h.ed->wait_for_imports(std::chrono::minutes(2)));
+    using K = editor::Editor::BackgroundTaskKind;
+    const auto has = [&](K kind) {
+        for (const auto& t : h.ed->background_tasks())
+            if (t.kind == kind) return true;
+        return false;
+    };
+    CHECK_FALSE(has(K::Import));
+    CHECK_FALSE(h.ed->cancel_background_task(K::Import).ok()); // nothing to cancel
+    CHECK(h.ed->cancel_background_task(K::VcsPull).error().code == ErrorCode::Unsupported);
+
+    const sfs::path tex = h.ed->project()->root() / "assets" / "textures";
+    sfs::create_directories(tex);
+    auto png = render::encode_png(render::make_checker(64, 4, 0xff3366ccu, 0xff000000u));
+    REQUIRE(png.ok());
+    REQUIRE(fs::write_atomic(tex / "a.png", *png).ok());
+    REQUIRE(fs::write_atomic(tex / "b.png", *png).ok());
+    q->set_paused(true);
+    REQUIRE(h.ed->reimport_assets().ok());
+    const auto tasks = h.ed->background_tasks();
+    REQUIRE_FALSE(tasks.empty());
+    const auto& imp = tasks.front();
+    CHECK(imp.kind == K::Import);
+    CHECK(imp.label == "Importing assets");
+    CHECK(imp.fraction >= 0.0f);
+    CHECK(imp.fraction < 1.0f);
+    CHECK(imp.cancellable);
+    CHECK(imp.detail.find(" of ") != std::string::npos);
+    h.frames(2); // the status bar shows the task button
+
+    h.ed->show_background_task(K::Import);
+    CHECK(h.ed->panel_open(editor::Panel::ImportQueue));
+    CHECK(h.ed->cancel_background_task(K::Import).ok());
+    CHECK_FALSE(q->progress().busy());
+    CHECK_FALSE(has(K::Import));
+    q->set_paused(false);
+    for (int k = 0; k < static_cast<int>(K::Count); ++k)
+        CHECK(std::string(editor::Editor::background_task_name(static_cast<K>(k))).size() > 3);
+}

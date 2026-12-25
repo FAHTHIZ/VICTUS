@@ -85,6 +85,10 @@ A `.vgraph` file is a script made of nodes instead of text (Assets > New Visual 
 - Comments: right-click the canvas > Add Comment Here, or right-click a node > Add Comment Around. Drag a frame's header to move it and every node inside it; drag its corner to resize it. Edit the text and colour in the side panel.
 - Breakpoints: select a node and press F9 (or right-click > Toggle Breakpoint). A red dot marks it. In Play mode the game stops before the node runs, the node gets a yellow outline and arrow, and the values on its pins and the graph's variables appear on the canvas and in the side panel. Continue (F5) or step (F10) in the Script Debugger.
 
+### Background tasks
+
+When Studio works in the background (importing assets, checking the project, baking lighting, exporting, creating a diagnostics bundle, running tests, pulling or pushing, or running the game on an Android phone), the status bar at the bottom shows what it is doing, or "N background tasks" when several run at once. Click it to see each task with how long it has run and, for imports, a progress bar. Show opens the panel or dialog of the task; Cancel stops imports, a test run or the Android run.
+
 ### Viewport icons
 
 In the 3D viewport, objects without a mesh show a small round icon: lights (yellow), cameras (blue), sound sources, particle emitters and reflection probes. Click an icon to select its object; the selected one gets an accent outline. Icons get smaller with distance and disappear beyond 400 m. Turn them off with View > Icons, the viewport's Show menu or "Viewport Icons" in the command palette (Ctrl+Shift+P).

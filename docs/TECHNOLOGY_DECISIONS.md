@@ -11004,3 +11004,15 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 **Alternatives:** camera-facing billboard quads in the renderer (depth-tested and visible in captures, but needs icon textures, a new pass and render-side picking); a depth test against the scene's depth buffer for the overlay (needs a GPU readback per frame); preferring a mesh hit that is nearer than the icon (more correct for hidden icons, but surprising when the icon is drawn on top of the mesh).
 
 **Consequences:** non-mesh objects can be seen and clicked in the viewport. Limits: only those five kinds have icons; 3D edit mode in the main viewport only; icons are not depth-tested, so one behind a wall still shows and wins the click; no custom per-component icons.
+
+### ADR-1147: Background tasks
+
+**Status:** Accepted (2026-12-25). Item 3 (notification and background-task centre) of the day-to-day Studio gaps in [research/2026-12/STUDIO_UX.md](research/2026-12/STUDIO_UX.md).
+
+**Context:** Studio runs long jobs off the main thread or in child processes: imports (ADR-0189), the project check, the lighting bake, exports, diagnostics bundles, tests (ADR-0850), VCS pull and push, and the Android pipeline (ADR-0980). Only imports showed in the status bar; the others were visible only in their own panel or dialog, so there was no single place to see what Studio is busy with, how long it has run or how to stop it.
+
+**Decision:** `Editor::background_tasks()` builds the list every frame from each job's own state (the import queue's progress, the futures of the check, bake, export, bundle, pull and push, the test child process and the Android phase), so jobs do not register anywhere and cannot leak an entry. Each task has a label, a detail line (import count and current file, bake scene, export target and folder, test status, Android phase), a fraction when known (imports), the seconds since it was first seen and whether it can be cancelled. `cancel_background_task` maps to the existing stops (`ImportQueue::cancel_all`, `stop_tests`, `stop_android_run` without force-stopping the app) and reports `Unsupported` for the others; `show_background_task` opens the matching panel or dialog. The status bar replaces its imports button with one button for all tasks (the task's name, or "N background tasks"), whose popup lists them with Show and Cancel.
+
+**Alternatives:** a task registry that every job registers with (one more thing for each job to get right, and it can leak an entry when a job fails early); a dockable panel (a popup from the status bar is where VS Code and JetBrains IDEs put background progress, and Studio's panel count is already high); cancellation for the bake and export (needs cancel flags threaded through `runtime` and `player`, left for later).
+
+**Consequences:** everything Studio is doing in the background is one click from the status bar. Limits: only imports, tests and the Android run can be cancelled; only imports report progress; no notification history yet; LFS lock refreshes, AI requests, Asset Store downloads and plugin jobs are not listed.

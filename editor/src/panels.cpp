@@ -1294,13 +1294,10 @@ void Editor::draw_status_bar() {
         }
         sep();
         ImGui::TextColored(tk::kTextMuted, "%zu entities", active_scene().size());
-        if (imports_) {
-            if (const auto ip = imports_->progress(); ip.busy()) {
-                sep();
-                const std::string label = std::format("Importing {}/{}##imports", ip.total - ip.queued - ip.running, ip.total);
-                if (ImGui::SmallButton(label.c_str())) show_panel(Panel::ImportQueue);
-                kit::tooltip("Assets cooking in the background - click for the Import Queue");
-            }
+        // Imports, checks, bakes, exports, tests, VCS and Android jobs (ADR-1147).
+        if (const std::vector<BackgroundTask> tasks = background_tasks(); !tasks.empty()) {
+            sep();
+            draw_background_tasks_button(tasks);
         }
         if (status_time_ > 0 && !status_line_.empty()) {
             sep();
