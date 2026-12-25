@@ -2,6 +2,7 @@
 // Window > Profiler (ADR-0061): frame-time graph and percentiles, per-scope CPU timings (systems,
 // scripts, render passes, GPU waits), memory and GPU resource counters, pause and trace recording.
 #include "gamut/editor/editor.hpp"
+#include "widgets.hpp"
 
 #include "gamut/core/log.hpp"
 #include "gamut/core/memory.hpp"
@@ -258,6 +259,7 @@ void Editor::draw_profiler() {
                 ImGui::TableNextColumn();
                 ImGui::TextUnformatted(s.name.c_str());
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("%.1f%% of the mean frame", 100.0 * s.mean_ms / frame_mean);
+                const kit::MonoFont mono; // timings: digits line up across rows
                 ImGui::TableNextColumn();
                 ImGui::Text("%.3f", s.mean_ms);
                 ImGui::TableNextColumn();

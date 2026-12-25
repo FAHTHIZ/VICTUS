@@ -152,9 +152,23 @@ void tooltip(const char* text);
 /// Fonts installed by `install_fonts` (null until then, or when loading failed).
 [[nodiscard]] ImFont* body_font();
 [[nodiscard]] ImFont* bold_font();
+/// JetBrains Mono Regular (ADR-1160), for code, logs and tabular numbers. Push it with
+/// `MonoFont` so the text keeps the current size.
+[[nodiscard]] ImFont* mono_font();
+/// Pushes the monospace font for its lifetime (nothing when fonts are not installed).
+class MonoFont {
+public:
+    MonoFont();
+    ~MonoFont();
+    MonoFont(const MonoFont&) = delete;
+    MonoFont& operator=(const MonoFont&) = delete;
 
-/// Adds Inter Medium (default) and Inter Bold, with Latin Extended, Cyrillic and Greek merged
-/// in, to the current ImGui context. Returns false (keeping the built-in font) on failure.
+private:
+    bool pushed_{false};
+};
+
+/// Adds Inter Medium (default), Inter Bold and JetBrains Mono, with Latin Extended, Cyrillic and
+/// Greek merged in, to the current ImGui context. Returns false (keeping the built-in font) on failure.
 bool install_fonts();
 
 /// Icon and tint for an asset kind (Assets panel, pickers, hierarchy).

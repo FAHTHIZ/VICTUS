@@ -18,7 +18,7 @@ cd gamut
 python3 tools/components/get_gamut.py add net # add another module later
 ```
 
-With `--depth 1` (no history) a physics checkout from GitHub is 4 MB in all, git data included, and takes a few seconds. Use `--depth 1` to skip history and `--ref v0.2.0-rc.2` for a tag. Components select larger parts:
+With `--depth 1` (no history) a physics checkout from GitHub is 4 MB in all, git data included, and takes a few seconds. Use `--depth 1` to skip history and `--ref v0.2.0-rc.1` for a tag. Components select larger parts:
 
 | Component | Contents |
 |---|---|

@@ -34,7 +34,7 @@ same runtime and the same project, so moving up a level never means starting ove
 </p>
 
 > [!WARNING]
-> Gamut is pre-release. The only tag is the 0.2.0-rc.1 release candidate, and nobody has shipped a
+> Gamut is pre-release. The only tag is the [0.2.0-rc.1 release candidate](https://github.com/FenXtD/gamut/releases/tag/v0.2.0-rc.1), and nobody has shipped a
 > game with it. It has been tested on physical NVIDIA hardware: two Tesla T4 datacenter GPUs on
 > Kaggle, using headless Vulkan (no display, swapchain or presentation). It has not yet run on a
 > consumer GPU or a phone. Other tested paths include software rendering (Mesa lavapipe and llvmpipe)
@@ -83,7 +83,10 @@ Photoshop. The "Studio screenshots" workflow retakes them whenever the UI change
 
 ## Getting the engine
 
-There are no prebuilt downloads yet, so you build from source. CMake fetches every dependency from
+Prebuilt Studio and player archives for Windows x86_64, macOS arm64 and Linux x86_64, plus the web
+build, are on the [0.2.0-rc.1 pre-release](https://github.com/FenXtD/gamut/releases/tag/v0.2.0-rc.1)
+(check them against `SHA256SUMS.txt`). They are unsigned, so Windows SmartScreen and macOS Gatekeeper
+warn on first launch. Main moves faster than the release; to build it from source, CMake fetches every dependency from
 pinned, hash-verified archives, which means no SDK sign-ins and no "works on my machine" versions.
 
 ```bash
@@ -270,7 +273,7 @@ another engine, you probably want Expert. For a row-by-row check against the Unr
 | Studio | Used daily on Linux; built but never used interactively on Windows or macOS |
 | GPUs | Physical NVIDIA Tesla T4s on Kaggle (headless Vulkan; no display/present), software rasterisers and CI's virtual Apple GPU. Consumer NVIDIA/AMD/Intel/Apple and mobile GPUs remain untested |
 | Phones | APK builds; never installed on a device |
-| Releases | 0.2.0-rc.1 (release candidate, a draft pre-release built by `release.yml` from the `v0.2.0-rc.1` tag) |
+| Releases | [0.2.0-rc.1](https://github.com/FenXtD/gamut/releases/tag/v0.2.0-rc.1) (GitHub pre-release built by `release.yml` from the `v0.2.0-rc.1` tag on `release/0.2.0`) |
 | Experimental | Particles and VFX, terrain and foliage, Sequencer, networking, traffic, procedural cities, MIMIC, groom, motion matching, project tests, RenderDoc capture, Run on Android Device, Web export. Visual scripting is beta |
 | Not started | Consoles, iOS, XR, multi-user editing |
 

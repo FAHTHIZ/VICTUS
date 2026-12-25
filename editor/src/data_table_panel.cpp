@@ -469,7 +469,12 @@ void Editor::draw_data_table_editor() {
                     } else {
                         // Edit a copy so one typing session is one undo step.
                         std::string edit = cell;
-                        if (ImGui::InputText("##v", &edit)) {
+                        bool typed = false;
+                        {
+                            const kit::MonoFont mono; // cells are data: keys, numbers and paths line up
+                            typed = ImGui::InputText("##v", &edit);
+                        }
+                        if (typed) {
                             if (!dt_editing_) {
                                 dt_checkpoint();
                                 dt_editing_ = true;

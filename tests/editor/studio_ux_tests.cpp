@@ -6866,3 +6866,35 @@ TEST_CASE("studio curve editor: keys, channels, presets, undo and save (ADR-1159
     h.ed->set_panel_open(editor::Panel::CurveEditor, false);
     h.frames(1);
 }
+
+TEST_CASE("studio code font: JetBrains Mono installs and is monospace (ADR-1160)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    ImFont* mono = nullptr;
+    ImFont* body = nullptr;
+    for (ImFont* f : ImGui::GetIO().Fonts->Fonts) {
+        if (std::string_view(f->GetDebugName()) == "JetBrains Mono") mono = f;
+        if (std::string_view(f->GetDebugName()) == "Inter Medium") body = f;
+    }
+    REQUIRE(mono);
+    REQUIRE(body);
+    CHECK(ImGui::GetIO().FontDefault == body); // the body font stays the default
+    // Every glyph the Script Editor draws advances by the same width, which TextEditor relies on.
+    const float size = 15.0f;
+    const float w_i = mono->CalcTextSizeA(size, FLT_MAX, 0.0f, "iiiiiiii").x;
+    const float w_m = mono->CalcTextSizeA(size, FLT_MAX, 0.0f, "MMMMMMMM").x;
+    const float w_c = mono->CalcTextSizeA(size, FLT_MAX, 0.0f, "\xd0\x96\xd0\x96\xd0\x96\xd0\x96\xd0\x96\xd0\x96\xd0\x96\xd0\x96").x; // Cyrillic Zhe
+    CHECK(w_i == doctest::Approx(w_m).epsilon(0.001));
+    CHECK(w_c == doctest::Approx(w_m).epsilon(0.001));
+    CHECK(body->CalcTextSizeA(size, FLT_MAX, 0.0f, "iiiiiiii").x < body->CalcTextSizeA(size, FLT_MAX, 0.0f, "MMMMMMMM").x);
+    // Studio draws code with it: open a script and run frames with the Script Editor and Console open.
+    REQUIRE(h.ed->create_project(h.dir / "Mono", "Mono", "3d").ok());
+    h.frames(1);
+    REQUIRE(h.ed->create_script("gameplay/mono"));
+    REQUIRE(h.ed->open_script("gameplay/mono.luau", 1).ok());
+    h.ed->set_panel_open(editor::Panel::Console, true);
+    h.frames(3);
+    CHECK(h.ed->panel_open(editor::Panel::ScriptEditor));
+}

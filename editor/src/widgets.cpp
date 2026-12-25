@@ -14,8 +14,17 @@
 #include <numbers>
 #include <string>
 #include <vector>
+#include <cstdint>
 #include <span>
 #include <string>
+
+namespace gamut::editor::embedded {
+// JetBrains Mono, embedded by editor/CMakeLists.txt (ADR-1160).
+std::span<const std::uint8_t> kMono();
+std::span<const std::uint8_t> kMono_latin_ext();
+std::span<const std::uint8_t> kMono_cyrillic();
+std::span<const std::uint8_t> kMono_greek();
+} // namespace gamut::editor::embedded
 
 namespace gamut::editor::kit {
 
@@ -601,11 +610,24 @@ ImFont* add_font(std::span<const unsigned char> data, const char* name, bool mer
 
 constexpr const char* kBody = "Inter Medium";
 constexpr const char* kBold = "Inter Bold";
+constexpr const char* kMono = "JetBrains Mono";
 
 } // namespace
 
 ImFont* body_font() { return find_font(kBody); }
 ImFont* bold_font() { return find_font(kBold); }
+ImFont* mono_font() { return find_font(kMono); }
+
+MonoFont::MonoFont() {
+    if (ImFont* f = mono_font()) {
+        ImGui::PushFont(f, 0.0f); // 0: keep the current size
+        pushed_ = true;
+    }
+}
+
+MonoFont::~MonoFont() {
+    if (pushed_) ImGui::PopFont();
+}
 
 bool install_fonts() {
     if (!ImGui::GetCurrentContext()) return false;
@@ -625,6 +647,11 @@ bool install_fonts() {
     }
     if (!body_ext || !bold_ext)
         GAMUT_LOG_WARN("editor", "extended glyph sets failed to load; only Latin-1 text renders");
+    // The code font is optional: without it code falls back to Inter.
+    ImFont* mono = add_font(embedded::kMono(), kMono, false);
+    const bool mono_ext = mono && add_font(embedded::kMono_latin_ext(), kMono, true) &&
+                          add_font(embedded::kMono_cyrillic(), kMono, true) && add_font(embedded::kMono_greek(), kMono, true);
+    if (!mono_ext) GAMUT_LOG_WARN("editor", "JetBrains Mono failed to load; code uses the body font");
     ImGui::GetIO().FontDefault = body;
     return true;
 }

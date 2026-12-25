@@ -13,7 +13,7 @@ Inputs: `docs/images/studio-*.jpg` (CI captures at 1600x900, Xvfb + lavapipe, `.
   4. Surfaces are nearly the same luminance (raised vs panel 1.14:1, base vs panel 1.1:1), so input fields and panel edges disappear.
   5. Hint/disabled text measures 3.3–3.8:1 and fails WCAG 4.5:1.
 - `BRAND.md` says `kAccent` is Gamut amber `#F7A33A`. That is wrong: the code uses `#F57A2E`. The brand Ink `#0A0B0D` also does not match `kSurfaceBase #131417`.
-- There is no monospace font anywhere. The console, Script Editor and profiler tables all use proportional Inter.
+- There is no monospace font anywhere. The console, Script Editor and profiler tables all use proportional Inter. (Done 2026-12-25: JetBrains Mono, ADR-1160.)
 - The parity doc is out of date. `UNREAL_EDITOR_PARITY.md` still lists Quad viewport and pilot as missing, but `extra_viewports.cpp` (ADR-1065) and "Eject Pilot" in `panels.cpp` ship.
 - Top missing day-to-day features, none of which the gap audit marks done:
   1. Project-wide find in files

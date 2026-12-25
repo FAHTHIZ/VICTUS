@@ -194,8 +194,13 @@ void Editor::draw_console_command_line() {
     };
     const ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackCompletion |
                                       ImGuiInputTextFlags_CallbackHistory;
-    if (ImGui::InputTextWithHint("##console_line", "Command or variable (help, stats, r.quality high, Tab completes)",
-                                 &console_line_, flags, callback, &st)) {
+    bool entered = false;
+    {
+        const kit::MonoFont mono;
+        entered = ImGui::InputTextWithHint("##console_line", "Command or variable (help, stats, r.quality high, Tab completes)",
+                                           &console_line_, flags, callback, &st);
+    }
+    if (entered) {
         if (!console_line_.empty()) (void)run_console_line(console_line_);
         console_line_.clear();
         console_history_pos_ = -1;

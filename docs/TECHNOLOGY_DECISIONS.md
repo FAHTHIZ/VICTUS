@@ -11160,3 +11160,15 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 **Alternatives:** reusing the Sequencer curve view (tied to tracks, entities and a timeline duration); an Inspector-only key list (exact but blind to shape); a shared graph widget for both (the right end state, but the Sequencer view also handles rotations, events and multi-track selection, so it is a refactor of its own).
 
 **Consequences:** designers shape falloffs and ramps visually and scripts read the result by path. Limits in docs/KNOWN_LIMITATIONS.md (one key selected at a time, no snapping, own undo history).
+
+### ADR-1160: JetBrains Mono for code and data in Studio
+
+**Status:** Accepted (2026-12-25). Part of the Studio reskin (ADR-1141, docs/research/2026-12/STUDIO_UX.md step 2).
+
+**Context:** Studio drew everything in proportional Inter, including code. The Script Editor's text widget (ImGuiColorTextEdit, ADR-0978) lays text out on a fixed grid sized from the width of `#`, so with Inter the caret, selection and squiggles drifted from the glyphs on lines with narrow or wide letters. Console paths, stack traces and profiler timings did not line up either. Unity, Unreal, Godot and VS Code all use a monospace face for code and logs.
+
+**Decision:** vendor JetBrains Mono Regular (SIL OFL 1.1) from Fontsource `@fontsource/jetbrains-mono` 5.2.8, Latin plus Latin Extended, Cyrillic and Greek subsets, in `third_party/fonts/jetbrains-mono`, embedded in the editor library only (`cmake/EmbedBinary.cmake`), not in the runtime, so exported games do not carry it. `kit::install_fonts` adds it as "JetBrains Mono" with the subsets merged; `kit::mono_font()` and the RAII `kit::MonoFont` push it at the current size. Inter stays the default font. Applied to the Script Editor text, Console messages and command line, Data Table Editor cells, profiler scope timings and Frame Debugger pass timings. If the font fails to load, those views fall back to Inter with a warning.
+
+**Alternatives:** Fira Code or Source Code Pro (also OFL; JetBrains Mono has a taller x-height that reads well at small sizes and is what the research recommended); a monospace build of Inter does not exist; the ImGui built-in ProggyClean (bitmap, Latin-1 only, does not scale).
+
+**Consequences:** the Script Editor caret matches the text; logs and numbers line up. About 98 KB is added to Studio. The mono face uses the body size; a separate code font size preference is not yet available (docs/KNOWN_LIMITATIONS.md).
