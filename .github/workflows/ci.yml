@@ -175,7 +175,10 @@ jobs:
         shell: bash
         run: |
           exe=build/bin/gamut_gpu_tests; [ -f "$exe" ] || exe=build/bin/${{ matrix.build_type }}/gamut_gpu_tests
-          "$exe" | grep '\[gamut\]' || true
+          # The fixture prints the backend on first use, so one fast case is enough: running the
+          # whole suite again here took 10 minutes of the Linux Release job after Test had
+          # already run it.
+          "$exe" --test-case='gpu: clear and readback' | grep '\[gamut\]' || true
       - name: GPU tests on Direct3D 12 (WARP)
         if: runner.os == 'Windows'
         # ADR-0466: Windows runners have no GPU, but DXGI enumerates the WARP software adapter, so
