@@ -3551,8 +3551,8 @@ void Editor::handle_shortcuts() {
     if (shortcut_pressed(ShortcutAction::ZoomOut)) step_ui_scale(-1);
     if (shortcut_pressed(ShortcutAction::ZoomReset)) step_ui_scale(0);
     // F2 renames the focused asset while the Assets panel has focus (as in Unity, Unreal and
-    // Godot); elsewhere it opens Help.
-    if (!assets_focused_ && shortcut_pressed(ShortcutAction::Help)) open_help();
+    // Godot), renames a symbol in the Script Editor (ADR-1149); elsewhere it opens Help.
+    if (!assets_focused_ && !script_editor_focused_ && shortcut_pressed(ShortcutAction::Help)) open_help();
     if (shortcut_pressed(ShortcutAction::PlayStop)) {
         if (editing) play();
         else stop();

@@ -7,7 +7,10 @@
 // tested without a window and reusable by `gamut check` and other tools.
 #pragma once
 
+#include "gamut/core/result.hpp"
+
 #include <cstddef>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -58,6 +61,36 @@ struct Completion {
 // `limit` entries; empty when the caret is inside a comment or string or nothing matches.
 [[nodiscard]] std::vector<Completion> complete_script(std::string_view source, std::string_view line_before_cursor,
                                                       const std::set<std::string>& api, std::size_t limit = 40);
+
+// Symbol navigation (ADR-1149): go to definition, find references and rename, within one script.
+// A range is on one line: 1-based line and columns, end exclusive, in UTF-8 bytes.
+struct SourceRange {
+    int line{1};
+    int column{1};
+    int end_column{1};
+    friend bool operator==(const SourceRange&, const SourceRange&) = default;
+};
+enum class SymbolScope : unsigned char {
+    None,   // nothing navigable under the cursor (a keyword, number, comment or blank)
+    Local,  // a local, parameter or loop variable: resolved exactly, shadowing respected
+    Global, // a global function or variable defined or used in this script
+    Member, // `x.name` or `x:name`: matched by member name across the script
+};
+struct SymbolInfo {
+    std::string name;
+    SymbolScope scope{SymbolScope::None};
+    std::optional<SourceRange> definition; // where it is declared or first assigned in this script
+    std::vector<SourceRange> references;   // every occurrence, the definition included, in order
+    std::string require_path;              // the string when the cursor is in require("...")
+};
+// The symbol at 1-based `line` and `column` (a column just past the last character of a name
+// still counts, like a caret at its end). Parses with the Luau parser; a script with syntax
+// errors is still navigable where the parser recovered.
+[[nodiscard]] SymbolInfo symbol_at(std::string_view source, int line, int column);
+// Renames the local or global at `line`/`column` everywhere in the script. Members are not
+// renamed (another script may use them), nor engine globals; the new name must be an identifier
+// that is not a keyword.
+[[nodiscard]] Result<std::string> rename_symbol(std::string_view source, int line, int column, std::string_view new_name);
 
 // Levenshtein distance capped at `cap` + 1 (used for "did you mean" suggestions).
 [[nodiscard]] std::size_t edit_distance(std::string_view a, std::string_view b, std::size_t cap = 3) noexcept;

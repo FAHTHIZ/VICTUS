@@ -3,6 +3,7 @@ gamut_add_module(script
     SOURCES
         src/script.cpp
         src/analysis.cpp
+        src/navigation.cpp
         src/api.cpp
         src/script_lua.cpp
         src/debugger.cpp
