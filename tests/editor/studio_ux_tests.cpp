@@ -6407,3 +6407,41 @@ TEST_CASE("studio asset audit: sizes, unused assets and selecting them (ADR-1145
     h.frames(1);
     CHECK_FALSE(h.ed->asset_audit());
 }
+
+TEST_CASE("studio viewport icons: lights and cameras are drawn and clicked as icons (ADR-1146)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Icons", "Icons", "empty").ok());
+    h.frames(2);
+    scene::Scene& s = h.ed->edit_scene();
+    const scene::Entity lamp = h.ed->create_entity(editor::Primitive::PointLight);
+    REQUIRE_FALSE(lamp.is_null());
+    // Put the lamp between the editor camera and what it looks at: centred and nearest.
+    h.ed->camera().target = {0.0f, 0.0f, 0.0f};
+    const math::Vec3 eye = h.ed->camera().camera3d().position;
+    s.world().get<scene::Transform>(lamp)->position = eye * 0.5f;
+    s.update_transforms();
+    const math::Vec2 size{640.0f, 360.0f};
+    auto icons = h.ed->viewport_icons(size);
+    const Uuid lamp_id = s.uuid(lamp);
+    auto it = icons.begin();
+    while (it != icons.end() && !(it->entity == lamp_id)) ++it;
+    REQUIRE(it != icons.end());
+    CHECK(it->kind == editor::Editor::ViewportIconKind::Light);
+    CHECK(it->pixel.x == doctest::Approx(320.0f).epsilon(0.02));
+    CHECK(it->size >= 14.0f);
+    CHECK(it->size <= 26.0f);
+    for (std::size_t i = 1; i < icons.size(); ++i) CHECK(icons[i - 1].distance >= icons[i].distance);
+
+    // A click on the icon picks the lamp even though it has no mesh.
+    CHECK(h.ed->pick(it->pixel, size) == lamp);
+    h.ed->select(lamp, false);
+    h.frames(2); // drawn, the selected one in the accent colour
+
+    // Show > Icons off hides them all.
+    h.ed->set_show_viewport_icons(false);
+    CHECK(h.ed->viewport_icons(size).empty());
+    h.ed->set_show_viewport_icons(true);
+    CHECK_FALSE(h.ed->viewport_icons(size).empty());
+}

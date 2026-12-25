@@ -953,6 +953,7 @@ void Editor::draw_menu_bar() {
             ImGui::EndMenu();
         }
         ImGui::Separator();
+        ImGui::MenuItem("Icons", nullptr, &show_icons_);
         ImGui::MenuItem("Physics Colliders", nullptr, &show_colliders_);
         ImGui::MenuItem("Navigation Mesh", nullptr, &show_navmesh_);
         ImGui::MenuItem("Bounds", nullptr, &show_bounds_);
@@ -1523,6 +1524,7 @@ void Editor::draw_viewport() {
             }
             dl->PopClipRect();
         }
+        draw_viewport_icons({origin.x, origin.y}, {avail.x, avail.y});
         draw_effect_preview_overlay({origin.x, origin.y}, {avail.x, avail.y});
         const bool two_d = runtime::scene_view_mode(active_scene()) == runtime::ViewMode::TwoD;
         // The tile tool owns plain left clicks while a tilemap is selected in a 2D scene.
