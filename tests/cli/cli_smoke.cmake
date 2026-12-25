@@ -34,6 +34,13 @@ if(rc EQUAL 0)
     message(FATAL_ERROR "info on a missing project succeeded")
 endif()
 
+# Foot-contact cleanup is a capture option, not a standalone body-generation mode.
+execute_process(COMMAND "${GAMUT_CLI}" body --mocap-feet RESULT_VARIABLE rc
+                OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(rc EQUAL 0 OR NOT "${out}${err}" MATCHES "--mocap-feet needs --mocap")
+    message(FATAL_ERROR "body --mocap-feet without --mocap should be rejected: ${rc}\n${out}\n${err}")
+endif()
+
 set(run_gpu OFF)
 if("$ENV{GAMUT_REQUIRE_GPU}" STREQUAL "1" AND NOT "$ENV{GAMUT_NO_GPU}" STREQUAL "1")
     set(run_gpu ON)
