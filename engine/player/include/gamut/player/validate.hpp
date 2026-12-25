@@ -49,6 +49,7 @@ enum class Category : std::uint8_t {
     Entity,         // a component on an entity in a scene or prefab
     Localization,   // .vstrings string tables and the keys scenes and scripts use (ADR-0301)
     Dialogue,       // .vdlg screenplays (ADR-0351)
+    DataTable,      // .vtable data tables (ADR-1153)
 };
 
 [[nodiscard]] std::string_view to_string(Severity s) noexcept;   // "error", "warning"

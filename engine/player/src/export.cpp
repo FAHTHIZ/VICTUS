@@ -16,6 +16,7 @@
 #include "gamut/core/json.hpp"
 #include "gamut/core/log.hpp"
 #include "gamut/core/pack.hpp"
+#include "gamut/gameplay/data_table.hpp"
 #include "gamut/gameplay/dialogue.hpp"
 #include "gamut/gameplay/gameplay.hpp"
 #include "gamut/project/project.hpp"
@@ -352,6 +353,14 @@ Result<ExportReport> export_game(const ExportOptions& o) {
         auto text = fs::read_text((*db)->source_path(r));
         if (!text) errors.push_back(std::format("{}: {}", r.path, text.error().message));
         else if (auto c = animation::Controller::parse(*text, r.path); !c) errors.push_back(std::format("{}: {}", r.path, c.error().message));
+    }
+
+    // Data tables: every one must parse (ADR-1153).
+    for (const assets::AssetRecord& r : (*db)->records()) {
+        if (r.kind != assets::AssetKind::DataTable) continue;
+        auto text = fs::read_text((*db)->source_path(r));
+        if (!text) errors.push_back(std::format("{}: {}", r.path, text.error().message));
+        else if (auto t = gameplay::parse_data_table(*text, r.path); !t) errors.push_back(t.error().message);
     }
 
     // Dialogue screenplays: every one must compile (ADR-0351).

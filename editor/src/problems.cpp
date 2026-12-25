@@ -63,6 +63,8 @@ kit::Icon category_icon(Category c) {
     case Category::Dialogue:
     case Category::Localization:
         return kit::Icon::Globe;
+    case Category::DataTable:
+        return kit::Icon::File;
     }
     return kit::Icon::File;
 }

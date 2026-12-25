@@ -72,6 +72,8 @@ const char* Editor::asset_kind_label(assets::AssetKind kind) noexcept {
         return "Animation Controller";
     case assets::AssetKind::Dialogue:
         return "Dialogue";
+    case assets::AssetKind::DataTable:
+        return "Data Table";
     default:
         return "Other";
     }

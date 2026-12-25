@@ -4,13 +4,13 @@
 > fails the build if this page and the engine disagree, so it is about as up to date as
 > documentation gets.
 
-Every global, library function, `Entity` and `Bridge` member and engine callback that Gamut adds to Luau, with its arguments and results. This page covers script API **1.2** (`gamut script-api` prints the API of your build, version included). Versioning rules, autocomplete in VS Code and the frozen snapshots are in [Script API versioning](SCRIPT_API.md); worked examples are in the [User guide](USER_GUIDE.md#scripting).
+Every global, library function, `Entity` and `Bridge` member and engine callback that Gamut adds to Luau, with its arguments and results. This page covers script API **1.3** (`gamut script-api` prints the API of your build, version included). Versioning rules, autocomplete in VS Code and the frozen snapshots are in [Script API versioning](SCRIPT_API.md); worked examples are in the [User guide](USER_GUIDE.md#scripting).
 
 `tools/lint/check_docs.py` (CTest `gamut_docs_lint`) fails when a symbol of the newest snapshot in `engine/script/api/` is missing here or when this page names one that does not exist, so the list stays complete. Argument and result details come from the bindings in `engine/script/src/`; they are not machine-checked, so report anything that disagrees with the engine.
 
 Notation: `name?` is optional, `= value` is the default, `T?` means "T or nil", and `a | b` lists alternatives. A result written `ok, error` is `true` on success or `nil` (sometimes `false`) plus a message. Vectors are Luau `vector` values (`vector.create(x, y, z)`); rotations are Euler angles in degrees. 2D calls read the x and y of a vector.
 
-Contents: [Script modules and callbacks](#script-modules-and-callbacks) · [Entity](#entity) · [scene](#scene) · [input](#input) · [time](#time) · [log](#log) · [events](#events) · [game](#game) · [physics](#physics) · [audio](#audio) · [graphics](#graphics) · [ui](#ui) · [loc](#loc) · [dialogue](#dialogue) · [nav](#nav) · [ai](#ai) · [terrain](#terrain) · [water](#water) · [world](#world) · [traffic](#traffic) · [sequencer](#sequencer) · [net](#net) · [save](#save) · [cvar](#cvar) · [json](#json) · [plugins](#plugins) · [bridge](#bridge)
+Contents: [Script modules and callbacks](#script-modules-and-callbacks) · [Entity](#entity) · [scene](#scene) · [input](#input) · [time](#time) · [log](#log) · [events](#events) · [game](#game) · [physics](#physics) · [audio](#audio) · [graphics](#graphics) · [ui](#ui) · [loc](#loc) · [dialogue](#dialogue) · [nav](#nav) · [ai](#ai) · [terrain](#terrain) · [water](#water) · [world](#world) · [traffic](#traffic) · [sequencer](#sequencer) · [net](#net) · [save](#save) · [data](#data) · [cvar](#cvar) · [json](#json) · [plugins](#plugins) · [bridge](#bridge)
 
 ## Script modules and callbacks
 
@@ -543,6 +543,15 @@ Available when the host has a save folder (`save.available()`); otherwise calls 
 - `save.migrate(from, fn)`: `fn(data)` upgrades data from version `from` to `from + 1`.
 - `save.checkpoint(slot, label?) -> ok, error`: the whole scene plus every `save_state()`; refused in multiplayer.
 - `save.restore(slot) -> ok, error`: reloads the scene from a checkpoint at the end of this update.
+
+## data
+
+Rows of the project's data tables (`.vtable` files: CSV with typed columns, see the user guide). `path` is relative to assets/, with or without `.vtable`. A missing or invalid table raises an error naming the file and line; tables are read on first use and again when the file changes.
+
+- `data.get(path, key) -> row | nil`: the row as a table of `column = value` (numbers, booleans, strings; an empty asset cell is nil).
+- `data.rows(path) -> {row}`: every row, in file order.
+- `data.keys(path) -> {string}`: the row keys, in file order.
+- `data.columns(path) -> {{name, type}}`: the columns, key column first; `type` is `string`, `int`, `number`, `bool` or `asset`.
 
 ## cvar
 

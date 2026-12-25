@@ -187,6 +187,20 @@ Checking translations: `gamut check` and the Problems panel load the string tabl
 
 The built-in fonts cover Latin (including Latin Extended-A/B), Cyrillic, Greek, Bengali and Arabic, and in-game text is shaped and laid out right to left where needed (ADR-0224). Characters they lack (Chinese, Japanese, Korean, Thai, Hebrew and others) are drawn with fonts installed on the player's device when one covers them (ADR-0498); ship a project font in `UiText.font` for a consistent look or when the device may have none. `GAMUT_SYSTEM_FONTS=0` turns the device fallback off and `GAMUT_SYSTEM_FONT_DIRS` lists folders to use instead. There is no gender selection beyond what a script does with its own keys.
 
+### Data tables
+
+Data tables (ADR-1153) hold the numbers a designer tunes: weapons, enemies, levels, loot, prices. Put a `.vtable` file anywhere under assets/ (for example `assets/data/weapons.vtable`). It is a CSV file, so it opens in Excel, LibreOffice or Google Sheets (rename a spreadsheet export from `.csv` to `.vtable`). The first line names the columns, optionally typed with `name:type`:
+
+```
+id,name,damage:int,speed:number,two_handed:bool,icon:asset
+sword,Short Sword,12,1.5,false,textures/icons/sword.png
+axe,Battle Axe,20,0.8,true,textures/icons/axe.png
+```
+
+Types are `string` (the default), `int`, `number`, `bool` (`true`/`false`, `yes`/`no` or `1`/`0`) and `asset` (a path under assets/). The first column is each row's key and must be unique. An empty cell is the column's default (empty text, 0, false, no asset). Cells with commas, quotes or line breaks are written in double quotes, with `""` for a quote.
+
+Scripts read rows by key: `local w = data.get("data/weapons", "axe")` gives `w.damage == 20`, `w.two_handed == true`; `data.rows(path)` lists every row in file order, `data.keys(path)` the keys and `data.columns(path)` the columns and types (see the [script reference](SCRIPT_REFERENCE.md#data)). Editing the file while the game runs takes effect on the next call. `gamut check`, the Problems panel and export report a table that does not parse (with the file line) and asset cells naming an asset that does not exist.
+
 ### Rendering from scripts
 
 Rendering from scripts: `entity:set_material("materials/gold.vmat")` / `material()` swap a MeshRenderer's material asset (nil restores the mesh's own), `set_mesh("sphere")` or `set_mesh("models/ship.glb", index)` / `mesh()`, `set_color(vector, alpha?)` / `color()` tint a MeshRenderer or Sprite, `set_sprite("textures/coin.png")` / `sprite()`, `set_cast_shadows(bool)`, `set_render_layer("reflection_only" | "main_only" | "shadow_only" | "all")` / `render_layer()` (a mesh seen only in mirrors and water reflections, never in them, or only as its shadow), `set_peripheral(inner_deg, outer_deg)` / `peripheral()` (hidden while the camera looks within `inner_deg` of it, dithering in until `outer_deg`; `set_peripheral(0, 0)` turns it off), and `set_visible/visible` also hide meshes and sprites and switch lights and 2D lights on and off, keeping their tint and intensity (ADR-0394). Paths resolve through the asset database, so they work in exported games too. Add `MaterialOverrides` (Rendering menu) to scroll or offset one entity's textures and override its emissive glow while sharing a material; scripts use `set_uv_offset(v)`, `set_uv_scroll(v)` and `set_emissive(v|nil, strength?)`.

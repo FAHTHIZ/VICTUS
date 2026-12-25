@@ -478,6 +478,7 @@ bool field_edit(const scene::FieldInfo& f, void* comp, assets::AssetDatabase* db
                                        : f.hint == "behavior_tree" ? assets::AssetKind::BehaviorTree
                                        : f.hint == "anim_controller" ? assets::AssetKind::AnimController
                                        : f.hint == "dialogue"      ? assets::AssetKind::Dialogue
+                                       : f.hint == "data_table"    ? assets::AssetKind::DataTable
                                                                    : assets::AssetKind::Unknown;
         if (want != assets::AssetKind::Unknown && ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kAssetPayload)) {

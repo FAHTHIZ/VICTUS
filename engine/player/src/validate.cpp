@@ -8,6 +8,7 @@
 #include "gamut/animation/retarget.hpp"
 #include "gamut/animation/sprite.hpp"
 #include "gamut/assets/database.hpp"
+#include "gamut/gameplay/data_table.hpp"
 #include "gamut/gameplay/dialogue.hpp"
 #include "gamut/gameplay/gameplay.hpp"
 #include "gamut/gameui/gameui.hpp"
@@ -48,6 +49,7 @@ std::string_view to_string(Category c) noexcept {
         case Category::Entity: return "entity";
         case Category::Localization: return "localization";
         case Category::Dialogue: return "dialogue";
+        case Category::DataTable: return "data table";
     }
     return "unknown";
 }
@@ -255,6 +257,28 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
             sink.error(Category::AnimController, r.path, r.path + ": " + c.error().message,
                        "Fix the controller's states, parameters or transitions.")
                 .asset = r.uuid;
+    }
+
+    // Data tables (ADR-1153): each must parse, and asset cells must name assets that exist.
+    for (const assets::AssetRecord& r : (*db)->records()) {
+        if (r.kind != assets::AssetKind::DataTable) continue;
+        auto text = fs::read_text((*db)->source_path(r));
+        auto t = text ? gameplay::parse_data_table(*text, r.path) : Result<gameplay::DataTable>(std::move(text).error());
+        if (!t) {
+            sink.error(Category::DataTable, r.path, t.error().message, "Fix the cell or header the message names (see the Data Tables section of the user guide).").asset = r.uuid;
+            continue;
+        }
+        for (std::size_t c = 1; c < t->columns.size(); ++c) {
+            if (t->columns[c].type != gameplay::DataType::Asset) continue;
+            for (std::size_t row = 0; row < t->rows.size(); ++row) {
+                const std::string& path = t->rows[row].cells[c];
+                if (path.empty() || (*db)->find_path(path)) continue;
+                sink.error(Category::DataTable, r.path,
+                           std::format("{}: row '{}' {}: asset '{}' does not exist", r.path, t->rows[row].key(), t->columns[c].name, path),
+                           "Fix the path (relative to assets/) or import the asset.")
+                    .asset = r.uuid;
+            }
+        }
     }
 
     // Dialogue screenplays: each must compile; unreachable sections are warnings.
