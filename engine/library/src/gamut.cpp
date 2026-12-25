@@ -20,7 +20,7 @@ public:
         if (!base_.empty() && base_.back() != '/') base_.push_back('/');
         info_.id = "gamut";
         info_.name = "Gamut Library";
-        info_.homepage = "https://github.com/FAHTHIZ/gamut/tree/main/library";
+        info_.homepage = "https://github.com/FenXtD/gamut/tree/main/library";
         info_.credit = "Gamut first-party assets, CC0";
         info_.description =
             "First-party CC0 content made for GAMUT: humanoid animation packs (interaction, doors, reactions, combat, "

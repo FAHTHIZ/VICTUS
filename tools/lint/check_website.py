@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Checks website/: every local link and image exists, every image has alt text, and every
-repository link (github.com/FAHTHIZ/gamut/blob/main/...) names a file that is in the repo."""
+repository link (github.com/FenXtD/gamut/blob/main/...) names a file that is in the repo."""
 from __future__ import annotations
 
 import html.parser
@@ -10,7 +10,7 @@ import urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SITE = ROOT / "website"
-BLOB = "https://github.com/FAHTHIZ/gamut/blob/main/"
+BLOB = "https://github.com/FenXtD/gamut/blob/main/"
 
 
 class Page(html.parser.HTMLParser):

@@ -10,7 +10,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import courses  # noqa: E402  (the long courses, ADR-0456)
 
 ROOT = pathlib.Path(__file__).resolve().parents[2] / "website"
-REPO = 'https://github.com/FAHTHIZ/gamut'
+REPO = 'https://github.com/FenXtD/gamut'
 BLOB = REPO + '/blob/main/'
 
 PAGES = [  # (path, nav label)
@@ -181,7 +181,7 @@ tutorial('learn/install.html', 'Install Gamut', 'Build Gamut Studio from source 
 </table></div>
 <p>The first build needs about 5.5 GB of free disk space. Later builds only recompile what changed.</p>'''),
     ('get', 'Get the code', '<p>Open a terminal (on Windows, the <strong>Developer PowerShell for VS 2022</strong>) and download GAMUT:</p>' + code('''
-git clone https://github.com/FAHTHIZ/gamut.git
+git clone https://github.com/FenXtD/gamut.git
 cd gamut''') + note('tip', 'No Git?', f'<p>On the <a href="{REPO}">GitHub page</a>, press <strong>Code › Download ZIP</strong> and unzip it. Then open a terminal in that folder.</p>')),
     ('tools', 'Install the tools', '<p>On Linux and macOS, one script installs everything, then a checker confirms it worked:</p>' + code('''
 tools/setup/install_deps.sh        # Linux and macOS
@@ -463,7 +463,7 @@ home = head('Gamut · Learn to make 2D, 3D and hybrid games', 'Step-by-step less
       <div class="eyebrow">The identity</div>
       <h2>One mark, everywhere Gamut runs</h2>
       <p>The Gamut mark is a faceted glass hexagonal cube around a luminous amber core: clarity, depth and precision. It is a signature, not a letter, and it is the only symbol of the engine. Studio, exported games, app icons and this site all show the same artwork.</p>
-      <a class="btn btn-ghost" href="https://github.com/FAHTHIZ/gamut/blob/main/docs/BRAND.md">Brand guidelines</a>
+      <a class="btn btn-ghost" href="https://github.com/FenXtD/gamut/blob/main/docs/BRAND.md">Brand guidelines</a>
     </div>
     <figure style="margin: 0; text-align: center">
       <img style="display: inline-block; width: min(100%, 420px); height: auto" src="assets/img/gamut-mark.png" width="420" height="420" alt="The Gamut identity mark: a faceted glass hexagonal cube with a glowing amber core" loading="lazy">

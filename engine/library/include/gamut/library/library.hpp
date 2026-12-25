@@ -165,7 +165,7 @@ public:
 [[nodiscard]] std::unique_ptr<Provider> make_nps_sounds();
 [[nodiscard]] std::unique_ptr<Provider> make_kenney();
 // First-party CC0 library (ADR-0279) published from the engine repository's library/ folder.
-inline constexpr std::string_view kGamutLibraryUrl = "https://raw.githubusercontent.com/FAHTHIZ/gamut/main/library/";
+inline constexpr std::string_view kGamutLibraryUrl = "https://raw.githubusercontent.com/FenXtD/gamut/main/library/";
 [[nodiscard]] std::unique_ptr<Provider> make_gamut(std::string base_url = std::string(kGamutLibraryUrl));
 
 // Every built-in provider, in display order.

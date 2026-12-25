@@ -363,7 +363,7 @@ std::string startup_error_text(std::string_view stage, const Error& error) {
     } else {
         what = "Gamut Studio could not start.";
         help = "Open the Studio again. If this keeps happening, report it on the Gamut issue tracker "
-               "(github.com/FAHTHIZ/gamut/issues) with the detail below.";
+               "(github.com/FenXtD/gamut/issues) with the detail below.";
     }
     return what + "\n\n" + help + "\n\nDetail (" + std::string(stage) + "): " + error.message;
 }
@@ -907,7 +907,7 @@ void Editor::draw_launcher_learn() {
     lesson_button("Start the 3D lesson", Lesson::First3D);
     ImGui::SameLine();
     if (kit::icon_text_button("Watch it first", kit::Icon::Play))
-        (void)open_url("https://fahthiz.github.io/gamut/learn/first-2d-game.html");
+        (void)open_url("https://fenxtd.github.io/gamut/learn/first-2d-game.html");
     kit::tooltip("Opens the narrated video of the 2D lesson on the Gamut website");
     if (!launcher_error_.empty()) ImGui::TextColored(tk::kDanger, "%s", launcher_error_.c_str());
     ImGui::Dummy(ImVec2(0, tk::kSpace6));
