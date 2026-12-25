@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Added: groom flyaways. `make_flyaways` builds a sparse layer of fine stray hairs that follow the base hair, then break away and arc off the mass, with lift, wander, frizz, width and seed controls, plus looser simulation settings from `flyaway_sim` (ADR-1112).
 - Fixed: hair moved more with more simulation substeps. Soft hair at rest flailed at up to 4.9 m/s from 4 substeps up, because the length-damping reaction used only the last iteration's fix and the bend pull had no reaction. Both now sum over the substep: hair at rest stays under 0.16 mm/s and swings alike at 1 to 8 substeps, and hair friction no longer adds energy (ADR-1111).
 - Fixed: strand hair took the screen-space AO of the surface behind it (strands are not in the depth prepass), so hair over a crease, such as a head on a pillow, rendered charcoal; strand ambient now uses the groom's own occlusion (ADR-0988).
 
