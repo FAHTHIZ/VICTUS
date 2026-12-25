@@ -484,11 +484,13 @@ void Editor::draw_gizmo_toolbar(math::Vec2 origin, math::Vec2 size) {
     ImGui::SameLine();
     if (ImGui::Button("Show", ImVec2(show_menu_width(), 0))) ImGui::OpenPopup("##showflags");
     kit::mark_anchor("viewport.show");
-    kit::tooltip("Show or hide editor overlays: grid, gizmo, colliders, navigation mesh, bounds, bones, IK and skin weights");
+    kit::tooltip("Show or hide editor overlays: grid, gizmo, icons, colliders, navigation mesh, bounds, bones, IK and skin weights");
     if (ImGui::BeginPopup("##showflags")) {
         GridSettings g = grid_;
         if (ImGui::MenuItem("Grid", nullptr, &g.visible)) set_grid(g);
         ImGui::MenuItem("Gizmo", nullptr, &gizmo_.visible);
+        ImGui::MenuItem("Icons", nullptr, &show_icons_);
+        kit::tooltip("Clickable icons for lights, cameras, sounds, particle emitters and reflection probes");
         ImGui::Separator();
         ImGui::MenuItem("Physics Colliders", nullptr, &show_colliders_);
         kit::tooltip("Every collider; selected ones are always drawn");

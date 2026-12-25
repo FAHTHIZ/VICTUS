@@ -10993,3 +10993,14 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 
 **Consequences:** the largest and the unused assets of a project are one click or one command away. Limits: sizes are before compression and the target's texture profile, so the pack is smaller; never-imported textures and models count at source size; assets a script loads by a path built at runtime look unused; no treemap or graph view yet.
 
+### ADR-1146: Viewport icons
+
+**Status:** Accepted (2026-12-25). Item 2 (viewport icons for lights, cameras and audio) of the day-to-day Studio gaps in [research/2026-12/STUDIO_UX.md](research/2026-12/STUDIO_UX.md) and item 2 of the order of work in [UNREAL_EDITOR_PARITY.md](UNREAL_EDITOR_PARITY.md).
+
+**Context:** lights, cameras, sound sources, particle emitters and reflection probes have no mesh, so in the 3D edit viewport they could only be found and selected through the Hierarchy. Unreal, Unity and O3DE all draw a clickable icon for such objects and let the user hide them with a show flag.
+
+**Decision:** `Editor::viewport_icons(size)` lists one icon per entity with a light, camera, audio source, particle emitter or reflection probe component (in that priority when several are present), skipping editor-hidden entities, entities behind the camera or off screen, and entities farther than 400 m. Icons are 26 px up to 8 m and shrink towards 14 px beyond, sorted farthest first so nearer ones draw on top. The viewport draws them as an ImGui overlay (a translucent surface disc, the `kit::Icon` glyph tinted with the Hierarchy's status colours, an accent border when selected). `Editor::pick` tests icons first in 3D (the nearest icon under the cursor wins), then meshes. Show > Icons, View > Icons and the command palette toggle them (`set_show_viewport_icons`); they are on by default.
+
+**Alternatives:** camera-facing billboard quads in the renderer (depth-tested and visible in captures, but needs icon textures, a new pass and render-side picking); a depth test against the scene's depth buffer for the overlay (needs a GPU readback per frame); preferring a mesh hit that is nearer than the icon (more correct for hidden icons, but surprising when the icon is drawn on top of the mesh).
+
+**Consequences:** non-mesh objects can be seen and clicked in the viewport. Limits: only those five kinds have icons; 3D edit mode in the main viewport only; icons are not depth-tested, so one behind a wall still shows and wins the click; no custom per-component icons.

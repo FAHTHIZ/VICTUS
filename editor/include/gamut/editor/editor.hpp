@@ -2561,6 +2561,21 @@ public:
     // the open scene while it has unsaved changes and scripts with unsaved edits in the Script
     // Editor (listed in `skipped`); open scripts without edits follow the file.
     Result<text_search::ReplaceReport> replace_in_project(std::vector<std::string>* skipped = nullptr);
+    // Viewport icons (ADR-1146): lights, cameras, sound sources, particle emitters and reflection
+    // probes drawn as clickable icons in the 3D edit viewport, smaller with distance (Show > Icons).
+    enum class ViewportIconKind : std::uint8_t { Light, Camera, Audio, Particles, ReflectionProbe };
+    struct ViewportIcon {
+        Uuid entity;
+        ViewportIconKind kind{ViewportIconKind::Light};
+        math::Vec2 pixel;     // centre, viewport pixels
+        float size{0};        // pixels
+        float distance{0};    // from the editor camera
+    };
+    // Icons of the active scene for a viewport of `size` pixels, farthest first (the draw order);
+    // empty in 2D scenes, while playing or with Show > Icons off. Hidden entities have none.
+    [[nodiscard]] std::vector<ViewportIcon> viewport_icons(math::Vec2 size);
+    [[nodiscard]] bool show_viewport_icons() const noexcept { return show_icons_; }
+    void set_show_viewport_icons(bool on) noexcept { show_icons_ = on; }
     // Asset Audit (ADR-1145): what each asset adds to an export and which assets nothing uses.
     // refresh_asset_audit rebuilds it (the panel does on open and from its Refresh button).
     void refresh_asset_audit();
@@ -3026,6 +3041,10 @@ private:
     std::unique_ptr<player::PlatformInput> input_;     // game input, enabled while the viewport has focus
     float script_poll_{0};
     bool show_colliders_{false}; // ADR-0901: selected colliders are always drawn
+    bool show_icons_{true};      // ADR-1146: viewport icons for lights, cameras, sounds...
+    // The icon under `pixel` (nearest to the camera), or null.
+    [[nodiscard]] scene::Entity pick_viewport_icon(math::Vec2 pixel, math::Vec2 size);
+    void draw_viewport_icons(math::Vec2 origin, math::Vec2 size);
     bool show_navmesh_{false};
     bool show_bounds_{false};
     std::vector<std::pair<math::Vec3, math::Vec3>> bounds_scratch_;

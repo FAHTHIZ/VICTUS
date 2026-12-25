@@ -217,6 +217,7 @@ std::vector<EditorCommand> Editor::commands() {
     }
 
     // View
+    toggle("Viewport Icons", &show_icons_);
     toggle("Physics Colliders", &show_colliders_);
     toggle("Navigation Mesh", &show_navmesh_);
     toggle("Bounds", &show_bounds_);

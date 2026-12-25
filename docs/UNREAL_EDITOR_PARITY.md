@@ -24,7 +24,7 @@ Short answer: **the engine is not finished.** The everyday editing loop is cover
 | Game view (G) | Game view toggle | Have |
 | Quad viewport layout (2x2) | One viewport | Missing |
 | Pilot actor / lock viewport to a camera actor | Not available | Missing |
-| Show flags (collision, icons, bounds, navigation) | Viewport Show menu: grid, gizmo, colliders, navigation mesh, bounds, bones, IK, skin weights. No viewport icons for lights, cameras and other non-mesh objects yet | Partial |
+| Show flags (collision, icons, bounds, navigation) | Viewport Show menu: grid, gizmo, icons (lights, cameras, sounds, particle emitters, reflection probes; ADR-1146), colliders, navigation mesh, bounds, bones, IK, skin weights. No custom per-component icons | Partial |
 | Editor Preferences / Project Settings windows | Edit > Preferences, Project Settings | Have |
 
 ## Placing and editing objects
@@ -97,7 +97,7 @@ Short answer: **the engine is not finished.** The everyday editing loop is cover
 ## Order of work
 
 1. Quad viewport layout and pilot/lock-to-actor.
-2. Viewport icons for lights, cameras, sounds and other objects without a mesh (clickable, with a Show flag).
+2. ~~Viewport icons for lights, cameras, sounds and other objects without a mesh (clickable, with a Show flag).~~ Done (ADR-1146).
 3. Data tables with a table editor.
 4. Static mesh and texture asset editors.
 5. Level instances.

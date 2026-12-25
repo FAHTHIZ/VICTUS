@@ -85,6 +85,10 @@ A `.vgraph` file is a script made of nodes instead of text (Assets > New Visual 
 - Comments: right-click the canvas > Add Comment Here, or right-click a node > Add Comment Around. Drag a frame's header to move it and every node inside it; drag its corner to resize it. Edit the text and colour in the side panel.
 - Breakpoints: select a node and press F9 (or right-click > Toggle Breakpoint). A red dot marks it. In Play mode the game stops before the node runs, the node gets a yellow outline and arrow, and the values on its pins and the graph's variables appear on the canvas and in the side panel. Continue (F5) or step (F10) in the Script Debugger.
 
+### Viewport icons
+
+In the 3D viewport, objects without a mesh show a small round icon: lights (yellow), cameras (blue), sound sources, particle emitters and reflection probes. Click an icon to select its object; the selected one gets an accent outline. Icons get smaller with distance and disappear beyond 400 m. Turn them off with View > Icons, the viewport's Show menu or "Viewport Icons" in the command palette (Ctrl+Shift+P).
+
 ### Checking what makes the game big
 
 Assets > Asset Audit lists every asset with what it adds to the exported game, largest first: cooked textures and models as the export packs them, other assets (scripts, sounds, scenes, materials) as their files. A coloured bar splits the total by kind. Assets no scene or project file reaches are marked unused; that follows chains, so a texture used only by an unused material is unused too, and textures that a glTF, OBJ or FBX file names beside it count as used. Tick "Unused only" to list just those, and Select Unused to select them in the Assets panel, where you can review, move or delete them. An asset a script loads by a path built while the game runs looks unused too, so check before deleting. Click Refresh after importing or adding assets.
