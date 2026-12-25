@@ -485,6 +485,7 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
         taper[j] = st.root_width + (st.tip_width - st.root_width) * u;
     }
     const bool curl = st.curl_radius > 0 && st.curl_frequency > 0;
+    const float curl_b = 1.0f - std::clamp(std::isfinite(st.curl_flatness) ? st.curl_flatness : 0.0f, 0.0f, 1.0f);
     const float frizz = std::max(st.frizz, 0.0f) * L;
     const float inv_last = 1.0f / static_cast<float>(pts - 1);
     const auto spans = static_cast<float>(per_guide - 1);
@@ -587,7 +588,7 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
                 float y = by[at + l] + fay[l] * ox[l] + fty[l] * oy[l] + fby[l] * oz[l];
                 float z = bz[at + l] + faz[l] * ox[l] + ftz[l] * oy[l] + fbz[l] * oz[l];
                 x += (cx[at + l] - x) * cw, y += (cy[at + l] - y) * cw, z += (cz[at + l] - z) * cw;
-                const float ca = cth[l] * curl_r, cb = sth[l] * curl_r;
+                const float ca = cth[l] * curl_r, cb = sth[l] * curl_r * curl_b;
                 x += fax[l] * ca + fbx[l] * cb, y += fay[l] * ca + fby[l] * cb, z += faz[l] * ca + fbz[l] * cb;
                 const float c2 = cth[l] * cd[l] - sth[l] * sd[l];
                 sth[l] = sth[l] * cd[l] + cth[l] * sd[l];
@@ -652,7 +653,7 @@ GpuDeformParams gpu_deform_params(const Layer& layer, const Lod& lod) {
     const bool curl = st.curl_radius > 0 && st.curl_frequency > 0;
     p.style0 = {st.clump, st.clump_shape, st.curl_radius, 2.0f * kPi * st.curl_frequency * st.length};
     p.style1 = {std::max(st.frizz, 0.0f) * st.length, st.root_width * width_scale, st.tip_width * width_scale, curl ? 1.0f : 0.0f};
-    p.style2 = {fade.end, fade.band, 0.0f, 0.0f};
+    p.style2 = {fade.end, fade.band, std::clamp(std::isfinite(st.curl_flatness) ? st.curl_flatness : 0.0f, 0.0f, 1.0f), 0.0f};
     return p;
 }
 
@@ -754,6 +755,7 @@ Result<void> validate(const Groom& groom) {
         if (!(s.root_width > 0) || !(s.tip_width > 0)) return err(l.name, "widths must be positive");
         if (!(s.length_variation >= 0 && s.length_variation < 1)) return err(l.name, "length_variation must be 0..1");
         if (!(s.clump >= 0 && s.clump <= 1)) return err(l.name, "clump must be 0..1");
+        if (!(s.curl_flatness >= 0 && s.curl_flatness <= 1)) return err(l.name, "curl_flatness must be 0..1");
         for (std::size_t i = 0; i < l.guides.size(); ++i) {
             const Guide& g = l.guides[i];
             if (g.points.size() != s.segments + 1)
@@ -812,6 +814,7 @@ json::Value to_json(const Groom& groom) {
         st.set("clump_shape", s.clump_shape);
         st.set("curl_radius", s.curl_radius);
         st.set("curl_frequency", s.curl_frequency);
+        if (s.curl_flatness != 0) st.set("curl_flatness", s.curl_flatness);
         st.set("frizz", s.frizz);
         st.set("root_color", vec(s.root_color));
         st.set("tip_color", vec(s.tip_color));
@@ -870,6 +873,7 @@ Result<Groom> from_json(const json::Value& doc) {
         s.clump_shape = st["clump_shape"].as_float(s.clump_shape);
         s.curl_radius = st["curl_radius"].as_float(s.curl_radius);
         s.curl_frequency = st["curl_frequency"].as_float(s.curl_frequency);
+        s.curl_flatness = st["curl_flatness"].as_float(0.0f);
         s.frizz = st["frizz"].as_float(s.frizz);
         s.root_color = vec_of(st["root_color"], s.root_color);
         s.tip_color = vec_of(st["tip_color"], s.tip_color);

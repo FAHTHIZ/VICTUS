@@ -291,3 +291,66 @@ TEST_CASE("groom curl types (ADR-1119): each De La Mettrie type grows strands wi
         }
     }
 }
+
+TEST_CASE("groom curl flatness (ADR-1124): waves lie in one plane, coils stay round, CPU and GPU parameters agree") {
+    const Surface s = make_head_surface(0.1f, 24);
+    Style st = region_style(Region::Scalp);
+    st.length = 0.2f;
+    st.length_variation = 0, st.droop = 0, st.lift = 1, st.clump = 0, st.frizz = 0;
+    st.guide_spacing = 0.03f, st.max_strands = 40, st.density = 2;
+    apply_curl(st, CurlType::III);
+    // Offsets from the uncurled strand: a helix turns them every point, a planar wave keeps them on one line.
+    const auto twist = [&](float flat) {
+        Style a = st, base = st;
+        a.curl_flatness = flat;
+        base.curl_radius = 0;
+        auto la = grow_layer(s, Region::Scalp, a, 3), lb = grow_layer(s, Region::Scalp, base, 3);
+        REQUIRE(la.ok());
+        REQUIRE(lb.ok());
+        StrandBuffer ba, bb;
+        deform_strands(la.value(), guide_points(la.value()), Lod{}, ba);
+        deform_strands(lb.value(), guide_points(lb.value()), Lod{}, bb);
+        REQUIRE(ba.strands == bb.strands);
+        REQUIRE(ba.points_per_strand == bb.points_per_strand);
+        const std::uint32_t n = ba.points_per_strand;
+        double cross = 0, norm = 0, lo = 1e9, hi = 0;
+        for (std::uint32_t k = 0; k < ba.strands; ++k)
+            for (std::uint32_t j = n / 3; j + 1 < n; ++j) {
+                const auto d = [&](std::uint32_t q) {
+                    const math::Vec4 x = ba.points[std::size_t(k) * n + q], y = bb.points[std::size_t(k) * n + q];
+                    return Vec3{x.x - y.x, x.y - y.y, x.z - y.z};
+                };
+                const Vec3 d0 = d(j), d1 = d(j + 1);
+                cross += double(math::length(math::cross(d0, d1)));
+                norm += double(math::length(d0) * math::length(d1));
+                lo = std::min(lo, double(math::length(d0)));
+                hi = std::max(hi, double(math::length(d0)));
+            }
+        return std::array<double, 3>{cross / std::max(norm, 1e-30), lo, hi};
+    };
+    const auto helix = twist(0), wave = twist(1), half = twist(0.5f);
+    MESSAGE("turn per point: helix " << helix[0] << ", half " << half[0] << ", wave " << wave[0]);
+    CHECK(wave[0] < 0.1 * helix[0]);
+    CHECK(half[0] < helix[0]);
+    CHECK(half[0] > wave[0]);
+    // The helix keeps its radius; the wave passes through the centre line.
+    CHECK(helix[1] > 0.8 * double(st.curl_radius));
+    CHECK(wave[1] < 0.2 * double(st.curl_radius));
+    CHECK(wave[2] == doctest::Approx(helix[2]).epsilon(0.15));
+    // GPU parameters carry it; documents keep it; out of range fails validation.
+    Style g = st;
+    g.curl_flatness = 0.65f;
+    auto layer = grow_layer(s, Region::Scalp, g, 3);
+    REQUIRE(layer.ok());
+    CHECK(gpu_deform_params(layer.value(), Lod{}).style2.z == doctest::Approx(0.65f));
+    Groom doc;
+    doc.layers.push_back(layer.value());
+    doc.layers[0].name = "wavy";
+    auto back = from_json(to_json(doc));
+    REQUIRE(back);
+    CHECK(back->layers[0].style.curl_flatness == doctest::Approx(0.65f));
+    doc.layers[0].style.curl_flatness = 1.5f;
+    CHECK_FALSE(validate(doc));
+    CHECK(natural_flatness(CurlType::II) > natural_flatness(CurlType::IV));
+    CHECK(natural_flatness(CurlType::VI) == 0.0f);
+}
