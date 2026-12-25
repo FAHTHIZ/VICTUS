@@ -9,12 +9,10 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
-- Fixed: strand hair took the screen-space AO of the surface behind it (strands are not in the depth prepass), so hair over a crease, such as a head on a pillow, rendered charcoal; strand ambient now uses the groom's own occlusion (ADR-0988).
-
-- Fixed: strand hair rendered dark navy at High and Ultra quality: strands were written to the depth prepass, so SSAO read a groom as one deep crevice and the blended strand passes lost their fringe; strands now stay out of the prepass (ADR-0988).
-
 ## [0.2.0-rc.1] - 2026-12-25
 
+- Fixed: strand hair took the screen-space AO of the surface behind it (strands are not in the depth prepass), so hair over a crease, such as a head on a pillow, rendered charcoal; strand ambient now uses the groom's own occlusion (ADR-0988).
+- Fixed: strand hair rendered dark navy at High and Ultra quality: strands were written to the depth prepass, so SSAO read a groom as one deep crevice and the blended strand passes lost their fringe; strands now stay out of the prepass (ADR-0988).
 - Fixed: the controller graph stopped taking the mouse in a bottom-docked Animation window (dragging, box selection, transition picking and pasting at the mouse all did nothing). The Retargeting and Clip Keys sections sat above the Inspect/Edit tabs and took enough height that the graph fell back to its stacked 260 px layout below the window's visible area; they are now tabs beside Inspect and Edit (sections only when the Animator has no controller), so the graph keeps its height again (ADR-0712, ADR-1067, ADR-1070).
 - Fixed: at High and Ultra, a small object that moved away in an orthographic Quad View pane (Top, Front, Side) left its colour behind for several frames, because TAA thin-feature locks stayed on where the depth disocclusion test cannot run; locks now follow that test (ADR-0148, ADR-1065).
 - Fixed: the controller graph paste test pressed raw Ctrl+V, which macOS behaviours turn into Control+V instead of the Cmd+V shortcut; it now presses the platform shortcut modifier like the Material Editor undo test (ADR-0985).
