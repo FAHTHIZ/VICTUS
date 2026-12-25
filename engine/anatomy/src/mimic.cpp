@@ -75,7 +75,7 @@ struct Asset {
     std::uint32_t np{0}, nr{0}, nt{0};
     std::vector<Vec3> pos;
     std::vector<SkinJoints> joints;
-    std::vector<std::array<float, 4>> weights;
+    std::vector<SkinWeights> weights;
     std::vector<std::uint32_t> map; // render vertex -> position
     std::vector<std::array<float, 2>> uv;
     std::vector<std::uint32_t> tri;
@@ -166,7 +166,7 @@ void csr(std::size_t n, const std::vector<std::pair<std::uint32_t, std::uint32_t
 // nearest midline ancestor (Chest, Hips) from 1.5 cm to 3.5 cm off the midline, so each
 // vertex's total is unchanged (ADR-0641).
 void midline_weights(const std::vector<Vec3>& pos, std::vector<SkinJoints>& joints,
-                     std::vector<std::array<float, 4>>& weights) {
+                     std::vector<SkinWeights>& weights) {
     std::array<int, kLayoutJoints> side{}, central{};
     for (int j = 0; j < kLayoutJoints; ++j) {
         const std::string_view n = kLayout[j].name;
@@ -220,7 +220,7 @@ void midline_weights(const std::vector<Vec3>& pos, std::vector<SkinJoints>& join
 // parents' averages. UV seams are kept: midpoints are shared per position edge but split per
 // render edge.
 
-void merge_weights(const Asset& a, std::uint32_t p, std::uint32_t q, SkinJoints& jo, std::array<float, 4>& wo) {
+void merge_weights(const Asset& a, std::uint32_t p, std::uint32_t q, SkinJoints& jo, SkinWeights& wo) {
     std::array<float, kLayoutJoints> acc{};
     for (int k = 0; k < 4; ++k) {
         acc[a.joints[p][std::size_t(k)]] += 0.5f * a.weights[p][std::size_t(k)];
@@ -277,7 +277,7 @@ void refine_pass(Asset& a, const std::vector<char>& mark) {
             pmid.emplace(pk, pm);
             a.pos.push_back((a.pos[pa] + a.pos[pb]) * 0.5f);
             SkinJoints jo{};
-            std::array<float, 4> wo{};
+            SkinWeights wo{};
             merge_weights(a, pa, pb, jo, wo);
             a.joints.push_back(jo);
             a.weights.push_back(wo);
@@ -913,7 +913,7 @@ std::vector<float> head_factors(const Body& body) {
         if (A.render_start[p] == A.render_start[p + 1]) continue;
         const std::uint32_t v = A.render_of[A.render_start[p]];
         float w = 0;
-        for (std::size_t i = 0; i < 4; ++i)
+        for (std::size_t i = 0; i < kSkinInfluences; ++i)
             if (body.skin_weights[v][i] > 0.0f && in[body.skin_joints[v][i]]) w += body.skin_weights[v][i];
         head_k[p] = 1.0f + (body.head_scale - 1.0f) * std::min(w, 1.0f);
     }
@@ -1478,7 +1478,7 @@ void add_eyes(Body& body, float eye_scale) {
         if (!R.cover[t] && !(M.ok && M.cover[t])) skin.insert(skin.end(), {A.tri[3 * t], A.tri[3 * t + 1], A.tri[3 * t + 2]});
     std::vector<std::uint32_t> socket_idx, sclera, iris, pupil, cornea;
     const auto push = [&](std::vector<std::uint32_t>& to, std::uint32_t a, std::uint32_t b, std::uint32_t c) { to.insert(to.end(), {a, b, c}); };
-    const auto add = [&](Vec3 p, Vec3 n, std::array<float, 2> uv, SkinJoints j, std::array<float, 4> w) {
+    const auto add = [&](Vec3 p, Vec3 n, std::array<float, 2> uv, SkinJoints j, SkinWeights w) {
         body.positions.push_back(p);
         body.normals.push_back(n);
         body.uvs.push_back(uv);
@@ -1565,7 +1565,7 @@ void add_eyes(Body& body, float eye_scale) {
         for (std::size_t i = 0; i < n; ++i) push(socket_idx, ring(kSocketRings, i), ring(kSocketRings, i + 1), pole);
         // Eyeball, skinned rigidly to the eye joint.
         const SkinJoints ej{std::uint16_t(eye_joint(side)), 0, 0, 0};
-        const std::array<float, 4> ew{1, 0, 0, 0};
+        const SkinWeights ew{1, 0, 0, 0};
         const Vec3 ex{1, 0, 0}, ey{0, 1, 0}, ez = e.f;
         const auto at = [&](float rho, float z, float a) { return c + ex * (rho * std::cos(a)) + ey * (rho * std::sin(a)) + ez * z; };
         const auto uv = [&](Vec3 p) { return std::array<float, 2>{0.5f + (p.x - c.x) / (2 * r), 0.5f - (p.y - c.y) / (2 * r)}; };
@@ -3886,7 +3886,7 @@ static void apply_head_size(Body& body, float k) {
         Vec3& p = body.positions[v];
         top0 = std::max(top0, p.y);
         float w = 0;
-        for (std::size_t i = 0; i < 4; ++i)
+        for (std::size_t i = 0; i < kSkinInfluences; ++i)
             if (body.skin_weights[v][i] > 0.0f && in[body.skin_joints[v][i]]) w += body.skin_weights[v][i];
         if (w > 0.0f) p = h + (p - h) * (1.0f + (s - 1.0f) * std::min(w, 1.0f));
         top1 = std::max(top1, p.y);

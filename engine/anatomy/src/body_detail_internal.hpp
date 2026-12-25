@@ -28,7 +28,7 @@ struct BodyDetailRef {
 struct BodyDetailInput {
     std::span<const math::Vec3> normals;
     std::span<const SkinJoints> joints;
-    std::span<const std::array<float, 4>> weights;
+    std::span<const SkinWeights> weights;
     std::span<const math::Vec3> J; // the 60 layout joints of this body, layout order
     float masculine{0}; // 0 feminine .. 1 masculine (SkinDetail::form): scales the masculine-only features
 };
@@ -70,7 +70,7 @@ struct FineRelief {
 };
 [[nodiscard]] FineRelief fine_relief(std::span<const math::Vec3> J, const DetailVisibility& vis, float masculine);
 [[nodiscard]] float fine_gate(const FineRelief::Seg& g, const SkinJoints& joints,
-                              const std::array<float, 4>& weights);
+                              const SkinWeights& weights);
 // Height in metres at `p` (normal `n`) from the segments listed, each with its interpolated gate.
 [[nodiscard]] float fine_height(const FineRelief& r, std::span<const std::uint32_t> segs, std::span<const float> gates,
                                 math::Vec3 p, math::Vec3 n);

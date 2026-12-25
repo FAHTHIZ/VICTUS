@@ -495,7 +495,7 @@ bool add_necklace(Body& body, const NecklaceOptions& o) {
         }
         tube(m, sp, Vec3{0, 1, 0}, wire * 0.6f, 6, true);
     }
-    const auto bind = [&](Vec3 p, SkinJoints& j, std::array<float, 4>& w) {
+    const auto bind = [&](Vec3 p, SkinJoints& j, SkinWeights& w) {
         const float c = smooth(yn + 0.01f, yn - 0.03f, p.y);
         j = {std::uint16_t(neck), std::uint16_t(chest), 0, 0};
         w = {1.0f - c, c, 0, 0};

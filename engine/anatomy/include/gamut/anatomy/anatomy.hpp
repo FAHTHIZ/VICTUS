@@ -84,7 +84,11 @@ struct ParseResult {
 
 // Joint indices of one skinned vertex (ADR-1121): 16-bit, so a body can carry up to 65,536 joints
 // (face, muscle and helper joints on top of the 60-joint layout), as glTF's JOINTS_0 allows.
-using SkinJoints = std::array<std::uint16_t, 4>;
+// Up to eight influences per vertex (ADR-1132), heaviest first; unused slots have weight 0 and
+// name joint 0. GLB export writes slots 4..7 as JOINTS_1/WEIGHTS_1 when any vertex uses them.
+inline constexpr int kSkinInfluences = 8;
+using SkinJoints = std::array<std::uint16_t, std::size_t(kSkinInfluences)>;
+using SkinWeights = std::array<float, std::size_t(kSkinInfluences)>;
 inline constexpr std::uint32_t kMaxBodyJoints = 65536;
 
 struct Joint {
@@ -244,7 +248,7 @@ struct Body {
     std::vector<std::array<float, 2>> uvs;    // the template's UV layout (stable across bodies)
     std::vector<std::uint32_t> indices;       // triangles, counter-clockwise from outside
     std::vector<SkinJoints> skin_joints;
-    std::vector<std::array<float, 4>> skin_weights; // sum 1
+    std::vector<SkinWeights> skin_weights;          // sum 1
     std::vector<BodyPart> parts;                    // material ranges of `indices` (see BodyPart)
     std::vector<Texture> textures;                  // images the parts sample (empty = flat colours)
     WrinkleTextures wrinkles;                       // MIMIC expression wrinkle maps (ADR-0696), in `textures`

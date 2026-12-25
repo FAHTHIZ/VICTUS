@@ -205,7 +205,7 @@ bool measure(const Body& b, std::span<const Expression> shapes, Fields& F) {
     for (std::size_t v = 0; v < nv; ++v) {
         if (!is_skin[v]) continue;
         float w = 0;
-        for (int k = 0; k < 4; ++k) {
+        for (int k = 0; k < kSkinInfluences; ++k) {
             const int j = b.skin_joints[v][std::size_t(k)];
             if (j == head || j == jaw) w += b.skin_weights[v][std::size_t(k)];
         }

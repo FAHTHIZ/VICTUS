@@ -257,7 +257,7 @@ void skin_corrected(const Body& body, const Pose& pose, std::vector<Vec3>& posit
             }
         }
         Vec3 pos{}, nrm{};
-        for (int k = 0; k < 4; ++k) {
+        for (int k = 0; k < kSkinInfluences; ++k) {
             const float w = body.skin_weights[v][std::size_t(k)];
             if (w <= 0.0f) continue;
             const Xf& x = xf[body.skin_joints[v][std::size_t(k)]];

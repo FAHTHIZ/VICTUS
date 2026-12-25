@@ -4,6 +4,7 @@
 // generated procedurally from tables of human dental anatomy; nothing is taken from scanned or
 // third-party meshes. The arch layout follows the approach of azakhary/humanoit's dentition
 // module (MIT): crowns placed along a facial arch curve by mesiodistal width.
+#include "skin_internal.hpp"
 #include "mouth_internal.hpp"
 
 #include <algorithm>
@@ -328,33 +329,18 @@ void normals_of(const std::vector<Vec3>& p, const std::vector<std::uint32_t>& tr
     for (Vec3& v : n) v = unit(v);
 }
 
-std::array<float, 4> merge_weights(const Body& body, std::uint32_t v, int j_to, float t, SkinJoints& joints_out) {
-    std::array<std::pair<int, float>, 5> acc{};
-    int n = 0;
-    const auto put = [&](int j, float w) {
-        if (w <= 0) return;
-        for (int i = 0; i < n; ++i)
-            if (acc[std::size_t(i)].first == j) {
-                acc[std::size_t(i)].second += w;
-                return;
-            }
-        acc[std::size_t(n++)] = {j, w};
-    };
-    for (int i = 0; i < 4; ++i) put(body.skin_joints[v][std::size_t(i)], (1 - t) * body.skin_weights[v][std::size_t(i)]);
-    put(j_to, t);
-    for (int i = 1; i < n; ++i) // insertion sort, heaviest first
-        for (int j = i; j > 0 && acc[std::size_t(j)].second > acc[std::size_t(j - 1)].second; --j) std::swap(acc[std::size_t(j)], acc[std::size_t(j - 1)]);
-    std::array<float, 4> w{};
-    float sum = 0;
-    joints_out = {0, 0, 0, 0};
-    for (int i = 0; i < std::min(n, 4); ++i) joints_out[std::size_t(i)] = std::uint8_t(acc[std::size_t(i)].first), w[std::size_t(i)] = acc[std::size_t(i)].second, sum += w[std::size_t(i)];
-    for (float& x : w) x /= sum;
+SkinWeights merge_weights(const Body& body, std::uint32_t v, int j_to, float t, SkinJoints& joints_out) {
+    InfluenceSum acc;
+    acc.add(body.skin_joints[v], body.skin_weights[v], 1 - t);
+    acc.add(j_to, t);
+    SkinWeights w{};
+    acc.write(joints_out, w);
     return w;
 }
 
 float jaw_weight(const Body& body, std::uint32_t v, int jaw) {
     float w = 0;
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < kSkinInfluences; ++i)
         if (body.skin_joints[v][std::size_t(i)] == jaw) w += body.skin_weights[v][std::size_t(i)];
     return w;
 }
@@ -795,7 +781,7 @@ void mimic_add_mouth(Body& body, const MouthRim& R) {
     const Vec3 pole_local{0, -2.0f, zb - 1.5f - 8.0f - 1.5f};
 
     // Append: bag first (its vertices come before the dental parts), then the dental parts.
-    const auto add = [&](Vec3 p, Vec3 nrm, SkinJoints j, std::array<float, 4> w) {
+    const auto add = [&](Vec3 p, Vec3 nrm, SkinJoints j, SkinWeights w) {
         body.positions.push_back(p);
         body.normals.push_back(nrm);
         const Vec3 l = (p - F.origin) * (1.0f / F.s);
@@ -812,11 +798,11 @@ void mimic_add_mouth(Body& body, const MouthRim& R) {
             const float lw = smooth(0.2f, 0.8f, R.lower[i]);
             // Skin: blend from the rim's weights to Head / Jaw by depth and side.
             SkinJoints j{};
-            std::array<float, 4> w = merge_weights(body, m, lw > 0.5f ? jaw : head, kBagFollow[std::size_t(r)], j);
+            SkinWeights w = merge_weights(body, m, lw > 0.5f ? jaw : head, kBagFollow[std::size_t(r)], j);
             add(F.world(rings[std::size_t(r)][i]), Vec3{0, 0, 1}, j, w);
         }
     SkinJoints hj{std::uint16_t(head), 0, 0, 0}, jj{std::uint16_t(jaw), 0, 0, 0};
-    const std::array<float, 4> one{1, 0, 0, 0};
+    const SkinWeights one{1, 0, 0, 0};
     const std::uint32_t pole = add(F.world(pole_local), Vec3{0, 0, 1}, hj, one);
     // The cavity's UVs run around the rim (u) and inward by ring (v = 0 at the lips, 1 at the
     // pole), so its material can darken with depth (ADR-0613).

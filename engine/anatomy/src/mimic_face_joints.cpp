@@ -181,7 +181,7 @@ FaceJointResult add_face_joints(Body& body, const FaceJointOptions& options) {
         const Vec3 P = body.positions[v];
         if (P.x < lo.x || P.y < lo.y || P.z < lo.z || P.x > hi.x || P.y > hi.y || P.z > hi.z) continue;
         float wh = 0, wj = 0;
-        for (int s = 0; s < 4; ++s) {
+        for (int s = 0; s < kSkinInfluences; ++s) {
             const int j = body.skin_joints[v][std::size_t(s)];
             const float w = body.skin_weights[v][std::size_t(s)];
             if (j == head) wh += w;
@@ -203,7 +203,7 @@ FaceJointResult add_face_joints(Body& body, const FaceJointOptions& options) {
         const float take_h = wh * std::min(dh, 1.0f) * strength, take_j = wj * std::min(dj, 1.0f) * strength;
         // Every influence on this vertex, then the heaviest four, renormalised.
         std::vector<std::pair<float, std::uint16_t>> inf;
-        for (int s = 0; s < 4; ++s) {
+        for (int s = 0; s < kSkinInfluences; ++s) {
             const int j = body.skin_joints[v][std::size_t(s)];
             const float w = body.skin_weights[v][std::size_t(s)];
             if (w > 0 && j != head && j != jaw) inf.emplace_back(w, std::uint16_t(j));
@@ -218,11 +218,11 @@ FaceJointResult add_face_joints(Body& body, const FaceJointOptions& options) {
             if (pool == Pool::Jaw && dj > 0) w = take_j * k[i] / dj;
             if (w > 0) inf.emplace_back(w, std::uint16_t(first + i));
         }
-        // Over four influences, the lightest face joint folds back into its parent (Head or Jaw),
+        // Over kSkinInfluences (8, ADR-1132), the lightest face joint folds back into its parent (Head or Jaw),
         // which keeps the Head:Jaw split, so body and jaw poses skin exactly as without the rig;
         // only when no face joint is left is the lightest influence dropped.
         const auto parent_of = [&](std::uint16_t j) { return std::uint16_t(body.joints[j].parent); };
-        while (inf.size() > 4) {
+        while (inf.size() > std::size_t(kSkinInfluences)) {
             std::sort(inf.begin(), inf.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
             std::size_t fold = inf.size();
             for (std::size_t i = inf.size(); i-- > 0;)
@@ -248,7 +248,7 @@ FaceJointResult add_face_joints(Body& body, const FaceJointOptions& options) {
         for (const auto& e : inf) sum += e.first;
         if (sum <= 0) continue;
         SkinJoints js{};
-        std::array<float, 4> ws{};
+        SkinWeights ws{};
         for (std::size_t i = 0; i < inf.size(); ++i) js[i] = inf[i].second, ws[i] = inf[i].first / sum;
         body.skin_joints[v] = js;
         body.skin_weights[v] = ws;
@@ -338,7 +338,7 @@ FaceModel face_model(const Body& body) {
     for (std::size_t v = 0; v < body.positions.size(); ++v) {
         const std::size_t before = m.entries.size();
         float jw = 0;
-        for (std::size_t k = 0; k < 4; ++k) {
+        for (std::size_t k = 0; k < kSkinInfluences; ++k) {
             const int j = body.skin_joints[v][k];
             const float w = body.skin_weights[v][k];
             if (w <= 0) continue;
@@ -576,7 +576,7 @@ TongueJointResult add_tongue_joints(Body& body) {
     for (const std::uint32_t v : verts) {
         float wj = 0;
         std::vector<std::pair<float, std::uint16_t>> inf;
-        for (int s = 0; s < 4; ++s) {
+        for (int s = 0; s < kSkinInfluences; ++s) {
             const int j = body.skin_joints[v][std::size_t(s)];
             const float w = body.skin_weights[v][std::size_t(s)];
             if (w <= 0) continue;
@@ -592,11 +592,11 @@ TongueJointResult add_tongue_joints(Body& body) {
         if (1 - f > 0) inf.emplace_back(wj * (1 - f), std::uint16_t(first + std::size_t(a)));
         if (f > 0) inf.emplace_back(wj * f, std::uint16_t(first + std::size_t(a) + 1));
         std::sort(inf.begin(), inf.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
-        if (inf.size() > 4) inf.resize(4);
+        if (inf.size() > std::size_t(kSkinInfluences)) inf.resize(std::size_t(kSkinInfluences));
         float sum = 0;
         for (const auto& e : inf) sum += e.first;
         SkinJoints js{};
-        std::array<float, 4> ws{};
+        SkinWeights ws{};
         for (std::size_t i = 0; i < inf.size(); ++i) js[i] = inf[i].second, ws[i] = inf[i].first / sum;
         body.skin_joints[v] = js;
         body.skin_weights[v] = ws;

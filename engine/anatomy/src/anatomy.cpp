@@ -859,7 +859,9 @@ std::vector<std::string> validate(const Body& body) {
     std::size_t badw = 0;
     for (std::size_t v = 0; v < body.skin_weights.size(); ++v) {
         const auto& w = body.skin_weights[v];
-        if (std::fabs(w[0] + w[1] + w[2] + w[3] - 1.0f) > 1e-3f) ++badw;
+        float sum = 0;
+        for (const float x : w) sum += x;
+        if (std::fabs(sum - 1.0f) > 1e-3f) ++badw;
         for (const auto j : body.skin_joints[v])
             if (j >= body.joints.size()) ++badw;
     }

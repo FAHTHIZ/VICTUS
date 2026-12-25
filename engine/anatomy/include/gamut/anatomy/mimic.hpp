@@ -358,7 +358,7 @@ struct HairFibres {
     std::vector<std::array<float, 3>> color;    // per fibre: linear multiple-scattered colour
     std::vector<std::uint8_t> layer;            // per fibre: the shell layer of its lock (0 innermost)
     std::vector<SkinJoints> skin_joints; // per point, as the body's (Head, Neck, Chest)
-    std::vector<std::array<float, 4>> skin_weights;
+    std::vector<SkinWeights> skin_weights;
     [[nodiscard]] std::size_t fibres() const noexcept { return first.empty() ? 0 : first.size() - 1; }
 };
 // Grows the fibres of `options` on `body` (with or without its hair). False for non-MIMIC bodies
@@ -1125,7 +1125,7 @@ struct FaceJointResult {
     std::uint32_t joints{0};   // joints added (0 on error)
     std::uint32_t vertices{0}; // vertices bound to at least one face joint
     float face_width{0};       // outer eye corner to outer eye corner, metres
-    float folded_weight{0};    // the largest face-joint weight folded back into Head/Jaw (four-influence limit)
+    float folded_weight{0};    // the largest face-joint weight folded back into Head/Jaw (8-influence limit, ADR-1132)
     float dropped_weight{0};   // the largest other influence cut by the limit
     std::string error;         // why nothing was added
     [[nodiscard]] bool ok() const noexcept { return error.empty(); }

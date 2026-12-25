@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Bodies carry eight skin influences per vertex; GLB export writes JOINTS_1/WEIGHTS_1 for the face rig (ADR-1132).
 - MIMIC tongue joint chain (TongueRoot to TongueTip under Jaw) and `gamut body --face-joints` (ADR-1131).
 - CLI: `gamut body --beard STYLE --groom FILE.vgroom` writes a MIMIC character's strand groom (scalp, brows, lashes, beard) (ADR-1130).
 - Groom: volume preservation pushes packed hair back to its rest density, so grooms keep their body in wind and motion (ADR-1129).

@@ -14,6 +14,7 @@
 // moustache, chin and cheeks and grows short strands from them. This file uses the same idea
 // (named follicle regions combined per style) with its own region functions and card mesher; no
 // MetaHuman or Humanoit data is used.
+#include "skin_internal.hpp"
 #include "gamut/anatomy/mimic.hpp"
 #include "hair_internal.hpp"
 
@@ -236,32 +237,12 @@ Layout layout(const Body& body, mimic::BeardStyle style, const BeardShape& shape
     return out;
 }
 
-// Weights of the root point: the triangle's three vertices blended by barycentrics, top four kept.
-void root_weights(const Body& body, const std::uint32_t* ix, float b1, float b2, SkinJoints& j, std::array<float, 4>& w) {
-    std::array<float, 256> acc{};
-    std::array<std::uint8_t, 12> seen{};
-    int ns = 0;
+// Weights of the root point: the triangle's three vertices blended by barycentrics (ADR-1132).
+void root_weights(const Body& body, const std::uint32_t* ix, float b1, float b2, SkinJoints& j, SkinWeights& w) {
+    InfluenceSum acc;
     const float bw[3] = {1 - b1 - b2, b1, b2};
-    for (int k = 0; k < 3; ++k)
-        for (int s = 0; s < 4; ++s) {
-            const std::uint8_t jj = body.skin_joints[ix[k]][std::size_t(s)];
-            const float ww = body.skin_weights[ix[k]][std::size_t(s)] * bw[k];
-            if (ww <= 0) continue;
-            if (acc[jj] == 0.0f) seen[std::size_t(ns++)] = jj;
-            acc[jj] += ww;
-        }
-    // Insertion sort by weight (at most 12 entries; std::sort trips -Warray-bounds here).
-    for (int a = 1; a < ns; ++a)
-        for (int b = a; b > 0; --b) {
-            const std::uint8_t x = seen[std::size_t(b)], y = seen[std::size_t(b - 1)];
-            if (acc[x] > acc[y] || (acc[x] == acc[y] && x < y)) std::swap(seen[std::size_t(b)], seen[std::size_t(b - 1)]);
-            else break;
-        }
-    float sum = 0;
-    j = {0, 0, 0, 0}, w = {0, 0, 0, 0};
-    for (int s = 0; s < std::min(ns, 4); ++s) j[std::size_t(s)] = seen[std::size_t(s)], w[std::size_t(s)] = acc[seen[std::size_t(s)]], sum += w[std::size_t(s)];
-    if (sum <= 0) return void(w = {1, 0, 0, 0});
-    for (float& x : w) x /= sum;
+    for (int k = 0; k < 3; ++k) acc.add(body.skin_joints[ix[k]], body.skin_weights[ix[k]], bw[k]);
+    acc.write(j, w);
 }
 
 const BodyPart* beard_part(const Body& body) {
@@ -367,7 +348,7 @@ bool add_beard(Body& body, const BeardOptions& options) {
         const std::uint32_t* ix = &body.indices[c.tri];
         const detail::TriFrame F = detail::frame(body.positions, body.normals, ix, c.b1, c.b2);
         SkinJoints j{};
-        std::array<float, 4> w{};
+        SkinWeights w{};
         detail::root_weights(body, ix, c.b1, c.b2, j, w);
         const auto first = std::uint32_t(body.positions.size());
         const float u0 = (float(c.variant) + 0.04f) / float(detail::kStrandVariants), u1 = (float(c.variant) + 0.96f) / float(detail::kStrandVariants);

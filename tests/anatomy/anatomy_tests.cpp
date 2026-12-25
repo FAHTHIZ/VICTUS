@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Gamut Anatomy (ADR-0600): the template-deformation body generator.
 #include "gamut/anatomy/anatomy.hpp"
+#include "gamut/anatomy/mimic.hpp"
 #include "gamut/core/json.hpp"
 
 #include <doctest.h>
@@ -84,7 +85,11 @@ TEST_CASE("Anatomy: the default body is valid, sized and skinned") {
     CHECK(std::fabs(ymin(b)) < 1e-5f);
     CHECK(ymax(b) == doctest::Approx(1.75f).epsilon(1e-4));
     CHECK(b.height_m == doctest::Approx(1.75f));
-    for (const auto& w : b.skin_weights) CHECK(w[0] + w[1] + w[2] + w[3] == doctest::Approx(1.0f).epsilon(1e-4));
+    for (const auto& w : b.skin_weights) {
+        float sum = 0;
+        for (const float x : w) sum += x;
+        CHECK(sum == doctest::Approx(1.0f).epsilon(1e-4));
+    }
     for (const auto& n : b.normals) CHECK(std::sqrt(math::dot(n, n)) == doctest::Approx(1.0f).epsilon(1e-3));
     // The skeleton stands inside the body: Hips around the pelvis, Head near the top.
     const int hips = joint(b, "Hips"), head = joint(b, "Head");
@@ -224,6 +229,83 @@ TEST_CASE("Anatomy: bodies carry more than 256 joints and export 16-bit JOINTS_0
     const json::Value& p2 = (*(*(*d2).find("meshes"))[0].find("primitives"))[0];
     const auto j2 = std::size_t(p2.find("attributes")->find("JOINTS_0")->as_int(-1));
     CHECK((*(*d2).find("accessors"))[j2].find("componentType")->as_int(0) == 5121);
+}
+
+TEST_CASE("Anatomy: eight skin influences per vertex, exported as JOINTS_1/WEIGHTS_1 (ADR-1132)") {
+    Body b = mimic::generate({});
+    const auto fj = mimic::add_face_joints(b);
+    REQUIRE(fj.ok());
+    REQUIRE(mimic::add_tongue_joints(b).ok());
+    CHECK(validate(b).empty());
+    std::size_t over4 = 0, most = 0;
+    for (std::size_t v = 0; v < b.positions.size(); ++v) {
+        std::size_t used = 0;
+        float sum = 0;
+        for (const float w : b.skin_weights[v]) used += w > 0 ? 1 : 0, sum += w;
+        CHECK(std::fabs(sum - 1.0f) < 1e-4f);
+        over4 += used > 4 ? 1 : 0;
+        most = std::max(most, used);
+    }
+    MESSAGE("face rig: " << over4 << " vertices with more than four influences, at most " << most << "; folded "
+                         << fj.folded_weight << ", dropped " << fj.dropped_weight);
+    CHECK(over4 > 500);
+    CHECK(most <= std::size_t(kSkinInfluences));
+    // With eight slots the face joints keep (nearly) all of their weight.
+    CHECK(fj.folded_weight < 0.2f);
+    CHECK(fj.dropped_weight < 0.05f);
+
+    const std::vector<std::uint8_t> glb = write_glb(b, "Eight", {}, {0.8f, 0.7f, 0.6f});
+    std::uint32_t jl = 0;
+    std::memcpy(&jl, glb.data() + 12, 4);
+    const auto doc = json::parse(std::string_view(reinterpret_cast<const char*>(glb.data() + 20), jl));
+    REQUIRE(doc);
+    const json::Value& prim = (*(*(*doc).find("meshes"))[0].find("primitives"))[0];
+    const json::Value* attrs = prim.find("attributes");
+    REQUIRE(attrs->find("JOINTS_1"));
+    REQUIRE(attrs->find("WEIGHTS_1"));
+    const std::size_t bin0 = 20 + jl + 8;
+    const auto locate = [&](const char* name, std::size_t& at, std::size_t& stride, int& type) {
+        const json::Value& acc = (*(*doc).find("accessors"))[std::size_t(attrs->find(name)->as_int(-1))];
+        const json::Value& view = (*(*doc).find("bufferViews"))[std::size_t(acc.find("bufferView")->as_int(0))];
+        type = int(acc.find("componentType")->as_int(0));
+        at = bin0 + std::size_t(view.find("byteOffset")->as_int(0)) +
+             (acc.find("byteOffset") ? std::size_t(acc.find("byteOffset")->as_int(0)) : 0);
+        stride = view.find("byteStride") ? std::size_t(view.find("byteStride")->as_int(0)) : 0;
+    };
+    std::size_t ja[2], js[2], wa[2], ws[2];
+    int jt[2], wt[2];
+    locate("JOINTS_0", ja[0], js[0], jt[0]);
+    locate("JOINTS_1", ja[1], js[1], jt[1]);
+    locate("WEIGHTS_0", wa[0], ws[0], wt[0]);
+    locate("WEIGHTS_1", wa[1], ws[1], wt[1]);
+    CHECK(jt[0] == 5121); // 116 joints: bytes
+    CHECK(wt[1] == 5121);
+    CHECK(js[0] == 8);
+    CHECK(ws[0] == 8);
+    float worst = 0;
+    for (std::size_t v = 0; v < b.positions.size(); ++v) {
+        std::vector<float> want(b.joints.size(), 0.0f), got(b.joints.size(), 0.0f);
+        for (std::size_t k = 0; k < std::size_t(kSkinInfluences); ++k) want[b.skin_joints[v][k]] += b.skin_weights[v][k];
+        int total = 0;
+        for (int s = 0; s < 2; ++s)
+            for (std::size_t k = 0; k < 4; ++k) {
+                const std::uint8_t j = glb[ja[s] + v * js[s] + k], w = glb[wa[s] + v * ws[s] + k];
+                got[j] += float(w) / 255.0f;
+                total += w;
+            }
+        CHECK(total == 255);
+        for (std::size_t j = 0; j < want.size(); ++j) worst = std::max(worst, std::fabs(want[j] - got[j]));
+    }
+    MESSAGE("largest exported weight error " << worst * 255.0f << "/255");
+    CHECK(worst < 3.0f / 255.0f);
+    // Bodies with four influences keep the packed single set.
+    const Body plain = mimic::generate({});
+    const std::vector<std::uint8_t> g2 = write_glb(plain, "Plain", {}, {0.8f, 0.7f, 0.6f});
+    std::memcpy(&jl, g2.data() + 12, 4);
+    const auto d2 = json::parse(std::string_view(reinterpret_cast<const char*>(g2.data() + 20), jl));
+    REQUIRE(d2);
+    const json::Value& p2 = (*(*(*d2).find("meshes"))[0].find("primitives"))[0];
+    CHECK_FALSE(p2.find("attributes")->find("JOINTS_1"));
 }
 
 TEST_CASE("Anatomy: a body generates within the performance budget") {
