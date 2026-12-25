@@ -66,5 +66,7 @@ libraries from `cmake/GamutDependencies.cmake`), `paths` (folders it needs) and 
 - `deps` is generated: run `python3 tools/components/manifest.py update` after changing a module's
   `gamut_add_module` DEPS. `manifest.py check` runs in CI and in ctest (`gamut_module_manifest`).
 - If a module starts using a new folder (a `third_party/` library, data), add it to its `paths`.
+  `manifest.py check` fails when a module's CMakeLists.txt reads a `${PROJECT_SOURCE_DIR}/...` path
+  that neither it, its dependencies nor `always` download.
   The CI `modules` job builds a sparse physics checkout, so a missing path shows up as a build
   failure there.
