@@ -1,0 +1,19 @@
+schema_version = "1.0.0"
+
+id = "send_to_gamut"
+version = "0.1.0"
+name = "Send to Gamut"
+tagline = "Export the selection or scene into a Gamut project as glTF"
+maintainer = "Gamut contributors"
+type = "add-on"
+website = "https://github.com/FenXtD/gamut/tree/main/tools/blender"
+tags = ["Import-Export", "Game Engine"]
+
+blender_version_min = "4.2.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+
+[permissions]
+files = "Write glTF files into the chosen Gamut project"

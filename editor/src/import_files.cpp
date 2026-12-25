@@ -52,9 +52,8 @@ const char* default_folder(assets::AssetKind kind) {
 
 std::string unsupported_reason(const sfs::path& p) {
     const std::string ext = lower(p.extension().string());
-    if (ext == ".blend" || ext == ".dae" || ext == ".3ds" || ext == ".max" || ext == ".ma" || ext == ".mb")
-        return std::format("{}: {} models are not supported yet. Export it as glTF (.glb) or FBX - Blender: File > "
-                           "Export > glTF 2.0.",
+    if (ext == ".dae" || ext == ".3ds" || ext == ".max" || ext == ".ma" || ext == ".mb")
+        return std::format("{}: {} models are not supported yet. Export it as glTF (.glb) or FBX first.",
                            p.filename().string(), ext.substr(1));
     if (ext == ".psd" || ext == ".gif" || ext == ".webp" || ext == ".tif" || ext == ".tiff" || ext == ".exr")
         return std::format("{}: save it as PNG or JPG first.", p.filename().string());

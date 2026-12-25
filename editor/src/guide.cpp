@@ -3,6 +3,7 @@
 // the Getting Started checklist (steps complete from real editor actions and each has a
 // "Do it for me" button), built-in Help topics with search, the Undo History list and the
 // Project Settings window. Preferences live in studio_preferences.json beside the recent list.
+#include "gamut/assets/blend_import.hpp"
 #include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
@@ -321,6 +322,8 @@ void Editor::load_preferences() {
     load_renderdoc_ = (*doc)["renderdoc"].as_bool(false);
     android_adb_override_ = (*doc)["android_adb"].as_string_or("");
     android_gradle_override_ = (*doc)["android_gradle"].as_string_or("");
+    blender_path_ = (*doc)["blender"].as_string_or("");
+    assets::set_blender_path(blender_path_);
     shortcuts_.from_json((*doc)["shortcuts"]);
     if (const std::string gv = (*doc)["game_view"].as_string_or(""); !gv.empty())
         for (std::size_t i = 0; i < std::size(kGameViewSizes); ++i)
@@ -401,6 +404,7 @@ void Editor::save_preferences() const {
     if (!studio_script_editor_) doc.set("script_editor", "external");
     if (load_renderdoc_) doc.set("renderdoc", true);
     if (!android_adb_override_.empty()) doc.set("android_adb", android_adb_override_);
+    if (!blender_path_.empty()) doc.set("blender", blender_path_);
     if (!android_gradle_override_.empty()) doc.set("android_gradle", android_gradle_override_);
     if (json::Value sc = shortcuts_.to_json(); sc.size() > 0) doc.set("shortcuts", std::move(sc));
     if (game_view_size_ != 0) doc.set("game_view", kGameViewSizes[game_view_size_].name);

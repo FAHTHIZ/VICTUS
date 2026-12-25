@@ -2581,6 +2581,12 @@ public:
     void clear_android_log();
     // adb and gradle paths that win over the search (Preferences; saved).
     void set_android_tool_overrides(std::string adb, std::string gradle);
+    // Blender executable for .blend import (ADR-1157; Preferences, saved as "blender"). Empty:
+    // GAMUT_BLENDER, PATH, then the usual install folders. check_blender() runs the search and
+    // returns what it found ("Blender 4.2.1 at ...") or why it failed.
+    void set_blender_path(std::string path);
+    [[nodiscard]] const std::string& blender_path() const noexcept { return blender_path_; }
+    std::string check_blender();
     // Advances the pipeline; Studio calls it every frame (tests may call it directly).
     void poll_android_run();
 
@@ -3333,6 +3339,7 @@ private:
     AndroidRunState& android_state() const;
     mutable std::shared_ptr<AndroidRunState> android_;
     std::string android_adb_override_, android_gradle_override_;
+    std::string blender_path_, blender_status_;
     void draw_android_device();
     void draw_frame_debugger();
     void draw_frame_debug_draws(const std::vector<const rhi::DrawRecord*>& draws);

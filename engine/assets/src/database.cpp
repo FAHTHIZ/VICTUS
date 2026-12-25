@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/assets/database.hpp"
+#include "gamut/assets/blend_import.hpp"
 #include "gamut/assets/import_cancel.hpp"
 #include "gamut/assets/import_presets.hpp"
 #include "gamut/assets/shipped_textures.hpp"
@@ -223,7 +224,8 @@ AssetKind kind_for_extension(std::string_view extension) noexcept {
     for (const char c : extension) e.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
     if (e == ".png" || e == ".jpg" || e == ".jpeg" || e == ".tga" || e == ".bmp" || e == ".webp" || e == ".ktx2" || e == ".hdr" || e == ".ies")
         return AssetKind::Texture; // .ies: photometric profile baked to a light cookie (ADR-0235)
-    if (e == ".gltf" || e == ".glb" || e == ".fbx" || e == ".obj" || e == ".mhm") return AssetKind::Model; // .mhm: ADR-0431
+    if (e == ".gltf" || e == ".glb" || e == ".fbx" || e == ".obj" || e == ".mhm" || e == ".blend")
+        return AssetKind::Model; // .mhm: ADR-0431; .blend through Blender: ADR-1157
     if (e == ".vscene") return AssetKind::Scene;
     if (e == ".luau" || e == ".vgraph") return AssetKind::Script;
     if (e == ".vprefab") return AssetKind::Prefab;
@@ -542,6 +544,7 @@ Result<bool> AssetDatabase::import(const Uuid& uuid, std::vector<std::string>* m
         const ModelImportSettings settings = ModelImportSettings::from_json(r.settings);
         auto model = ext == ".mhm"                   ? import_mhm(src, default_makehuman_dir())
                      : ext == ".fbx" || ext == ".obj" ? import_fbx(src, settings, assets_dir(), &result)
+                     : ext == ".blend"                ? import_blend(src, settings, &result)
                                                       : import_gltf(src, settings, assets_dir(), &result);
         clean = result.warnings.empty();
         if (messages)
