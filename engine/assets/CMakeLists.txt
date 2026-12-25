@@ -33,6 +33,7 @@ gamut_add_module(assets
         src/shipped_textures.cpp
         src/references.cpp
         src/import_queue.cpp
+        src/import_cancel.cpp
         src/photo_mesh.cpp
         src/sprite_atlas.cpp
         src/photo_segment.cpp

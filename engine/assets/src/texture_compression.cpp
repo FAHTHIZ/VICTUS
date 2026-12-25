@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/assets/texture_compression.hpp"
 
+#include "gamut/assets/import_cancel.hpp"
+
 #include "astcenc.h"
 #include "bc7decomp.h"
 #include "bc7enc.h"
 #include "rgbcx.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstring>
 #include <format>
 #include <limits>
@@ -133,11 +137,33 @@ Result<std::vector<std::uint8_t>> encode_astc(const render::Image& image, Textur
     void* slice = const_cast<std::uint8_t*>(image.pixels.data());
     astcenc_image img{image.width, image.height, 1, ASTCENC_TYPE_U8, &slice};
     std::vector<astcenc_error> errors(threads, ASTCENC_SUCCESS);
+    // A cancellable import (ADR-1143) gets a watcher that stops the encoder when the flag is set.
+    const std::atomic<bool>* cancel = import_cancel_flag();
+    if (import_cancel_requested(cancel)) return import_cancelled_error();
+    std::mutex watch_mutex;
+    std::condition_variable watch_wake;
+    bool done = false;
+    std::thread watcher;
+    if (cancel)
+        watcher = std::thread([&] {
+            std::unique_lock lock(watch_mutex);
+            while (!done && !import_cancel_requested(cancel)) watch_wake.wait_for(lock, std::chrono::milliseconds(5));
+            if (!done) astcenc_compress_cancel(c.ctx);
+        });
     std::vector<std::thread> pool;
     for (std::uint32_t i = 1; i < threads; ++i)
         pool.emplace_back([&, i] { errors[i] = astcenc_compress_image(c.ctx, &img, &kIdentity, out.data(), out.size(), i); });
     errors[0] = astcenc_compress_image(c.ctx, &img, &kIdentity, out.data(), out.size(), 0);
     for (auto& t : pool) t.join();
+    if (watcher.joinable()) {
+        {
+            std::lock_guard lock(watch_mutex);
+            done = true;
+        }
+        watch_wake.notify_all();
+        watcher.join();
+    }
+    if (import_cancel_requested(cancel)) return import_cancelled_error();
     for (const auto e : errors)
         if (e != ASTCENC_SUCCESS) return make_error(ErrorCode::InvalidArgument, std::format("astcenc compress: {}", astcenc_get_error_string(e)));
     return out;
@@ -159,9 +185,10 @@ Result<std::vector<std::uint8_t>> encode_texture(const render::Image& image, Tex
     params.m_uber_level = effort == CompressionEffort::Thorough ? 2 : 0;
     params.m_max_partitions = effort == CompressionEffort::Thorough ? 64 : 8;
     const std::uint32_t bc_level = effort == CompressionEffort::Thorough ? 18 : 10;
+    const std::atomic<bool>* cancel = import_cancel_flag(); // checked once per block row (ADR-1143)
     parallel_rows(bh, [&](std::uint32_t y0, std::uint32_t y1) {
         std::uint8_t px[64];
-        for (std::uint32_t by = y0; by < y1; ++by)
+        for (std::uint32_t by = y0; by < y1 && !import_cancel_requested(cancel); ++by)
             for (std::uint32_t bx = 0; bx < bw; ++bx) {
                 fetch_block(image, bx, by, px);
                 std::uint8_t* dst = out.data() + (std::size_t{by} * bw + bx) * block_bytes;
@@ -172,6 +199,7 @@ Result<std::vector<std::uint8_t>> encode_texture(const render::Image& image, Tex
                 }
             }
     });
+    if (import_cancel_requested(cancel)) return import_cancelled_error();
     return out;
 }
 
@@ -246,6 +274,7 @@ Result<CompressedMips> compress_mips(std::span<const render::Image> mips, Textur
     out.codec = codec;
     out.levels.reserve(mips.size());
     for (const auto& m : mips) {
+        if (import_cancel_requested()) return import_cancelled_error();
         auto enc = encode_texture(m, codec, srgb, effort);
         if (!enc) return std::move(enc).error();
         out.levels.push_back(std::move(*enc));

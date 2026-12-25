@@ -591,12 +591,12 @@ void Editor::draw_model_import_settings() {
         ImGui::CloseCurrentPopup();
     };
     if (import_model_waiting_) {
-        // Hide leaves the import running (its result is reported); Cancel drops it if it has not
-        // started, and the previous settings come back.
+        // Hide leaves the import running (its result is reported); Cancel drops it, or stops it
+        // if it has started (ADR-1143), and the previous settings come back.
         if (ImGui::Button("Hide")) close();
         ImGui::SameLine();
         if (ImGui::Button("Cancel import") && imports_ && !imports_->cancel(import_model_))
-            notify("The import has already started; it finishes first.", false);
+            notify("The import is already stopping or has finished.", false);
         ImGui::EndPopup();
         return;
     }

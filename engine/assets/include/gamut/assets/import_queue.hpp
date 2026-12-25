@@ -3,16 +3,19 @@
 // AssetDatabase on the same project, so the caller's database (and the UI using it) is never
 // blocked or mutated concurrently; cooked files are written atomically and the caller's
 // database sees them as up to date. Items report progress, timings, importer messages and
-// errors per file; queued items can be cancelled, failed and cancelled ones retried.
+// errors per file; queued and running items can be cancelled, failed and cancelled ones retried.
 //
-// Cancellation is cooperative at item granularity: an import already running finishes (the
-// importers are not interruptible), everything still queued is dropped.
+// Cancelling a queued item drops it. Cancelling a running one is cooperative (ADR-1143): the
+// importer stops at its next check (a texture block row, mip level, mesh primitive or FBX mesh)
+// and the previous cooked file is kept. An import that is past its last check (writing the
+// cooked file) finishes and reports its result.
 #pragma once
 
 #include "gamut/core/fs.hpp"
 #include "gamut/core/result.hpp"
 #include "gamut/core/hash.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -22,6 +25,7 @@
 #include <shared_mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace gamut::assets {
@@ -34,7 +38,7 @@ enum class ImportState : std::uint8_t {
     Imported,  // cooked anew (or linked from the shared cache)
     UpToDate,  // the cooked file already matched the source and settings
     Failed,    // `error` says why; the previous cooked file (if any) is kept
-    Cancelled, // dropped from the queue before it ran
+    Cancelled, // dropped from the queue, or stopped while running; the previous cooked file is kept
 };
 [[nodiscard]] const char* import_state_name(ImportState s) noexcept;
 [[nodiscard]] constexpr bool import_finished(ImportState s) noexcept { return s != ImportState::Queued && s != ImportState::Running; }
@@ -47,6 +51,7 @@ struct ImportItem {
     std::vector<std::string> messages; // importer warnings and notes
     double seconds{0.0};               // wall time of the last attempt
     std::uint32_t attempts{0};
+    bool cancel_requested{false}; // Running: cancel() was called and the importer is stopping
 };
 
 struct ImportProgress {
@@ -74,7 +79,7 @@ class ImportQueue {
 public:
     // Opens a private AssetDatabase on `project_root` and starts `workers` threads (at least 1).
     [[nodiscard]] static Result<std::unique_ptr<ImportQueue>> open(const fs::Path& project_root, std::uint32_t workers = 1);
-    ~ImportQueue(); // drops queued items and joins the workers (a running import finishes first)
+    ~ImportQueue(); // drops queued items, stops running imports and joins the workers
     ImportQueue(const ImportQueue&) = delete;
     ImportQueue& operator=(const ImportQueue&) = delete;
 
@@ -84,7 +89,9 @@ public:
     std::size_t enqueue(const std::vector<ImportRequest>& requests);
     // Every importable asset in the project (after re-reading it). Up-to-date ones finish quickly.
     std::size_t enqueue_all();
-    // Queued items become Cancelled (running ones finish). Returns how many were cancelled.
+    // Queued items become Cancelled at once; running ones are asked to stop and become Cancelled
+    // when the importer returns (or report their result if it was already writing). Returns how
+    // many items were cancelled or asked to stop.
     std::size_t cancel_all();
     bool cancel(const Uuid& uuid);
     // Failed and cancelled items are queued again. Returns how many.
@@ -125,6 +132,8 @@ private:
     std::deque<Uuid> pending_;      // queued, in order
     std::vector<ImportItem> finished_; // since the last take_finished
     std::size_t running_{0};
+    // Cancel flags of the running imports (by item), guarded by mutex_.
+    std::vector<std::pair<Uuid, std::shared_ptr<std::atomic<bool>>>> running_flags_;
     bool paused_{false};
     bool stop_{false};
     std::vector<std::thread> workers_;

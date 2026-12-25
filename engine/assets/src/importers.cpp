@@ -2,6 +2,7 @@
 #include "gamut/assets/importers.hpp"
 #include "gamut/render/virtual_geometry.hpp"
 #include "gamut/assets/correctives.hpp"
+#include "gamut/assets/import_cancel.hpp"
 #include "gamut/assets/ies.hpp"
 #include "gamut/assets/skeleton.hpp"
 #include "gamut/render/environment_map.hpp"
@@ -382,8 +383,10 @@ Result<CookedTexture> import_texture(const fs::Path& path, const TextureImportSe
             }
         }
     }
+    if (import_cancel_requested()) return import_cancelled_error(); // ADR-1143
     auto img = render::load_image(path);
     if (!img) return std::move(img).error();
+    if (import_cancel_requested()) return import_cancelled_error();
     render::Image& image = *img;
     if (settings.flip_y) {
         const std::size_t row = std::size_t{image.width} * 4;
@@ -396,8 +399,10 @@ Result<CookedTexture> import_texture(const fs::Path& path, const TextureImportSe
                                    settings.alpha_coverage_cutoff);
     if (auto r = compress_cooked_texture(t, settings.compression,
                                          settings.compression_thorough ? CompressionEffort::Thorough : CompressionEffort::Fast);
-        !r)
+        !r) {
+        if (r.error().code == ErrorCode::Cancelled) return std::move(r).error();
         return make_error(r.error().code, std::format("{}: {}", path.string(), r.error().message));
+    }
     return t;
 }
 
@@ -802,6 +807,7 @@ public:
         for (cgltf_size mi = 0; mi < data->meshes_count; ++mi) {
             const cgltf_mesh& mesh = data->meshes[mi];
             for (cgltf_size pi = 0; pi < mesh.primitives_count; ++pi) {
+                if (import_cancel_requested()) return import_cancelled_error(); // ADR-1143
                 auto r = import_primitive(mesh, pi);
                 if (!r) return std::move(r).error();
                 if (r->data.vertices.empty()) continue;
@@ -818,6 +824,7 @@ public:
                 model_.meshes.push_back(std::move(r).value());
             }
         }
+        if (import_cancel_requested()) return import_cancelled_error();
         if (model_.materials.empty()) default_material();
         // Nodes: depth-first from the scene roots so parents precede children.
         const cgltf_scene* scene = data->scene ? data->scene : (data->scenes_count ? &data->scenes[0] : nullptr);
@@ -931,6 +938,7 @@ private:
     // alpha-test coverage of the source (render::preserve_alpha_coverage).
     std::int32_t texture(const cgltf_texture_view& view, bool srgb, const char* slot, float alpha_cutoff = 0.0f) {
         if (!view.texture || !settings_.import_textures) return -1;
+        if (import_cancel_requested()) return -1; // the import fails as cancelled after the meshes
         const cgltf_image* image = image_of(view.texture);
         if (!image) {
             warn(std::format("{} texture has no image source; skipped", slot));
