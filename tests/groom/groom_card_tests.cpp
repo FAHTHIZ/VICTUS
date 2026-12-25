@@ -192,6 +192,36 @@ TEST_CASE("groom cards: the atlas is baked from the strands in card space (ADR-1
     }
 }
 
+TEST_CASE("groom cards: clump-strand tier, one wide strand per card (ADR-1133)") {
+    const Layer layer = scalp_layer(0.004f);
+    auto made = make_cards(layer);
+    REQUIRE(made);
+    const Layer cl = clump_strand_layer(layer, made->mesh);
+    CHECK(cl.strands.size() == made->mesh.cards());
+    Groom g;
+    g.layers.push_back(cl);
+    CHECK(validate(g));
+    StrandBuffer out;
+    deform_strands(cl, guide_points(cl), Lod{}, out);
+    REQUIRE(out.strands == cl.strands.size());
+    float off = 0, wratio_min = 1e9f, wratio_max = 0;
+    for (std::uint32_t s = 0; s < out.strands; ++s) {
+        const Guide& gd = cl.guides[cl.strands[s].guides[0]];
+        float wsum = 0;
+        for (std::uint32_t j = 0; j < out.points_per_strand; ++j) {
+            const auto p = out.points[std::size_t(s) * out.points_per_strand + j];
+            off = std::max(off, curve_distance(gd.points, p.xyz()));
+            wsum += p.w;
+        }
+        const float r = wsum / float(out.points_per_strand) / made->mesh.card_mean_width[s];
+        wratio_min = std::min(wratio_min, r), wratio_max = std::max(wratio_max, r);
+    }
+    MESSAGE("clump strands: off-guide " << off * 1000 << " mm, width / card width " << wratio_min << " .. " << wratio_max);
+    CHECK(off < 1e-4f);
+    CHECK(wratio_min > 0.8f);
+    CHECK(wratio_max < 1.25f);
+}
+
 TEST_CASE("groom cards: options are checked (ADR-1133)") {
     const Layer layer = scalp_layer();
     CardOptions o;

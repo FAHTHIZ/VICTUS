@@ -220,6 +220,9 @@ Result<HairCards> make_cards(const Layer& layer, const CardOptions& o) {
         M.card_guide.push_back(c.guide);
         M.card_tile.push_back(tile);
         M.card_width.push_back(widest);
+        float mean = 0;
+        for (const float h : c.half) mean += 2 * h;
+        M.card_mean_width.push_back(mean / float(c.half.size()));
         M.strands_covered += std::uint32_t(members[c.guide].size());
     }
     M.vertices_per_card = 0; // cards differ in station count when guides do
@@ -298,6 +301,36 @@ Result<HairCards> make_cards(const Layer& layer, const CardOptions& o) {
         px[0] = std::uint8_t(std::lround(std::clamp(alpha[pi], 0.0f, 1.0f) * 255.0f));
         if (px[0] && px[1] == 0) px[1] = 128; // thin coverage only: on the card
     }
+    return out;
+}
+
+Layer clump_strand_layer(const Layer& layer, const CardMesh& cards) {
+    Layer out;
+    out.name = layer.name + "_clumps";
+    out.region = layer.region;
+    out.seed = layer.seed;
+    out.style = layer.style;
+    Style& st = out.style;
+    st.curl_radius = 0, st.curl_frequency = 0, st.frizz = 0, st.clump = 0, st.sub_clump = 0;
+    st.length_variation = 0;
+    st.render_segments = 0;
+    out.guides = layer.guides;
+    const float root = std::max(layer.style.root_width, 1e-6f);
+    for (std::size_t c = 0; c < cards.cards(); ++c) {
+        Strand s;
+        const std::uint32_t g = cards.card_guide[c];
+        s.guides = {g, g, g};
+        s.weights = {1.0f, 0.0f, 0.0f};
+        s.clump = g;
+        s.length = 1.0f;
+        // Strands taper root to tip by tip_width / root_width; scale so the mean matches the card.
+        const float taper = 0.5f * (1.0f + layer.style.tip_width / root);
+        s.width = cards.card_mean_width.size() > c ? cards.card_mean_width[c] / (root * taper) : 1.0f;
+        s.seed = std::uint32_t(c);
+        s.color = Vec3{1, 1, 1};
+        out.strands.push_back(s);
+    }
+    st.max_strands = std::max<std::uint32_t>(st.max_strands, std::uint32_t(out.strands.size()));
     return out;
 }
 
