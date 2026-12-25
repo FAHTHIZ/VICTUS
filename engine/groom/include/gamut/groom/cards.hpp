@@ -46,6 +46,7 @@ struct CardMesh {
     std::vector<std::uint32_t> card_guide;       // per card: its guide
     std::vector<std::uint32_t> card_tile;        // per card: its atlas tile
     std::vector<float> card_width;               // per card: widest station (m)
+    std::vector<float> card_mean_width;          // per card: mean station width (m)
     std::uint32_t vertices_per_card{0};
     std::uint32_t strands_covered{0};            // strands of the clumps that got a card
     [[nodiscard]] std::size_t cards() const noexcept { return card_guide.size(); }
@@ -69,6 +70,11 @@ struct HairCards {
 
 // Builds cards from `layer`'s rest guides and render strands (call after build_strands).
 [[nodiscard]] Result<HairCards> make_cards(const Layer& layer, const CardOptions& options = {});
+
+// Clump-strand tier (ADR-1133): a layer with one wide, uncurled strand per card, on the card's
+// guide and as wide as the card on average, for the strand renderer at far LODs. Its guides are
+// the source layer's, so the same simulated guide points drive it.
+[[nodiscard]] Layer clump_strand_layer(const Layer& layer, const CardMesh& cards);
 
 // Re-poses the cards from guide points (as guide_points(), e.g. the simulation's). `head` turns
 // every root frame (the head joint's rotation since rest), so a rigid head motion moves the cards
