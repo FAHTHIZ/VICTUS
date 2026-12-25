@@ -543,8 +543,10 @@ int cmd_body(const std::vector<std::string>& a) {
     // A MIMIC design file selects the MIMIC model by itself.
     const bool mimic_text = !text.empty() && anatomy::mimic::is_mimic_text(text);
     const bool mimic_model = base_model == "mimic" || mimic_text;
-    if (mimic_model && (p.has("set") || p.has("sex")))
-        return error("--set and --sex are mannequin options; MIMIC Human takes --slider, --identity, --proportion and --height");
+    // --sex is a mannequin parameter, and for MIMIC the sex of a --parents child or a --heritage person.
+    if (mimic_model && (p.has("set") || (p.has("sex") && !p.has("parents") && !p.has("heritage"))))
+        return error("--set and --sex are mannequin options; MIMIC Human takes --slider, --identity, --proportion and --height "
+                     "(--sex only with --parents or --heritage)");
     if (mimic_model && !text.empty() && !mimic_text) return error("this parameter file is a mannequin body (no 'model mimic' line)");
     if (!mimic_model && (p.has("identity") || p.has("proportion") || p.has("slider") || p.has("face-shape") ||
                          p.has("brows") || p.has("seed") || p.has("save-design") || p.has("asymmetry")))
