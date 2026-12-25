@@ -10840,3 +10840,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** `FaceJointOptions::detail` also adds `detail_face_joint_names()`: 27 joints on MediaPipe landmarks of the face. They are a second outer lip ring (`UpperLipOuter`, `LowerLipOuter`), an inner lip ring (`UpperLipInnerSide`, `LowerLipInnerSide`, `LipCornerInner`), `CheekBone`, `CheekLow`, `Temple`, `NoseSide`, `LidCrease`, `UnderEye`, `JawAngle` (each side) and `Glabella`, `Philtrum`, `ChinTip`. They get the same bump weights carved from Head or Jaw, with smaller radii. The default stays at 52 joints. The fit and `face_joint_pose` pick the tier up when it is rigged, and `translation`/`rotation` then list the 79 face joints in order. The CLI flag is `gamut body --face-joints --face-detail`.
 
 **Consequences:** 79 face joints bind 18,908 vertices without dropping any influence (largest folded weight 0.077). The rest pose is unchanged. The mean captured over 52 ARKit shapes rises from 0.560 to 0.620, with no shape worse, and the skinned smile from 0.45 to 0.59. With the tongue chain a MIMIC body has 143 joints, well inside the uint16 joint limit.
+
+### ADR-1136: Elliptical hair fibres in the reference fibre model
+
+**Status:** Accepted (2026-12-25).
+
+**Context:** The reference fibre BSDF (ADR-1040, Chiang et al. 2016) treats every hair as a round cylinder. Real hair fibres are oval: the major-to-minor axis ratio is about 1.1–1.3 for straight East Asian hair, 1.3–1.5 for European hair and more for tightly curled hair. Ovality is what makes the TRT glints flicker from fibre to fibre as hair turns, which round fibres cannot show. Marschner et al. 2003 ("Light Scattering from Human Hair Fibers", sec. 4.3) model it with an azimuth-dependent index for the TRT path.
+
+**Decision:** `fibre::Params` gains `ellipse` (axis ratio, clamped to 0.67–1.5, where the approximation holds) and `ellipse_angle` (the major axis' azimuth from `reference_normal(t)`). `prepare` computes Marschner's indices along and across the axis, \(\eta_1 = 2(\eta-1)a^2-\eta+2\) and \(\eta_2 = 2(\eta-1)a^{-2}-\eta+2\). `eval` refracts TRT with \(\eta^*(\phi_h) = \tfrac12\left((\eta_1+\eta_2) + \cos 2(\phi_h-\text{angle})\,(\eta_1-\eta_2)\right)\) at the half azimuth of the two directions. R and TT keep the round fibre's index. The MIMIC review renderer uses ratio 1.25 with a hashed axis per fibre.
+
+**Consequences:** Round fibres are unchanged. A clear oval fibre still passes the white-furnace test, because the azimuthal lobes stay normalised. At the TRT glint angle of a smooth fibre, the response varies 8.7 times as the major axis turns and is symmetric under a half turn. The real-time hair shader (pbr.frag) does not take ovality yet; that needs GPU validation.
