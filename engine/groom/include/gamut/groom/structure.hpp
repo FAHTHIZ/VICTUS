@@ -24,14 +24,17 @@ struct CurveBuffer {
     std::vector<math::Vec3> normals;
     std::vector<float> widths;
     std::vector<float> ties;
+    std::vector<std::uint32_t> leaders; // per curve: the curve it rides, or kNoLeader (ADR-1117)
 
-    void add(std::span<const math::Vec3> curve, math::Vec3 normal, float width, float tie);
+    // Returns the new curve's index.
+    std::uint32_t add(std::span<const math::Vec3> curve, math::Vec3 normal, float width, float tie,
+                      std::uint32_t leader = kNoLeader);
     void append(const CurveBuffer& other);
     [[nodiscard]] std::size_t count() const noexcept { return first.empty() ? 0 : first.size() - 1; }
     [[nodiscard]] std::span<const math::Vec3> curve(std::size_t c) const noexcept {
         return std::span<const math::Vec3>(points).subspan(first[c], first[c + 1] - first[c]);
     }
-    [[nodiscard]] CurveSet view() const noexcept { return {points, first, normals, widths, ties}; }
+    [[nodiscard]] CurveSet view() const noexcept { return {points, first, normals, widths, ties, leaders}; }
 };
 
 // The head a structure wraps around: a sphere (fit_sphere of the scalp), up and the face
@@ -72,6 +75,9 @@ struct BraidSpec {
     HeadFrame head;                // French roots and clearance
     std::uint32_t samples_per_cycle{10};
     std::uint32_t seed{1};
+    // ADR-1117: write the spine (through the tail) as a zero-width leader curve first and make every
+    // fibre ride it, so the braid simulates as one rope and keeps its weave.
+    bool bundle{true};
 };
 
 // Plait strand centrelines (weave strand count of them, `samples` points each) without fibres:
@@ -106,6 +112,9 @@ struct GatherSpec {
     float wave_pitch{0.05f};             // ponytail: metres per wave
     std::uint32_t samples{48};
     std::uint32_t seed{1};
+    // ADR-1117: the tail rides one zero-width core curve (always for a braided tail; a bun is held
+    // whole). A loose ponytail swings as one mass with `bundle`, hair by hair without.
+    bool bundle{false};
 };
 
 [[nodiscard]] CurveBuffer gather(const GatherSpec& spec);
@@ -127,6 +136,7 @@ struct LocSpec {
     float frizz{0.08f};          // fraction of the rope radius
     std::uint32_t samples{40};
     std::uint32_t seed{1};
+    bool bundle{true}; // ADR-1117: each loc's fibres ride its core (a zero-width leader curve)
 };
 
 [[nodiscard]] CurveBuffer locs(const LocSpec& spec);

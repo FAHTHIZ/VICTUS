@@ -85,7 +85,12 @@ struct Guide {
     // Points 0..tie are held to the head: the simulation moves them rigidly with the root's
     // attachment (a band, a braid woven to the scalp, gel). 0 holds only the root (ADR-1116).
     std::uint32_t tie{0};
+    // Index of the guide this one rides (ADR-1117), or kNoLeader. A follower is not simulated: past
+    // its tie it keeps its rest offset in the leader's frame, so the fibres of a braid or a loc move
+    // as one rope and the weave cannot come apart. Leaders do not follow others.
+    std::uint32_t leader{0xFFFFFFFFu};
 };
+inline constexpr std::uint32_t kNoLeader = 0xFFFFFFFFu;
 
 struct Strand {
     std::array<std::uint32_t, 3> guides{};

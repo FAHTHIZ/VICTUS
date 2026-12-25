@@ -129,6 +129,16 @@ Result<Layer> layer_from_curves(const Surface& surface, const CurveSet& curves, 
         return bad(name, "curve widths must be one per curve");
     if (!curves.ties.empty() && curves.ties.size() + 1 != curves.first.size())
         return bad(name, "curve ties must be one per curve");
+    if (!curves.leaders.empty()) {
+        if (curves.leaders.size() + 1 != curves.first.size()) return bad(name, "curve leaders must be one per curve");
+        for (std::size_t c = 0; c < curves.leaders.size(); ++c) {
+            const std::uint32_t l = curves.leaders[c];
+            if (l == kNoLeader) continue;
+            if (l >= curves.leaders.size() || l == c || curves.leaders[l] != kNoLeader)
+                return bad(name, std::format("curve {} follows curve {}, which is not a leader", c, l));
+        }
+    }
+    std::vector<std::uint32_t> guide_of(curves.first.size() - 1, kNoLeader); // curve -> guide
 
     // Per triangle: centroid and bounding radius, so most triangles are rejected with one length.
     const std::size_t tris = surface.indices.size() / 3;
@@ -197,8 +207,13 @@ Result<Layer> layer_from_curves(const Surface& surface, const CurveSet& curves, 
             g.tie = static_cast<std::uint32_t>(std::lround(std::clamp(curves.ties[c], 0.0f, 1.0f) * static_cast<float>(points - 1)));
         longest = std::max(longest, len);
         if (!curves.widths.empty()) kept_width.push_back(std::isfinite(curves.widths[c]) ? std::max(curves.widths[c], 0.0f) : 0.0f);
+        guide_of[c] = static_cast<std::uint32_t>(layer.guides.size());
         layer.guides.push_back(std::move(g));
     }
+    if (!curves.leaders.empty())
+        for (std::size_t c = 0; c < guide_of.size(); ++c)
+            if (guide_of[c] != kNoLeader && curves.leaders[c] != kNoLeader)
+                layer.guides[guide_of[c]].leader = guide_of[curves.leaders[c]]; // kNoLeader when the leader was skipped
     if (layer.guides.empty()) return bad(layer.name, "no usable curve (each needs 2 points and 1 mm)");
     layer.style.length = longest;
     layer.style.length_variation = 0.0f; // the curves carry their own lengths

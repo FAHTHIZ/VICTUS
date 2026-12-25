@@ -133,6 +133,20 @@ private:
     std::vector<float> phase_;       // per guide wind phase
     std::vector<std::uint32_t> tie_; // per guide: points 0..tie held to the attachment (ADR-1116)
     std::uint32_t max_tie_{0};
+    // Leader guides (ADR-1117): followers are held through the substeps (sim_tie_ = last point),
+    // then every follower point past its tie is placed by its rest offset in its leader's frame.
+    std::vector<std::uint32_t> sim_tie_;
+    std::vector<std::uint32_t> leader_;
+    std::vector<std::uint32_t> followers_; // guide indices that follow a leader
+    struct Ride {
+        std::uint32_t seg{0};
+        float t{0};
+        math::Vec3 off; // in the leader segment's frame (normal, binormal, tangent), groom units
+    };
+    std::vector<Ride> ride_;            // per point of a follower
+    std::vector<math::Vec3> lead_n0_;   // per guide: rest normal of the first segment frame (groom space)
+    std::vector<math::Vec3> frame_t_, frame_n_; // ride scratch, per segment of one leader
+    void ride(std::vector<math::Vec3>& pts);
     std::vector<math::Vec3> pos_, prev_;
     std::vector<math::Vec3> fix_;    // per point length correction scratch (DFTL)
     std::vector<math::Vec3> out_;    // positions(): pos_ carried over the time the substeps trail the frame

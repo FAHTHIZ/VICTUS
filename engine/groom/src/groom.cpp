@@ -759,6 +759,8 @@ Result<void> validate(const Groom& groom) {
                 if (!finite(p)) return err(l.name, std::format("guide {} has a non-finite point", i));
             if (!finite(g.root) || !finite(g.normal)) return err(l.name, std::format("guide {} has a non-finite root", i));
             if (g.tie >= g.points.size()) return err(l.name, std::format("guide {} ties point {} of {}", i, g.tie, g.points.size()));
+            if (g.leader != kNoLeader && (g.leader >= l.guides.size() || g.leader == i || l.guides[g.leader].leader != kNoLeader))
+                return err(l.name, std::format("guide {} follows guide {}, which is not a leader", i, g.leader));
         }
         for (const Strand& st : l.strands)
             for (const std::uint32_t gi : st.guides)
@@ -821,6 +823,7 @@ json::Value to_json(const Groom& groom) {
             for (const Vec3 p : g.points) pts.push(p.x), pts.push(p.y), pts.push(p.z);
             go.set("points", std::move(pts));
             if (g.tie > 0) go.set("tie", g.tie);
+            if (g.leader != kNoLeader) go.set("leader", g.leader);
             guides.push(std::move(go));
         }
         o.set("guides", std::move(guides));
@@ -879,6 +882,8 @@ Result<Groom> from_json(const json::Value& doc) {
                         gd.points.push_back({pts[i].as_float(NAN), pts[i + 1].as_float(NAN), pts[i + 2].as_float(NAN)});
                 if (!gd.points.empty()) gd.root = gd.points[0];
                 gd.tie = static_cast<std::uint32_t>(std::clamp<std::int64_t>(go["tie"].as_int(0), 0, 1 << 20));
+                if (go["leader"].is_number())
+                    gd.leader = static_cast<std::uint32_t>(std::clamp<std::int64_t>(go["leader"].as_int(-1), -1, 1 << 24));
                 l.guides.push_back(std::move(gd));
             }
         g.layers.push_back(std::move(l));

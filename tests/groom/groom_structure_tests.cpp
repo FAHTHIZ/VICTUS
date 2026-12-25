@@ -126,17 +126,19 @@ TEST_CASE("groom structures (ADR-1116): braid fibres stay in their bundles, outs
     b.out = math::normalize(b.spine[0] - h.head.centre);
     b.fibres = 12;
     const CurveBuffer hanging = braid(b);
-    CHECK(hanging.count() == 3 * 12);
+    CHECK(hanging.count() == 1 + 3 * 12); // the core leader, then the fibres
+    CHECK(hanging.widths[0] == 0.0f);
+    for (std::size_t c = 1; c < hanging.count(); ++c) CHECK(hanging.leaders[c] == 0);
     CHECK(min_head_distance(hanging, h) >= h.clearance * 0.99f);
     // The braid lies on the head down to the nape: that part is held.
     for (const float t : hanging.ties) CHECK(t > 0.3f);
 
     b.feed = 0.6f;
     const CurveBuffer french = braid(b);
-    REQUIRE(french.count() == 36);
+    REQUIRE(french.count() == 37);
     std::size_t rooted_on_head = 0, fed = 0;
     float lowest_tie = 1;
-    for (std::size_t c = 0; c < french.count(); ++c) {
+    for (std::size_t c = 1; c < french.count(); ++c) {
         const Vec3 root = french.curve(c)[0];
         if (std::abs(math::length(root - h.head.centre) - h.head.radius) < 1e-4f) ++rooted_on_head;
         if (math::length(root - b.spine[0]) > 0.02f) ++fed;
@@ -151,15 +153,22 @@ TEST_CASE("groom structures (ADR-1116): braid fibres stay in their bundles, outs
     auto layer = structure_layer(s, french, region_style(Region::Scalp), 3, "french braid");
     REQUIRE(layer.ok());
     const Layer& l = layer.value();
-    CHECK(l.guides.size() == 36);
+    CHECK(l.guides.size() == 37);
+    for (std::size_t i = 1; i < l.guides.size(); ++i) CHECK(l.guides[i].leader == 0);
     std::size_t tied = 0;
     for (const Guide& g : l.guides) tied += g.tie > 0 ? 1 : 0;
-    CHECK(tied == 36);
+    CHECK(tied == 37);
     Groom groom{"braid", {l}};
     CHECK(validate(groom).ok());
     auto back = from_json(to_json(groom));
     REQUIRE(back.ok());
-    for (std::size_t i = 0; i < l.guides.size(); ++i) CHECK(back.value().layers[0].guides[i].tie == l.guides[i].tie);
+    for (std::size_t i = 0; i < l.guides.size(); ++i) {
+        CHECK(back.value().layers[0].guides[i].tie == l.guides[i].tie);
+        CHECK(back.value().layers[0].guides[i].leader == l.guides[i].leader);
+    }
+    Groom broken = groom;
+    broken.layers[0].guides[0].leader = 1; // a leader may not follow a follower
+    CHECK_FALSE(validate(broken).ok());
 }
 
 TEST_CASE("groom structures (ADR-1116): a ponytail gathers every root through its band and hangs below it") {
@@ -204,7 +213,7 @@ TEST_CASE("groom structures (ADR-1116): a ponytail gathers every root through it
 
     g.tail = Gather::Braid;
     const CurveBuffer bt = gather(g);
-    REQUIRE(bt.count() == roots.size());
+    REQUIRE(bt.count() == roots.size() + 1); // a braided tail rides a core
     CHECK(min_head_distance(bt, h) >= -1e-5f);
 }
 
@@ -217,10 +226,10 @@ TEST_CASE("groom structures (ADR-1116): locs are ropes of coiled fibres round a 
     o.head = h;
     o.roots = roots;
     const CurveBuffer c = locs(o);
-    REQUIRE(c.count() == roots.size() * o.fibres);
+    REQUIRE(c.count() == roots.size() * (o.fibres + 1));
     for (std::size_t r = 0; r < roots.size(); ++r) {
         // Fibres of one loc stay within a rope's width of each other along it.
-        const std::size_t f0 = r * o.fibres;
+        const std::size_t f0 = r * (o.fibres + 1) + 1; // each loc: its core, then its fibres
         const std::size_t mid = c.curve(f0).size() / 2;
         for (std::uint32_t k = 1; k < o.fibres; ++k)
             CHECK(math::length(c.curve(f0 + k)[mid] - c.curve(f0)[mid]) <= 2.0f * o.rope_radius * (1.0f + o.frizz) + 1e-5f);
@@ -273,4 +282,61 @@ TEST_CASE("groom tied guides (ADR-1116): the held part rides the head exactly wh
     CHECK(held_err < 2e-4f);
     CHECK(tail_motion > 0.02f);
     CHECK(stretch < 0.05f);
+}
+
+TEST_CASE("groom leader guides (ADR-1117): a braid's fibres ride its core, so the weave holds while it swings") {
+    const Surface s = scalp();
+    const HeadFrame h = frame_of(s);
+    BraidSpec b;
+    b.head = h;
+    b.spine = back_spine(h, 0.009f, 0.14f);
+    b.out = math::normalize(b.spine[0] - h.head.centre);
+    b.fibres = 8;
+    Style st = region_style(Region::Scalp);
+    st.segments = 48;
+    const auto run = [&](bool bundle, float& weave_change, float& swing) {
+        BraidSpec bs = b;
+        bs.bundle = bundle;
+        auto layer = structure_layer(s, braid(bs), st, 2, "braid");
+        REQUIRE(layer.ok());
+        const Layer& l = layer.value();
+        GuideSim sim;
+        sim.reset(l, Attachment{});
+        SimSettings ss;
+        ss.follow = 0.0f;
+        const std::vector<Vec3> rest = guide_points(l);
+        const std::uint32_t per = sim.points_per_guide();
+        const std::size_t first = bundle ? 1 : 0, n = l.guides.size();
+        weave_change = swing = 0;
+        for (int f = 0; f < 120; ++f) {
+            const float t = static_cast<float>(f) / 60.0f;
+            Attachment at;
+            at.rotation = math::Quat::axis_angle({0, 1, 0}, 0.9f * std::sin(7.0f * t));
+            sim.step(1.0f / 60.0f, at, ss);
+            const auto pos = sim.positions();
+            // The braid's cross-section: how far its fibres spread round their centroid, point by
+            // point along them, against the same at rest. A weave coming apart spreads or collapses.
+            const auto spread = [&](std::span<const Vec3> q, std::uint32_t j) {
+                Vec3 m{};
+                for (std::size_t a = first; a < n; ++a) m = m + q[a * per + j];
+                m = m * (1.0f / static_cast<float>(n - first));
+                float r2 = 0;
+                for (std::size_t a = first; a < n; ++a) r2 += math::dot(q[a * per + j] - m, q[a * per + j] - m);
+                return std::sqrt(r2 / static_cast<float>(n - first));
+            };
+            for (std::uint32_t j = per / 2; j < per; ++j)
+                weave_change = std::max(weave_change, std::abs(spread(pos, j) - spread(rest, j)));
+            for (std::size_t a = first; a < n; ++a)
+                swing = std::max(swing, math::length(pos[a * per + per - 1] - at.rotation.rotate(rest[a * per + per - 1])));
+        }
+    };
+    float tied_change = 0, tied_swing = 0, loose_change = 0, loose_swing = 0;
+    run(true, tied_change, tied_swing);
+    run(false, loose_change, loose_swing);
+    MESSAGE("with a core: the cross-section holds within " << tied_change * 1000 << " mm while swinging " << tied_swing * 1000
+                                                             << " mm; fibre by fibre: " << loose_change * 1000 << " mm, swing "
+                                                             << loose_swing * 1000 << " mm");
+    CHECK(tied_swing > 0.02f);
+    CHECK(tied_change < 0.002f);
+    CHECK(loose_change > 3.0f * tied_change);
 }

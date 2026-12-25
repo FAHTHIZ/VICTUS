@@ -27,6 +27,9 @@ struct CurveSet {
     // Optional per-curve tie (ADR-1116): the arc fraction 0..1 from the root that is held to the
     // head (a ponytail's band, a French braid woven to the scalp); sets Guide::tie.
     std::span<const float> ties;
+    // Optional per-curve leader (ADR-1117): the index of the curve this one rides, or kNoLeader;
+    // sets Guide::leader. A leader must not follow another curve.
+    std::span<const std::uint32_t> leaders;
 };
 
 // Builds the guides from `curves` on `surface` (roots are snapped onto their nearest triangle;
