@@ -1459,7 +1459,10 @@ vec3 hair_lighting(vec3 albedo, float roughness, float occlusion, vec3 V) {
     // Ambient: the irradiance around the view-facing fake normal through the hair's albedo (the
     // base colour is the multiple-scattered albedo since ADR-0984; lifting it towards sqrt(c), as
     // before, greyed dark hair), and a dim, broad environment reflection for the cuticle.
-    float ao = (lighting.camera_pos.w > 0.5 ? texture(u_ao, gl_FragCoord.xy * lighting.screen.xy).r : 1.0) * occlusion;
+    // Not the screen-space AO: strands are not in the depth prepass (ADR-0988), so its value at a
+    // strand's pixel is the occlusion of the surface behind it (the crease where a head meets the
+    // pillow turned the hair over it charcoal). The groom's own occlusion stands for it.
+    float ao = occlusion;
     vec3 c = clamp(albedo, vec3(0.0), vec3(1.0));
     vec3 ambient = irradiance * c * ao;
     vec3 R = reflect(-V, fake_n);
