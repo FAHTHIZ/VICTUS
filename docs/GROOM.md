@@ -50,6 +50,18 @@ Strands are stored shuffled so any prefix is spread evenly over the surface. `Lo
 
 Head collisions on a mesh groom use a signed distance field of the head selection (ADR-0992): `build_distance_field(surface)` once, then `sim.set_field(&field, head_to_world)` before each step. The field follows the head's shape (long axis, flat back, brow, ears) where a fitted sphere either lets hair sink in or holds it off; an open selection (cut at the neck) does not push hair hanging below the cut. Each point remembers its last sample and skips the field while it provably stays clear of the margin, so the field costs about 0.2 ms per step on the default scalp. The `Groom` component builds the field on a background job (ADR-0994, about 54 ms for the 4 000-triangle default head on the 2-core sandbox, `groom/field_build`); the hair collides with the fitted head sphere until it is ready.
 
+## Structures
+
+ADR-1116. Hair that is woven or gathered is generated as curves and turned into a layer with `structure_layer(surface, curves, style, seed)`:
+
+| Generator | Makes | Main controls |
+|---|---|---|
+| `braid(BraidSpec)` | three-strand plait (`Weave::Plait`) or two-strand rope twist (`Weave::Twist`) along a spine | `width`, `end_width`, `pitch`, `strand_radius`, `tightness`, `twist`, `fibres`, `tail`, `tail_spread`, `dutch`, `feed` (French), `catchment` |
+| `gather(GatherSpec)` | the given scalp roots pulled into a band, then a ponytail, a braided tail or a bun | `tie`, `tie_radius`, `sweep`, `tail_direction`, `tail_length`, `tail_spread`, `hang`, `wave`, `bun_radius`, `bun_turns` |
+| `locs(LocSpec)` | a rope of coiled fibres from each root | `length`, `rope_radius`, `coil_pitch`, `fibres`, `lift`, `hang`, `frizz` |
+
+Every curve records how much of it is held to the head (`CurveBuffer::ties`): the woven part of a French braid, the hair up to a ponytail's band, the whole of a bun. The layer's guides get `Guide::tie`, and `GuideSim` moves points 0..tie rigidly with the attachment, so the rest swings from the band. `braid_strands` returns just the plait centrelines for previews and guide-only LODs.
+
 ## Rendering
 
 ADR-0369. Strands render through the existing skinned-instance path:
@@ -115,6 +127,7 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Curve widths deal strands as locks; MIMIC lock widths drive hair density (ADR-1113) | done |
 | MIMIC fibre roots cover lock patches; parting is a line (ADR-1114) | done |
 | MIMIC baby hairs at the hairline; parting slopes into the mass (ADR-1115) | done |
+| Hair structures: plaits, rope twists, French and Dutch braids, ponytails, braided tails, buns, locs; tied guides in the simulation (ADR-1116) | done |
 | Behaviour presets per hair type and length; wet hair for motion, shape and shading (ADR-1109) | done |
 | Guide brushes: comb, cut, length, lift, smooth, puff, clump, curl, straighten, frizz, relax, density paint (ADR-1108) | done |
 | Studio: in-panel preview, viewport brush tool, live LOD readout | planned |

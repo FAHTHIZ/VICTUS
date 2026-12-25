@@ -265,7 +265,11 @@ void GuideSim::reset(const Layer& layer, std::span<const Attachment> roots) {
     }
     rest_len_.assign(rest_.size(), 0.0f);
     phase_.assign(guides_, 0.0f);
+    tie_.assign(guides_, 0u);
+    max_tie_ = 0;
     for (std::uint32_t g = 0; g < guides_; ++g) {
+        tie_[g] = per_ ? std::min(layer.guides[g].tie, per_ - 1) : 0u;
+        max_tie_ = std::max(max_tie_, tie_[g]);
         phase_[g] = static_cast<float>((g * 2654435761u) >> 8) * (6.2831853f / 16777216.0f);
         for (std::uint32_t j = 1; j < per_; ++j)
             rest_len_[g * per_ + j] = len(rest_[g * per_ + j] - rest_[g * per_ + j - 1]);
@@ -484,9 +488,14 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
         float m00[kL]{}, m10[kL]{}, m20[kL]{}, m01[kL]{}, m11[kL]{}, m21[kL]{}, m02[kL]{}, m12[kL]{}, m22[kL]{};
         float oxl[kL]{}, oyl[kL]{}, ozl[kL]{}, o2x[kL]{}, o2y[kL]{}, o2z[kL]{}, fol[kL]{};
         bool any_follow = false;
+        // Tied points (ADR-1116): rows j <= tie[l] are held on the attached rest pose.
+        std::uint32_t tie[kL]{};
+        std::uint32_t block_tie = 0;
         for (std::size_t l = 0; l < kL; ++l) {
             // Padding lanes copy the block's first guide: finite data, results dropped.
             const std::size_t g = b0 + (l < lanes ? l : 0);
+            tie[l] = max_tie_ ? tie_[g] : 0u;
+            block_tie = std::max(block_tie, tie[l]);
             const Attachment to = shared ? shared_to : blend(from_of(g), to_of(g), alpha);
             const Attachment was = shared ? shared_was : blend(from_of(g), to_of(g), alpha0);
             Vec3* p = pos_.data() + g * per_;
@@ -568,11 +577,24 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
             const std::size_t o = j * kL;
             integrate_row(px + o, py + o, pz + o, qx + o, qy + o, qz + o, wx, wy, wz, keep, windy ? drag : 0.0f, vmax, gh2);
         }
+        // Held rows sit on the attached pose; their fix is zero, so they add no DFTL reaction.
+        const auto hold = [&](std::size_t j) {
+            if (j > block_tie) return;
+            const std::size_t o = j * kL;
+            for (std::size_t l = 0; l < kL; ++l)
+                if (j <= tie[l]) {
+                    const std::size_t k = o + l;
+                    px[k] = ax[k], py[k] = ay[k], pz[k] = az[k];
+                    fx[k] = fy[k] = fz[k] = 0.0f;
+                }
+        };
         const float ld = s.length_damping;
         // The DFTL correction needs the whole length fix of the substep, summed over the
         // iterations (ADR-1111): the last iteration's alone is nearly zero, and FTL without its
         // correction gains energy faster the shorter the substep.
         std::fill(fx, fx + per * kL, 0.0f), std::fill(fy, fy + per * kL, 0.0f), std::fill(fz, fz + per * kL, 0.0f);
+        if (block_tie > 0)
+            for (std::size_t j = 1; j <= std::min<std::size_t>(block_tie, per - 1); ++j) hold(j);
         for (std::uint32_t it = 0; it < iters; ++it) {
             // Shape: global pull to the attached rest pose (stronger at the root) and local pull of
             // each segment toward its rest bend relative to its parent segment.
@@ -597,6 +619,7 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
                 bend_row(px + o, py + o, pz + o, px + op, py + op, pz + op, rx, ry, rz, lj, dx + o, dy + o, dz + o, prx, pry, prz, pnx,
                          pny, pnz);
                 for (std::size_t l = 0; l < kL; ++l) fx[o + l] += px[o + l] - b0x[l], fy[o + l] += py[o + l] - b0y[l], fz[o + l] += pz[o + l] - b0z[l];
+                if (block_tie > 0) hold(j);
             }
             // Inextensibility (follow-the-leader from the root) with collisions resolved point by
             // point, so a contact bends the strand instead of stretching the segments after it.
@@ -605,6 +628,7 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
                 std::int32_t hit[kL]{};
                 float bx[kL], by[kL], bz[kL]; // before the length fix
                 length_row(px + o, py + o, pz + o, px + op, py + op, pz + op, seg + o, bx, by, bz, fx + o, fy + o, fz + o);
+                if (block_tie > 0) hold(j);
                 if (!collide_any) continue;
                 // Broad test of every lane against every collider, then the exact scalar response
                 // for the lanes inside one.
@@ -663,6 +687,7 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
                     fx[k] += pj.x - px[k], fy[k] += pj.y - py[k], fz[k] += pj.z - pz[k];
                     px[k] = pj.x, py[k] = pj.y, pz[k] = pj.z;
                 }
+                if (block_tie > 0) hold(j);
             }
         }
         // DFTL velocity correction: the FTL fix pushed into a point's child is removed from its velocity.

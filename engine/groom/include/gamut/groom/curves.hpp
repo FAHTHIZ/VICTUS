@@ -24,6 +24,9 @@ struct CurveSet {
     // around its root and following it alone: the curves act as locks, and the thin hairline
     // locks of a MIMIC groom stay thin instead of taking an even share of the surface.
     std::span<const float> widths;
+    // Optional per-curve tie (ADR-1116): the arc fraction 0..1 from the root that is held to the
+    // head (a ponytail's band, a French braid woven to the scalp); sets Guide::tie.
+    std::span<const float> ties;
 };
 
 // Builds the guides from `curves` on `surface` (roots are snapped onto their nearest triangle;
