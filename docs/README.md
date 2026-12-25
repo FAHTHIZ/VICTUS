@@ -11,6 +11,7 @@ the [wiki](https://github.com/FenXtD/gamut/wiki) has a shorter guided tour.
 
 | Page | What it covers |
 |---|---|
+| [The journey](journey/README.md) | Eleven chapters from install to shipping, with real examples and recipes for big games |
 | [Getting started](GETTING_STARTED.md) | Build, test, create a project, run it and export it |
 | [User guide](USER_GUIDE.md) | Every Studio feature and Behaviour, in plain words |
 | [Known limitations](KNOWN_LIMITATIONS.md) | How mature each subsystem is, without the marketing |
