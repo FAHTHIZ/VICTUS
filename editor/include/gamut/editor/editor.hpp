@@ -2048,6 +2048,12 @@ public:
     [[nodiscard]] Result<std::vector<project::VcsCommit>> vcs_history(std::string_view repo_path = {});
     Status vcs_restore_version(std::string_view commit, std::string_view repo_path);
     [[nodiscard]] Result<project::LineDiff> vcs_line_diff(std::string_view repo_path);
+    // ADR-1151: the conflict blocks of a conflicted file, picking a side of one block (writes the
+    // file; mark it resolved once none are left; the open scene reopens when it was that file),
+    // and who last changed each line of a tracked file (cached until the next refresh).
+    [[nodiscard]] Result<std::vector<project::ConflictBlock>> vcs_conflict_blocks(std::string_view repo_path);
+    Result<std::size_t> vcs_pick_conflict(std::string_view repo_path, std::size_t index, project::ConflictPick pick);
+    [[nodiscard]] Result<std::vector<project::BlameLine>> vcs_blame(std::string_view repo_path);
     [[nodiscard]] const std::string& vcs_message() const noexcept { return vcs_message_; }
     // Frame Debugger (ADR-0581): the viewport's last render graph (or the frozen copy), and the
     // pass whose colour target `resource` (empty: its first) is copied after it each frame.
@@ -3185,6 +3191,8 @@ private:
     void draw_gameplay_panel();
     bool show_version_control_{false};
     void draw_version_control_panel();
+    void draw_conflict_blocks(const std::string& repo_path); // ADR-1151
+    void draw_blame(const std::string& repo_path);           // ADR-1151
     bool show_frame_debugger_{false};
     bool show_test_runner_{false};
     bool show_find_in_files_{false};
@@ -3227,6 +3235,9 @@ private:
     bool vcs_branches_loaded_{false};
     std::map<std::string, std::vector<project::VcsCommit>> vcs_history_; // per path ("" = project), cleared on refresh
     std::map<std::string, project::LineDiff> vcs_line_diffs_;
+    std::map<std::string, std::vector<project::BlameLine>> vcs_blames_; // ADR-1151, cleared on refresh
+    std::set<std::string> vcs_conflicts_shown_;                         // files whose blocks are expanded
+    std::map<std::string, std::vector<project::ConflictBlock>> vcs_conflict_cache_; // read once per refresh or pick
     std::string vcs_new_branch_, vcs_history_path_;
     bool vcs_merging_{false};                     // a merge waits for its conflicts (ADR-1100)
     std::vector<std::string> vcs_merge_conflicts_;

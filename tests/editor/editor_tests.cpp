@@ -5569,6 +5569,45 @@ TEST_CASE("editor: Version Control pushes, switches and creates branches, shows 
         CHECK_FALSE(ed.vcs_merging());
     }
     REQUIRE(ed.vcs_delete_branch("feature/rename", true).ok());
+
+    // ADR-1151: a text conflict resolved block by block in the panel, and blame of the scene.
+    const std::string clash_file = "assets/scripts/clash.luau";
+    sfs::create_directories(root / "assets/scripts");
+    REQUIRE(fs::write_text_atomic(root / clash_file, "local a = 1\nreturn a\n").ok());
+    git(root, {"add", "--", clash_file});
+    git(root, {"commit", "-q", "-m", "Add clash"});
+    REQUIRE(ed.vcs_refresh().ok());
+    REQUIRE(ed.vcs_create_branch("feature/clash").ok());
+    REQUIRE(fs::write_text_atomic(root / clash_file, "local a = 2\nreturn a\n").ok());
+    git(root, {"commit", "-q", "-am", "Theirs"});
+    REQUIRE(ed.vcs_switch_branch(main_branch).ok());
+    REQUIRE(fs::write_text_atomic(root / clash_file, "local a = 3\nreturn a\n").ok());
+    git(root, {"commit", "-q", "-am", "Mine"});
+    REQUIRE(ed.vcs_refresh().ok());
+    auto text_clash = ed.vcs_merge_branch("feature/clash");
+    REQUIRE(text_clash);
+    REQUIRE(text_clash->conflicts.size() == 1);
+    auto blocks = ed.vcs_conflict_blocks(clash_file);
+    REQUIRE(blocks);
+    REQUIRE(blocks->size() == 1);
+    CHECK((*blocks)[0].mine == "local a = 3\n");
+    CHECK((*blocks)[0].theirs == "local a = 2\n");
+    ed.set_panel_open(editor::Panel::VersionControl, true);
+    h.frames(2); // the merge bar lists the file; its blocks are drawn once shown
+    auto left = ed.vcs_pick_conflict(clash_file, 0, project::ConflictPick::TheirsThenMine);
+    REQUIRE(left);
+    CHECK(*left == 0);
+    CHECK(*fs::read_text(root / clash_file) == "local a = 2\nlocal a = 3\nreturn a\n");
+    CHECK_FALSE(ed.vcs_pick_conflict(clash_file, 0, project::ConflictPick::Mine));
+    REQUIRE(ed.vcs_resolve_conflict(clash_file, project::VcsResolve::AsIs).ok());
+    REQUIRE(ed.vcs_commit("Merge feature/clash").ok());
+    REQUIRE(ed.vcs_delete_branch("feature/clash", true).ok());
+    auto blame = ed.vcs_blame(scene_file);
+    REQUIRE(blame);
+    REQUIRE_FALSE(blame->empty());
+    CHECK_FALSE(blame->front().short_hash.empty());
+    CHECK_FALSE(ed.vcs_blame("no/such/file.luau"));
+    h.frames(2);
     ed.set_panel_open(editor::Panel::VersionControl, false);
     h.frames(1);
 }

@@ -164,6 +164,44 @@ enum class VcsResolve : std::uint8_t {
 // a commit once every file is resolved. Refuses files that are not conflicted.
 [[nodiscard]] Status vcs_resolve_conflict(const fs::Path& root, std::string_view repo_path, VcsResolve how);
 
+// ---- conflict blocks and blame (ADR-1151) -------------------------------------------------------
+
+// One `<<<<<<< ... >>>>>>>` region of a file with conflict markers. Sections keep their line
+// endings, so `mine + theirs` is valid text.
+struct ConflictBlock {
+    std::size_t first_line{0}, last_line{0}; // 1-based lines of the `<<<<<<<` and `>>>>>>>` markers
+    std::size_t begin{0}, end{0};            // byte range of the whole region, markers included
+    std::string mine_label, theirs_label;    // the text after the markers ("HEAD", "feature")
+    std::string mine, base, theirs;          // base only with merge.conflictStyle=diff3/zdiff3
+    bool has_base{false};
+};
+// Every complete block in `text`, in order; unterminated ones are ignored.
+[[nodiscard]] std::vector<ConflictBlock> parse_conflict_blocks(std::string_view text);
+enum class ConflictPick : std::uint8_t { Mine, Theirs, MineThenTheirs, TheirsThenMine };
+[[nodiscard]] const char* to_string(ConflictPick pick) noexcept;
+// `text` with block `index` replaced by the chosen side(s). InvalidArgument past the last block.
+[[nodiscard]] Result<std::string> resolve_conflict_block(std::string_view text, std::size_t index, ConflictPick pick);
+// Reads a repository-relative file of the merge in progress, picks a side of one block and
+// writes it back (atomically). Mark it resolved with vcs_resolve_conflict(..., AsIs) afterwards.
+[[nodiscard]] Result<std::vector<ConflictBlock>> vcs_conflict_blocks(const fs::Path& root, std::string_view repo_path);
+[[nodiscard]] Result<std::size_t> vcs_pick_conflict(const fs::Path& root, std::string_view repo_path, std::size_t index, ConflictPick pick);
+
+struct BlameLine {
+    std::size_t line{0};   // 1-based line in the current file
+    std::string hash;      // full; all zeros for lines not committed yet
+    std::string short_hash;
+    std::string author;
+    std::string date;      // YYYY-MM-DD in the author's time zone
+    std::string summary;   // the commit's subject
+    std::string text;      // the line, without its ending
+    bool uncommitted{false};
+};
+// Parses `git blame --porcelain` output.
+[[nodiscard]] std::vector<BlameLine> parse_git_blame_porcelain(std::string_view text);
+// Who last changed each line of a repository-relative file (work tree contents, so edits not
+// committed yet show as uncommitted). InvalidArgument for untracked files or before the first commit.
+[[nodiscard]] Result<std::vector<BlameLine>> vcs_blame(const fs::Path& root, std::string_view repo_path, int timeout_ms = 30000);
+
 struct VcsCommit {
     std::string hash;  // full
     std::string short_hash;
