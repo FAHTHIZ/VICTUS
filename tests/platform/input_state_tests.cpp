@@ -3,6 +3,8 @@
 
 #include "doctest.h"
 
+#include <cmath>
+
 using namespace gamut;
 using platform::InputState;
 using platform::Key;
@@ -73,4 +75,19 @@ TEST_CASE("external_data_dir is the Android external files folder, empty on desk
 #else
     CHECK(gamut::platform::Platform::external_data_dir().empty());
 #endif
+}
+
+TEST_CASE("window insets: a safe rect becomes edge insets in framebuffer pixels (ADR-1155)") {
+    using platform::insets_from_safe_rect;
+    using platform::WindowInsets;
+    // 393 x 852 points at 3x, safe area 59 pt below the top and 34 pt above the bottom.
+    const WindowInsets phone = insets_from_safe_rect({393, 852}, 0, 59, 393, 852 - 59 - 34, 3.0f);
+    CHECK(phone == WindowInsets{0, 177, 0, 102});
+    // The whole window is safe on a desktop.
+    CHECK(insets_from_safe_rect({1280, 720}, 0, 0, 1280, 720, 2.0f) == WindowInsets{});
+    // Nothing usable reported: no insets rather than nonsense.
+    CHECK(insets_from_safe_rect({1280, 720}, 0, 0, 0, 0, 1.0f) == WindowInsets{});
+    CHECK(insets_from_safe_rect({1280, 720}, 10, 0, 1280, 720, 1.0f) == WindowInsets{});
+    CHECK(insets_from_safe_rect({1280, 720}, 0, 0, 1280, 720, 0.0f) == WindowInsets{});
+    CHECK(insets_from_safe_rect({1280, 720}, std::nanf(""), 0, 1280, 720, 1.0f) == WindowInsets{});
 }

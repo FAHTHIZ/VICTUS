@@ -3423,3 +3423,27 @@ return { before = before.text_scale, scale = now.text_scale, mode = now.color_vi
     CHECK(gameui::subtitles(s)[0].text == "Second");
     CHECK(gameui::take_announcements(s) == std::vector<std::string>{"Checkpoint"});
 }
+
+TEST_CASE("script: ui.safe_area follows the safe insets the host sets (ADR-1155)") {
+    TempDir d("gamut_script_safe_area");
+    d.write("scripts/safe.luau", R"lua(
+local Safe = {}
+function Safe:update(dt)
+    local a = ui.safe_area()
+    self.entity.name = a.x .. "," .. a.y .. "," .. a.width .. "," .. a.height
+end
+return Safe
+)lua");
+    Scene s;
+    script::register_components();
+    const Entity e = scripted(s, "Safe", "scripts/safe.luau");
+    auto host = make_host(d);
+    gameplay::Simulation sim;
+    script::add_script_systems(sim, *host);
+    gameui::set_screen_size(s, {1179, 2556});
+    sim.tick(s, 0.016f);
+    CHECK(s.world().get<scene::Name>(e)->value == "0,0,1179,2556");
+    gameui::set_safe_insets(s, {0, 177, 0, 102});
+    sim.tick(s, 0.016f);
+    CHECK(s.world().get<scene::Name>(e)->value == "0,177,1179,2277");
+}

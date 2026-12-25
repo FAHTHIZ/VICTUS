@@ -49,6 +49,7 @@ struct TextHistory {
 
 struct UiFrame {
     math::Vec2 screen{1280, 720};
+    SafeInsets insets; // ADR-1155
     std::vector<ClickEvent> events;
     std::size_t carry_from{0}; // events.size() at the end of the last update
     std::size_t delivered{0};  // events handed to scripts since the last update
@@ -776,6 +777,8 @@ void register_components() {
             .field(&UiCanvasComponent::sort_order, "sort_order", {.min = -1000, .max = 1000, .tooltip = "Higher draws on top"})
             .field(&UiCanvasComponent::keyboard_navigation, "keyboard_navigation", {.tooltip = "Up/Down (W/S) move focus, Enter/Space click"})
             .field(&UiCanvasComponent::blocks_input, "blocks_input", {.tooltip = "Modal: the pointer is always over UI"})
+            .field(&UiCanvasComponent::use_safe_area, "use_safe_area",
+                   {.tooltip = "Keep elements inside the safe area: clear of notches, rounded corners and the home indicator"})
             .commit();
         scene::Schema<UiRectComponent>("UiRect", "UI")
             .field(&UiRectComponent::anchor_min, "anchor_min", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Fraction of the parent (0,0 = top-left)"})
@@ -894,6 +897,33 @@ void set_screen_size(Scene& scene, math::Vec2 size) {
 }
 math::Vec2 screen_size(Scene& scene) { return frame_of(scene).screen; }
 
+void set_safe_insets(Scene& scene, SafeInsets insets) {
+    const auto clean = [](float v) { return std::isfinite(v) ? std::max(v, 0.0f) : 0.0f; };
+    frame_of(scene).insets = {clean(insets.left), clean(insets.top), clean(insets.right), clean(insets.bottom)};
+}
+SafeInsets safe_insets(Scene& scene) { return frame_of(scene).insets; }
+
+namespace {
+// One axis of the safe area: [lo, size - hi], or the point where they meet when they overlap.
+void safe_span(float size, float lo, float hi, float& start, float& extent) {
+    if (lo + hi <= size) {
+        start = lo;
+        extent = size - lo - hi;
+        return;
+    }
+    start = lo + hi > 0 ? size * lo / (lo + hi) : 0.0f;
+    extent = 0;
+}
+Rect safe_rect(const UiFrame& f) {
+    Rect r;
+    safe_span(f.screen.x, f.insets.left, f.insets.right, r.x, r.w);
+    safe_span(f.screen.y, f.insets.top, f.insets.bottom, r.y, r.h);
+    return r;
+}
+} // namespace
+
+Rect safe_area(Scene& scene) { return safe_rect(frame_of(scene)); }
+
 void layout(Scene& scene) {
     GAMUT_PROFILE_SCOPE("ui.layout");
     ecs::World& w = scene.world();
@@ -930,6 +960,7 @@ void layout(Scene& scene) {
     std::stable_sort(roots.begin(), roots.end(), [](const Root& a, const Root& b) { return a.sort < b.sort; });
     Walker walker{scene, f, {}, 1, 1};
     const Rect screen{0, 0, f.screen.x, f.screen.y};
+    const Rect safe = safe_rect(f);
     for (const Root& r : roots) {
         const auto& c = *w.get<UiCanvasComponent>(r.e);
         auto& st = *w.get<UiStateComponent>(r.e);
@@ -949,7 +980,8 @@ void layout(Scene& scene) {
         } else {
             st.order = 0;
         }
-        walker.children(r.e, screen, screen, c.visible, 1.0f);
+        // A safe-area canvas keeps its own rect (the screen) but lays children out in the safe area.
+        walker.children(r.e, c.use_safe_area ? safe : screen, screen, c.visible, 1.0f);
     }
 }
 

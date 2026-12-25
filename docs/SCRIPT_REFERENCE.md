@@ -394,6 +394,7 @@ Buses are `"Master"`, `"Music"`, `"Sfx"`, `"Ui"`, `"Ambient"` and `"Voice"`. Wit
 ## ui
 
 - `ui.screen_size() -> width, height`: pixels the UI is laid out for.
+- `ui.safe_area() -> {x, y, width, height}`: the part of the screen clear of notches, camera cutouts, rounded corners and the home indicator, in the same pixels (API 1.3). The whole screen on desktops; the simulated device's safe area in the Studio.
 - `ui.pointer_over_ui() -> boolean`: the pointer is over a UI element (ignore game clicks then).
 - `ui.focus(entity?)`: gives keyboard and gamepad focus to a widget (nil clears it).
 - `ui.focused() -> Entity?`

@@ -1163,6 +1163,11 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         }
         GAMUT_PROFILE_SCOPE("frame.render");
         const std::uint64_t draws_before = dev->stats().draw_calls;
+        {
+            // Notches, cutouts and system bars (ADR-1155), in the frame's pixels.
+            const platform::WindowInsets in = (*window)->safe_insets();
+            gameui::set_safe_insets(scene, {in.left, in.top, in.right, in.bottom});
+        }
         runtime::SceneViewOptions view_options;
         view_options.draw_world = gameplay::graphics_settings(scene).draw_world; // ADR-0404
         auto rendered = view->render(cmd, scene, cache, frame, fw, fh, view_options);

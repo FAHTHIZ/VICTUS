@@ -149,6 +149,17 @@ struct WindowDesc {
     bool opengl{false};
 };
 
+// Window edges covered by a notch, camera cutout, rounded corners or system bars (ADR-1155).
+struct WindowInsets {
+    float left{0}, top{0}, right{0}, bottom{0};
+    friend bool operator==(const WindowInsets&, const WindowInsets&) = default;
+};
+// The insets of a safe rectangle (x, y, w, h) inside a window of `window` logical points,
+// multiplied by `pixel_scale` (framebuffer pixels per point). An empty or out-of-range rect
+// means "no safe area reported": all zero.
+[[nodiscard]] WindowInsets insets_from_safe_rect(math::Vec2 window, float x, float y, float w, float h,
+                                                 float pixel_scale) noexcept;
+
 class Window {
 public:
     ~Window();
@@ -158,6 +169,9 @@ public:
     [[nodiscard]] math::Vec2 size() const noexcept;        // logical points
     [[nodiscard]] math::Vec2 pixel_size() const noexcept;  // framebuffer pixels
     [[nodiscard]] float display_scale() const noexcept;
+    // SDL_GetWindowSafeArea as insets in framebuffer pixels; all zero on desktops without
+    // cutouts or when the platform reports nothing.
+    [[nodiscard]] WindowInsets safe_insets() const noexcept;
     void set_title(const std::string& title);
     // Title-bar, taskbar and dock icon from RGBA8 pixels (row-major, top row first). False when
     // the size does not match or the window system refuses it (e.g. headless drivers).

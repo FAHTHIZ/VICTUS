@@ -141,6 +141,33 @@ struct GameViewSize {
     const char* name;
     std::uint32_t width, height; // 0, 0: fill the panel
     bool aspect_only;            // width:height is a ratio, not pixels
+    std::int8_t device{-1};      // index into kDeviceProfiles: a simulated device (ADR-1155)
+};
+// Simulated devices for the game view (ADR-1155). Everything is in physical pixels, portrait.
+// Screen sizes, pixel ratios, safe-area insets and cutouts follow the Chromium DevTools device
+// list (front_end/models/emulation/EmulatedDevices.ts); corner radii are approximate, and 0
+// where no public figure was found (the frame then draws square corners).
+enum class CutoutShape : std::uint8_t { None, Pill, Circle };
+struct DeviceInsets {
+    float left{0}, top{0}, right{0}, bottom{0};
+};
+struct DeviceProfile {
+    const char* name;
+    std::uint32_t width, height; // portrait pixels
+    float pixel_ratio;           // pixels per point (iOS) or dp (Android)
+    DeviceInsets portrait, landscape;
+    float corner_radius;         // pixels
+    CutoutShape cutout;
+    float cutout_x, cutout_y, cutout_w, cutout_h; // portrait pixels, top-left based
+};
+inline constexpr DeviceProfile kDeviceProfiles[] = {
+    {"iPhone SE", 750, 1334, 2, {0, 40, 0, 0}, {0, 0, 0, 0}, 0, CutoutShape::None, 0, 0, 0, 0},
+    {"iPhone 14", 1170, 2532, 3, {0, 141, 0, 102}, {141, 0, 141, 63}, 142, CutoutShape::None, 0, 0, 0, 0},
+    {"iPhone 15 Pro", 1179, 2556, 3, {0, 177, 0, 102}, {177, 0, 177, 63}, 165, CutoutShape::Pill, 402, 33, 375, 111},
+    {"iPhone 16 Pro Max", 1320, 2868, 3, {0, 186, 0, 102}, {186, 0, 186, 63}, 186, CutoutShape::Pill, 474, 42, 375, 111},
+    {"Pixel 8", 1080, 2400, 2.625f, {0, 131, 0, 0}, {0, 0, 131, 0}, 0, CutoutShape::Circle, 504, 29, 74, 74},
+    {"Pixel 9 Pro", 1280, 2856, 3, {0, 204, 0, 0}, {0, 0, 204, 0}, 0, CutoutShape::Circle, 591, 54, 96, 96},
+    {"iPad Pro 13-inch", 2064, 2752, 2, {0, 0, 0, 40}, {0, 0, 0, 40}, 60, CutoutShape::None, 0, 0, 0, 0},
 };
 inline constexpr GameViewSize kGameViewSizes[] = {
     {"Free (fill the panel)", 0, 0, false},
@@ -159,7 +186,21 @@ inline constexpr GameViewSize kGameViewSizes[] = {
     {"1080 x 2400 (phone portrait)", 1080, 2400, false},
     {"2400 x 1080 (phone landscape)", 2400, 1080, false},
     {"2048 x 1536 (tablet)", 2048, 1536, false},
+    // Devices come last so saved indices of the sizes above stay valid.
+    {"iPhone SE", 750, 1334, false, 0},
+    {"iPhone 14", 1170, 2532, false, 1},
+    {"iPhone 15 Pro", 1179, 2556, false, 2},
+    {"iPhone 16 Pro Max", 1320, 2868, false, 3},
+    {"Pixel 8", 1080, 2400, false, 4},
+    {"Pixel 9 Pro", 1280, 2856, false, 5},
+    {"iPad Pro 13-inch", 2064, 2752, false, 6},
 };
+inline constexpr std::size_t kFirstDeviceGameViewSize = 16;
+// The size actually rendered: a device turned to landscape swaps width and height.
+[[nodiscard]] GameViewSize oriented_game_view_size(const GameViewSize& size, bool landscape) noexcept;
+// The simulated device's safe insets in its rendered pixels, for the orientation; all zero for
+// sizes that are not devices.
+[[nodiscard]] DeviceInsets game_view_safe_insets(const GameViewSize& size, bool landscape) noexcept;
 // Where the game image goes inside a panel of avail_w x avail_h pixels: the texture size and
 // the centred display rectangle (pixels, relative to the panel's top-left corner).
 struct GameViewFit {
@@ -1804,6 +1845,17 @@ public:
     // Game view size used while playing (index into kGameViewSizes; saved with the preferences).
     void set_game_view_size(std::size_t index);
     [[nodiscard]] std::size_t game_view_size() const noexcept { return game_view_size_; }
+    // Device simulator (ADR-1155): turn a simulated device to landscape, and show its frame
+    // (rounded corners, notch or camera cutout, safe-area outline) over the game image. Both
+    // are saved with the preferences. While playing on a device the scene's UI gets its safe
+    // insets, so canvases with use_safe_area and ui.safe_area() behave as on the phone.
+    void set_game_view_landscape(bool landscape);
+    [[nodiscard]] bool game_view_landscape() const noexcept { return game_view_landscape_; }
+    void set_device_frame_visible(bool visible);
+    [[nodiscard]] bool device_frame_visible() const noexcept { return device_frame_visible_; }
+    // The current size with the device orientation applied.
+    [[nodiscard]] GameViewSize current_game_view_size() const noexcept;
+    [[nodiscard]] const DeviceProfile* game_view_device() const noexcept;
     // True while playing with a size other than Free: the viewport texture follows that size.
     [[nodiscard]] bool game_view_sized() const noexcept {
         return play_state_ != PlayState::Editing && game_view_size_ != 0 && game_view_size_ < std::size(kGameViewSizes);
@@ -3478,7 +3530,10 @@ private:
     void sync_console_vars();
     void draw_console_command_line();
     std::size_t game_view_size_{0};
+    bool game_view_landscape_{false};
+    bool device_frame_visible_{true};
     void draw_game_view_size_picker(float x, float y);
+    void draw_device_frame(math::Vec2 image_min, math::Vec2 image_size);
     [[nodiscard]] float game_view_picker_width() const;
     bool autosave_preference_set_{false}; // the user picked an interval in Preferences
     void draw_help_menu_items();

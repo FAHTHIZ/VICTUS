@@ -1319,3 +1319,58 @@ TEST_CASE("gameui authoring: canvas, parent element, layout placement and parent
     CHECK(cs->x == doctest::Approx(1280));
     CHECK(cs->y == doctest::Approx(720));
 }
+
+TEST_CASE("ui: safe-area canvases keep elements clear of notches and the home indicator (ADR-1155)") {
+    register_components();
+    Scene s;
+    set_screen_size(s, {1280, 720});
+    CHECK(safe_insets(s) == SafeInsets{});
+    check_rect(safe_area(s), 0, 0, 1280, 720);
+    set_safe_insets(s, {60, 30, 60, 20});
+    check_rect(safe_area(s), 60, 30, 1160, 670);
+
+    const Entity safe = canvas(s, "Hud");
+    s.world().get<UiCanvasComponent>(safe)->use_safe_area = true;
+    const Entity tl = element(s, safe, "tl", corner({0, 0}, {0, 0}, {0, 0}, {100, 50}));
+    const Entity br = element(s, safe, "br", corner({1, 1}, {1, 1}, {0, 0}, {100, 50}));
+    UiRectComponent fill;
+    fill.anchor_min = {0, 0};
+    fill.anchor_max = {1, 1};
+    fill.size = {0, 0};
+    const Entity all = element(s, safe, "all", fill);
+    // A background canvas still fills the whole screen.
+    const Entity back = canvas(s, "Background");
+    const Entity bg = element(s, back, "bg", fill);
+    layout(s);
+    check_rect(rect(s, safe), 0, 0, 1280, 720); // the canvas itself covers the screen
+    check_rect(rect(s, tl), 60, 30, 100, 50);
+    check_rect(rect(s, br), 1280 - 60 - 100, 720 - 20 - 50, 100, 50);
+    check_rect(rect(s, all), 60, 30, 1160, 670);
+    check_rect(rect(s, bg), 0, 0, 1280, 720);
+
+    // Bad values are cleaned up; insets that meet leave an empty area where they meet.
+    set_safe_insets(s, {-5, std::nanf(""), 0, 0});
+    CHECK(safe_insets(s) == SafeInsets{});
+    set_screen_size(s, {100, 100});
+    set_safe_insets(s, {80, 0, 80, 0});
+    check_rect(safe_area(s), 50, 0, 0, 100);
+    layout(s);
+    CHECK(rect(s, all).w == doctest::Approx(0));
+}
+
+TEST_CASE("ui: use_safe_area round-trips through the canvas schema") {
+    register_components();
+    const auto* schema = scene::find_schema("UiCanvas");
+    REQUIRE(schema);
+    REQUIRE(schema->field("use_safe_area"));
+    UiCanvasComponent on;
+    on.use_safe_area = true;
+    const json::Value v = schema->save(&on);
+    UiCanvasComponent back;
+    REQUIRE(schema->load(&back, v).ok());
+    CHECK(back.use_safe_area);
+    // Scenes saved before ADR-1155 have no key and keep the old behaviour.
+    UiCanvasComponent old;
+    REQUIRE(schema->load(&old, json::Value::object()).ok());
+    CHECK_FALSE(old.use_safe_area);
+}

@@ -46,6 +46,10 @@ struct UiCanvasComponent {
     std::int32_t sort_order{0};            // higher canvases draw on top and get input first
     bool keyboard_navigation{false};       // Up/Down (W/S) move focus, Enter/Space click
     bool blocks_input{false};              // modal: reports the pointer as over UI everywhere
+    // Lays top-level elements out inside the safe area (ADR-1155): a notch, camera cutout,
+    // rounded corners or home indicator then never covers them. The canvas still scales with
+    // the whole screen, and backgrounds on other canvases can keep filling it.
+    bool use_safe_area{false};
 };
 
 // Element rectangle relative to the parent element (the canvas for top-level elements), in
@@ -306,6 +310,20 @@ void register_components();
 // hosts set it themselves. Defaults to 1280x720.
 void set_screen_size(scene::Scene& scene, math::Vec2 size);
 [[nodiscard]] math::Vec2 screen_size(scene::Scene& scene);
+
+// Screen edges covered by a notch, cutout, rounded corners or system bars, in pixels of the
+// screen size above (ADR-1155). The player sets them from the window's safe area every frame
+// and the Studio from the simulated device; headless hosts set them themselves. Default: none.
+struct SafeInsets {
+    float left{0}, top{0}, right{0}, bottom{0};
+    friend bool operator==(const SafeInsets&, const SafeInsets&) = default;
+};
+// Negative or non-finite values become 0.
+void set_safe_insets(scene::Scene& scene, SafeInsets insets);
+[[nodiscard]] SafeInsets safe_insets(scene::Scene& scene);
+// The screen minus the insets (never smaller than 0 x 0; insets that meet split the screen
+// where they meet). Canvases with use_safe_area lay their elements out in it.
+[[nodiscard]] Rect safe_area(scene::Scene& scene);
 
 // Computes every element's UiState rect, scale, opacity, visibility and order.
 void layout(scene::Scene& scene);
