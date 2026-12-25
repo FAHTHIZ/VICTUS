@@ -27,6 +27,7 @@
 #include <cmath>
 #include <deque>
 #include <limits>
+#include <memory>
 #include <unordered_map>
 
 namespace gamut::anatomy::mimic {
@@ -1609,6 +1610,114 @@ bool grow_hair_locks(const Body& body, const HairOptions& options, HairLocks& ou
         out.bang.push_back(c.bang ? 1 : 0);
     }
     return out.locks() > 0;
+}
+
+
+bool hair_scalp(const Body& body, const HairOptions& options, HairScalp& out, float spacing_mm) {
+    out = {};
+    const Frame F = frame_of(body);
+    if (body.model != Model::Mimic || !F.ok || body.parts.empty() || options.style == HairStyle::None) return false;
+    const HairShape g = options.shape.clamped();
+    const std::vector<float> mask = scalp_mask_for(body, g);
+    // Sphere through the well-covered scalp: |p|^2 + D.p + E = 0 in least squares.
+    double A[4][5]{};
+    std::size_t used = 0;
+    for (std::size_t v = 0; v < mask.size() && v < body.positions.size(); ++v) {
+        if (mask[v] < 0.5f) continue;
+        const Vec3 p = body.positions[v];
+        const double r[4] = {p.x, p.y, p.z, 1.0}, b = -double(math::dot(p, p));
+        for (int i = 0; i < 4; ++i) {
+            for (int j = 0; j < 4; ++j) A[i][j] += r[i] * r[j];
+            A[i][4] += r[i] * b;
+        }
+        ++used;
+    }
+    if (used < 16) return false;
+    for (int c = 0; c < 4; ++c) {
+        int piv = c;
+        for (int r = c + 1; r < 4; ++r)
+            if (std::abs(A[r][c]) > std::abs(A[piv][c])) piv = r;
+        for (int k = 0; k < 5; ++k) std::swap(A[c][k], A[piv][k]);
+        if (std::abs(A[c][c]) < 1e-18) return false;
+        for (int r = 0; r < 4; ++r) {
+            if (r == c) continue;
+            const double f = A[r][c] / A[c][c];
+            for (int k = c; k < 5; ++k) A[r][k] -= f * A[c][k];
+        }
+    }
+    const double D[3] = {A[0][4] / A[0][0], A[1][4] / A[1][1], A[2][4] / A[2][2]}, E = A[3][4] / A[3][3];
+    out.centre = Vec3{float(-D[0] / 2), float(-D[1] / 2), float(-D[2] / 2)};
+    const double r2 = double(math::dot(out.centre, out.centre)) - E;
+    if (!(r2 > 0)) return false;
+    out.radius = float(std::sqrt(r2));
+    out.eyes = F.eyes;
+    out.mm = F.mm;
+    // Roots: area-weighted over the masked scalp, thinned to the spacing on a hash grid.
+    const BodyPart& skin = body.parts[0];
+    std::vector<std::uint32_t> tri;
+    std::vector<double> cdf;
+    double total = 0;
+    for (std::uint32_t t = 0; t + 2 < skin.index_count; t += 3) {
+        const std::uint32_t a = body.indices[skin.first_index + t], b = body.indices[skin.first_index + t + 1], c = body.indices[skin.first_index + t + 2];
+        const float m = (mask[a] + mask[b] + mask[c]) / 3.0f;
+        if (m <= 0.25f) continue;
+        total += double(math::length(math::cross(body.positions[b] - body.positions[a], body.positions[c] - body.positions[a])) * 0.5f) * m;
+        tri.push_back(t);
+        cdf.push_back(total);
+    }
+    if (tri.empty()) return false;
+    const float spacing = std::clamp(spacing_mm, 1.0f, 60.0f) * F.mm;
+    std::unordered_map<std::int64_t, std::vector<Vec3>> grid;
+    const auto cell = [&](Vec3 p, int dx, int dy, int dz) {
+        const auto cx = std::int64_t(std::floor(p.x / spacing)) + dx, cy = std::int64_t(std::floor(p.y / spacing)) + dy,
+                   cz = std::int64_t(std::floor(p.z / spacing)) + dz;
+        return (cx * 73856093) ^ (cy * 19349663) ^ (cz * 83492791);
+    };
+    std::uint32_t rs = 0x51A1u + options.seed * 2654435761u;
+    const auto rnd = [&rs]() {
+        rs ^= rs << 13, rs ^= rs >> 17, rs ^= rs << 5;
+        return float(rs >> 8) / 16777216.0f;
+    };
+    const auto target = std::size_t(total / double(spacing * spacing) * 1.1) + 1;
+    for (std::size_t attempt = 0; attempt < target * 30 && out.roots.size() < target; ++attempt) {
+        const double u = double(rnd()) * total;
+        const std::size_t k = std::size_t(std::lower_bound(cdf.begin(), cdf.end(), u) - cdf.begin());
+        const std::uint32_t t = tri[std::min(k, tri.size() - 1)];
+        const std::uint32_t ia = body.indices[skin.first_index + t], ib = body.indices[skin.first_index + t + 1], ic = body.indices[skin.first_index + t + 2];
+        float b1 = rnd(), b2 = rnd();
+        if (b1 + b2 > 1) b1 = 1 - b1, b2 = 1 - b2;
+        const float b0 = 1 - b1 - b2;
+        const Vec3 p = body.positions[ia] * b0 + body.positions[ib] * b1 + body.positions[ic] * b2;
+        bool near = false;
+        for (int dz = -1; dz <= 1 && !near; ++dz)
+            for (int dy = -1; dy <= 1 && !near; ++dy)
+                for (int dx = -1; dx <= 1 && !near; ++dx) {
+                    const auto it = grid.find(cell(p, dx, dy, dz));
+                    if (it == grid.end()) continue;
+                    for (const Vec3& q : it->second)
+                        if (math::length(q - p) < spacing) { near = true; break; }
+                }
+        if (near) continue;
+        grid[cell(p, 0, 0, 0)].push_back(p);
+        Vec3 n = math::cross(body.positions[ib] - body.positions[ia], body.positions[ic] - body.positions[ia]);
+        if (ia < body.normals.size() && ib < body.normals.size() && ic < body.normals.size())
+            n = body.normals[ia] * b0 + body.normals[ib] * b1 + body.normals[ic] * b2;
+        n = unit_or(n, unit_or(p - out.centre, Vec3{0, 1, 0}));
+        if (math::dot(n, p - out.centre) < 0) n = n * -1.0f;
+        out.roots.push_back(p);
+        out.normals.push_back(n);
+        out.mask.push_back(mask[ia] * b0 + mask[ib] * b1 + mask[ic] * b2);
+    }
+    auto sdf = std::make_shared<const Sdf>(build_sdf(body, F, 40.0f * F.mm));
+    // The field is signed only near the skin (eye and mouth openings let its far fill leak inside),
+    // so deep in the skull the core sphere's distance takes over: negative, pointing out.
+    const Vec3 c = out.centre;
+    const float core = out.radius * 0.75f;
+    out.distance = [sdf, c, core](Vec3 p) {
+        const float d = sdf->sample(p), r = math::length(p - c);
+        return r < core ? std::min(d, r - core) : d;
+    };
+    return !out.roots.empty();
 }
 
 } // namespace gamut::anatomy::mimic

@@ -79,10 +79,41 @@ Frames transport(std::span<const Vec3> c, Vec3 hint) {
 }
 
 // Keeps `p` at least `r` from the head centre.
-Vec3 outside(Vec3 p, const HeadFrame& h, float extra = 0) noexcept {
+Vec3 outside(Vec3 p, const HeadFrame& h, float extra = 0) {
+    if (h.skin) {
+        // The real skin: march out along the field's gradient. A root easing never takes a curve
+        // below the skin itself.
+        const float want = h.clearance + std::max(extra, -h.clearance);
+        for (int it = 0; it < 6; ++it) {
+            const float d = h.skin(p);
+            if (!(d < want)) break;
+            const float e = 0.002f;
+            Vec3 gdir{h.skin(p + Vec3{e, 0, 0}) - h.skin(p - Vec3{e, 0, 0}), h.skin(p + Vec3{0, e, 0}) - h.skin(p - Vec3{0, e, 0}),
+                      h.skin(p + Vec3{0, 0, e}) - h.skin(p - Vec3{0, 0, e})};
+            gdir = math::length(gdir) > 1e-9f ? math::normalize(gdir) : unit(p - h.head.centre, h.up);
+            p = p + gdir * (want - d + 1e-4f);
+        }
+        return p;
+    }
     const Vec3 d = p - h.head.centre;
     const float l = math::length(d), r = h.head.radius + h.clearance + extra;
     return l < r ? h.head.centre + unit(d, h.up) * r : p;
+}
+
+// `p` moved onto the head at `offset` off it (along the skin field's gradient when there is one,
+// radially onto the sphere otherwise; ADR-1118).
+Vec3 onto(Vec3 p, const HeadFrame& h, float offset) {
+    if (!h.skin) return h.head.centre + unit(p - h.head.centre, h.up) * (h.head.radius + offset);
+    for (int it = 0; it < 8; ++it) {
+        const float d = h.skin(p) - offset;
+        if (std::abs(d) < 5e-5f) break;
+        const float e = 0.002f;
+        Vec3 g{h.skin(p + Vec3{e, 0, 0}) - h.skin(p - Vec3{e, 0, 0}), h.skin(p + Vec3{0, e, 0}) - h.skin(p - Vec3{0, e, 0}),
+               h.skin(p + Vec3{0, 0, e}) - h.skin(p - Vec3{0, 0, e})};
+        g = math::length(g) > 1e-9f ? math::normalize(g) : unit(p - h.head.centre, h.up);
+        p = p - g * d;
+    }
+    return p;
 }
 
 // Direction on the unit sphere a fraction t of the way from a to b (great circle).
@@ -224,6 +255,18 @@ std::vector<std::vector<Vec3>> braid_strands(const BraidSpec& spec, std::uint32_
     return build_braid(spec, samples).strands;
 }
 
+std::vector<Vec3> head_path(const HeadFrame& head, Vec3 from, Vec3 to, float offset, std::uint32_t samples) {
+    std::vector<Vec3> out;
+    const std::uint32_t n = std::clamp<std::uint32_t>(samples, 2, 4096);
+    const Vec3 a = unit(from, head.up), b = unit(to, head.forward);
+    out.reserve(n);
+    for (std::uint32_t i = 0; i < n; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(n - 1);
+        out.push_back(onto(head.head.centre + slerp_dir(a, b, t, head.forward) * (head.head.radius + offset), head, offset));
+    }
+    return out;
+}
+
 CurveBuffer braid(const BraidSpec& spec) {
     CurveBuffer out;
     if (spec.spine.size() < 2) return out;
@@ -241,7 +284,7 @@ CurveBuffer braid(const BraidSpec& spec) {
     // Where the braid leaves the head: the part before it lies on the scalp and is held there.
     std::size_t on_head = 0;
     for (std::size_t i = 0; i < n; ++i) {
-        const float off = math::length(g.spine[i] - head.head.centre) - head.head.radius;
+        const float off = head.skin ? head.skin(g.spine[i]) : math::length(g.spine[i] - head.head.centre) - head.head.radius;
         if (off > head.clearance + 3.5f * g.radius[i]) break;
         on_head = i;
     }
@@ -294,7 +337,7 @@ CurveBuffer braid(const BraidSpec& spec) {
                 Vec3 root = g.spine[join] + g.frames.b[join] * (std::copysign(reach, lat) + lat) -
                             g.frames.t[join] * (reach * 0.35f * hash01(spec.seed, id + 13));
                 const Vec3 rn = unit(root - head.head.centre, head.up);
-                root = head.head.centre + rn * head.head.radius;
+                root = onto(root, head, 0.0f);
                 normal = rn;
                 const Vec3 jn = unit(at - head.head.centre, head.up);
                 const float jr = math::length(at - head.head.centre);
@@ -302,7 +345,11 @@ CurveBuffer braid(const BraidSpec& spec) {
                 for (std::uint32_t m = 0; m < feed_pts; ++m) {
                     const float t = static_cast<float>(m) / static_cast<float>(feed_pts);
                     const float r = head.head.radius + (jr - head.head.radius) * smooth(t) + head.clearance * std::min(t * 4.0f, 1.0f);
-                    fibre.push_back(head.head.centre + slerp_dir(rn, jn, t, head.up) * r);
+                    Vec3 q = head.head.centre + slerp_dir(rn, jn, t, head.up) * r;
+                    // On a real head: the same path laid over the skin, rising into the bundle.
+                    if (head.skin && m > 0)
+                        q = math::lerp(onto(q, head, head.clearance * std::min(t * 4.0f, 1.0f)), q, smooth(t));
+                    fibre.push_back(m == 0 ? root : q);
                 }
             }
             for (std::size_t i = join; i < n; ++i) fibre.push_back(fibre_at(i));
@@ -373,7 +420,7 @@ CurveBuffer gather(const GatherSpec& spec) {
     std::uint32_t lead = kNoLeader;
     if (spec.tail != Gather::Bun && (spec.bundle || spec.tail == Gather::Braid)) {
         // The core: from the scalp under the band, through the band and down the tail, held to the band.
-        std::vector<Vec3> core{c + tn * head.head.radius, c + tn * (rc + tie_r * 0.5f)};
+        std::vector<Vec3> core{onto(c + tn * head.head.radius, head, 0.0f), c + tn * (rc + tie_r * 0.5f)};
         core.insert(core.end(), tail_axis.begin(), tail_axis.end());
         const float total = arc_length(core);
         lead = out.add(core, tn, 0.0f, total > 0 ? arc_length(std::span<const Vec3>(core).subspan(0, 3)) / total : 0.0f);
