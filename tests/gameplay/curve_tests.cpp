@@ -33,7 +33,7 @@ CurveChannel linear(std::initializer_list<std::pair<float, float>> pts) {
 } // namespace
 
 TEST_CASE("curve: segments interpolate constant, linear and cubic") {
-    CurveChannel c = linear({{0, 0}, {2, 10}});
+    CurveChannel c = linear({{0.0f, 0.0f}, {2.0f, 10.0f}});
     CHECK(c.evaluate(-1) == doctest::Approx(0));
     CHECK(c.evaluate(1) == doctest::Approx(5));
     CHECK(c.evaluate(3) == doctest::Approx(10));
@@ -80,7 +80,7 @@ TEST_CASE("curve: auto tangents are monotone and flat at peaks") {
 }
 
 TEST_CASE("curve: wrap modes before and after the keys") {
-    CurveChannel c = linear({{1, 0}, {3, 4}});
+    CurveChannel c = linear({{1.0f, 0.0f}, {3.0f, 4.0f}});
     c.post = CurveWrap::Loop;
     CHECK(c.evaluate(4) == doctest::Approx(2));  // 4 -> 2 into the range
     CHECK(c.evaluate(6) == doctest::Approx(2));
@@ -97,7 +97,7 @@ TEST_CASE("curve: wrap modes before and after the keys") {
     CHECK(c.evaluate(-50) == doctest::Approx(0));
     CurveChannel empty;
     CHECK(empty.evaluate(1) == 0);
-    CurveChannel one = linear({{2, 7}});
+    CurveChannel one = linear({{2.0f, 7.0f}});
     one.post = CurveWrap::Loop;
     CHECK(one.evaluate(10) == doctest::Approx(7));
 }
@@ -139,7 +139,7 @@ TEST_CASE("curve: bad files fail with the file and the reason") {
 }
 
 TEST_CASE("curve: insert keeps keys ordered and replaces a key at the same time") {
-    CurveChannel c = linear({{0, 0}, {2, 2}});
+    CurveChannel c = linear({{0.0f, 0.0f}, {2.0f, 2.0f}});
     CHECK(c.insert(CurveKey{1, 5}) == 1);
     CHECK(c.insert(CurveKey{3, 1}) == 3);
     CHECK(c.insert(CurveKey{-1, 1}) == 0);
