@@ -483,6 +483,9 @@ def workload_engine_test(ctx):
     os.environ["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH"]
     env["DISPLAY"] = ":99"
     env["GAMUT_HEADLESS_GPU"] = "1"
+    # The CLI's GPU suites (reference scenes, render compare, device loss) skip unless told a GPU
+    # is required; this workload exists to run them on one.
+    env["GAMUT_REQUIRE_GPU"] = "1"
     env["XDG_RUNTIME_DIR"] = "/tmp/xdg"
     os.makedirs("/tmp/xdg", mode=0o700, exist_ok=True)
     subprocess.Popen("Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp", shell=True,
