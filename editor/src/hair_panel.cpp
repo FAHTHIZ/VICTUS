@@ -407,6 +407,8 @@ void Editor::draw_hair_panel() {
     kit::tooltip("World-space wind in metres per second");
     track(ImGui::SliderFloat(kit::prop("Eddies"), &c.wind_eddy, 0.0f, 1.0f, "%.2f"), "Hair Wind Eddies");
     kit::tooltip("Swirls carried along by the wind, so gusts ripple through the hair (0 = uniform wind)");
+    track(ImGui::SliderFloat(kit::prop("Volume"), &c.volume, 0.0f, 1.0f, "%.2f"), "Hair Volume");
+    kit::tooltip("Hair pressed together pushes back out, so it keeps its body against the head and in wind (0 = off)");
     if (experience_ != Experience::Guided) {
         track(ImGui::SliderFloat(kit::prop("Still below"), &c.sim_pixels, 0.0f, 200.0f, "%.0f px"), "Hair Still Below");
         kit::tooltip("Hair stops moving when the head is shorter than this on screen (0 = always moves); below 100 px it "

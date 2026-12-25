@@ -6,6 +6,7 @@
 #include <doctest.h>
 
 #include <chrono>
+#include <unordered_map>
 #include <cmath>
 #include <vector>
 
@@ -610,4 +611,54 @@ TEST_CASE("groom sim: wind eddies (ADR-1126) are divergence-free, coherent, carr
     };
     const double calm = spread(0), rippled = spread(0.5f);
     CHECK(rippled > 1.5 * calm);
+}
+
+namespace {
+// Mean number of points sharing a point's 1 cm cell: how packed the hair is.
+double packing(std::span<const Vec3> p, std::uint32_t per) {
+    std::unordered_map<std::uint64_t, int> cells;
+    const auto key = [](Vec3 v) {
+        const auto q = [](float x) { return std::uint64_t(std::int64_t(std::floor(x / 0.01f)) + (1 << 20)) & 0x1FFFFF; };
+        return q(v.x) | (q(v.y) << 21) | (q(v.z) << 42);
+    };
+    for (std::size_t i = 0; i < p.size(); ++i)
+        if (i % per) ++cells[key(p[i])];
+    double sum = 0, n = 0;
+    for (const auto& [k, c] : cells) sum += double(c) * c, n += c;
+    return sum / n;
+}
+} // namespace
+
+TEST_CASE("groom sim (ADR-1129): volume preservation keeps hair from packing flat under wind") {
+    const Layer layer = scalp_layer();
+    const Attachment at{{0, 1.6f, 0}, {}, 1.0f};
+    const auto run = [&](float volume, bool windy) {
+        GuideSim sim;
+        sim.reset(layer, at);
+        SimSettings w;
+        if (windy) w.wind = {6, 0, 0};
+        w.wind_turbulence = 0;
+        w.volume = volume;
+        const double rest = packing(sim.positions(), sim.points_per_guide());
+        float stretch = 0;
+        double still = 0;
+        std::vector<Vec3> start(sim.positions().begin(), sim.positions().end());
+        for (int i = 0; i < 180; ++i) {
+            sim.step(1.0f / 60.0f, at, w, std::span(&kHead, 1));
+            stretch = std::max(stretch, sim.stats().max_stretch);
+        }
+        for (std::size_t i = 0; i < start.size(); ++i) still = std::max<double>(still, dist(start[i], sim.positions()[i]));
+        const double packed = packing(sim.positions(), sim.points_per_guide()) / rest;
+        MESSAGE("volume " << volume << " " << (windy ? " windy" : " calm") << ": packing x" << packed << ", stretch " << stretch << ", moved "
+                          << still * 1000 << " mm");
+        CHECK(stretch < 0.05f);
+        return std::pair{packed, still};
+    };
+    // Sagging under gravity alone packs the hair a little; volume halves that, without moving it more.
+    const auto calm0 = run(0, false), calm1 = run(0.6f, false);
+    CHECK(calm1.first - 1.0 < 0.6 * (calm0.first - 1.0));
+    CHECK(calm1.second < calm0.second + 0.002);
+    const auto off = run(0, true), on = run(0.6f, true);
+    CHECK(off.first > 1.2);                          // the wind packs the hair against itself
+    CHECK(on.first < 1.0 + 0.6 * (off.first - 1.0)); // volume removes a good part of that
 }

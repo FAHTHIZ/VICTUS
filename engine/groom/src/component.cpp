@@ -41,6 +41,8 @@ void register_components() {
                    {.min = 0, .max = 4, .speed = 0.01f, .tooltip = "How much the scene wind, its gusts and wind zones move this hair (0 = only Wind)"})
             .field(&G::wind_eddy, "wind_eddy",
                    {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Eddies carried by the wind, as a fraction of its speed (0 = uniform wind)"})
+            .field(&G::volume, "volume",
+                   {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "How strongly hair pressed together pushes back to its rest volume (0 = off)"})
             .field(&G::gravity, "gravity", {.min = 0, .max = 4, .speed = 0.01f})
             .field(&G::quality, "quality",
                    {.min = 0.1f, .max = 4, .speed = 0.01f, .tooltip = "LOD bias: higher keeps full detail further away"})

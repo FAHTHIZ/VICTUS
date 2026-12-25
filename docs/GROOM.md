@@ -36,6 +36,7 @@ Strands are stored shuffled so any prefix is spread evenly over the surface. `Lo
 |---|---|
 | `gravity`, `wind`, `wind_turbulence`, `drag` | external forces; wind gusts per guide |
 | `wind_eddy`, `wind_eddy_scale` | ADR-1126: divergence-free eddies carried by the wind, sampled per point (`wind_at`) |
+| `volume`, `volume_tolerance` | ADR-1129: points denser than at rest are pushed down the grid density gradient, so hair keeps its volume |
 | `damping` | velocity loss per second |
 | `global_stiffness`, `global_tip` | pull toward the styled pose, fading to the tip |
 | `local_stiffness` | how strongly each segment keeps its styled bend |
@@ -162,6 +163,7 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Wind eddies: divergence-free travelling turbulence sampled per point (ADR-1126) | done |
 | MIMIC hairstyle to strand groom in one call (`mimic_groom`, ADR-1127) | done |
 | MIMIC brows, lashes and beard as strand layers (`mimic_face_groom`, ADR-1128) | done |
+| Volume preservation on the friction grid (ADR-1129) | done |
 | Behaviour presets per hair type and length; wet hair for motion, shape and shading (ADR-1109) | done |
 | Guide brushes: comb, cut, length, lift, smooth, puff, clump, curl, straighten, frizz, relax, density paint (ADR-1108) | done |
 | Studio: in-panel preview, viewport brush tool, live LOD readout | planned |
