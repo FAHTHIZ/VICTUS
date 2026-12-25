@@ -17,6 +17,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 - MIMIC `face_age` face shape: structural ageing (jowls, malar descent, thinner lips, lower-lid bags, lowered outer brow, hollow temples, drooping nose tip), or a lifted, full face at -1 (ADR-0793).
 
+- Groom editing brushes: comb, cut, grow or shorten, lift, smooth, puff, clump, curl, straighten, frizz and relax a layer's guides with falloff, strokes, left-right mirroring, head collision and undo, and paint where hair grows (ADR-1108).
+
 - MIMIC design tools: blend any number of saved designs (per feature), make a child or sibling of two people with inherited height, skin, eyes and hair, mirror or flip a face, caricature or soften chosen features, and re-roll one feature while keeping the rest; `gamut body --parents`, `--blend`, `--mirror`, `--exaggerate`, `--reroll` and `--features` (ADR-0794).
 
 ## [0.2.0-rc.1] - 2026-12-25
