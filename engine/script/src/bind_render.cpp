@@ -467,6 +467,22 @@ int ui_screen_size(lua_State* L) {
     return 2;
 }
 
+// ui.safe_area() -> {x, y, width, height}: the part of the screen clear of notches, cutouts,
+// rounded corners and system bars, in the pixels of ui.screen_size() (ADR-1155).
+int ui_safe_area(lua_State* L) {
+    const gameui::Rect r = gameui::safe_area(scene_of(L));
+    lua_createtable(L, 0, 4);
+    const auto set_n = [&](const char* k, double v) {
+        lua_pushnumber(L, v);
+        lua_setfield(L, -2, k);
+    };
+    set_n("x", r.x);
+    set_n("y", r.y);
+    set_n("width", r.w);
+    set_n("height", r.h);
+    return 1;
+}
+
 int ui_pointer_over(lua_State* L) {
     lua_pushboolean(L, gameui::pointer_over_ui(scene_of(L)));
     return 1;

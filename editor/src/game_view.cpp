@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Game view sizes (audit E8, ADR-0511): while playing, the viewport can letterbox to an aspect
 // ratio or render a fixed resolution scaled to fit, so a phone-portrait or 4K layout can be
-// checked without exporting. Edit mode always fills the panel.
+// checked without exporting. Edit mode always fills the panel. Device sizes (ADR-1155) add an
+// orientation, the device frame over the image and simulated safe insets for the game UI.
 #include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
+
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <utility>
 
 namespace gamut::editor {
 
@@ -47,13 +51,52 @@ GameViewFit fit_game_view(const GameViewSize& size, float avail_w, float avail_h
     return f;
 }
 
+GameViewSize oriented_game_view_size(const GameViewSize& size, bool landscape) noexcept {
+    GameViewSize r = size;
+    if (landscape && size.device >= 0) std::swap(r.width, r.height);
+    return r;
+}
+
+DeviceInsets game_view_safe_insets(const GameViewSize& size, bool landscape) noexcept {
+    if (size.device < 0 || static_cast<std::size_t>(size.device) >= std::size(kDeviceProfiles)) return {};
+    const DeviceProfile& d = kDeviceProfiles[static_cast<std::size_t>(size.device)];
+    return landscape ? d.landscape : d.portrait;
+}
+
+GameViewSize Editor::current_game_view_size() const noexcept {
+    const GameViewSize& s = kGameViewSizes[std::min(game_view_size_, std::size(kGameViewSizes) - 1)];
+    return oriented_game_view_size(s, game_view_landscape_);
+}
+
+const DeviceProfile* Editor::game_view_device() const noexcept {
+    const GameViewSize s = current_game_view_size();
+    if (s.device < 0 || static_cast<std::size_t>(s.device) >= std::size(kDeviceProfiles)) return nullptr;
+    return &kDeviceProfiles[static_cast<std::size_t>(s.device)];
+}
+
+void Editor::set_game_view_landscape(bool landscape) {
+    if (landscape == game_view_landscape_) return;
+    game_view_landscape_ = landscape;
+    save_preferences();
+}
+
+void Editor::set_device_frame_visible(bool visible) {
+    if (visible == device_frame_visible_) return;
+    device_frame_visible_ = visible;
+    save_preferences();
+}
+
 void Editor::set_game_view_size(std::size_t index) {
     if (index >= std::size(kGameViewSizes) || index == game_view_size_) return;
     game_view_size_ = index;
     save_preferences();
 }
 
-float Editor::game_view_picker_width() const { return ImGui::GetFontSize() * 9.0f + ui::tokens::kSpace3; }
+float Editor::game_view_picker_width() const {
+    // A device adds the Rotate and Frame buttons after the size combo.
+    const float extra = game_view_device() ? ImGui::GetFrameHeight() * 2.0f + ImGui::GetStyle().ItemSpacing.x * 2.0f : 0.0f;
+    return ImGui::GetFontSize() * 9.0f + ui::tokens::kSpace3 + extra;
+}
 
 void Editor::draw_game_view_size_picker(float x, float y) {
     // Drawn last in the Viewport window, over the toolbar band. The cursor is not moved back
@@ -65,7 +108,11 @@ void Editor::draw_game_view_size_picker(float x, float y) {
     const char* label = game_view_size_ == 0 ? "Free size" : cur.name;
     if (ImGui::BeginCombo("##game_view_size", label, ImGuiComboFlags_HeightLarge)) {
         for (std::size_t i = 0; i < std::size(kGameViewSizes); ++i) {
-            if (i == 1 || i == 8) ImGui::Separator(); // free | aspect ratios | resolutions
+            if (i == 1 || i == 8) ImGui::Separator(); // free | aspect ratios | resolutions | devices
+            if (i == kFirstDeviceGameViewSize) {
+                ImGui::Separator();
+                ImGui::TextDisabled("Devices");
+            }
             if (ImGui::Selectable(kGameViewSizes[i].name, i == game_view_size_)) set_game_view_size(i);
         }
         ImGui::EndCombo();
@@ -76,6 +123,68 @@ void Editor::draw_game_view_size_picker(float x, float y) {
         if (game_view_sized())
             tip += std::format("\nNow {} x {} pixels.", viewport_w_, viewport_h_);
         kit::tooltip(tip.c_str());
+    }
+    if (!game_view_device()) return;
+    ImGui::SameLine();
+    if (ImGui::Button(game_view_landscape_ ? "L##device_rotate" : "P##device_rotate", ImVec2(ImGui::GetFrameHeight(), 0)))
+        set_game_view_landscape(!game_view_landscape_);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+        kit::tooltip(game_view_landscape_ ? "Landscape. Click to turn the device to portrait."
+                                          : "Portrait. Click to turn the device to landscape.");
+    ImGui::SameLine();
+    bool frame = device_frame_visible_;
+    if (ImGui::Checkbox("##device_frame", &frame)) set_device_frame_visible(frame);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+        kit::tooltip("Device frame: rounded corners, the notch or camera cutout, and the safe area outline.");
+}
+
+void Editor::draw_device_frame(math::Vec2 image_min, math::Vec2 image_size) {
+    const DeviceProfile* d = game_view_device();
+    if (!d || !device_frame_visible_) return;
+    const GameViewSize size = current_game_view_size();
+    const bool land = game_view_landscape_;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    // Device pixels to screen: the image shows size.width x size.height device pixels.
+    const float k = image_size.x / std::max(1.0f, static_cast<float>(size.width));
+    const ImU32 black = IM_COL32(0, 0, 0, 255);
+    const ImVec2 p0(image_min.x, image_min.y), p1(image_min.x + image_size.x, image_min.y + image_size.y);
+    // Rounded corners: fill what lies outside the quarter circles with the bezel colour.
+    if (const float r = d->corner_radius * k; r > 1.0f) {
+        constexpr int kSegments = 12;
+        const ImVec2 corners[4] = {p0, {p1.x, p0.y}, p1, {p0.x, p1.y}};
+        const ImVec2 centres[4] = {{p0.x + r, p0.y + r}, {p1.x - r, p0.y + r}, {p1.x - r, p1.y - r}, {p0.x + r, p1.y - r}};
+        constexpr float kPi = 3.14159265f;
+        for (int c = 0; c < 4; ++c) {
+            const float a0 = kPi + static_cast<float>(c) * kPi * 0.5f;
+            for (int i = 0; i < kSegments; ++i) {
+                const float t0 = a0 + kPi * 0.5f * static_cast<float>(i) / kSegments;
+                const float t1 = a0 + kPi * 0.5f * static_cast<float>(i + 1) / kSegments;
+                dl->AddTriangleFilled(corners[c], ImVec2(centres[c].x + std::cos(t0) * r, centres[c].y + std::sin(t0) * r),
+                                      ImVec2(centres[c].x + std::cos(t1) * r, centres[c].y + std::sin(t1) * r), black);
+            }
+        }
+    }
+    // The cutout, turned with the device: portrait (x, y) lands at (H - y - h, x) in landscape,
+    // so the top edge (and the camera) ends up on the right, as the insets say.
+    if (d->cutout != CutoutShape::None) {
+        float x = d->cutout_x, y = d->cutout_y, w = d->cutout_w, h = d->cutout_h;
+        if (land) {
+            const float nx = static_cast<float>(d->height) - y - h, ny = x;
+            x = nx;
+            y = ny;
+            std::swap(w, h);
+        }
+        const ImVec2 a(p0.x + x * k, p0.y + y * k), b(p0.x + (x + w) * k, p0.y + (y + h) * k);
+        if (d->cutout == CutoutShape::Circle)
+            dl->AddCircleFilled(ImVec2((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f), std::min(b.x - a.x, b.y - a.y) * 0.5f, black, 24);
+        else
+            dl->AddRectFilled(a, b, black, std::min(b.x - a.x, b.y - a.y) * 0.5f);
+    }
+    // Safe area outline.
+    const DeviceInsets in = game_view_safe_insets(size, land);
+    if (in.left > 0 || in.top > 0 || in.right > 0 || in.bottom > 0) {
+        const ImVec2 s0(p0.x + in.left * k, p0.y + in.top * k), s1(p1.x - in.right * k, p1.y - in.bottom * k);
+        dl->AddRect(s0, s1, ImGui::GetColorU32(ui::with_alpha(ui::tokens::kInfo, 0.8f)), 0.0f, 1.0f);
     }
 }
 

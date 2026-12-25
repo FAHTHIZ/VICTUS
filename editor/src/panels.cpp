@@ -1407,7 +1407,7 @@ void Editor::draw_viewport() {
     const bool sized = game_view_sized();
     const float panel_w = forced_w_ ? static_cast<float>(forced_w_) : static_cast<float>(w);
     const float panel_h = forced_h_ ? static_cast<float>(forced_h_) : static_cast<float>(h);
-    const GameViewFit fit = sized ? fit_game_view(kGameViewSizes[game_view_size_], panel_w, panel_h) : GameViewFit{};
+    const GameViewFit fit = sized ? fit_game_view(current_game_view_size(), panel_w, panel_h) : GameViewFit{};
     Status vst = sized ? ensure_viewport(fit.render_w, fit.render_h)
                        : (forced_w_ ? ensure_viewport(forced_w_, forced_h_) : ensure_viewport(w, h));
     if (!vst.ok()) notify("viewport: " + vst.error().message, true);
@@ -1423,6 +1423,7 @@ void Editor::draw_viewport() {
         }
         ImGui::Image(ImTextureRef(ui::UiContext::texture_id(viewport_tex_)), img_size);
         const bool hovered = ImGui::IsItemHovered();
+        if (sized) draw_device_frame({img_origin.x, img_origin.y}, {img_size.x, img_size.y}); // ADR-1155
         viewport_focused_ = ImGui::IsWindowFocused();
         if (input_) {
             const float fb = ImGui::GetIO().DisplayFramebufferScale.x;

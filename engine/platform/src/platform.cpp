@@ -172,6 +172,24 @@ float Window::display_scale() const noexcept {
     const float s = SDL_GetWindowDisplayScale(static_cast<SDL_Window*>(handle_));
     return s > 0 ? s : 1.0f;
 }
+WindowInsets insets_from_safe_rect(math::Vec2 window, float x, float y, float w, float h, float pixel_scale) noexcept {
+    const bool finite = std::isfinite(x) && std::isfinite(y) && std::isfinite(w) && std::isfinite(h) &&
+                        std::isfinite(window.x) && std::isfinite(window.y) && std::isfinite(pixel_scale);
+    if (!finite || w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > window.x || y + h > window.y || pixel_scale <= 0)
+        return {};
+    return {x * pixel_scale, y * pixel_scale, (window.x - x - w) * pixel_scale, (window.y - y - h) * pixel_scale};
+}
+
+WindowInsets Window::safe_insets() const noexcept {
+    SDL_Rect r{};
+    if (!SDL_GetWindowSafeArea(static_cast<SDL_Window*>(handle_), &r)) return {};
+    const math::Vec2 pts = size();
+    const math::Vec2 px = pixel_size();
+    const float scale = pts.x > 0 ? px.x / pts.x : 1.0f;
+    return insets_from_safe_rect(pts, static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w),
+                                 static_cast<float>(r.h), scale);
+}
+
 void Window::set_title(const std::string& title) { SDL_SetWindowTitle(static_cast<SDL_Window*>(handle_), title.c_str()); }
 bool Window::set_icon(std::span<const std::uint8_t> rgba, int width, int height) {
     if (width <= 0 || height <= 0 || rgba.size() != static_cast<std::size_t>(width) * height * 4) return false;

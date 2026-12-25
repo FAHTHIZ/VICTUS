@@ -831,6 +831,7 @@ int entity_set_uv_scroll(lua_State* L);
 int entity_set_emissive(lua_State* L);
 int entity_ui_state(lua_State* L);
 int ui_screen_size(lua_State* L);
+int ui_safe_area(lua_State* L);
 int ui_pointer_over(lua_State* L);
 int ui_focus(lua_State* L);
 int ui_focused(lua_State* L);

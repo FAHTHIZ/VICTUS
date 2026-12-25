@@ -12,6 +12,7 @@
 #include "renderdoc_app.h"
 #include "gamut/assets/shipped_textures.hpp"
 #include "gamut/gameplay/framework.hpp"
+#include "gamut/gameui/gameui.hpp"
 #include "gamut/core/fs.hpp"
 #include "gamut/core/zip.hpp"
 #include "gamut/core/json.hpp"
@@ -5476,6 +5477,63 @@ TEST_CASE("studio: game view sizes letterbox or render a fixed resolution (audit
     auto text = fs::read_text(ed.preferences_file());
     REQUIRE(text);
     CHECK(text.value().find("1280 x 720") != std::string::npos);
+}
+
+TEST_CASE("studio: device simulator renders device pixels, turns and passes safe insets to the game UI (ADR-1155)") {
+    using editor::kDeviceProfiles, editor::kGameViewSizes;
+    // Pure data first: every device entry points at a profile of the same size.
+    std::size_t iphone = 0;
+    for (std::size_t i = editor::kFirstDeviceGameViewSize; i < std::size(kGameViewSizes); ++i) {
+        const auto& g = kGameViewSizes[i];
+        REQUIRE(g.device >= 0);
+        REQUIRE(static_cast<std::size_t>(g.device) < std::size(kDeviceProfiles));
+        const auto& d = kDeviceProfiles[static_cast<std::size_t>(g.device)];
+        CHECK(std::string_view(g.name) == d.name);
+        CHECK(g.width == d.width);
+        CHECK(g.height == d.height);
+        CHECK(d.portrait.top + d.portrait.bottom < static_cast<float>(d.height));
+        if (std::string_view(g.name) == "iPhone 15 Pro") iphone = i;
+    }
+    for (std::size_t i = 0; i < editor::kFirstDeviceGameViewSize; ++i) CHECK(kGameViewSizes[i].device < 0);
+    REQUIRE(iphone > 0);
+    const auto land = editor::oriented_game_view_size(kGameViewSizes[iphone], true);
+    CHECK(land.width == 2556);
+    CHECK(land.height == 1179);
+    CHECK(editor::oriented_game_view_size(kGameViewSizes[9], true).width == 1920); // not a device: unchanged
+    CHECK(editor::game_view_safe_insets(kGameViewSizes[iphone], false).top == doctest::Approx(177.0f));
+    CHECK(editor::game_view_safe_insets(kGameViewSizes[iphone], true).left == doctest::Approx(177.0f));
+    CHECK(editor::game_view_safe_insets(kGameViewSizes[9], false).top == 0.0f);
+
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Device", "Device", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    ed.set_game_view_size(iphone);
+    REQUIRE(ed.game_view_device());
+    ed.play();
+    h.frames(3);
+    CHECK(ed.viewport_texture_width() == 1179);
+    CHECK(ed.viewport_texture_height() == 2556);
+    auto& scene = ed.active_scene();
+    CHECK(gameui::safe_insets(scene).top == doctest::Approx(177.0f));
+    CHECK(gameui::safe_area(scene).h == doctest::Approx(2556.0f - 177.0f - 102.0f));
+    ed.set_game_view_landscape(true);
+    h.frames(3);
+    CHECK(ed.viewport_texture_width() == 2556);
+    CHECK(ed.viewport_texture_height() == 1179);
+    CHECK(gameui::safe_insets(ed.active_scene()).left == doctest::Approx(177.0f));
+    ed.set_device_frame_visible(false);
+    h.frames(1);
+    ed.stop();
+    h.frames(3);
+    CHECK(gameui::safe_insets(ed.active_scene()) == gameui::SafeInsets{}); // edit mode: no simulated device
+    auto text = fs::read_text(ed.preferences_file());
+    REQUIRE(text);
+    CHECK(text.value().find("iPhone 15 Pro") != std::string::npos);
+    CHECK(text.value().find("game_view_landscape") != std::string::npos);
+    CHECK(text.value().find("device_frame") != std::string::npos);
 }
 
 TEST_CASE("studio: Console command line runs commands and changes console variables (audit C6)") {

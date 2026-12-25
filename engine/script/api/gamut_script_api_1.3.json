@@ -235,6 +235,7 @@
       "focus": "function",
       "focused": "function",
       "pointer_over_ui": "function",
+      "safe_area": "function",
       "screen_size": "function"
     },
     "water": {
