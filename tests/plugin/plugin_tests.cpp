@@ -404,6 +404,16 @@ TEST_CASE("plugin: gamut.editor.2 panels, inspectors, gizmos and component types
     CHECK(lines == 33); // one line plus a 32-segment circle
     CHECK(top_y == doctest::Approx(3.0f));
     CHECK(editor.draw_gizmos(s, s.find_by_name("PluginCubeChild"), sink) == 0);
+    // ADR-1071: handle_point reaches the handle sink with the gizmo's component and the key.
+    std::vector<std::string> handles;
+    const pl::HandleSink handle_sink = [&](std::string_view component, std::string_view key, const float rgba[4]) {
+        handles.push_back(std::string(component) + "/" + std::string(key));
+        CHECK(rgba[0] == doctest::Approx(1.0f)); // the default yellow
+        CHECK(rgba[3] == doctest::Approx(1.0f));
+    };
+    CHECK(editor.draw_gizmos(s, cube, sink, handle_sink) == 1);
+    CHECK(handles == std::vector<std::string>{"test.Spinner/target"});
+    CHECK(editor.draw_gizmos(s, cube, sink) == 1); // no handle sink: handles are dropped
 
     const auto report = json::parse(*editor.call("tools.editor2_report", "null"));
     REQUIRE(report);

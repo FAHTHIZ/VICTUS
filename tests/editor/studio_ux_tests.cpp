@@ -3217,6 +3217,40 @@ TEST_CASE("studio plugins: editor plugins add undoable commands; Play loads play
     const auto after = json::parse(*h.ed->editor_plugins()->call("tools.editor2_report", "null"));
     CHECK((*after)["inspector"].as_number() >= 1);
     CHECK(h.ed->plugin_gizmo_lines().size() == 33);
+    // ADR-1071: the gizmo's handle_point shows a draggable handle; a drag writes the key live
+    // and the release is one undo step.
+    REQUIRE(h.ed->plugin_handles().size() == 1);
+    {
+        const auto& hd = h.ed->plugin_handles()[0];
+        CHECK(hd.component == "test.Spinner");
+        CHECK(hd.key == "target");
+        const math::Vec2 vs{800, 600};
+        const auto at = h.ed->gizmo_view(vs).project(hd.world);
+        REQUIRE(at);
+        CHECK_FALSE(h.ed->plugin_handle_press({at->x + 200, at->y + 200}, vs)); // nothing there
+        REQUIRE(h.ed->plugin_handle_press(*at, vs));
+        CHECK(h.ed->plugin_handle_dragging());
+        h.ed->plugin_handle_drag({at->x + 40, at->y + 10}, vs);
+        REQUIRE((*spinner_data())["target"].is_array());
+        const float moved_x = (*spinner_data())["target"][std::size_t{0}].as_float();
+        CHECK(moved_x != doctest::Approx(0.0f));
+        CHECK((*spinner_data())["speed"].as_number() == doctest::Approx(7.0)); // other keys kept
+        REQUIRE(h.ed->plugin_handle_release());
+        CHECK_FALSE(h.ed->plugin_handle_dragging());
+        h.ed->undo();
+        CHECK((*spinner_data())["target"].is_null());
+        h.ed->redo();
+        CHECK((*spinner_data())["target"][std::size_t{0}].as_float() == doctest::Approx(moved_x));
+        // Cancel puts the handle back without an undo step.
+        h.frames(1);
+        const auto at2 = h.ed->gizmo_view(vs).project(h.ed->plugin_handles().at(0).world);
+        REQUIRE(at2);
+        REQUIRE(h.ed->plugin_handle_press(*at2, vs));
+        h.ed->plugin_handle_drag({at2->x - 60, at2->y}, vs);
+        h.ed->plugin_handle_cancel();
+        CHECK((*spinner_data())["target"][std::size_t{0}].as_float() == doctest::Approx(moved_x));
+        CHECK_FALSE(h.ed->plugin_handle_release()); // no drag left
+    }
     REQUIRE(h.ed->remove_plugin_component(pcube(), "test.Spinner"));
     CHECK(spinner_data() == nullptr);
     h.ed->undo();

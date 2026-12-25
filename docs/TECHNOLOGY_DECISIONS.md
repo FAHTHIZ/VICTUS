@@ -8729,6 +8729,29 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1071: Draggable gizmo handles for editor plugins
+
+**Status:** Accepted
+
+**Context.** `gamut.editor.2` gizmos could only draw lines and circles, so a plugin component with a
+position (a spawn point, a look target, a trigger corner) had to be edited by typing numbers in its
+inspector. Unity, Unreal and Godot all let editor extensions add handles that the user drags in the
+viewport.
+
+**Decision.** `GamutEditorV2` gains `handle_point(draw, key, rgba)` at the end of the table (plugins
+check `struct_size`). Inside a gizmo callback it names a key of the gizmo's component that holds an
+entity-local `[x, y, z]`. The plugin host forwards it with the component to an optional handle sink
+next to the line sink. Studio collects the handles with the gizmo lines, draws them as squares and
+lets the viewport drag them after the transform gizmo and spline points: on the horizontal plane
+through the point, Shift for the camera-facing plane, snapping with the translate step. The key is
+written live while dragging; the release records one undo step and Escape or right click restores
+it. `Editor::plugin_handle_press`, `plugin_handle_drag`, `plugin_handle_release` and
+`plugin_handle_cancel` expose the same steps to tests.
+
+**Consequences.** Point handles cover the common case without giving plugins raw viewport input.
+Rotation, scale and axis-constrained handles, handles on keys that are not three numbers and
+plugin-side drag callbacks are not offered; a plugin that needs them still uses its inspector.
+
 ### ADR-1070: Bone key layers on imported clips
 
 **Status:** Accepted (2026-12-24). Partly closes audit A1 (docs/STUDIO_GAP_AUDIT.md). Builds on ADR-0574 (clip list on model import).

@@ -115,6 +115,9 @@ struct ComponentTypeInfo {
 };
 // Receives gizmo lines: world-space endpoints and an RGBA colour (0..1).
 using LineSink = std::function<void(const float a[3], const float b[3], const float rgba[4])>;
+// Receives gizmo handles (ADR-1071): the plugin component the gizmo drew for, the key holding
+// the point (entity-local [x, y, z]) and an RGBA colour.
+using HandleSink = std::function<void(std::string_view component, std::string_view key, const float rgba[4])>;
 
 struct HostOptions {
     std::string target{"player"}; // matched against Manifest::targets
@@ -204,7 +207,7 @@ public:
     // Calls every inspector registered for `component`; false when there is none.
     bool draw_inspector(std::string_view component, GamutUi* ui, scene::Scene& scene, scene::Entity e);
     // Calls the gizmos of each plugin component `e` has; returns how many ran.
-    std::size_t draw_gizmos(scene::Scene& scene, scene::Entity e, const LineSink& sink);
+    std::size_t draw_gizmos(scene::Scene& scene, scene::Entity e, const LineSink& sink, const HandleSink& handles = {});
     // Commands plugins asked to run (request_command), oldest first; clears the list.
     [[nodiscard]] std::vector<std::string> take_requested_commands();
 

@@ -2,6 +2,7 @@
 // Studio side of gamut.editor.2 (ADR-0966): plugin panels, inspectors for plugin components,
 // gizmos, Add Component entries and the ImGui-backed gamut.ui.1 table plugins draw with.
 #include "gamut/editor/editor.hpp"
+#include "gamut/editor/spline_edit.hpp"
 #include "widgets.hpp"
 
 #include "gamut/core/json.hpp"
@@ -310,15 +311,175 @@ bool Editor::draw_plugin_components(Entity e) {
     return changed;
 }
 
+namespace {
+
+json::Value* plugin_slot(Scene& s, Entity e, std::string_view component) {
+    auto* u = e.is_null() || !s.world().alive(e) ? nullptr : s.world().get<UnknownComponents>(e);
+    if (!u) return nullptr;
+    for (auto& kv : u->components)
+        if (kv.first == component) return &kv.second;
+    return nullptr;
+}
+
+math::Vec3 read_point(const json::Value& data, std::string_view key) {
+    const json::Value& v = data[key];
+    if (!v.is_array() || v.size() != 3) return {};
+    const math::Vec3 p{v[std::size_t{0}].as_float(), v[std::size_t{1}].as_float(), v[std::size_t{2}].as_float()};
+    return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z) ? p : math::Vec3{};
+}
+
+void write_point(json::Value& data, std::string_view key, math::Vec3 p) {
+    json::Value a = json::Value::array();
+    a.push(static_cast<double>(p.x));
+    a.push(static_cast<double>(p.y));
+    a.push(static_cast<double>(p.z));
+    data.set(key, std::move(a));
+}
+
+constexpr float kHandlePickPixels = 9.0f;
+
+} // namespace
+
+bool Editor::plugin_handle_press(math::Vec2 pixel, math::Vec2 size, bool vertical) {
+    plugin_handle_cancel();
+    if (play_state_ != PlayState::Editing) return false;
+    Scene& s = active_scene();
+    const gizmo::View view = gizmo_view(size);
+    const PluginHandle* best = nullptr;
+    float best_d = kHandlePickPixels;
+    for (const PluginHandle& h : plugin_handles_) {
+        const auto p = view.project(h.world);
+        if (!p) continue;
+        const float d = std::hypot(p->x - pixel.x, p->y - pixel.y);
+        if (d <= best_d) best_d = d, best = &h;
+    }
+    if (!best) return false;
+    const Entity e = s.find(best->entity);
+    json::Value* slot = plugin_slot(s, e, best->component);
+    if (!slot) return false;
+    PluginHandleDrag d;
+    d.entity = best->entity;
+    d.component = best->component;
+    d.key = best->key;
+    d.original = read_point(*slot, best->key);
+    d.before = capture(s, {best->entity});
+    const math::Vec3 w = s.world_matrix(e).transform_point(d.original);
+    d.plane = spline_edit::drag_plane(view, w, {0, 1, 0}, vertical);
+    const auto grab = spline_edit::drag_to(view, d.plane, pixel);
+    d.grab = grab ? *grab - w : math::Vec3{};
+    plugin_handle_drag_ = std::move(d);
+    return true;
+}
+
+void Editor::plugin_handle_drag(math::Vec2 pixel, math::Vec2 size) {
+    if (!plugin_handle_drag_) return;
+    Scene& s = active_scene();
+    const Entity e = s.find(plugin_handle_drag_->entity);
+    json::Value* slot = plugin_slot(s, e, plugin_handle_drag_->component);
+    if (!slot) {
+        plugin_handle_drag_.reset();
+        return;
+    }
+    const auto hit = spline_edit::drag_to(gizmo_view(size), plugin_handle_drag_->plane, pixel);
+    if (!hit) return;
+    const math::Mat4 world = s.world_matrix(e);
+    math::Vec3 p = *hit - plugin_handle_drag_->grab;
+    if (gizmo_.snap && gizmo_.steps.translate > 0) {
+        const math::Vec3 start = world.transform_point(plugin_handle_drag_->original);
+        const math::Vec3 d = p - start;
+        const float st = gizmo_.steps.translate;
+        p = start + math::Vec3{std::round(d.x / st) * st, std::round(d.y / st) * st, std::round(d.z / st) * st};
+    }
+    write_point(*slot, plugin_handle_drag_->key, math::inverse(world).transform_point(p));
+}
+
+bool Editor::plugin_handle_release() {
+    if (!plugin_handle_drag_) return false;
+    PluginHandleDrag d = std::move(*plugin_handle_drag_);
+    plugin_handle_drag_.reset();
+    Scene& s = active_scene();
+    const json::Value* slot = plugin_slot(s, s.find(d.entity), d.component);
+    if (!slot || read_point(*slot, d.key) == d.original) return false;
+    record_edit(std::format("Move {} {}", d.component, d.key), std::move(d.before));
+    return true;
+}
+
+void Editor::plugin_handle_cancel() {
+    if (!plugin_handle_drag_) return;
+    PluginHandleDrag d = std::move(*plugin_handle_drag_);
+    plugin_handle_drag_.reset();
+    Scene& s = active_scene();
+    if (json::Value* slot = plugin_slot(s, s.find(d.entity), d.component)) write_point(*slot, d.key, d.original);
+}
+
+bool Editor::plugin_handle_viewport(math::Vec2 origin, math::Vec2 size, bool usable) {
+    ImGuiIO& io = ImGui::GetIO();
+    const math::Vec2 mouse{io.MousePos.x - origin.x, io.MousePos.y - origin.y};
+    if (play_state_ != PlayState::Editing) {
+        plugin_handle_cancel();
+        return false;
+    }
+    bool consumed = false;
+    if (plugin_handle_drag_) {
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsMouseClicked(ImGuiMouseButton_Right)) plugin_handle_cancel();
+        else if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) plugin_handle_drag(mouse, size);
+        else plugin_handle_release();
+        consumed = true;
+    } else if (usable && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        consumed = plugin_handle_press(mouse, size, io.KeyShift);
+    }
+    if (plugin_handles_.empty()) return consumed;
+    const gizmo::View view = gizmo_view(size);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(ImVec2(origin.x, origin.y), ImVec2(origin.x + size.x, origin.y + size.y), true);
+    for (const PluginHandle& h : plugin_handles_) {
+        const auto p = view.project(h.world);
+        if (!p) continue;
+        const bool active = plugin_handle_drag_ && plugin_handle_drag_->entity == h.entity && plugin_handle_drag_->component == h.component &&
+                            plugin_handle_drag_->key == h.key;
+        const bool hot = !plugin_handle_drag_ && usable && std::hypot(p->x - mouse.x, p->y - mouse.y) <= kHandlePickPixels;
+        const float r = active || hot ? 6.0f : 4.5f;
+        const ImVec2 c(origin.x + p->x, origin.y + p->y);
+        const ImU32 col = ImGui::ColorConvertFloat4ToU32(ImVec4(h.color.x, h.color.y, h.color.z, h.color.w));
+        dl->AddRectFilled(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), active || hot ? IM_COL32(255, 240, 170, 255) : col);
+        dl->AddRect(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), IM_COL32(20, 20, 24, 220), 0.0f, 1.5f);
+        if (hot || active) {
+            const std::string text = std::format("{}.{}  ({:.2f}, {:.2f}, {:.2f})", h.component, h.key, static_cast<double>(h.local.x), static_cast<double>(h.local.y), static_cast<double>(h.local.z));
+            dl->AddText(ImVec2(c.x + 10, c.y + 6), IM_COL32(255, 240, 170, 255), text.c_str());
+        }
+    }
+    dl->PopClipRect();
+    return consumed;
+}
+
 std::size_t Editor::collect_plugin_gizmo_lines(Scene& s) {
     plugin_gizmo_scratch_.clear();
+    plugin_handles_.clear();
     if (!editor_plugins_ || play_state_ != PlayState::Editing) return 0;
     const plugin::LineSink sink = [this](const float a[3], const float b[3], const float c[4]) {
         if (plugin_gizmo_scratch_.size() >= 65536) return; // a runaway plugin cannot flood the frame
         plugin_gizmo_scratch_.push_back({{a[0], a[1], a[2]}, {b[0], b[1], b[2]}, {c[0], c[1], c[2], c[3]}});
     };
-    for (const Uuid& id : selection_)
-        if (const Entity e = s.find(id); !e.is_null()) (void)editor_plugins_->draw_gizmos(s, e, sink);
+    for (const Uuid& id : selection_) {
+        const Entity e = s.find(id);
+        if (e.is_null()) continue;
+        const plugin::HandleSink handles = [&](std::string_view component, std::string_view key, const float c[4]) {
+            if (plugin_handles_.size() >= 256) return;
+            for (const PluginHandle& h : plugin_handles_)
+                if (h.entity == id && h.component == component && h.key == key) return; // drawn twice
+            const json::Value* slot = plugin_slot(s, e, component);
+            if (!slot) return;
+            PluginHandle h;
+            h.entity = id;
+            h.component = component;
+            h.key = key;
+            h.local = read_point(*slot, key);
+            h.world = s.world_matrix(e).transform_point(h.local);
+            h.color = {c[0], c[1], c[2], c[3]};
+            plugin_handles_.push_back(std::move(h));
+        };
+        (void)editor_plugins_->draw_gizmos(s, e, sink, handles);
+    }
     return plugin_gizmo_scratch_.size();
 }
 

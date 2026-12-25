@@ -1533,6 +1533,9 @@ void Editor::draw_viewport() {
                                 gizmo_hot_ == gizmo::Handle::None && !sio.KeyAlt && !ImGui::IsMouseDown(ImGuiMouseButton_Right) &&
                                 !ImGui::IsMouseDown(ImGuiMouseButton_Middle);
             if (spline_point_viewport({origin.x, origin.y}, {avail.x, avail.y}, usable)) gizmo_consumed_click_ = true;
+            // Plugin gizmo handles (ADR-1071) next: drag a point, Shift drags it vertically.
+            const bool handles_usable = usable && !gizmo_consumed_click_ && !spline_drag_;
+            if (plugin_handle_viewport({origin.x, origin.y}, {avail.x, avail.y}, handles_usable)) gizmo_consumed_click_ = true;
         }
         if (play_state_ == PlayState::Editing) {
             if (!gizmo_consumed_click_) viewport_input({avail.x, avail.y}, hovered);
