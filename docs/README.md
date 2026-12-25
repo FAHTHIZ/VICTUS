@@ -19,6 +19,7 @@ the [wiki](https://github.com/FenXtD/gamut/wiki) has a shorter guided tour.
 | [The first hour](FIRST_HOUR_COMPARISON.md) | A beginner's first hour in Gamut next to other engines |
 | [Unreal editor parity](UNREAL_EDITOR_PARITY.md) | A row-by-row check for people moving over from Unreal |
 | [Building quickly](BUILDING.md) | Why the first build is slow and how later builds stay fast |
+| [Modules](MODULES.md) | Download and build only the engine modules you need |
 
 ## Making games
 

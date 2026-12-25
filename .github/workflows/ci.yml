@@ -75,6 +75,30 @@ jobs:
           name: sbom
           path: gamut-sbom.cdx.json
 
+  modules:
+    # docs/MODULES.md: the module manifest matches the CMake graph, and a sparse checkout of one
+    # module (tools/components/get_gamut.py) configures, builds and passes its tests alone.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Module manifest matches engine/*/CMakeLists.txt
+        run: python3 tools/components/manifest.py check
+      - name: Install Ninja and ccache
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build ccache
+      - name: Sparse checkout of the physics module
+        run: |
+          git config uploadpack.allowFilter true
+          python3 tools/components/get_gamut.py clone physics --dest "$RUNNER_TEMP/gamut-physics" --repo "file://$PWD"
+          du -sh --exclude=.git "$RUNNER_TEMP/gamut-physics"
+      - name: Configure, build and test physics alone
+        working-directory: ${{ runner.temp }}/gamut-physics
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_MODULES=physics -DGAMUT_BUILD_TESTS=ON \
+            -DGAMUT_WARNINGS_AS_ERRORS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure --parallel 2
+
   clang-tidy:
     runs-on: ubuntu-latest
     timeout-minutes: 60

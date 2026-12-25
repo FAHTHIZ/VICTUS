@@ -1,0 +1,786 @@
+{
+  "$comment": "Gamut module graph (docs/MODULES.md). 'deps' is checked against engine/*/CMakeLists.txt by tools/components/manifest.py; 'fetch' names cmake/GamutDependencies.cmake gamut_fetch_<name> functions.",
+  "always": [
+    "CMakeLists.txt",
+    "CMakePresets.json",
+    "cmake",
+    "LICENSE",
+    "third_party/doctest",
+    "tests/CMakeLists.txt",
+    "tests/doctest_main.cpp",
+    "tests/skipped_test.cpp",
+    "tools/components"
+  ],
+  "fetch_order": [
+    "monocypher",
+    "zstd",
+    "libdeflate",
+    "harfbuzz",
+    "sheenbidi",
+    "jolt",
+    "box2d",
+    "vhacd",
+    "recast",
+    "enet",
+    "noise_c",
+    "miniaudio",
+    "luau",
+    "sdl3",
+    "meshoptimizer",
+    "draco",
+    "libwebp",
+    "basisu",
+    "xatlas",
+    "glslang",
+    "spirv_cross",
+    "bc7enc",
+    "astcenc"
+  ],
+  "order": [
+    "core",
+    "ecs",
+    "graph",
+    "anatomy",
+    "human",
+    "scene",
+    "world",
+    "gameplay",
+    "plugin",
+    "animation",
+    "groom",
+    "particles",
+    "gameui",
+    "text",
+    "physics",
+    "tilemap",
+    "terrain",
+    "navigation",
+    "traffic",
+    "procgen",
+    "ai",
+    "net",
+    "audio",
+    "sequencer",
+    "script",
+    "compute",
+    "platform",
+    "rhi",
+    "render",
+    "shadercompiler",
+    "assets",
+    "ui",
+    "runtime",
+    "project",
+    "player",
+    "library"
+  ],
+  "modules": {
+    "core": {
+      "summary": "math, memory, jobs, files, JSON, packs, logging",
+      "deps": [],
+      "graphics": false,
+      "fetch": [
+        "monocypher",
+        "zstd"
+      ],
+      "paths": [
+        "engine/core"
+      ],
+      "tests": [
+        "tests/core"
+      ]
+    },
+    "ecs": {
+      "summary": "entity-component storage",
+      "deps": [
+        "core"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/ecs"
+      ],
+      "tests": [
+        "tests/ecs"
+      ]
+    },
+    "graph": {
+      "summary": "node-graph document model",
+      "deps": [
+        "core"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/graph"
+      ],
+      "tests": [
+        "tests/graph"
+      ]
+    },
+    "anatomy": {
+      "summary": "MIMIC Human and Mannequin bodies, faces, expressions",
+      "deps": [
+        "core"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/anatomy",
+        "third_party/stb"
+      ],
+      "tests": [
+        "tests/anatomy"
+      ]
+    },
+    "human": {
+      "summary": "human model data and compression",
+      "deps": [
+        "core"
+      ],
+      "graphics": false,
+      "fetch": [
+        "libdeflate"
+      ],
+      "paths": [
+        "engine/human"
+      ],
+      "tests": [
+        "tests/human"
+      ]
+    },
+    "scene": {
+      "summary": "scenes, prefabs, transforms",
+      "deps": [
+        "ecs"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/scene"
+      ],
+      "tests": [
+        "tests/scene"
+      ]
+    },
+    "world": {
+      "summary": "world partition and streaming",
+      "deps": [
+        "core",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/world"
+      ],
+      "tests": [
+        "tests/world"
+      ]
+    },
+    "gameplay": {
+      "summary": "components and gameplay systems",
+      "deps": [
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/gameplay"
+      ],
+      "tests": [
+        "tests/gameplay"
+      ]
+    },
+    "plugin": {
+      "summary": "native plugin host and C ABI",
+      "deps": [
+        "gameplay",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/plugin"
+      ],
+      "tests": [
+        "tests/plugin"
+      ]
+    },
+    "animation": {
+      "summary": "skeletal animation, IK, controllers",
+      "deps": [
+        "gameplay",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/animation"
+      ],
+      "tests": [
+        "tests/animation",
+        "engine/assets/src/cgltf_impl.c",
+        "third_party/cgltf"
+      ]
+    },
+    "groom": {
+      "summary": "strand hair and fur",
+      "deps": [
+        "anatomy",
+        "core",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/groom"
+      ],
+      "tests": [
+        "tests/groom"
+      ]
+    },
+    "particles": {
+      "summary": "particle systems",
+      "deps": [
+        "gameplay",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/particles"
+      ],
+      "tests": [
+        "tests/particles"
+      ]
+    },
+    "gameui": {
+      "summary": "in-game UI",
+      "deps": [
+        "gameplay",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/gameui"
+      ],
+      "tests": [
+        "tests/gameui"
+      ]
+    },
+    "text": {
+      "summary": "text shaping and bidi layout",
+      "deps": [
+        "core"
+      ],
+      "graphics": false,
+      "fetch": [
+        "harfbuzz",
+        "sheenbidi"
+      ],
+      "paths": [
+        "engine/text",
+        "third_party/stb"
+      ],
+      "tests": [
+        "tests/text"
+      ]
+    },
+    "physics": {
+      "summary": "Jolt 3D and Box2D 2D physics",
+      "deps": [
+        "gameplay",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [
+        "jolt",
+        "box2d",
+        "vhacd"
+      ],
+      "paths": [
+        "engine/physics"
+      ],
+      "tests": [
+        "tests/physics"
+      ]
+    },
+    "tilemap": {
+      "summary": "2D tile maps",
+      "deps": [
+        "gameplay",
+        "physics",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/tilemap"
+      ],
+      "tests": [
+        "tests/tilemap"
+      ]
+    },
+    "terrain": {
+      "summary": "heightfield terrain",
+      "deps": [
+        "gameplay",
+        "physics",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/terrain",
+        "third_party/stb"
+      ],
+      "tests": [
+        "tests/terrain"
+      ]
+    },
+    "navigation": {
+      "summary": "navmesh and pathfinding",
+      "deps": [
+        "gameplay",
+        "physics",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [
+        "recast"
+      ],
+      "paths": [
+        "engine/navigation"
+      ],
+      "tests": [
+        "tests/navigation"
+      ]
+    },
+    "traffic": {
+      "summary": "road traffic",
+      "deps": [
+        "core",
+        "gameplay",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/traffic"
+      ],
+      "tests": [
+        "tests/traffic"
+      ]
+    },
+    "procgen": {
+      "summary": "procedural generation",
+      "deps": [
+        "animation",
+        "core",
+        "gameplay",
+        "physics",
+        "scene",
+        "traffic"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/procgen"
+      ],
+      "tests": [
+        "tests/procgen"
+      ]
+    },
+    "ai": {
+      "summary": "behaviour trees and queries",
+      "deps": [
+        "gameplay",
+        "navigation",
+        "physics",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/ai"
+      ],
+      "tests": [
+        "tests/ai"
+      ]
+    },
+    "net": {
+      "summary": "networking and replication",
+      "deps": [
+        "gameplay",
+        "physics",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [
+        "enet",
+        "noise_c",
+        "monocypher"
+      ],
+      "paths": [
+        "engine/net"
+      ],
+      "tests": [
+        "tests/net"
+      ]
+    },
+    "audio": {
+      "summary": "audio engine",
+      "deps": [
+        "gameplay",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [
+        "miniaudio"
+      ],
+      "paths": [
+        "engine/audio"
+      ],
+      "tests": [
+        "tests/audio"
+      ]
+    },
+    "sequencer": {
+      "summary": "cinematic sequencer",
+      "deps": [
+        "animation",
+        "audio",
+        "gameplay",
+        "scene"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/sequencer"
+      ],
+      "tests": [
+        "tests/sequencer"
+      ]
+    },
+    "script": {
+      "summary": "Luau scripting and visual scripts",
+      "deps": [
+        "ai",
+        "animation",
+        "audio",
+        "gameplay",
+        "gameui",
+        "graph",
+        "navigation",
+        "net",
+        "particles",
+        "physics",
+        "scene",
+        "sequencer",
+        "terrain",
+        "tilemap",
+        "traffic",
+        "world"
+      ],
+      "graphics": false,
+      "fetch": [
+        "luau"
+      ],
+      "paths": [
+        "engine/script"
+      ],
+      "tests": [
+        "tests/script"
+      ]
+    },
+    "compute": {
+      "summary": "local and remote (Kaggle) compute jobs",
+      "deps": [
+        "core"
+      ],
+      "graphics": false,
+      "fetch": [],
+      "paths": [
+        "engine/compute",
+        "third_party/stb",
+        "tools/compute"
+      ],
+      "tests": [
+        "tests/compute"
+      ]
+    },
+    "platform": {
+      "summary": "windows, input, SDL3",
+      "deps": [
+        "core"
+      ],
+      "graphics": true,
+      "fetch": [
+        "sdl3"
+      ],
+      "paths": [
+        "engine/platform",
+        "third_party/renderdoc"
+      ],
+      "tests": [
+        "tests/platform"
+      ]
+    },
+    "rhi": {
+      "summary": "GPU abstraction over SDL_GPU",
+      "deps": [
+        "core",
+        "platform"
+      ],
+      "graphics": true,
+      "fetch": [
+        "sdl3"
+      ],
+      "paths": [
+        "engine/rhi"
+      ],
+      "tests": []
+    },
+    "render": {
+      "summary": "renderer",
+      "deps": [
+        "core",
+        "rhi"
+      ],
+      "graphics": true,
+      "fetch": [
+        "meshoptimizer",
+        "libwebp",
+        "basisu",
+        "xatlas"
+      ],
+      "paths": [
+        "engine/render",
+        "third_party/flip",
+        "third_party/stb"
+      ],
+      "tests": [
+        "tests/render"
+      ]
+    },
+    "shadercompiler": {
+      "summary": "runtime shader compiler",
+      "deps": [
+        "core"
+      ],
+      "graphics": true,
+      "fetch": [
+        "glslang",
+        "spirv_cross"
+      ],
+      "paths": [
+        "engine/shadercompiler"
+      ],
+      "tests": []
+    },
+    "assets": {
+      "summary": "importers and cooking",
+      "deps": [
+        "animation",
+        "human",
+        "physics",
+        "render",
+        "terrain",
+        "tilemap"
+      ],
+      "graphics": true,
+      "fetch": [
+        "draco",
+        "bc7enc",
+        "astcenc",
+        "meshoptimizer"
+      ],
+      "paths": [
+        "engine/assets",
+        "third_party/cgltf",
+        "third_party/makehuman",
+        "third_party/ufbx"
+      ],
+      "tests": [
+        "tests/assets"
+      ]
+    },
+    "runtime": {
+      "summary": "the game runtime loop",
+      "deps": [
+        "animation",
+        "assets",
+        "gameplay",
+        "gameui",
+        "graph",
+        "groom",
+        "particles",
+        "physics",
+        "scene",
+        "shadercompiler",
+        "terrain",
+        "text",
+        "tilemap",
+        "ui",
+        "world"
+      ],
+      "graphics": true,
+      "fetch": [],
+      "paths": [
+        "engine/runtime",
+        "third_party/fonts"
+      ],
+      "tests": []
+    },
+    "project": {
+      "summary": "projects, templates, export",
+      "deps": [
+        "ai",
+        "animation",
+        "assets",
+        "audio",
+        "gameplay",
+        "gameui",
+        "groom",
+        "navigation",
+        "net",
+        "particles",
+        "physics",
+        "procgen",
+        "scene",
+        "script",
+        "sequencer",
+        "terrain",
+        "tilemap",
+        "traffic",
+        "world"
+      ],
+      "graphics": true,
+      "fetch": [],
+      "paths": [
+        "engine/project"
+      ],
+      "tests": [
+        "tests/project"
+      ]
+    },
+    "ui": {
+      "summary": "Dear ImGui integration",
+      "deps": [
+        "platform",
+        "render"
+      ],
+      "graphics": true,
+      "fetch": [
+        "sdl3"
+      ],
+      "paths": [
+        "engine/ui",
+        "third_party/imgui"
+      ],
+      "tests": []
+    },
+    "player": {
+      "summary": "the standalone player",
+      "deps": [
+        "audio",
+        "gameplay",
+        "net",
+        "platform",
+        "plugin",
+        "project",
+        "runtime",
+        "script",
+        "world"
+      ],
+      "graphics": true,
+      "fetch": [],
+      "paths": [
+        "engine/player",
+        "third_party/cgltf",
+        "third_party/flip",
+        "third_party/fonts",
+        "third_party/gnm",
+        "third_party/humanoit",
+        "third_party/imgui",
+        "third_party/mhr",
+        "third_party/stb"
+      ],
+      "tests": []
+    },
+    "library": {
+      "summary": "Asset Store client",
+      "deps": [
+        "assets"
+      ],
+      "graphics": true,
+      "fetch": [],
+      "paths": [
+        "engine/library",
+        "third_party/stb"
+      ],
+      "tests": [
+        "tests/library"
+      ]
+    }
+  },
+  "components": {
+    "studio": {
+      "summary": "Gamut Studio (editor), the player app and the gamut CLI",
+      "modules": "all",
+      "paths": [
+        "editor",
+        "apps",
+        "tools/cli",
+        "third_party/imgui",
+        "third_party/imgui_color_text_edit",
+        "assets/brand"
+      ]
+    },
+    "samples": {
+      "summary": "sample games",
+      "modules": "all",
+      "paths": [
+        "samples"
+      ]
+    },
+    "benchmarks": {
+      "summary": "benchmark executables",
+      "modules": "all",
+      "paths": [
+        "benchmarks"
+      ]
+    },
+    "content": {
+      "summary": "the bundled asset library (props, animations, vegetation)",
+      "modules": [],
+      "paths": [
+        "library",
+        "assets"
+      ]
+    },
+    "docs": {
+      "summary": "documentation",
+      "modules": [],
+      "paths": [
+        "docs"
+      ]
+    },
+    "website": {
+      "summary": "the project website",
+      "modules": [],
+      "paths": [
+        "website"
+      ]
+    },
+    "tests": {
+      "summary": "integration tests and fixtures beyond the per-module suites",
+      "modules": "all",
+      "paths": [
+        "tests"
+      ]
+    }
+  }
+}
