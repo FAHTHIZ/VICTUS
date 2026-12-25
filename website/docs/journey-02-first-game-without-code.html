@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2. A game without code · Gamut documentation</title>
+<meta name="description" content="A 2D platformer from Behaviours alone">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="2. A game without code · Gamut documentation">
+<meta property="og:description" content="A 2D platformer from Behaviours alone">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/gamut-mark.svg" alt="" width="34" height="34">Gamut <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FenXtD/gamut">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="journey-02-first-game-without-code">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a><a href="unreal-editor-parity.html" data-doc="unreal-editor-parity">Unreal editor parity</a><a href="engine-critique.html" data-doc="engine-critique">Engine critique</a></div><div class="dgroup"><h4>The journey</h4><a href="journey.html" data-doc="journey">The journey</a><a href="journey-01-setup.html" data-doc="journey-01-setup">1. Setting up</a><a href="journey-02-first-game-without-code.html" data-doc="journey-02-first-game-without-code">2. A game without code</a><a href="journey-03-going-3d.html" data-doc="journey-03-going-3d">3. Going 3D</a><a href="journey-04-first-scripts.html" data-doc="journey-04-first-scripts">4. Your first scripts</a><a href="journey-05-game-systems.html" data-doc="journey-05-game-systems">5. Game systems</a><a href="journey-06-worlds-and-content.html" data-doc="journey-06-worlds-and-content">6. Worlds and content</a><a href="journey-07-feel-and-polish.html" data-doc="journey-07-feel-and-polish">7. Feel and polish</a><a href="journey-08-multiplayer.html" data-doc="journey-08-multiplayer">8. Multiplayer</a><a href="journey-09-testing-and-performance.html" data-doc="journey-09-testing-and-performance">9. Testing and performance</a><a href="journey-10-shipping.html" data-doc="journey-10-shipping">10. Shipping</a><a href="journey-11-recipes-for-big-games.html" data-doc="journey-11-recipes-for-big-games">11. Recipes for big games</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="script-reference.html" data-doc="script-reference">Luau script reference</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">Gamut Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="web.html" data-doc="web">Web</a><a href="remote-compute.html" data-doc="remote-compute">Remote compute</a><a href="release-readiness.html" data-doc="release-readiness">Release readiness</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="vast.html" data-doc="vast">VAST</a><a href="technology-registry.html" data-doc="technology-registry">Technology registry</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FenXtD/gamut/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FenXtD/gamut/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>2. A game without code</h1>
+      <p>A 2D platformer from Behaviours alone.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FenXtD/gamut/blob/main/docs/journey/02-first-game-without-code.md">View the source on GitHub</a></div>
+    </header>
+    
+<blockquote>
+<p>Author's note: A lot of engines sell &quot;no code&quot; and then hand you a node graph the size of a
+subway map. Here no code means no code. You click an object, press a button that says what it
+should be, and it becomes that. Programmers, don't skip this one. Every Behaviour in this chapter
+saves you a script later.</p>
+</blockquote>
+<p>You'll build a short 2D platformer from an empty scene: a floor, a player who runs and double
+jumps, coins, a patrolling enemy you can stomp, spikes, a moving platform with a switch, a locked
+door, a checkpoint and a goal flag. You'll also get a HUD with score, lives and a timer.</p>
+<h2 id="start-empty">Start empty</h2>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut<span class="w"> </span>new<span class="w"> </span>Hopper<span class="w"> </span>--template<span class="w"> </span>empty2d
+<span class="nv">$B</span>/gamut_editor<span class="w"> </span>Hopper
+</code></pre></div>
+<p>You get an orthographic camera and nothing else. If you'd rather be walked through the first five
+minutes, <code>$B/gamut_editor --lesson 2d</code> starts the same build as a guided lesson with a &quot;Do it for
+me&quot; button on every step.</p>
+<h2 id="1-a-floor">1. A floor</h2>
+<ol>
+<li>Entity &gt; Sprite. In the Inspector, make it wide with Size (try 20 by 1).</li>
+<li>Add Component &gt; Collider 2D, so things can stand on it.</li>
+<li>Rename it Ground (double-click in the Hierarchy). Names matter later, because Behaviours and
+scripts find objects by name.</li>
+</ol>
+<p>Make a few more sprites as ledges at different heights. Move is W, Rotate E and Scale R, and holding
+Ctrl while dragging flips grid snapping on or off.</p>
+<h2 id="2-a-player">2. A player</h2>
+<ol>
+<li>Entity &gt; Sprite, placed above the floor.</li>
+<li>In the Inspector press Make it a... &gt; Player.</li>
+</ol>
+<p>That single press adds four things: Platformer Movement (run and jump), Health (3 hit points, respawn
+on death), Camera Follow on the camera, and a Game Rules object for the whole scene, because a game
+needs someone keeping score. The whole thing is one undo step.</p>
+<p>Press Ctrl+P and click the viewport. A and D run and Space jumps. Press Ctrl+P again to stop, and
+everything goes back to where it was.</p>
+<p>Now open the Platformer Movement component. These are the fields that decide how your game feels:</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Try</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Speed</td>
+<td>6</td>
+<td>8 for a fast, Sonic-ish feel</td>
+</tr>
+<tr>
+<td>Acceleration / Deceleration</td>
+<td>60 / 70</td>
+<td>20 / 10 for ice</td>
+</tr>
+<tr>
+<td>Jump Speed</td>
+<td>9</td>
+<td>12 for floaty, 7 for grounded</td>
+</tr>
+<tr>
+<td>Max Jumps</td>
+<td>1</td>
+<td>2 for a double jump</td>
+</tr>
+<tr>
+<td>Coyote Time</td>
+<td>0.1 s</td>
+<td>Lets a jump still count just after you run off a ledge</td>
+</tr>
+<tr>
+<td>Jump Buffer</td>
+<td>0.12 s</td>
+<td>Remembers a jump pressed just before you land</td>
+</tr>
+<tr>
+<td>Variable Jump</td>
+<td>on</td>
+<td>Releasing Space early cuts the jump short</td>
+</tr>
+</tbody>
+</table></div>
+<p>Set Max Jumps to 2. Coyote time and the jump buffer are why the movement feels kind even though
+the player is mashing buttons a few frames late. Leave them on.</p>
+<h2 id="3-things-to-collect-things-that-hurt">3. Things to collect, things that hurt</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Make it a...</th>
+<th>What it adds</th>
+<th>Change this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Coin</td>
+<td>A Collectible of kind Score, amount 1</td>
+<td>Amount, a Sound, a Message</td>
+</tr>
+<tr>
+<td>Hazard</td>
+<td>A Hazard: 1 damage, knockback 6</td>
+<td>Instant Kill for pits and lava</td>
+</tr>
+<tr>
+<td>Enemy</td>
+<td>A stompable Hazard, a Patrol that turns at ledges, 1 hit point</td>
+<td>Patrol Offset and Speed</td>
+</tr>
+<tr>
+<td>Checkpoint</td>
+<td>Respawn point once touched</td>
+<td></td>
+</tr>
+<tr>
+<td>Goal</td>
+<td>Reaching it wins</td>
+<td>Mode: Win, NextScene or LoadScene; Require All Collectibles</td>
+</tr>
+</tbody>
+</table></div>
+<p>Put ten coins along a route, a row of spikes in a gap, and two enemies on ledges. Jump on an enemy
+to stomp it. Walk into one to lose a life. Patrol turns around at ledge edges, so your enemies won't
+march off cliffs unless you untick Turn At Ledges.</p>
+<p>Once you've built one good coin, right-click it in the Hierarchy and choose Create Prefab. Now you
+can drag copies from Assets, and changing the prefab changes every coin at once.</p>
+<h2 id="4-platforms-switches-doors-and-keys">4. Platforms, switches, doors and keys</h2>
+<ol>
+<li>Make a sprite into a Moving Platform. It travels to Offset and back, and anything standing on it
+rides along. Tick Wait For Trigger so it stays put for now.</li>
+<li>Name the platform Platform. Make another sprite a Switch. Its Trigger targets &quot;Platform&quot; with the
+Start action. Walk up and press E, and the platform starts moving.</li>
+<li>Make a tall sprite a Door. It's solid and needs a Key. Make a small sprite a Key and hide it
+somewhere annoying.</li>
+<li>Make a sprite a Sign and write a hint in Trigger &gt; Message.</li>
+<li>Make a sprite a Jump Pad. Landing on it launches the player at Strength 16.</li>
+</ol>
+<p>The Door's Trigger has Required Item set to Key. Walk into it empty-handed and it tells you &quot;You
+need a Key&quot;. That message is free, and you didn't write it.</p>
+<h2 id="5-the-rules-of-the-game">5. The rules of the game</h2>
+<p>Select the Game Rules object that Make it a... Player created:</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Score To Win</td>
+<td>Win by points instead of a flag</td>
+</tr>
+<tr>
+<td>Lives</td>
+<td>3 by default; 0 means no game over</td>
+</tr>
+<tr>
+<td>Time Limit</td>
+<td>Seconds on the clock; running out loses</td>
+</tr>
+<tr>
+<td>Show HUD</td>
+<td>Score, lives, timer and health bar on screen</td>
+</tr>
+<tr>
+<td>Title / Start Prompt</td>
+<td>A title card before play starts</td>
+</tr>
+<tr>
+<td>Allow Pause</td>
+<td>Esc pauses</td>
+</tr>
+<tr>
+<td>Keep Best Score</td>
+<td>Remembers the high score between runs</td>
+</tr>
+<tr>
+<td>Carry Over</td>
+<td>Score and lives survive into the next level</td>
+</tr>
+</tbody>
+</table></div>
+<p>Set a 90-second limit and play your level against the clock. Now it's a game.</p>
+<h2 id="6-a-second-level">6. A second level</h2>
+<ol>
+<li>File &gt; Save Scene As, <code>scenes/level2.vscene</code>. Rearrange it so it's harder.</li>
+<li>Back in level 1, set the Goal's Mode to NextScene (or LoadScene and pick the file).</li>
+<li>Leave Carry Over on in Game Rules so the score follows you.</li>
+</ol>
+<h2 id="why-it-works">Why it works</h2>
+<p>Every Behaviour is an ordinary component written in C++
+(<code>engine/script/include/gamut/script/behaviours.hpp</code>), and they talk to each other through
+events: <code>collected</code>, <code>damaged</code>, <code>died</code>, <code>stomped</code>, <code>checkpoint</code>, <code>goal_reached</code>, <code>game_won</code>,
+<code>life_lost</code> and about twenty more. Make it a... only adds and configures components. You could
+build the same thing by hand with Add Component, and the result would be identical.</p>
+<p>This matters in chapter 4. A script can listen for those same events, so you keep the Behaviours
+for the boring 90% and write code only for the part that makes your game yours.</p>
+<h2 id="the-rest-of-the-behaviour-box">The rest of the Behaviour box</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Behaviour</th>
+<th>What it's for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Top Down Movement</td>
+<td>Zelda-style or twin-stick movement, optionally relative to the camera</td>
+</tr>
+<tr>
+<td>Spawner</td>
+<td>Spawns a prefab every Interval seconds, up to Max Alive</td>
+</tr>
+<tr>
+<td>Shooter + Projectile</td>
+<td>A gun: projectile prefab (empty for a built-in bullet), action &quot;fire&quot;, cooldown, automatic, a target tag</td>
+</tr>
+<tr>
+<td>Chase</td>
+<td>Follows the player inside Detect range, gives up past Lose range</td>
+</tr>
+<tr>
+<td>Lifetime</td>
+<td>Destroys itself after a while (bullets, effects)</td>
+</tr>
+<tr>
+<td>Conversation</td>
+<td>A full <code>.vdlg</code> dialogue with speakers, from chapter 5</td>
+</tr>
+<tr>
+<td>Light Flicker</td>
+<td>Candle, Broken, Pulse or Strobe lights</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="things-to-try">Things to try</h2>
+<ol>
+<li>Make a turret. Give a sprite a Shooter, tick Automatic, set Cooldown to 1.8 and Target Tag to
+Player. &quot;Player&quot; also matches anything with a movement Behaviour, so you don't have to tag it.</li>
+<li>Make a Spawner drop slimes from a pipe every 3 seconds, Max Alive 4.</li>
+<li>Make a boss room: a big Enemy with Health 10 and a Goal that Requires All Collectibles.</li>
+<li>Compare yours with <code>$B/gamut new Ref --template nocode</code>, which uses every piece in this chapter.</li>
+</ol>
+<p>Next: <a href="journey-03-going-3d.html">3. Into the third dimension</a>.</p>
+
+    <nav class="pager" aria-label="Next and previous"><a href="journey-01-setup.html"><span>Previous</span>1. Setting up</a><a class="next" href="journey-03-going-3d.html"><span>Next</span>3. Going 3D</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#start-empty">Start empty</a></li><li class="h2"><a href="#1-a-floor">1. A floor</a></li><li class="h2"><a href="#2-a-player">2. A player</a></li><li class="h2"><a href="#3-things-to-collect-things-that-hurt">3. Things to collect, things that hurt</a></li><li class="h2"><a href="#4-platforms-switches-doors-and-keys">4. Platforms, switches, doors and keys</a></li><li class="h2"><a href="#5-the-rules-of-the-game">5. The rules of the game</a></li><li class="h2"><a href="#6-a-second-level">6. A second level</a></li><li class="h2"><a href="#why-it-works">Why it works</a></li><li class="h2"><a href="#the-rest-of-the-behaviour-box">The rest of the Behaviour box</a></li><li class="h2"><a href="#things-to-try">Things to try</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FenXtD/gamut">Source code</a>
+      <a href="https://github.com/FenXtD/gamut/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

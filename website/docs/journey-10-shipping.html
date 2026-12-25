@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10. Shipping · Gamut documentation</title>
+<meta name="description" content="Desktop, Android and web, signing and CI">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="10. Shipping · Gamut documentation">
+<meta property="og:description" content="Desktop, Android and web, signing and CI">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/gamut-mark.svg" alt="" width="34" height="34">Gamut <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FenXtD/gamut">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="journey-10-shipping">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a><a href="unreal-editor-parity.html" data-doc="unreal-editor-parity">Unreal editor parity</a><a href="engine-critique.html" data-doc="engine-critique">Engine critique</a></div><div class="dgroup"><h4>The journey</h4><a href="journey.html" data-doc="journey">The journey</a><a href="journey-01-setup.html" data-doc="journey-01-setup">1. Setting up</a><a href="journey-02-first-game-without-code.html" data-doc="journey-02-first-game-without-code">2. A game without code</a><a href="journey-03-going-3d.html" data-doc="journey-03-going-3d">3. Going 3D</a><a href="journey-04-first-scripts.html" data-doc="journey-04-first-scripts">4. Your first scripts</a><a href="journey-05-game-systems.html" data-doc="journey-05-game-systems">5. Game systems</a><a href="journey-06-worlds-and-content.html" data-doc="journey-06-worlds-and-content">6. Worlds and content</a><a href="journey-07-feel-and-polish.html" data-doc="journey-07-feel-and-polish">7. Feel and polish</a><a href="journey-08-multiplayer.html" data-doc="journey-08-multiplayer">8. Multiplayer</a><a href="journey-09-testing-and-performance.html" data-doc="journey-09-testing-and-performance">9. Testing and performance</a><a href="journey-10-shipping.html" data-doc="journey-10-shipping">10. Shipping</a><a href="journey-11-recipes-for-big-games.html" data-doc="journey-11-recipes-for-big-games">11. Recipes for big games</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="script-reference.html" data-doc="script-reference">Luau script reference</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">Gamut Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="web.html" data-doc="web">Web</a><a href="remote-compute.html" data-doc="remote-compute">Remote compute</a><a href="release-readiness.html" data-doc="release-readiness">Release readiness</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="vast.html" data-doc="vast">VAST</a><a href="technology-registry.html" data-doc="technology-registry">Technology registry</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FenXtD/gamut/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FenXtD/gamut/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>10. Shipping</h1>
+      <p>Desktop, Android and web, signing and CI.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FenXtD/gamut/blob/main/docs/journey/10-shipping.md">View the source on GitHub</a></div>
+    </header>
+    
+<blockquote>
+<p>Author's note: A game nobody can run is a very elaborate screenshot. This chapter gets yours out of
+the Studio and onto other people's machines: desktop, phone and browser. It also sets up a robot
+that rebuilds it every time you push. Shipping is a skill too, and the first time is the hardest.</p>
+</blockquote>
+<h2 id="before-you-export">Before you export</h2>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut<span class="w"> </span>check<span class="w"> </span>MyGame<span class="w">        </span><span class="c1"># exits 1 on any error: scripts, scenes, prefabs, materials, trees, dialogue...</span>
+<span class="nv">$B</span>/gamut<span class="w"> </span><span class="nb">test</span><span class="w"> </span>MyGame<span class="w">         </span><span class="c1"># your playtests and recorded runs from chapter 9</span>
+<span class="nv">$B</span>/gamut<span class="w"> </span>migrate<span class="w"> </span>MyGame<span class="w">      </span><span class="c1"># lists files from older Gamut versions that would be upgraded</span>
+</code></pre></div>
+<p>Then the boring list that saves you an embarrassing patch:</p>
+<ol>
+<li>Edit &gt; Project Settings: the game's name, startup scene, window size, vsync and default quality.</li>
+<li>A window icon: <code>&quot;window&quot;: { &quot;icon&quot;: &quot;assets/textures/icon.png&quot; }</code> in <code>gamut.project</code>.</li>
+<li>Credits: <code>CREDITS.md</code> lists every Asset Store item and its licence. Put the attribution ones on
+a credits screen.</li>
+<li>A title screen and a quit button. Game Rules' Title field is the zero-effort version.</li>
+<li>Play the whole thing once at Low quality.</li>
+</ol>
+<h2 id="desktop">Desktop</h2>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut<span class="w"> </span><span class="nb">export</span><span class="w"> </span>MyGame<span class="w"> </span>--out<span class="w"> </span>build/MyGame
+./build/MyGame/MyGame
+</code></pre></div>
+<p>The export re-imports stale assets, validates everything, and writes the player executable,
+<code>game/game.vpak</code> (cooked assets, byte-reproducible, zstd-compressed),
+<code>THIRD_PARTY_NOTICES.txt</code> and <code>export.json</code>. It builds for the platform you're on. Zip the folder
+and send it.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Extra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux</td>
+<td><code>--bundle appimage</code> makes a single double-clickable <code>MyGame.AppImage</code> (needs <code>appimagetool</code>)</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>The export is a <code>MyGame.app</code> bundle with your icon. It isn't notarized, so players right-click &gt; Open the first time</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>A folder with <code>MyGame.exe</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>In the Studio, File &gt; Export Game opens the same thing as a dialog. Save your settings there as a
+preset, which is stored in <code>export_presets.json</code> in the project, and reuse it from the terminal:</p>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut<span class="w"> </span><span class="nb">export</span><span class="w"> </span>MyGame<span class="w"> </span>--list-presets
+<span class="nv">$B</span>/gamut<span class="w"> </span><span class="nb">export</span><span class="w"> </span>MyGame<span class="w"> </span>--preset<span class="w"> </span><span class="s2">"Steam build"</span><span class="w"> </span>--out<span class="w"> </span>build/steam
+</code></pre></div>
+<h3 id="sign-the-pack">Sign the pack</h3>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut<span class="w"> </span>pack<span class="w"> </span>keygen<span class="w"> </span>--out<span class="w"> </span>mygame.key<span class="w">                    </span><span class="c1"># once; keep it private and out of git</span>
+<span class="nv">$B</span>/gamut<span class="w"> </span><span class="nb">export</span><span class="w"> </span>MyGame<span class="w"> </span>--out<span class="w"> </span>build/MyGame<span class="w"> </span>--sign-key<span class="w"> </span>mygame.key
+<span class="nv">$B</span>/gamut<span class="w"> </span>pack<span class="w"> </span>verify<span class="w"> </span>build/MyGame/game/game.vpak
+</code></pre></div>
+<p>A signed game refuses to start if someone swaps <code>game.vpak</code> for a pack your key didn't sign.
+That protects the content, not the executable, so for store releases also code-sign the
+executable with your platform's tools.</p>
+<h2 id="android">Android</h2>
+<p>The Studio route is File &gt; Run on Android Device.... Pick the phone (with USB debugging on) and
+press Build and Run. By hand:</p>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut<span class="w"> </span><span class="nb">export</span><span class="w"> </span>MyGame<span class="w"> </span>--out<span class="w"> </span>out/mygame<span class="w"> </span>--name<span class="w"> </span>mygame<span class="w"> </span>--pack-only<span class="w"> </span>--target<span class="w"> </span>android
+gradle<span class="w"> </span>-p<span class="w"> </span>platforms/android<span class="w"> </span>assembleDebug<span class="w"> </span>-Pgamut.game<span class="o">=</span><span class="nv">$PWD</span>/out/mygame<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-Pgamut.applicationId<span class="o">=</span>com.example.mygame<span class="w"> </span>-Pgamut.appName<span class="o">=</span><span class="s2">"My Game"</span>
+adb<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>platforms/android/app/build/outputs/apk/debug/app-debug.apk
+</code></pre></div>
+<p><code>--target android</code> ships ASTC textures capped at 1024 px, so packs come out 5 to 8 times smaller.
+You need JDK 17+, Gradle 9.6+, Android SDK platform 36 and NDK r29. To be straight with you: the
+APK builds in CI every day but hasn't been tried on a real phone yet. If you do, please report how
+it went. <a href="android.html">Android</a> has the release signing steps.</p>
+<p>Touch input is there: <code>input.touch_count()</code> and <code>input.touch(i)</code> give normalised finger positions.
+Put on-screen buttons on a UiCanvas, and test at the phone preview sizes in the UI Editor.</p>
+<h2 id="web">Web</h2>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut<span class="w"> </span><span class="nb">export</span><span class="w"> </span>MyGame<span class="w"> </span>--out<span class="w"> </span>MyGame-web<span class="w"> </span>--target<span class="w"> </span>web
+python3<span class="w"> </span>-m<span class="w"> </span>http.server<span class="w"> </span>-d<span class="w"> </span>MyGame-web<span class="w"> </span><span class="m">8000</span><span class="w">      </span><span class="c1"># browsers won't load WebAssembly from file://</span>
+</code></pre></div>
+<p>Open <a href="http://localhost:8000">http://localhost:8000</a>. For itch.io, zip the folder's contents with <code>index.html</code> at the top,
+make an HTML project and tick &quot;played in the browser&quot;. Any static host (GitHub Pages, Netlify)
+works as is, and no special headers are needed. Web export is experimental. It has only run in
+headless Chromium so far. <a href="web.html">Web export</a> lists the limits.</p>
+<h2 id="continuous-integration">Continuous integration</h2>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut<span class="w"> </span>ci<span class="w"> </span>MyGame<span class="w">                      </span><span class="c1"># writes .github/workflows/gamut.yml in your game's repo</span>
+<span class="nv">$B</span>/gamut<span class="w"> </span>ci<span class="w"> </span>MyGame<span class="w"> </span>--engine-ref<span class="w"> </span>&lt;commit&gt;<span class="w">   </span><span class="c1"># pin the engine so builds repeat</span>
+<span class="nv">$B</span>/gamut<span class="w"> </span>ci<span class="w"> </span>MyGame<span class="w"> </span>--provider<span class="w"> </span>gitlab<span class="w">    </span><span class="c1"># .gitlab-ci.yml instead</span>
+</code></pre></div>
+<p>Commit the file. From then on, every push and pull request builds Gamut, then imports, checks,
+simulates for 600 frames, runs your tests (with a JUnit report) and exports. The exported Linux game
+is uploaded as a downloadable artifact. Version Control &gt; Add CI Workflow in the Studio does the same.</p>
+<h2 id="working-with-other-people">Working with other people</h2>
+<ol>
+<li>Scenes are JSON, so they diff in git. <code>gamut merge base ours theirs --output merged.vscene</code>
+merges two people's edits to the same scene entity by entity, and the Studio's Version Control
+panel has branches, merging and Git LFS locks for big binary files.</li>
+<li>Commit <code>gamut.project</code>, <code>scenes/</code>, <code>assets/</code>, <code>tests/</code> and <code>export_presets.json</code>. Don't commit
+the <code>.gamut/</code> folder (per-machine state), signing keys or build output.</li>
+<li>If something crashes, <code>gamut diagnose MyGame --out bug.zip</code> collects crash reports, logs and
+check results, with your user name and paths blanked out. Nothing is uploaded.</li>
+</ol>
+<h2 id="things-to-try">Things to try</h2>
+<ol>
+<li>Export for your own platform and run it on a machine that has never seen Gamut.</li>
+<li>Put a web build on itch.io and send the link to three friends. Watch them play without saying
+anything. It's painful and it's the most useful thing you'll do all month.</li>
+<li>Add <code>gamut ci</code> and break a test on purpose, to see the red cross before a player does.</li>
+</ol>
+<p>Next: <a href="journey-11-recipes-for-big-games.html">11. Recipes for big games</a>.</p>
+
+    <nav class="pager" aria-label="Next and previous"><a href="journey-09-testing-and-performance.html"><span>Previous</span>9. Testing and performance</a><a class="next" href="journey-11-recipes-for-big-games.html"><span>Next</span>11. Recipes for big games</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#before-you-export">Before you export</a></li><li class="h2"><a href="#desktop">Desktop</a></li><li class="h3"><a href="#sign-the-pack">Sign the pack</a></li><li class="h2"><a href="#android">Android</a></li><li class="h2"><a href="#web">Web</a></li><li class="h2"><a href="#continuous-integration">Continuous integration</a></li><li class="h2"><a href="#working-with-other-people">Working with other people</a></li><li class="h2"><a href="#things-to-try">Things to try</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FenXtD/gamut">Source code</a>
+      <a href="https://github.com/FenXtD/gamut/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

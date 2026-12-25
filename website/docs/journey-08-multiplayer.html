@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8. Multiplayer · Gamut documentation</title>
+<meta name="description" content="Hosting, authority and a freeze tag game">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="8. Multiplayer · Gamut documentation">
+<meta property="og:description" content="Hosting, authority and a freeze tag game">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/gamut-mark.svg" alt="" width="34" height="34">Gamut <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FenXtD/gamut">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="journey-08-multiplayer">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a><a href="unreal-editor-parity.html" data-doc="unreal-editor-parity">Unreal editor parity</a><a href="engine-critique.html" data-doc="engine-critique">Engine critique</a></div><div class="dgroup"><h4>The journey</h4><a href="journey.html" data-doc="journey">The journey</a><a href="journey-01-setup.html" data-doc="journey-01-setup">1. Setting up</a><a href="journey-02-first-game-without-code.html" data-doc="journey-02-first-game-without-code">2. A game without code</a><a href="journey-03-going-3d.html" data-doc="journey-03-going-3d">3. Going 3D</a><a href="journey-04-first-scripts.html" data-doc="journey-04-first-scripts">4. Your first scripts</a><a href="journey-05-game-systems.html" data-doc="journey-05-game-systems">5. Game systems</a><a href="journey-06-worlds-and-content.html" data-doc="journey-06-worlds-and-content">6. Worlds and content</a><a href="journey-07-feel-and-polish.html" data-doc="journey-07-feel-and-polish">7. Feel and polish</a><a href="journey-08-multiplayer.html" data-doc="journey-08-multiplayer">8. Multiplayer</a><a href="journey-09-testing-and-performance.html" data-doc="journey-09-testing-and-performance">9. Testing and performance</a><a href="journey-10-shipping.html" data-doc="journey-10-shipping">10. Shipping</a><a href="journey-11-recipes-for-big-games.html" data-doc="journey-11-recipes-for-big-games">11. Recipes for big games</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="script-reference.html" data-doc="script-reference">Luau script reference</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">Gamut Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="web.html" data-doc="web">Web</a><a href="remote-compute.html" data-doc="remote-compute">Remote compute</a><a href="release-readiness.html" data-doc="release-readiness">Release readiness</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="vast.html" data-doc="vast">VAST</a><a href="technology-registry.html" data-doc="technology-registry">Technology registry</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FenXtD/gamut/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FenXtD/gamut/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>8. Multiplayer</h1>
+      <p>Hosting, authority and a freeze tag game.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FenXtD/gamut/blob/main/docs/journey/08-multiplayer.md">View the source on GitHub</a></div>
+    </header>
+    
+<blockquote>
+<p>Author's note: Networking has a reputation, and it earned it. Gamut takes the worst parts off your
+plate: the server owns the game, your own character is predicted so it feels instant, and the
+same scripts run offline unchanged. You still have to think about who decides what. That part is
+the whole job, and no engine can do it for you.</p>
+</blockquote>
+<p>You'll run the multiplayer template, learn the three questions every networked script asks, and
+then turn the coin arena into a game of tag with lag-compensated freeze shots.</p>
+<h2 id="run-the-arena">Run the arena</h2>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut<span class="w"> </span>new<span class="w"> </span>Tag<span class="w"> </span>--template<span class="w"> </span>multiplayer
+<span class="nv">$B</span>/gamut<span class="w"> </span>serve<span class="w"> </span>Tag<span class="w"> </span>--port<span class="w"> </span><span class="m">27015</span><span class="w">                                  </span><span class="c1"># a dedicated headless server</span>
+<span class="nv">$B</span>/gamut<span class="w"> </span>run<span class="w"> </span>Tag<span class="w"> </span>--connect<span class="w"> </span><span class="m">127</span>.0.0.1:27015<span class="w"> </span>--name<span class="w"> </span>ann<span class="w">            </span><span class="c1"># player one</span>
+<span class="nv">$B</span>/gamut<span class="w"> </span>run<span class="w"> </span>Tag<span class="w"> </span>--connect<span class="w"> </span><span class="m">127</span>.0.0.1:27015<span class="w"> </span>--name<span class="w"> </span>ben<span class="w">            </span><span class="c1"># player two</span>
+</code></pre></div>
+<p>Or host and play in the same window with <code>$B/gamut run Tag --host --port 27015 --name host</code>.</p>
+<p>In the Studio it's even quicker. Play &gt; Play as Host runs Play mode as a session with you as player
+0. Set In-editor clients to add up to three more players, each in its own world, and switch
+between them with Ctrl+1 to 4:</p>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut_editor<span class="w"> </span>Tag<span class="w"> </span>--host<span class="w"> </span>--port<span class="w"> </span><span class="m">27960</span><span class="w"> </span>--clients<span class="w"> </span><span class="m">2</span><span class="w"> </span>--show<span class="w"> </span>network
+</code></pre></div>
+<p>Window &gt; Network shows the server key, a join command you can copy, bandwidth graphs, the players
+and every replicated entity.</p>
+<h2 id="how-a-session-works">How a session works</h2>
+<ol>
+<li>The server runs the game: scripts, physics, AI and Behaviours.</li>
+<li>Every entity with a <code>NetworkIdentity</code> is replicated: transform, velocity, network variables and
+replicated components (Attributes, Inventory, Tags).</li>
+<li>One entity has <code>player_template</code> ticked on its NetworkIdentity. The server spawns a copy for each
+client and feeds it that client's input.</li>
+<li>Clients predict their own player and reconcile with the server. Everyone else is drawn 100 ms in
+the past so they move smoothly.</li>
+<li>Snapshots go out 30 times a second as small deltas against what each client already confirmed.</li>
+<li>Traffic is encrypted and authenticated by default. <code>gamut serve --password</code> adds a password,
+and <code>--server-key</code> lets players pin the server's key.</li>
+</ol>
+<h2 id="the-three-questions">The three questions</h2>
+<p>Every networked script asks one of these:</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Call</th>
+<th>Use it to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Am I the one who decides?</td>
+<td><code>net.authority()</code> or <code>entity:has_authority()</code></td>
+<td>Change score, health, spawns, anything that matters. True offline and on the server.</td>
+</tr>
+<tr>
+<td>Is this my character?</td>
+<td><code>entity:is_local()</code></td>
+<td>Read input, move, aim.</td>
+</tr>
+<tr>
+<td>Is this just a picture?</td>
+<td>neither</td>
+<td>Run cosmetics only: animation, facing, colours, sounds.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The template's player is a good model. It moves when it has authority or is local, scores only
+with authority, and does cosmetics everywhere:</p>
+<div class="code"><pre><code><span class="kr">function</span><span class="w"> </span><span class="nc">Player</span><span class="p">:</span><span class="nf">update</span><span class="p">(</span><span class="nv">dt</span><span class="p">)</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">e</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">net</span><span class="p">.</span><span class="nf">authority</span><span class="p">()</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="nv">e</span><span class="p">:</span><span class="nf">is_local</span><span class="p">()</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">        </span><span class="kd">local</span><span class="w"> </span><span class="nv">stick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">input</span><span class="p">.</span><span class="nf">vector</span><span class="p">(</span><span class="s2">"move_x"</span><span class="p">,</span><span class="w"> </span><span class="s2">"move_y"</span><span class="p">)</span>
+<span class="w">        </span><span class="nv">e</span><span class="p">:</span><span class="nf">move_character</span><span class="p">(</span><span class="nv">vector</span><span class="p">.</span><span class="nf">create</span><span class="p">(</span><span class="nv">stick</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="nv">stick</span><span class="p">.</span><span class="py">y</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">speed</span><span class="p">)</span>
+<span class="w">        </span><span class="kr">if</span><span class="w"> </span><span class="nv">input</span><span class="p">.</span><span class="nf">action_pressed</span><span class="p">(</span><span class="s2">"jump"</span><span class="p">)</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="nv">e</span><span class="p">.</span><span class="py">grounded</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="nv">e</span><span class="p">:</span><span class="nf">jump</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">jump_speed</span><span class="p">)</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="w">    </span><span class="c1">-- cosmetics on every machine...</span>
+<span class="kr">end</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Player</span><span class="p">:</span><span class="nf">on_trigger_enter</span><span class="p">(</span><span class="nv">other</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="nv">net</span><span class="p">.</span><span class="nf">authority</span><span class="p">()</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="kr">return</span><span class="w"> </span><span class="kr">end</span><span class="w">   </span><span class="c1">-- only the server scores</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">set_net</span><span class="p">(</span><span class="s2">"score"</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">get_net</span><span class="p">(</span><span class="s2">"score"</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="kr">end</span>
+</code></pre></div>
+<p>Network variables (<code>set_net</code> and <code>get_net</code>) are the easiest way to share state. Only the authority
+sets them, and everyone can read them. For one-off things, send a message:</p>
+<div class="code"><pre><code><span class="nv">net</span><span class="p">.</span><span class="nf">send</span><span class="p">(</span><span class="s2">"emote"</span><span class="p">,</span><span class="w"> </span><span class="s2">"wave"</span><span class="p">)</span><span class="w">                  </span><span class="c1">-- client to server</span>
+<span class="nv">net</span><span class="p">.</span><span class="nf">send</span><span class="p">(</span><span class="s2">"round_over"</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">winner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">id</span><span class="w"> </span><span class="p">})</span><span class="w">    </span><span class="c1">-- server to everyone; add a client id to target one</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Game</span><span class="p">:</span><span class="nf">on_net_message</span><span class="p">(</span><span class="nv">name</span><span class="p">,</span><span class="w"> </span><span class="nv">value</span><span class="p">,</span><span class="w"> </span><span class="nv">sender</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">name</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"emote"</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="nv">net</span><span class="p">.</span><span class="nf">is_server</span><span class="p">()</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="kr">end</span>
+<span class="kr">end</span>
+</code></pre></div>
+<h2 id="build-it-freeze-tag">Build it: freeze tag</h2>
+<p>The rules are simple. One player is It, and the It player's shot freezes someone for three seconds.
+Running into a frozen player hands It over to them.</p>
+<div class="code"><pre><code><span class="c1">-- assets/scripts/tagger.luau, on the player template next to the template's player script</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">Tagger</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+<span class="nv">Tagger</span><span class="p">.</span><span class="py">range</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">30</span>
+<span class="nv">Tagger</span><span class="p">.</span><span class="py">freeze_time</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+<span class="nv">Tagger</span><span class="p">.</span><span class="py">touch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.2</span><span class="w">   </span><span class="c1">-- metres that count as running into someone</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Tagger</span><span class="p">:</span><span class="nf">start</span><span class="p">()</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">badge</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">find_child</span><span class="p">(</span><span class="s2">"Badge"</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">net</span><span class="p">.</span><span class="nf">authority</span><span class="p">()</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">        </span><span class="kd">local</span><span class="w"> </span><span class="nv">clients</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">net</span><span class="p">.</span><span class="nf">clients</span><span class="p">()</span>
+<span class="w">        </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">set_net</span><span class="p">(</span><span class="s2">"it"</span><span class="p">,</span><span class="w"> </span><span class="o">#</span><span class="nv">clients</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">owner</span><span class="p">()</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="nv">clients</span><span class="p">[</span><span class="mi">1</span><span class="p">].</span><span class="nv">id</span><span class="p">)</span>
+<span class="w">        </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">set_net</span><span class="p">(</span><span class="s2">"frozen"</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="kr">end</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Tagger</span><span class="p">:</span><span class="nf">update</span><span class="p">(</span><span class="nv">dt</span><span class="p">)</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">e</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">net</span><span class="p">.</span><span class="nf">authority</span><span class="p">()</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">        </span><span class="kd">local</span><span class="w"> </span><span class="nv">f</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">e</span><span class="p">:</span><span class="nf">get_net</span><span class="p">(</span><span class="s2">"frozen"</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="kr">if</span><span class="w"> </span><span class="nv">f</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="nv">e</span><span class="p">:</span><span class="nf">set_net</span><span class="p">(</span><span class="s2">"frozen"</span><span class="p">,</span><span class="w"> </span><span class="nb">math.max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nv">f</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">dt</span><span class="p">))</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">        </span><span class="kr">if</span><span class="w"> </span><span class="nv">e</span><span class="p">:</span><span class="nf">get_net</span><span class="p">(</span><span class="s2">"it"</span><span class="p">)</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">            </span><span class="nv">self</span><span class="p">:</span><span class="nf">shoot</span><span class="p">()</span>
+<span class="w">            </span><span class="nv">self</span><span class="p">:</span><span class="nf">hand_over</span><span class="p">()</span>
+<span class="w">        </span><span class="kr">end</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="w">    </span><span class="c1">-- Everyone: frozen players turn blue.</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">badge</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">        </span><span class="kd">local</span><span class="w"> </span><span class="nv">frozen</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="nv">e</span><span class="p">:</span><span class="nf">get_net</span><span class="p">(</span><span class="s2">"frozen"</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="nv">self</span><span class="p">.</span><span class="py">badge</span><span class="p">:</span><span class="nf">set_color</span><span class="p">(</span><span class="kr">if</span><span class="w"> </span><span class="nv">frozen</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="nv">vector</span><span class="p">.</span><span class="nf">create</span><span class="p">(</span><span class="mf">0.4</span><span class="p">,</span><span class="w"> </span><span class="mf">0.7</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="kr">else</span><span class="w"> </span><span class="nv">vector</span><span class="p">.</span><span class="nf">create</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="kr">end</span>
+
+<span class="c1">-- Server only. Hits are judged against what the shooter saw on their screen.</span>
+<span class="kr">function</span><span class="w"> </span><span class="nc">Tagger</span><span class="p">:</span><span class="nf">shoot</span><span class="p">()</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">e</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="nv">input</span><span class="p">.</span><span class="nf">action_pressed</span><span class="p">(</span><span class="s2">"fire"</span><span class="p">)</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="kr">return</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">hit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">net</span><span class="p">.</span><span class="nf">rewind_raycast</span><span class="p">(</span><span class="nv">e</span><span class="p">.</span><span class="py">world_position</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nv">vector</span><span class="p">.</span><span class="nf">create</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mf">1.2</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">),</span>
+<span class="w">                                   </span><span class="nv">e</span><span class="p">.</span><span class="py">world_forward</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">range</span><span class="p">,</span><span class="w"> </span><span class="kc">nil</span><span class="p">,</span><span class="w"> </span><span class="nv">e</span><span class="p">)</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">victim</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">hit</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="nv">hit</span><span class="p">.</span><span class="py">root</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">victim</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="nv">victim</span><span class="p">.</span><span class="py">valid</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="nv">victim</span><span class="p">:</span><span class="nf">get_net</span><span class="p">(</span><span class="s2">"frozen"</span><span class="p">)</span><span class="w"> </span><span class="o">~=</span><span class="w"> </span><span class="kc">nil</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">        </span><span class="nv">victim</span><span class="p">:</span><span class="nf">set_net</span><span class="p">(</span><span class="s2">"frozen"</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">freeze_time</span><span class="p">)</span>
+<span class="w">        </span><span class="nv">net</span><span class="p">.</span><span class="nf">send</span><span class="p">(</span><span class="s2">"frozen"</span><span class="p">,</span><span class="w"> </span><span class="nv">victim</span><span class="p">.</span><span class="py">id</span><span class="p">)</span><span class="w">   </span><span class="c1">-- to every client</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="kr">end</span>
+
+<span class="c1">-- Server only. Running into a frozen player makes them It.</span>
+<span class="kr">function</span><span class="w"> </span><span class="nc">Tagger</span><span class="p">:</span><span class="nf">hand_over</span><span class="p">()</span>
+<span class="w">    </span><span class="kr">for</span><span class="w"> </span><span class="nv">_</span><span class="p">,</span><span class="w"> </span><span class="nv">c</span><span class="w"> </span><span class="kr">in</span><span class="w"> </span><span class="nv">net</span><span class="p">.</span><span class="nf">clients</span><span class="p">()</span><span class="w"> </span><span class="kr">do</span>
+<span class="w">        </span><span class="kd">local</span><span class="w"> </span><span class="nv">other</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">c</span><span class="p">.</span><span class="py">player</span>
+<span class="w">        </span><span class="kr">if</span><span class="w"> </span><span class="nv">other</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="nv">other</span><span class="p">.</span><span class="py">valid</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="nv">other</span><span class="w"> </span><span class="o">~=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="p">(</span><span class="nv">other</span><span class="p">:</span><span class="nf">get_net</span><span class="p">(</span><span class="s2">"frozen"</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">            </span><span class="ow">and</span><span class="w"> </span><span class="nv">vector</span><span class="p">.</span><span class="nf">magnitude</span><span class="p">(</span><span class="nv">other</span><span class="p">.</span><span class="py">position</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">.</span><span class="py">position</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">touch</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">            </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">set_net</span><span class="p">(</span><span class="s2">"it"</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">)</span>
+<span class="w">            </span><span class="nv">other</span><span class="p">:</span><span class="nf">set_net</span><span class="p">(</span><span class="s2">"it"</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
+<span class="w">            </span><span class="nv">other</span><span class="p">:</span><span class="nf">set_net</span><span class="p">(</span><span class="s2">"frozen"</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="w">            </span><span class="kr">return</span>
+<span class="w">        </span><span class="kr">end</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="kr">end</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Tagger</span><span class="p">:</span><span class="nf">on_net_message</span><span class="p">(</span><span class="nv">name</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">name</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"frozen"</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="nv">audio</span><span class="p">.</span><span class="nf">play</span><span class="p">(</span><span class="s2">"audio/freeze.ogg"</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">volume</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.8</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="kr">end</span>
+<span class="kr">end</span>
+
+<span class="kr">return</span><span class="w"> </span><span class="nv">Tagger</span>
+</code></pre></div>
+<p>Input inside a script reads the client that owns the entity, so on the server
+<code>input.action_pressed(&quot;fire&quot;)</code> means the owner of this player pressed fire. <code>rewind_raycast</code>
+moves networked entities back to what that player's screen showed (up to 250 ms), so a shot that
+looked like a hit is a hit. Freezing movement is left to you. Skip <code>move_character</code> in the player
+script while <code>frozen</code> is above 0.</p>
+<h2 id="test-it-on-a-terrible-connection">Test it on a terrible connection</h2>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut<span class="w"> </span>serve<span class="w"> </span>Tag<span class="w"> </span>--conditions<span class="w"> </span><span class="nv">profile</span><span class="o">=</span>poor
+<span class="nv">$B</span>/gamut<span class="w"> </span>simulate<span class="w"> </span>Tag<span class="w"> </span>--connect<span class="w"> </span><span class="m">127</span>.0.0.1:27015<span class="w"> </span>--name<span class="w"> </span>bot<span class="w"> </span>--hold<span class="w"> </span>D<span class="w"> </span>--frames<span class="w"> </span><span class="m">600</span>
+<span class="nv">$B</span>/gamut<span class="w"> </span>simulate<span class="w"> </span>Tag<span class="w"> </span>--connect<span class="w"> </span><span class="m">127</span>.0.0.1:27015<span class="w"> </span>--conditions<span class="w"> </span><span class="nv">latency</span><span class="o">=</span><span class="m">80</span>,jitter<span class="o">=</span><span class="m">15</span>,loss<span class="o">=</span><span class="m">0</span>.05
+</code></pre></div>
+<p>The presets are <code>lan</code>, <code>good</code>, <code>average</code>, <code>poor</code> and <code>terrible</code>, and later keys override them
+(<code>profile=poor,loss=0.1</code>). The same seed drops the same packets on every run, so a bug you saw
+once is a bug you can see again. Headless <code>simulate</code> clients make cheap bots for load tests.</p>
+<h2 id="big-sessions">Big sessions</h2>
+<p>Each NetworkIdentity has a Relevancy radius and a Priority. With a radius, a client only gets that
+entity's state while its player is nearby. Project Settings &gt; Multiplayer sets the snapshot rate
+and size, a per-player bandwidth cap, and a priority distance that halves updates for far objects.
+Window &gt; Network and <code>net.stats()</code> show what's being deferred.</p>
+<h2 id="things-to-try">Things to try</h2>
+<ol>
+<li>Add a round timer on the server that sends <code>round_over</code> and resets everyone's <code>it</code> and <code>frozen</code>.</li>
+<li>Show a scoreboard from <code>net.clients()</code>, where each entry has <code>id</code>, <code>name</code>, <code>player</code> and <code>rtt_ms</code>.</li>
+<li>Use the Shooter Behaviour on the It player instead of the raycast. Its projectiles are
+lag-compensated too.</li>
+<li>Ship a dedicated server: <code>gamut serve</code> runs headless, so it runs on a cheap Linux box.</li>
+</ol>
+<p>Next: <a href="journey-09-testing-and-performance.html">9. Testing and performance</a>.</p>
+
+    <nav class="pager" aria-label="Next and previous"><a href="journey-07-feel-and-polish.html"><span>Previous</span>7. Feel and polish</a><a class="next" href="journey-09-testing-and-performance.html"><span>Next</span>9. Testing and performance</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#run-the-arena">Run the arena</a></li><li class="h2"><a href="#how-a-session-works">How a session works</a></li><li class="h2"><a href="#the-three-questions">The three questions</a></li><li class="h2"><a href="#build-it-freeze-tag">Build it: freeze tag</a></li><li class="h2"><a href="#test-it-on-a-terrible-connection">Test it on a terrible connection</a></li><li class="h2"><a href="#big-sessions">Big sessions</a></li><li class="h2"><a href="#things-to-try">Things to try</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FenXtD/gamut">Source code</a>
+      <a href="https://github.com/FenXtD/gamut/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>
