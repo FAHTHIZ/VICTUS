@@ -2077,7 +2077,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0197: World-space triplanar mapping and CC0 starter materials
 
-**Status:** Accepted (2026-11-22). Addresses the "flat-coloured boxes under a grey sky" look of the 3D templates (docs/images/nocode_3d.jpg, sample_arena.jpg).
+**Status:** Accepted (2026-11-22). Addresses the "flat-coloured boxes under a grey sky" look of the 3D templates (as seen in the old `nocode_3d.jpg` and `sample_arena.jpg` screenshots, since replaced).
 
 **Context:** Template scenery is built from scaled cube primitives. A cube's UVs span 0..1 per face whatever its scale, so any texture on a 10 x 1 x 10 m island stretched 10:1 on the sides. That is why every template used plain base colours, and why new projects looked far worse than a fresh Unreal (Starter Content, Megascans), Unity (URP sample scene) or Godot project. All three engines solve the problem for blockouts and terrain with triplanar or world-aligned projection: Unreal's `WorldAlignedTexture` / `WorldAlignedNormal` material functions, Unity's Triplanar node in Shader Graph, Godot's `uv1_triplanar` / `uv1_world_triplanar` on StandardMaterial3D (https://docs.godotengine.org/en/stable/tutorials/3d/standard_material_3d.html#triplanar-mapping). The engine also shipped no textures or HDR sky a template could use; the CC0 ambientCG sets in samples/reference_scenes are sample content only.
 

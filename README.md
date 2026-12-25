@@ -71,8 +71,8 @@ same runtime and the same project, so moving up a level never means starting ove
     <td width="50%"><img src="docs/images/studio-hybrid.jpg" alt="Studio editing the Hybrid 2.5D template: a pixel-art player standing on lit 3D islands"><br><sub>Hybrid 2.5D: pixel-art sprites lit and shadowed in 3D</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/studio-world.jpg" alt="Studio in the level-design layout with terrain and world tools open"><br><sub>The level-design workspace</sub></td>
-    <td width="50%"><img src="docs/images/studio-logic.jpg" alt="Studio in the scripting layout with a script and the visual graph editor open"><br><sub>The scripting workspace</sub></td>
+    <td width="50%"><img src="docs/images/studio-world.jpg" alt="Studio in the World workspace: the lava level in the viewport with the World panel docked beside the Hierarchy"><br><sub>The World workspace, for terrain, lighting and streaming</sub></td>
+    <td width="50%"><img src="docs/images/studio-characters.jpg" alt="Studio in the Characters workspace: the Character Creator showing a body preview next to the level"><br><sub>The Characters workspace, with the Character Creator</sub></td>
   </tr>
 </table>
 
