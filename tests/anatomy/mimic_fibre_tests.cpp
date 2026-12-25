@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <vector>
 
 using namespace gamut;
 using namespace gamut::anatomy;
@@ -115,4 +116,42 @@ TEST_CASE("MIMIC: hair fibres grow from the scalp, deterministically, without to
     REQUIRE(mimic::add_hair(c2, o));
     CHECK(c1.positions == c2.positions);
     CHECK(c1.indices == c2.indices);
+}
+
+TEST_CASE("MIMIC: fibre roots cover the lock patches and leave a parting a line, not a strip (ADR-1114)") {
+    // Locks root about a lock width (13 mm on the long groom) apart; before ADR-1114 each fibre
+    // rooted only across its lock, so a centre parting showed a 13 mm bare strip on one side.
+    const Body base = mimic::generate();
+    mimic::HairOptions o;
+    o.style = mimic::HairStyle::Long;
+    mimic::FibreOptions fo;
+    fo.density = 0.3f;
+    mimic::HairFibres f;
+    REQUIRE(mimic::grow_hair_fibres(base, o, f, fo));
+    float ymax = -1e9f, cx = 0, cz = 0;
+    for (std::size_t i = 0; i < f.fibres(); ++i) {
+        const Vec3 r = f.points[f.first[i]];
+        ymax = std::max(ymax, r.y), cx += r.x, cz += r.z;
+    }
+    cx /= float(f.fibres()), cz /= float(f.fibres());
+    // Front of the crown, on top: roots by x in 1 mm bins over 40 mm around the centre line.
+    int bins[40]{};
+    for (std::size_t i = 0; i < f.fibres(); ++i) {
+        const Vec3 r = f.points[f.first[i]];
+        if (r.y < ymax - 0.04f || r.z < cz) continue;
+        const int b = int(std::floor((r.x - cx) * 1000.0f)) + 20;
+        if (b >= 0 && b < 40) ++bins[b];
+    }
+    // The parting reads as a thin line: no 1 mm column within 15 mm of the centre falls below a
+    // third of the median column (the old strip fell to under a tenth over several mm).
+    std::vector<int> mid(bins + 5, bins + 35);
+    std::vector<int> sorted = mid;
+    std::sort(sorted.begin(), sorted.end());
+    const float median = float(sorted[sorted.size() / 2]);
+    int thin = 0, total = 0;
+    for (int b : mid) thin += float(b) < median / 3.0f ? 1 : 0, total += b;
+    MESSAGE("median column " << median << ", columns under a third of it: " << thin);
+    CHECK(thin <= 1);
+    CHECK(median >= 20.0f); // 43 now; 6 before, as the top of the head rooted few fibres
+    CHECK(total > 800);
 }

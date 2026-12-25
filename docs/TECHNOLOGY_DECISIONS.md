@@ -10603,3 +10603,13 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** On a synthetic set where narrow (4 mm) and wide (16 mm) curves alternate, the wide ones carry 3.99 times the strands (1 975 against 494 each), and every root lies within its curve's half-width. On the MIMIC Long style the 1 525 locks hold 39 948 strands, each lock within two strands of its width share. Strands follow their own lock alone, so locks stay distinct in motion and shape: that suits lock-based grooms but not loose curve sets, which should leave `widths` empty to keep the blended, even cover. The disc ignores each lock's card orientation (a flat card would spread its hair along the card), and the total count still comes from the surface density rather than the widths.
 
+
+### ADR-1114: MIMIC fibre roots cover their lock's patch of scalp
+
+**Status:** Accepted (2026-12-25).
+
+**Context:** The first review renders of MIMIC fibre hair (100 000 fibres, Long style, CPU review renderer `tools/anatomy/review/mimic_look.cpp`) showed a bald strip 2-3 cm wide down the centre parting, where the card groom showed a narrow part. Root-density maps showed the cause. Lock roots lie about one lock width (13 mm on Long) apart, and each fibre rooted only across its lock's cross-section, so the scalp between lock rows was bare. The hair lying over those rows hid them everywhere except at a parting, where hair turns sideways and leaves one side's row exposed. The ADR-0637 parting pull moves lock roots along the comb, which there runs mostly backward, so it did not close the gap either.
+
+**Decision:** `grow_hair_fibres` roots each fibre anywhere in its lock's patch of scalp: up to one lock width back against the comb, and across the lock as before. The fibre then runs flat on the skin (0.25 mm off it) into the lock. Locks beside a side parting or fall parting reach all the way to the line, and every fibre stops 0.4-0.9 mm short of it, so the part stays a line about 1-2 mm wide. `Grown` now records whether the style is parted and where (`part_x`). Cards and `grow_hair_locks` are unchanged.
+
+**Consequences:** In the regression test (Long, density 0.3, 1 mm columns of roots within 15 mm of the centre line on top of the head), the median column holds 43 roots against 6 before. At most one column falls below a third of the median, against two before. The renders show a thin parting and an even scalp. Fibres gain up to a lock width (30 mm at the parting) of root length that lies on the skin. The card groom still leaves the same gaps under the cards, which its card width covers. The parting clamp assumes the part runs front to back along `part_x`; the crown fade is the one `grow_cards` uses.
