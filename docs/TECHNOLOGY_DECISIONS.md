@@ -10741,3 +10741,14 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** The test measures RMS within 1 % of the requested value, divergence 0.03 % of the velocity gradient, a 1 cm velocity difference about a third of a 1.2 m one, and a field followed with the wind changing 6 times less than at a fixed point. In the simulation the spread of tip motion about the groom's mean goes from 0.0002 m/s (uniform wind) to 0.25 m/s, with no extra stretch. Each point costs five cosines per substep, only while eddies and wind are on.
 
+
+
+### ADR-1127: MIMIC Human to strand groom in one call
+
+**Status:** Accepted (2026-12-25).
+
+**Context:** MIMIC grows hair as locks (a few thousand spines with widths and lock-level curl) and the groom library renders, binds and simulates strands, but nothing joined them: a character artist had to export the locks, pick a strand style by hand and rebuild the groom on the scalp. Studio pipelines keep the hairstyle and the strand groom as one asset, so a change to the head or the style stays a single step.
+
+**Decision:** `groom::mimic_groom(body, hair, options)` grows the MIMIC locks, selects the skin triangles above the lowest root as the scalp surface, measures its area from the scalp mask and builds one layer with `layer_from_curves`. The strand count is `strands_per_cm2` (150 by default, capped by `max_strands`) times the area. `anatomy::mimic::hair_texture` exposes the style's curl, curl radius, wave length, flatness, clump and frizz. `mimic_hair_style` maps them to a `Style`: clumping \\(0.15 + 0.6c\\), sub-clumps (ADR-1125) from curl and clump, flatness (ADR-1124), CurlType VI strand curl for afro textures, and root and tip colours from the shape. The guide resolution is never coarser than a lock and has at least six points per curl turn. The guide limit rises from 64 to 128 segments (`kMaxGuideSegments`) so tight afro locks keep their path. The sub-clump assignment is now a public `assign_sub_clumps`, so strands dealt to locks get sub-clumps too.
+
+**Consequences:** All five tested styles (Long, Curly, Afro, Wavy, Crop) produce a valid groom of about 16,800 strands on a 421 cm² scalp at the test density, in about 1 s each. The guides keep 95-100 % of the lock path length, and the grooms bind, deform and simulate with stretch under 5 %. Brows, lashes and beards still come from their own MIMIC calls.

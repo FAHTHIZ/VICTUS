@@ -381,6 +381,19 @@ struct HairLocks {
 };
 bool grow_hair_locks(const Body& body, const HairOptions& options, HairLocks& out);
 
+// The texture grow_hair_locks gives its spines (ADR-1127): the style's curl plus the shape's, in
+// head millimetres (HairScalp::mm converts), so a strand groom built on the locks knows what the
+// locks already carry and what it must add per strand.
+struct HairTexture {
+    float curl{0};           // lock curl amplitude 0..1
+    float curl_radius_mm{0}; // lock helix radius at full amplitude
+    float wave_mm{0};        // lock curl wavelength
+    float flatness{0};       // 0 round helix .. 1 flat wave (the groom's curl_flatness)
+    float clump{0}, frizz{0};
+    float length_mm{0};      // the style's top length, length_scale applied
+};
+[[nodiscard]] HairTexture hair_texture(const HairOptions& options) noexcept;
+
 // The scalp as a base for woven and gathered hair (ADR-1118): what groom::braid, gather and locs
 // (gamut/groom/structure.hpp) need to build braids, ponytails, buns and locs on THIS body rather
 // than on a sphere. Roots cover the groom's scalp mask (hairline, recession and crown included) at

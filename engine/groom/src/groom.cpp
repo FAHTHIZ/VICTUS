@@ -319,8 +319,8 @@ Result<Layer> grow_layer(const Surface& surface, Region region, const Style& sty
     if (surface.indices.size() < 3 || surface.positions.empty()) return err(layer.name, "the surface has no triangles");
     for (const std::uint32_t i : surface.indices)
         if (i >= surface.positions.size()) return err(layer.name, "a surface index is out of range");
-    if (!(style.guide_spacing > 0) || !(style.length > 0) || style.segments == 0 || style.segments > 64)
-        return err(layer.name, "guide_spacing and length must be positive and segments 1..64");
+    if (!(style.guide_spacing > 0) || !(style.length > 0) || style.segments == 0 || style.segments > kMaxGuideSegments)
+        return err(layer.name, "guide_spacing and length must be positive and segments 1..128");
     const Prepared p = prepare(surface);
     if (p.area <= 0) return err(layer.name, "the mask leaves no surface to grow on");
     Rng rng(seed * 2654435761u + 17u);
@@ -350,6 +350,37 @@ Result<Layer> grow_layer(const Surface& surface, Region region, const Style& sty
     if (layer.guides.empty()) return err(layer.name, "no guide could be placed");
     if (auto r = build_strands(layer, surface); !r) return r.error();
     return layer;
+}
+
+void assign_sub_clumps(Layer& layer, std::span<const Vec3> roots) {
+    for (Strand& sd : layer.strands) sd.sub_seed = kNoSubSeed;
+    const Style& st = layer.style;
+    if (!(st.sub_clump > 0) || !(st.sub_clump_size > 0) || layer.strands.empty() || roots.size() != layer.strands.size()) return;
+    // Sub-clumps (ADR-1125): seed strands a sub-clump size apart within each guide clump (strands
+    // are in random order, so the seeds are a random dart throw); every strand gathers toward its
+    // nearest seed of the same clump: toward the seed's blended guide curve plus the seed's root
+    // offset (in this strand's frame), so the pull follows the fanning of the guides and still
+    // depends on nothing but rest data, on the CPU and the GPU.
+    const float size = st.sub_clump_size;
+    Grid seeds{size, {}};
+    const float r2 = 0.25f * size * size;
+    for (std::uint32_t i = 0; i < layer.strands.size(); ++i) {
+        bool near = false;
+        seeds.around(roots[i], 1, [&](std::uint32_t k) {
+            const Vec3 d = roots[k] - roots[i];
+            near = near || (layer.strands[k].clump == layer.strands[i].clump && dot(d, d) < r2);
+        });
+        if (!near) seeds.add(roots[i], i);
+    }
+    for (std::uint32_t i = 0; i < layer.strands.size(); ++i) {
+        float best = size * size;
+        std::uint32_t pick = i;
+        seeds.around(roots[i], 1, [&](std::uint32_t k) {
+            const Vec3 d = roots[k] - roots[i];
+            if (layer.strands[k].clump == layer.strands[i].clump && dot(d, d) < best) best = dot(d, d), pick = k;
+        });
+        layer.strands[i].sub_seed = pick == i ? kNoSubSeed : pick;
+    }
 }
 
 Result<void> build_strands(Layer& layer, const Surface& surface) {
@@ -427,33 +458,7 @@ Result<void> build_strands(Layer& layer, const Surface& surface) {
         std::swap(layer.strands[i - 1], layer.strands[o]);
         std::swap(roots[i - 1], roots[o]);
     }
-    // Sub-clumps (ADR-1125): seed strands a sub-clump size apart within each guide clump (strands
-    // are in random order, so the seeds are a random dart throw); every strand gathers toward its
-    // nearest seed of the same clump: toward the seed's blended guide curve plus the seed's root
-    // offset (in this strand's frame), so the pull follows the fanning of the guides and still
-    // depends on nothing but rest data, on the CPU and the GPU.
-    if (st.sub_clump > 0 && st.sub_clump_size > 0 && !layer.strands.empty()) {
-        const float size = st.sub_clump_size;
-        Grid seeds{size, {}};
-        const float r2 = 0.25f * size * size;
-        for (std::uint32_t i = 0; i < layer.strands.size(); ++i) {
-            bool near = false;
-            seeds.around(roots[i], 1, [&](std::uint32_t k) {
-                const Vec3 d = roots[k] - roots[i];
-                near = near || (layer.strands[k].clump == layer.strands[i].clump && dot(d, d) < r2);
-            });
-            if (!near) seeds.add(roots[i], i);
-        }
-        for (std::uint32_t i = 0; i < layer.strands.size(); ++i) {
-            float best = size * size;
-            std::uint32_t pick = i;
-            seeds.around(roots[i], 1, [&](std::uint32_t k) {
-                const Vec3 d = roots[k] - roots[i];
-                if (layer.strands[k].clump == layer.strands[i].clump && dot(d, d) < best) best = dot(d, d), pick = k;
-            });
-            layer.strands[i].sub_seed = pick == i ? kNoSubSeed : pick;
-        }
-    }
+    assign_sub_clumps(layer, roots);
     return {};
 }
 
@@ -813,7 +818,7 @@ Result<void> validate(const Groom& groom) {
     for (const Layer& l : groom.layers) {
         const Style& s = l.style;
         if (l.name.empty()) return err("?", "a layer needs a name");
-        if (s.segments == 0 || s.segments > 64) return err(l.name, "segments must be 1..64");
+        if (s.segments == 0 || s.segments > kMaxGuideSegments) return err(l.name, "segments must be 1..128");
         if (s.render_segments > kMaxRenderSegments) return err(l.name, "render_segments must be 0..255");
         if (!(s.length > 0) || !std::isfinite(s.length)) return err(l.name, "length must be positive");
         if (!(s.guide_spacing > 0)) return err(l.name, "guide_spacing must be positive");

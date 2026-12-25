@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "gamut/groom/mimic.hpp"
+
+#include "gamut/groom/behaviour.hpp"
+#include "gamut/groom/curves.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <vector>
+
+namespace gamut::groom {
+
+using math::Vec3;
+
+Style mimic_hair_style(const anatomy::mimic::HairOptions& hair, float mm) {
+    const anatomy::mimic::HairTexture t = anatomy::mimic::hair_texture(hair);
+    const anatomy::HairShape g = hair.shape.clamped();
+    Style st = region_style(Region::Scalp);
+    // The locks carry the style's lock-scale curl and its clumping into cards; the strands add
+    // what happens inside a lock (ADR-1127).
+    st.clump = std::clamp(0.15f + 0.6f * t.clump, 0.0f, 1.0f);
+    st.clump_shape = 1.5f;
+    // Strand groups inside each lock: ringlets in curly hair, pieces in clumped straight hair.
+    st.sub_clump = std::clamp(0.5f * t.curl + 0.35f * t.clump + 0.1f, 0.0f, 1.0f);
+    st.sub_clump_shape = 0.8f;
+    st.sub_clump_size = std::max(1.5f, 0.25f * t.curl_radius_mm + 1.5f) * mm;
+    st.frizz = 0.008f + 0.04f * t.frizz + 0.01f * t.curl;
+    // Tightly coiled styles (afro-textured: lock curl wavelength under about 15 head mm) also coil
+    // each fibre, as type VI hair does, inside the lock's larger spiral.
+    if (t.curl >= 0.9f && t.wave_mm > 0 && t.wave_mm <= 15.0f) {
+        st.length = std::max(t.length_mm * mm, 0.01f);
+        apply_curl(st, CurlType::VI);
+        st.curl_flatness = natural_flatness(CurlType::VI);
+    } else {
+        st.curl_radius = 0, st.curl_frequency = 0;
+    }
+    // Colour: the hair colour, darker roots and lighter or darker ends from the shape.
+    const Vec3 c{hair.color[0], hair.color[1], hair.color[2]};
+    st.root_color = c * (1.0f - 0.55f * std::clamp(g.roots, 0.0f, 1.0f));
+    st.tip_color = c * (g.tips >= 0 ? 1.0f + 1.2f * g.tips : 1.0f + 0.6f * g.tips) * 1.15f;
+    st.color_variation = 0.1f + 0.25f * std::clamp(g.grey, 0.0f, 1.0f);
+    return st;
+}
+
+Result<MimicGroom> mimic_groom(const anatomy::Body& body, const anatomy::mimic::HairOptions& hair, const MimicGroomOptions& o) {
+    const auto fail = [](std::string m) { return make_error(ErrorCode::InvalidArgument, "mimic_groom: " + m); };
+    if (hair.style == anatomy::mimic::HairStyle::None) return fail("the hairstyle is None");
+    anatomy::mimic::HairLocks locks;
+    if (!anatomy::mimic::grow_hair_locks(body, hair, locks) || locks.locks() == 0) return fail("no MIMIC hair locks (not a MIMIC body?)");
+    anatomy::mimic::HairScalp scalp;
+    const bool have_scalp = anatomy::mimic::hair_scalp(body, hair, scalp, 12.0f);
+    const float mm = have_scalp && scalp.mm > 0 ? scalp.mm : 0.001f;
+
+    // The head's skin: every skin triangle above the lowest root (less 2 cm), so the nape and the
+    // temples, where the scalp mask fades, still have triangles under their roots.
+    std::size_t skin = 0;
+    for (std::size_t p = 0; p < body.parts.size(); ++p)
+        if (body.parts[p].name == "skin") {
+            skin = p;
+            break;
+        }
+    const anatomy::BodyPart& part = body.parts[skin];
+    const std::span<const std::uint32_t> idx(body.indices.data() + part.first_index, part.index_count);
+    float lowest = 1e9f;
+    for (std::size_t c = 0; c < locks.locks(); ++c) lowest = std::min(lowest, locks.points[locks.first[c]].y);
+    std::vector<float> weight(body.positions.size(), 0.0f);
+    for (std::size_t v = 0; v < weight.size(); ++v) weight[v] = body.positions[v].y > lowest - 0.02f ? 1.0f : 0.0f;
+    auto sel = select_surface(body.positions, body.normals, idx, weight, 0.5f);
+    if (!sel) return sel.error();
+
+    // Scalp area from the scalp mask, for the strand count.
+    const std::vector<float> mask = anatomy::mimic::scalp_mask(body);
+    double area = 0;
+    for (std::size_t i = 0; i + 2 < idx.size(); i += 3) {
+        const std::uint32_t a = idx[i], b = idx[i + 1], c = idx[i + 2];
+        if (a >= mask.size() || b >= mask.size() || c >= mask.size()) continue;
+        const float m = (mask[a] + mask[b] + mask[c]) / 3.0f;
+        if (m <= 0) continue;
+        area += 0.5 * double(math::length(math::cross(body.positions[b] - body.positions[a], body.positions[c] - body.positions[a]))) * m;
+    }
+    const double cm2 = area * 1e4;
+
+    Style st = mimic_hair_style(hair, mm);
+    // Guide resolution: enough points per lock curl turn to keep the locks' curl (up to 128).
+    std::uint32_t need = std::max(o.min_segments, 1u);
+    const anatomy::mimic::HairTexture tex = anatomy::mimic::hair_texture(hair);
+    float longest = 0;
+    for (std::size_t c = 0; c < locks.locks(); ++c) {
+        float len = 0;
+        for (std::uint32_t k = locks.first[c] + 1; k < locks.first[c + 1]; ++k) len += math::length(locks.points[k] - locks.points[k - 1]);
+        longest = std::max(longest, len);
+        need = std::max(need, locks.first[c + 1] - locks.first[c] - 1); // never coarser than the lock itself
+    }
+    if (tex.curl > 0 && tex.wave_mm > 0) {
+        const float turns = longest / (tex.wave_mm * mm);
+        need = std::max(need, static_cast<std::uint32_t>(std::ceil(turns * std::clamp(o.points_per_turn, 3.0f, 12.0f))));
+    }
+    st.segments = std::clamp(need, 1u, kMaxGuideSegments);
+    st.root_width = std::max(o.root_width_mm, 0.005f) * 1e-3f;
+    st.tip_width = st.root_width * 0.3f;
+    st.max_strands = static_cast<std::uint32_t>(std::clamp(double(o.strands_per_cm2) * cm2, 1.0, double(std::max(o.max_strands, 1u))));
+    st.density = static_cast<float>(st.max_strands / std::max(cm2, 1e-3)) * 4.0f; // the cap decides
+    // A strand curl (afro textures) was sized for the style length; keep its points per turn.
+    if (st.curl_radius > 0) {
+        st.length = std::max(longest, 0.01f);
+        apply_curl(st, CurlType::VI);
+    }
+    auto layer = layer_from_curves(sel.value().surface, CurveSet{locks.points, locks.first, locks.normals, locks.width}, st,
+                                   o.seed, "scalp");
+    if (!layer) return layer.error();
+    MimicGroom out;
+    out.groom.name = "mimic_hair";
+    out.groom.layers.push_back(std::move(layer).value());
+    out.scalp = std::move(sel).value();
+    out.locks = locks.locks();
+    out.scalp_area_cm2 = static_cast<float>(cm2);
+    return out;
+}
+
+} // namespace gamut::groom

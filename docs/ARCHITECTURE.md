@@ -40,7 +40,7 @@ Every engine module is a static library `gamut_<name>` (alias `GAMUT::<Name>`) u
 | 3 | `world` | World streaming: `.vworld` descriptors, cells loaded additively around streaming sources on background jobs, cell state persistence, scene partitioning (6h, ADR-0090) |
 | 4 | `ui` | Dear ImGui on the RHI (editor and debug UI) |
 | 4 | `physics`, `animation`, `particles`, `audio`, `gameui` | Jolt/Box2D bodies and characters; clips and skinning; CPU emitters; miniaudio; in-game UI components |
-| 4 | `groom` | Gamut MIMIC Groom: strand hair for every region (scalp, brows, lashes, beard, body) from one representation: guides grown on a mesh, interpolated render strands, LOD by strand prefix, `.vgroom` (ADR-0367); the `Groom` scene component (depends on `scene`, ADR-0370) |
+| 4 | `groom` | Gamut MIMIC Groom: strand hair for every region (scalp, brows, lashes, beard, body) from one representation: guides grown on a mesh, interpolated render strands, LOD by strand prefix, `.vgroom` (ADR-0367); the `Groom` scene component (depends on `scene`, ADR-0370); MIMIC hairstyles become grooms with `mimic_groom` (depends on `anatomy`, ADR-1127) |
 | 4 | `plugin` | Native plugin host: `.vplugin` manifests, dependency resolution, versioned C ABI (`gamut_plugin.h`), lifecycle (ADR-0078) |
 | 5 | `navigation`, `traffic`, `tilemap`, `terrain`, `sequencer`, `net` | Navmesh (single or tiled) and agents; lane-graph road traffic with signals and IDM drivers (ADR-0167); tile sets and colliders; heightfields and foliage; timeline playback with curves and property tracks; transport, replication, sessions |
 | 6 | `ai` | Behaviour trees, blackboard, perception |

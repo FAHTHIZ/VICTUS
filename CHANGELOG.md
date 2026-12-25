@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Groom: `mimic_groom` turns any MIMIC hairstyle into a simulated strand groom on the body in one call; guides go up to 128 segments (ADR-1127).
 - Groom: wind eddies, divergence-free turbulence carried by the wind and sampled per hair point (ADR-1126).
 - Groom: two-level clumping, sub-clumps toward seed strands inside guide clumps on CPU and GPU (ADR-1125).
 - Groom: planar S-waves for wavy hair (`Style::curl_flatness`, `natural_flatness`), CPU and GPU (ADR-1124).

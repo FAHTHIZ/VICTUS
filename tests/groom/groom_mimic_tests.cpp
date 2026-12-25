@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+// ADR-1127: a MIMIC Human's hairstyle as an engine strand groom in one call.
+#include "gamut/anatomy/mimic.hpp"
+#include "gamut/groom/mimic.hpp"
+#include "gamut/groom/simulation.hpp"
+
+#include <doctest.h>
+
+#include <chrono>
+#include <cmath>
+#include <vector>
+
+using namespace gamut;
+using namespace gamut::groom;
+using math::Vec3;
+namespace mimic = gamut::anatomy::mimic;
+
+namespace {
+// Arc length over end-to-end distance of a polyline.
+// Arc length: the guide keeps the lock's path (curl) when it samples densely enough. Chord-based
+// ratios are useless here: tight afro locks have chords of a few mm, which the root snap moves.
+float curliness(std::span<const Vec3> p) {
+    float arc = 0;
+    for (std::size_t i = 1; i < p.size(); ++i) arc += math::length(p[i] - p[i - 1]);
+    return arc;
+}
+} // namespace
+
+TEST_CASE("groom mimic (ADR-1127): every MIMIC hairstyle becomes a valid, simulated strand groom on the body") {
+    const anatomy::Body body = mimic::generate();
+    CHECK_FALSE(mimic_groom(body, mimic::HairOptions{.style = mimic::HairStyle::None}).ok());
+    for (const mimic::HairStyle style : {mimic::HairStyle::Long, mimic::HairStyle::Curly, mimic::HairStyle::Afro, mimic::HairStyle::Wavy,
+                                         mimic::HairStyle::Crop}) {
+        mimic::HairOptions h;
+        h.style = style;
+        h.shape.roots = 0.6f;
+        MimicGroomOptions o;
+        o.strands_per_cm2 = 40; // test size
+        const auto t0 = std::chrono::steady_clock::now();
+        auto r = mimic_groom(body, h, o);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        REQUIRE(r.ok());
+        const MimicGroom& m = r.value();
+        REQUIRE(m.groom.layers.size() == 1);
+        const Layer& l = m.groom.layers[0];
+        CHECK(validate(m.groom).ok());
+        CHECK(l.guides.size() == m.locks);
+        const double want = double(o.strands_per_cm2) * m.scalp_area_cm2;
+        std::size_t subbed = 0;
+        for (const Strand& s : l.strands) subbed += s.sub_seed != kNoSubSeed;
+        const mimic::HairTexture tex = mimic::hair_texture(h);
+        // Lock curl survives the resampling to guides.
+        double lock_curl = 0, guide_curl = 0;
+        mimic::HairLocks locks;
+        REQUIRE(mimic::grow_hair_locks(body, h, locks));
+        for (std::size_t c = 0; c < locks.locks(); ++c) {
+            lock_curl += curliness(std::span(locks.points).subspan(locks.first[c], locks.first[c + 1] - locks.first[c]));
+            guide_curl += curliness(l.guides[c].points);
+        }
+        lock_curl /= double(locks.locks()), guide_curl /= double(locks.locks());
+        MESSAGE(mimic::hair_style_names()[std::size_t(style)] << ": " << m.locks << " locks, " << l.strands.size() << " strands (want "
+                                                              << want << ") over " << m.scalp_area_cm2 << " cm2, " << l.style.segments
+                                                              << " segments, " << subbed << " in sub-clumps, strand curl "
+                                                              << l.style.curl_radius * 1000 << " mm, path length locks " << lock_curl
+                                                              << " guides " << guide_curl << ", " << ms << " ms");
+        CHECK(m.scalp_area_cm2 > 200);
+        CHECK(m.scalp_area_cm2 < 900);
+        CHECK(double(l.strands.size()) == doctest::Approx(want).epsilon(0.05));
+        CHECK(guide_curl / lock_curl > 0.95); // linear resampling cuts a few corners
+        CHECK(guide_curl / lock_curl < 1.01);
+        if (l.style.sub_clump > 0.3f) CHECK(subbed > l.strands.size() / 5); // about 11 strands per lock at the test density
+        CHECK(subbed > 0);
+        CHECK(l.style.root_color.x < l.style.tip_color.x); // darker roots
+        if (tex.curl > 0.5f) CHECK(l.style.sub_clump >= 0.4f);
+        if (style == mimic::HairStyle::Afro) {
+            CHECK(l.style.curl_radius > 0); // fibres coil inside the locks
+            CHECK(strand_segments(l.style) > l.style.segments);
+        } else {
+            CHECK(l.style.curl_radius == 0.0f);
+        }
+        if (style == mimic::HairStyle::Wavy) CHECK(tex.flatness > 0.5f);
+        // It renders and simulates on the head.
+        StrandBuffer buf;
+        deform_strands(l, guide_points(l), Lod{}, buf);
+        bool finite = buf.strands == l.strands.size();
+        for (const math::Vec4 p : buf.points) finite = finite && std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z);
+        CHECK(finite);
+        auto bind = bind_layer(l, m.scalp.surface);
+        CHECK(bind.ok());
+        GuideSim sim;
+        sim.reset(l, Attachment{});
+        sim.settle_rest(SimSettings{});
+        for (int i = 0; i < 20; ++i) sim.step(1.0f / 60.0f, Attachment{}, SimSettings{});
+        CHECK(sim.stats().max_stretch < 0.05f);
+    }
+}
