@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4. Your first scripts · Gamut documentation</title>
+<meta name="description" content="Luau, input, a dash and a boss">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="4. Your first scripts · Gamut documentation">
+<meta property="og:description" content="Luau, input, a dash and a boss">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/gamut-mark.svg" alt="" width="34" height="34">Gamut <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FenXtD/gamut">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="journey-04-first-scripts">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a><a href="unreal-editor-parity.html" data-doc="unreal-editor-parity">Unreal editor parity</a><a href="engine-critique.html" data-doc="engine-critique">Engine critique</a></div><div class="dgroup"><h4>The journey</h4><a href="journey.html" data-doc="journey">The journey</a><a href="journey-01-setup.html" data-doc="journey-01-setup">1. Setting up</a><a href="journey-02-first-game-without-code.html" data-doc="journey-02-first-game-without-code">2. A game without code</a><a href="journey-03-going-3d.html" data-doc="journey-03-going-3d">3. Going 3D</a><a href="journey-04-first-scripts.html" data-doc="journey-04-first-scripts">4. Your first scripts</a><a href="journey-05-game-systems.html" data-doc="journey-05-game-systems">5. Game systems</a><a href="journey-06-worlds-and-content.html" data-doc="journey-06-worlds-and-content">6. Worlds and content</a><a href="journey-07-feel-and-polish.html" data-doc="journey-07-feel-and-polish">7. Feel and polish</a><a href="journey-08-multiplayer.html" data-doc="journey-08-multiplayer">8. Multiplayer</a><a href="journey-09-testing-and-performance.html" data-doc="journey-09-testing-and-performance">9. Testing and performance</a><a href="journey-10-shipping.html" data-doc="journey-10-shipping">10. Shipping</a><a href="journey-11-recipes-for-big-games.html" data-doc="journey-11-recipes-for-big-games">11. Recipes for big games</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="script-reference.html" data-doc="script-reference">Luau script reference</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">Gamut Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="web.html" data-doc="web">Web</a><a href="remote-compute.html" data-doc="remote-compute">Remote compute</a><a href="release-readiness.html" data-doc="release-readiness">Release readiness</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="vast.html" data-doc="vast">VAST</a><a href="technology-registry.html" data-doc="technology-registry">Technology registry</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FenXtD/gamut/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FenXtD/gamut/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>4. Your first scripts</h1>
+      <p>Luau, input, a dash and a boss.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FenXtD/gamut/blob/main/docs/journey/04-first-scripts.md">View the source on GitHub</a></div>
+    </header>
+    
+<blockquote>
+<p>Author's note: Gamut scripts are Luau, the typed Lua dialect Roblox built and open-sourced. It's
+small, fast and forgiving, and it reloads while the game runs. Save the file and the change is
+live before you've taken your hand off the mouse. Fair warning: that feedback loop is addictive.</p>
+</blockquote>
+<p>This chapter teaches the scripting model by building on the platformer from chapter 2. You'll add
+a combo meter that rewards fast coin chains, a dash ability with a cooldown, and a boss that gets
+angrier as it loses health and calls in minions. Keep the Behaviours. Scripts are for the parts that
+make your game yours.</p>
+<p>Open the Scripting layout so the code editor, Console and Script Debugger are docked:</p>
+<div class="code"><pre><code><span class="nv">$B</span>/gamut_editor<span class="w"> </span>Hopper<span class="w"> </span>--layout<span class="w"> </span>scripting
+</code></pre></div>
+<h2 id="the-shape-of-a-script">The shape of a script</h2>
+<p>A script is a <code>.luau</code> file under <code>assets/</code> that returns a table. Every entity whose Script
+component names the file gets its own instance of that table.</p>
+<div class="code"><pre><code><span class="c1">-- assets/scripts/bob.luau</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">Bob</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+<span class="nv">Bob</span><span class="p">.</span><span class="py">height</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.25</span><span class="w">   </span><span class="c1">-- public fields show up in the Inspector, editable per entity</span>
+<span class="nv">Bob</span><span class="p">.</span><span class="py">speed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Bob</span><span class="p">:</span><span class="nf">start</span><span class="p">()</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">base</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">.</span><span class="py">position</span><span class="w">   </span><span class="c1">-- self.entity is the entity this instance runs on</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="kr">end</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Bob</span><span class="p">:</span><span class="nf">update</span><span class="p">(</span><span class="nv">dt</span><span class="p">)</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">t</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="nv">dt</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">y</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">math.sin</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">t</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">speed</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">height</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">.</span><span class="py">position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">base</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nv">vector</span><span class="p">.</span><span class="nf">create</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nv">y</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="kr">end</span>
+
+<span class="kr">return</span><span class="w"> </span><span class="nv">Bob</span>
+</code></pre></div>
+<ol>
+<li>Assets &gt; New Script (or right-click a folder in Assets &gt; New Script Here), and name it <code>bob.luau</code>.</li>
+<li>Select a coin. Add Component &gt; Script and point it at <code>scripts/bob.luau</code>.</li>
+<li>Press Play. The coin floats. Change <code>Bob.height</code> in the Inspector for that one coin and leave
+the others alone.</li>
+<li>While the game is still running, change <code>math.sin</code> to <code>math.cos</code> and save. The change applies
+with no restart. If the module defines <code>reload</code>, it's called after the swap.</li>
+</ol>
+<h3 id="callbacks-you-can-define">Callbacks you can define</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Callback</th>
+<th>When it runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>start()</code></td>
+<td>Once, before the first update</td>
+</tr>
+<tr>
+<td><code>update(dt)</code></td>
+<td>Every frame</td>
+</tr>
+<tr>
+<td><code>fixed_update(dt)</code></td>
+<td>At the fixed physics rate; drive character controllers here</td>
+</tr>
+<tr>
+<td><code>on_collision_enter(other, info)</code> / <code>on_collision_exit(other)</code></td>
+<td>Physics contacts; <code>info.point</code>, <code>info.normal</code></td>
+</tr>
+<tr>
+<td><code>on_trigger_enter(other)</code> / <code>on_trigger_exit(other)</code></td>
+<td>Trigger colliders</td>
+</tr>
+<tr>
+<td><code>on_event(name, payload, sender)</code></td>
+<td>Behaviour events, your own events, timers, attribute and inventory changes</td>
+</tr>
+<tr>
+<td><code>on_click(button, action)</code></td>
+<td>A UiButton on this entity or a child was clicked</td>
+</tr>
+<tr>
+<td><code>on_value_changed(widget, action, value)</code> / <code>on_submit(widget, action, text)</code></td>
+<td>Sliders, toggles, text fields</td>
+</tr>
+<tr>
+<td><code>save_state()</code> / <code>load_state(state)</code></td>
+<td>Your part of a checkpoint save</td>
+</tr>
+<tr>
+<td><code>on_net_message(name, value, sender)</code></td>
+<td>Multiplayer messages, chapter 8</td>
+</tr>
+<tr>
+<td><code>on_sequence_event(name, payload, player)</code></td>
+<td>Timeline events from the Sequencer</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every call has a time budget (0.25 s by default), so an accidental <code>while true do end</code> reports an
+error instead of freezing the Studio. Built-in tables are read-only and there's no <code>io</code>. Use <code>save</code>
+for files and <code>require(&quot;scripts/util&quot;)</code> to share code between scripts.</p>
+<h2 id="input-actions-not-keys">Input actions, not keys</h2>
+<p>You can read raw keys with <code>input.pressed(&quot;Space&quot;)</code>, and it's fine for debugging. For gameplay,
+read named actions. Then keyboards, mice and up to four gamepads all work, and players can rebind
+them.</p>
+<p>Edit &gt; Input Actions... lists the project's actions. The defaults are <code>move_x</code>, <code>move_y</code>, <code>look_x</code>,
+<code>look_y</code>, <code>jump</code>, <code>fire</code>, <code>interact</code>, <code>sprint</code>, <code>pause</code> and <code>help</code>. Add one called <code>dash</code>, bound to
+<code>K</code> and <code>Pad.East</code>. It's saved in <code>gamut.project</code>:</p>
+<div class="code"><pre><code><span class="p">{</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"dash"</span><span class="p">,</span><span class="w"> </span><span class="nt">"bindings"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"K"</span><span class="p">,</span><span class="w"> </span><span class="s2">"Pad.East"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>input.action(&quot;dash&quot;)</code></td>
+<td>Held right now</td>
+</tr>
+<tr>
+<td><code>input.action_pressed(&quot;dash&quot;)</code> / <code>input.action_released(&quot;dash&quot;)</code></td>
+<td>Changed this frame</td>
+</tr>
+<tr>
+<td><code>input.value(&quot;move_x&quot;)</code></td>
+<td>-1 to 1, partial on analog sticks</td>
+</tr>
+<tr>
+<td><code>input.vector(&quot;move_x&quot;, &quot;move_y&quot;)</code></td>
+<td>A vector of length at most 1</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="project-1-a-combo-meter">Project 1: a combo meter</h2>
+<p>Behaviours already announce what they do. A Collectible sends <code>collected</code> to whoever picked it up,
+with a payload of <code>{kind, amount, item}</code>. So a script on the player can count fast pickups without
+touching the coins at all.</p>
+<p>First the label. In the Place panel (the searchable grid of everything you can add), the
+Interface group has UI Canvas and Text tiles. Add a canvas, add a Text under it, name the text
+Combo Text and anchor its <code>UiRect</code> to the top centre.</p>
+<div class="code"><pre><code><span class="c1">-- assets/scripts/combo.luau</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">Combo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+<span class="nv">Combo</span><span class="p">.</span><span class="py">window</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.5</span><span class="w">           </span><span class="c1">-- seconds you have to grab the next coin</span>
+<span class="nv">Combo</span><span class="p">.</span><span class="py">label</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Combo Text"</span><span class="w">   </span><span class="c1">-- the UiText that shows the multiplier</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Combo</span><span class="p">:</span><span class="nf">start</span><span class="p">()</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">text</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">scene</span><span class="p">.</span><span class="nf">find</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">label</span><span class="p">)</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">:</span><span class="nf">show</span><span class="p">()</span>
+<span class="kr">end</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Combo</span><span class="p">:</span><span class="nf">on_event</span><span class="p">(</span><span class="nv">name</span><span class="p">,</span><span class="w"> </span><span class="nv">payload</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">name</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"collected"</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="nv">payload</span><span class="p">.</span><span class="py">kind</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"score"</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">        </span><span class="nv">self</span><span class="p">.</span><span class="py">count</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">        </span><span class="c1">-- Restarting the same named timer pushes the deadline back.</span>
+<span class="w">        </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">start_timer</span><span class="p">(</span><span class="s2">"combo_reset"</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">window</span><span class="p">)</span>
+<span class="w">        </span><span class="kr">if</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">count</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">            </span><span class="nv">game</span><span class="p">.</span><span class="nf">add_score</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">count</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span><span class="w">   </span><span class="c1">-- the third coin in a chain is worth 2, the fourth 3...</span>
+<span class="w">        </span><span class="kr">end</span>
+<span class="w">        </span><span class="nv">self</span><span class="p">:</span><span class="nf">show</span><span class="p">()</span>
+<span class="w">    </span><span class="kr">elseif</span><span class="w"> </span><span class="nv">name</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"combo_reset"</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">        </span><span class="kr">if</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">count</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mi">5</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">            </span><span class="nv">events</span><span class="p">.</span><span class="nf">emit</span><span class="p">(</span><span class="s2">"big_combo"</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">count</span><span class="w"> </span><span class="p">})</span>
+<span class="w">        </span><span class="kr">end</span>
+<span class="w">        </span><span class="nv">self</span><span class="p">.</span><span class="py">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="nv">self</span><span class="p">:</span><span class="nf">show</span><span class="p">()</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="kr">end</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Combo</span><span class="p">:</span><span class="nf">show</span><span class="p">()</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">text</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="kr">return</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">text</span><span class="p">:</span><span class="nf">set_visible</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">count</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">text</span><span class="p">:</span><span class="nf">set_text</span><span class="p">(</span><span class="s2">"x"</span><span class="w"> </span><span class="o">..</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">count</span><span class="p">)</span>
+<span class="kr">end</span>
+
+<span class="kr">return</span><span class="w"> </span><span class="nv">Combo</span>
+</code></pre></div>
+<p>Attach it to the player. Timers arrive as events with the timer's name, so one handler covers
+pickups and the reset. <code>events.emit</code> with no target broadcasts to every script. Anything else in
+the level can react to <code>big_combo</code> without knowing who sent it.</p>
+<h2 id="project-2-a-dash-with-a-cooldown">Project 2: a dash with a cooldown</h2>
+<p>The dash reuses the Platformer Movement component. Any component's fields can be read and written
+as a table with <code>entity:get</code> and <code>entity:set</code>, using the same names as the scene file.</p>
+<div class="code"><pre><code><span class="c1">-- assets/scripts/dash.luau</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">Dash</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+<span class="nv">Dash</span><span class="p">.</span><span class="py">speed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">22</span><span class="w">         </span><span class="c1">-- m/s while dashing</span>
+<span class="nv">Dash</span><span class="p">.</span><span class="py">duration</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.16</span><span class="w">    </span><span class="c1">-- seconds</span>
+<span class="nv">Dash</span><span class="p">.</span><span class="py">cooldown</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.8</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Dash</span><span class="p">:</span><span class="nf">start</span><span class="p">()</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">normal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">get</span><span class="p">(</span><span class="s2">"PlatformerMovement"</span><span class="p">)</span>
+<span class="kr">end</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Dash</span><span class="p">:</span><span class="nf">update</span><span class="p">(</span><span class="nv">dt</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="nv">input</span><span class="p">.</span><span class="nf">action_pressed</span><span class="p">(</span><span class="s2">"dash"</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">normal</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="kr">return</span><span class="w"> </span><span class="kr">end</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">ok</span><span class="p">,</span><span class="w"> </span><span class="nv">reason</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="py">activate_ability</span><span class="p">{</span><span class="w"> </span><span class="nv">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"dash"</span><span class="p">,</span><span class="w"> </span><span class="nv">cooldown</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">cooldown</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="nv">ok</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">        </span><span class="nv">log</span><span class="p">.</span><span class="nf">info</span><span class="p">(</span><span class="s2">"no dash:"</span><span class="p">,</span><span class="w"> </span><span class="nv">reason</span><span class="p">)</span><span class="w">   </span><span class="c1">-- "cooldown" while it recharges</span>
+<span class="w">        </span><span class="kr">return</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="w">    </span><span class="c1">-- A burst: much faster, with acceleration high enough to get there at once.</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">set</span><span class="p">(</span><span class="s2">"PlatformerMovement"</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">speed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">speed</span><span class="p">,</span><span class="w"> </span><span class="nv">acceleration</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1000</span><span class="w"> </span><span class="p">})</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">start_timer</span><span class="p">(</span><span class="s2">"dash_end"</span><span class="p">,</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">duration</span><span class="p">)</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">emit_particles</span><span class="p">(</span><span class="mi">12</span><span class="p">)</span><span class="w">   </span><span class="c1">-- if the player has a ParticleEmitter</span>
+<span class="w">    </span><span class="nv">audio</span><span class="p">.</span><span class="nf">play</span><span class="p">(</span><span class="s2">"audio/dash.ogg"</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">volume</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.7</span><span class="w"> </span><span class="p">})</span>
+<span class="kr">end</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Dash</span><span class="p">:</span><span class="nf">on_event</span><span class="p">(</span><span class="nv">name</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">name</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"dash_end"</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">        </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">set</span><span class="p">(</span><span class="s2">"PlatformerMovement"</span><span class="p">,</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nv">speed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">normal</span><span class="p">.</span><span class="py">speed</span><span class="p">,</span>
+<span class="w">            </span><span class="nv">acceleration</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">normal</span><span class="p">.</span><span class="py">acceleration</span><span class="p">,</span>
+<span class="w">        </span><span class="p">})</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="kr">end</span>
+
+<span class="kr">return</span><span class="w"> </span><span class="nv">Dash</span>
+</code></pre></div>
+<p><code>activate_ability</code> does the bookkeeping for you. It refuses while the cooldown runs and tells you
+why. It can also charge a cost from an attribute (<code>cost = { stamina = 20 }</code>) and check tags
+(<code>requires = &quot;Status.Grounded&quot;</code>, <code>blocked_by = &quot;Status.Stunned&quot;</code>). While the dash recharges the
+entity carries the tag <code>Cooldown.dash</code>, which other scripts can test with <code>has_tag</code>.
+<code>entity:ability_cooldown(&quot;dash&quot;)</code> gives the seconds left, which is handy for a HUD icon.</p>
+<p>Put a sound at <code>assets/audio/dash.ogg</code> or remove that line. <code>audio.play</code> returns false when it
+can't play something; it doesn't stop the script.</p>
+<h2 id="project-3-a-boss-with-phases">Project 3: a boss with phases</h2>
+<p>Make a big sprite, Make it an Enemy, then change its Health to Max 10 and On Death to Nothing, so
+the script handles the death. Untick Hazard &gt; Stompable, because a stomp deals the enemy's full
+health in one go and this fight would be over in a second. Instead, give your player a Shooter.
+It fires with the <code>fire</code> action (left mouse or the right trigger), and its default Target Tag,
+Enemy, matches anything with a Hazard. Make a small enemy into a prefab at <code>prefabs/slime.vprefab</code> (right-click &gt;
+Create Prefab).</p>
+<div class="code"><pre><code><span class="c1">-- assets/scripts/boss.luau</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">Boss</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{}</span>
+<span class="nv">Boss</span><span class="p">.</span><span class="py">minion</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"prefabs/slime.vprefab"</span>
+<span class="nv">Boss</span><span class="p">.</span><span class="py">angry_speed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Boss</span><span class="p">:</span><span class="nf">start</span><span class="p">()</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">angry</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="kr">end</span>
+
+<span class="kr">function</span><span class="w"> </span><span class="nc">Boss</span><span class="p">:</span><span class="nf">on_event</span><span class="p">(</span><span class="nv">name</span><span class="p">,</span><span class="w"> </span><span class="nv">payload</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">name</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"damaged"</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">        </span><span class="c1">-- Health sends damaged {amount, health} to the entity that was hit.</span>
+<span class="w">        </span><span class="kr">if</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">angry</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="nv">payload</span><span class="p">.</span><span class="py">health</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">5</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">            </span><span class="nv">self</span><span class="p">.</span><span class="py">angry</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">            </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">set</span><span class="p">(</span><span class="s2">"Patrol"</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">speed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">angry_speed</span><span class="w"> </span><span class="p">})</span>
+<span class="w">            </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">set_color</span><span class="p">(</span><span class="nv">vector</span><span class="p">.</span><span class="nf">create</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mf">0.3</span><span class="p">,</span><span class="w"> </span><span class="mf">0.3</span><span class="p">))</span>
+<span class="w">            </span><span class="kr">for</span><span class="w"> </span><span class="nv">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="w"> </span><span class="kr">do</span>
+<span class="w">                </span><span class="nv">scene</span><span class="p">.</span><span class="nf">instantiate</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">minion</span><span class="p">,</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                    </span><span class="nv">position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">.</span><span class="py">position</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nv">vector</span><span class="p">.</span><span class="nf">create</span><span class="p">(</span><span class="nv">i</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">),</span>
+<span class="w">                </span><span class="p">})</span>
+<span class="w">            </span><span class="kr">end</span>
+<span class="w">            </span><span class="nv">log</span><span class="p">.</span><span class="nf">info</span><span class="p">(</span><span class="s2">"phase two"</span><span class="p">)</span>
+<span class="w">        </span><span class="kr">end</span>
+<span class="w">    </span><span class="kr">elseif</span><span class="w"> </span><span class="nv">name</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"died"</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">        </span><span class="nv">scene</span><span class="p">.</span><span class="nf">effect</span><span class="p">(</span><span class="s2">"explosion"</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">.</span><span class="py">position</span><span class="w"> </span><span class="p">})</span>
+<span class="w">        </span><span class="nv">game</span><span class="p">.</span><span class="nf">win</span><span class="p">()</span>
+<span class="w">        </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">destroy</span><span class="p">()</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="kr">end</span>
+
+<span class="kr">return</span><span class="w"> </span><span class="nv">Boss</span>
+</code></pre></div>
+<p><code>scene.effect</code> makes one of twenty ready-made particle effects, <code>fire</code>, <code>torch</code>, <code>smoke</code>,
+<code>sparks</code>, <code>explosion</code>, <code>impact_dust</code>, <code>blood</code>, <code>confetti</code>, <code>portal</code> and <code>healing</code> among them. In
+a 2D scene it draws as sprites.</p>
+<h2 id="finding-things">Finding things</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>You want</th>
+<th>Call</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One object by name</td>
+<td><code>scene.find(&quot;Gate&quot;)</code></td>
+</tr>
+<tr>
+<td>Everything with a component</td>
+<td><code>scene.query(&quot;Health&quot;)</code></td>
+</tr>
+<tr>
+<td>Everything with a tag</td>
+<td><code>scene.tagged(&quot;Enemy&quot;)</code> (a <code>Tags</code> component; <code>Enemy</code> matches <code>Enemy.Orc</code>)</td>
+</tr>
+<tr>
+<td>A child</td>
+<td><code>self.entity:find_child(&quot;Gun&quot;)</code>, or <code>find_descendant</code> for any depth</td>
+</tr>
+<tr>
+<td>What's in front of you</td>
+<td><code>physics.raycast(origin, direction, 20)</code> returns <code>{entity, point, normal, distance}</code> or nil</td>
+</tr>
+<tr>
+<td>What's near you</td>
+<td><code>physics.overlap_sphere(center, 3)</code> (3D), <code>physics.overlap_circle(center, 3)</code> (2D)</td>
+</tr>
+<tr>
+<td>A spawned copy</td>
+<td><code>scene.instantiate(&quot;prefabs/x.vprefab&quot;, { position = p, parent = e, name = &quot;X&quot; })</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Entities you keep across frames can be destroyed by someone else. Check <code>e.valid</code> before using one.</p>
+<h2 id="moving-things-yourself">Moving things yourself</h2>
+<p>When you outgrow the movement Behaviours, give the entity a <code>CharacterController</code> (3D) or
+<code>CharacterController2D</code> (2D) and drive it:</p>
+<div class="code"><pre><code><span class="kr">function</span><span class="w"> </span><span class="nc">Hero</span><span class="p">:</span><span class="nf">fixed_update</span><span class="p">(</span><span class="nv">dt</span><span class="p">)</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">stick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">input</span><span class="p">.</span><span class="nf">vector</span><span class="p">(</span><span class="s2">"move_x"</span><span class="p">,</span><span class="w"> </span><span class="s2">"move_y"</span><span class="p">)</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">move_character</span><span class="p">(</span><span class="nv">vector</span><span class="p">.</span><span class="nf">create</span><span class="p">(</span><span class="nv">stick</span><span class="p">.</span><span class="py">x</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="nv">stick</span><span class="p">.</span><span class="py">y</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">speed</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">input</span><span class="p">.</span><span class="nf">action_pressed</span><span class="p">(</span><span class="s2">"jump"</span><span class="p">)</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">.</span><span class="py">grounded</span><span class="w"> </span><span class="kr">then</span>
+<span class="w">        </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">jump</span><span class="p">(</span><span class="nv">self</span><span class="p">.</span><span class="py">jump_speed</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">end</span>
+<span class="kr">end</span>
+</code></pre></div>
+<p>For rigid bodies use <code>entity.velocity</code>, <code>add_force</code>, <code>add_impulse</code> and <code>add_torque</code>. The Robot
+Arena sample (<code>samples/arena/assets/scripts/player.luau</code>) walks relative to the camera, uses the
+navmesh for an autopilot and cross-fades animations, and the whole thing is about 150 lines.</p>
+<h2 id="visual-scripts">Visual scripts</h2>
+<p>Prefer boxes and wires? Assets &gt; New Visual Script makes a <code>.vgraph</code>, which runs anywhere a Luau
+script does. Point a Script component at it. Exposed variables become Inspector fields, On Event
+receives the same events, and Delay, Cooldown, Gate and Do Once cover most game logic without
+timers. F9 sets a breakpoint on a node and the pin values show live while paused. Mixing is fine:
+some entities can run graphs and others Luau.</p>
+<h2 id="debugging">Debugging</h2>
+<ol>
+<li><code>log.info(...)</code>, <code>log.warn(...)</code> and <code>log.error(...)</code> print to the Console.</li>
+<li>Window &gt; Script Debugger lets you click a line number to break there. You get the call stack,
+locals, watches and an evaluate box, with F10, F11 and Shift+F11 to step. The Breakpoints tab adds
+conditions and log points.</li>
+<li>In VS Code, install <code>tools/vscode-gamut</code> and add a launch configuration of type <code>gamut</code>. The same
+debugger then runs from your editor against a headless copy of the game.</li>
+<li>The Problems panel and <code>$B/gamut check Hopper</code> compile every script, so a typo in a file you
+haven't opened yet still gets caught.</li>
+</ol>
+<h2 id="things-to-try">Things to try</h2>
+<ol>
+<li>Show the dash cooldown as a <code>UiProgressBar</code> by setting <code>entity:set_ui_value(1 - left / cooldown)</code>
+every frame.</li>
+<li>Give the boss a Shooter in phase two with <code>self.entity:set(&quot;Shooter&quot;, { automatic = true })</code>.</li>
+<li>Listen for <code>big_combo</code> on the camera and shake it. You can nudge its position for a few frames.</li>
+<li>Read every API in the <a href="script-reference.html">Luau reference</a>. It's long, and you'll find
+things like <code>entity:set_mesh_data</code> for procedural meshes that you didn't know you needed.</li>
+</ol>
+<p>Next: <a href="journey-05-game-systems.html">5. Game systems</a>.</p>
+
+    <nav class="pager" aria-label="Next and previous"><a href="journey-03-going-3d.html"><span>Previous</span>3. Going 3D</a><a class="next" href="journey-05-game-systems.html"><span>Next</span>5. Game systems</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#the-shape-of-a-script">The shape of a script</a></li><li class="h3"><a href="#callbacks-you-can-define">Callbacks you can define</a></li><li class="h2"><a href="#input-actions-not-keys">Input actions, not keys</a></li><li class="h2"><a href="#project-1-a-combo-meter">Project 1: a combo meter</a></li><li class="h2"><a href="#project-2-a-dash-with-a-cooldown">Project 2: a dash with a cooldown</a></li><li class="h2"><a href="#project-3-a-boss-with-phases">Project 3: a boss with phases</a></li><li class="h2"><a href="#finding-things">Finding things</a></li><li class="h2"><a href="#moving-things-yourself">Moving things yourself</a></li><li class="h2"><a href="#visual-scripts">Visual scripts</a></li><li class="h2"><a href="#debugging">Debugging</a></li><li class="h2"><a href="#things-to-try">Things to try</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FenXtD/gamut">Source code</a>
+      <a href="https://github.com/FenXtD/gamut/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

@@ -35,6 +35,20 @@ DOCS = [
         ('docs/UNREAL_EDITOR_PARITY.md', 'Unreal editor parity', 'A row-by-row check for people coming from Unreal'),
         ('docs/ENGINE_CRITIQUE.md', 'Engine critique', 'What still stops people from using Gamut, ranked'),
     ]),
+    ('The journey', [
+        ('docs/journey/README.md', 'The journey', 'Eleven chapters from install to shipping'),
+        ('docs/journey/01-setup.md', '1. Setting up', 'Build, templates and a tour of the Studio'),
+        ('docs/journey/02-first-game-without-code.md', '2. A game without code', 'A 2D platformer from Behaviours alone'),
+        ('docs/journey/03-going-3d.md', '3. Going 3D', 'Third-person, first-person and horror'),
+        ('docs/journey/04-first-scripts.md', '4. Your first scripts', 'Luau, input, a dash and a boss'),
+        ('docs/journey/05-game-systems.md', '5. Game systems', 'Attributes, abilities, inventory, dialogue, AI, saves'),
+        ('docs/journey/06-worlds-and-content.md', '6. Worlds and content', 'Import, terrain, foliage, water, light, streaming'),
+        ('docs/journey/07-feel-and-polish.md', '7. Feel and polish', 'Effects, shake, cameras, audio, menus'),
+        ('docs/journey/08-multiplayer.md', '8. Multiplayer', 'Hosting, authority and a freeze tag game'),
+        ('docs/journey/09-testing-and-performance.md', '9. Testing and performance', 'Playtests, captures and the profiler'),
+        ('docs/journey/10-shipping.md', '10. Shipping', 'Desktop, Android and web, signing and CI'),
+        ('docs/journey/11-recipes-for-big-games.md', '11. Recipes for big games', 'Blueprints for six kinds of big game'),
+    ]),
     ('Make games', [
         ('docs/SCRIPT_API.md', 'Script API', 'The versioned Luau API and its rules'),
         ('docs/SCRIPT_REFERENCE.md', 'Luau script reference', 'Every global, library, entity method and callback'),
@@ -89,6 +103,10 @@ def slug_of(src: str) -> str:
         return 'overview'
     if src == 'library/README.md':
         return 'library'
+    if src == 'docs/journey/README.md':
+        return 'journey'
+    if src.startswith('docs/journey/'):
+        return 'journey-' + pathlib.Path(src).stem.lower()
     return pathlib.Path(src).stem.lower().replace('_', '-')
 
 
