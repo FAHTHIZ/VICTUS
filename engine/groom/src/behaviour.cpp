@@ -233,6 +233,15 @@ float apply_curl(Style& style, CurlMeasure m, float points_per_turn) {
     return turns > 0 ? static_cast<float>(strand_segments(style)) / turns : 0.0f;
 }
 
+float natural_flatness(CurlType t) noexcept {
+    switch (t) {
+    case CurlType::II: return 0.85f;
+    case CurlType::III: return 0.65f;
+    case CurlType::IV: return 0.35f;
+    default: return 0.0f;
+    }
+}
+
 CurlMeasure curl_measure(const Style& style) noexcept {
     const float r = style.curl_radius, f = style.curl_frequency;
     if (!(r > 0) || !(f > 0)) return {};

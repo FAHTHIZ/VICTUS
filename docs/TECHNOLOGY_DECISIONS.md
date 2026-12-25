@@ -10711,3 +10711,13 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** `gamut_anatomy_tests`: over the 52 ARKit shapes of the mean body the fit captures 0.53 of the RMS motion on average (about 78 % of its energy): browInnerUp 0.83, eyeLookInLeft 0.69, eyeBlinkLeft 0.53, mouthSmileLeft 0.52, jawOpen 0.46. jawOpen opens by a turn about x more than three times its other components; mouthSmileLeft lifts LipCorner.L and moves LipCorner.R less than half as much; skinning the smile's pose captures 0.45 (the linear fit's small-angle error); zero weights give the rest pose. Bodies without face joints return nothing. With the wider reach, neighbouring joints share the skin: a 5 mm lift of BrowMid.L moves the skin under it 2.5 mm and changes no edge by more than 1 mm; body, head and jaw poses still match the body without the rig within 0.006 mm. Remaining error sits on the under-chin skin the Neck drives (13 % of jawOpen's energy) and in lip roll and pucker, which need more lip joints or corrective shapes.
 
+### ADR-1124: Planar S-waves for wavy hair
+
+**Status:** Accepted (2026-12-25).
+
+**Context:** The groom's curl was always a round helix around the strand. Coiled hair (types V-VIII) is close to that, but wavy hair (types II-IV) forms flat S-shaped waves that lie mostly in one plane; drawn as helices it looks like loose springs rather than waves, and the silhouette of a wavy cut is wrong from the side.
+
+**Decision:** Add `Style::curl_flatness` in 0..1. The deform scales the curl's second frame axis by \\(1 - f\\), so 0 keeps the helix and 1 is a planar sine wave of the same amplitude and wavelength. The CPU path and `strand_deform.comp` share it through the free `style2.z` lane of the GPU parameters. `natural_flatness(CurlType)` gives starting values (II 0.85, III 0.65, IV 0.35, V-VIII 0); `apply_curl` stays a helix fit because its curve diameter and curl index are measured on the helix. Validation requires 0..1 and documents keep a nonzero value.
+
+**Consequences:** A wavy groom keeps its waves in one plane per strand, oriented by the strand's root frame and phase, so neighbouring strands wave together like real hair. A flat wave's curvature varies along its length, so its measured curve diameter differs from the helix's; artists set the flatness after choosing a type. The test measures the turn of the curl offset per point: about 0.69 for the helix, under \\(10^{-5}\\) for the flat wave.
+

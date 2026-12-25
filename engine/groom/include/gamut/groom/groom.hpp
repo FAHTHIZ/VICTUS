@@ -63,6 +63,9 @@ struct Style {
     float clump_shape{1.5f};       // >1 keeps roots loose and clumps the ends
     float curl_radius{0.0f};       // metres
     float curl_frequency{0.0f};    // turns per metre
+    // 0 a round helix .. 1 a flat S-wave (ADR-1124): the curl's second axis shrinks by this much, so
+    // wavy hair (types II-IV) waves in one plane, as it does, while coils stay round.
+    float curl_flatness{0.0f};
     float frizz{0.03f};            // random displacement toward the tip, fraction of length
     math::Vec3 root_color{0.045f, 0.032f, 0.024f}, tip_color{0.075f, 0.055f, 0.04f};
     float color_variation{0.12f};
@@ -170,7 +173,8 @@ struct GpuDeformParams {
     math::Vec4 style0; // clump, clump shape, curl radius, curl radians per unit of guide length
     math::Vec4 style1; // frizz amplitude (m), root width, tip width (LOD-scaled), curl on (1) / off (0)
     // LOD fade (ADR-0998): x where the kept prefix ends (strand count x keep, fractional), y the
-    // band before it over which strand widths fall to 0 (in strands; 0 = no fade), zw unused.
+    // band before it over which strand widths fall to 0 (in strands; 0 = no fade), z the curl
+    // flatness (ADR-1124), w unused.
     math::Vec4 style2;
 };
 // Strand and point counts and style constants for `lod`, exactly as deform_strands uses them.

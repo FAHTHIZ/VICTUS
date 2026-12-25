@@ -63,6 +63,10 @@ struct CurlMeasure {
 // 2-5 cm; shorten the hair or accept a looser look).
 float apply_curl(Style& style, CurlMeasure m, float points_per_turn = 8.0f);
 inline float apply_curl(Style& style, CurlType t, float points_per_turn = 8.0f) { return apply_curl(style, curl_measure(t), points_per_turn); }
+// Typical flatness of each type's curl (ADR-1124; Style::curl_flatness): waves (II-IV) are mostly
+// planar S-shapes and coils (V-VIII) round. Estimates for a natural look, not measurements; the
+// measure apply_curl matches is the helix's, so set the flatness after it.
+[[nodiscard]] float natural_flatness(CurlType t) noexcept;
 // The measure a style's curl produces (the inverse of apply_curl).
 [[nodiscard]] CurlMeasure curl_measure(const Style& style) noexcept;
 
