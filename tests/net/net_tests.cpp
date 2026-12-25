@@ -3145,6 +3145,84 @@ TEST_CASE("world streaming: the server streams cells around players and replicat
     std::filesystem::remove_all(root);
 }
 
+TEST_CASE("profile link answers scene and entity requests for the remote inspector (ADR-1069)") {
+    MemoryNetwork network;
+    ProfileServerOptions so;
+    so.port = 27962;
+    so.interval = 0.25;
+    auto server = ProfileServer::listen(so, std::move(network.listen(27962)).value());
+    REQUIRE(server);
+    scene::Scene world;
+    const scene::Entity root = world.create("Arena");
+    const scene::Entity lamp = world.create("Lamp", root);
+    world.world().add<scene::LightComponent>(lamp).intensity = 7.5f;
+    world.create("Player");
+    const auto make = [] { return profiler::FrameReport{}; };
+    auto client = ProfileClient::connect("memory", 27962, network.endpoint());
+    REQUIRE(client);
+    CHECK_FALSE((*client)->request_scene()); // not connected yet
+    double t = 0.0;
+    const auto pump = [&](int frames) {
+        for (int i = 0; i < frames; ++i) {
+            t += 1.0 / 60.0;
+            (*client)->update(t);
+            (*server)->update(t, make, &world);
+        }
+        (*client)->update(t);
+    };
+    pump(10);
+    REQUIRE((*client)->connected());
+    REQUIRE((*client)->request_scene());
+    pump(5);
+    REQUIRE((*client)->scene());
+    const json::Value& tree = *(*client)->scene();
+    CHECK(tree["total"].as_int() == 3);
+    CHECK_FALSE(tree["truncated"].as_bool());
+    const json::Value& list = tree["entities"];
+    REQUIRE(list.size() == 3);
+    std::int64_t lamp_index = -1;
+    for (std::size_t i = 0; i < list.size(); ++i)
+        if (list[i]["name"].as_string_or("") == "Lamp") lamp_index = static_cast<std::int64_t>(i);
+    REQUIRE(lamp_index >= 0);
+    const json::Value& lamp_item = list[static_cast<std::size_t>(lamp_index)];
+    const std::int64_t parent = lamp_item["parent"].as_int(-1);
+    REQUIRE(parent >= 0);
+    CHECK(list[static_cast<std::size_t>(parent)]["name"].as_string_or("") == "Arena");
+    CHECK(lamp_item["id"].as_string_or("") == world.uuid(lamp).to_string());
+    // One entity's components come back as the serializer saves them.
+    REQUIRE((*client)->request_entity(world.uuid(lamp)));
+    pump(5);
+    REQUIRE((*client)->entity());
+    const json::Value& ent = *(*client)->entity();
+    CHECK(ent["found"].as_bool());
+    CHECK(ent["name"].as_string_or("") == "Lamp");
+    bool saw_intensity = false;
+    for (const auto& [name, data] : ent["components"].as_object())
+        if (const json::Value* v = data.find("intensity")) saw_intensity = saw_intensity || v->as_number() == doctest::Approx(7.5);
+    if (!saw_intensity) MESSAGE(json::stringify(ent, false));
+    CHECK(saw_intensity);
+    // A destroyed entity is reported as gone, not as stale values.
+    const Uuid lamp_id = world.uuid(lamp);
+    world.destroy(lamp);
+    REQUIRE((*client)->request_entity(lamp_id));
+    pump(5);
+    REQUIRE((*client)->entity());
+    CHECK_FALSE((*(*client)->entity())["found"].as_bool());
+    // The frame-report-only overload holds requests until a scene is offered.
+    const auto received = (*client)->scenes_received();
+    REQUIRE((*client)->request_scene());
+    for (int i = 0; i < 5; ++i) {
+        t += 1.0 / 60.0;
+        (*client)->update(t);
+        (*server)->update(t, make);
+    }
+    (*client)->update(t);
+    CHECK((*client)->scenes_received() == received);
+    pump(3);
+    CHECK((*client)->scenes_received() == received + 1);
+    CHECK((*(*client)->scene())["total"].as_int() == 2);
+}
+
 TEST_CASE("profile link streams frame reports to a viewer (ADR-0964)") {
     MemoryNetwork network;
     ProfileServerOptions so;

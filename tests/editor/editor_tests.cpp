@@ -2641,6 +2641,47 @@ TEST_CASE("editor: profiler watches a remote player over the profile link (ADR-0
     h.frames(2);
 }
 
+TEST_CASE("editor: remote inspector browses a running player's scene (ADR-1069)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "RemoteInspect", "RemoteInspect", "3d").ok());
+    h.ed->set_show_profiler(true);
+    gamut::net::MemoryNetwork network;
+    gamut::net::ProfileServerOptions so;
+    so.interval = 0.0;
+    auto server = gamut::net::ProfileServer::listen(so, std::move(network.listen(so.port)).value());
+    REQUIRE(server);
+    gamut::scene::Scene game;
+    const auto hero = game.create("Hero");
+    game.create("Sword", hero);
+    CHECK_FALSE(h.ed->request_remote_scene()); // nothing connected
+    REQUIRE(h.ed->connect_remote_profiler("memory:27961", network.endpoint()).ok());
+    const auto make = [] { return gamut::profiler::FrameReport{}; };
+    double t = 0.0;
+    const auto pump = [&](int n) {
+        for (int i = 0; i < n; ++i) {
+            t += 1.0 / 60.0;
+            (*server)->update(t, make, &game);
+            h.frames(1); // Studio polls the client and draws the Remote Scene section
+        }
+    };
+    pump(10);
+    REQUIRE(h.ed->remote_profiler()->connected());
+    REQUIRE(h.ed->request_remote_scene());
+    pump(4);
+    REQUIRE(h.ed->remote_profiler()->scene());
+    CHECK((*h.ed->remote_profiler()->scene())["total"].as_int() == 2);
+    REQUIRE(h.ed->request_remote_entity(game.uuid(hero)));
+    CHECK(h.ed->remote_inspected_entity() == game.uuid(hero));
+    pump(4);
+    REQUIRE(h.ed->remote_profiler()->entity());
+    CHECK((*h.ed->remote_profiler()->entity())["name"].as_string_or("") == "Hero");
+    h.ed->disconnect_remote_profiler();
+    CHECK_FALSE(h.ed->request_remote_entity(game.uuid(hero)));
+    h.frames(2);
+}
+
 TEST_CASE("editor: profiler window reports frame percentiles, scopes and records a trace") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;

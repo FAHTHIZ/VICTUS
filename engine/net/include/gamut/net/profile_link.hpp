@@ -5,11 +5,18 @@
 //   server -> viewer  {"type":"hello","version":1,"target":"<name>"} once per connection
 //   server -> viewer  {"type":"report","report":{...report_value()...}} every `interval` seconds
 //   viewer -> server  {"type":"reset"} clears the server's window (the caller does it on reset())
+// Remote inspector (ADR-1069), answered when the server's update() is given the live scene:
+//   viewer -> server  {"type":"scene_request"}
+//   server -> viewer  {"type":"scene","scene":{...scene_tree_value()...}}
+//   viewer -> server  {"type":"entity_request","id":"<uuid>"}
+//   server -> viewer  {"type":"entity","entity":{...entity_value()...}}
+// Older players ignore the requests, so the link version stays 1.
 // Reports larger than the transport's payload limit drop their smallest scopes to fit.
 #pragma once
 #include "gamut/core/profiler.hpp"
 #include "gamut/core/result.hpp"
 #include "gamut/net/net.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -22,6 +29,13 @@ namespace gamut::net {
 
 inline constexpr std::uint16_t kDefaultProfilePort = 27961;
 inline constexpr int kProfileLinkVersion = 1;
+
+// The live scene as {"entities":[{"id","name","parent","components":[...]}...],"total":N,
+// "truncated":bool}: hierarchy order (parents before children, "parent" is an index into the
+// list or -1), at most `limit` entities, component names from the reflected schemas.
+[[nodiscard]] json::Value scene_tree_value(const scene::Scene& scene, std::size_t limit = 4000);
+// One entity's reflected components: {"id","name","found":bool,"components":{"<name>":{fields}}}.
+[[nodiscard]] json::Value entity_value(const scene::Scene& scene, const Uuid& id);
 
 struct ProfileServerOptions {
     std::uint16_t port{kDefaultProfilePort};
@@ -37,6 +51,8 @@ public:
     // Handles connections and, every interval while someone watches, sends make()'s report.
     // `now` is seconds on any monotonic clock. make() is not called without viewers.
     void update(double now, const std::function<profiler::FrameReport()>& make);
+    // As above, also answering remote inspector requests from `scene` (ADR-1069; null: ignored).
+    void update(double now, const std::function<profiler::FrameReport()>& make, const scene::Scene* scene);
     [[nodiscard]] std::size_t viewers() const noexcept { return viewers_.size(); }
     [[nodiscard]] std::uint64_t reports_sent() const noexcept { return sent_; }
     // A viewer asked for a fresh window since the last call (the caller resets its profiler).
@@ -54,6 +70,8 @@ private:
     double last_sent_{-1e9};
     std::uint64_t sent_{0};
     bool reset_requested_{false};
+    std::vector<PeerId> scene_requests_;
+    std::vector<std::pair<PeerId, Uuid>> entity_requests_;
 };
 
 class ProfileClient {
@@ -71,6 +89,13 @@ public:
     [[nodiscard]] const std::vector<float>& history() const noexcept { return history_; }
     [[nodiscard]] std::uint64_t reports_received() const noexcept { return received_; }
     void request_reset();
+    // Remote inspector (ADR-1069): ask for the live scene tree or one entity's components; the
+    // answers replace scene() / entity() when they arrive. False while not connected.
+    bool request_scene();
+    bool request_entity(const Uuid& id);
+    [[nodiscard]] const std::optional<json::Value>& scene() const noexcept { return scene_; }
+    [[nodiscard]] const std::optional<json::Value>& entity() const noexcept { return entity_; }
+    [[nodiscard]] std::uint64_t scenes_received() const noexcept { return scenes_received_; }
     // The address given to connect(), "host:port".
     [[nodiscard]] const std::string& address() const noexcept { return address_; }
 
@@ -84,6 +109,8 @@ private:
     std::optional<profiler::FrameReport> latest_;
     std::vector<float> history_;
     std::uint64_t received_{0};
+    std::optional<json::Value> scene_, entity_;
+    std::uint64_t scenes_received_{0};
 };
 
 } // namespace gamut::net
