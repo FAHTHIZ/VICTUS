@@ -664,6 +664,8 @@ Icon icon_for(assets::AssetKind kind) noexcept {
         return Icon::Animation;
     case K::Dialogue:
         return Icon::Font;
+    case K::DataTable:
+        return Icon::Layout; // a grid of typed cells (ADR-1153)
     case K::Unknown:
         break;
     }

@@ -43,10 +43,9 @@ const gameplay::DataTable& table_arg(lua_State* L) {
             if (error.empty()) return *h.data_tables[path].table;
         }
     }
+    // luaL_error is declared noreturn (l_noret) for every compiler, so nothing may follow it:
+    // MSVC rejects a fallback return as unreachable code (C4702).
     luaL_error(L, "%s", error.c_str());
-    // luaL_error does not return; keep compilers that cannot see that quiet.
-    static const gameplay::DataTable kEmpty;
-    return kEmpty;
 }
 
 void push_row(lua_State* L, const gameplay::DataTable& t, std::size_t row) {
