@@ -48,6 +48,46 @@ Error bad(const std::string& name, const std::string& what) {
     return make_error(ErrorCode::InvalidArgument, std::format("groom layer '{}': {}", name, what));
 }
 
+// Re-deals the cooked strands as locks (ADR-1113): as many as build_strands made, each on one
+// guide picked with probability proportional to its width, rooted in a disc of that width.
+void lock_strands(Layer& layer, const std::vector<float>& width, double total) {
+    const std::size_t n = layer.strands.size();
+    if (n == 0) return;
+    std::vector<double> cdf(width.size());
+    double acc = 0;
+    for (std::size_t i = 0; i < width.size(); ++i) cdf[i] = (acc += width[i]) / total;
+    std::uint64_t state = (static_cast<std::uint64_t>(layer.seed) << 20) ^ 0x10C5ull;
+    const auto next = [&]() {
+        std::uint64_t z = (state += 0x9E3779B97F4A7C15ull);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        return z ^ (z >> 31);
+    };
+    const auto uniform = [&]() { return static_cast<float>(next() >> 40) * (1.0f / 16777216.0f); };
+    const float v = layer.style.color_variation;
+    for (std::size_t k = 0; k < n; ++k) {
+        // Stratified over the cumulative widths, so each lock's count is within two of its share.
+        const double u = (static_cast<double>(k) + static_cast<double>(uniform())) / static_cast<double>(n);
+        const auto pick = static_cast<std::size_t>(std::lower_bound(cdf.begin(), cdf.end(), u) - cdf.begin());
+        const auto g = static_cast<std::uint32_t>(std::min(pick, width.size() - 1));
+        Strand s;
+        s.guides = {g, g, g};
+        s.weights = {1.0f, 0.0f, 0.0f};
+        s.clump = g;
+        // Uniform in the disc, across the root frame (offset.y runs along the strand).
+        const float r = 0.5f * width[g] * std::sqrt(uniform()), a = 6.2831853f * uniform();
+        s.offset = {r * std::cos(a), 0.0f, r * std::sin(a)};
+        s.length = 1.0f;
+        s.width = 0.8f + 0.4f * uniform();
+        s.phase = uniform() * 6.2831853f;
+        s.seed = static_cast<std::uint32_t>(next());
+        const float lum = 1.0f + v * (uniform() * 2 - 1);
+        s.color = Vec3{1.0f + v * (uniform() * 2 - 1), 1.0f + v * (uniform() * 2 - 1), 1.0f + v * (uniform() * 2 - 1)} * lum;
+        layer.strands[k] = s;
+    }
+    for (std::size_t i = n; i > 1; --i) std::swap(layer.strands[i - 1], layer.strands[static_cast<std::size_t>(next() % i)]);
+}
+
 } // namespace
 
 std::vector<Vec3> resample_curve(std::span<const Vec3> curve, std::uint32_t count) {
@@ -85,6 +125,8 @@ Result<Layer> layer_from_curves(const Surface& surface, const CurveSet& curves, 
             return bad(name, std::format("curve {} index range is malformed", c));
     if (!curves.normals.empty() && curves.normals.size() + 1 != curves.first.size())
         return bad(name, "curve normals must be one per curve");
+    if (!curves.widths.empty() && curves.widths.size() + 1 != curves.first.size())
+        return bad(name, "curve widths must be one per curve");
 
     // Per triangle: centroid and bounding radius, so most triangles are rejected with one length.
     const std::size_t tris = surface.indices.size() / 3;
@@ -104,6 +146,7 @@ Result<Layer> layer_from_curves(const Surface& surface, const CurveSet& curves, 
     layer.seed = seed;
     const std::uint32_t points = std::max<std::uint32_t>(style.segments, 2) + 1;
     float longest = 0;
+    std::vector<float> kept_width; // per guide, when the curves carry widths
     for (std::size_t c = 0; c + 1 < curves.first.size(); ++c) {
         const std::span<const Vec3> curve = curves.points.subspan(curves.first[c], curves.first[c + 1] - curves.first[c]);
         if (curve.size() < 2) continue;
@@ -149,12 +192,18 @@ Result<Layer> layer_from_curves(const Surface& surface, const CurveSet& curves, 
                 g.points[i] += shift * fade;
             }
         longest = std::max(longest, len);
+        if (!curves.widths.empty()) kept_width.push_back(std::isfinite(curves.widths[c]) ? std::max(curves.widths[c], 0.0f) : 0.0f);
         layer.guides.push_back(std::move(g));
     }
     if (layer.guides.empty()) return bad(layer.name, "no usable curve (each needs 2 points and 1 mm)");
     layer.style.length = longest;
     layer.style.length_variation = 0.0f; // the curves carry their own lengths
     if (auto st = build_strands(layer, surface); !st) return st.error();
+    if (!kept_width.empty()) {
+        double total = 0;
+        for (const float w : kept_width) total += w;
+        if (total > 0) lock_strands(layer, kept_width, total);
+    }
     return layer;
 }
 
