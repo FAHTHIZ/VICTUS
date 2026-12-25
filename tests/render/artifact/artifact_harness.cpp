@@ -4,6 +4,7 @@
 #include "../gpu_fixture.hpp"
 #include "gamut/render/image.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -105,9 +106,26 @@ std::string Config::name() const {
 std::vector<Config> configs() {
     // CI default: two configurations (one native, one reduced scale) keep the suite a few minutes
     // on a software rasteriser. GAMUT_ARTIFACT_CONFIGS=full runs every preset at both scales.
+    // A comma-separated list such as "medium@0.5,low@1" selects configurations directly.
     const char* sel = std::getenv("GAMUT_ARTIFACT_CONFIGS");
-    if (!sel || std::string(sel) != "full") return {{QualityTier::High, 1.0f}, {QualityTier::Low, 0.5f}};
+    if (!sel || !*sel) return {{QualityTier::High, 1.0f}, {QualityTier::Low, 0.5f}};
     std::vector<Config> c;
+    if (std::string(sel) != "full") {
+        std::string list(sel);
+        for (std::size_t at = 0; at <= list.size();) {
+            const std::size_t end = std::min(list.find(',', at), list.size());
+            const std::string item = list.substr(at, end - at);
+            at = end + 1;
+            const std::size_t sep = item.find('@');
+            if (sep == std::string::npos) continue;
+            const std::string tier = item.substr(0, sep);
+            const float scale = std::strtof(item.c_str() + sep + 1, nullptr);
+            for (QualityTier t : {QualityTier::Low, QualityTier::Medium, QualityTier::High, QualityTier::Ultra})
+                if (tier == render::quality_tier_name(t) && scale > 0.0f) c.push_back({t, scale});
+        }
+        REQUIRE_MESSAGE(!c.empty(), "GAMUT_ARTIFACT_CONFIGS: expected full or tier@scale[,tier@scale...]");
+        return c;
+    }
     for (QualityTier t : {QualityTier::Low, QualityTier::Medium, QualityTier::High, QualityTier::Ultra})
         for (float s : {1.0f, 0.5f}) c.push_back({t, s});
     return c;
