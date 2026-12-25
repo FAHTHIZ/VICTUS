@@ -1464,6 +1464,25 @@ bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& 
     return out.fibres() > 0;
 }
 
+bool grow_hair_locks(const Body& body, const HairOptions& options, HairLocks& out) {
+    out = {};
+    Grown G;
+    if (!grow_cards(body, options, G) || G.cards.empty()) return false;
+    out.first.push_back(0);
+    for (const Card& c : G.cards) {
+        // p[0] is the buried root point, p[1] the root on the skin.
+        if (c.p.size() < 3) continue;
+        out.points.insert(out.points.end(), c.p.begin() + 1, c.p.end());
+        out.first.push_back(static_cast<std::uint32_t>(out.points.size()));
+        out.normals.push_back(unit_or(c.p[1] - c.p[0], unit_or(c.p[2] - c.p[1], Vec3{0, 1, 0})));
+        out.width.push_back(c.width);
+        out.layer.push_back(static_cast<std::uint8_t>(std::clamp(c.layer, 0, 255)));
+        out.shell.push_back(c.shell);
+        out.bang.push_back(c.bang ? 1 : 0);
+    }
+    return out.locks() > 0;
+}
+
 } // namespace gamut::anatomy::mimic
 
 namespace gamut::anatomy::detail {
