@@ -42,7 +42,8 @@ bool find_legs(const Body& body, std::array<Leg, 2>& legs, int& hips) {
 
 bool clip_has_joints(const Body& body, const Clip& clip) {
     const std::size_t F = clip.times.size();
-    return F > 0 && clip.rotations.size() == F * body.joints.size() && clip.root_translation.size() == F;
+    return F > 0 && clip.rotations.size() == F * body.joints.size() &&
+           (clip.root_translation.empty() || clip.root_translation.size() == F);
 }
 
 // World rotations and positions of every joint at a frame, from the clip's local rotations.
@@ -55,7 +56,8 @@ void world_pose(const Body& body, const Clip& clip, std::size_t f, std::vector<Q
         const Quat r = clip.rotations[f * J + j];
         if (bj.parent < 0) {
             wr[j] = r;
-            wp[j] = clip.root_translation[f];
+            // MotionClip allows an empty root track when the root stays at its rest translation.
+            wp[j] = clip.root_translation.empty() ? bj.translation : clip.root_translation[f];
         } else {
             const std::size_t p = std::size_t(bj.parent);
             wr[j] = math::normalize(wr[p] * r);
@@ -250,9 +252,14 @@ ContactReport fix_foot_contacts(const Body& body, Clip& clip, const ContactOptio
                 spread[std::size_t(g)] = std::max(spread[std::size_t(g)], drop[f] * w);
             }
         }
-        for (std::size_t f = 0; f < F; ++f) {
-            clip.root_translation[f].y -= spread[f];
-            rep.hips_drop = std::max(rep.hips_drop, spread[f]);
+        const bool has_drop = std::any_of(spread.begin(), spread.end(), [](float v) { return v > 0.0f; });
+        if (has_drop) {
+            // Materialize the implicit rest root only when hip adjustment actually changes it.
+            if (clip.root_translation.empty()) clip.root_translation.assign(F, body.joints[std::size_t(hips)].translation);
+            for (std::size_t f = 0; f < F; ++f) {
+                clip.root_translation[f].y -= spread[f];
+                rep.hips_drop = std::max(rep.hips_drop, spread[f]);
+            }
         }
     }
 

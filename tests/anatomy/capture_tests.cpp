@@ -765,6 +765,18 @@ TEST_CASE("Capture: contact cleanup lowers the hips when a pin is out of reach")
     CHECK(rep.reach_miss > 0.005f);
 }
 
+TEST_CASE("Capture: a stationary-root clip may omit its root translation track") {
+    const Body b = mimic::generate();
+    capture::Clip clip = rest_clip(b, [](float) { return Vec3{}; });
+    clip.root_translation.clear();
+    CHECK(capture::detect_foot_contacts(b, clip).size() == 2);
+    capture::ContactOptions options;
+    options.adjust_hips = false;
+    const capture::ContactReport rep = capture::fix_foot_contacts(b, clip, options);
+    CHECK(rep.contacts == 2);
+    CHECK(clip.root_translation.empty());
+}
+
 TEST_CASE("Capture: a clip with no planted feet, or no joints, is left as it is") {
     const Body b = mimic::generate();
     capture::Clip clip = rest_clip(b, run);
