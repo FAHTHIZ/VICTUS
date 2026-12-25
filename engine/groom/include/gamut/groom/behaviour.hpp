@@ -35,6 +35,36 @@ enum class HairType : std::uint8_t {
 // more. The values are starting points that read like the reference type on a head shake.
 [[nodiscard]] SimSettings behaviour_preset(HairType type, float length);
 
+// Measured curl (ADR-1119). The eight hair shape types of De La Mettrie et al. (2007, Human
+// Biology 79(3)), classified from 1 442 people in 18 countries without reference to ethnicity, by
+// curve diameter CD (the tightest curve of a 6 cm hair, laid free) and curl index i (its stretched
+// length over the length it spans at rest). Types I-IV are told apart by CD (I > 10.8 cm,
+// II 5.7-10.8, III 3.1-5.7, IV 1.2-3.1 cm); V-VIII all curl tighter than 1.2 cm and are told apart
+// by i and the wave count (V and VI below i = 5.9).
+enum class CurlType : std::uint8_t { I, II, III, IV, V, VI, VII, VIII };
+struct CurlMeasure {
+    float curve_diameter{0}; // metres; 0 = straight
+    float curl_index{1};     // >= 1
+};
+[[nodiscard]] std::string_view curl_type_name(CurlType t) noexcept; // "I" .. "VIII"
+[[nodiscard]] bool parse_curl_type(std::string_view name, CurlType& t) noexcept;
+// A representative measure inside each type's published range (the CD bounds above; i chosen
+// within the V-VI / VII-VIII split, not a published mean).
+[[nodiscard]] CurlMeasure curl_measure(CurlType t) noexcept;
+// The type of a measure, by the published CD cuts and, below 1.2 cm, the i split.
+[[nodiscard]] CurlType curl_type_of(CurlMeasure m) noexcept;
+// The groom's curl is a helix of radius R and axial pitch p about each strand's path. Its
+// curvature diameter is 2 (R^2 + c^2) / R with c = p / 2 pi, and its arc length per unit of path
+// sqrt((2 pi R)^2 + p^2) / p, so a measure maps to R = CD (i^2 - 1) / (2 i^2) and
+// c = CD sqrt(i^2 - 1) / (2 i^2). Writes curl_radius and curl_frequency (turns per metre of path)
+// and raises `segments` so a turn gets at least `points_per_turn` points, up to the 64 a layer
+// allows. Returns the points per turn the strands get: below about 6 a curl is undersampled (tight
+// types on long hair; shorten the hair or accept a looser look).
+float apply_curl(Style& style, CurlMeasure m, float points_per_turn = 8.0f);
+inline float apply_curl(Style& style, CurlType t, float points_per_turn = 8.0f) { return apply_curl(style, curl_measure(t), points_per_turn); }
+// The measure a style's curl produces (the inverse of apply_curl).
+[[nodiscard]] CurlMeasure curl_measure(const Style& style) noexcept;
+
 // Wetness in 0..1 (0 dry, 1 soaked). Water roughly doubles hair mass at saturation (hair takes up
 // about 30 % of its weight and holds about as much again on the surface), capillary bridges bind
 // strands into clumps, and the film smooths the cuticle.

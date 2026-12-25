@@ -169,4 +169,73 @@ float dry(float wetness, float seconds, float tau) noexcept {
     return w * std::exp(-seconds / tau);
 }
 
+namespace {
+constexpr std::array<std::string_view, 8> kCurl{"I", "II", "III", "IV", "V", "VI", "VII", "VIII"};
+constexpr float kTau = 6.28318530718f;
+} // namespace
+
+std::string_view curl_type_name(CurlType t) noexcept {
+    const auto i = static_cast<std::size_t>(t);
+    return i < kCurl.size() ? kCurl[i] : std::string_view{"?"};
+}
+
+bool parse_curl_type(std::string_view name, CurlType& t) noexcept {
+    for (std::size_t i = 0; i < kCurl.size(); ++i)
+        if (kCurl[i] == name) {
+            t = static_cast<CurlType>(i);
+            return true;
+        }
+    return false;
+}
+
+CurlMeasure curl_measure(CurlType t) noexcept {
+    switch (t) {
+    case CurlType::I: return {0.0f, 1.0f};
+    case CurlType::II: return {0.080f, 1.04f};
+    case CurlType::III: return {0.042f, 1.12f};
+    case CurlType::IV: return {0.020f, 1.35f};
+    case CurlType::V: return {0.009f, 2.2f};
+    case CurlType::VI: return {0.005f, 3.6f};
+    case CurlType::VII: return {0.0035f, 6.5f};
+    case CurlType::VIII: return {0.0022f, 9.0f};
+    }
+    return {};
+}
+
+CurlType curl_type_of(CurlMeasure m) noexcept {
+    const float cd = m.curve_diameter;
+    if (!(cd > 0) || cd > 0.108f || !(m.curl_index > 1.0f)) return CurlType::I;
+    if (cd > 0.057f) return CurlType::II;
+    if (cd > 0.031f) return CurlType::III;
+    if (cd > 0.012f) return CurlType::IV;
+    // Below 1.2 cm the published tree splits on i, then on the wave count, which the groom's
+    // regular helix does not carry; tighter curves stand in for more waves.
+    if (m.curl_index < 5.9f) return cd > 0.0065f ? CurlType::V : CurlType::VI;
+    return cd > 0.0028f ? CurlType::VII : CurlType::VIII;
+}
+
+float apply_curl(Style& style, CurlMeasure m, float points_per_turn) {
+    const float cd = std::isfinite(m.curve_diameter) ? m.curve_diameter : 0.0f;
+    const float i = std::isfinite(m.curl_index) ? std::max(m.curl_index, 1.0f) : 1.0f;
+    if (!(cd > 0) || !(i > 1.0f + 1e-5f)) {
+        style.curl_radius = 0, style.curl_frequency = 0;
+        return 0.0f;
+    }
+    const float q = i * i - 1.0f;
+    const float r = cd * q / (2.0f * i * i), c = cd * std::sqrt(q) / (2.0f * i * i);
+    style.curl_radius = r;
+    style.curl_frequency = 1.0f / (kTau * c);
+    const float turns = style.curl_frequency * std::max(style.length, 0.0f);
+    const float want = std::ceil(turns * std::clamp(std::isfinite(points_per_turn) ? points_per_turn : 8.0f, 3.0f, 64.0f));
+    style.segments = std::clamp<std::uint32_t>(std::max(style.segments, static_cast<std::uint32_t>(std::clamp(want, 1.0f, 64.0f))), 1, 64);
+    return turns > 0 ? static_cast<float>(style.segments) / turns : 0.0f;
+}
+
+CurlMeasure curl_measure(const Style& style) noexcept {
+    const float r = style.curl_radius, f = style.curl_frequency;
+    if (!(r > 0) || !(f > 0)) return {};
+    const float c = 1.0f / (kTau * f);
+    return {2.0f * (r * r + c * c) / r, std::sqrt(r * r + c * c) / c};
+}
+
 } // namespace gamut::groom
