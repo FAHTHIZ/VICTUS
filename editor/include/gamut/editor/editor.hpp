@@ -773,6 +773,25 @@ public:
     // Writes a new controller (one empty "Idle" state), points the Animator on `e` at it (an
     // undoable edit) and opens it. `relative_path` defaults to anim/<entity name>.vanim.
     Result<std::string> create_controller(scene::Entity e, std::string_view relative_path = {});
+    // Retargeting (Animation window, ADR-1067): how the Animator's clip_source model's bones map
+    // onto its model's bones (map_bones with the Animator's explicit bone_map). Morph-weight nodes
+    // are left out. `problem` says why there is nothing to show (no model, no clip source, ...).
+    struct RetargetView {
+        std::string problem;
+        std::string source_path;               // clip source model asset path
+        std::vector<std::string> target, source; // bone names of the model and of the clip source
+        std::vector<std::int32_t> map;         // per target bone: index into `source`, -1 unmapped
+        std::vector<std::uint8_t> fixed;       // per target bone: set by the explicit bone map
+        std::uint32_t mapped{0};
+        std::uint32_t source_clips{0}, new_clips{0}; // clips of the source; of those, ones the model lacks
+    };
+    [[nodiscard]] RetargetView retarget_view(scene::Entity e);
+    // Undoable Animator edits. A nil model clears the clip source. `source_bone` empty drops the
+    // target bone's explicit entry (name matching applies again); a name the source lacks, such
+    // as "-", leaves the target bone unmapped.
+    Status set_clip_source(scene::Entity e, const Uuid& model);
+    Status set_retarget_bone(scene::Entity e, std::string_view target_bone, std::string_view source_bone);
+    Status clear_retarget_bone_map(scene::Entity e);
     [[nodiscard]] animation::Controller* edited_controller() noexcept { return ctrl_doc_ ? &ctrl_doc_->c : nullptr; }
     [[nodiscard]] std::string edited_controller_path() const { return ctrl_doc_ ? ctrl_doc_->path : std::string(); }
     Status edit_controller(const std::function<Status(animation::Controller&)>& fn);
@@ -3639,6 +3658,7 @@ private:
     bool show_animation_{false};
     void draw_controller_editor(scene::Entity e, const std::string& path);
     void draw_animation_inspect(scene::Entity e);
+    void draw_retarget_section(scene::Entity e); // retarget_panel.cpp (ADR-1067)
     void controller_live_edit(const std::function<void(animation::Controller&)>& fn); // drag = one undo step
     void draw_controller_events(const animation::Controller& whole, const animation::ControllerState& st);
     void draw_controller_layer(scene::Entity e, const animation::Controller& whole, std::int32_t layer);
@@ -3658,6 +3678,9 @@ private:
     std::string ctrl_new_param_;
     int ctrl_new_param_type_{0};
     int anim_tab_request_{0}; // 1 Inspect, 2 Edit (selected next frame)
+    std::string retarget_key_; // model, clip source and bone map retarget_cache_ was built for
+    RetargetView retarget_cache_;
+    std::string retarget_filter_; // Retargeting section bone filter
     bool anim_edit_tab_drawn_{false};
     std::optional<animation::Controller> ctrl_drag_before_; // document before the held drag
     std::size_t ctrl_events_drawn_{0}; // clip markers listed in the Events section last frame (ADR-0579)

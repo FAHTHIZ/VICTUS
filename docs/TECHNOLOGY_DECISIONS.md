@@ -8729,6 +8729,16 @@ Panels, inspectors and gizmos get a read-only scene: `create`, `destroy` and the
 
 **Consequences:** Editor tools for plugin data no longer need a fork of Studio. Not covered: interactive (draggable) gizmo handles, custom asset types and editors, viewport input, docking a panel at a chosen place, and custom widgets beyond the fixed set. Plugin code is trusted native code as before. Tests: "plugin: gamut.editor.2 panels, inspectors, gizmos and component types; gamut.components.1 data" and "studio plugins: editor plugins add undoable commands; Play loads player copies".
 
+### ADR-1067: Retargeting section and explicit bone map
+
+**Status:** Accepted (2026-12-24). Partly closes audit A3 (docs/STUDIO_GAP_AUDIT.md). Builds on ADR-0075 (retargeting by bone name) and ADR-0607 (Animation window).
+
+**Context.** An Animator could already borrow another model's clips through `clip_source`, but bones matched by name only and Studio showed nothing about the match: a rig named differently (or with an extra bone that grabbed the wrong source) silently lost motion, and the explicit `RetargetOptions::bone_map` of the engine API was unreachable from a scene. Unity's Humanoid avatar mapping, Unreal's IK Retargeter chain map and Godot's BoneMap all let the user see and fix the match.
+
+**Decision.** `AnimatorComponent` gets a serialized `bone_map` string, `"Target=Source"` pairs separated by `;` or new lines (`animation::parse_bone_map` / `format_bone_map`; the last entry for a target bone wins, malformed entries are skipped, and a source name the clip source lacks, such as `-`, leaves the target bone unmapped). The runtime retarget cache, the scene validator and Studio all parse it into `RetargetOptions::bone_map`, and the cache key includes it, so an edit rebuilds the retargeted set on the next update. The Animation window has a Retargeting section: a Clip source picker over the project's models, "N of M bones mapped, K of L clips added", a filterable table of model bones with a per-bone source combo (Match by name, unmapped, or any source bone; explicit entries are tagged), and Clear Bone Map. Each change is one undoable scene edit (`Editor::set_clip_source`, `set_retarget_bone`, `clear_retarget_bone_map`; `Editor::retarget_view` is the same data for tests and tools). Editing is off during play and Animation previews, whose restore would undo it.
+
+**Consequences.** A3 is still Partial: there is no humanoid pose fix-up (T-pose versus A-pose rest correction beyond the per-bone world rest difference), no chain-level mapping, no batch retarget to new clip assets (clips are baked at run time per Animator), no side-by-side preview of source and target, and the view's cache is keyed on the Animator fields only, so a re-imported model shows its new bones after the Animator changes or Studio reopens. Evidence: `gamut_animation_tests` "retarget: Animator bone_map text parses, round-trips and overrides name matching (ADR-1067)" and `gamut_studio_tests` "studio animation: the Retargeting section maps a clip source's bones with an undoable bone map (ADR-1067)".
+
 ### ADR-1066: High contrast Studio theme
 
 **Status:** Accepted (2026-12-24). Partly closes audit U7 (docs/STUDIO_GAP_AUDIT.md). Builds on ADR-0503 (preferences) and the design tokens in `engine/ui/include/gamut/ui/style.hpp`.

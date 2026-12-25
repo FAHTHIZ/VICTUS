@@ -196,6 +196,9 @@ struct AnimatorComponent {
     // Optional model whose clips are retargeted onto `model` by bone name (retarget.hpp,
     // ADR-0075); `model`'s own clips win on name clashes. Nil: only `model`'s clips.
     Uuid clip_source;
+    // Explicit retarget bone map (ADR-1067): "TargetBone=SourceBone" pairs separated by ';' or
+    // new lines, checked before name matching (RetargetOptions::bone_map). Empty: names only.
+    std::string bone_map;
     std::string clip;        // clip to play; changing it cross-fades from the current clip
     std::string controller;  // optional .vanim asset path (relative to the assets folder)
     bool playing{true};

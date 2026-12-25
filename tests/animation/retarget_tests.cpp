@@ -233,3 +233,42 @@ TEST_CASE("retarget: Animator clip_source plays another model's clips on this ri
     system.invalidate(src_id); // retargeted sets involving the model are rebuilt on next use
     system.clear_cache();
 }
+
+TEST_CASE("retarget: Animator bone_map text parses, round-trips and overrides name matching (ADR-1067)") {
+    const auto parsed = parse_bone_map(" Chest = mixamorig:Spine ;bad; =x;LeftArm=-\nChest=mixamorig:Hips; ");
+    REQUIRE(parsed.size() == 2);
+    CHECK(parsed[0] == std::pair<std::string, std::string>{"LeftArm", "-"});
+    CHECK(parsed[1] == std::pair<std::string, std::string>{"Chest", "mixamorig:Hips"}); // last entry wins
+    CHECK(format_bone_map(parsed) == "LeftArm=-; Chest=mixamorig:Hips");
+    CHECK(parse_bone_map(format_bone_map(parsed)) == parsed);
+    CHECK(parse_bone_map("").empty());
+
+    // A runtime Animator follows its bone map: "LeftArm=-" leaves the arm at rest, and editing the
+    // map rebuilds the retargeted set.
+    Scene scene;
+    AnimationSystem system;
+    const Uuid src_id = Uuid::generate(), tgt_id = Uuid::generate();
+    system.add_set(src_id, source_rig());
+    system.add_set(tgt_id, target_rig());
+    const Entity root = scene.create("Character");
+    const Entity armature = scene.create("Armature", root);
+    const Entity hips = scene.create("Hips", armature);
+    const Entity spine = scene.create("spine", hips);
+    const Entity chest = scene.create("Chest", spine);
+    const Entity arm = scene.create("LeftArm", chest);
+    scene.world().get<scene::Transform>(arm)->rotation = kArmRest;
+    auto& a = scene.world().add<AnimatorComponent>(root);
+    a.model = tgt_id;
+    a.clip_source = src_id;
+    a.clip = "Wave";
+    a.crossfade = 0;
+    a.bone_map = "LeftArm=-";
+    system.update(scene, 0.5f);
+    REQUIRE(system.status(scene, root).clip == "Wave");
+    CHECK(angle_between(scene.world().get<scene::Transform>(arm)->rotation, kArmRest) < 1e-3f);
+    scene.world().get<AnimatorComponent>(root)->bone_map.clear();
+    system.update(scene, 0);
+    system.play(scene, root, "Wave", 0);
+    system.update(scene, 0.5f);
+    CHECK(angle_between(scene.world().get<scene::Transform>(arm)->rotation, kArmRest) > 0.1f);
+}
