@@ -29,6 +29,12 @@ struct RetargetOptions {
     float max_sample_rate{60.0f}; // keys per second cap when a clip has very many key times
 };
 
+// Parses AnimatorComponent::bone_map text ("Target=Source" pairs separated by ';' or new lines,
+// spaces around names trimmed, malformed or empty entries skipped) into RetargetOptions::bone_map
+// (ADR-1067).
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> parse_bone_map(std::string_view text);
+// The inverse: "Target=Source; Target2=Source2".
+[[nodiscard]] std::string format_bone_map(std::span<const std::pair<std::string, std::string>> map);
 // "mixamorig:LeftUpLeg" -> "leftupleg", "Armature|Left_Arm" -> "leftarm".
 [[nodiscard]] std::string normalize_bone_name(std::string_view name);
 

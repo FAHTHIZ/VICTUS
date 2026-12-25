@@ -6113,3 +6113,54 @@ TEST_CASE("studio controller graph: copy, paste and duplicate states (ADR-0985)"
     io.AddMousePosEvent(-1000, -1000);
     h.frames(1);
 }
+
+TEST_CASE("studio animation: the Retargeting section maps a clip source's bones with an undoable bone map (ADR-1067)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Retarget", "Retarget", "3d").ok());
+    h.frames(2);
+    scene::Scene& s = h.ed->edit_scene();
+    const scene::Entity robot = s.find_by_name("Robot");
+    REQUIRE_FALSE(robot.is_null());
+    const Uuid model = s.world().get<animation::AnimatorComponent>(robot)->model;
+    REQUIRE_FALSE(model.is_nil());
+    CHECK_FALSE(h.ed->retarget_view(robot).problem.empty()); // no clip source yet
+    CHECK_FALSE(h.ed->set_clip_source(robot, Uuid::generate()).ok()); // not a model asset
+
+    // The robot borrowing its own clips maps every bone by name.
+    REQUIRE(h.ed->set_clip_source(robot, model).ok());
+    CHECK(s.world().get<animation::AnimatorComponent>(robot)->clip_source == model);
+    auto v = h.ed->retarget_view(robot);
+    INFO(v.problem);
+    REQUIRE(v.problem.empty());
+    REQUIRE(v.target.size() >= 2);
+    CHECK(v.mapped == v.target.size());
+    CHECK(v.new_clips == 0);
+    CHECK(std::ranges::none_of(v.fixed, [](std::uint8_t f) { return f != 0; }));
+
+    // Unmap one bone, then drive a second from the first's source bone; each is one undo step.
+    const std::string a = v.target[0], b = v.target[1];
+    REQUIRE(h.ed->set_retarget_bone(robot, a, "-").ok());
+    v = h.ed->retarget_view(robot);
+    CHECK(v.mapped == v.target.size() - 1);
+    CHECK(v.map[0] == -1);
+    CHECK(v.fixed[0] == 1);
+    REQUIRE(h.ed->set_retarget_bone(robot, b, a).ok());
+    v = h.ed->retarget_view(robot);
+    CHECK(v.source[static_cast<std::size_t>(v.map[1])] == a);
+    CHECK(s.world().get<animation::AnimatorComponent>(robot)->bone_map == a + "=-; " + b + "=" + a);
+    CHECK_FALSE(h.ed->set_retarget_bone(robot, "x=y", "z").ok());
+    h.ed->set_show_animation(true);
+    h.ed->select(robot);
+    h.frames(2); // the section draws
+    h.ed->undo();
+    CHECK(s.world().get<animation::AnimatorComponent>(robot)->bone_map == a + "=-");
+    REQUIRE(h.ed->clear_retarget_bone_map(robot).ok());
+    CHECK(h.ed->retarget_view(robot).mapped == v.target.size());
+    h.ed->undo();
+    h.ed->undo();
+    CHECK(s.world().get<animation::AnimatorComponent>(robot)->bone_map.empty());
+    h.ed->undo();
+    CHECK(s.world().get<animation::AnimatorComponent>(robot)->clip_source.is_nil());
+}

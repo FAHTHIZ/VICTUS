@@ -63,6 +63,7 @@ add_library(gamut_editor_core STATIC
     src/play_settings.cpp
     src/theme.cpp
     src/extra_viewports.cpp
+    src/retarget_panel.cpp
     src/material_preview.cpp
     src/scene_visibility.cpp
     src/string_tables_panel.cpp

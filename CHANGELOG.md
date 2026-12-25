@@ -10,6 +10,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 - Fixed: the web player did not build because the RenderDoc header stops on unknown platforms; web builds now report that GPU capture is unavailable (ADR-0979).
+- The Animation window has a Retargeting section: pick the model whose clips a character borrows, see how many bones match, and fix any bone with an explicit bone map (new `bone_map` field on the Animator, also read by the runtime and the validator); every change is undoable (ADR-1067).
 - Studio has a High Contrast theme (View > Theme or the Command Palette): black panels, white text, outlined fields and buttons and yellow focus and selection, with every text colour at least 7:1 against its background; the choice is remembered (ADR-1066).
 - Studio has extra viewports: Window > Viewport 2-4 open more views of the scene, each with its own camera (perspective or a Top/Front/Side orthographic view), click to select and F to frame, and Window > Quad View splits the viewport into the main view plus Top, Front and Right; open views are remembered per project (ADR-1065).
 - Fixed: the Windows build of the GPU tests failed on a warning about a local `W`/`H` hiding the file's globals in the hair strand test.
