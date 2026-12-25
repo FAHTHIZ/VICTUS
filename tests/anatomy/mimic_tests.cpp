@@ -972,7 +972,7 @@ TEST_CASE("MIMIC: every exported clip frame skins without exploding and sockets 
     }
     const std::size_t nj = b.joints.size();
     // Dominant joint per vertex, for the "no exploded vertices" bound.
-    std::vector<std::uint8_t> dom(b.positions.size());
+    std::vector<std::uint16_t> dom(b.positions.size());
     for (std::size_t v = 0; v < b.positions.size(); ++v) {
         int k = 0;
         for (int i = 1; i < 4; ++i)
