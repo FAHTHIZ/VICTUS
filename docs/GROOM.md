@@ -113,6 +113,7 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Substep-consistent solver: DFTL and bend reactions summed per substep, energy-free hair friction (ADR-1111) | done |
 | Flyaways: sparse break-away layer with lift, wander, frizz and loose sim settings (ADR-1112) | done |
 | Curve widths deal strands as locks; MIMIC lock widths drive hair density (ADR-1113) | done |
+| MIMIC fibre roots cover lock patches; parting is a line (ADR-1114) | done |
 | Behaviour presets per hair type and length; wet hair for motion, shape and shading (ADR-1109) | done |
 | Guide brushes: comb, cut, length, lift, smooth, puff, clump, curl, straighten, frizz, relax, density paint (ADR-1108) | done |
 | Studio: in-panel preview, viewport brush tool, live LOD readout | planned |

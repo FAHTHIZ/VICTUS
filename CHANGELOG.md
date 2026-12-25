@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Fixed: MIMIC fibre hair no longer shows a bald strip at the parting or bare rows between locks; each fibre roots anywhere in its lock's patch of scalp and stops just short of the part line (ADR-1114).
 - Added: per-curve widths for `layer_from_curves`. Strands are dealt to curves in proportion to width and stay with their lock, and MIMIC Human hair locks pass their card widths, so hairline locks stay fine and crown locks full (ADR-1113).
 - Added: groom flyaways. `make_flyaways` builds a sparse layer of fine stray hairs that follow the base hair, then break away and arc off the mass, with lift, wander, frizz, width and seed controls, plus looser simulation settings from `flyaway_sim` (ADR-1112).
 - Fixed: hair moved more with more simulation substeps. Soft hair at rest flailed at up to 4.9 m/s from 4 substeps up, because the length-damping reaction used only the last iteration's fix and the bend pull had no reaction. Both now sum over the substep: hair at rest stays under 0.16 mm/s and swings alike at 1 to 8 substeps, and hair friction no longer adds energy (ADR-1111).

@@ -720,4 +720,5 @@ written down below as an interface request instead of being changed quietly.
 - 2026-12-25: ADR-0793 structural facial ageing (`face_age`: jowls, malar descent, thin lips, eye bags, brow and tip droop, temple hollows).
 - 2026-12-25: ADR-0794 design tools: `blend`, `mix`, `inherit` / `inherit_look` (children and siblings), `mirror`, `exaggerate`, feature-masked `randomize`, and the matching `gamut body` flags.
 - 2026-12-25: ADR-1110 (M9 engine strand simulation, partly): `grow_hair_locks` exports the lock spines; `groom::layer_from_curves` turns them into bound, simulated engine guides.
+- 2026-12-25: ADR-1114: fibre roots fill each lock's patch of scalp, so the first review renders' 2-3 cm bald parting strip is now a 1-2 mm line.
 - 2026-12-25: ADR-1113: lock card widths now drive strand density through `CurveSet::widths`, and strands stay with their lock; ADR-1111 makes the guide simulation behave the same at any substep count, and ADR-1112 adds break-away flyaways for any groom, MIMIC hair included.

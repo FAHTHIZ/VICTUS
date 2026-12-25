@@ -701,6 +701,8 @@ struct Grown {
     Frame F;
     Sdf sdf;
     int head{-1}, neck{-1}, chest{-1};
+    bool parted{false}; // a side parting or a fall: fibres must not cross part_x (ADR-1114)
+    float part_x{0};    // the parting (head mm)
 };
 
 // The scalp groom's growth (ADR-0622, ADR-0638): deterministic for a body's skin and options, and
@@ -1119,6 +1121,8 @@ bool grow_cards(const Body& body, const HairOptions& options, Grown& grown_out) 
     grown_out.F = F;
     grown_out.sdf = sdf;
     grown_out.head = head, grown_out.neck = neck, grown_out.chest = chest;
+    grown_out.parted = st.flow == Flow::SidePart || st.flow == Flow::Fall;
+    grown_out.part_x = st.part_x;
     return true;
 }
 } // namespace
@@ -1417,6 +1421,44 @@ bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& 
             const Vec3 col = grey ? Vec3{0.62f, 0.6f, 0.56f} : base * bright;
             const float rad0 = r_root * (0.85f + 0.3f * frand(fs));
             const int pts = std::max(4, int(std::ceil(len / seg_len)) + 1);
+            // Root footprint (ADR-1114): locks root about a width apart, so a fibre placed only
+            // across its lock leaves bare rows between lock roots, hidden under the mass except at a
+            // parting, where they read as a bald strip. A fibre roots anywhere in its lock's patch
+            // of scalp, up to a width back against the comb, and runs flat on the skin into the lock.
+            // At a parting it stops 0.4-0.9 mm short of the line, so the part stays a line.
+            {
+                Vec3 P0, T0, B0;
+                spine(0.0f, P0, T0, B0);
+                const Vec3 n0 = G.sdf.grad(P0);
+                const Vec3 U = unit_or((T0 - n0 * math::dot(T0, n0)) * -1.0f, Vec3{0, 0, 0});
+                const Vec3 Q0 = P0 + B0 * (lat * c.width * 1.25f);
+                float d0 = math::length(U) > 0.5f ? frand(fs) * 1.0f * c.width : 0.0f;
+                if (G.parted && d0 > 0 && std::abs(U.x) > 0.05f) {
+                    const Vec3 q0 = (Q0 - G.F.eyes) / mm;
+                    const float dp = q0.x - G.part_x;
+                    const float on = (1.0f - smooth(-30.0f, -80.0f, q0.z)) * smooth(0.25f, 0.55f, n0.y);
+                    const float gap = (0.4f + 0.5f * frand(fs)) * (dp > 0 ? 1.0f : -1.0f);
+                    // Locks beside the part reach all the way to it (the strip is up to two
+                    // lock spacings wide where the comb runs mostly backward).
+                    if (on > 0.3f && U.x * dp < 0 && std::abs(dp) < 2.5f * c.width / mm)
+                        d0 = std::max(d0, frand(fs) * std::min((std::abs(dp) - std::abs(gap)) / std::abs(U.x) * mm, 30.0f * mm));
+                    const float dpe = dp + U.x * d0 / mm;
+                    if (on > 0.3f && U.x * dp < 0 && (dpe * dp <= 0 || std::abs(dpe) < std::abs(gap)))
+                        d0 = std::max(0.0f, (gap - dp) / U.x * mm);
+                }
+                const int k = d0 > 0.25f * mm ? int(std::ceil(d0 / seg_len)) : 0;
+                for (int i = 0; i < k; ++i) {
+                    Vec3 Q = Q0 + U * (d0 * (1.0f - float(i) / float(k)));
+                    for (int it = 0; it < 2; ++it) Q = Q - G.sdf.grad(Q) * (G.sdf.sample(Q) - 0.25f * mm);
+                    out.points.push_back(Q);
+                    out.radius.push_back(rad0);
+                    std::array<std::uint8_t, 4> j{};
+                    std::array<float, 4> wt{};
+                    weights_at(Q, j, wt);
+                    out.skin_joints.push_back(j);
+                    out.skin_weights.push_back(wt);
+                }
+            }
             for (int i = 0; i < pts; ++i) {
                 const float sl = len * float(i) / float(pts - 1), t = sl / L; // t: along the lock
                 Vec3 P, T, B;
