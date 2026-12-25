@@ -75,7 +75,9 @@ jobs:
   build:
     needs: [check, web]
     strategy:
-      fail-fast: true
+      # Every platform runs to the end, so one failing (or flaky) test shows all platforms'
+      # failures in the same run instead of cancelling the others after half an hour.
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
