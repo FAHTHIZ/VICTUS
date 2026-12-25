@@ -109,7 +109,8 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | All-region proof on a head: scalp, brows, lashes, moustache, beard, sideburns, body | planned |
 | Skin binding: grow on the character mesh, roots follow skinned triangles (ADR-0974) | done |
 | Studio Hair panel: looks, regions, colours, shape, sim and shading controls, per-region cost and warnings (ADR-0568) | done |
-| Studio: in-panel preview, comb and cut brushes, live LOD readout | planned |
+| Guide brushes: comb, cut, length, lift, smooth, puff, clump, curl, straighten, frizz, relax, density paint (ADR-1108) | done |
+| Studio: in-panel preview, viewport brush tool, live LOD readout | planned |
 | Head follow, grid hair friction, sag-free styling, body capsules (ADR-0981) | done |
 | Roots follow morph targets and expressions (ADR-0991) | done |
 | Volume preservation (grid pressure solve) | tried, not adopted (ADR-0991); needs strand-space density targets |
