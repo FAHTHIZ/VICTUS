@@ -86,6 +86,13 @@ void lock_strands(Layer& layer, const std::vector<float>& width, double total) {
         layer.strands[k] = s;
     }
     for (std::size_t i = n; i > 1; --i) std::swap(layer.strands[i - 1], layer.strands[static_cast<std::size_t>(next() % i)]);
+    // Sub-clumps inside each lock (ADR-1125): the strands share their lock's frame, so the disc
+    // offsets place them relative to each other.
+    if (layer.style.sub_clump > 0) {
+        std::vector<Vec3> roots(n);
+        for (std::size_t k = 0; k < n; ++k) roots[k] = layer.guides[layer.strands[k].guides[0]].root + layer.strands[k].offset;
+        assign_sub_clumps(layer, roots);
+    }
 }
 
 } // namespace

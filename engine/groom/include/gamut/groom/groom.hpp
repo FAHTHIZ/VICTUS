@@ -50,7 +50,7 @@ struct Style {
     float length{0.07f};           // metres
     float length_variation{0.25f}; // strands are shortened by up to this fraction
     float root_width{0.00009f}, tip_width{0.00003f};
-    std::uint32_t segments{12};    // per guide (points = segments + 1), 1..64
+    std::uint32_t segments{12};    // per guide (points = segments + 1), 1..kMaxGuideSegments (128)
     // Render strand segments (ADR-1120): 0 renders strands at the guides' resolution. Strands
     // resample their guides, so tight curls can be drawn with up to kMaxRenderSegments while the
     // simulation keeps few points.
@@ -78,6 +78,8 @@ struct Style {
 };
 
 inline constexpr std::uint32_t kMaxRenderSegments = 255;
+// Guide segments (ADR-1127: 128, so tightly curled imported locks keep their curl).
+inline constexpr std::uint32_t kMaxGuideSegments = 128;
 // Segments of a render strand: render_segments, or segments when 0.
 [[nodiscard]] inline std::uint32_t strand_segments(const Style& s) noexcept { return s.render_segments ? s.render_segments : s.segments; }
 
@@ -139,6 +141,10 @@ struct Groom {
 // Grows guides on `surface` from the style, then cooks the render strands.
 [[nodiscard]] Result<Layer> grow_layer(const Surface& surface, Region region, const Style& style, std::uint32_t seed,
                                        std::string name = {});
+// Points every strand at its sub-clump seed (ADR-1125; Strand::sub_seed) from the strands' root
+// positions (`roots`, one per strand; only distances within a guide clump matter). build_strands
+// calls it; code that deals its own strands calls it after.
+void assign_sub_clumps(Layer& layer, std::span<const math::Vec3> roots);
 // Cooks render strands for a layer whose guides are set (grown, loaded or authored).
 [[nodiscard]] Result<void> build_strands(Layer& layer, const Surface& surface);
 

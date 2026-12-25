@@ -1593,6 +1593,20 @@ bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& 
     return out.fibres() > 0;
 }
 
+HairTexture hair_texture(const HairOptions& options) noexcept {
+    HairTexture t;
+    if (options.style == HairStyle::None) return t;
+    const HairShape g = options.shape.clamped();
+    const StyleSpec st = spec(options.style);
+    t.curl = std::clamp(st.curl + g.curl, 0.0f, 1.0f);
+    t.curl_radius_mm = st.curl_r * g.curl_size;
+    t.wave_mm = st.curl_wave * g.curl_size;
+    t.flatness = std::clamp(1.0f - st.curl_flat, 0.0f, 1.0f);
+    t.clump = g.clump, t.frizz = g.frizz;
+    t.length_mm = st.length * std::clamp(options.length_scale, 0.3f, 2.0f);
+    return t;
+}
+
 bool grow_hair_locks(const Body& body, const HairOptions& options, HairLocks& out) {
     out = {};
     Grown G;

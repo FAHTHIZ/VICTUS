@@ -81,6 +81,10 @@ ADR-1124. Wavy hair waves in a plane: `Style::curl_flatness` (0 a round helix, 1
 
 ADR-1125. Real hair clumps at more than one scale: wet or oiled hair, curls and locks form small strand groups inside the larger shapes. `Style::sub_clump` (0..1), `sub_clump_shape` (the pull's growth along the strand, like `clump_shape`) and `sub_clump_size` (metres across) add a second level: seed strands are thrown a sub-clump size apart inside each guide clump and every strand pulls toward its nearest seed's interpolated curve, so the groups follow the guides' fan-out and converge at the tips (a 2.5 cm test: nearest-tip spacing 6.6 mm loose, 0.8 mm sub-clumped). Roots never move. GPU records carry the seed index (five vec4s per strand); the shader samples the seed's curve.
 
+## MIMIC hairstyles
+
+`mimic_groom(body, hair)` (ADR-1127) grows the MIMIC Human hairstyle's locks, takes the skin above the hairline as the scalp and returns a groom with `strands_per_cm2` strands per cm² (150 by default). The style comes from `hair_texture`: clumping, sub-clumps, curl flatness and afro strand curl follow the MIMIC curl, and the root and tip colours follow the hair shape. Guides keep at least six points per curl turn, up to `kMaxGuideSegments` (128).
+
 ## Rendering
 
 ADR-0369. Strands render through the existing skinned-instance path:
@@ -154,6 +158,7 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Planar S-waves: `curl_flatness` 0 helix .. 1 flat wave, CPU and GPU (ADR-1124) | done |
 | Two-level clumping: sub-clumps toward seed strands inside guide clumps, CPU and GPU (ADR-1125) | done |
 | Wind eddies: divergence-free travelling turbulence sampled per point (ADR-1126) | done |
+| MIMIC hairstyle to strand groom in one call (`mimic_groom`, ADR-1127) | done |
 | Behaviour presets per hair type and length; wet hair for motion, shape and shading (ADR-1109) | done |
 | Guide brushes: comb, cut, length, lift, smooth, puff, clump, curl, straighten, frizz, relax, density paint (ADR-1108) | done |
 | Studio: in-panel preview, viewport brush tool, live LOD readout | planned |
