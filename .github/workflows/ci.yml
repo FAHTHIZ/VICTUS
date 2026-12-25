@@ -343,8 +343,10 @@ jobs:
             export GAMUT_REQUIRE_GPU=1 GAMUT_REQUIRE_GPU_TIMING=1 SDL_VIDEO_DRIVER=offscreen
             ./build/bin/gamut_gpu_tests
           else
-            ./build/bin/gamut_gpu_tests -tc="rhi gpu timing*" -s | grep -E "MESSAGE|test cases|Status" || true
-            ./build/bin/gamut_gpu_tests -tc="rhi gpu timing*"
+            status=0
+            ./build/bin/gamut_gpu_tests -tc="rhi gpu timing*" -s > gpu_timing.log 2>&1 || status=$?
+            grep -E "MESSAGE|ERROR|test cases|Status" gpu_timing.log || true
+            exit $status
           fi
       - name: Per-pass GPU times in gamut run --profile
         if: runner.os == 'Linux'
