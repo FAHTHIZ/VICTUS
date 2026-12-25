@@ -10731,3 +10731,13 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** Off by default, so existing grooms are unchanged; with it on the deform does a second curve blend per point. Roots are bit-identical to the unclumped groom. In the test, nearest-tip spacing falls from 6.6 mm to 0.8 mm at full strength with 493 sub-clumps over 3000 strands.
 
+### ADR-1126: Wind eddies for hair
+
+**Status:** Accepted (2026-12-25).
+
+**Context:** Hair wind was one velocity per guide with two sine gusts. Every point of a guide felt the same air and neighbouring guides gusted out of step, so wind shook the groom strand by strand instead of moving through it the way real gusts roll across a head of hair.
+
+**Decision:** `SimSettings::wind_eddy` (RMS as a fraction of the wind speed) and `wind_eddy_scale` (largest eddy, metres) add a velocity field sampled at every point each substep. It is five Fourier modes \\(\\mathbf v = \\sum_i a_i \\cos(\\mathbf k_i \\cdot \\mathbf x' + \\varphi_i + \\omega_i t)\\,\\hat{\\mathbf e}_i\\) with \\(\\hat{\\mathbf e}_i \\perp \\mathbf k_i\\), so the field is exactly divergence-free; directions follow a golden spiral, wavelengths fall by 1.7 per mode to an eighth of the scale, and amplitudes follow Kolmogorov's \\(\\lambda^{1/3}\\). Positions are taken in the frame moving with the mean wind, \\(\\mathbf x' = \\mathbf x - \\mathbf U t\\) (Taylor's frozen turbulence), and each mode decorrelates at its turnover rate \\(u_i / \\lambda_i\\). `wind_at(settings, x, t)` exposes the field. `GroomComponent::wind_eddy` (default 0.3) drives it in the runtime, and the hair panel shows it as Eddies.
+
+**Consequences:** The test measures RMS within 1 % of the requested value, divergence 0.03 % of the velocity gradient, a 1 cm velocity difference about a third of a 1.2 m one, and a field followed with the wind changing 6 times less than at a fixed point. In the simulation the spread of tip motion about the groom's mean goes from 0.0002 m/s (uniform wind) to 0.25 m/s, with no extra stretch. Each point costs five cosines per substep, only while eddies and wind are on.
+

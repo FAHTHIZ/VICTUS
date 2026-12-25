@@ -39,6 +39,8 @@ void register_components() {
             .field(&G::wind, "wind", {.speed = 0.01f, .tooltip = "World-space wind, m/s"})
             .field(&G::scene_wind, "scene_wind",
                    {.min = 0, .max = 4, .speed = 0.01f, .tooltip = "How much the scene wind, its gusts and wind zones move this hair (0 = only Wind)"})
+            .field(&G::wind_eddy, "wind_eddy",
+                   {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Eddies carried by the wind, as a fraction of its speed (0 = uniform wind)"})
             .field(&G::gravity, "gravity", {.min = 0, .max = 4, .speed = 0.01f})
             .field(&G::quality, "quality",
                    {.min = 0.1f, .max = 4, .speed = 0.01f, .tooltip = "LOD bias: higher keeps full detail further away"})

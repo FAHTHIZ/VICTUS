@@ -38,6 +38,12 @@ struct SimSettings {
     math::Vec3 gravity{0, -9.81f, 0};
     math::Vec3 wind{0, 0, 0};        // m/s
     float wind_turbulence{0.35f};    // 0..1 gusting
+    // Eddies (ADR-1126): a divergence-free field of travelling vortices, RMS `wind_eddy` x the wind
+    // speed, largest eddy `wind_eddy_scale` metres across, carried along with the wind (frozen
+    // turbulence) and sampled at every point, so gusts ripple through the groom instead of
+    // shaking each guide on its own. 0 = off.
+    float wind_eddy{0.0f};
+    float wind_eddy_scale{0.35f};
     float drag{2.0f};                // 1/s pull of the point velocity toward the wind
     float damping{2.5f};             // 1/s velocity loss
     float global_stiffness{0.02f};   // per reference substep pull toward the rest pose at the root (0..1)
@@ -76,6 +82,10 @@ struct SimStats {
     float max_penetration{0}; // worst collider penetration after the last step (metres)
     bool reset{false};      // the last step teleported back to rest
 };
+
+// Wind velocity at world point `x` and time `t` (m/s): `settings.wind` plus its eddies (ADR-1126).
+// The eddies are a sum of divergence-free Fourier modes with Kolmogorov amplitudes.
+[[nodiscard]] math::Vec3 wind_at(const SimSettings& settings, math::Vec3 x, float t) noexcept;
 
 class GuideSim {
 public:

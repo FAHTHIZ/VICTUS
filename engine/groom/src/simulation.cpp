@@ -231,6 +231,37 @@ void integrate_row(float* GAMUT_R px, float* GAMUT_R py, float* GAMUT_R pz, floa
 
 #undef GAMUT_R
 
+// Eddy modes (ADR-1126): directions on a golden spiral, wavelengths falling by 1.7 per mode,
+// amplitudes as the Kolmogorov velocity scaling (lambda^(1/3)), normalised to unit RMS.
+constexpr int kEddyModes = 5; // smallest about an eighth of the scale: hair-sized detail, no noise
+struct EddyMode {
+    Vec3 n, v; // unit wave direction, unit velocity direction (perpendicular: divergence-free)
+    float k, a, phase; // wavenumber per scale unit, amplitude, phase
+};
+struct EddyModes {
+    EddyMode m[kEddyModes];
+    EddyModes() {
+        float norm = 0;
+        for (int i = 0; i < kEddyModes; ++i) {
+            const float z = 1.0f - 2.0f * (static_cast<float>(i) + 0.5f) / kEddyModes;
+            const float r = std::sqrt(std::max(0.0f, 1.0f - z * z)), ph = 2.39996323f * static_cast<float>(i);
+            const Vec3 n{r * std::cos(ph), z, r * std::sin(ph)};
+            const Vec3 a = std::abs(n.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0};
+            const Vec3 e1 = math::normalize(math::cross(n, a)), e2 = math::cross(n, e1);
+            const float tw = 1.3f + 2.1f * static_cast<float>(i);
+            const float lambda = std::pow(1.0f / 1.7f, static_cast<float>(i));
+            m[i] = {n, e1 * std::cos(tw) + e2 * std::sin(tw), 6.2831853f / lambda, std::cbrt(lambda), 0.7f + 1.9f * static_cast<float>(i)};
+            norm += 0.5f * m[i].a * m[i].a;
+        }
+        const float inv = 1.0f / std::sqrt(norm);
+        for (EddyMode& e : m) e.a *= inv;
+    }
+};
+const EddyModes& eddy_modes() {
+    static const EddyModes modes;
+    return modes;
+}
+
 // Whether `p` is inside any collider (margin 0): collide() would push it.
 bool near_collider(Vec3 p, std::span<const Sphere> spheres, std::span<const Capsule> capsules, const FieldRef& field) noexcept {
     if (field.field) {
@@ -540,6 +571,20 @@ void GuideSim::step(float dt, std::span<const Attachment> roots, const SimSettin
         }
 }
 
+Vec3 wind_at(const SimSettings& s, Vec3 x, float t) noexcept {
+    const float speed = math::length(s.wind);
+    if (!(s.wind_eddy > 0) || !(speed > 0) || !(s.wind_eddy_scale > 0)) return s.wind;
+    // Frozen turbulence: the field drifts with the mean wind and decorrelates as each eddy turns
+    // over (rate u_k / lambda_k: its own velocity across its own size), slower than it is carried past.
+    const float inv = 1.0f / s.wind_eddy_scale;
+    const Vec3 xs = (x - s.wind * t) * inv;
+    const float tau = speed * t * inv;
+    Vec3 v{};
+    for (const EddyMode& e : eddy_modes().m)
+        v = v + e.v * (e.a * std::cos(e.k * math::dot(e.n, xs) + e.phase + e.k * e.a * (s.wind_eddy * 0.15915494f) * tau));
+    return s.wind + v * (s.wind_eddy * speed);
+}
+
 void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSettings& s, std::span<const Sphere> spheres,
                        std::span<const Capsule> capsules, std::size_t g0, std::size_t g1) {
     const float keep = std::exp(-std::max(s.damping, 0.0f) * h);
@@ -570,7 +615,7 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
     constexpr std::size_t kL = kLanes;
     const std::size_t per = per_;
     thread_local std::vector<float> scratch;
-    constexpr std::size_t kArrays = 19;
+    constexpr std::size_t kArrays = 22;
     scratch.assign(kArrays * per * kL, 0.0f);
     float* const base = scratch.data();
     const auto arr = [&](std::size_t k) { return base + k * per * kL; };
@@ -580,6 +625,8 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
     float *dx = arr(12), *dy = arr(13), *dz = arr(14);  // its direction
     float *fx = arr(15), *fy = arr(16), *fz = arr(17);  // FTL fix (DFTL)
     float* seg = arr(18);                               // rest length, scaled
+    float *ewx = arr(19), *ewy = arr(20), *ewz = arr(21); // per-point wind with eddies (ADR-1126), x h
+    const bool eddies = windy && s.wind_eddy > 0 && s.wind_eddy_scale > 0;
     for (std::size_t b0 = g0; b0 < g1; b0 += kL) {
         const std::size_t lanes = std::min(kL, g1 - b0);
         float wx[kL]{}, wy[kL]{}, wz[kL]{};
@@ -671,9 +718,19 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
             }
         // Integrate (Verlet with damping, gravity, wind drag). Without wind the drag term is
         // skipped (drag 0 adds exactly nothing: (w - v) * 0 = 0).
+        if (eddies) // the lane's gusting wind plus the eddies at each point
+            for (std::size_t j = 1; j < per; ++j)
+                for (std::size_t l = 0; l < kL; ++l) {
+                    const std::size_t k = j * kL + l;
+                    const Vec3 e = wind_at(s, {px[k], py[k], pz[k]}, t) - s.wind;
+                    ewx[k] = wx[l] + e.x * h, ewy[k] = wy[l] + e.y * h, ewz[k] = wz[l] + e.z * h;
+                }
         for (std::size_t j = 1; j < per; ++j) {
             const std::size_t o = j * kL;
-            integrate_row(px + o, py + o, pz + o, qx + o, qy + o, qz + o, wx, wy, wz, keep, windy ? drag : 0.0f, vmax, gh2);
+            if (eddies)
+                integrate_row(px + o, py + o, pz + o, qx + o, qy + o, qz + o, ewx + o, ewy + o, ewz + o, keep, drag, vmax, gh2);
+            else
+                integrate_row(px + o, py + o, pz + o, qx + o, qy + o, qz + o, wx, wy, wz, keep, windy ? drag : 0.0f, vmax, gh2);
         }
         // Held rows sit on the attached pose; their fix is zero, so they add no DFTL reaction.
         const auto hold = [&](std::size_t j) {
