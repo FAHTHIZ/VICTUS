@@ -21,6 +21,7 @@
 #include "gamut/core/profiler.hpp"
 #include <unordered_set>
 #include "gamut/gameplay/capture.hpp"
+#include "gamut/gameplay/data_table.hpp"
 #include "gamut/gameplay/dialogue.hpp"
 #include "gamut/audio/audio.hpp"
 #include "gamut/physics/physics.hpp"
@@ -294,6 +295,13 @@ struct ScriptHost::Impl {
     // String tables behind `loc` and keyed UiText: read on first use, kept across scene loads
     // so loc.set_locale lasts for the session.
     std::shared_ptr<gameui::Localization> localization;
+    // Data tables behind `data.*` (ADR-1153), by assets-relative path; read again when the
+    // file's modification time changes, so edits show up while the game runs.
+    struct DataTableEntry {
+        std::filesystem::file_time_type mtime{};
+        std::shared_ptr<const gameplay::DataTable> table;
+    };
+    std::unordered_map<std::string, DataTableEntry> data_tables;
     gameui::Localization& loc() {
         if (!localization) {
             localization = options.assets_root.empty()
@@ -1004,6 +1012,10 @@ int entity_audio_occlusion(lua_State* L);
 int audio_acoustics(lua_State* L);
 
 // bind_save.cpp
+int data_get(lua_State* L);
+int data_rows(lua_State* L);
+int data_keys(lua_State* L);
+int data_columns(lua_State* L);
 int save_available(lua_State* L);
 int save_version(lua_State* L);
 int save_write(lua_State* L);

@@ -11076,3 +11076,15 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 **Alternatives:** a force-directed layout (looks organic, but jitters and is harder to read than columns for a tree-like question); reusing the node-graph editor widget (pan and zoom for free, but it is built around editable pins and links, not a read-only view); a live index updated on file events (always fresh, but the index build is cheap enough to redo on open or Refresh).
 
 **Consequences:** the chain of users and dependencies of any project file is visible and navigable in one panel, and the graph builder is unit tested without a window. Limits are listed in docs/KNOWN_LIMITATIONS.md (UI-thread rebuild, 200-node cap, no pan/zoom, text files only).
+
+### ADR-1153: Data tables
+
+**Status:** Accepted (2026-12-25). ROADMAP "data tables" in the day-to-day Studio gaps; adds script API 1.3 (ADR-0155 versioning).
+
+**Context:** game data (weapon stats, enemy waves, shop prices, level lists) lived in Luau tables or JSON written by hand, which designers cannot edit in the spreadsheet they already use and which nothing checks until the game runs. Unreal Engine's DataTables (rows of a struct, imported from CSV or JSON) and Unity's ScriptableObject/CSV workflows show the expected shape: typed rows keyed by name, edited outside code, validated by the editor.
+
+**Decision:** a `.vtable` asset kind (`AssetKind::DataTable`) whose file is RFC 4180 CSV. The header names the columns and optionally types them (`damage:int`; `string`, `int`, `number`, `bool`, `asset`), the first column is a unique string key and an empty cell is the type's default. `gameplay::parse_data_table` checks the whole file and reports the first problem with its real file line (quoted line breaks counted); `write_data_table` writes CSV that reads back identically, for tools and the coming Studio editor. Scripts get `data.get/rows/keys/columns(path)`; the host caches each parsed table by path and re-reads it when the file's modification time changes. Tables ship as text in the pack like other text assets; export and `gamut check` parse every table and resolve asset cells against the asset database.
+
+**Alternatives:** JSON tables (nested values for free, but painful in spreadsheets, which is the point); per-table schema files or struct types declared in C++ like Unreal (stronger typing, but a second file to keep in step; types in the header keep a table self-describing); a binary cooked form (faster loads, but tables are small and text keeps diffs and merges readable); `.csv` as the extension (opens on double-click, but any CSV under assets/ would become a validated table).
+
+**Consequences:** designers can own game data in a spreadsheet, scripts read it by key with typed values, and mistakes surface in the Problems panel and at export instead of at run time. Limits in docs/KNOWN_LIMITATIONS.md (scalar cells only, no inheritance, no Studio grid editor yet, a fresh Luau table per call).

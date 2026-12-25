@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: Apache-2.0
+// The `data` script API over data tables on disk (ADR-1153).
+#include "gamut/script/script.hpp"
+
+#include "doctest.h"
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+using namespace gamut;
+
+namespace {
+
+struct DataDir {
+    std::filesystem::path path;
+    DataDir() {
+        path = std::filesystem::temp_directory_path() / ("gamut_data_" + Uuid::generate().to_string().substr(0, 8));
+        std::filesystem::create_directories(path / "data");
+    }
+    ~DataDir() {
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+    }
+    void write(const std::string& rel, const std::string& text) const {
+        const auto p = path / rel;
+        std::filesystem::create_directories(p.parent_path());
+        std::ofstream(p, std::ios::binary) << text;
+    }
+};
+
+std::unique_ptr<script::ScriptHost> host_for(const DataDir& d) {
+    script::HostOptions o;
+    o.assets_root = d.path;
+    auto h = script::ScriptHost::create(o);
+    REQUIRE(h.ok());
+    return std::move(h).value();
+}
+
+std::string eval_str(script::ScriptHost& h, const char* src) {
+    auto r = h.eval(src);
+    REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
+    return r->as_string_or("<not a string>");
+}
+
+std::string eval_error(script::ScriptHost& h, const char* src) {
+    auto r = h.eval(src);
+    REQUIRE_FALSE(r.ok());
+    return r.error().message;
+}
+
+} // namespace
+
+TEST_CASE("script: data API reads rows by key with typed values") {
+    DataDir d;
+    d.write("data/items.vtable", "id,name,damage:int,speed:number,two_handed:bool,icon:asset\n"
+                                 "sword,Short Sword,12,1.5,false,textures/sword.png\n"
+                                 "axe,\"Battle Axe\",20,0.75,true,\n");
+    auto host = host_for(d);
+    CHECK(eval_str(*host, "local r = data.get('data/items', 'sword') return r.name .. ':' .. r.damage .. ':' .. r.speed .. ':' .. tostring(r.two_handed) .. ':' .. r.icon") ==
+          "Short Sword:12:1.5:false:textures/sword.png");
+    CHECK(eval_str(*host, "local r = data.get('data/items.vtable', 'axe') return r.id .. tostring(r.two_handed) .. tostring(r.icon)") == "axetruenil");
+    CHECK(eval_str(*host, "return tostring(data.get('data/items', 'bow'))") == "nil");
+    CHECK(eval_str(*host, "return table.concat(data.keys('data/items'), ',')") == "sword,axe");
+    CHECK(eval_str(*host, "local n = 0 for _, r in data.rows('data/items') do n += r.damage end return tostring(n)") == "32");
+    CHECK(eval_str(*host, "local c = data.columns('data/items') return #c .. c[1].name .. c[3].type .. c[6].type") == "6idintasset");
+    CHECK(eval_str(*host, "return type(data.get('data/items', 'sword').damage)") == "number");
+}
+
+TEST_CASE("script: data API errors name the file and reload edits") {
+    DataDir d;
+    d.write("data/bad.vtable", "id,hp:int\na,ten\n");
+    d.write("data/live.vtable", "id,hp:int\na,1\n");
+    auto host = host_for(d);
+    CHECK(eval_error(*host, "return data.get('data/bad', 'a')").find("data/bad.vtable:2: hp expects a whole number") != std::string::npos);
+    CHECK(eval_error(*host, "return data.rows('data/missing')").find("data/missing.vtable") != std::string::npos);
+    CHECK(eval_error(*host, "return data.keys('../outside')").find("outside") != std::string::npos);
+    CHECK(eval_str(*host, "return tostring(data.get('data/live', 'a').hp)") == "1");
+    d.write("data/live.vtable", "id,hp:int\na,7\nb,2\n");
+    std::filesystem::last_write_time(d.path / "data/live.vtable", std::filesystem::file_time_type::clock::now() + std::chrono::seconds(5));
+    CHECK(eval_str(*host, "return data.get('data/live', 'a').hp .. #data.keys('data/live')") == "72");
+}

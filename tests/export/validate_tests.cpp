@@ -483,3 +483,27 @@ TEST_CASE("validate: localization_references lists literal keys; message_keys gr
     CHECK(t->has_message("coins"));
     CHECK_FALSE(t->has_message("menu"));
 }
+
+TEST_CASE("validate: data tables must parse and asset cells must exist (ADR-1153)") {
+    TempDir tmp("gamut_validate_data");
+    const fs::Path dir = tmp.path / "game";
+    auto created = project::Project::create(dir, "Data", "3d");
+    REQUIRE(created.ok());
+    const fs::Path assets = dir / "assets";
+    REQUIRE(fs::write_text_atomic(assets / "scripts" / "pickup.luau", "return {}\n").ok());
+    REQUIRE(fs::write_text_atomic(assets / "data" / "items.vtable", "id,hp:int,logic:asset\nsword,3,scripts/pickup.luau\naxe,4,scripts/gone.luau\nbow,1,\n").ok());
+    REQUIRE(fs::write_text_atomic(assets / "data" / "broken.vtable", "id,hp:int\na,ten\n").ok());
+    auto r = player::validate_project(*created);
+    REQUIRE(r.ok());
+    for (const auto& d : r->diagnostics) MESSAGE(d.line());
+    const auto* gone = find(*r, "data/items.vtable: row 'axe' logic: asset 'scripts/gone.luau' does not exist");
+    REQUIRE(gone);
+    CHECK(gone->severity == player::Severity::Error);
+    CHECK(gone->category == player::Category::DataTable);
+    CHECK(gone->path == "data/items.vtable");
+    CHECK_FALSE(find(*r, "scripts/pickup.luau' does not exist"));
+    const auto* broken = find(*r, "data/broken.vtable:2: hp expects a whole number, got 'ten'");
+    REQUIRE(broken);
+    CHECK(broken->category == player::Category::DataTable);
+    CHECK(std::string(player::to_string(player::Category::DataTable)) == "data table");
+}
