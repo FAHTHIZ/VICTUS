@@ -489,6 +489,10 @@ ADR-1122 (brows, lids, cheeks, nose, lips, chin, jaw line) and a four-joint tong
 TongueRoot > Tongue1 > Tongue2 > TongueTip under Jaw (ADR-1131), so faces and speech can be posed
 with bones as well as with the FACS shapes. The rest pose is unchanged. Bodies carry up to eight
 skin influences per vertex (ADR-1132); the GLB writes the second four as `JOINTS_1`/`WEIGHTS_1`.
+Add `--face-detail` for 27 more face joints (a second lip ring, inner lip corners, cheekbones,
+temples, nose wings, lid creases, under-eyes, philtrum, chin tip, jaw angles; ADR-1135): 79 face
+joints, 143 joints in the body, and the ARKit joint fit captures 62 % of the shapes' motion
+instead of 56 %. The tongue chain joins that fit, so `tongueOut` is a bone pose (ADR-1134).
 
 Strand hair: the cards above are for real-time LODs. For the engine's strand groom,
 `groom::mimic_groom(body, hair)` (ADR-1127) and `groom::mimic_face_groom(body)` (ADR-1128) build the

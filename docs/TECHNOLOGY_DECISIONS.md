@@ -10830,3 +10830,13 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** When `TongueRoot` exists the fit adds the tongue bones as six unknowns each, after the eyes. Bones whose parent chain reaches `Jaw` are treated as jaw children, so their motion composes with the jaw motion both in the fit and in `face_joint_pose`, which now poses every fitted bone generically (world target, then local through forward kinematics). `FaceJointShape` carries `tongue_translation` and `tongue_rotation`. The Jacobian row buffer is 64 entries, enough for eight influences with jaw composition.
 
 **Consequences:** `tongueOut` captures 0.83 (worst 7.2 mm) and skins to 0.81; the tip moves forward most. The mean over 52 shapes rises from 0.560 to 0.565, and the rest pose with zero weights is unchanged. Bodies without a tongue chain behave as before.
+
+### ADR-1135: Detail tier of face joints
+
+**Status:** Accepted (2026-12-25).
+
+**Context:** With the 52 face joints of ADR-1122 the joint fit of the ARKit shapes (ADR-1123) captures 56 % of the motion on average, and only 45 % for a skinned smile. Film and high-end game face rigs use far more joints, mostly around the lips, cheeks and eyes.
+
+**Decision:** `FaceJointOptions::detail` also adds `detail_face_joint_names()`: 27 joints on MediaPipe landmarks of the face. They are a second outer lip ring (`UpperLipOuter`, `LowerLipOuter`), an inner lip ring (`UpperLipInnerSide`, `LowerLipInnerSide`, `LipCornerInner`), `CheekBone`, `CheekLow`, `Temple`, `NoseSide`, `LidCrease`, `UnderEye`, `JawAngle` (each side) and `Glabella`, `Philtrum`, `ChinTip`. They get the same bump weights carved from Head or Jaw, with smaller radii. The default stays at 52 joints. The fit and `face_joint_pose` pick the tier up when it is rigged, and `translation`/`rotation` then list the 79 face joints in order. The CLI flag is `gamut body --face-joints --face-detail`.
+
+**Consequences:** 79 face joints bind 18,908 vertices without dropping any influence (largest folded weight 0.077). The rest pose is unchanged. The mean captured over 52 ARKit shapes rises from 0.560 to 0.620, with no shape worse, and the skinned smile from 0.45 to 0.59. With the tongue chain a MIMIC body has 143 joints, well inside the uint16 joint limit.

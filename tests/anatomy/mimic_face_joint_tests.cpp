@@ -336,3 +336,66 @@ TEST_CASE("MIMIC tongue joints: tongueOut is a bone pose too (ADR-1134)") {
     for (std::size_t v = 0; v < r0.size(); ++v) worst = std::max(worst, math::length(r0[v] - both.positions[v]));
     CHECK(worst < 1e-4f);
 }
+
+TEST_CASE("MIMIC detail face joints: 79 joints capture more of each ARKit shape (ADR-1135)") {
+    const auto detail = mimic::detail_face_joint_names();
+    CHECK(detail.size() == 27);
+    std::vector<std::string_view> all(mimic::face_joint_names().begin(), mimic::face_joint_names().end());
+    all.insert(all.end(), detail.begin(), detail.end());
+    std::sort(all.begin(), all.end());
+    CHECK(std::adjacent_find(all.begin(), all.end()) == all.end());
+
+    Body base = mimic::generate({});
+    Body std_rig = base, det = base;
+    REQUIRE(mimic::add_face_joints(std_rig).ok());
+    mimic::FaceJointOptions o;
+    o.detail = true;
+    const auto r = mimic::add_face_joints(det, o);
+    REQUIRE(r.ok());
+    CHECK(r.joints == 79);
+    CHECK(det.joints.size() == base.joints.size() + 79);
+    CHECK(validate(det).empty());
+    MESSAGE("detail rig: " << r.vertices << " vertices bound, folded " << r.folded_weight << ", dropped " << r.dropped_weight);
+    CHECK(r.dropped_weight == 0.0f);
+    for (const std::string_view n : detail) {
+        const int j = find(det, n);
+        REQUIRE(j >= 0);
+        CHECK(math::length(det.joints[std::size_t(j)].world_position - det.joints[std::size_t(find(det, "Head"))].world_position) < 0.2f);
+    }
+    // Rest pose unchanged.
+    {
+        const std::vector<Vec3> p = skinned(det, posed(det));
+        float worst = 0;
+        for (std::size_t v = 0; v < p.size(); ++v) worst = std::max(worst, math::length(p[v] - det.positions[v]));
+        CHECK(worst < 1e-4f);
+    }
+    const std::vector<Expression> ex = expressions(det);
+    const auto a = mimic::face_joint_shapes(std_rig, ex), b = mimic::face_joint_shapes(det, ex);
+    REQUIRE(a.size() == ex.size());
+    REQUIRE(b.size() == ex.size());
+    float mean_a = 0, mean_b = 0;
+    std::size_t better = 0;
+    for (std::size_t i = 0; i < ex.size(); ++i) {
+        mean_a += a[i].captured / float(ex.size()), mean_b += b[i].captured / float(ex.size());
+        better += b[i].captured >= a[i].captured - 1e-3f ? 1u : 0u;
+        CHECK(b[i].translation.size() == 79);
+    }
+    MESSAGE("mean captured: 52 joints " << mean_a << ", 79 joints " << mean_b << "; " << better << "/" << ex.size() << " shapes no worse");
+    CHECK(mean_b > mean_a + 0.02f);
+    CHECK(better >= ex.size() - 2);
+    // A detail pose skins: smile through bones.
+    std::size_t smile = 0;
+    while (smile < ex.size() && ex[smile].name != "mouthSmileLeft") ++smile;
+    REQUIRE(smile < ex.size());
+    std::vector<float> w(b.size(), 0.0f);
+    w[smile] = 1;
+    const std::vector<Vec3> p = skinned(det, mimic::face_joint_pose(det, b, w));
+    double err = 0, tot = 0;
+    for (std::size_t i = 0; i < ex[smile].indices.size(); ++i) {
+        const Vec3 d = p[ex[smile].indices[i]] - det.positions[ex[smile].indices[i]] - ex[smile].position_deltas[i];
+        err += double(math::dot(d, d));
+        tot += double(math::dot(ex[smile].position_deltas[i], ex[smile].position_deltas[i]));
+    }
+    MESSAGE("skinned smile captured " << 1.0 - std::sqrt(err / tot) << " (linear " << b[smile].captured << ")");
+    CHECK(1.0 - std::sqrt(err / tot) > double(b[smile].captured) - 0.15);
+}
