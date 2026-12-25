@@ -200,19 +200,24 @@ BraidGeometry build_braid(const BraidSpec& spec, std::uint32_t samples) {
 
 } // namespace
 
-void CurveBuffer::add(std::span<const Vec3> curve, Vec3 normal, float width, float tie) {
+std::uint32_t CurveBuffer::add(std::span<const Vec3> curve, Vec3 normal, float width, float tie, std::uint32_t leader) {
     if (first.empty()) first.push_back(0);
     points.insert(points.end(), curve.begin(), curve.end());
     first.push_back(static_cast<std::uint32_t>(points.size()));
     normals.push_back(normal);
     widths.push_back(width);
     ties.push_back(std::clamp(tie, 0.0f, 1.0f));
+    leaders.push_back(leader);
+    return static_cast<std::uint32_t>(count() - 1);
 }
 
 void CurveBuffer::append(const CurveBuffer& other) {
-    for (std::size_t c = 0; c < other.count(); ++c)
+    const auto base = static_cast<std::uint32_t>(count());
+    for (std::size_t c = 0; c < other.count(); ++c) {
+        const std::uint32_t l = c < other.leaders.size() ? other.leaders[c] : kNoLeader;
         add(other.curve(c), c < other.normals.size() ? other.normals[c] : Vec3{}, c < other.widths.size() ? other.widths[c] : 0.0f,
-            c < other.ties.size() ? other.ties[c] : 0.0f);
+            c < other.ties.size() ? other.ties[c] : 0.0f, l == kNoLeader ? kNoLeader : l + base);
+    }
 }
 
 std::vector<std::vector<Vec3>> braid_strands(const BraidSpec& spec, std::uint32_t samples) {
@@ -243,6 +248,18 @@ CurveBuffer braid(const BraidSpec& spec) {
     const float tail = std::max(spec.tail, 0.0f);
     const auto tail_samples = static_cast<std::uint32_t>(std::ceil(tail / pitch * static_cast<float>(per_cycle) * 0.5f)) + 1;
     const float lock_width = 2.0f * std::max(spec.strand_radius, 1e-4f) / std::sqrt(static_cast<float>(fibres));
+    std::uint32_t lead = kNoLeader;
+    if (spec.bundle) {
+        // The core: the spine and on through the middle of the tail, held as far as the braid lies on the head.
+        std::vector<Vec3> core = g.spine;
+        if (tail > 0 && tail_samples > 1) {
+            const std::vector<Vec3> axis = hanging(g.spine.back(), g.frames.t.back(), tail, 0.5f, head, tail_samples, 0.0f);
+            core.insert(core.end(), axis.begin() + 1, axis.end());
+        }
+        const float total = arc_length(core);
+        const float held = g.frames.s[on_head];
+        lead = out.add(core, unit(g.spine[0] - head.head.centre, head.up), 0.0f, total > 0 ? held / total : 0.0f);
+    }
     std::vector<Vec3> fibre;
     for (std::uint32_t k = 0; k < g.count; ++k) {
         const Frames& sf = g.strand_frames[k];
@@ -314,7 +331,7 @@ CurveBuffer braid(const BraidSpec& spec) {
                 }
             }
             const float total = arc_length(fibre);
-            out.add(fibre, normal, lock_width, total > 0 ? held / total : 0.0f);
+            out.add(fibre, normal, lock_width, total > 0 ? held / total : 0.0f, lead);
         }
     }
     return out;
@@ -352,6 +369,14 @@ CurveBuffer gather(const GatherSpec& spec) {
         bs.head = head;
         const auto per = static_cast<std::uint32_t>(std::ceil(arc_length(tail_axis) / bs.pitch * 10.0f)) + 1;
         plait = build_braid(bs, per);
+    }
+    std::uint32_t lead = kNoLeader;
+    if (spec.tail != Gather::Bun && (spec.bundle || spec.tail == Gather::Braid)) {
+        // The core: from the scalp under the band, through the band and down the tail, held to the band.
+        std::vector<Vec3> core{c + tn * head.head.radius, c + tn * (rc + tie_r * 0.5f)};
+        core.insert(core.end(), tail_axis.begin(), tail_axis.end());
+        const float total = arc_length(core);
+        lead = out.add(core, tn, 0.0f, total > 0 ? arc_length(std::span<const Vec3>(core).subspan(0, 3)) / total : 0.0f);
     }
     std::vector<Vec3> fibre;
     for (std::size_t i = 0; i < spec.roots.size(); ++i) {
@@ -432,7 +457,7 @@ CurveBuffer gather(const GatherSpec& spec) {
             fibre.push_back(outside(p, head));
         }
         const float total = arc_length(fibre);
-        out.add(fibre, rn, spec.tie_width, total > 0 ? held / total : 0.0f);
+        out.add(fibre, rn, spec.tie_width, total > 0 ? held / total : 0.0f, lead);
     }
     return out;
 }
@@ -457,6 +482,7 @@ CurveBuffer locs(const LocSpec& spec) {
         const float deficit = std::min(math::length(root - head.head.centre) - head.head.radius - head.clearance, 0.0f);
         const std::vector<Vec3> core = hanging(root, dir, len, spec.hang, head, samples, rope, deficit);
         const Frames f = transport(core, head.forward);
+        const std::uint32_t lead = spec.bundle ? out.add(core, rn, 0.0f, 0.0f) : kNoLeader;
         for (std::uint32_t k = 0; k < fibres; ++k) {
             const float rho = 0.45f + 0.55f * std::sqrt((static_cast<float>(k) + 0.5f) / static_cast<float>(fibres));
             const float phi = static_cast<float>(k) * kGolden + hash01(spec.seed, id * 31 + k) * kTau;
@@ -472,7 +498,7 @@ CurveBuffer locs(const LocSpec& spec) {
                                        : outside(core[j] + (f.n[j] * std::cos(a) + f.b[j] * std::sin(a)) * rr, head,
                                                  deficit * (1.0f - smooth(t / 0.25f))));
             }
-            out.add(fibre, rn, lock_width, 0.0f);
+            out.add(fibre, rn, lock_width, 0.0f, lead);
         }
     }
     return out;

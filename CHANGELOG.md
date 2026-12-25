@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Added: groom leader guides (`Guide::leader`). Braids, braided tails and locs get a simulated core that their fibres ride, so a plait stays woven when the head moves fast (ADR-1117).
 - Added: groom hair structures. `braid` makes three-strand plaits and two-strand rope twists (hanging, French or Dutch, with tapering, fibre twist and a loose tail), `gather` makes ponytails, braided tails and buns from any scalp roots, and `locs` makes locs; guides can now be tied (`Guide::tie`), so a ponytail swings from its band and a French braid stays woven to the scalp in the simulation (ADR-1116).
 - Added: MIMIC baby hairs (`FibreOptions::baby_hairs`) soften the fibre hairline, and parting fill fibres rise with their lock instead of cutting a trench (ADR-1115).
 - Fixed: MIMIC fibre hair no longer shows a bald strip at the parting or bare rows between locks; each fibre roots anywhere in its lock's patch of scalp and stops just short of the part line (ADR-1114).

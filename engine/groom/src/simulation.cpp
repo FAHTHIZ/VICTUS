@@ -253,6 +253,50 @@ bool near_collider(Vec3 p, std::span<const Sphere> spheres, std::span<const Caps
 
 } // namespace
 
+namespace {
+// `n` (perpendicular to unit a) turned by the smallest rotation taking a to unit b: the parallel
+// transport of a frame along a polyline (ADR-1117).
+Vec3 transport_normal(Vec3 a, Vec3 b, Vec3 n) noexcept {
+    const float c = math::dot(a, b);
+    Vec3 r = n;
+    if (c > -0.9999f) {
+        const Vec3 k = math::cross(a, b);
+        r = n * c + math::cross(k, n) + k * (math::dot(k, n) / (1.0f + c));
+    }
+    r = r - b * math::dot(r, b);
+    const float l = len(r);
+    if (l > 1e-8f) return r / l;
+    const Vec3 p = std::abs(b.y) < 0.9f ? math::cross(b, Vec3{0, 1, 0}) : math::cross(b, Vec3{1, 0, 0});
+    return unit(p);
+}
+} // namespace
+
+void GuideSim::ride(std::vector<Vec3>& pts) {
+    if (followers_.empty() || pts.size() != rest_.size()) return;
+    frame_t_.resize(per_ - 1), frame_n_.resize(per_ - 1);
+    std::uint32_t framed = kNoLeader;
+    for (const std::uint32_t g : followers_) {
+        const std::uint32_t l = leader_[g];
+        const Vec3* lp = pts.data() + std::size_t(l) * per_;
+        const Attachment& at = to_of(l);
+        if (framed != l) { // followers of one leader are usually consecutive: frame it once
+            Vec3 n = at.rotation.rotate(lead_n0_[l]);
+            for (std::uint32_t i = 0; i + 1 < per_; ++i) {
+                const Vec3 t = unit(lp[i + 1] - lp[i]);
+                n = i == 0 ? transport_normal(t, t, n) : transport_normal(frame_t_[i - 1], t, n);
+                frame_t_[i] = t, frame_n_[i] = n;
+            }
+            framed = l;
+        }
+        const float sc = to_of(g).scale;
+        for (std::uint32_t j = tie_[g] + 1; j < per_; ++j) {
+            const Ride& r = ride_[std::size_t(g) * per_ + j];
+            const Vec3 t = frame_t_[r.seg], n = frame_n_[r.seg], b = math::cross(t, n);
+            pts[std::size_t(g) * per_ + j] = lp[r.seg] + (lp[r.seg + 1] - lp[r.seg]) * r.t + (n * r.off.x + b * r.off.y + t * r.off.z) * sc;
+        }
+    }
+}
+
 void GuideSim::reset(const Layer& layer, const Attachment& at) { reset(layer, std::span<const Attachment>(&at, 1)); }
 
 void GuideSim::reset(const Layer& layer, std::span<const Attachment> roots) {
@@ -273,6 +317,59 @@ void GuideSim::reset(const Layer& layer, std::span<const Attachment> roots) {
         phase_[g] = static_cast<float>((g * 2654435761u) >> 8) * (6.2831853f / 16777216.0f);
         for (std::uint32_t j = 1; j < per_; ++j)
             rest_len_[g * per_ + j] = len(rest_[g * per_ + j] - rest_[g * per_ + j - 1]);
+    }
+    sim_tie_ = tie_;
+    leader_.assign(guides_, kNoLeader);
+    followers_.clear();
+    ride_.clear();
+    lead_n0_.clear();
+    if (per_ >= 2)
+        for (std::uint32_t g = 0; g < guides_; ++g) {
+            const std::uint32_t l = layer.guides[g].leader;
+            if (l < guides_ && l != g && layer.guides[l].leader == kNoLeader) leader_[g] = l, followers_.push_back(g);
+        }
+    if (!followers_.empty()) {
+        // Rest frames of every leader, and each follower point's segment, parameter and offset.
+        ride_.assign(rest_.size(), Ride{});
+        lead_n0_.assign(guides_, Vec3{});
+        std::vector<Vec3> ft(per_ - 1), fn(per_ - 1);
+        std::vector<std::uint8_t> framed(guides_, 0);
+        for (const std::uint32_t g : followers_) {
+            const std::uint32_t l = leader_[g];
+            const Vec3* lp = rest_.data() + std::size_t(l) * per_;
+            if (!framed[l]) {
+                const Vec3 t0 = unit(lp[1] - lp[0]);
+                Vec3 n0 = layer.guides[l].normal - t0 * math::dot(layer.guides[l].normal, t0);
+                if (len(n0) < 1e-6f) n0 = std::abs(t0.y) < 0.9f ? math::cross(t0, Vec3{0, 1, 0}) : math::cross(t0, Vec3{1, 0, 0});
+                lead_n0_[l] = unit(n0);
+                framed[l] = 1;
+            }
+            Vec3 n = lead_n0_[l];
+            for (std::uint32_t i = 0; i + 1 < per_; ++i) {
+                const Vec3 t = unit(lp[i + 1] - lp[i]);
+                if (i > 0) n = transport_normal(ft[i - 1], t, n);
+                ft[i] = t, fn[i] = n;
+            }
+            for (std::uint32_t j = 0; j < per_; ++j) {
+                const Vec3 p = rest_[std::size_t(g) * per_ + j];
+                float best = 1e30f;
+                Ride r;
+                for (std::uint32_t i = 0; i + 1 < per_; ++i) {
+                    const Vec3 ab = lp[i + 1] - lp[i];
+                    const float tt = std::clamp(math::dot(p - lp[i], ab) / std::max(math::dot(ab, ab), 1e-20f), 0.0f, 1.0f);
+                    const Vec3 d = p - (lp[i] + ab * tt);
+                    const float d2 = math::dot(d, d);
+                    if (d2 < best) {
+                        best = d2;
+                        const Vec3 b = math::cross(ft[i], fn[i]);
+                        r = {i, tt, {math::dot(d, fn[i]), math::dot(d, b), math::dot(d, ft[i])}};
+                    }
+                }
+                ride_[std::size_t(g) * per_ + j] = r;
+            }
+            sim_tie_[g] = per_ - 1;
+        }
+        max_tie_ = per_ - 1;
     }
     fix_.assign(rest_.size(), Vec3{});
     shape_ = rest_;
@@ -417,6 +514,7 @@ void GuideSim::step(float dt, std::span<const Attachment> roots, const SimSettin
     time_ += static_cast<float>(n) * h;
     substeps_run_ += n;
     publish(h, rs.length_damping);
+    if (!followers_.empty()) ride(pos_), ride(prev_), ride(out_);
     field_from_ = field_to_, field_has_from_ = field_ != nullptr;
 
     stats_ = {};
@@ -494,7 +592,7 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
         for (std::size_t l = 0; l < kL; ++l) {
             // Padding lanes copy the block's first guide: finite data, results dropped.
             const std::size_t g = b0 + (l < lanes ? l : 0);
-            tie[l] = max_tie_ ? tie_[g] : 0u;
+            tie[l] = max_tie_ ? sim_tie_[g] : 0u;
             block_tie = std::max(block_tie, tie[l]);
             const Attachment to = shared ? shared_to : blend(from_of(g), to_of(g), alpha);
             const Attachment was = shared ? shared_was : blend(from_of(g), to_of(g), alpha0);

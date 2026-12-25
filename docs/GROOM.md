@@ -62,6 +62,8 @@ ADR-1116. Hair that is woven or gathered is generated as curves and turned into 
 
 Every curve records how much of it is held to the head (`CurveBuffer::ties`): the woven part of a French braid, the hair up to a ponytail's band, the whole of a bun. The layer's guides get `Guide::tie`, and `GuideSim` moves points 0..tie rigidly with the attachment, so the rest swings from the band. `braid_strands` returns just the plait centrelines for previews and guide-only LODs.
 
+ADR-1117. With `bundle` set (default for braids and locs, always for a braided tail) each structure adds a zero-width core curve first and its fibres follow it (`Guide::leader`). `GuideSim` simulates only the core; each follower is carried piecewise rigidly in the core's transported frame, so the weave cannot come apart in motion.
+
 ## Rendering
 
 ADR-0369. Strands render through the existing skinned-instance path:
@@ -128,6 +130,7 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | MIMIC fibre roots cover lock patches; parting is a line (ADR-1114) | done |
 | MIMIC baby hairs at the hairline; parting slopes into the mass (ADR-1115) | done |
 | Hair structures: plaits, rope twists, French and Dutch braids, ponytails, braided tails, buns, locs; tied guides in the simulation (ADR-1116) | done |
+| Leader guides: woven fibres ride a simulated core (ADR-1117) | done |
 | Behaviour presets per hair type and length; wet hair for motion, shape and shading (ADR-1109) | done |
 | Guide brushes: comb, cut, length, lift, smooth, puff, clump, curl, straighten, frizz, relax, density paint (ADR-1108) | done |
 | Studio: in-panel preview, viewport brush tool, live LOD readout | planned |
