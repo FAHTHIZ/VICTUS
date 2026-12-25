@@ -1,5 +1,8 @@
 # Gamut Performance Strategy
 
+> Author's note: "It's fast" is not a measurement. Every performance number in this project names
+> the build, the device, the driver, the workload and the quality level, and this page explains why.
+
 Performance is a measured property of a specific build, device, driver, workload and quality profile, so every performance claim names all five. Scale simulation and rendering from capable desktops to constrained mobile hardware without silently changing authoritative game rules.
 
 This document defines measurement discipline, workloads and benchmark evidence; open performance work is in the [roadmap](../ROADMAP.md).

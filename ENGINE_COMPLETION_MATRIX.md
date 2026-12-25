@@ -1,5 +1,8 @@
 # Gamut engine completion matrix
 
+> Author's note: One big table, one row per subsystem, and a strict rule: a "Y" needs a test behind
+> it. It is less exciting than a feature list and much more useful.
+
 **Purpose.** One table that says, for every subsystem, how far it is from the project's Definition of Done, what blocks it and what evidence exists. It complements, and does not replace, the per-subsystem limitations in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md), the ownership research in [docs/ENGINE_COMPONENT_MATRIX.md](docs/ENGINE_COMPONENT_MATRIX.md), the decision records in [docs/TECHNOLOGY_DECISIONS.md](docs/TECHNOLOGY_DECISIONS.md) and the [roadmap](ROADMAP.md).
 
 **Baseline.** Created 2026-12-19 against `main` at `1bcaeb19` (ADR-0464), re-checked against the live tree rather than older status pages. Evidence columns count `TEST_CASE`s under `tests/<module>/` and source files under `engine/<module>/src/` (`rg -c TEST_CASE`, `wc -l`). A count is evidence that tests exist, not that they are sufficient.

@@ -1,5 +1,8 @@
 # Crash reports and diagnostics
 
+> Author's note: Nothing on this page phones home. Crash reports stay on your disk until you decide
+> to send them, which is how I would want it as a user too.
+
 Gamut keeps crash reports and session logs on your machine and can bundle them into one zip for a bug report. Nothing is uploaded, ever; you decide what to send and to whom. Design: ADR-0072 in [TECHNOLOGY_DECISIONS.md](TECHNOLOGY_DECISIONS.md).
 
 ## Where files go

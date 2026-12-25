@@ -1,5 +1,8 @@
 # Gamut Library
 
+> Author's note: Everything in the library is CC0 and made for Gamut. Use it in anything, sold or
+> free, no credit required (though a mention would make my day).
+
 
 First-party assets made for Gamut and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): use them in any game, sold or free, with no credit required (ADR-0279). They are listed first in the Studio Asset Store (Window > Asset Store > Gamut Library), and installed like any other store asset. The vegetation starter pack now includes original CC0 OBJ meshes and SVG card sources; see [vegetation/README.md](vegetation/README.md) for contents and integration status.
 

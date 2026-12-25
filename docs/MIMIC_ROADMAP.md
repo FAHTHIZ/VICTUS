@@ -1,5 +1,9 @@
 # Gamut MIMIC production roadmap
 
+> Author's note: The plan of record for MIMIC, milestone by milestone, with a progress log at the
+> end. It is long, technical and updated often. If you only want to use MIMIC, read [MIMIC
+> Human](MIMIC.md) instead.
+
 Status: active (started 2026-12-22). This roadmap covers the whole MIMIC digital-human pipeline:
 anatomy, body generation, facial geometry, eyes, eyelids, teeth, mouth, expressions, skinning,
 animation integration, hair grooming, character materials, the Character Creator, export and import,

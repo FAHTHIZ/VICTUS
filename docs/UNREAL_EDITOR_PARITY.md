@@ -1,5 +1,8 @@
 # Gamut Studio vs the Unreal Editor: parity checklist (2026-12-23)
 
+> Author's note: For people moving over from Unreal: what you will find, what is smaller and what is
+> missing. No spin. It is a checklist, not a sales pitch.
+
 This is a feature-by-feature check of Gamut Studio against the Unreal Engine 5 editor, written for people moving over from Unreal. Each row was checked against `editor/src` and `engine/` on `main` on the date above. "Have" means the feature exists and has a test. "Partial" means it exists but is noticeably smaller than Unreal's. "Missing" means it does not exist yet.
 
 Short answer: **the engine is not finished.** The everyday editing loop is covered. What is missing is mostly the larger production tools (multi-viewport layouts, data tables, level instances, dedicated asset editors) and, most of all, evidence on real GPUs, Windows, macOS and phones.

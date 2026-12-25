@@ -1,5 +1,8 @@
 # Gamut Script Debugger for VS Code
 
+> Author's note: Breakpoints in your Luau scripts, from VS Code. Set one, press F5, and enjoy
+> finding out that the bug was a typo.
+
 Debugs a project's Luau scripts through `gamut debug-adapter` (Debug Adapter Protocol over stdio,
 ADR-0099). The game runs headless (the same simulation as `gamut simulate`).
 

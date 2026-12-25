@@ -1,5 +1,8 @@
 # MIMIC visual review tools
 
+> Author's note: Developer tools for looking at MIMIC bodies closely. Many of the worst defects so
+> far were found by eye with these, not by any test.
+
 Developer tools for reviewing MIMIC bodies by eye. CMake does not build them, and CI does not use them.
 
 - `mimic_dump.cpp` writes bodies as small `.bin` files. Each argument is `NAME=SPEC`. SPEC is a

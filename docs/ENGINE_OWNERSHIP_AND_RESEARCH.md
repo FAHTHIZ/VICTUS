@@ -1,11 +1,15 @@
 # Engine ownership and component research programme
 
+> Author's note: This is the policy for deciding which parts of the engine Gamut writes itself and
+> which it borrows. Short version: own what makes Gamut Gamut, and don't rewrite a perfectly good
+> zlib out of pride.
+
 **Status:** Strategic engineering policy  
 **Baseline reviewed:** `main` at `2c6d16a71824bdfda9bf58905afed4167592c725` (2026-12-19)
 
-This document sets the direction for long-term Gamut development: build and own the capabilities that define Gamut, understand every engine subsystem deeply, and avoid becoming permanently dependent on another project's data model, authoring workflow or product roadmap.
+The long-term direction is simple to say and slow to do. Gamut builds and owns the capabilities that define it, understands every subsystem it ships, and avoids depending for good on another project's data model, authoring workflow or roadmap.
 
-This is an independence strategy, not a rule to rewrite every dependency. A first-party implementation is valuable only when it gives Gamut better control, integration, performance, portability, safety or product differentiation at a maintainable cost.
+That does not mean rewriting every dependency. A first-party implementation is valuable only when it gives Gamut better control, integration, performance, portability, safety or product differentiation at a maintainable cost.
 
 ## 1. Strategic direction
 

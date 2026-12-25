@@ -1,5 +1,8 @@
 # The first hour: Gamut next to other engines
 
+> Author's note: This page follows the official first lesson of six engines side by side. Where
+> another engine is friendlier to a beginner, it says so.
+
 This page compares what a complete beginner meets in their first hour with Gamut Studio against the official beginner paths of Unity, Godot, Unreal Engine, GameMaker and Construct 3. It was written on 2026-12-18 after recording both Getting Started lessons end to end (ADR-0396 to ADR-0399). Its purpose is to steer Gamut work, not to market it: where another engine is friendlier, it says so.
 
 ## What each engine's official first lesson asks of a beginner

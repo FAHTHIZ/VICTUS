@@ -1,5 +1,8 @@
 # Why Gamut is not yet an engine people can just use
 
+> Author's note: I wrote this page to argue with myself. It lists, bluntly, why you probably should
+> not pick Gamut for a project today, and what has to change before you should.
+
 This page is a blunt review of Gamut as of 2026-12-23. It looks at the engine from four kinds of user: a beginner who has never made a game, a hobbyist who knows Unity or Godot, a professional programmer, and a studio evaluating it. It lists what stops each of them today, ranks the gaps by how many people they turn away, and says what is being done about each one. It complements [the first-hour comparison](FIRST_HOUR_COMPARISON.md) (beginner path only), [the Studio gap audit](STUDIO_GAP_AUDIT.md) (editor rows) and [Known limitations](KNOWN_LIMITATIONS.md) (per subsystem).
 
 The short version: the runtime is broad and the Studio is far better than its README picture, but **nobody can get Gamut without building 1,400 C++ targets, nothing it makes can be shared as a link, and nothing has run on real GPUs or phones**. Until those three change, feature work mostly benefits people who already have a clone and a compiler.
