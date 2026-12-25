@@ -17,6 +17,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 - MIMIC `face_age` face shape: structural ageing (jowls, malar descent, thinner lips, lower-lid bags, lowered outer brow, hollow temples, drooping nose tip), or a lifted, full face at -1 (ADR-0793).
 
+- Groom layers from any curve set (imported guides, hand-drawn curves) with roots bound to the nearest triangle, and `grow_hair_locks` to hand a MIMIC Human's grown hair to the engine groom for simulation, skin binding, brushes and strand rendering (ADR-1110).
+
 - Hair behaviour presets per type (fine straight to coily, beard, brows, lashes) and length, and wet hair: one wetness value makes hair hang heavier and settle sooner, clump from the root, lose frizz and lift, loosen its curls, darken and turn glossier, then dry over time (ADR-1109).
 
 - Groom editing brushes: comb, cut, grow or shorten, lift, smooth, puff, clump, curl, straighten, frizz and relax a layer's guides with falloff, strokes, left-right mirroring, head collision and undo, and paint where hair grows (ADR-1108).

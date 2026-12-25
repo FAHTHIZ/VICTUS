@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: Apache-2.0
+// Gamut MIMIC Groom from authored curves (ADR-1110): a layer whose guides are given curves (the
+// lock spines of a MIMIC Human's grown hair, an imported Alembic or XGen guide set, a hand-drawn
+// fringe) instead of grown from a Style. Each curve is resampled to the style's segment count and
+// its root is bound to the nearest surface triangle, so the layer simulates (GuideSim), binds to
+// the skin, takes the editing brushes and renders like any grown layer.
+#pragma once
+#include "gamut/core/result.hpp"
+#include "gamut/groom/groom.hpp"
+
+#include <cstdint>
+#include <span>
+#include <string>
+
+namespace gamut::groom {
+
+struct CurveSet {
+    std::span<const math::Vec3> points;   // every curve's points, root first
+    std::span<const std::uint32_t> first; // curve c is points[first[c], first[c + 1])
+    // Optional per-curve root normal (the scalp normal); the surface normal at the root otherwise.
+    std::span<const math::Vec3> normals;
+};
+
+// Builds the guides from `curves` on `surface` (roots are snapped onto their nearest triangle;
+// curves shorter than 1 mm or with fewer than 2 points are skipped) and cooks the render strands
+// with `style` (its length is replaced by each guide's own; segments sets the point count).
+// Errors when the surface has no triangle, the index list is malformed or no curve is usable.
+[[nodiscard]] Result<Layer> layer_from_curves(const Surface& surface, const CurveSet& curves, const Style& style,
+                                              std::uint32_t seed, std::string name = {});
+
+// Resamples a polyline to `count` points evenly spaced by arc length (count >= 2).
+[[nodiscard]] std::vector<math::Vec3> resample_curve(std::span<const math::Vec3> curve, std::uint32_t count);
+
+} // namespace gamut::groom

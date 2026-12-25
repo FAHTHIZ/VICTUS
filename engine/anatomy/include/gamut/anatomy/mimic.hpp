@@ -364,6 +364,22 @@ struct HairFibres {
 // or HairStyle::None.
 bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& out, const FibreOptions& fibre = {});
 
+// The scalp groom's lock spines (ADR-1110): the grown, clumped and collided strands add_hair
+// builds cards on and grow_hair_fibres fills with fibres, as curves for an engine groom
+// (groom::layer_from_curves), so the strand simulation, skin binding, brushes and strand renderer
+// work on a MIMIC Human's hair. Rest space, root on the skin first.
+struct HairLocks {
+    std::vector<math::Vec3> points;           // every lock's spine, root first
+    std::vector<std::uint32_t> first;         // lock l is points[first[l], first[l + 1])
+    std::vector<math::Vec3> normals;          // per lock: the scalp normal at the root
+    std::vector<float> width;                 // per lock: card width (metres), its share of the hair
+    std::vector<std::uint8_t> layer;          // per lock: shell layer (0 innermost)
+    std::vector<float> shell;                 // per lock: the layer's stand-off from the skin (m); roots sit this far out
+    std::vector<std::uint8_t> bang;           // per lock: 1 when it ends at the fringe line
+    [[nodiscard]] std::size_t locks() const noexcept { return first.empty() ? 0 : first.size() - 1; }
+};
+bool grow_hair_locks(const Body& body, const HairOptions& options, HairLocks& out);
+
 // ---- Wardrobe (ADR-0770) ----------------------------------------------------------------
 // Clothing made for THIS body, the way MetaHuman Creator resizes an outfit to any body: each
 // garment is a pattern of cut lines defined on the body's own landmarks (neck, shoulders, hip

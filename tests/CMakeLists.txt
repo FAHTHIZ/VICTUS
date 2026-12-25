@@ -639,8 +639,8 @@ gamut_add_test(gamut_human_tests
 target_compile_definitions(gamut_human_tests PRIVATE GAMUT_MAKEHUMAN_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman")
 
 gamut_add_test(gamut_groom_tests
-    SOURCES groom/groom_tests.cpp groom/groom_sim_tests.cpp groom/groom_binding_tests.cpp groom/groom_component_tests.cpp groom/groom_field_tests.cpp groom/groom_fibre_bsdf_tests.cpp groom/groom_edit_tests.cpp groom/groom_behaviour_tests.cpp
-    DEPS GAMUT::Groom GAMUT::Scene GAMUT::Core
+    SOURCES groom/groom_tests.cpp groom/groom_sim_tests.cpp groom/groom_binding_tests.cpp groom/groom_component_tests.cpp groom/groom_field_tests.cpp groom/groom_fibre_bsdf_tests.cpp groom/groom_edit_tests.cpp groom/groom_behaviour_tests.cpp groom/groom_curves_tests.cpp
+    DEPS GAMUT::Groom GAMUT::Anatomy GAMUT::Scene GAMUT::Core
     LABELS groom)
 
 gamut_add_test(gamut_gameui_tests
