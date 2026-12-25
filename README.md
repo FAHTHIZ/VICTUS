@@ -34,7 +34,7 @@ same runtime and the same project, so moving up a level never means starting ove
 </p>
 
 > [!WARNING]
-> Gamut is pre-release. Nothing is tagged yet, nobody has shipped a game with it, and it has never
+> Gamut is pre-release. The only tag is the 0.2.0-rc.1 release candidate, nobody has shipped a game with it, and it has never
 > run on a consumer GPU or a phone. It is tested on software rendering (Mesa lavapipe and llvmpipe),
 > CI's virtual Apple GPU and a headless NVIDIA T4, and Studio has only been used day to day on
 > Linux. File formats and the C++ API still change. [Known limitations](docs/KNOWN_LIMITATIONS.md)
@@ -258,7 +258,7 @@ another engine, you probably want Expert. For a row-by-row check against the Unr
 | Studio | Used daily on Linux; built but never used interactively on Windows or macOS |
 | GPUs | Software rasterisers, CI's virtual Apple GPU and a headless NVIDIA T4. No consumer NVIDIA, AMD, Intel, Apple or mobile GPU yet |
 | Phones | APK builds; never installed on a device |
-| Releases | None tagged; `release.yml` builds archives when the first `v*` tag is pushed |
+| Releases | 0.2.0-rc.1 (release candidate, a draft pre-release built by `release.yml` from the `v0.2.0-rc.1` tag) |
 | Experimental | Particles and VFX, terrain and foliage, Sequencer, networking, traffic, procedural cities, MIMIC, groom, motion matching, project tests, RenderDoc capture, Run on Android Device, Web export. Visual scripting is beta |
 | Not started | Consoles, iOS, XR, multi-user editing |
 

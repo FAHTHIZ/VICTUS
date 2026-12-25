@@ -1,7 +1,7 @@
 # Release process
 
-> Author's note: No release has been cut yet, but the process is written and tested, so the first
-> one will be boring. Boring is the goal.
+> Author's note: The first tag is a release candidate, 0.2.0-rc.1. The process is written and
+> tested so that cutting one stays boring. Boring is the goal.
 
 How Gamut versions are numbered, what a release contains, and the exact steps to cut one. Tooling: `tools/release/release.py` (tested by `ctest -R gamut_release_tools`) and `.github/workflows/release.yml`. Related: [CHANGELOG.md](../CHANGELOG.md), [SECURITY.md](../SECURITY.md), [DIAGNOSTICS.md](DIAGNOSTICS.md).
 
@@ -47,7 +47,7 @@ Dry run: Actions → "Gamut release" → Run workflow with a tag name builds and
 
 ## Release history
 
-No version has been tagged yet. Two dry runs were made on 2026-11-18: [44313240171](https://github.com/FenXtD/gamut/actions/runs/44313240171) found the Windows crash-log and exception-reason problems fixed in 25314ce. In [44321781036](https://github.com/FenXtD/gamut/actions/runs/44321781036) the check job and the Linux and Windows packaging jobs passed, but the macOS job was cancelled after 15 minutes with no failing step. A complete dry run on all three platforms is still needed before the first tag.
+0.2.0-rc.1 (2026-12-25) is the first tag: a release candidate, published as a GitHub pre-release once the maintainer has checked the draft. Before it, a dry run on 2026-12-24 ([51629694162](https://github.com/FenXtD/gamut/actions/runs/51629694162)) failed on a MIMIC timing budget on the Windows runner, fixed in 9e20954. Earlier, two dry runs were made on 2026-11-18: [44313240171](https://github.com/FenXtD/gamut/actions/runs/44313240171) found the Windows crash-log and exception-reason problems fixed in 25314ce. In [44321781036](https://github.com/FenXtD/gamut/actions/runs/44321781036) the check job and the Linux and Windows packaging jobs passed, but the macOS job was cancelled after 15 minutes with no failing step.
 
 ## Not done by the pipeline
 
