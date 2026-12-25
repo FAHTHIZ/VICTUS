@@ -1162,6 +1162,9 @@ struct FaceJointShape {
     std::vector<math::Vec3> translation, rotation;
     math::Vec3 jaw_rotation{}, jaw_translation{};
     std::array<math::Vec3, 2> eye_rotation{};
+    // Tongue joints (ADR-1134; empty without them): world moves and turns of tongue_joint_names(),
+    // on top of the jaw's, like the lower lip joints.
+    std::vector<math::Vec3> tongue_translation, tongue_rotation;
     float captured{0};  // 1 - |residual| / |deltas| over the shape's vertices and the rig's
     float max_error{0}; // metres, worst vertex
 };

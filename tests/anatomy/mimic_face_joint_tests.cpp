@@ -290,3 +290,49 @@ TEST_CASE("MIMIC tongue joints: a four-joint chain under Jaw curls the tongue an
     CHECK(back < 1e-4f);
     CHECK(other < 1e-4f); // float rounding of the skin transforms
 }
+
+TEST_CASE("MIMIC tongue joints: tongueOut is a bone pose too (ADR-1134)") {
+    Body face = mimic::generate({});
+    REQUIRE(mimic::add_face_joints(face).ok());
+    Body both = face;
+    REQUIRE(mimic::add_tongue_joints(both).ok());
+    const std::vector<Expression> ex = expressions(both);
+    const std::vector<mimic::FaceJointShape> a = mimic::face_joint_shapes(face, ex), b = mimic::face_joint_shapes(both, ex);
+    REQUIRE(a.size() == ex.size());
+    REQUIRE(b.size() == ex.size());
+    std::size_t out = ex.size();
+    float mean_a = 0, mean_b = 0;
+    for (std::size_t i = 0; i < ex.size(); ++i) {
+        mean_a += a[i].captured / float(ex.size()), mean_b += b[i].captured / float(ex.size());
+        if (ex[i].name == "tongueOut") out = i;
+        CHECK(a[i].tongue_translation.empty());
+        CHECK(b[i].tongue_translation.size() == 4);
+    }
+    REQUIRE(out < ex.size());
+    MESSAGE("tongueOut captured: " << a[out].captured << " with face joints, " << b[out].captured << " with the tongue chain (worst "
+                                   << a[out].max_error * 1000 << " -> " << b[out].max_error * 1000 << " mm); mean " << mean_a << " -> " << mean_b);
+    CHECK(b[out].captured > a[out].captured + 0.2f);
+    CHECK(b[out].captured > 0.7f);
+    CHECK(mean_b >= mean_a - 1e-3f);
+    // The tip moves forward most.
+    CHECK(b[out].tongue_translation[3].z > 0.005f);
+    CHECK(b[out].tongue_translation[3].z > b[out].tongue_translation[0].z);
+    // Skinning the pose reproduces the shape about as well as the linear fit.
+    std::vector<float> w(b.size(), 0.0f);
+    w[out] = 1;
+    const std::vector<Vec3> p = skinned(both, mimic::face_joint_pose(both, b, w));
+    const Expression& e = ex[out];
+    double err = 0, tot = 0;
+    for (std::size_t i = 0; i < e.indices.size(); ++i) {
+        const Vec3 d = p[e.indices[i]] - both.positions[e.indices[i]] - e.position_deltas[i];
+        err += double(math::dot(d, d));
+        tot += double(math::dot(e.position_deltas[i], e.position_deltas[i]));
+    }
+    MESSAGE("skinned tongueOut captured " << 1.0 - std::sqrt(err / tot));
+    CHECK(1.0 - std::sqrt(err / tot) > double(b[out].captured) - 0.15);
+    std::fill(w.begin(), w.end(), 0.0f);
+    const std::vector<Vec3> r0 = skinned(both, mimic::face_joint_pose(both, b, w));
+    float worst = 0;
+    for (std::size_t v = 0; v < r0.size(); ++v) worst = std::max(worst, math::length(r0[v] - both.positions[v]));
+    CHECK(worst < 1e-4f);
+}

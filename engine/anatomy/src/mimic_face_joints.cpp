@@ -306,6 +306,8 @@ struct FaceModel {
     std::vector<char> moves;               // bone has translation unknowns
     std::vector<Vec3> pivot;
     std::size_t unknowns{0}, face{0};      // face = number of face joints (bones [0, face))
+    std::size_t tongue_first{0}, tongue{0}; // tongue joints (ADR-1134): bones [tongue_first, +tongue)
+    std::vector<char> jaw_child;           // bone hangs under Jaw: its motion is on top of the jaw's
     std::vector<std::uint32_t> vertices;   // vertices any bone moves
     std::vector<std::uint32_t> start;      // CSR into (bone, weight) per vertex
     std::vector<std::pair<std::uint16_t, float>> entries;
@@ -333,7 +335,22 @@ FaceModel face_model(const Body& body) {
     add_bone(jaw, true); // a turn about the TMJ is a turn about Jaw plus a move
     for (const char* e : {"Eye.L", "Eye.R"})
         if (const int j = build::joint_index(body, e); j >= 0) add_bone(j, false);
+    // The tongue chain (ADR-1131), when rigged: each joint moves and turns on top of the jaw.
+    m.tongue_first = m.bones.size();
+    if (build::joint_index(body, "TongueRoot") >= 0)
+        for (const std::string_view n : tongue_joint_names())
+            if (const int j = build::joint_index(body, n); j >= 0) add_bone(j, true);
+    m.tongue = m.bones.size() - m.tongue_first;
     const int jaw_bone = bone_of[std::size_t(jaw)];
+    m.jaw_child.assign(m.bones.size(), 0);
+    for (std::size_t bb = 0; bb < m.bones.size(); ++bb) {
+        if (int(bb) == jaw_bone) continue;
+        for (int a = body.joints[std::size_t(m.bones[bb])].parent; a >= 0; a = body.joints[std::size_t(a)].parent)
+            if (a == jaw) {
+                m.jaw_child[bb] = 1;
+                break;
+            }
+    }
     m.start.push_back(0);
     for (std::size_t v = 0; v < body.positions.size(); ++v) {
         const std::size_t before = m.entries.size();
@@ -344,7 +361,7 @@ FaceModel face_model(const Body& body) {
             if (w <= 0) continue;
             const int bb = bone_of[std::size_t(j)];
             if (bb >= 0 && bb != jaw_bone) m.entries.emplace_back(std::uint16_t(bb), w);
-            if (j == jaw || (bb >= 0 && std::size_t(bb) < m.face && body.joints[std::size_t(j)].parent == jaw)) jw += w;
+            if (j == jaw || (bb >= 0 && m.jaw_child[std::size_t(bb)])) jw += w;
         }
         if (jw > 0) m.entries.emplace_back(std::uint16_t(jaw_bone), jw);
         if (m.entries.size() == before) continue;
@@ -355,7 +372,7 @@ FaceModel face_model(const Body& body) {
 }
 
 // The sparse Jacobian row of axis a at vertex q: (unknown, value) pairs.
-std::size_t jacobian_row(const FaceModel& m, const Body& body, std::size_t q, int a, std::array<std::pair<std::size_t, double>, 40>& row) {
+std::size_t jacobian_row(const FaceModel& m, const Body& body, std::size_t q, int a, std::array<std::pair<std::size_t, double>, 64>& row) {
     std::size_t cnt = 0;
     const Vec3 p = body.positions[m.vertices[q]];
     for (std::uint32_t e = m.start[q]; e < m.start[q + 1] && cnt + 3 <= row.size(); ++e) {
@@ -381,7 +398,7 @@ std::vector<FaceJointShape> face_joint_shapes(const Body& body, std::span<const 
     const std::size_t n = m.unknowns;
     // Normal matrix over every vertex a bone moves (vertices that should stay still count too).
     std::vector<double> A(n * n, 0.0);
-    std::array<std::pair<std::size_t, double>, 40> row{};
+    std::array<std::pair<std::size_t, double>, 64> row{};
     for (std::size_t q = 0; q < m.vertices.size(); ++q)
         for (int a = 0; a < 3; ++a) {
             const std::size_t cnt = jacobian_row(m, body, q, a, row);
@@ -436,8 +453,13 @@ std::vector<FaceJointShape> face_joint_shapes(const Body& body, std::span<const 
             const std::size_t c = std::size_t(m.col[std::size_t(jaw_bone)]);
             s.jaw_translation = Vec3{float(b[c]), float(b[c + 1]), float(b[c + 2])};
         }
-        if (m.bones.size() > m.face + 1) s.eye_rotation[0] = rot_of(m.face + 1);
-        if (m.bones.size() > m.face + 2) s.eye_rotation[1] = rot_of(m.face + 2);
+        if (m.face + 1 < m.tongue_first) s.eye_rotation[0] = rot_of(m.face + 1);
+        if (m.face + 2 < m.tongue_first) s.eye_rotation[1] = rot_of(m.face + 2);
+        for (std::size_t i = 0; i < m.tongue; ++i) {
+            const std::size_t c = std::size_t(m.col[m.tongue_first + i]);
+            s.tongue_translation.push_back(Vec3{float(b[c]), float(b[c + 1]), float(b[c + 2])});
+            s.tongue_rotation.push_back(Vec3{float(b[c + 3]), float(b[c + 4]), float(b[c + 5])});
+        }
         // Fit error over every vertex either side moves.
         double err = outside;
         float worst = 0;
@@ -468,44 +490,50 @@ Pose face_joint_pose(const Body& body, std::span<const FaceJointShape> shapes, s
     p.world_position.resize(nj);
     for (std::size_t j = 0; j < nj; ++j) p.rotation[j] = body.joints[j].rotation, p.translation[j] = body.joints[j].translation;
     const FaceModel m = face_model(body);
-    std::vector<Vec3> t(m.face, Vec3{}), om(m.bones.size(), Vec3{});
-    Vec3 jaw_t{};
+    // World motion per bone (move t, turn omega about its rest position), summed over the shapes.
+    std::vector<Vec3> t(m.bones.size(), Vec3{}), om(m.bones.size(), Vec3{});
     for (std::size_t s = 0; s < shapes.size() && s < weights.size(); ++s) {
         const float w = std::isfinite(weights[s]) ? weights[s] : 0.0f;
         const FaceJointShape& sh = shapes[s];
         if (w == 0 || sh.translation.size() != m.face || sh.rotation.size() != m.face) continue;
         for (std::size_t i = 0; i < m.face; ++i) t[i] = t[i] + sh.translation[i] * w, om[i] = om[i] + sh.rotation[i] * w;
-        if (m.bones.size() > m.face) om[m.face] = om[m.face] + sh.jaw_rotation * w, jaw_t = jaw_t + sh.jaw_translation * w;
-        for (std::size_t e = 0; e < 2 && m.face + 1 + e < m.bones.size(); ++e) om[m.face + 1 + e] = om[m.face + 1 + e] + sh.eye_rotation[e] * w;
+        if (m.bones.size() > m.face) om[m.face] = om[m.face] + sh.jaw_rotation * w, t[m.face] = t[m.face] + sh.jaw_translation * w;
+        for (std::size_t e = 0; e < 2 && m.face + 1 + e < m.tongue_first; ++e) om[m.face + 1 + e] = om[m.face + 1 + e] + sh.eye_rotation[e] * w;
+        for (std::size_t i = 0; i < m.tongue && i < sh.tongue_translation.size() && i < sh.tongue_rotation.size(); ++i) {
+            t[m.tongue_first + i] = t[m.tongue_first + i] + sh.tongue_translation[i] * w;
+            om[m.tongue_first + i] = om[m.tongue_first + i] + sh.tongue_rotation[i] * w;
+        }
     }
-    // A world turn R of a bone about its own rest position: local rotation rest * (W^-1 R W).
-    for (std::size_t bone = 0; bone < m.bones.size(); ++bone) {
-        const float ang = math::length(om[bone]);
-        if (ang <= 1e-9f) continue;
-        const auto j = std::size_t(m.bones[bone]);
-        const Quat W = body.joints[j].world_rotation;
-        p.rotation[j] = math::normalize(body.joints[j].rotation * (W.conjugate() * Quat::axis_angle(om[bone], ang) * W));
-    }
-    if (m.bones.size() > m.face) {
-        const Joint& J = body.joints[std::size_t(m.bones[m.face])];
-        p.translation[std::size_t(m.bones[m.face])] = J.translation + body.joints[std::size_t(J.parent)].world_rotation.conjugate().rotate(jaw_t);
-    }
-    for (std::size_t i = 0; i < m.face; ++i) {
-        const Joint& J = body.joints[std::size_t(m.bones[i])];
-        const Quat W = body.joints[std::size_t(J.parent)].world_rotation;
-        // Jaw children: the offset is taken in the jaw's turned frame (the linear model's frame).
-        p.translation[std::size_t(m.bones[i])] = J.translation + W.conjugate().rotate(t[i]);
-    }
+    const auto turn = [](Vec3 w) {
+        const float ang = math::length(w);
+        return ang > 1e-9f ? Quat::axis_angle(w, ang) : Quat{};
+    };
+    // Target world transforms: own motion about the rest position, then the jaw's for bones under
+    // it (the linear model's frame); then local transforms by forward kinematics.
+    std::vector<int> bone_of(nj, -1);
+    for (std::size_t bb = 0; bb < m.bones.size(); ++bb) bone_of[std::size_t(m.bones[bb])] = int(bb);
+    const bool has_jaw = m.bones.size() > m.face;
+    const Quat jaw_turn = has_jaw ? turn(om[m.face]) : Quat{};
+    const Vec3 jaw_c = has_jaw ? m.pivot[m.face] : Vec3{}, jaw_t = has_jaw ? t[m.face] : Vec3{};
     std::vector<Quat> wr(nj);
     for (std::size_t j = 0; j < nj; ++j) {
         const int par = body.joints[j].parent;
-        if (par < 0) {
-            wr[j] = p.rotation[j];
-            p.world_position[j] = p.translation[j];
-        } else {
-            wr[j] = wr[std::size_t(par)] * p.rotation[j];
-            p.world_position[j] = p.world_position[std::size_t(par)] + wr[std::size_t(par)].rotate(p.translation[j]);
+        const Quat pr = par < 0 ? Quat{} : wr[std::size_t(par)];
+        const Vec3 pp = par < 0 ? Vec3{} : p.world_position[std::size_t(par)];
+        const int bb = bone_of[j];
+        if (bb < 0) {
+            wr[j] = par < 0 ? p.rotation[j] : pr * p.rotation[j];
+            p.world_position[j] = par < 0 ? p.translation[j] : pp + pr.rotate(p.translation[j]);
+            continue;
         }
+        const Joint& J = body.joints[j];
+        Quat R = turn(om[std::size_t(bb)]) * J.world_rotation;
+        Vec3 P = J.world_position + t[std::size_t(bb)];
+        if (m.jaw_child[std::size_t(bb)]) R = jaw_turn * R, P = jaw_c + jaw_t + jaw_turn.rotate(P - jaw_c);
+        p.rotation[j] = math::normalize(pr.conjugate() * R);
+        p.translation[j] = pr.conjugate().rotate(P - pp);
+        wr[j] = par < 0 ? p.rotation[j] : pr * p.rotation[j];
+        p.world_position[j] = par < 0 ? p.translation[j] : pp + pr.rotate(p.translation[j]);
     }
     p.name = "face";
     return p;
