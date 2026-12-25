@@ -105,6 +105,19 @@ class VersionTests(unittest.TestCase):
         _, last = release.changelog_section("0.2.0", root)
         self.assertEqual(last, "- first")  # link references are not part of the notes
 
+    def test_long_notes_are_cut_at_a_whole_entry(self):
+        entries = "\n".join(f"- entry {i} " + "x" * 50 for i in range(100))
+        root = fake_root(self.tmp, changelog=f"# Changelog\n\n## [0.3.0] - 2026-12-01\n\n{entries}\n")
+        notes = release.release_notes("0.3.0", root, limit=1000)
+        self.assertLess(len(notes), 1300)
+        self.assertIn("- entry 0 ", notes)
+        self.assertNotIn("- entry 99 ", notes)
+        self.assertRegex(notes, r"and \d+ more entries")
+        self.assertIn("blob/v0.3.0/CHANGELOG.md", notes)
+        for line in notes.splitlines():
+            self.assertTrue(not line or line.startswith("- entry") or line.startswith("..."), line)
+        self.assertEqual(release.release_notes("0.3.0", root), release.changelog_section("0.3.0", root)[1])
+
     def test_repository_changelog_and_version_parse(self):
         self.assertRegex(release.cmake_version(), r"^\d+\.\d+\.\d+$")
         self.assertIn("## [Unreleased]", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))

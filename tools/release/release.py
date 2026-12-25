@@ -68,6 +68,32 @@ def changelog_section(version: str, root: Path = ROOT) -> tuple[str, str]:
     raise ReleaseError(f"CHANGELOG.md has no '## [{version}] - YYYY-MM-DD' section")
 
 
+# GitHub refuses release bodies over 125,000 characters; stay well under it.
+NOTES_LIMIT = 100_000
+REPO_URL = "https://github.com/FenXtD/gamut"
+
+
+def release_notes(version: str, root: Path = ROOT, limit: int = NOTES_LIMIT) -> str:
+    """The changelog section as GitHub release text, cut at a whole entry when it is too long."""
+    tag = f"v{version}"
+    full = f"{REPO_URL}/blob/{tag}/CHANGELOG.md"
+    body = changelog_section(version, root)[1]
+    if len(body) <= limit:
+        return body
+    kept, size, lines = [], 0, body.splitlines()
+    for line in lines:
+        if size + len(line) + 1 > limit:
+            break
+        kept.append(line)
+        size += len(line) + 1
+    # Do not end on a heading or half an entry: drop trailing headings and blank lines.
+    while kept and (not kept[-1].strip() or kept[-1].startswith("#")):
+        kept.pop()
+    left = sum(1 for l in lines[len(kept):] if l.startswith("- "))
+    return "\n".join(kept) + (f"\n\n... and {left} more entries. The full list is in "
+                              f"[CHANGELOG.md]({full}).")
+
+
 def check(tag: str, root: Path = ROOT) -> str:
     if not tag.startswith("v"):
         raise ReleaseError(f"release tags look like v1.2.3, got '{tag}'")
@@ -268,7 +294,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "check":
             print(f"release {check(args.tag)}: tag, CMakeLists.txt and CHANGELOG.md agree")
         elif args.cmd == "notes":
-            print(changelog_section(args.version)[1])
+            print(release_notes(args.version))
         else:
             args.out.mkdir(parents=True, exist_ok=True)
             for a in package(args.build, args.config, args.version, args.platform, args.out,
