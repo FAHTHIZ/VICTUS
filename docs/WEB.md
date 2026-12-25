@@ -1,5 +1,8 @@
 # Web export (WebAssembly + WebGL 2)
 
+> Author's note: Send someone a link and they play your game. That is the idea. It works in headless
+> Chromium today, and nowhere else has been tried yet.
+
 Gamut games can be exported as a folder that runs in a web browser (ADR-0902). Players open a link; nothing is installed.
 
 Status: **experimental**. The player has run the 2D and No-Code 3D templates in headless Chromium on SwiftShader (CPU WebGL 2) only. It has never been run on a real GPU, on Firefox or Safari, on a phone, or uploaded to itch.io. See "Limits" below.

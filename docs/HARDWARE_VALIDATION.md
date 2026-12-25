@@ -1,5 +1,9 @@
 # Hardware validation
 
+> Author's note: Every pixel Gamut has rendered so far came from a software renderer or a virtual
+> GPU. This page is how that changes: one command on a real machine, one result in the table. If you
+> own a GPU, you can help.
+
 Every Gamut rendering result so far comes from Mesa's software renderers (lavapipe, llvmpipe) or the virtualised Apple GPU on CI ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md)). This page explains how to turn a machine with a real GPU into evidence, so that results are repeatable and nobody has to guess what was measured (ADR-0459).
 
 ## One command on a Linux GPU machine

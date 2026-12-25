@@ -1,5 +1,8 @@
 # Release readiness audit
 
+> Author's note: What stands between Gamut and a release you could use every day, sorted into
+> blockers, before-1.0 and later. It is shorter than it was a month ago.
+
 An audit of what stands between Gamut and a first official release that people can use as their everyday engine. Written 2026-12-24 against `main`. MIMIC (the digital-human generator) is out of scope here; its own plan is in [MIMIC_ROADMAP.md](MIMIC_ROADMAP.md). Per-subsystem detail is in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md); this page only ranks what blocks a release.
 
 "Blocker" means a first release should not ship with it. "Before 1.0" means a prerelease can ship, but a stable 1.0 cannot. "Later" means it can follow 1.0.

@@ -1,12 +1,16 @@
 # Digital Humans and Character Fidelity
 
-Status: active major engine initiative. The framework is named **Gamut MIMIC**. This is not a small rendering polish task.
+> Author's note: Believable humans are the hardest thing a real-time engine can attempt, and this
+> page is the long-term plan for getting there. It is ambitious on purpose. The status lines tell
+> you how far along each part is.
 
-Gamut's direction includes photorealistic characters that remain convincing in motion, conversation, close-ups, changing light, and player interaction. The engine needs a substantial, integrated character-technology programme. The goal is not to copy proprietary RE ENGINE implementation, but to study published techniques and build an original, maintainable system suited to Gamut's renderer, asset pipeline, Studio, and hardware targets.
+Status: active, and one of the largest pieces of work in the engine. The framework is called **Gamut MIMIC**.
+
+Gamut's direction includes photorealistic characters that remain convincing in motion, conversation, close-ups, changing light, and player interaction. Getting there takes a whole character-technology programme. We study published techniques (including the talks about RE ENGINE's characters) and build our own system around Gamut's renderer, asset pipeline, Studio and hardware targets. Nothing proprietary gets copied.
 
 ## Gamut MIMIC
 
-**MIMIC** is the umbrella name for Gamut's complete digital-human technology: character appearance, grooming, facial performance, eyes, animation, behaviour, and the authoring/runtime tools that connect them. It is not merely a character creator or a collection of cosmetic effects. Keep the public-facing name consistent as **Gamut MIMIC**; subsystem names may use clear descriptive labels such as Hair/Groom, Face, Eyes, Motion, and Behaviour. Do not introduce competing branded names for individual subsystems without a deliberate naming decision.
+**MIMIC** is the umbrella name for Gamut's complete digital-human technology: character appearance, grooming, facial performance, eyes, animation, behaviour, and the authoring/runtime tools that connect them. It covers far more than a character creator. Keep the public-facing name consistent as **Gamut MIMIC**; subsystem names may use clear descriptive labels such as Hair/Groom, Face, Eyes, Motion, and Behaviour. Do not introduce competing branded names for individual subsystems without a deliberate naming decision.
 
 ## Existing Gamut foundations
 

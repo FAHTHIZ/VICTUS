@@ -1,5 +1,8 @@
 # Building Gamut quickly
 
+> Author's note: The first build is slow. I know. This page explains where the time goes and what
+> keeps every build after it short.
+
 Quick start: [GETTING_STARTED.md](GETTING_STARTED.md). This page explains why a first build takes a while and what the build does to keep later builds short.
 
 ## Where the time goes

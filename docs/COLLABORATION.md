@@ -1,6 +1,9 @@
 # Gamut Studio Collaboration
 
-**Status: design proposal.** This document defines the intended real-time authoring experience and an implementation sequence. It does not claim that live collaboration is implemented.
+> Author's note: This is a design, not a feature. Nothing on this page is built yet. It is written
+> down early so the scene format and undo system grow in a direction that can support it.
+
+Status: design proposal. Live collaboration is not implemented. This page describes how real-time co-editing in Studio should feel and the order we plan to build it in.
 
 ## Product goal
 

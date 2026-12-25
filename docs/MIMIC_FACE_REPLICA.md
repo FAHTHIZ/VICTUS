@@ -1,6 +1,8 @@
 # MIMIC face replica
 
-Owner decision (2026-12-24): the MIMIC body stays as the base. The Nova relic (recipe, outfit,
+> Author's note: The face comes first, because people forgive a lot in a body and nothing in a face.
+
+Decision (2026-12-24): the MIMIC body stays as the base. The Nova relic (recipe, outfit,
 display pose, library build) is removed (ADR-0688). Work now goes into the face, until it is a
 one-to-one replica of the reference portrait; the body, hair, outfit and pose come after that. Until
 then the character is shown in the T-pose (the MIMIC rest pose), bare, with no garments.

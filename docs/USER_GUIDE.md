@@ -1,5 +1,8 @@
 # Gamut User Guide
 
+> Author's note: Everything Gamut does today, in plain words, from your first no-code level to
+> multiplayer. It is long. The contents line below is your friend.
+
 How to use what Gamut ships today. Every feature described here is implemented and covered by automated tests; limitations are stated where they matter. For setup see [Getting started](GETTING_STARTED.md); for subsystem maturity see [Known limitations](KNOWN_LIMITATIONS.md).
 
 Contents: [Make a game without code](#make-a-game-without-code) · [Scripting and gameplay systems](#scripting) · [Regression captures](#regression-captures) · [Multiplayer](#multiplayer) · [Editor and authoring](#editor) · [Shipping](#shipping)

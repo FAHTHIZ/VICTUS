@@ -1,5 +1,9 @@
 # Technology Decisions
 
+> Author's note: Every architectural choice in Gamut, with the context, the alternatives and the
+> evidence. The code cites these as ADR numbers. It is enormous, so search for the number rather
+> than scrolling.
+
 A candidate is not adopted until exact version, license, platform matrix and maintenance status are verified.
 
 | Area | Current position | Status |

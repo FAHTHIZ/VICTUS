@@ -1,5 +1,8 @@
 # MIMIC visual baseline
 
+> Author's note: This is the picture MIMIC is measured against. Rows get ticked only with a render
+> made by Gamut, never with a description of one.
+
 Status: acceptance target set on 2026-12-23. Not met.
 
 This image is the bar for MIMIC. The original brief, word for word: "If my engine's MIMIC system can

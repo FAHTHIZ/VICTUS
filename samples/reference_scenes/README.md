@@ -1,5 +1,8 @@
 # Reference scenes (Gamut sample)
 
+> Author's note: These scenes are deliberately boring: fixed camera, no scripts, no physics. That is
+> what makes them useful for catching rendering changes nobody meant to make.
+
 Four deterministic scenes for perceptual rendering checks (ADR-0104): fixed camera, no scripts,
 no physics, no particles. A fixed-frame run renders the same pixels every time on the same
 driver; one slowly rotating object per scene gives frame sequences a temporal signal.
