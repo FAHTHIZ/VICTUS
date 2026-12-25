@@ -4293,9 +4293,9 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                           {reinterpret_cast<const std::uint8_t*>(strand_guides_.data()), strand_guides_.size() * sizeof(Vec4)}, true);
         struct StrandDeformUniforms {
             std::array<std::uint32_t, 4> meta, base;
-            Vec4 style0, style1, style2;
+            Vec4 style0, style1, style2, style3;
         };
-        static_assert(sizeof(StrandDeformUniforms) == 80);
+        static_assert(sizeof(StrandDeformUniforms) == 96);
         for (const StrandDeformJob& sj : strand_jobs_) {
             const StrandDeform& j = sj.job;
             const std::uint32_t chunks = strand_chunks(j.strands);
@@ -4305,6 +4305,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             u.style0 = j.style0;
             u.style1 = j.style1;
             u.style2 = j.style2;
+            u.style3 = j.style3;
             const rhi::BufferHandle strand_rw[] = {j.output};
             rhi::ComputePass cp = cmd.begin_compute_pass(strand_rw);
             if (!cp.active()) continue;

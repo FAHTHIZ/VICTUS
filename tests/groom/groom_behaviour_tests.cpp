@@ -5,6 +5,8 @@
 #include <doctest.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
 #include <vector>
 
@@ -353,4 +355,84 @@ TEST_CASE("groom curl flatness (ADR-1124): waves lie in one plane, coils stay ro
     CHECK_FALSE(validate(doc));
     CHECK(natural_flatness(CurlType::II) > natural_flatness(CurlType::IV));
     CHECK(natural_flatness(CurlType::VI) == 0.0f);
+}
+
+TEST_CASE("groom sub-clumps (ADR-1125): strands gather into small clumps inside the guide clumps, roots stay put") {
+    const Surface s = make_head_surface(0.1f, 24);
+    Style st = region_style(Region::Scalp);
+    st.length = 0.15f;
+    st.length_variation = 0, st.droop = 0, st.lift = 1, st.clump = 0, st.frizz = 0, st.curl_radius = 0;
+    st.guide_spacing = 0.06f, st.max_strands = 3000, st.density = 40;
+    const auto tips = [&](float sub, std::vector<Vec3>& roots, Layer* keep) {
+        Style a = st;
+        a.sub_clump = sub, a.sub_clump_shape = 0.5f, a.sub_clump_size = 0.025f;
+        auto layer = grow_layer(s, Region::Scalp, a, 5);
+        REQUIRE(layer.ok());
+        StrandBuffer b;
+        deform_strands(layer.value(), guide_points(layer.value()), Lod{}, b);
+        std::vector<Vec3> out;
+        roots.clear();
+        for (std::uint32_t k = 0; k < b.strands; ++k) {
+            const math::Vec4 r = b.points[std::size_t(k) * b.points_per_strand], t = b.points[std::size_t(k + 1) * b.points_per_strand - 1];
+            roots.push_back({r.x, r.y, r.z});
+            out.push_back({t.x, t.y, t.z});
+        }
+        if (keep) *keep = layer.value();
+        return out;
+    };
+    // Mean distance from each tip to its nearest other tip: sub-clumps close the gaps.
+    const auto spacing = [](const std::vector<Vec3>& p) {
+        double sum = 0;
+        for (std::size_t i = 0; i < p.size(); ++i) {
+            float best = 1e9f;
+            for (std::size_t k = 0; k < p.size(); ++k)
+                if (k != i) best = std::min(best, math::length(p[k] - p[i]));
+            sum += best;
+        }
+        return sum / double(p.size());
+    };
+    std::vector<Vec3> r0, r1;
+    Layer layer;
+    const auto loose = tips(0, r0, nullptr), clumped = tips(1, r1, &layer);
+    REQUIRE(loose.size() == clumped.size());
+    REQUIRE(loose.size() > 500);
+    for (std::size_t i = 0; i < r0.size(); ++i) CHECK(math::length(r0[i] - r1[i]) < 1e-6f);
+    const double d0 = spacing(loose), d1 = spacing(clumped);
+    MESSAGE("tip spacing: loose " << d0 * 1000 << " mm, sub-clumped " << d1 * 1000 << " mm");
+    CHECK(d1 < 0.5 * d0);
+    std::size_t seeds = 0;
+    float far = 0;
+    for (std::size_t i = 0; i < layer.strands.size(); ++i) {
+        const Strand& sd = layer.strands[i];
+        if (sd.sub_seed == kNoSubSeed) {
+            ++seeds;
+            continue;
+        }
+        REQUIRE(sd.sub_seed < layer.strands.size());
+        CHECK(layer.strands[sd.sub_seed].sub_seed == kNoSubSeed);
+        CHECK(layer.strands[sd.sub_seed].clump == sd.clump);
+        far = std::max(far, math::length(r1[sd.sub_seed] - r1[i]));
+    }
+    MESSAGE(seeds << " sub-clumps for " << layer.strands.size() << " strands");
+    CHECK(seeds > 20);
+    CHECK(seeds < layer.strands.size() / 4);
+    CHECK(far <= 0.0251f);
+    // GPU records and parameters carry it; documents keep the style.
+    std::vector<math::Vec4> rec;
+    pack_gpu_strands(layer, rec);
+    REQUIRE(rec.size() == layer.strands.size() * 5);
+    for (std::uint32_t i = 0; i < 20; ++i) {
+        const std::uint32_t want = layer.strands[i].sub_seed == kNoSubSeed ? i : layer.strands[i].sub_seed;
+        CHECK(std::bit_cast<std::uint32_t>(rec[i * 5 + 4].x) == want);
+    }
+    const GpuDeformParams gp = gpu_deform_params(layer, Lod{});
+    CHECK(gp.style3.x == doctest::Approx(1.0f));
+    CHECK(gp.style3.y == doctest::Approx(0.5f));
+    Groom doc;
+    doc.layers.push_back(layer);
+    auto back = from_json(to_json(doc));
+    REQUIRE(back);
+    CHECK(back->layers[0].style.sub_clump_size == doctest::Approx(0.025f));
+    doc.layers[0].style.sub_clump = 2;
+    CHECK_FALSE(validate(doc));
 }

@@ -10721,3 +10721,13 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** A wavy groom keeps its waves in one plane per strand, oriented by the strand's root frame and phase, so neighbouring strands wave together like real hair. A flat wave's curvature varies along its length, so its measured curve diameter differs from the helix's; artists set the flatness after choosing a type. The test measures the turn of the curl offset per point: about 0.69 for the helix, under \\(10^{-5}\\) for the flat wave.
 
+### ADR-1125: Two-level hair clumping
+
+**Status:** Accepted (2026-12-25).
+
+**Context:** Strands clumped only toward their nearest guide, one level. Film grooms (XGen, Houdini, Ornatrix) layer clumps: big shapes from the guides and many smaller strand groups inside them, which is most of what makes styled, wet or curly hair read as hair instead of a smooth sheet. Measured from the root alone, a sub-clump offset cannot converge where the scalp fans the guides apart, so the second level must follow a real curve.
+
+**Decision:** `Style` gains `sub_clump` (0..1), `sub_clump_shape` and `sub_clump_size`. `build_strands` throws seed strands at least half a sub-clump size apart within each guide clump (strand order is already random) and points every other strand, through `Strand::sub_seed`, at its nearest seed of the same clump within one size. The deform pulls each point toward the seed's blended guide curve plus the seed's root offset, applied in the strand's frame, by \\(a\,u^{s}\\), before the guide clump. The GPU record grows to five vec4s with the seed index; `style3` carries amount and shape, and the compute shader samples the seed's curve. Validation checks the seed index and ranges, and documents store the three style values.
+
+**Consequences:** Off by default, so existing grooms are unchanged; with it on the deform does a second curve blend per point. Roots are bit-identical to the unclumped groom. In the test, nearest-tip spacing falls from 6.6 mm to 0.8 mm at full strength with 493 sub-clumps over 3000 strands.
+

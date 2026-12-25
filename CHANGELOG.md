@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Groom: two-level clumping, sub-clumps toward seed strands inside guide clumps on CPU and GPU (ADR-1125).
 - Groom: planar S-waves for wavy hair (`Style::curl_flatness`, `natural_flatness`), CPU and GPU (ADR-1124).
 - Added: ARKit expressions as face joint poses. `mimic::face_joint_shapes(body, expressions(body))` fits each of the 52 shapes as face joint moves and turns plus jaw and eye turns, and `face_joint_pose` blends them into a pose to skin, so faces can animate through bones alone. The face rig grows to 52 joints (inner and outer lid joints, mouth sides) with twice the reach (ADR-1123).
 - Added: MIMIC face joints. `mimic::add_face_joints(body)` adds a 42-joint face rig (brows, forehead, lids, eye corners, cheeks, nose, nostrils, nasolabial folds, lips, lip corners, chin, jaw line) placed on the face's own landmarks, with weights carved from the Head and Jaw so rest, head and jaw poses skin as before within 0.01 mm (ADR-1122).

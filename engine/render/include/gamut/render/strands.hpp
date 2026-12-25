@@ -57,6 +57,7 @@ struct StrandDeform {
     std::uint32_t strands{0}, points{0}, per_guide{0}, segments{0};
     math::Vec4 style0, style1;
     math::Vec4 style2; // LOD fade end and band in strands (groom::GpuDeformParams, ADR-0998), curl flatness (ADR-1124)
+    math::Vec4 style3; // sub-clump amount and shape (ADR-1125)
 };
 // Chunks of kStrandChunkStrands that hold `strands` strands.
 [[nodiscard]] constexpr std::uint32_t strand_chunks(std::uint32_t strands) noexcept {

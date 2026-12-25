@@ -363,6 +363,7 @@ Result<void> build_strands(Layer& layer, const Surface& surface) {
         static_cast<double>(st.max_strands), std::max(0.0, static_cast<double>(st.density) * p.area * 1e4)));
     Rng rng(layer.seed * 0x85EBCA77u + 0x27D4EB2Fu);
     layer.strands.reserve(wanted);
+    std::vector<Vec3> roots; // for the sub-clumps (ADR-1125)
     std::size_t fails = 0;
     while (layer.strands.size() < wanted && fails < wanted * 4 + 64) {
         const auto smp = sample_surface(surface, p, rng);
@@ -409,6 +410,7 @@ Result<void> build_strands(Layer& layer, const Surface& surface) {
         const Frame f = make_frame(b1 - b0, reference_axis(g0, g1, b1 - b0));
         const Vec3 off = smp->position - b0;
         s.offset = {dot(off, f.a), dot(off, f.t), dot(off, f.b)};
+        roots.push_back(smp->position);
         s.length = 1.0f - std::clamp(st.length_variation, 0.0f, 0.95f) * rng.uniform();
         s.width = 0.8f + 0.4f * rng.uniform();
         s.phase = rng.uniform() * 2.0f * kPi;
@@ -420,8 +422,38 @@ Result<void> build_strands(Layer& layer, const Surface& surface) {
         layer.strands.push_back(s);
     }
     // Shuffle so that every prefix is an even thinning (LOD).
-    for (std::size_t i = layer.strands.size(); i > 1; --i)
-        std::swap(layer.strands[i - 1], layer.strands[static_cast<std::size_t>(rng.next() % i)]);
+    for (std::size_t i = layer.strands.size(); i > 1; --i) {
+        const auto o = static_cast<std::size_t>(rng.next() % i);
+        std::swap(layer.strands[i - 1], layer.strands[o]);
+        std::swap(roots[i - 1], roots[o]);
+    }
+    // Sub-clumps (ADR-1125): seed strands a sub-clump size apart within each guide clump (strands
+    // are in random order, so the seeds are a random dart throw); every strand gathers toward its
+    // nearest seed of the same clump: toward the seed's blended guide curve plus the seed's root
+    // offset (in this strand's frame), so the pull follows the fanning of the guides and still
+    // depends on nothing but rest data, on the CPU and the GPU.
+    if (st.sub_clump > 0 && st.sub_clump_size > 0 && !layer.strands.empty()) {
+        const float size = st.sub_clump_size;
+        Grid seeds{size, {}};
+        const float r2 = 0.25f * size * size;
+        for (std::uint32_t i = 0; i < layer.strands.size(); ++i) {
+            bool near = false;
+            seeds.around(roots[i], 1, [&](std::uint32_t k) {
+                const Vec3 d = roots[k] - roots[i];
+                near = near || (layer.strands[k].clump == layer.strands[i].clump && dot(d, d) < r2);
+            });
+            if (!near) seeds.add(roots[i], i);
+        }
+        for (std::uint32_t i = 0; i < layer.strands.size(); ++i) {
+            float best = size * size;
+            std::uint32_t pick = i;
+            seeds.around(roots[i], 1, [&](std::uint32_t k) {
+                const Vec3 d = roots[k] - roots[i];
+                if (layer.strands[k].clump == layer.strands[i].clump && dot(d, d) < best) best = dot(d, d), pick = k;
+            });
+            layer.strands[i].sub_seed = pick == i ? kNoSubSeed : pick;
+        }
+    }
     return {};
 }
 
@@ -477,10 +509,11 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
     out.colors.resize(n);
     const float L = st.length;
     // Per-point tables shared by every strand.
-    std::vector<float> clump_w(pts), ramp(pts), taper(pts);
+    std::vector<float> clump_w(pts), sub_w(pts), ramp(pts), taper(pts);
     for (std::uint32_t j = 0; j < pts; ++j) {
         const float u = static_cast<float>(j) / static_cast<float>(pts - 1);
         clump_w[j] = std::clamp(st.clump, 0.0f, 1.0f) * std::pow(u, std::max(st.clump_shape, 0.1f));
+        sub_w[j] = std::clamp(st.sub_clump, 0.0f, 1.0f) * std::pow(u, std::max(st.sub_clump_shape, 0.1f));
         ramp[j] = std::clamp(u / 0.15f, 0.0f, 1.0f);
         taper[j] = st.root_width + (st.tip_width - st.root_width) * u;
     }
@@ -501,11 +534,15 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
     std::vector<float> bx(rows * kLanes), by(rows * kLanes), bz(rows * kLanes); // blended curve
     std::vector<float> cx(rows * kLanes), cy(rows * kLanes), cz(rows * kLanes); // clump curve
     std::vector<Vec3> kb(per_guide);                                             // blended guide knots
+    const bool subs = st.sub_clump > 0;
+    std::vector<float> qx(subs ? rows * kLanes : 0), qy(qx.size()), qz(qx.size()); // sub-clump seed curve
+    std::vector<Vec3> kq(subs ? per_guide : 0);
     for (std::size_t b0 = first; b0 < last; b0 += kLanes) {
         const std::size_t lanes = std::min(kLanes, last - b0);
         float rx[kLanes]{}, ry[kLanes]{}, rz[kLanes]{};           // reference axis
         float ox[kLanes]{}, oy[kLanes]{}, oz[kLanes]{};           // offset in the frame
         float cth[kLanes]{}, sth[kLanes]{}, cd[kLanes]{}, sd[kLanes]{}, wid[kLanes]{};
+        float sa[kLanes]{}, st_[kLanes]{}, sb[kLanes]{}; // the sub-clump seed's root offset
         std::uint32_t seed[kLanes]{};
         // Gather: blended guide curve at the strand's points (plus the root's first guide segment,
         // which fixes the root frame exactly as when the strand was cooked) and the clump curve.
@@ -539,6 +576,27 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
                 bx[k] = b.x, by[k] = b.y, bz[k] = b.z;
                 cx[k] = c.x, cy[k] = c.y, cz[k] = c.z;
             }
+            if (subs) {
+                // The seed's blended curve at this strand's parameters (ADR-1125); none: itself.
+                const bool has = s.sub_seed < layer.strands.size();
+                const Strand& q = has ? layer.strands[s.sub_seed] : s;
+                sa[l] = q.offset.x, st_[l] = q.offset.y, sb[l] = q.offset.z;
+                const Vec3* q0 = guides.data() + std::size_t{q.guides[0]} * per_guide;
+                const Vec3* q1 = guides.data() + std::size_t{q.guides[1]} * per_guide;
+                const Vec3* q2 = guides.data() + std::size_t{q.guides[2]} * per_guide;
+                for (std::size_t m = 0; m < knots; ++m) kq[m] = q0[m] * q.weights[0] + q1[m] * q.weights[1] + q2[m] * q.weights[2];
+                for (std::uint32_t j = 0; j < pts; ++j) {
+                    const std::size_t k = j * kLanes + l;
+                    if (!has) {
+                        qx[k] = bx[k], qy[k] = by[k], qz[k] = bz[k];
+                        continue;
+                    }
+                    const float f = std::clamp(static_cast<float>(j) * inv_last * s.length, 0.0f, 1.0f) * spans;
+                    const std::uint32_t i = std::min(static_cast<std::uint32_t>(f), last_seg);
+                    const Vec3 b = lerp3(kq[i], kq[i + step], f - static_cast<float>(i));
+                    qx[k] = b.x, qy[k] = b.y, qz[k] = b.z;
+                }
+            }
             if (curl) {
                 // The curl phase advances by a constant angle per point: rotate (cos, sin).
                 const float dth = 2.0f * kPi * st.curl_frequency * s.length * inv_last * L;
@@ -551,7 +609,7 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
             const std::size_t jn = j == 0 ? pts : (j + 1 < pts ? j + 1 : j);
             const std::size_t jp = j == 0 ? 0 : j - 1;
             const std::size_t at = j * kLanes, an = jn * kLanes, ap = jp * kLanes;
-            const float cw = clump_w[j], curl_r = curl ? st.curl_radius * ramp[j] : 0.0f;
+            const float cw = clump_w[j], sw = sub_w[j], curl_r = curl ? st.curl_radius * ramp[j] : 0.0f;
             const float amp = j > 0 ? frizz * u * u : 0.0f;
             const float tw = taper[j];
             float px[kLanes], py[kLanes], pz[kLanes], fax[kLanes], fay[kLanes], faz[kLanes], fbx[kLanes], fby[kLanes],
@@ -587,6 +645,12 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
                 float x = bx[at + l] + fax[l] * ox[l] + ftx[l] * oy[l] + fbx[l] * oz[l];
                 float y = by[at + l] + fay[l] * ox[l] + fty[l] * oy[l] + fby[l] * oz[l];
                 float z = bz[at + l] + faz[l] * ox[l] + ftz[l] * oy[l] + fbz[l] * oz[l];
+                if (subs) {
+                    const float da = sa[l] - ox[l], dt = st_[l] - oy[l], db = sb[l] - oz[l];
+                    x += (qx[at + l] - bx[at + l] + fax[l] * da + ftx[l] * dt + fbx[l] * db) * sw;
+                    y += (qy[at + l] - by[at + l] + fay[l] * da + fty[l] * dt + fby[l] * db) * sw;
+                    z += (qz[at + l] - bz[at + l] + faz[l] * da + ftz[l] * dt + fbz[l] * db) * sw;
+                }
                 x += (cx[at + l] - x) * cw, y += (cy[at + l] - y) * cw, z += (cz[at + l] - z) * cw;
                 const float ca = cth[l] * curl_r, cb = sth[l] * curl_r * curl_b;
                 x += fax[l] * ca + fbx[l] * cb, y += fay[l] * ca + fby[l] * cb, z += faz[l] * ca + fbz[l] * cb;
@@ -633,6 +697,7 @@ void pack_gpu_strands(const Layer& layer, std::vector<Vec4>& out) {
         r[1] = {s.weights[0], s.weights[1], s.length, s.phase};
         r[2] = {s.offset.x, s.offset.y, s.offset.z, s.width};
         r[3] = {st.root_color.x * s.color.x, st.root_color.y * s.color.y, st.root_color.z * s.color.z, bits(s.seed)};
+        r[4] = {bits(s.sub_seed < layer.strands.size() ? s.sub_seed : static_cast<std::uint32_t>(i)), 0.0f, 0.0f, 0.0f};
     }
 }
 
@@ -653,6 +718,7 @@ GpuDeformParams gpu_deform_params(const Layer& layer, const Lod& lod) {
     const bool curl = st.curl_radius > 0 && st.curl_frequency > 0;
     p.style0 = {st.clump, st.clump_shape, st.curl_radius, 2.0f * kPi * st.curl_frequency * st.length};
     p.style1 = {std::max(st.frizz, 0.0f) * st.length, st.root_width * width_scale, st.tip_width * width_scale, curl ? 1.0f : 0.0f};
+    p.style3 = {std::clamp(st.sub_clump, 0.0f, 1.0f), std::max(st.sub_clump_shape, 0.1f), 0.0f, 0.0f};
     p.style2 = {fade.end, fade.band, std::clamp(std::isfinite(st.curl_flatness) ? st.curl_flatness : 0.0f, 0.0f, 1.0f), 0.0f};
     return p;
 }
@@ -755,6 +821,9 @@ Result<void> validate(const Groom& groom) {
         if (!(s.root_width > 0) || !(s.tip_width > 0)) return err(l.name, "widths must be positive");
         if (!(s.length_variation >= 0 && s.length_variation < 1)) return err(l.name, "length_variation must be 0..1");
         if (!(s.clump >= 0 && s.clump <= 1)) return err(l.name, "clump must be 0..1");
+        if (!(s.sub_clump >= 0 && s.sub_clump <= 1)) return err(l.name, "sub_clump must be 0..1");
+        if (!(s.sub_clump_size >= 0) || !std::isfinite(s.sub_clump_size) || !std::isfinite(s.sub_clump_shape))
+            return err(l.name, "sub_clump_size must be zero or positive");
         if (!(s.curl_flatness >= 0 && s.curl_flatness <= 1)) return err(l.name, "curl_flatness must be 0..1");
         for (std::size_t i = 0; i < l.guides.size(); ++i) {
             const Guide& g = l.guides[i];
@@ -770,6 +839,8 @@ Result<void> validate(const Groom& groom) {
         for (const Strand& st : l.strands)
             for (const std::uint32_t gi : st.guides)
                 if (gi >= l.guides.size() || st.clump >= l.guides.size()) return err(l.name, "a strand names a missing guide");
+        for (const Strand& st : l.strands)
+            if (st.sub_seed != kNoSubSeed && st.sub_seed >= l.strands.size()) return err(l.name, "a strand sub-clumps toward a missing strand");
     }
     return {};
 }
@@ -812,6 +883,11 @@ json::Value to_json(const Groom& groom) {
         st.set("collide", s.collide);
         st.set("clump", s.clump);
         st.set("clump_shape", s.clump_shape);
+        if (s.sub_clump != 0) {
+            st.set("sub_clump", s.sub_clump);
+            st.set("sub_clump_shape", s.sub_clump_shape);
+            st.set("sub_clump_size", s.sub_clump_size);
+        }
         st.set("curl_radius", s.curl_radius);
         st.set("curl_frequency", s.curl_frequency);
         if (s.curl_flatness != 0) st.set("curl_flatness", s.curl_flatness);
@@ -871,6 +947,9 @@ Result<Groom> from_json(const json::Value& doc) {
         s.collide = st["collide"].as_bool(s.collide);
         s.clump = st["clump"].as_float(s.clump);
         s.clump_shape = st["clump_shape"].as_float(s.clump_shape);
+        s.sub_clump = st["sub_clump"].as_float(s.sub_clump);
+        s.sub_clump_shape = st["sub_clump_shape"].as_float(s.sub_clump_shape);
+        s.sub_clump_size = st["sub_clump_size"].as_float(s.sub_clump_size);
         s.curl_radius = st["curl_radius"].as_float(s.curl_radius);
         s.curl_frequency = st["curl_frequency"].as_float(s.curl_frequency);
         s.curl_flatness = st["curl_flatness"].as_float(0.0f);
