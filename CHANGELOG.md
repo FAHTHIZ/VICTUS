@@ -9,6 +9,11 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Fixed: the Windows build of the GPU tests failed on a warning about a local `W`/`H` hiding the file's globals in the hair strand test.
+- Fixed: the hair strand GPU cost test required `set_gpu_timing(false)` to return true during warm-up frames, so it always failed where GPU timing is supported.
+- Fixed: the tree generator determinism test compared per-height sums with a relative tolerance that failed on Release builds by 0.004; it now uses the intended absolute tolerance.
+- Fixed: the MIMIC command-line tests expected a fixed 68,096 triangles and 52 morph targets; bodies now have design-dependent topology and extra corrective shapes, so the tests pin joints, clips, height and at least the 52 ARKit shapes.
+- Fixed: the keyboard shortcut tests (ADR-0582) were compiled but never run by `ctest`; they now run in `gamut_editor_tools_tests`.
 - Studio Version Control resolves merge conflicts per file with Keep Mine, Take Theirs and Mark Resolved (ADR-1064).
 - Studio outlines a selected sphere post-process volume as a sphere instead of its bounding cube (ADR-1063).
 - The developer console passes scene params (`scene.load cave spawn=door2 lives=3`), `scene.reload` keeps the running params, and `physics.gravity2d` sets 2D gravity (ADR-1062).
