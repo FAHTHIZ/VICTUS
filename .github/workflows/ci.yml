@@ -94,7 +94,7 @@ jobs:
       - name: Configure, build and test physics alone
         working-directory: ${{ runner.temp }}/gamut-physics
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_MODULES=physics -DGAMUT_BUILD_TESTS=ON \
+          "$GITHUB_WORKSPACE/tools/ci/retry.sh" cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_MODULES=physics -DGAMUT_BUILD_TESTS=ON \
             -DGAMUT_WARNINGS_AS_ERRORS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build --parallel
           ctest --test-dir build --output-on-failure --parallel 2
@@ -102,7 +102,7 @@ jobs:
         # tests/embed: as a subproject Gamut defaults to libraries only (no tests, samples,
         # benchmarks or tools) and resolves its own source tree, not the game's.
         run: |
-          cmake -S tests/embed -B "$RUNNER_TEMP/embed" -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_DIR="$PWD" \
+          tools/ci/retry.sh cmake -S tests/embed -B "$RUNNER_TEMP/embed" -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_DIR="$PWD" \
             -DGAMUT_MODULES=physics -DGAMUT_WARNINGS_AS_ERRORS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build "$RUNNER_TEMP/embed" --parallel
           "$RUNNER_TEMP/embed/embed_game"
@@ -116,7 +116,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_DEPS clang clang-tidy
       - name: Configure (compile database only)
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+          tools/ci/retry.sh cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
             -DGAMUT_BUILD_BENCHMARKS=OFF -DGAMUT_BUILD_SAMPLES=OFF -DGAMUT_PCH=OFF
         # GAMUT_PCH=OFF: nothing is built here, and without the precompiled headers every file
         # must include what it uses, so this lane also catches missing includes.
@@ -156,7 +156,7 @@ jobs:
         run: |
           launcher=()
           if [ "$RUNNER_OS" != "Windows" ]; then launcher=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache); fi
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DGAMUT_BUILD_TESTS=ON -DGAMUT_WARNINGS_AS_ERRORS=ON "${launcher[@]}"
+          tools/ci/retry.sh cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DGAMUT_BUILD_TESTS=ON -DGAMUT_WARNINGS_AS_ERRORS=ON "${launcher[@]}"
       - name: Build
         shell: bash
         run: |
@@ -274,7 +274,7 @@ jobs:
           "$sdkmanager" "platforms;android-36" "build-tools;36.0.0" "cmake;3.31.6" "ndk;29.0.14206865"
       - name: Host CLI (exports the game)
         run: |
-          cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_BUILD_TESTS=OFF -DGAMUT_BUILD_SAMPLES=OFF -DGAMUT_BUILD_BENCHMARKS=OFF
+          tools/ci/retry.sh cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_BUILD_TESTS=OFF -DGAMUT_BUILD_SAMPLES=OFF -DGAMUT_BUILD_BENCHMARKS=OFF
           cmake --build build-host --target gamut_cli --parallel
       - name: Export the 3D template
         run: |
@@ -329,7 +329,7 @@ jobs:
           restore-keys: ccache-sdl-preview-${{ matrix.os }}-
       - name: Configure
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_SDL_PREVIEW=ON -DGAMUT_BUILD_TESTS=ON \
+          tools/ci/retry.sh cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_SDL_PREVIEW=ON -DGAMUT_BUILD_TESTS=ON \
             -DGAMUT_WARNINGS_AS_ERRORS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: |
@@ -370,7 +370,7 @@ jobs:
           restore-keys: ccache-headless-
       - name: Configure
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_WITH_GRAPHICS=OFF -DGAMUT_BUILD_TESTS=ON \
+          tools/ci/retry.sh cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_WITH_GRAPHICS=OFF -DGAMUT_BUILD_TESTS=ON \
             -DGAMUT_WARNINGS_AS_ERRORS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: |
@@ -400,7 +400,7 @@ jobs:
           restore-keys: ccache-sanitize-${{ matrix.sanitize == 'thread' && 'tsan' || 'asan-ubsan' }}-
       - name: Configure
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGAMUT_SANITIZE=${{ matrix.sanitize }} -DGAMUT_BUILD_BENCHMARKS=OFF -DGAMUT_BUILD_SAMPLES=OFF \
+          tools/ci/retry.sh cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGAMUT_SANITIZE=${{ matrix.sanitize }} -DGAMUT_BUILD_BENCHMARKS=OFF -DGAMUT_BUILD_SAMPLES=OFF \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: |

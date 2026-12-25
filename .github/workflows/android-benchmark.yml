@@ -48,7 +48,7 @@ jobs:
           "$sdkmanager" "platforms;android-36" "build-tools;36.0.0" "cmake;3.31.6" "ndk;29.0.14206865"
       - name: Host CLI (exports the game)
         run: |
-          cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_BUILD_TESTS=OFF -DGAMUT_BUILD_SAMPLES=OFF -DGAMUT_BUILD_BENCHMARKS=OFF
+          tools/ci/retry.sh cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_BUILD_TESTS=OFF -DGAMUT_BUILD_SAMPLES=OFF -DGAMUT_BUILD_BENCHMARKS=OFF
           cmake --build build-host --target gamut_cli --parallel
       - name: Export the template
         run: |
