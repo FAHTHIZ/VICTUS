@@ -36,7 +36,7 @@ The Nova relic (ADR-0674..0684) was removed on 2026-12-24 (ADR-0688); the face r
 
 Each row: what the baseline shows, what MIMIC has, what is missing, and who owns it.
 
-### Body and face (MIMIC, this session)
+### Body and face (MIMIC)
 - [ ] Feminine stylised face: larger eyes, narrow jaw and chin, small nose, fuller lips, high
       cheekbones. Have: 21 face shapes (ADR-0629, 0631, 0636, 0679) and the face character slider
       (ADR-0639, 2026-12-23: a feminine face is now possible). Missing: lid fold and double-lid crease, larger eye-size range, stylisation
@@ -74,7 +74,7 @@ Each row: what the baseline shows, what MIMIC has, what is missing, and who owns
       prototype. Missing: leather material, hardware (buckles, rings, rivets), folds and wrinkles,
       layering and fit to any identity.
 
-### Rendering (shared engine; interface request)
+### Rendering (shared engine)
 - [ ] Night city backdrop with bokeh, cool key, warm rim light, shallow depth of field, filmic
       grade. Owner: engine-renderer. MIMIC can only provide the character and a review scene.
 
