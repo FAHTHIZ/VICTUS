@@ -188,7 +188,9 @@ TEST_CASE("gpu strands: hair draws, keeps coverage when thin, shades and casts s
     std::uint32_t blend_batches = 0, dither_batches = 1;
     const auto thin = shot({.strands = 200, .width = 0.00006f, .blend_batches = &blend_batches}, "strands_thin");
     const auto thin_dither = shot({.strands = 200, .width = 0.00006f, .blend = false, .blend_batches = &dither_batches}, "strands_thin_dither");
-    CHECK(blend_batches > 0);
+    // GLES has no strand blend pass (scene_renderer gates it off): strands stay dithered there.
+    const bool gles = dev.capabilities().backend == rhi::Backend::GLES;
+    CHECK((gles ? blend_batches == 0 : blend_batches > 0));
     CHECK(dither_batches == 0);
     const int thin_px = changed(thin_dither, cx - half, cx + half, cy - half, cy + half);
     const long thin_sum = total_change(thin), dither_sum = total_change(thin_dither), thick_sum = total_change(thick);
@@ -225,7 +227,7 @@ TEST_CASE("gpu strands: hair draws, keeps coverage when thin, shades and casts s
                                                            << frame_diff(fine0, fine1) << ", dithered " << frame_diff(noisy0, noisy1)
                                                            << "; total change blended " << total_change(fine0) << ", dithered "
                                                            << total_change(noisy0));
-    CHECK(along(fine0) * 2 < along(noisy0));
+    if (!gles) CHECK(along(fine0) * 2 < along(noisy0));
     CHECK(frame_diff(fine0, fine1) * 4 < frame_diff(noisy0, noisy1) + 4);
     // Blending mixes hair and background in linear HDR before tonemapping, the dither mixes whole
     // tonemapped pixels, so against the bright sky the blended veil reads lighter on screen.
@@ -263,7 +265,7 @@ TEST_CASE("gpu strands: hair draws, keeps coverage when thin, shades and casts s
     };
     std::uint32_t casters = 0;
     const long dense = ground_sum(shot({.ground = true, .shadows = true, .opacity_casters = &casters}, "strands_dom_dense"));
-    CHECK(casters > 0);
+    CHECK((gles ? casters == 0 : casters > 0)); // no deep opacity map on GLES: the cascades take the strands
     const long sparse = ground_sum(shot({.strands = 24, .ground = true, .shadows = true}, "strands_dom_sparse"));
     std::uint32_t off_casters = 1;
     const long cascades =
@@ -507,7 +509,8 @@ TEST_CASE("gpu strands: Groom components draw through scene extraction with dist
     // map off the strands cast into the cascades instead, which shades the groom differently.
     const std::uint32_t dom_casters = r.stats().hair_opacity_casters;
     MESSAGE("deep opacity map casters " << dom_casters);
-    CHECK(dom_casters > 0);
+    const bool gles = dev.capabilities().backend == rhi::Backend::GLES; // no deep opacity map or strand blend there
+    CHECK((gles ? dom_casters == 0 : dom_casters > 0));
     rs.hair_opacity_map = false;
     r.set_settings(rs);
     runtime::ExtractStats cascade_stats;
@@ -517,7 +520,7 @@ TEST_CASE("gpu strands: Groom components draw through scene extraction with dist
     rs.hair_opacity_map = true;
     // ADR-0988: the groom's partly covered strand fragments are blended; with blending off they
     // keep the dithered coverage that TAA resolves.
-    CHECK(r.stats().hair_blend_batches > 0);
+    CHECK((gles ? r.stats().hair_blend_batches == 0 : r.stats().hair_blend_batches > 0));
     rs.strand_blend = false;
     r.set_settings(rs);
     runtime::ExtractStats dither_stats;
