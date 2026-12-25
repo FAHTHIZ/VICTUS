@@ -207,7 +207,10 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     }
     // One accessor per four slots: interleaved views (stride K) keep a single buffer per stream.
     std::vector<std::uint8_t> jq8;
-    if (!wide_joints) jq8.assign(jq.begin(), jq.end());
+    if (!wide_joints) { // every index is below 256 here
+        jq8.resize(jq.size());
+        std::transform(jq.begin(), jq.end(), jq8.begin(), [](std::uint16_t j) { return static_cast<std::uint8_t>(j); });
+    }
     const int jstride = eight ? int((wide_joints ? 2 : 1) * K) : 0; // tightly packed with four
     const int jview = wide_joints ? w.view(jq.data(), jq.size() * 2, 34962, jstride) : w.view(jq8.data(), jq8.size(), 34962, jstride);
     const int ja = w.accessor(jview, wide_joints ? 5123 : 5121, nv, "VEC4");
