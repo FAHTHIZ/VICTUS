@@ -13,6 +13,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <format>
+#include <fstream>
+#include <iterator>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -415,4 +418,229 @@ TEST_CASE("Capture: the mannequin shares the layout and takes the same clip") {
     REQUIRE(clip.frames() == 4);
     const Pose p1 = capture::pose_at(m, clip, 1);
     CHECK(angle_deg(bone(p1, m, "UpperArm.L", "LowerArm.L"), {0, -1, 0}) < 1.5f);
+}
+
+// ---- FBX (ADR-1140) -------------------------------------------------------------------------
+
+namespace {
+
+// The same skeleton and frames as make_bvh(), as an ASCII FBX 7.4 the way DCC tools write a
+// take: Y-up, centimetres, LimbNode models under an "Armature" null with Lcl Scaling 0.5 (all
+// translations doubled to compensate), YXZ rotation order (BVH ZXY channels), one curve per
+// animated channel keyed at every frame.
+std::string make_fbx(const std::vector<Frame>& frames, double fps = 30) {
+    constexpr long long kTicks = 46186158000LL;
+    constexpr float kScale = 0.5f;
+    std::string objects, conns;
+    long long next_id = 1000;
+    const auto key_times = [&] {
+        std::string s;
+        for (std::size_t f = 0; f < frames.size(); ++f)
+            s += std::format("{}{}", f ? "," : "", (long long)std::llround(double(f) / fps * double(kTicks)));
+        return s;
+    }();
+    const long long stack = next_id++, layer = next_id++;
+    const auto curve = [&](long long owner, const char* channel, const std::vector<float>& v) {
+        const long long id = next_id++;
+        std::string vals;
+        for (std::size_t i = 0; i < v.size(); ++i) vals += std::format("{}{:.6f}", i ? "," : "", v[i]);
+        objects += std::format("\tAnimationCurve: {}, \"AnimCurve::\", \"\" {{\n\t\tDefault: 0\n\t\tKeyVer: 4009\n"
+                               "\t\tKeyTime: *{} {{\n\t\t\ta: {}\n\t\t}}\n\t\tKeyValueFloat: *{} {{\n\t\t\ta: {}\n\t\t}}\n"
+                               "\t\tKeyAttrFlags: *1 {{\n\t\t\ta: 4\n\t\t}}\n\t\tKeyAttrDataFloat: *4 {{\n\t\t\ta: 0,0,0,0\n\t\t}}\n"
+                               "\t\tKeyAttrRefCount: *1 {{\n\t\t\ta: {}\n\t\t}}\n\t}}\n",
+                               id, v.size(), key_times, v.size(), vals, v.size());
+        conns += std::format("\tC: \"OP\",{},{}, \"{}\"\n", id, owner, channel);
+    };
+    const auto curve_node = [&](long long model, const char* prop, const char* tag, Vec3 v0,
+                                const std::vector<Vec3>& keys) {
+        const long long id = next_id++;
+        objects += std::format("\tAnimationCurveNode: {}, \"AnimCurveNode::{}\", \"\" {{\n\t\tProperties70:  {{\n"
+                               "\t\t\tP: \"d|X\", \"Number\", \"\", \"A\",{:.6f}\n\t\t\tP: \"d|Y\", \"Number\", \"\", \"A\",{:.6f}\n"
+                               "\t\t\tP: \"d|Z\", \"Number\", \"\", \"A\",{:.6f}\n\t\t}}\n\t}}\n",
+                               id, tag, v0.x, v0.y, v0.z);
+        conns += std::format("\tC: \"OO\",{},{}\n\tC: \"OP\",{},{}, \"{}\"\n", id, layer, id, model, prop);
+        std::vector<float> x, y, z;
+        for (const Vec3& k : keys) {
+            x.push_back(k.x);
+            y.push_back(k.y);
+            z.push_back(k.z);
+        }
+        curve(id, "d|X", x);
+        curve(id, "d|Y", y);
+        curve(id, "d|Z", z);
+    };
+    const long long armature = next_id++;
+    objects += std::format("\tModel: {}, \"Model::Armature\", \"Null\" {{\n\t\tVersion: 232\n\t\tProperties70:  {{\n"
+                           "\t\t\tP: \"Lcl Scaling\", \"Lcl Scaling\", \"\", \"A\",{},{},{}\n\t\t}}\n\t}}\n",
+                           armature, kScale, kScale, kScale);
+    conns += std::format("\tC: \"OO\",{},0\n", armature);
+    std::vector<long long> model(kSrcCount);
+    for (int j = 0; j < kSrcCount; ++j) {
+        model[std::size_t(j)] = next_id++;
+        const long long attr = next_id++;
+        const Vec3 o = (kSrc[j].parent < 0 ? kSrc[j].pos : kSrc[j].pos - kSrc[kSrc[j].parent].pos) * (100.0f / kScale);
+        objects += std::format("\tNodeAttribute: {}, \"NodeAttribute::{}\", \"LimbNode\" {{\n\t\tTypeFlags: \"Skeleton\"\n\t}}\n",
+                               attr, kSrc[j].name);
+        objects += std::format("\tModel: {}, \"Model::{}\", \"LimbNode\" {{\n\t\tVersion: 232\n\t\tProperties70:  {{\n"
+                               "\t\t\tP: \"RotationOrder\", \"enum\", \"\", \"\",3\n"
+                               "\t\t\tP: \"Lcl Translation\", \"Lcl Translation\", \"\", \"A\",{:.6f},{:.6f},{:.6f}\n\t\t}}\n\t}}\n",
+                               model[std::size_t(j)], kSrc[j].name, o.x, o.y, o.z);
+        conns += std::format("\tC: \"OO\",{},{}\n\tC: \"OO\",{},{}\n", attr, model[std::size_t(j)], model[std::size_t(j)],
+                             kSrc[j].parent < 0 ? armature : model[std::size_t(kSrc[j].parent)]);
+        std::vector<Vec3> rot;
+        for (const Frame& f : frames) rot.push_back({f.zxy[std::size_t(j)].y, f.zxy[std::size_t(j)].z, f.zxy[std::size_t(j)].x});
+        curve_node(model[std::size_t(j)], "Lcl Rotation", "R", {}, rot);
+        if (kSrc[j].parent < 0) {
+            std::vector<Vec3> pos;
+            for (const Frame& f : frames) pos.push_back(f.root * (100.0f / kScale));
+            curve_node(model[std::size_t(j)], "Lcl Translation", "T", o, pos);
+        }
+    }
+    const long long stop = std::llround(double(frames.size() - 1) / fps * double(kTicks));
+    std::string out = "; FBX 7.4.0 project file\nFBXHeaderExtension:  {\n\tFBXHeaderVersion: 1003\n\tFBXVersion: 7400\n}\n"
+                      "GlobalSettings:  {\n\tVersion: 1000\n\tProperties70:  {\n"
+                      "\t\tP: \"UpAxis\", \"int\", \"Integer\", \"\",1\n\t\tP: \"UpAxisSign\", \"int\", \"Integer\", \"\",1\n"
+                      "\t\tP: \"FrontAxis\", \"int\", \"Integer\", \"\",2\n\t\tP: \"FrontAxisSign\", \"int\", \"Integer\", \"\",1\n"
+                      "\t\tP: \"CoordAxis\", \"int\", \"Integer\", \"\",0\n\t\tP: \"CoordAxisSign\", \"int\", \"Integer\", \"\",1\n"
+                      "\t\tP: \"UnitScaleFactor\", \"double\", \"Number\", \"\",1\n"
+                      "\t\tP: \"TimeMode\", \"enum\", \"\", \"\",14\n"
+                      + std::format("\t\tP: \"CustomFrameRate\", \"double\", \"Number\", \"\",{}\n\t}}\n}}\n", fps);
+    out += std::format("Objects:  {{\n\tAnimationStack: {}, \"AnimStack::Take 001\", \"\" {{\n\t\tProperties70:  {{\n"
+                       "\t\t\tP: \"LocalStart\", \"KTime\", \"Time\", \"\",0\n\t\t\tP: \"LocalStop\", \"KTime\", \"Time\", \"\",{}\n"
+                       "\t\t\tP: \"ReferenceStart\", \"KTime\", \"Time\", \"\",0\n\t\t\tP: \"ReferenceStop\", \"KTime\", \"Time\", \"\",{}\n"
+                       "\t\t}}\n\t}}\n\tAnimationLayer: {}, \"AnimLayer::BaseLayer\", \"\" {{\n\t}}\n",
+                       stack, stop, stop, layer);
+    out += objects + "}\nConnections:  {\n" + std::format("\tC: \"OO\",{},{}\n", layer, stack) + conns + "}\n";
+    return out;
+}
+
+std::span<const std::uint8_t> bytes_of(const std::string& s) {
+    return {reinterpret_cast<const std::uint8_t*>(s.data()), s.size()};
+}
+
+// World positions of every joint of a parsed source at one frame, metres when `scale` converts.
+std::vector<Vec3> source_world(const capture::Bvh& b, std::uint32_t frame, float scale) {
+    std::vector<Quat> lr, wr(b.joints.size());
+    std::vector<Vec3> lt, wt(b.joints.size());
+    capture::evaluate_bvh(b, frame, lr, lt);
+    for (std::size_t j = 0; j < b.joints.size(); ++j) {
+        const int p = b.joints[j].parent;
+        wr[j] = p < 0 ? lr[j] : wr[std::size_t(p)] * lr[j];
+        wt[j] = p < 0 ? lt[j] * scale : wt[std::size_t(p)] + wr[std::size_t(p)].rotate(lt[j] * scale);
+    }
+    return wt;
+}
+
+int source_joint(const capture::Bvh& b, std::string_view name) {
+    for (std::size_t j = 0; j < b.joints.size(); ++j)
+        if (b.joints[j].name == name) return int(j);
+    return -1;
+}
+
+} // namespace
+
+TEST_CASE("Capture: zxy_degrees inverts BVH ZXY channels") {
+    std::srand(7);
+    for (int i = 0; i < 200; ++i) {
+        const auto r = [] { return float(std::rand()) / float(RAND_MAX) * 340.0f - 170.0f; };
+        const Vec3 e{r(), r() * 0.5f, r()};
+        const Quat q = Quat::axis_angle({0, 0, 1}, e.x * 0.0174532925f) * Quat::axis_angle({1, 0, 0}, e.y * 0.0174532925f) *
+                       Quat::axis_angle({0, 1, 0}, e.z * 0.0174532925f);
+        const Vec3 d = capture::zxy_degrees(q);
+        const Quat back = Quat::axis_angle({0, 0, 1}, d.x * 0.0174532925f) * Quat::axis_angle({1, 0, 0}, d.y * 0.0174532925f) *
+                          Quat::axis_angle({0, 1, 0}, d.z * 0.0174532925f);
+        CHECK(quat_diff(q, back) < 2e-5f);
+    }
+    // Gimbal lock: X at +-90 still round-trips.
+    const Quat g = Quat::axis_angle({0, 0, 1}, 0.4f) * Quat::axis_angle({1, 0, 0}, 1.5707963f) * Quat::axis_angle({0, 1, 0}, 0.3f);
+    const Vec3 d = capture::zxy_degrees(g);
+    const Quat back = Quat::axis_angle({0, 0, 1}, d.x * 0.0174532925f) * Quat::axis_angle({1, 0, 0}, d.y * 0.0174532925f) *
+                      Quat::axis_angle({0, 1, 0}, d.z * 0.0174532925f);
+    CHECK(quat_diff(g, back) < 1e-3f);
+}
+
+TEST_CASE("Capture: an FBX take reads as the same motion as the equivalent BVH") {
+    const std::vector<Frame> frames = test_frames();
+    const std::string fbx = make_fbx(frames);
+    const capture::BvhResult rf = capture::parse_fbx(bytes_of(fbx));
+    REQUIRE_MESSAGE(rf.bvh, rf.error);
+    const capture::BvhResult rb = capture::parse_bvh(make_bvh(frames));
+    REQUIRE(rb.bvh);
+    const capture::Bvh& f = *rf.bvh;
+    const capture::Bvh& b = *rb.bvh;
+    CHECK(f.frames == frames.size());
+    CHECK(f.frame_time == doctest::Approx(1.0 / 30));
+    // The Armature null is an ancestor of the bones, so it is a joint too; every bone is there.
+    CHECK(f.joints.size() == std::size_t(kSrcCount) + 1);
+    CHECK(f.joints[0].name == "Armature");
+    for (int j = 0; j < kSrcCount; ++j) REQUIRE(source_joint(f, kSrc[j].name) >= 0);
+    // Rest pose (identity rotations, offsets only) is the T-pose in metres.
+    {
+        capture::Bvh rest = f;
+        rest.frames = 0;
+        const std::vector<Vec3> w = source_world(rest, 0, 1.0f);
+        float worst = 0;
+        for (int j = 0; j < kSrcCount; ++j)
+            worst = std::max(worst, math::length(w[std::size_t(source_joint(f, kSrc[j].name))] - kSrc[j].pos));
+        CHECK(worst < 1e-4f);
+    }
+    // Every frame: the same world joint positions as the BVH (centimetres there).
+    float worst = 0;
+    for (std::uint32_t fr = 0; fr < f.frames; ++fr) {
+        const std::vector<Vec3> wf = source_world(f, fr, 1.0f);
+        const std::vector<Vec3> wb = source_world(b, fr, 0.01f);
+        for (int j = 0; j < kSrcCount; ++j)
+            worst = std::max(worst, math::length(wf[std::size_t(source_joint(f, kSrc[j].name))] - wb[std::size_t(source_joint(b, kSrc[j].name))]));
+    }
+    MESSAGE("worst joint difference FBX vs BVH: " << worst * 1000 << " mm");
+    CHECK(worst < 1e-4f);
+}
+
+TEST_CASE("Capture: an FBX take retargets onto a MIMIC body like the BVH does") {
+    const Body body = mimic::generate();
+    const std::vector<Frame> frames = test_frames();
+    const capture::BvhResult rf = capture::parse_fbx(bytes_of(make_fbx(frames)));
+    const capture::BvhResult rb = capture::parse_bvh(make_bvh(frames));
+    REQUIRE(rf.bvh);
+    REQUIRE(rb.bvh);
+    capture::RetargetReport rep_f, rep_b;
+    const capture::Clip cf = capture::retarget(body, *rf.bvh, {}, &rep_f);
+    const capture::Clip cb = capture::retarget(body, *rb.bvh, {}, &rep_b);
+    REQUIRE(cf.frames() == cb.frames());
+    CHECK(rep_f.mapped.size() == rep_b.mapped.size());
+    CHECK(rep_f.unit_scale == doctest::Approx(1.0f));
+    float worst = 0;
+    for (std::size_t fr = 0; fr < cf.frames(); ++fr) {
+        const Pose pf = capture::pose_at(body, cf, fr);
+        const Pose pb = capture::pose_at(body, cb, fr);
+        for (std::size_t j = 0; j < body.joints.size(); ++j)
+            worst = std::max(worst, math::length(pf.world_position[j] - pb.world_position[j]));
+    }
+    MESSAGE("worst retargeted joint difference FBX vs BVH: " << worst * 1000 << " mm");
+    CHECK(worst < 1e-3f);
+    // Frame 1 has both arms down, as in the BVH tests.
+    const Pose p1 = capture::pose_at(body, cf, 1);
+    CHECK(angle_deg(bone(p1, body, "UpperArm.L", "LowerArm.L"), {0, -1, 0}) < 3.0f);
+}
+
+TEST_CASE("Capture: FBX takes are listed and chosen by name; files without a skeleton report why") {
+    const std::string fbx = make_fbx(test_frames());
+    const capture::FbxTakes takes = capture::list_fbx_takes(bytes_of(fbx));
+    REQUIRE(takes.error.empty());
+    REQUIRE(takes.names.size() == 1);
+    CHECK(takes.names[0] == "Take 001");
+    CHECK(takes.seconds[0] == doctest::Approx(0.1f).epsilon(0.01));
+    capture::FbxOptions o;
+    o.take = "Take 001";
+    o.fps = 60;
+    const capture::BvhResult r = capture::parse_fbx(bytes_of(fbx), o);
+    REQUIRE(r.bvh);
+    CHECK(r.bvh->frames == 7);
+    o.take = "Missing";
+    CHECK(capture::parse_fbx(bytes_of(fbx), o).error.find("no take named") != std::string::npos);
+    std::ifstream in(GAMUT_SOURCE_DIR "/tests/data/fbx/maya_cube_7500_ascii.fbx", std::ios::binary);
+    REQUIRE(in);
+    const std::string cube((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CHECK(capture::parse_fbx(bytes_of(cube)).error.find("no skeleton") != std::string::npos);
+    CHECK_FALSE(capture::parse_fbx(bytes_of(std::string("not an fbx file"))).error.empty());
 }

@@ -109,6 +109,43 @@ TEST_CASE("studio tokens: text and accents meet WCAG contrast on every surface")
     CHECK(ui::tone(ui::Tone::Danger).x == tk::kDanger.x);
 }
 
+TEST_CASE("studio tokens: visual language v3 keeps hints, field outlines and amber readable (ADR-1141)") {
+    // Hints and placeholders sit on base, panel and field surfaces.
+    for (const ImVec4& s : {tk::kSurfaceBase, tk::kSurfacePanel, tk::kSurfaceRaised})
+        CHECK(ui::contrast_ratio(tk::kTextHint, s) >= 4.5f);
+    // Field outlines are non-text marks: 3:1 against the panel they sit on.
+    CHECK(ui::contrast_ratio(tk::kBorderField, tk::kSurfacePanel) >= 3.0f);
+    // Text on amber fills and on selected rows.
+    CHECK(ui::contrast_ratio(tk::kTextOnAccent, tk::kAccent) >= 7.0f);
+    CHECK(ui::contrast_ratio(tk::kTextOnAccent, tk::kAccentHover) >= 7.0f);
+    CHECK(ui::contrast_ratio(tk::kTextOnAccent, tk::kAccentPressed) >= 4.5f);
+    for (const ImVec4& s : {tk::kSelection, tk::kSelectionInactive}) {
+        CHECK(ui::contrast_ratio(tk::kText, s) >= 7.0f);
+        CHECK(ui::contrast_ratio(tk::kTextMuted, s) >= 4.5f);
+    }
+    // Surfaces step up in luminance, so wells, panels and fields separate.
+    const ImVec4 order[] = {tk::kSurfaceBase, tk::kSurfaceSunken, tk::kSurfacePanel, tk::kSurfaceRaised, tk::kSurfaceHover, tk::kSurfaceActive};
+    for (std::size_t i = 1; i < std::size(order); ++i) CHECK(ui::relative_luminance(order[i]) > ui::relative_luminance(order[i - 1]));
+    // The accent is the brand amber #F7A33A (docs/BRAND.md).
+    CHECK(int(std::lround(tk::kAccent.x * 255)) == 0xF7);
+    CHECK(int(std::lround(tk::kAccent.y * 255)) == 0xA3);
+    CHECK(int(std::lround(tk::kAccent.z * 255)) == 0x3A);
+
+    ImGuiStyle st{};
+    ui::apply_gamut_theme(st);
+    const ImVec4* c = st.Colors;
+    // Amber keeps one meaning: value marks are neutral, focus and selection markers are amber.
+    CHECK(ui::contrast_ratio(c[ImGuiCol_CheckMark], c[ImGuiCol_FrameBg]) >= 4.5f);
+    CHECK(ui::contrast_ratio(c[ImGuiCol_SliderGrab], c[ImGuiCol_FrameBg]) >= 3.0f);
+    CHECK(c[ImGuiCol_CheckMark].x != tk::kAccent.x);
+    CHECK(c[ImGuiCol_NavCursor].x == tk::kAccent.x);
+    CHECK(c[ImGuiCol_TabSelectedOverline].x == tk::kAccent.x);
+    // Caption text (ImGui's TextDisabled) is the readable hint tone, on windows and fields.
+    for (const ImGuiCol bg : {ImGuiCol_WindowBg, ImGuiCol_MenuBarBg, ImGuiCol_FrameBg})
+        CHECK(ui::contrast_ratio(c[ImGuiCol_TextDisabled], c[bg]) >= 4.5f);
+    CHECK(ui::contrast_ratio(c[ImGuiCol_Text], c[ImGuiCol_HeaderActive]) >= 7.0f);
+}
+
 TEST_CASE("studio: the high contrast theme keeps every text pair at 7:1 (audit U7, ADR-1066)") {
     ImGuiStyle st{};
     ui::apply_gamut_theme(st);
@@ -205,7 +242,8 @@ TEST_CASE("studio: Inter typography, toolbar and status bar, console counts") {
     CHECK(bold);
     // Theme comes from the tokens.
     CHECK(ImGui::GetStyle().Colors[ImGuiCol_WindowBg].x == doctest::Approx(tk::kSurfacePanel.x));
-    CHECK(ImGui::GetStyle().Colors[ImGuiCol_CheckMark].x == doctest::Approx(tk::kAccent.x));
+    CHECK(ImGui::GetStyle().Colors[ImGuiCol_CheckMark].x == doctest::Approx(tk::kText.x)); // neutral value mark (ADR-1141)
+    CHECK(ImGui::GetStyle().Colors[ImGuiCol_NavCursor].x == doctest::Approx(tk::kAccent.x));
 
     REQUIRE(h.ed->create_project(h.dir / "Ux", "Ux", "3d").ok());
     h.frames(3);

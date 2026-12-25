@@ -114,6 +114,6 @@ The wordmark is drawn as paths, not set in a font. Its letters share one stroke 
 | Wordmark on light | Ink text | `#16181D` |
 | Wordmark on dark, light backgrounds | Paper | `#F4F1EC` |
 
-Gamut amber is the accent Studio uses (`kAccent` in `engine/ui/include/gamut/ui/style.hpp`), and Ink matches Studio's darkest surface, so the editor, the website and the logo read as one product. White text on Gamut amber is low contrast; use Ink text on amber.
+Gamut amber is the accent Studio uses (`kAccent` in `engine/ui/include/gamut/ui/style.hpp`, with light and deep amber as its hover and pressed states since ADR-1141), and Ink is the text colour on amber fills (`kTextOnAccent`), so the editor, the website and the logo read as one product. Studio's darkest surface is `#0E0F12`, one step above Ink, so the app icon still stands out on it. In Studio, amber marks only the primary action of a panel, keyboard focus, the selection and the active tab; check marks and sliders stay neutral. White text on Gamut amber is low contrast; use Ink text on amber.
 
 Gamut has no mascot. The identity mark is the sole visual identity; do not add characters or other symbols next to it.

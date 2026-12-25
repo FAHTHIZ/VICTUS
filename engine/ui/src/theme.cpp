@@ -35,7 +35,9 @@ void apply_gamut_theme(ImGuiStyle& style) {
 
     ImVec4* c = style.Colors;
     c[ImGuiCol_Text] = kText;
-    c[ImGuiCol_TextDisabled] = kTextDisabled;
+    // ImGui's "disabled" text is mostly captions and hints (TextDisabled()); disabled controls are
+    // dimmed through BeginDisabled's alpha instead, so this is the readable hint tone.
+    c[ImGuiCol_TextDisabled] = kTextHint;
     c[ImGuiCol_WindowBg] = kSurfacePanel;
     c[ImGuiCol_ChildBg] = with_alpha(kSurfacePanel, 0.0f);
     c[ImGuiCol_PopupBg] = kSurfacePopup;
@@ -52,8 +54,9 @@ void apply_gamut_theme(ImGuiStyle& style) {
     c[ImGuiCol_ScrollbarGrab] = kSurfaceHover;
     c[ImGuiCol_ScrollbarGrabHovered] = kSurfaceActive;
     c[ImGuiCol_ScrollbarGrabActive] = kTextDisabled;
-    c[ImGuiCol_CheckMark] = kAccent;
-    c[ImGuiCol_SliderGrab] = kAccentSoft;
+    // Value marks are neutral; amber stays for actions, focus and selection (ADR-1141).
+    c[ImGuiCol_CheckMark] = kText;
+    c[ImGuiCol_SliderGrab] = kTextMuted;
     c[ImGuiCol_SliderGrabActive] = kAccent;
     c[ImGuiCol_Button] = kSurfaceRaised;
     c[ImGuiCol_ButtonHovered] = kSurfaceHover;
@@ -61,7 +64,7 @@ void apply_gamut_theme(ImGuiStyle& style) {
     // Neutral section headers; lists that show a selection push kAccentSubtle themselves.
     c[ImGuiCol_Header] = kSurfaceRaised;
     c[ImGuiCol_HeaderHovered] = kSurfaceHover;
-    c[ImGuiCol_HeaderActive] = kAccentSoft;
+    c[ImGuiCol_HeaderActive] = kSelection;
     c[ImGuiCol_Separator] = kBorder;
     c[ImGuiCol_SeparatorHovered] = kAccentSoft;
     c[ImGuiCol_SeparatorActive] = kAccent;
@@ -79,7 +82,7 @@ void apply_gamut_theme(ImGuiStyle& style) {
     c[ImGuiCol_DockingPreview] = kAccentSoft;
     c[ImGuiCol_DockingEmptyBg] = kSurfaceBase;
     c[ImGuiCol_PlotLines] = kInfo;
-    c[ImGuiCol_PlotHistogram] = kAccent;
+    c[ImGuiCol_PlotHistogram] = kInfo;
     c[ImGuiCol_TableHeaderBg] = kSurfaceRaised;
     c[ImGuiCol_TableBorderStrong] = kBorder;
     c[ImGuiCol_TableBorderLight] = with_alpha(kBorder, 0.6f);
@@ -88,7 +91,7 @@ void apply_gamut_theme(ImGuiStyle& style) {
     c[ImGuiCol_TextLink] = kInfo;
     c[ImGuiCol_TextSelectedBg] = with_alpha(kAccent, 0.35f);
     c[ImGuiCol_DragDropTarget] = kAccent;
-    c[ImGuiCol_NavCursor] = kAccent;
+    c[ImGuiCol_NavCursor] = kFocusRing;
     c[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.55f);
 }
 

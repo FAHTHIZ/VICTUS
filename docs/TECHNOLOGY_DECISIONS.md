@@ -10888,4 +10888,53 @@ alpha still draw them opaque, as they already did for the lenses.
 **Alternatives:** separate repositories or git submodules per module (history and atomic changes across modules are lost); a package manager such as vcpkg or Conan ports per module (heavier for contributors; can be layered on later); hand-maintained `GAMUT_WITH_<X>` options (36 options that drift from the graph).
 
 **Consequences:** A physics checkout is 2.6 MB of files and 3.7 MB of git data; it configures in about a second and builds in 315 steps with 5 libraries. CI builds and tests that sparse checkout in the `modules` job, so a module that reaches into a folder it does not declare fails there. A new folder a module needs must be added to its `paths` or `tests`.
+### ADR-1140: FBX takes for MIMIC Capture
+
+**Status:** Accepted (2026-12-25). Extends ADR-0623 (MIMIC Capture) and reuses ufbx from ADR-0173; first item of the motion plan in [TECHNOLOGY_SCAN_2026-12.md](TECHNOLOGY_SCAN_2026-12.md).
+
+**Context:** Capture read only BVH, but most motion arrives as FBX (Mixamo, Rokoko Studio, Blender, Maya, MotionBuilder). Users had to round-trip through Blender to get BVH. ufbx (MIT) is already vendored for model import, but it lives in `engine/assets`, which needs the renderer, while capture lives in `engine/anatomy` (layer 1, core only).
+
+**Decision:** `capture::parse_fbx` loads the file with ufbx into +Y up, +Z front, metres (`UFBX_SPACE_CONVERSION_TRANSFORM_ROOT`, inherit-mode compensation) and returns the same `Bvh` structure: every bone and its ancestors become joints, the static pose is the rest pose (offsets are world-space bone vectors, as BVH's identity-rotation rest), and each frame from `ufbx_evaluate_scene` becomes local ZXY Euler and position channels relative to that pose. `retarget()` is unchanged. The `gamut_ufbx` target moves to `engine/anatomy` (configured first); `engine/assets` links the same target. `gamut body --mocap take.fbx [--mocap-take NAME]` picks the reader by extension; `list_fbx_takes` lists stacks.
+
+**Alternatives:** a second retarget path taking quaternion tracks (duplicates the retargeter for no accuracy gain: the Euler round trip is exact to float precision); using `assets::import_fbx` (pulls the renderer into anatomy and resamples into engine clips first); the skin cluster bind pose as rest (absent on skeleton-only takes; the static pose is what BVH exporters also write).
+
+**Consequences:** a synthetic FBX take (cm, scaled armature null, YXZ rotation order) reads to the same joint motion as the equivalent BVH within 0.0002 mm and retargets within 0.001 mm (`gamut_anatomy_tests`, `Capture*`). Curves are sampled per frame, so sub-frame tangents are lost; scale curves and blend-shape (face) curves in the FBX are ignored; foot sliding and the other ADR-0623 limits remain.
+
+### ADR-1141: Studio visual language v3 (tokens and accent semantics)
+
+**Status:** Accepted (2026-12-25). Refines ADR-0005 (Dear ImGui) and the token header; keeps ADR-1066 (High Contrast) unchanged. Critique and the full patch plan in [research/2026-12/STUDIO_UX.md](research/2026-12/STUDIO_UX.md).
+
+**Context:** A review of Studio screenshots and `style.hpp` found three problems. Orange meant at least eight things (checks, slider grabs, pressed headers, plots, focus, tabs, primary buttons, selection). Surfaces were within 1.1-1.15:1 of each other, so fields and panel edges disappeared. Hint text (`kTextDisabled`, used by ImGui's `TextDisabled()` captions) was 3.3-3.8:1, below WCAG 2.2's 4.5:1 for text. The code accent `#F57A2E` also did not match the brand amber `#F7A33A` that `BRAND.md` claimed.
+
+**Decision:**
+- Retune the dark tokens:
+  - surfaces `#0E0F12` / `#17191D` / `#22252B` / `#2C3038` / `#363B45`, plus a sunken well `#111216`;
+  - the accent is brand amber `#F7A33A`, with light and deep amber for hover and pressed;
+  - Ink `#0A0B0D` is the text on amber (`kTextOnAccent`).
+- Add these tokens:
+  - `kTextHint` `#8C929E` (at least 4.5:1 on base, panel and fields);
+  - `kBorderField` `#646A77` (3.24:1 on panels);
+  - `kSelection`, `kSelectionInactive` and `kFocusRing`.
+- Lighten danger to `#F4736A` so status text passes 4.5:1 on hover surfaces.
+- Amber is reserved for four uses: the primary action, focus, the selection marker and the active tab overline. Check marks are `kText` and slider grabs are `kTextMuted`. Pressed headers use `kSelection`. Histograms use `kInfo`. ImGui's TextDisabled becomes the hint tone; disabled controls still dim through `BeginDisabled`.
+- A token test locks these rules: hint, field-outline, on-accent and selection contrast, surface ordering and the brand hex.
+
+**Alternatives:**
+- Rebuild the UI in another toolkit: Qt, a web UI or Slint. None of the problems is caused by ImGui, and a rebuild would cost months.
+- Keep the old orange and only fix contrast. That leaves the brand mismatch and the overloaded accent.
+- Turn on frame borders globally now. `ImGuiCol_Border` also draws window borders, so this needs per-widget pushes in the kit; it is a later step.
+
+**Consequences:**
+- The Studio reads calmer, and the accent once again marks what matters.
+- Every caption that used `TextDisabled()` passes WCAG AA.
+- Screenshots change; no pixel goldens depend on the Studio colours.
+- Not done yet (patch plan steps 4-12):
+  - field outlines through the kit;
+  - a Light theme;
+  - Inter Regular and JetBrains Mono;
+  - Lucide icons;
+  - viewport-first default layouts;
+  - the one-row shell;
+  - inspector polish;
+  - moving literal `IM_COL32` colours to tokens.
 

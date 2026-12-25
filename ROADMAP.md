@@ -36,7 +36,7 @@ Ranked by how many developer workflows a gap blocks and how much it erodes trust
 - [~] **Animation depth:** weighted layer masks per bone, full-body IK solver for reach and look-at in one pass, motion matching (first version: ADR-0366).
 - [~] **Finger animation:** hand pose library and per-finger curl and spread controls in Studio.
 - [~] **GNM Head (ADR-1138):** Google's Apache-2.0 head is baked in as `gamut::anatomy::gnm`; next `gamut head --model gnm`, a Creator tab and GNM Prediction as a remote-compute photo fit. See [docs/TECHNOLOGY_SCAN_2026-12.md](docs/TECHNOLOGY_SCAN_2026-12.md).
-- [ ] **Motion capture pipeline:** FBX takes into `capture`, foot-contact cleanup and root extraction, a Live Link Face receiver, a CMU/100STYLE sample pack, then `gamut mocap video.mp4` through SAM 3D Body on remote compute. See [docs/research/2026-12/MOCAP_ANIMATION.md](docs/research/2026-12/MOCAP_ANIMATION.md).
+- [~] **Motion capture pipeline:** FBX takes into `capture` done (ADR-1140); next foot-contact cleanup and root extraction, a Live Link Face receiver, a CMU/100STYLE sample pack, then `gamut mocap video.mp4` through SAM 3D Body on remote compute. See [docs/research/2026-12/MOCAP_ANIMATION.md](docs/research/2026-12/MOCAP_ANIMATION.md).
 - [ ] **Digital humans and character fidelity:** a major engine initiative covering strand-based hair and simulation, complete facial rigs and morph deformation, natural blinking and eyelids, eye rendering and gaze behaviour, expressive reactions, skin shading, dialogue performance, artist tooling, and scalable quality tiers. This is substantial engine work, not a small polish task. See [docs/DIGITAL_HUMANS.md](docs/DIGITAL_HUMANS.md).
 
 ## Vehicles and simulation
@@ -54,7 +54,7 @@ Ranked by how many developer workflows a gap blocks and how much it erodes trust
 ## Studio
 
 - [~] **Studio maturity:** layout polish, undo for every panel, tutorials for each template.
-- [ ] **Studio reskin:** brand-amber accent used only for actions, focus and selection; WCAG-passing hint and field contrast; JetBrains Mono for code and data; Lucide icons; viewport at least 45% of the window. See [docs/research/2026-12/STUDIO_UX.md](docs/research/2026-12/STUDIO_UX.md).
+- [~] **Studio reskin:** tokens, brand-amber accent semantics and WCAG-passing hints done (ADR-1141); next field outlines, a Light theme, JetBrains Mono for code and data; Lucide icons; viewport at least 45% of the window. See [docs/research/2026-12/STUDIO_UX.md](docs/research/2026-12/STUDIO_UX.md).
 - [ ] **Day-to-day Studio gaps:** find in files, viewport icons for lights/cameras/audio, a background-task centre, luau-lsp navigation, VCS conflict view and blame, asset size map, data tables, per-draw frame debugger, device simulator, `.blend` import with a separate GPL "Send to Gamut" Blender add-on.
 - [ ] **Real-time Studio collaboration:** shared sessions, presence, live scene and document editing, conflict-safe operations, permissions, asset transfer and reconnect/recovery. See [docs/COLLABORATION.md](docs/COLLABORATION.md).
 - [ ] **Modding:** sandboxed, permissioned plugins, signed mod packages, plugin hot reload.

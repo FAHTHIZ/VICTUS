@@ -609,6 +609,11 @@ gamut body hero.glb --model mimic --mocap take.bvh --face take.csv --clip-name T
 RGB MoCap (a free Blender add-on that turns one video into a BVH and a face track) is the
 cheapest way to get both files; its BVH and Live Link CSV or TXT face export load unchanged.
 
+FBX takes (Mixamo, Rokoko, Blender, Maya, MotionBuilder) load the same way (ADR-1140):
+`capture::parse_fbx(bytes, {.take = "Take 001"})` returns a `Bvh` whose rest pose is the file's
+static pose, in metres with +Y up, so `retarget()` and its options apply unchanged. On the command
+line `--mocap take.fbx` picks the first animated take, or the one named by `--mocap-take`.
+
 ## LODs
 
 `mimic::build_lods(body)` (ADR-0620) adds four levels to `body.lods`: index lists over the same
@@ -792,7 +797,7 @@ and animation export.
 - `mouthClose` is approximated by MHR's lips-toward shape.
 - Pose correctives (ADR-0621) run on the CPU (`mimic::skin_corrected`) and ship as one morph target per pose preset in the GLB; arbitrary animation in the engine does not apply them yet (needs a runtime deformer, interface request 6).
 - Scalp hair (ADR-0622) is alpha-masked cards in four styles: no strand rendering or hair dynamics, no curly, coily, braided or up styles, no helmet LOD. Hair is grown after the body, does not follow expressions or correctives, and must be regrown when the identity changes.
-- Captured motion (ADR-0623) is BVH only (export FBX from Blender as BVH), retargeted per joint with no IK, so feet can slide on very different proportions; twist joints stay at rest; face files' head and eye rotation columns are ignored (eyes turn through the eye-look shapes); pose correctives do not apply to captured clips in the engine yet.
+- Captured motion (ADR-0623) is read from BVH or FBX (ADR-1140; FBX is sampled at the file's frame rate, so tangent detail between frames is lost), retargeted per joint with no IK, so feet can slide on very different proportions; twist joints stay at rest; face files' head and eye rotation columns are ignored (eyes turn through the eye-look shapes); pose correctives do not apply to captured clips in the engine yet.
 - Four baked LODs (ADR-0620), not MetaHuman's eight; the importer ignores them and builds its own.
 - The bust is a sculpted profile, not MHR scan data, faceted at MHR's 1.5 cm chest edges. Its shape controls are size, per-side size
   (`girth_side`), ptosis (ADR-0657) and cleavage (ADR-0680); there is no firmness control, and it keeps its standing form in every pose, with no volume preservation under pose (pose correctives, ADR-0621, restore volume but are not bust-specific).
