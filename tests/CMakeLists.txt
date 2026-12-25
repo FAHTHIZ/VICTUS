@@ -81,6 +81,7 @@ gamut_add_test(gamut_script_tests
         script/navigation_tests.cpp
         script/reference_tests.cpp
         script/data_table_script_tests.cpp
+        script/curve_script_tests.cpp
     DEPS GAMUT::Script GAMUT::Animation GAMUT::Tilemap
     LABELS script)
 target_compile_definitions(gamut_script_tests PRIVATE GAMUT_SCRIPT_API_DIR="${PROJECT_SOURCE_DIR}/engine/script/api"
@@ -767,7 +768,7 @@ endif()
 
 gamut_add_test(gamut_gameplay_tests
     SOURCES gameplay/schedule_tests.cpp gameplay/dialogue_tests.cpp gameplay/post_volume_tests.cpp
-    gameplay/line_renderer_tests.cpp gameplay/spline_tests.cpp gameplay/data_table_tests.cpp
+    gameplay/line_renderer_tests.cpp gameplay/spline_tests.cpp gameplay/data_table_tests.cpp gameplay/curve_tests.cpp
     DEPS GAMUT::Gameplay GAMUT::Core
     LABELS gameplay)
 

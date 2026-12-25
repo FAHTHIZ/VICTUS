@@ -554,6 +554,15 @@ Rows of the project's data tables (`.vtable` files: CSV with typed columns, see 
 - `data.keys(path) -> {string}`: the row keys, in file order.
 - `data.columns(path) -> {{name, type}}`: the columns, key column first; `type` is `string`, `int`, `number`, `bool` or `asset`.
 
+## curve
+
+Samples the project's curve assets (`.vcurve` files, shaped in the Curve Editor, see the user guide). `path` is relative to assets/, with or without `.vcurve`. Times outside the keys follow each channel's pre and post wrap (clamp, loop, pingpong, offset). A missing or invalid curve raises an error naming the file; curves are read on first use and again when the file changes.
+
+- `curve.eval(path, time, channel?) -> number`: one channel at `time`; `channel` is a name or a 1-based index (default: the first channel).
+- `curve.sample(path, time) -> {channel = number}`: every channel at `time` (a colour ramp with channels `r`, `g`, `b`, `a` gives a table ready for `Color`).
+- `curve.range(path) -> first, last | nil`: the earliest and latest key time over all channels.
+- `curve.channels(path) -> {string}`: the channel names, in file order.
+
 ## cvar
 
 Console variables shared with the Studio Console and `+set` arguments.

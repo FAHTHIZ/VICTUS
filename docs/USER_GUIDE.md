@@ -203,6 +203,17 @@ Scripts read rows by key: `local w = data.get("data/weapons", "axe")` gives `w.d
 
 Editing in Studio (ADR-1154): Assets > New Data Table writes a starter table to `data/`, and double-clicking a `.vtable` opens it in the Data Table Editor. Each cell is a text field (a checkbox for `bool` columns); invalid cells turn red with the reason in a tooltip, and Save (Ctrl+S) is refused until they are fixed. Drop an asset from the Assets panel on an `asset` cell to fill in its path. Right-click a row number to insert, duplicate, move or delete rows, and a column header to rename it, change its type, sort by it, insert a column or remove it. `+ Row` and `+ Column` add at the end, the filter box hides rows that do not contain the text, Undo/Redo (Ctrl+Z, Ctrl+Y) step through the table's edits, and Edit as Text opens the CSV in the Script Editor.
 
+### Curves
+
+Curve assets (ADR-1158) hold values that change smoothly with something else: damage over distance, XP per level, a camera shake over time, a sky colour over the day. A `.vcurve` file has one or more named channels (one `value` channel for a plain curve, `x`, `y`, `z` for a vector, `r`, `g`, `b`, `a` for a colour), each a list of keys of time and value. A key's segment to the next key is `cubic` (the default), `linear` or `constant`, and its tangent is `auto` (smooth, flat at peaks and never overshooting the keys), `flat`, `user` (one slope `out` on both sides) or `broken` (separate `in` and `out` slopes). `pre` and `post` set what a channel does before its first and after its last key: `clamp` (hold, the default), `loop`, `pingpong` or `offset` (repeat, stepping up by the rise of one cycle, so a ramp keeps climbing).
+
+```json
+{"format": "gamut.curve", "version": 1, "channels": [
+  {"name": "value", "keys": [{"t": 0, "v": 40}, {"t": 10, "v": 25}, {"t": 30, "v": 0, "interp": "linear"}]}]}
+```
+
+Scripts sample curves by assets-relative path: `curve.eval("curves/falloff", distance)` gives the first channel, `curve.eval(path, t, "g")` a named one and `curve.sample(path, t)` all of them as a table; `curve.range(path)` returns the first and last key time (see the [script reference](SCRIPT_REFERENCE.md#curve)). Edits to the file show up on the next call while the game runs, and `gamut check`, the Problems panel and export report a curve that does not parse.
+
 ### Rendering from scripts
 
 Rendering from scripts: `entity:set_material("materials/gold.vmat")` / `material()` swap a MeshRenderer's material asset (nil restores the mesh's own), `set_mesh("sphere")` or `set_mesh("models/ship.glb", index)` / `mesh()`, `set_color(vector, alpha?)` / `color()` tint a MeshRenderer or Sprite, `set_sprite("textures/coin.png")` / `sprite()`, `set_cast_shadows(bool)`, `set_render_layer("reflection_only" | "main_only" | "shadow_only" | "all")` / `render_layer()` (a mesh seen only in mirrors and water reflections, never in them, or only as its shadow), `set_peripheral(inner_deg, outer_deg)` / `peripheral()` (hidden while the camera looks within `inner_deg` of it, dithering in until `outer_deg`; `set_peripheral(0, 0)` turns it off), and `set_visible/visible` also hide meshes and sprites and switch lights and 2D lights on and off, keeping their tint and intensity (ADR-0394). Paths resolve through the asset database, so they work in exported games too. Add `MaterialOverrides` (Rendering menu) to scroll or offset one entity's textures and override its emissive glow while sharing a material; scripts use `set_uv_offset(v)`, `set_uv_scroll(v)` and `set_emissive(v|nil, strength?)`.

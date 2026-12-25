@@ -50,6 +50,7 @@ enum class Category : std::uint8_t {
     Localization,   // .vstrings string tables and the keys scenes and scripts use (ADR-0301)
     Dialogue,       // .vdlg screenplays (ADR-0351)
     DataTable,      // .vtable data tables (ADR-1153)
+    Curve,          // .vcurve curve assets (ADR-1158)
 };
 
 [[nodiscard]] std::string_view to_string(Severity s) noexcept;   // "error", "warning"

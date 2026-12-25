@@ -11136,3 +11136,15 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 **Alternatives:** parsing `.blend` directly (no Blender needed, but only raw meshes: no modifiers, geometry nodes or node materials, and a new DNA to follow every release); FBX through Blender like Unity (FBX loses PBR materials and needs ufbx's conversions; glTF is the exporter Blender maintains best); a live link over a socket (instant updates, but a long-running Blender process and a protocol to keep in step; the add-on plus hot reload covers most of it); bundling Blender (hundreds of megabytes and GPL obligations for the engine distribution).
 
 **Consequences:** artists can keep `.blend` files in the project and Studio reimports them when they change, with the exact result Blender's own glTF export gives. Importing needs Blender installed on that machine (exports and CI that only read cooked data do not), and a conversion takes a few seconds. Limits in docs/KNOWN_LIMITATIONS.md.
+
+### ADR-1158: Curve assets
+
+**Status:** Accepted (2026-12-25). Roadmap "Day-to-day Studio gaps" (research item 7, data tables and curve assets).
+
+**Context:** designers tune many values as a function of one input: damage falloff over distance, XP per level, spawn rate over time, a light's colour over the day. Unreal has CurveFloat, CurveVector and CurveLinearColor assets, Unity has AnimationCurve fields and Godot has Curve resources; Gamut only had per-feature curves (particle over-life keys, sequencer tracks), so scripts hard-coded tables of numbers.
+
+**Decision:** a `.vcurve` asset (`AssetKind::Curve`) is a small JSON document (`format` `gamut.curve`, version 1) with 1 to 16 named channels of keys. Keys use the sequencer's vocabulary (ADR-0190): the segment that starts at a key is constant, linear or cubic Hermite, and tangents are auto (monotone Fritsch-Carlson, flat at peaks and at the ends), flat, user or broken, with slopes in value units per time unit. Each channel has pre and post wrap modes: clamp, loop, pingpong and offset (Unreal's cycle-with-offset). `gameplay::Curve` parses and writes the file (defaults left out, keys sorted on read, errors naming the file, channel and key), and scripts get `curve.eval`, `curve.sample`, `curve.range` and `curve.channels`, cached per file and reloaded when its modification time changes, like `data.*` (ADR-1153). Validation and export check that every curve parses.
+
+**Alternatives:** reusing sequence files (a timeline asset with tracks bound to entities, far more than a lookup needs); a fixed-size baked table (cheaper lookups, but loses exact keys and editing); separate float, vector and colour asset types like Unreal (three formats and editors for what named channels already express).
+
+**Consequences:** tuning curves are data the Studio Curve Editor and source control see, not numbers inside scripts. Limits in docs/KNOWN_LIMITATIONS.md (no weighted tangents, float channels only, a file-time check per script call).

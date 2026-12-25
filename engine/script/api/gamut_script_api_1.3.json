@@ -40,6 +40,12 @@
     "bridge": {
       "open": "function"
     },
+    "curve": {
+      "channels": "function",
+      "eval": "function",
+      "range": "function",
+      "sample": "function"
+    },
     "cvar": {
       "add": "function",
       "exec": "function",
@@ -478,4 +484,3 @@
     "update"
   ]
 }
-

@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+// Curve assets (ADR-1158): named float channels of keys a designer shapes in the Curve Editor and
+// scripts sample by time, like Unreal's CurveFloat / CurveVector / CurveLinearColor and Unity's
+// AnimationCurve. Typical uses: damage falloff over distance, XP per level, a camera shake
+// envelope, a day-night colour ramp (four channels r, g, b, a).
+//
+// A `.vcurve` file is JSON:
+//
+//     {"format": "gamut.curve", "version": 1,
+//      "channels": [{"name": "value", "pre": "clamp", "post": "loop",
+//                    "keys": [{"t": 0, "v": 0}, {"t": 1, "v": 10, "interp": "linear"},
+//                             {"t": 2, "v": 4, "tangent": "broken", "in": -3, "out": 0}]}]}
+//
+// Key fields: t (time), v (value), interp (the segment that starts at the key: constant, linear
+// or cubic, default cubic), tangent (auto, flat, user or broken, default auto), in and out (slopes
+// in value units per time unit, used by user and broken tangents). Omitted fields take their
+// defaults, so files stay short and diff well.
+#pragma once
+#include "gamut/core/result.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace gamut::gameplay {
+
+inline constexpr std::string_view kCurveExtension = ".vcurve";
+inline constexpr std::string_view kCurveFormat = "gamut.curve";
+inline constexpr std::uint32_t kCurveVersion = 1;
+inline constexpr std::size_t kMaxCurveChannels = 16;
+inline constexpr std::size_t kMaxCurveKeys = 4096; // per channel
+
+// The segment that starts at a key (the last key holds its value).
+enum class CurveInterp : std::uint8_t {
+    Constant, // hold until the next key
+    Linear,   // straight line to the next key
+    Cubic,    // cubic Hermite with this key's out slope and the next key's in slope
+};
+// How a key's slopes are chosen (the same rules as sequencer tangents, ADR-0190).
+enum class CurveTangent : std::uint8_t {
+    Auto,   // from the neighbouring keys, flat at peaks and limited so the curve does not
+            // overshoot between keys (monotone, Fritsch-Carlson); flat at the first and last key
+    Flat,   // zero slope on both sides
+    User,   // `out_slope` on both sides (handles kept in line)
+    Broken, // `in_slope` arriving and `out_slope` leaving, independently
+};
+// What the curve does before its first key (pre) and after its last key (post).
+enum class CurveWrap : std::uint8_t {
+    Clamp,    // hold the end key's value
+    Loop,     // repeat the keyed range
+    PingPong, // repeat it forwards then backwards
+    Offset,   // repeat it, shifted by (last value - first value) per cycle, so a ramp keeps rising
+};
+
+[[nodiscard]] const char* to_string(CurveInterp i) noexcept;
+[[nodiscard]] const char* to_string(CurveTangent t) noexcept;
+[[nodiscard]] const char* to_string(CurveWrap w) noexcept;
+[[nodiscard]] std::optional<CurveInterp> parse_curve_interp(std::string_view name) noexcept;
+[[nodiscard]] std::optional<CurveTangent> parse_curve_tangent(std::string_view name) noexcept;
+[[nodiscard]] std::optional<CurveWrap> parse_curve_wrap(std::string_view name) noexcept;
+
+struct CurveKey {
+    float time{0};
+    float value{0};
+    CurveInterp interp{CurveInterp::Cubic};
+    CurveTangent tangent{CurveTangent::Auto};
+    float in_slope{0};  // used when tangent is Broken
+    float out_slope{0}; // used when tangent is User or Broken
+    bool operator==(const CurveKey&) const = default;
+};
+
+struct CurveSlopes {
+    float in{0}, out{0};
+};
+
+struct CurveChannel {
+    std::string name{"value"};
+    std::vector<CurveKey> keys; // ascending time, no two at the same time
+    CurveWrap pre{CurveWrap::Clamp};
+    CurveWrap post{CurveWrap::Clamp};
+
+    // The value at `time` (0 when there are no keys), applying pre/post wrapping outside the keys.
+    [[nodiscard]] float evaluate(float time) const noexcept;
+    // The slopes the cubic segments arriving at and leaving key `i` use, after its tangent mode.
+    [[nodiscard]] CurveSlopes slopes(std::size_t i) const noexcept;
+    // Sorts keys by time (stable, so equal times keep their order).
+    void sort();
+    // Adds a key keeping the order; a key already at `time` (within 1e-6) is replaced. Returns its index.
+    std::size_t insert(CurveKey key);
+    // First and last key time; nullopt without keys.
+    [[nodiscard]] std::optional<std::pair<float, float>> range() const noexcept;
+    bool operator==(const CurveChannel&) const = default;
+};
+
+class Curve {
+public:
+    static constexpr std::size_t npos = static_cast<std::size_t>(-1);
+    std::vector<CurveChannel> channels;
+
+    [[nodiscard]] std::size_t channel(std::string_view name) const noexcept; // npos when absent
+    // The first channel's value; 0 for a curve without channels.
+    [[nodiscard]] float evaluate(float time) const noexcept;
+    // Earliest first key and latest last key over all channels; nullopt without keys.
+    [[nodiscard]] std::optional<std::pair<float, float>> range() const noexcept;
+    // Every problem (channel count and names, key order, non-finite numbers), each starting with
+    // the channel name. Empty when the curve is valid.
+    [[nodiscard]] std::vector<std::string> problems() const;
+    bool operator==(const Curve&) const = default;
+};
+
+// A channel name is an identifier (`[A-Za-z_][A-Za-z0-9_]*`), so scripts can index by it.
+[[nodiscard]] bool is_curve_channel_name(std::string_view name) noexcept;
+
+// Parses a `.vcurve`. `name` prefixes error messages ("curves/falloff.vcurve: ..."). Keys are
+// sorted by time; fails on bad JSON, a wrong format or newer version, an unknown field value, or
+// any of Curve::problems().
+[[nodiscard]] Result<Curve> parse_curve(std::string_view text, std::string_view name = "curve");
+// Writes JSON that parse_curve reads back to the same curve (defaults left out).
+[[nodiscard]] std::string write_curve(const Curve& curve);
+// A new curve: one channel "value" from (0, 0) to (1, 1) with auto tangents.
+[[nodiscard]] Curve default_curve();
+
+} // namespace gamut::gameplay

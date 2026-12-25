@@ -8,6 +8,7 @@
 #include "gamut/animation/retarget.hpp"
 #include "gamut/animation/sprite.hpp"
 #include "gamut/assets/database.hpp"
+#include "gamut/gameplay/curve.hpp"
 #include "gamut/gameplay/data_table.hpp"
 #include "gamut/gameplay/dialogue.hpp"
 #include "gamut/gameplay/gameplay.hpp"
@@ -50,6 +51,7 @@ std::string_view to_string(Category c) noexcept {
         case Category::Localization: return "localization";
         case Category::Dialogue: return "dialogue";
         case Category::DataTable: return "data table";
+        case Category::Curve: return "curve";
     }
     return "unknown";
 }
@@ -279,6 +281,14 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
                     .asset = r.uuid;
             }
         }
+    }
+
+    // Curve assets (ADR-1158): each must parse.
+    for (const assets::AssetRecord& r : (*db)->records()) {
+        if (r.kind != assets::AssetKind::Curve) continue;
+        auto text = fs::read_text((*db)->source_path(r));
+        auto c = text ? gameplay::parse_curve(*text, r.path) : Result<gameplay::Curve>(std::move(text).error());
+        if (!c) sink.error(Category::Curve, r.path, c.error().message, "Fix the key or channel the message names, or reopen the curve in the Curve Editor and save it.").asset = r.uuid;
     }
 
     // Dialogue screenplays: each must compile; unreachable sections are warnings.
