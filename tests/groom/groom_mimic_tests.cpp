@@ -94,3 +94,62 @@ TEST_CASE("groom mimic (ADR-1127): every MIMIC hairstyle becomes a valid, simula
         CHECK(sim.stats().max_stretch < 0.05f);
     }
 }
+
+TEST_CASE("groom mimic (ADR-1128): MIMIC brows, lashes and beard become strand layers on their authored paths") {
+    anatomy::Body body = mimic::generate();
+    CHECK_FALSE(mimic_face_groom(body, MimicFaceGroomOptions{.brows = false, .lashes = false, .beard = false}).ok());
+    REQUIRE(mimic::add_beard(body, mimic::BeardOptions{.style = mimic::BeardStyle::Full}));
+    const CardCurves brows = card_curves(body, "eye_brows");
+    const CardCurves lashes = card_curves(body, "eye_lashes");
+    const CardCurves beard = card_curves(body, "hair_beard");
+    MESSAGE("cards: " << brows.cards() << " brow hairs, " << lashes.cards() << " lashes, " << beard.cards() << " beard cards");
+    CHECK(brows.cards() > 600);
+    CHECK(lashes.cards() > 200);
+    CHECK(beard.cards() > 100);
+    CHECK(brows.first[1] == 4); // three segments per brow hair
+    const auto t0 = std::chrono::steady_clock::now();
+    auto r = mimic_face_groom(body);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    REQUIRE(r.ok());
+    const MimicFaceGroom& f = r.value();
+    REQUIRE(f.groom.layers.size() == 3);
+    CHECK(validate(f.groom).ok());
+    const CardCurves* src[] = {&brows, &lashes, &beard};
+    for (std::size_t i = 0; i < 3; ++i) {
+        const Layer& l = f.groom.layers[i];
+        CHECK(l.region == f.layers[i].region);
+        CHECK(l.guides.size() == src[i]->cards());
+        // Roots land on the skin within a millimetre and the tips stay where the cards end.
+        double root_err = 0, tip_err = 0;
+        for (std::size_t g = 0; g < l.guides.size(); ++g) {
+            root_err = std::max<double>(root_err, math::length(l.guides[g].root - src[i]->points[src[i]->first[g]]));
+            tip_err = std::max<double>(tip_err, math::length(l.guides[g].points.back() - src[i]->points[src[i]->first[g + 1] - 1]));
+        }
+        StrandBuffer buf;
+        deform_strands(l, guide_points(l), Lod{}, buf);
+        bool finite = buf.strands == l.strands.size();
+        for (const math::Vec4 p : buf.points) finite = finite && std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z);
+        MESSAGE(l.name << ": " << l.guides.size() << " guides, " << l.strands.size() << " strands, root error " << root_err * 1000
+                       << " mm, tip error " << tip_err * 1000 << " mm, " << f.layers[i].surface.surface.indices.size() / 3 << " skin triangles");
+        CHECK(finite);
+        CHECK(root_err < (i == 0 ? 0.001 : 0.0015)); // lashes grow off the lid margin, beard cards start 0.5 mm under the skin
+        CHECK(tip_err < 1e-5);
+        if (i < 2) {
+            CHECK(l.strands.size() == l.guides.size()); // one strand per authored hair
+            // ... exactly on it.
+            double off = 0;
+            const std::uint32_t pp = buf.points_per_strand;
+            for (std::size_t s = 0; s < l.strands.size(); ++s) {
+                const Guide& g = l.guides[l.strands[s].guides[0]];
+                const math::Vec4 tip = buf.points[s * pp + pp - 1];
+                off = std::max<double>(off, math::length(Vec3{tip.x, tip.y, tip.z} - g.points.back()));
+            }
+            CHECK(off < 2e-4);
+        } else {
+            CHECK(l.strands.size() > 3 * l.guides.size());
+        }
+        CHECK(bind_layer(l, f.layers[i].surface.surface).ok());
+    }
+    MESSAGE("face groom built in " << ms << " ms");
+    CHECK(ms < 5000);
+}
