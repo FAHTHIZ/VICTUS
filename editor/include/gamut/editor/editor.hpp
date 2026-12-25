@@ -4,6 +4,7 @@
 // operation is also a plain method so tests and tools can drive the editor without input.
 #pragma once
 #include "gamut/core/cvar.hpp"
+#include "gamut/core/text_search.hpp"
 #include "gamut/core/profiler.hpp"
 #include "gamut/render/render_graph.hpp"
 #include "gamut/editor/shortcuts.hpp"
@@ -285,6 +286,7 @@ enum class Panel : std::uint8_t {
     TestRunner,     // ADR-0850
     ScriptEditor,   // ADR-0978
     AndroidDevice,  // ADR-0980
+    FindInFiles,    // ADR-1144
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -2538,6 +2540,28 @@ public:
     [[nodiscard]] std::vector<std::string> open_scripts() const;
     [[nodiscard]] std::string active_script() const;
     [[nodiscard]] bool script_modified(std::string_view file) const;
+    // Find in Files (ADR-1144): search every text file of the project, open a result, replace in all.
+    struct FindInFilesState {
+        std::string query, replacement, include;
+        bool match_case{false}, whole_word{false}, regex{false};
+        std::optional<text_search::Report> report; // last search; nullopt before the first one
+        std::string error;                          // invalid pattern, no project
+        std::string summary;                        // last replace result
+        bool focus_query{false};
+        bool confirm_replace{false};
+    };
+    // Shows the panel and focuses the query box; a non-empty `query` replaces the current one.
+    void open_find_in_files(std::string_view query = {});
+    [[nodiscard]] FindInFilesState& find_in_files() noexcept { return find_; }
+    // Runs the search with the panel's options. Errors for an invalid pattern or no project.
+    Status run_find_in_files();
+    // Replaces every match of the panel's query with its replacement and searches again. Skips
+    // the open scene while it has unsaved changes and scripts with unsaved edits in the Script
+    // Editor (listed in `skipped`); open scripts without edits follow the file.
+    Result<text_search::ReplaceReport> replace_in_project(std::vector<std::string>* skipped = nullptr);
+    // Opens a result: scripts and shaders in the Script Editor (or code editor) at the match,
+    // assets in the Assets panel.
+    Status open_find_result(const text_search::Match& m);
     [[nodiscard]] std::size_t modified_script_count() const;
     [[nodiscard]] std::string script_text(std::string_view file) const;
     // Replaces the text of an open tab as an undoable edit (tests and tools; typing does the same).
@@ -3084,6 +3108,9 @@ private:
     void draw_version_control_panel();
     bool show_frame_debugger_{false};
     bool show_test_runner_{false};
+    bool show_find_in_files_{false};
+    FindInFilesState find_;
+    void draw_find_in_files();
     bool show_script_editor_{false};
     std::shared_ptr<platform::GpuCapture> gpu_capture_;
     bool load_renderdoc_{false};

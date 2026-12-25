@@ -28,6 +28,7 @@ constexpr ShortcutInfo kShortcuts[] = {
     {ShortcutAction::ZoomOut, "ui.zoom_out", "Smaller interface", "View", "Ctrl+-", "Ctrl+Keypad-"},
     {ShortcutAction::ZoomReset, "ui.zoom_reset", "Default interface size", "View", "Ctrl+0", ""},
     {ShortcutAction::Help, "help", "Help", "View", "F2", ""},
+    {ShortcutAction::FindInFiles, "find_in_files", "Find in files", "Edit", "Ctrl+Shift+F", ""},
 };
 static_assert(std::size(kShortcuts) == static_cast<std::size_t>(ShortcutAction::Count));
 

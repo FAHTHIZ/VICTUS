@@ -11,6 +11,7 @@
 #include "gamut/compute/compute.hpp"
 #include "gamut/core/build_info.hpp"
 #include "gamut/core/cli.hpp"
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include "gamut/core/crash.hpp"
@@ -18,6 +19,7 @@
 #include "gamut/core/json.hpp"
 #include "gamut/groom/mimic.hpp"
 #include "gamut/core/pack.hpp"
+#include "gamut/core/text_search.hpp"
 #include "gamut/core/fs.hpp"
 #include "gamut/render/image.hpp"
 #include "gamut/render/image_compare.hpp"
@@ -79,6 +81,7 @@
 #include <iostream>
 #include <mutex>
 #include <chrono>
+#include <charconv>
 #include <cmath>
 #include <format>
 #include <csignal>
@@ -151,6 +154,8 @@ constexpr const char* kUsage =
     "  sprites pack <folder> --out ATLAS.png | import <export.json> --out SHEET.vsheet [--project P]  packed sprite atlases\n"
     "  merge <base> <ours> <theirs> [--output F] [--prefer ours|theirs] [--report F.json]  three-way merge of scenes and JSON assets\n"
     "  ci <project> [--provider github|gitlab] [--engine-ref REF] [--frames N] [--no-export] [--force] [--print]  write a CI workflow\n"
+    "  find <project> <text> [--regex] [--case] [--word] [--include *.luau,...] [--json]  search the project's text files\n"
+    "       [--replace TEXT [--write]]                            ...replace every match (a preview without --write)\n"
     "  lock <project> [path] [--unlock] [--force] [--json]  list, take or release Git LFS file locks\n"
     "  merge install [project]                                    use `gamut merge` as git's merge driver for Gamut files\n"
     "  script-api [--out FILE] [--write DIR] [--check DIR]        print, freeze or check the versioned Luau API\n"
@@ -3402,6 +3407,81 @@ int cmd_ci(const std::vector<std::string>& a) {
     return 0;
 }
 
+// Find in files (ADR-1144): grep-style results (path:line:column: text), exit 0 when something
+// matched, 1 when nothing did, 2 on errors.
+int cmd_find(const std::vector<std::string>& a) {
+    cli::Parser p("gamut find", "Search (and optionally replace) text in the project's scripts, scenes and other text files");
+    p.positional("project", "project folder", true)
+        .positional("text", "text or, with --regex, ECMAScript regular expression to find", true)
+        .flag("regex", "treat the text as a regular expression")
+        .flag("case", "match case (default: ignore ASCII case)")
+        .flag("word", "whole words only")
+        .option("include", "comma-separated file filters, e.g. *.luau,*.vscene")
+        .option("max", "stop after this many matches", "10000")
+        .option("replace", "replace each match with this text ($1..$9 with --regex)")
+        .flag("write", "with --replace: rewrite the files (otherwise only show what would change)")
+        .flag("json", "print the matches as JSON");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help()), 2;
+    text_search::Options o;
+    o.query = p.get("text");
+    o.regex = p.has("regex");
+    o.match_case = p.has("case");
+    o.whole_word = p.has("word");
+    const std::string include = p.get("include");
+    for (std::string_view inc = include; !inc.empty();) {
+        const auto comma = inc.find(',');
+        if (auto f = inc.substr(0, comma); !f.empty()) o.include.emplace_back(f);
+        if (comma == std::string_view::npos) break;
+        inc.remove_prefix(comma + 1);
+    }
+    std::size_t max = 0;
+    const std::string max_text = p.get("max");
+    if (const auto res = std::from_chars(max_text.data(), max_text.data() + max_text.size(), max);
+        res.ec != std::errc{} || res.ptr != max_text.data() + max_text.size() || max == 0)
+        return error("--max must be a positive number"), 2;
+    o.max_matches = max;
+    if (p.has("write") && !p.has("replace")) return error("--write needs --replace"), 2;
+    const fs::Path root = p.get("project");
+    auto r = text_search::find_in_files(root, o);
+    if (!r) return error(r.error().message), 2;
+    if (p.has("json")) {
+        json::Value arr = json::Value::array();
+        for (const auto& m : r->matches) {
+            json::Value v = json::Value::object();
+            v.set("file", json::Value(m.file));
+            v.set("line", json::Value(static_cast<double>(m.line)));
+            v.set("column", json::Value(static_cast<double>(m.column)));
+            v.set("length", json::Value(static_cast<double>(m.length)));
+            v.set("text", json::Value(m.text));
+            arr.push(std::move(v));
+        }
+        json::Value out = json::Value::object();
+        out.set("matches", std::move(arr));
+        out.set("files_searched", json::Value(static_cast<double>(r->files_searched)));
+        out.set("files_matched", json::Value(static_cast<double>(r->files_matched)));
+        out.set("truncated", json::Value(r->truncated));
+        std::printf("%s\n", json::stringify(out, true).c_str());
+    } else {
+        for (const auto& m : r->matches) std::printf("%s:%u:%u: %s\n", m.file.c_str(), m.line, m.column, m.text.c_str());
+        std::fprintf(stderr, "%zu match%s in %zu of %zu files%s\n", r->matches.size(), r->matches.size() == 1 ? "" : "es",
+                     r->files_matched, r->files_searched, r->truncated ? " (stopped at --max)" : "");
+    }
+    if (p.has("replace")) {
+        if (!p.has("write")) {
+            std::fprintf(stderr, "preview only: add --write to replace them\n");
+        } else {
+            auto rep = text_search::replace_in_files(root, o, p.get("replace"));
+            if (!rep) return error(rep.error().message), 2;
+            for (const auto& e : rep->errors) std::fprintf(stderr, "gamut: %s\n", e.c_str());
+            std::fprintf(stderr, "replaced %zu match%s in %zu file%s\n", rep->replacements, rep->replacements == 1 ? "" : "es",
+                         rep->files.size(), rep->files.size() == 1 ? "" : "s");
+            if (!rep->errors.empty()) return 2;
+        }
+    }
+    return r->matches.empty() ? 1 : 0;
+}
+
 int cmd_lock(const std::vector<std::string>& a) {
     cli::Parser p("gamut lock", "List the Git LFS locks on the project's remote, or lock / unlock one file");
     p.positional("project", "project folder", true)
@@ -3590,6 +3670,7 @@ int main(int argc, char** argv) {
     if (cmd == "merge") return cmd_merge(args);
     if (cmd == "ci") return cmd_ci(args);
     if (cmd == "lock") return cmd_lock(args);
+    if (cmd == "find") return cmd_find(args);
     if (cmd == "script-api") return cmd_script_api(args);
     if (cmd == "character-check") return cmd_character_check(args);
     if (cmd == "body") return cmd_body(args);
