@@ -43,11 +43,24 @@ add_custom_command(OUTPUT ${_gamut_corr_embedded}
     VERBATIM)
 set_source_files_properties(${_gamut_corr_embedded} PROPERTIES OBJECT_DEPENDS ${_gamut_corr_asset})
 
+# GNM Head (ADR-1138): Google's GNM v4.0 OpenXR head (Apache-2.0, see third_party/gnm), baked by
+# tools/anatomy/bake_gnm_head.py into data/gnm_head.bin.
+set(_gamut_gnm_asset ${CMAKE_CURRENT_SOURCE_DIR}/data/gnm_head.bin)
+set(_gamut_gnm_embedded ${CMAKE_CURRENT_BINARY_DIR}/generated/anatomy_gnm_head.cpp)
+add_custom_command(OUTPUT ${_gamut_gnm_embedded}
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${_gamut_gnm_asset} -DOUTPUT=${_gamut_gnm_embedded}
+            -DSYMBOL=kGnmHead -DNAMESPACE=gamut::anatomy::embedded -DMODE=${_gamut_anatomy_embed}
+            -P ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
+    DEPENDS ${_gamut_gnm_asset} ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
+    COMMENT "Embedding the GNM Head model"
+    VERBATIM)
+set_source_files_properties(${_gamut_gnm_embedded} PROPERTIES OBJECT_DEPENDS ${_gamut_gnm_asset})
+
 gamut_add_module(anatomy
     SOURCES src/anatomy.cpp src/face.cpp src/glb.cpp src/measure.cpp src/pose.cpp src/mimic.cpp src/mimic_mouth.cpp src/mimic_solve.cpp src/mimic_creator.cpp src/mimic_heritage.cpp src/mimic_design_tools.cpp src/mimic_skin.cpp src/mimic_lashes.cpp src/mimic_adnexa.cpp src/mimic_brows.cpp src/mimic_lod.cpp src/mimic_correctives.cpp src/mimic_hair.cpp src/mimic_beard.cpp src/mimic_appearance.cpp src/mimic_photo_fit.cpp src/mimic_accessories.cpp src/mimic_wrinkles.cpp src/mimic_creases.cpp src/mimic_face_joints.cpp
     src/mimic_muscles.cpp
     src/mimic_toes.cpp src/mimic_nails.cpp src/mimic_body_detail.cpp src/mimic_genitals.cpp src/subdivide.cpp src/capture.cpp
-        src/tissue.cpp src/mimic_wardrobe.cpp
-            ${_gamut_anatomy_embedded} ${_gamut_mimic_embedded} ${_gamut_corr_embedded}
+        src/tissue.cpp src/mimic_wardrobe.cpp src/gnm_head.cpp
+            ${_gamut_anatomy_embedded} ${_gamut_mimic_embedded} ${_gamut_corr_embedded} ${_gamut_gnm_embedded}
     DEPS GAMUT::Core)
 target_include_directories(gamut_anatomy PRIVATE ${PROJECT_SOURCE_DIR}/third_party/stb)
