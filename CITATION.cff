@@ -4,7 +4,7 @@ message: "If you use Gamut in research or a write-up, please cite it as below."
 type: software
 authors:
   - name: "Fahim Hussain"
-    alias: FAHTHIZ
+    alias: FenXtD
 repository-code: "https://github.com/FenXtD/gamut"
 abstract: >-
   Independent, open-source C++20 game engine and editor for complete 2D and 3D games. Gamut Studio
