@@ -72,7 +72,7 @@ struct SimSettings {
     // density gradient, across their strands. Hair keeps its body when it is pressed against the
     // head, swung into itself or flattened by wind, instead of collapsing to a sheet.
     float volume{0.0f};          // 0..1 of the excess density removed per 1/60 s
-    float volume_tolerance{0.15f}; // fraction above the rest density that is left alone
+    float volume_tolerance{0.05f}; // fraction above the rest density that is left alone
     std::uint32_t substeps{2};       // per 1/60 s, fixed length whatever the frame rate (ADR-1000)
     std::uint32_t iterations{2};
     bool kinematic{false};           // follow the rest pose exactly (cheap: lashes, brows, far LOD)
@@ -178,7 +178,8 @@ private:
     std::vector<float> wts_;         // interact scratch, per point: 8 trilinear weights
     std::vector<float> rest_rho_;    // volume: rest-pose grid density per point (ADR-1129)
     float rest_rho_cell_{0};         // the cell size rest_rho_ was measured with
-    std::vector<math::Vec3> push_;   // volume scratch, per point
+    std::vector<math::Vec3> push_;   // volume: low-passed push per point
+    std::vector<math::Vec3> want_;   // volume scratch: this tick's push
     const DistanceField* field_{nullptr};
     // Per point: where (field space) and what the field was last sampled, so a point that cannot
     // have reached the margin since skips the sample. d starts at -inf (sample first).
