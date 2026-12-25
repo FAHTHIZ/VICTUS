@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Editor plugins can expose draggable gizmo handles: `handle_point` in `gamut.editor.2` shows a square at a point stored in the plugin component, and dragging it in the viewport edits the point as one undo step (ADR-1071).
 - The Animation window has a Clip Keys section: a dopesheet for one bone of an imported clip and bone key layers (keyed move and turn offsets) that are saved in the model's clip list and baked on re-import (ADR-1070).
 - The Profiler's Remote Player target has a Remote Scene section: browse a running build's entity tree and read the selected entity's component values (ADR-1069).
 - Fixed: the web player did not build because the RenderDoc header stops on unknown platforms; web builds now report that GPU capture is unavailable (ADR-0979).

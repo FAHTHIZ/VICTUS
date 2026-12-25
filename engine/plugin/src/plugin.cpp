@@ -31,6 +31,8 @@ struct GamutScene {
 };
 struct GamutDraw {
     const gamut::plugin::LineSink* sink{nullptr};
+    const gamut::plugin::HandleSink* handles{nullptr};
+    std::string_view component; // the component the current gizmo draws for
 };
 struct GamutCallResult {
     std::string json{"null"};
@@ -625,6 +627,11 @@ struct PluginManager::Impl {
         static constexpr float kWhite[4]{1, 1, 1, 1};
         (*d->sink)(a, b, rgba ? rgba : kWhite);
     }
+    static void handle_point(GamutDraw* d, const char* key, const float rgba[4]) {
+        if (!d || !d->handles || !*d->handles || !key || !*key) return;
+        static constexpr float kYellow[4]{1.0f, 0.86f, 0.0f, 1.0f};
+        (*d->handles)(d->component, key, rgba ? rgba : kYellow);
+    }
     static void draw_circle(GamutDraw* d, const float c[3], const float n[3], float radius, const float rgba[4]) {
         if (!d || !c || !(radius > 0.0f) || !std::isfinite(radius)) return;
         math::Vec3 axis = n ? math::Vec3{n[0], n[1], n[2]} : math::Vec3{0, 1, 0};
@@ -889,7 +896,7 @@ const GamutEditorV1 PluginManager::Impl::kEditor{sizeof(GamutEditorV1), &Impl::a
 const GamutEditorV2 PluginManager::Impl::kEditor2{sizeof(GamutEditorV2), &Impl::add_command,      &Impl::editor_notify,
                                                   &Impl::add_panel,      &Impl::add_inspector,    &Impl::add_component_type,
                                                   &Impl::add_gizmo,      &Impl::request_command,  &Impl::draw_line,
-                                                  &Impl::draw_circle};
+                                                  &Impl::draw_circle,    &Impl::handle_point};
 
 namespace {
 GamutEntity scene_find(GamutScene* s, const char* name) {
@@ -1097,13 +1104,14 @@ bool PluginManager::draw_inspector(std::string_view component, GamutUi* ui, scen
         }
     return drew;
 }
-std::size_t PluginManager::draw_gizmos(scene::Scene& scene, scene::Entity e, const LineSink& sink) {
+std::size_t PluginManager::draw_gizmos(scene::Scene& scene, scene::Entity e, const LineSink& sink, const HandleSink& handles) {
     const auto* u = scene.world().get<scene::UnknownComponents>(e);
     if (!u || impl_->gizmos.empty()) return 0;
     std::size_t n = 0;
-    GamutDraw draw{&sink};
+    GamutDraw draw{&sink, &handles, {}};
     for (const auto& g : impl_->gizmos) {
         if (!impl_->owner_loaded(g.owner) || !find_unknown(u, g.component)) continue;
+        draw.component = g.component;
         GamutScene vs{&scene, true};
         g.fn(g.user, &draw, &vs, to_handle(e));
         ++n;

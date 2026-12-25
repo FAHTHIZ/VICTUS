@@ -1,3 +1,4 @@
+#include <stddef.h>
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Test plugin built in several modes (TEST_PLUGIN_MODE) for tests/plugin/plugin_tests.cpp. */
 #include "gamut/plugin/gamut_plugin.h"
@@ -255,6 +256,10 @@ static void gizmo_spinner(void* user, GamutDraw* draw, GamutScene* scene, GamutE
     top[2] = p[2];
     g_editor2->draw_line(draw, p, top, red);
     g_editor2->draw_circle(draw, p, up, 0.5f, NULL);
+    /* Draggable handle (ADR-1071): hosts older than the field skip it. */
+    if (g_editor2->struct_size >= offsetof(GamutEditorV2, handle_point) + sizeof(g_editor2->handle_point) &&
+        g_editor2->handle_point)
+        g_editor2->handle_point(draw, "target", NULL);
 }
 static int editor2_report(void* user, const char* args, GamutCallResult* result) {
     char buf[96];
