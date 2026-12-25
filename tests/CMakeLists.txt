@@ -292,6 +292,10 @@ endif()
 target_include_directories(gamut_editor_tests SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/renderdoc) # ADR-0979 fake API table
 target_compile_definitions(gamut_editor_tests PRIVATE GAMUT_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"
     GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+if(MSVC)
+    # The Studio UX test translation unit exceeds MSVC's default section limit in RelWithDebInfo.
+    target_compile_options(gamut_editor_tests PRIVATE /bigobj)
+endif()
 # One process per source-file group, so the two long groups run in parallel under ctest -j2 and each
 # starts from a fresh device. Before the RHI bounded headless submits in flight (ADR-0249), one
 # process running every editor case reached Linux's default vm.max_map_count on lavapipe and
