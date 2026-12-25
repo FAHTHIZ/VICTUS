@@ -114,6 +114,7 @@ gamut_add_test(gamut_asset_tests
         assets/morph_asset_tests.cpp
         assets/model_scene_objects_tests.cpp
         assets/fbx_import_tests.cpp
+        assets/blend_import_tests.cpp
         assets/skeleton_tests.cpp
         assets/reference_rig_tests.cpp
         assets/corrective_tests.cpp

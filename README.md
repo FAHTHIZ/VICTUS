@@ -184,7 +184,7 @@ Maturity varies a lot between them, and [Known limitations](docs/KNOWN_LIMITATIO
 | Worlds | Heightmap terrain with sculpt, paint and foliage scatter, procedural trees and cities, experimental world streaming. |
 | Audio | miniaudio with 3D spatialisation, streaming, buses, voice budgets, reverb zones and occlusion. |
 | Multiplayer | Server-authoritative sessions over ENet, encrypted by default, with prediction, interpolation, delta snapshots, lag compensation and a dedicated `gamut serve`. Only tested over loopback so far. |
-| Assets | Stable UUIDs in `.meta` files, a cooked cache, BC and ASTC compression, glTF (with Draco and meshopt), FBX and OBJ import, and an Asset Store with the first-party [Gamut Library](library/README.md) plus CC0 and CC BY providers, licence tracked per asset. |
+| Assets | Stable UUIDs in `.meta` files, a cooked cache, BC and ASTC compression, glTF (with Draco and meshopt), FBX, OBJ and `.blend` (through your Blender) import, and an Asset Store with the first-party [Gamut Library](library/README.md) plus CC0 and CC BY providers, licence tracked per asset. |
 | Shipping | `gamut export` builds compressed, optionally signed `.vpak` packs with a standalone desktop player, Android APKs and an experimental Web target ([Web](docs/WEB.md)). Capture and replay regression tests, crash reports and `gamut diagnose` bundles. |
 
 Third-party libraries are pinned, hash-verified and kept behind Gamut-owned interfaces, so swapping

@@ -1162,7 +1162,7 @@ TEST_CASE("studio import: dropped files are copied into the right folders and im
     const sfs::path outside = h.dir / "Downloads";
     sfs::create_directories(outside / "pack" / "more");
     std::ofstream(outside / "hello.luau") << "print('hello')\n";
-    std::ofstream(outside / "hero.blend") << "not really";
+    std::ofstream(outside / "hero.dae") << "not really";
     // An .obj brings its material library and the textures that library names (ADR-0173).
     std::ofstream(outside / "crate.obj") << "mtllib crate.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl Wood\nf 1 2 3\n";
     std::ofstream(outside / "crate.mtl") << "newmtl Wood\nKd 1 1 1\nmap_Kd -bm 1 tex/wood.png\nmap_Bump ../secret.png\n";
@@ -1179,7 +1179,7 @@ TEST_CASE("studio import: dropped files are copied into the right folders and im
     sfs::create_directories(outside / "tex");
     std::ofstream(outside / "tex" / "hull.png") << "png?";
 
-    const auto r = h.ed->import_files({outside / "hello.luau", outside / "hero.blend", outside / "pack",
+    const auto r = h.ed->import_files({outside / "hello.luau", outside / "hero.dae", outside / "pack",
                                        outside / "ship.gltf", outside / "missing.png", outside / "crate.obj"});
     const sfs::path assets = h.dir / "Drop Game" / "assets";
     CHECK(sfs::exists(assets / "scripts" / "hello.luau"));
@@ -1204,7 +1204,7 @@ TEST_CASE("studio import: dropped files are copied into the right folders and im
         return std::any_of(r.skipped.begin(), r.skipped.end(),
                            [&](const std::string& s) { return s.find(needle) != std::string::npos; });
     };
-    CHECK(said("hero.blend"));
+    CHECK(said("hero.dae"));
     CHECK(said("missing.png"));
     // Dropped models and textures cook on the background import queue (ADR-0189): the broken
     // glTF fails there, with its reason, instead of blocking the drop.

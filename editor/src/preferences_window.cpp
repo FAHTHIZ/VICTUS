@@ -1,5 +1,6 @@
 // Edit > Preferences (audit S2, ADR-0510): every per-user Studio setting in one window. Each change
 // is saved to studio_preferences.json right away through the same setters the menus use.
+#include "gamut/assets/blend_import.hpp"
 #include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 #include <imgui.h>
@@ -25,11 +26,27 @@ void Editor::set_autosave_preference(float seconds) {
     save_preferences();
 }
 
+void Editor::set_blender_path(std::string path) {
+    blender_path_ = std::move(path);
+    assets::set_blender_path(blender_path_);
+    blender_status_.clear();
+    save_preferences();
+}
+
+std::string Editor::check_blender() {
+    auto found = assets::find_blender();
+    blender_status_ = found ? std::format("Blender {} at {}", found->version, found->path) : found.error().message;
+    return blender_status_;
+}
+
 void Editor::reset_preferences() {
     set_ui_scale(options_.default_ui_scale);
     set_experience(Experience::Creator);
     set_redraw_mode(RedrawMode::WhenNeeded);
     set_code_editor_command({});
+    blender_path_.clear();
+    blender_status_.clear();
+    assets::set_blender_path({});
     autosave_seconds_ = std::max(options_.autosave_seconds, 0.0f);
     autosave_preference_set_ = false;
     grid_ = GridSettings{};
@@ -107,6 +124,24 @@ void Editor::draw_preferences() {
     std::string cmd = code_editor_command_;
     ImGui::InputTextWithHint("##codeeditor", "automatic", &cmd);
     if (ImGui::IsItemDeactivatedAfterEdit()) set_code_editor_command(cmd);
+
+    ImGui::Dummy(ImVec2(0, tk::kSpace3));
+    kit::heading("External Tools");
+    row("Blender", "Blender 3.0 or newer, used to import .blend files (it exports them to glTF in the background). Empty: "
+                   "GAMUT_BLENDER, PATH, then the usual install folders (ADR-1157)");
+    {
+        std::string b = blender_path_;
+        ImGui::SetNextItemWidth(-ImGui::GetFontSize() * 4.5f);
+        ImGui::InputTextWithHint("##blender", "automatic", &b);
+        if (ImGui::IsItemDeactivatedAfterEdit()) set_blender_path(b);
+        ImGui::SameLine();
+        if (ImGui::Button("Check##blender")) (void)check_blender();
+        if (!blender_status_.empty()) {
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextColored(tk::kTextMuted, "%s", blender_status_.c_str());
+            ImGui::PopTextWrapPos();
+        }
+    }
 
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
     kit::heading("Debugging");

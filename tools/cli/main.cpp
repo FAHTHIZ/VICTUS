@@ -56,6 +56,7 @@
 #include "gamut/scene/merge.hpp"
 #include "gamut/core/process.hpp"
 #include "gamut/assets/correctives.hpp"
+#include "gamut/assets/blend_import.hpp"
 #include "gamut/assets/importers.hpp"
 #include "gamut/assets/human_model.hpp"
 #include "gamut/assets/photo_mesh.hpp"
@@ -288,6 +289,7 @@ int cmd_skeleton(const std::vector<std::string>& a) {
         if (!std::filesystem::exists(path)) return error(std::format("'{}' is neither a file nor a starter character id", what));
         const fs::Path sandbox = std::filesystem::absolute(path).parent_path();
         if (ext == ".fbx" || ext == ".obj") model = assets::import_fbx(path, settings, sandbox);
+        else if (ext == ".blend") model = assets::import_blend(path, settings); // ADR-1157
         else model = assets::import_gltf(path, settings, sandbox);
     }
     if (!model) return error(model.error().message);
@@ -1209,6 +1211,7 @@ int cmd_character_check(const std::vector<std::string>& a) {
         if (!std::filesystem::exists(path)) return error(std::format("'{}' is neither a file nor a starter character id", what));
         const fs::Path sandbox = std::filesystem::absolute(path).parent_path();
         if (ext == ".fbx" || ext == ".obj") model = assets::import_fbx(path, settings, sandbox, &import_info);
+        else if (ext == ".blend") model = assets::import_blend(path, settings, &import_info); // ADR-1157
         else model = assets::import_gltf(path, settings, sandbox, &import_info);
     }
     if (!model) return error(model.error().message);
