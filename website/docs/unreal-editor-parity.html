@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unreal editor parity · Gamut documentation</title>
+<meta name="description" content="A row-by-row check for people coming from Unreal">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Unreal editor parity · Gamut documentation">
+<meta property="og:description" content="A row-by-row check for people coming from Unreal">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/gamut-mark.svg" alt="" width="34" height="34">Gamut <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/gamut">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="unreal-editor-parity">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a><a href="unreal-editor-parity.html" data-doc="unreal-editor-parity">Unreal editor parity</a><a href="engine-critique.html" data-doc="engine-critique">Engine critique</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="script-reference.html" data-doc="script-reference">Luau script reference</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">Gamut Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="web.html" data-doc="web">Web</a><a href="remote-compute.html" data-doc="remote-compute">Remote compute</a><a href="release-readiness.html" data-doc="release-readiness">Release readiness</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="vast.html" data-doc="vast">VAST</a><a href="technology-registry.html" data-doc="technology-registry">Technology registry</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/gamut/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/gamut/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>Unreal editor parity</h1>
+      <p>A row-by-row check for people coming from Unreal.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/gamut/blob/main/docs/UNREAL_EDITOR_PARITY.md">View the source on GitHub</a></div>
+    </header>
+    
+<blockquote>
+<p>Author's note: For people moving over from Unreal: what you will find, what is smaller and what is
+missing. No spin. It is a checklist, not a sales pitch.</p>
+</blockquote>
+<p>This is a feature-by-feature check of Gamut Studio against the Unreal Engine 5 editor, written for people moving over from Unreal. Each row was checked against <code>editor/src</code> and <code>engine/</code> on <code>main</code> on the date above. &quot;Have&quot; means the feature exists and has a test. &quot;Partial&quot; means it exists but is noticeably smaller than Unreal's. &quot;Missing&quot; means it does not exist yet.</p>
+<p>Short answer: <strong>the engine is not finished.</strong> The everyday editing loop is covered. What is missing is mostly the larger production tools (multi-viewport layouts, data tables, level instances, dedicated asset editors) and, most of all, evidence on real GPUs, Windows, macOS and phones.</p>
+<h2 id="layout-and-navigation">Layout and navigation</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Unreal</th>
+<th>Gamut</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Level viewport, Outliner, Details, Content Browser, Output Log</td>
+<td>Viewport, Hierarchy, Inspector, Assets, Console, Problems</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Dockable, saveable layouts</td>
+<td>Dock layouts plus workspaces (Getting Started, Level, Animation, Scripting)</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Main toolbar with Play, Simulate, Platforms</td>
+<td>Toolbar with Play/Pause/Step, Quick Add, Build</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Quick Add (place actors from the toolbar)</td>
+<td>Toolbar &quot;Add&quot; menu, same items as the Hierarchy create menu</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Perspective plus Top/Bottom/Front/Back/Left/Right orthographic views</td>
+<td>Projection menu; Alt+G perspective, Alt+J top, Alt+K front, Alt+L left, add Shift for the opposite side (ADR-0954; Alt+H stays &quot;show hidden&quot;)</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Camera speed (1 to 8), RMB+wheel to change it</td>
+<td>Speed chip, RMB+wheel, saved in preferences (ADR-0954)</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>WASD fly, Alt+LMB orbit, MMB pan, F to frame</td>
+<td>Same bindings</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>View modes (Lit, Unlit, Wireframe, Lighting only, buffer views)</td>
+<td>View mode menu with debug views</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Camera bookmarks (Ctrl+0..9)</td>
+<td>Camera bookmarks</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Play in Editor, Simulate, multiple clients</td>
+<td>Play-in-editor with multiplayer clients</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Game view (G)</td>
+<td>Game view toggle</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Quad viewport layout (2x2)</td>
+<td>One viewport</td>
+<td>Missing</td>
+</tr>
+<tr>
+<td>Pilot actor / lock viewport to a camera actor</td>
+<td>Not available</td>
+<td>Missing</td>
+</tr>
+<tr>
+<td>Show flags (collision, icons, bounds, navigation)</td>
+<td>Viewport Show menu: grid, gizmo, colliders, navigation mesh, bounds, bones, IK, skin weights. No viewport icons for lights, cameras and other non-mesh objects yet</td>
+<td>Partial</td>
+</tr>
+<tr>
+<td>Editor Preferences / Project Settings windows</td>
+<td>Edit &gt; Preferences, Project Settings</td>
+<td>Have</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="placing-and-editing-objects">Placing and editing objects</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Unreal</th>
+<th>Gamut</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Translate/rotate/scale gizmos, local/world space</td>
+<td>Gizmos with local/world toggle</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Grid snap, rotation snap, scale snap values</td>
+<td>Snap steps popup</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Alt+drag to duplicate</td>
+<td>Alt+drag on a gizmo handle duplicates and moves the copy (ADR-0954)</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Ctrl+D duplicate, Delete, copy/paste</td>
+<td>Same</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Snap to floor (End)</td>
+<td>Edit &gt; Drop to Floor (End), onto meshes and terrain, one undo step</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Vertex snapping (V)</td>
+<td>Hold V while dragging the Move gizmo: the pivot snaps to the nearest vertex of another object (primitives and imported models)</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Surface snapping</td>
+<td>Hold Ctrl+Shift while dragging the Move gizmo: the selection rests against the mesh triangle or terrain under the pointer (ADR-0960); no align-to-normal rotation</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Undo history window</td>
+<td>History panel</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Prefab-like reuse (Blueprint classes, Packed Level Actors)</td>
+<td>Prefabs with a prefab stage</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Level instances / sub-levels</td>
+<td>Nested prefabs only; no scene-in-scene instances</td>
+<td>Missing</td>
+</tr>
+<tr>
+<td>World Partition streaming</td>
+<td>Engine-side streaming of large worlds; no editor grid view</td>
+<td>Partial</td>
+</tr>
+<tr>
+<td>Modeling mode (mesh editing in the editor)</td>
+<td>Not available; meshes come from DCC tools</td>
+<td>Missing</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="content-browser-and-assets">Content Browser and assets</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Unreal</th>
+<th>Gamut</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Content Browser with folders, grid/list, thumbnails, filters, search</td>
+<td>Assets panel with grid/list, thumbnails, search</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Reference Viewer, safe rename and move</td>
+<td>Find References, reference-safe rename</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Static Mesh editor (LODs, collision, sockets)</td>
+<td>Inspector import settings only</td>
+<td>Missing</td>
+</tr>
+<tr>
+<td>Texture editor (compression, mip preview)</td>
+<td>Texture preview in the Inspector</td>
+<td>Partial</td>
+</tr>
+<tr>
+<td>Size Map / asset audit</td>
+<td>Not available</td>
+<td>Missing</td>
+</tr>
+<tr>
+<td>Data Tables / Data Assets</td>
+<td>Not available; JSON assets edited by hand</td>
+<td>Missing</td>
+</tr>
+<tr>
+<td>Curve assets and Curve Editor</td>
+<td>Curves inside the Sequencer only</td>
+<td>Partial</td>
+</tr>
+<tr>
+<td>Marketplace / Fab</td>
+<td>Asset store panel</td>
+<td>Have</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="authoring-tools">Authoring tools</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Unreal</th>
+<th>Gamut</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Material Editor</td>
+<td>Material graph editor</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Blueprints</td>
+<td>Graph (visual scripting) plus Luau scripts</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Behavior Trees</td>
+<td>Behaviour tree editor plus AI debugger</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>UMG UI designer</td>
+<td>UI editor</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Sequencer</td>
+<td>Sequencer</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Animation Blueprints / state machines</td>
+<td>Animation controller editor</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Control Rig / IK</td>
+<td>IK tools</td>
+<td>Partial</td>
+</tr>
+<tr>
+<td>Physics Asset editor</td>
+<td>Ragdoll tool</td>
+<td>Partial</td>
+</tr>
+<tr>
+<td>Niagara</td>
+<td>Effect editor with live preview</td>
+<td>Partial</td>
+</tr>
+<tr>
+<td>Landscape and Foliage modes</td>
+<td>Terrain and foliage tools</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Splines</td>
+<td>Spline components</td>
+<td>Partial</td>
+</tr>
+<tr>
+<td>Localization dashboard</td>
+<td>String tables</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Navigation mesh build and preview</td>
+<td>Nav mesh build</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Lightmass / GPU Lightmass</td>
+<td>Lightmap baking</td>
+<td>Have</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="debugging-and-shipping">Debugging and shipping</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Unreal</th>
+<th>Gamut</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unreal Insights / stat commands</td>
+<td>Profiler panel</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>RenderDoc-style frame capture</td>
+<td>Frame debugger</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Gameplay Debugger</td>
+<td>AI debugger and script debugger</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Source control (Perforce, Git)</td>
+<td>Git version-control panel</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Live Coding / hot reload</td>
+<td>Script and shader hot reload</td>
+<td>Have</td>
+</tr>
+<tr>
+<td>Packaging for Windows, macOS, Linux, Android, iOS, consoles</td>
+<td>Build for Linux, Windows, Android, Web; macOS/iOS untested; no consoles</td>
+<td>Partial</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="runtime-gaps-that-matter-more-than-any-panel">Runtime gaps that matter more than any panel</h2>
+<ol>
+<li><strong>No hardware GPU evidence.</strong> CI and development run on a software rasteriser (llvmpipe). Performance claims are unproven on real GPUs.</li>
+<li><strong>Windows, macOS and phones have not been checked by a person.</strong> See <a href="hardware-validation.html">HARDWARE_VALIDATION.md</a>.</li>
+<li><strong>Orthographic game cameras in 3D.</strong> The editor's orthographic views use the 3D renderer (ADR-0954), but a <code>CameraComponent</code> set to Orthographic still switches the scene to the 2D path.</li>
+<li><strong>No Nanite/Lumen equivalents.</strong> Gamut uses LODs, clustered lighting, probes and baked lightmaps. This is a deliberate scope choice.</li>
+</ol>
+<h2 id="order-of-work">Order of work</h2>
+<ol>
+<li>Quad viewport layout and pilot/lock-to-actor.</li>
+<li>Viewport icons for lights, cameras, sounds and other objects without a mesh (clickable, with a Show flag).</li>
+<li>Data tables with a table editor.</li>
+<li>Static mesh and texture asset editors.</li>
+<li>Level instances.</li>
+<li>Standalone curve assets and a curve editor.</li>
+<li>Orthographic 3D game cameras.</li>
+</ol>
+
+    <nav class="pager" aria-label="Next and previous"><a href="first-hour-comparison.html"><span>Previous</span>The first hour</a><a class="next" href="engine-critique.html"><span>Next</span>Engine critique</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#layout-and-navigation">Layout and navigation</a></li><li class="h2"><a href="#placing-and-editing-objects">Placing and editing objects</a></li><li class="h2"><a href="#content-browser-and-assets">Content Browser and assets</a></li><li class="h2"><a href="#authoring-tools">Authoring tools</a></li><li class="h2"><a href="#debugging-and-shipping">Debugging and shipping</a></li><li class="h2"><a href="#runtime-gaps-that-matter-more-than-any-panel">Runtime gaps that matter more than any panel</a></li><li class="h2"><a href="#order-of-work">Order of work</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/gamut">Source code</a>
+      <a href="https://github.com/FAHTHIZ/gamut/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>
