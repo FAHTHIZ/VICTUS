@@ -9,6 +9,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+## [0.2.0-rc.1] - 2026-12-25
+
 - Build: pick engine modules with `-DGAMUT_MODULES=physics,audio` (dependencies are added and only their third-party libraries are fetched), and download only those folders with `tools/components/get_gamut.py clone physics`; a physics checkout is 2.6 MB and 315 build steps instead of 224 MB and about 1,970 (ADR-1139, docs/MODULES.md).
 - Studio: visual language v3. The accent is brand amber `#F7A33A`, used only for primary actions, focus, selection and the active tab; surfaces step apart more; captions and hints pass WCAG AA (4.5:1); check marks and sliders are neutral (ADR-1141).
 - Capture: FBX takes (Mixamo, Rokoko, Blender, Maya) as motion capture input: `capture::parse_fbx`, `list_fbx_takes` and `gamut body --mocap take.fbx --mocap-take NAME`; same retargeting as BVH (ADR-1140).
@@ -36,7 +38,6 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Fixed: moving alpha-tested geometry (foliage, fences, cut-outs) had no motion vectors and smeared under TAA (`RenderSettings::alpha_tested_motion`, ADR-1137).
 - Fixed: thin-feature locks kept the old background on wires after it changed (`RenderSettings::taa_lock_luma_ratio`, ADR-1137).
 - Fixed: no disocclusion handling with orthographic cameras, and a striped trail along the path of moving objects over high-contrast backgrounds; both reduced, residuals documented (ADR-1137).
-
 - Added: render strands can be four times finer than their guides. `Style::render_segments` (up to 255; strands up to 256 points, was 64) carries tight curls while the simulation keeps few guide points, `apply_curl` raises it instead of the guide count, and the projected-size LOD keeps enough segments for a curl the screen still resolves (ADR-1120).
 - Added: measured curl types for the groom. `apply_curl(style, CurlType::VI)` sets a style's curl from the De La Mettrie hair shape types I-VIII (curve diameter and curl index); the grown strands measure within 1-3 % of the published geometry (ADR-1119).
 - Added: braids, ponytails, buns and locs on a MIMIC Human's real head. `mimic::hair_scalp` exports the groomed scalp's roots, head frame and skin distance; `HeadFrame::skin` keeps structure hair off the actual skin and `head_path` lays French-braid and cornrow spines over it (ADR-1118).
@@ -47,21 +48,12 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Added: per-curve widths for `layer_from_curves`. Strands are dealt to curves in proportion to width and stay with their lock, and MIMIC Human hair locks pass their card widths, so hairline locks stay fine and crown locks full (ADR-1113).
 - Added: groom flyaways. `make_flyaways` builds a sparse layer of fine stray hairs that follow the base hair, then break away and arc off the mass, with lift, wander, frizz, width and seed controls, plus looser simulation settings from `flyaway_sim` (ADR-1112).
 - Fixed: hair moved more with more simulation substeps. Soft hair at rest flailed at up to 4.9 m/s from 4 substeps up, because the length-damping reaction used only the last iteration's fix and the bend pull had no reaction. Both now sum over the substep: hair at rest stays under 0.16 mm/s and swings alike at 1 to 8 substeps, and hair friction no longer adds energy (ADR-1111).
-
 - MIMIC heritage generator: pick one or more of 15 ancestral regions (any mix), a sex and a seed to get a whole plausible person (face shapes, height, limb proportions, skin tone, eye and hair colour, hair texture and style, facial hair) from population averages with full individual variation on top; `gamut body --heritage west_african=0.5,east_asian=0.5` and a Heritage card in the Character Creator (ADR-0792).
-
 - MIMIC `face_age` face shape: structural ageing (jowls, malar descent, thinner lips, lower-lid bags, lowered outer brow, hollow temples, drooping nose tip), or a lifted, full face at -1 (ADR-0793).
-
 - Groom layers from any curve set (imported guides, hand-drawn curves) with roots bound to the nearest triangle, and `grow_hair_locks` to hand a MIMIC Human's grown hair to the engine groom for simulation, skin binding, brushes and strand rendering (ADR-1110).
-
 - Hair behaviour presets per type (fine straight to coily, beard, brows, lashes) and length, and wet hair: one wetness value makes hair hang heavier and settle sooner, clump from the root, lose frizz and lift, loosen its curls, darken and turn glossier, then dry over time (ADR-1109).
-
 - Groom editing brushes: comb, cut, grow or shorten, lift, smooth, puff, clump, curl, straighten, frizz and relax a layer's guides with falloff, strokes, left-right mirroring, head collision and undo, and paint where hair grows (ADR-1108).
-
 - MIMIC design tools: blend any number of saved designs (per feature), make a child or sibling of two people with inherited height, skin, eyes and hair, mirror or flip a face, caricature or soften chosen features, and re-roll one feature while keeping the rest; `gamut body --parents`, `--blend`, `--mirror`, `--exaggerate`, `--reroll` and `--features` (ADR-0794).
-
-## [0.2.0-rc.1] - 2026-12-25
-
 - Fixed: strand hair took the screen-space AO of the surface behind it (strands are not in the depth prepass), so hair over a crease, such as a head on a pillow, rendered charcoal; strand ambient now uses the groom's own occlusion (ADR-0988).
 - Fixed: strand hair rendered dark navy at High and Ultra quality: strands were written to the depth prepass, so SSAO read a groom as one deep crevice and the blended strand passes lost their fringe; strands now stay out of the prepass (ADR-0988).
 - Fixed: the controller graph stopped taking the mouse in a bottom-docked Animation window (dragging, box selection, transition picking and pasting at the mouse all did nothing). The Retargeting and Clip Keys sections sat above the Inspect/Edit tabs and took enough height that the graph fell back to its stacked 260 px layout below the window's visible area; they are now tabs beside Inspect and Edit (sections only when the Animator has no controller), so the graph keeps its height again (ADR-0712, ADR-1067, ADR-1070).
