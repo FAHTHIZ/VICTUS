@@ -25,13 +25,13 @@ Layer layer(float length) {
 
 // Mean tip height after settling, then the tips' swing after a sharp head turn.
 struct Motion {
-    float tip_y{0}, swing{0}, rebound{0}; // swing: largest lag; rebound: tip travel from 0.5 s to 1.5 s after the head stops
+    float tip_y{0}, swing{0}, rebound{0}; // swing: largest lag; rebound: seconds after the head stops until the tips move under 0.5 mm a frame
 };
 Motion run(const Layer& l, const SimSettings& s) {
     GuideSim sim;
     Attachment at{{0, 1.6f, 0}, {}, 1.0f};
     sim.reset(l, at);
-    const Sphere head{{0, 1.6f, 0}, 0.095f};
+    Sphere head{{0, 1.6f, 0}, 0.085f}; // inside the 0.09 x 0.1 x 0.108 head, so no root starts in it
     for (int i = 0; i < 240; ++i) sim.step(1.0f / 60.0f, at, s, std::span(&head, 1));
     Motion m;
     const auto tips = [&] {
@@ -44,15 +44,28 @@ Motion run(const Layer& l, const SimSettings& s) {
     const Vec3 rest = tips();
     m.tip_y = rest.y;
     // Translate the head 10 cm sideways in 0.1 s, then hold: measure the largest tip excursion.
-    Vec3 last = rest;
+    // Per-tip positions relative to the head, so strands swinging out of phase do not cancel.
+    const auto each = [&] {
+        std::vector<Vec3> t;
+        const auto p = sim.positions();
+        const auto per = sim.points_per_guide();
+        for (std::uint32_t g = 0; g < sim.guide_count(); ++g) t.push_back(p[g * per + per - 1] - Vec3{at.position.x, 0, 0});
+        return t;
+    };
+    std::vector<Vec3> last = each();
     for (int i = 1; i <= 90; ++i) {
         if (i <= 6) at.position.x += 0.1f / 6.0f;
+        head.centre = at.position;
         sim.step(1.0f / 60.0f, at, s, std::span(&head, 1));
         const Vec3 t = tips() - Vec3{at.position.x, 0, 0};
         m.swing = std::max(m.swing, rest.x - t.x);
-        // Motion still left half a second after the head stopped: how long the hair keeps moving.
-        if (i > 36) m.rebound += math::length(t - last);
-        last = t;
+        // Settling: the mean per-tip motion per frame, relative to the head.
+        const std::vector<Vec3> now = each();
+        float d = 0;
+        for (std::size_t g = 0; g < now.size(); ++g) d += math::length(now[g] - last[g]);
+        d /= static_cast<float>(now.size());
+        if (i > 6 && d > 0.0005f) m.rebound = static_cast<float>(i - 6) / 60.0f; // last frame a tip still moved 0.5 mm
+        last = now;
     }
     return m;
 }
@@ -104,6 +117,7 @@ TEST_CASE("groom behaviour (ADR-1109): wetness is identity at 0 and moves every 
     const SimSettings w1 = wet(s, 1.0f);
     CHECK(w1.drag < s.drag);
     CHECK(w1.global_stiffness < s.global_stiffness);
+    CHECK(w1.hair_friction > s.hair_friction);
     CHECK(w1.damping > s.damping);
 
     Style st = region_style(Region::Scalp);
@@ -153,4 +167,5 @@ TEST_CASE("groom behaviour (ADR-1109): in the simulation wet hair hangs lower, t
     CHECK(coily.tip_y > dry_m.tip_y);
     CHECK(coily.swing < dry_m.swing);
 }
+
 

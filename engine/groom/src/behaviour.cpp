@@ -110,13 +110,13 @@ SimSettings wet(SimSettings s, float wetness) {
     // so wind moves wet hair less, and the viscous damping below takes over.
     s.drag /= 1.0f + 0.3f * w;
     // Heavier hair is held less at the root relative to its weight, so it hangs lower. The bend
-    // (local) stiffness is left alone: softening it keeps the tips moving after a head move.
+    // (local) stiffness is left alone: at 0.6x the tips keep moving for over a second after a
+    // head move (ADR-1109).
     s.global_stiffness = std::clamp(s.global_stiffness * (1.0f - 0.5f * w), 0.0f, 1.0f);
     // Water films between strands are viscous: wet hair swings sluggishly and does not bounce.
     s.damping *= 1.0f + 1.5f * w;
-    // Cohesion is not added to the grid hair friction: raising it keeps the tips moving longer
-    // after a head move (the ADR-1109 probe: 0.12 to 0.22 m of residual travel), so wet clumping
-    // is carried by the Style (clumps from the root) instead.
+    // Capillary bridges bind neighbours: the strands move together as wet locks.
+    s.hair_friction = std::clamp(s.hair_friction + std::max(0.0f, 0.15f - s.hair_friction) * w, 0.0f, 1.0f);
     s.wind_turbulence *= 1.0f - 0.5f * w;
     return s;
 }
