@@ -35,6 +35,7 @@ Strands are stored shuffled so any prefix is spread evenly over the surface. `Lo
 | Setting | Effect |
 |---|---|
 | `gravity`, `wind`, `wind_turbulence`, `drag` | external forces; wind gusts per guide |
+| `wind_eddy`, `wind_eddy_scale` | ADR-1126: divergence-free eddies carried by the wind, sampled per point (`wind_at`) |
 | `damping` | velocity loss per second |
 | `global_stiffness`, `global_tip` | pull toward the styled pose, fading to the tip |
 | `local_stiffness` | how strongly each segment keeps its styled bend |
@@ -152,6 +153,7 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Render strands finer than guides (`render_segments` up to 255, 256-point strands) with curl-aware LOD (ADR-1120) | done |
 | Planar S-waves: `curl_flatness` 0 helix .. 1 flat wave, CPU and GPU (ADR-1124) | done |
 | Two-level clumping: sub-clumps toward seed strands inside guide clumps, CPU and GPU (ADR-1125) | done |
+| Wind eddies: divergence-free travelling turbulence sampled per point (ADR-1126) | done |
 | Behaviour presets per hair type and length; wet hair for motion, shape and shading (ADR-1109) | done |
 | Guide brushes: comb, cut, length, lift, smooth, puff, clump, curl, straighten, frizz, relax, density paint (ADR-1108) | done |
 | Studio: in-panel preview, viewport brush tool, live LOD readout | planned |

@@ -413,6 +413,7 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                 groom::SimSettings ss = ls.settings;
                 ss.gravity = {0, -9.81f * grav, 0};
                 ss.wind = air;
+                ss.wind_eddy = std::isfinite(c.wind_eddy) ? std::clamp(c.wind_eddy, 0.0f, 1.0f) : 0.0f;
                 ss.global_stiffness = std::clamp(ss.global_stiffness * stiff, 0.0f, 1.0f);
                 ss.local_stiffness = std::clamp(ss.local_stiffness * stiff, 0.0f, 1.0f);
                 return ss;

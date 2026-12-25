@@ -533,3 +533,81 @@ TEST_CASE("groom sim: the motion does not depend on the frame rate (ADR-1000)") 
         CHECK(worst < 0.02f);
     }
 }
+
+TEST_CASE("groom sim: wind eddies (ADR-1126) are divergence-free, coherent, carried by the wind, and ripple the groom") {
+    SimSettings s;
+    s.wind = {4, 0, 1};
+    CHECK(dist(wind_at(s, {0.3f, 1.2f, -0.4f}, 2.0f), s.wind) == 0.0f); // off by default
+    s.wind_eddy = 0.4f;
+    s.wind_eddy_scale = 0.35f;
+    const float speed = std::sqrt(math::dot(s.wind, s.wind));
+    std::uint32_t h = 12345;
+    const auto rnd = [&] {
+        h = h * 1664525u + 1013904223u;
+        return static_cast<float>(h >> 8) / 16777216.0f;
+    };
+    double var = 0, div = 0, grad = 0, near = 0, far = 0, carried = 0, still = 0;
+    const int n = 2000;
+    const float e = 1e-3f, dt = 0.02f;
+    for (int i = 0; i < n; ++i) {
+        const Vec3 x{rnd() * 2 - 1, rnd() * 2 + 0.5f, rnd() * 2 - 1};
+        const float t = rnd() * 10;
+        const Vec3 v = wind_at(s, x, t) - s.wind;
+        var += math::dot(v, v);
+        const auto d = [&](Vec3 ax) { return (wind_at(s, x + ax * e, t) - wind_at(s, x - ax * e, t)) * (0.5f / e); };
+        const Vec3 gx = d({1, 0, 0}), gy = d({0, 1, 0}), gz = d({0, 0, 1});
+        div += std::abs(gx.x + gy.y + gz.z);
+        grad += std::sqrt(math::dot(gx, gx) + math::dot(gy, gy) + math::dot(gz, gz));
+        near += dist(wind_at(s, x + Vec3{0.01f, 0, 0}, t), wind_at(s, x, t));
+        far += dist(wind_at(s, x + Vec3{0.7f, 0.4f, 0.9f}, t), wind_at(s, x, t));
+        carried += dist(wind_at(s, x + s.wind * dt, t + dt), wind_at(s, x, t));
+        still += dist(wind_at(s, x, t + dt), wind_at(s, x, t));
+    }
+    const double rms = std::sqrt(var / n);
+    MESSAGE("eddy rms " << rms << " m/s (want " << s.wind_eddy * speed << "), |div| / |grad| " << div / grad << ", 1 cm "
+                        << near / n << ", 1.2 m " << far / n << ", carried " << carried / n << " vs fixed point " << still / n);
+    CHECK(rms == doctest::Approx(s.wind_eddy * speed).epsilon(0.15));
+    CHECK(div / grad < 1e-2);
+    CHECK(near < 0.4 * far); // Kolmogorov: about (1 cm / 1.2 m)^(1/3) = 0.2
+    CHECK(carried < 0.5 * still);
+
+    // In the simulation, guides at different places get different wind: their tips spread apart,
+    // while neighbours still move together.
+    const Layer layer = scalp_layer();
+    const Attachment at{{0, 1.6f, 0}, {}, 1.0f};
+    const auto spread = [&](float eddy) {
+        GuideSim sim;
+        sim.reset(layer, at);
+        SimSettings w;
+        w.wind = {5, 0, 0};
+        w.wind_turbulence = 0;
+        w.wind_eddy = eddy;
+        std::vector<Vec3> rest(sim.positions().begin(), sim.positions().end()), before;
+        double dev = 0;
+        int count = 0;
+        float stretch = 0;
+        for (int i = 0; i < 120; ++i) {
+            before.assign(sim.positions().begin(), sim.positions().end());
+            sim.step(1.0f / 60.0f, at, w, std::span(&kHead, 1));
+            stretch = std::max(stretch, sim.stats().max_stretch);
+            if (i < 60) continue;
+            // Spread of the tips' motion this frame about the groom's mean motion.
+            const auto p = sim.positions();
+            const std::uint32_t per = sim.points_per_guide();
+            Vec3 mean{};
+            for (std::uint32_t g = 0; g < sim.guide_count(); ++g) mean = mean + (p[g * per + per - 1] - before[g * per + per - 1]);
+            mean = mean * (1.0f / static_cast<float>(sim.guide_count()));
+            for (std::uint32_t g = 0; g < sim.guide_count(); ++g) {
+                const Vec3 m = p[g * per + per - 1] - before[g * per + per - 1] - mean;
+                REQUIRE(std::isfinite(m.x));
+                dev += std::sqrt(math::dot(m, m));
+                ++count;
+            }
+        }
+        MESSAGE("eddy " << eddy << ": tip motion spread " << dev / count * 60 << " m/s, stretch " << stretch);
+        CHECK(stretch < 0.05f);
+        return dev / count;
+    };
+    const double calm = spread(0), rippled = spread(0.5f);
+    CHECK(rippled > 1.5 * calm);
+}
