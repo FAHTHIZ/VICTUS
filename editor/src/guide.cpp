@@ -308,6 +308,7 @@ void Editor::load_preferences() {
     auto doc = json::parse(*text);
     if (!doc || !doc->is_object()) return;
     ui_scale_ = std::clamp((*doc)["ui_scale"].as_float(ui_scale_), kMinUiScale, kMaxUiScale);
+    theme_ = (*doc)["theme"].as_string_or("dark") == "high_contrast" ? Theme::HighContrast : Theme::Dark;
     const json::Value& guide = (*doc)["getting_started"];
     guide_done_ = static_cast<std::uint32_t>(guide["done"].as_int(0)) & ((1u << static_cast<unsigned>(GuideStep::Count)) - 1u);
     guide_dismissed_ = guide["dismissed"].as_bool(false);
@@ -387,6 +388,7 @@ void Editor::load_preferences() {
 void Editor::save_preferences() const {
     json::Value doc = json::Value::object();
     doc.set("ui_scale", static_cast<double>(ui_scale_));
+    doc.set("theme", theme_ == Theme::HighContrast ? "high_contrast" : "dark");
     json::Value guide = json::Value::object();
     guide.set("done", static_cast<double>(guide_done_));
     guide.set("dismissed", guide_dismissed_);
@@ -456,6 +458,13 @@ void Editor::set_ui_scale(float scale) {
     notify(std::format("Interface size {:.0f} %", static_cast<double>(s) * 100.0));
 }
 
+void Editor::set_theme(Theme theme) {
+    if (theme == theme_) return;
+    theme_ = theme;
+    save_preferences();
+    notify(theme == Theme::HighContrast ? "High contrast theme" : "Dark theme");
+}
+
 void Editor::step_ui_scale(int direction) {
     if (direction == 0) {
         set_ui_scale(options_.default_ui_scale);
@@ -480,13 +489,16 @@ void Editor::apply_ui_scale() {
     ImGuiStyle& style = ImGui::GetStyle();
     if (base_dpi_ <= 0.0f) base_dpi_ = base_style_.FontScaleDpi > 0.0f ? base_style_.FontScaleDpi : 1.0f;
     const float dpi = window_ ? std::max(window_->display_scale(), 1.0f) : style.FontScaleDpi;
-    if (std::abs(applied_ui_scale_ - ui_scale_) < 1e-4f && std::abs(applied_dpi_ - dpi) < 1e-4f) return;
+    if (std::abs(applied_ui_scale_ - ui_scale_) < 1e-4f && std::abs(applied_dpi_ - dpi) < 1e-4f && applied_theme_ == theme_)
+        return;
     style = base_style_;
+    apply_theme_colors(style, theme_);
     style.ScaleAllSizes(ui_scale_ * dpi / base_dpi_);
     style.FontScaleMain = ui_scale_;
     style.FontScaleDpi = dpi;
     applied_ui_scale_ = ui_scale_;
     applied_dpi_ = dpi;
+    applied_theme_ = theme_;
 }
 
 // ---- Getting Started -----------------------------------------------------------------------------
