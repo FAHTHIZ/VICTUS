@@ -527,6 +527,7 @@ int cmd_body(const std::vector<std::string>& a) {
         .option("face-offset", "seconds added to the clip time when sampling --face", "0")
         .flag("in-place", "remove the capture's horizontal root travel")
         .flag("no-ground", "keep the capture's vertical root height as recorded")
+        .flag("mocap-feet", "pin planted feet in the capture with leg IK, so they stop sliding (ADR-1142)")
         .flag("list", "print the presets, poses, expressions and sliders, then exit")
         .flag("no-clips", "do not copy the starter clip library")
         .flag("no-poses", "do not add the Pose_* clips");
@@ -1080,7 +1081,14 @@ int cmd_body(const std::vector<std::string>& a) {
             if (!rep.warning.empty()) std::fprintf(stderr, "warning: %s\n", rep.warning.c_str());
             std::fprintf(stderr, "mocap: %zu body joints driven, %zu kept at rest, %zu source joints unused, %zu frames\n",
                          rep.mapped.size(), rep.unmapped.size(), rep.unused.size(), clip.frames());
+            if (p.has("mocap-feet")) { // ADR-1142
+                const anatomy::capture::ContactReport cr = anatomy::capture::fix_foot_contacts(body, clip);
+                std::fprintf(stderr, "feet: %zu contacts pinned, slide %.1f -> %.1f mm, hips lowered up to %.1f mm\n",
+                             cr.contacts, double(cr.slide_before) * 1000.0, double(cr.slide_after) * 1000.0,
+                             double(cr.hips_drop) * 1000.0);
+            }
         }
+        if (p.has("mocap-feet") && !p.has("mocap")) return error("--mocap-feet needs --mocap");
         if (p.has("face")) {
             if (p.has("no-face")) return error("--face needs the expression blend shapes (drop --no-face)");
             auto t = fs::read_text(fs::Path(p.get("face")));

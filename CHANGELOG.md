@@ -9,6 +9,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Capture: foot-contact cleanup for captured motion. `capture::fix_foot_contacts(body, clip)` finds planted feet from ankle height and speed and pins them with two-bone leg IK (lowering the hips where a pin is out of reach), so retargeted BVH and FBX takes stop sliding; `detect_foot_contacts` lists the spans, and `gamut body --mocap take.bvh --mocap-feet` does it from the command line (ADR-1142).
+
 ## [0.2.0-rc.1] - 2026-12-25
 
 - Build: pick engine modules with `-DGAMUT_MODULES=physics,audio` (dependencies are added and only their third-party libraries are fetched), and download only those folders with `tools/components/get_gamut.py clone physics`; a physics checkout is 2.6 MB and 315 build steps instead of 224 MB and about 1,970 (ADR-1139, docs/MODULES.md).

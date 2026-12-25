@@ -10938,3 +10938,15 @@ alpha still draw them opaque, as they already did for the lenses.
   - inspector polish;
   - moving literal `IM_COL32` colours to tokens.
 
+### ADR-1142: Foot-contact cleanup for captured motion
+
+**Status:** Accepted (2026-12-25). Extends ADR-0623 (MIMIC Capture) and ADR-1140; second item of the motion plan in [research/2026-12/MOCAP_ANIMATION.md](research/2026-12/MOCAP_ANIMATION.md) section 4.
+
+**Context:** Retargeting is rotation-only and scales root travel by leg length, so captured feet slide whenever the actor's proportions or the estimator's jitter differ from the body's. The runtime foot lock (ADR-0163) hides this only for Animators with foot placement turned on; Sequencer shots, crowds, motion matching databases and exported GLBs still slide.
+
+**Decision:** `capture::detect_foot_contacts` marks a foot planted while its ankle is within `height` (4 cm) of that foot's lowest ankle height in the clip and moves slower than `speed` (0.3 m/s, central difference) horizontally; it lifts past `release` (1.5) times either limit, and spans shorter than `min_frames` (3) are dropped. Each span's pin is the mean ankle position. `capture::fix_foot_contacts` eases each ankle onto its pin over `blend_seconds` (0.1 s, smoothstep), lowers the hips where a pinned ankle is out of the leg's reach (99.9 % of thigh plus shin), spread over the same window so it does not pop, and solves an analytic two-bone IK per leg (law of cosines, the knee kept in its current bend plane, the hips' forward axis as the pole for a straight leg). The foot keeps its animated world rotation. Only the hips height and the UpperLeg, LowerLeg and Foot rotations change. `gamut body --mocap ... --mocap-feet` runs it after retargeting and prints the report.
+
+**Alternatives:** pinning the toe as well as the ankle (needs a third bone and heel/toe contact phases; the ankle pin removes most visible sliding and stays simple); the full-body IK rig (ADR-0487) offline (heavier, and it moves the spine, which the capture should keep); detecting contacts from the source file before retargeting (the body's proportions are what make feet slide, so the body's ankle is the right signal).
+
+**Consequences:** on a test clip with 3 cm of root sway the largest slide inside a contact goes from 29.5 mm to 0.007 mm, other joints are bit-identical, foot world rotations change by under 1e-5, and a pin 1.5 cm below a nearly straight leg is reached by lowering the hips 14.6 mm (`gamut_anatomy_tests`, `Capture: contact*`). Limits: the ankle is pinned, not the toes, so a heel lifting at toe-off leaves its pin through the blend; contacts use ankle height and speed only (no contact labels from the file, no slopes or stairs: the ground is the foot's lowest point in the clip); the hips only move down.
+

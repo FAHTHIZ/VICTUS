@@ -644,3 +644,136 @@ TEST_CASE("Capture: FBX takes are listed and chosen by name; files without a ske
     CHECK(capture::parse_fbx(bytes_of(cube)).error.find("no skeleton") != std::string::npos);
     CHECK_FALSE(capture::parse_fbx(bytes_of(std::string("not an fbx file"))).error.empty());
 }
+
+// ---- Foot contacts (ADR-1142) ----------------------------------------------------------------
+
+namespace {
+
+// Two seconds at 30 fps of the body at rest with the root wandering `wander(t)`; the left thigh
+// lifts 40 degrees between frames `lift_from` and `lift_to` (inclusive), if lift_to >= lift_from.
+capture::Clip rest_clip(const Body& b, Vec3 (*wander)(float), int lift_from = 1, int lift_to = 0) {
+    capture::Clip c;
+    const std::size_t J = b.joints.size();
+    const std::size_t F = 60;
+    const int hips = joint(b, "Hips"), thigh = joint(b, "UpperLeg.L");
+    const Quat qh = b.joints[std::size_t(hips)].rotation;
+    const Quat lift = math::normalize(qh.conjugate() * Quat::axis_angle({1, 0, 0}, -0.698f) * qh *
+                                      b.joints[std::size_t(thigh)].rotation);
+    for (std::size_t f = 0; f < F; ++f) {
+        const float t = float(f) / 30.0f;
+        c.times.push_back(t);
+        c.root_translation.push_back(b.joints[std::size_t(hips)].translation + wander(t));
+        for (std::size_t j = 0; j < J; ++j) c.rotations.push_back(b.joints[j].rotation);
+        if (int(f) >= lift_from && int(f) <= lift_to) c.rotations[f * J + std::size_t(thigh)] = lift;
+    }
+    return c;
+}
+
+Vec3 sway(float t) { return {0.015f * std::sin(6.2832f * t), 0, 0.010f * std::cos(6.2832f * t)}; }
+Vec3 bob(float t) {
+    const float s = std::sin(3.1416f * t);
+    return {0, 0.03f * s * s, 0};
+}
+Vec3 run(float t) { return {0, 0, 2.0f * t}; }
+
+} // namespace
+
+TEST_CASE("Capture: planted feet are found, and a lifted foot splits its contact") {
+    const Body b = mimic::generate();
+    const capture::Clip clip = rest_clip(b, sway, 20, 34);
+    const std::vector<capture::FootContact> cs = capture::detect_foot_contacts(b, clip);
+    std::vector<capture::FootContact> left, right;
+    for (const auto& c : cs) (c.foot == 0 ? left : right).push_back(c);
+    REQUIRE(right.size() == 1);
+    CHECK(right[0].first == 0);
+    CHECK(right[0].last == 59);
+    REQUIRE(left.size() == 2);
+    CHECK(left[0].first == 0);
+    CHECK(left[0].last <= 19);
+    CHECK(left[0].last >= 17);
+    CHECK(left[1].first >= 35);
+    CHECK(left[1].first <= 37);
+    CHECK(left[1].last == 59);
+    // A running root: no foot is ever planted.
+    CHECK(capture::detect_foot_contacts(b, rest_clip(b, run)).empty());
+}
+
+TEST_CASE("Capture: contact cleanup pins sliding feet and leaves the rest of the body alone") {
+    const Body b = mimic::generate();
+    capture::Clip clip = rest_clip(b, sway, 20, 34);
+    const capture::Clip before = clip;
+    const capture::ContactReport rep = capture::fix_foot_contacts(b, clip);
+    MESSAGE("contacts " << rep.contacts << ", slide " << rep.slide_before * 1000 << " -> " << rep.slide_after * 1000
+                        << " mm, hips drop " << rep.hips_drop * 1000 << " mm, miss " << rep.reach_miss * 1000 << " mm");
+    CHECK(rep.contacts == 3);
+    CHECK(rep.slide_before > 0.02f);
+    CHECK(rep.slide_after < 0.001f);
+    CHECK(rep.reach_miss < 0.001f);
+    const std::size_t J = b.joints.size();
+    REQUIRE(clip.rotations.size() == before.rotations.size());
+    const int legs[] = {joint(b, "UpperLeg.L"), joint(b, "LowerLeg.L"), joint(b, "Foot.L"),
+                        joint(b, "UpperLeg.R"), joint(b, "LowerLeg.R"), joint(b, "Foot.R")};
+    float other = 0, foot_turn = 0;
+    for (std::size_t f = 0; f < clip.frames(); ++f) {
+        for (std::size_t j = 0; j < J; ++j)
+            if (std::find(std::begin(legs), std::end(legs), int(j)) == std::end(legs))
+                other = std::max(other, quat_diff(clip.rotations[f * J + j], before.rotations[f * J + j]));
+        // Horizontal root travel is kept; only the height may drop.
+        CHECK(clip.root_translation[f].x == before.root_translation[f].x);
+        CHECK(clip.root_translation[f].z == before.root_translation[f].z);
+        const std::vector<Quat> wa = world_rotations(b, capture::pose_at(b, clip, f));
+        const std::vector<Quat> wb = world_rotations(b, capture::pose_at(b, before, f));
+        for (const char* n : {"Foot.L", "Foot.R"})
+            foot_turn = std::max(foot_turn, quat_diff(wa[std::size_t(joint(b, n))], wb[std::size_t(joint(b, n))]));
+    }
+    CHECK(other == 0.0f);
+    MESSAGE("foot world rotation change " << foot_turn);
+    CHECK(foot_turn < 1e-4f); // feet keep their animated world rotation
+    // The lifted foot still lifts.
+    const Pose lifted = capture::pose_at(b, clip, 27);
+    const Pose rest = capture::pose_at(b, clip, 5);
+    const std::size_t fl = std::size_t(joint(b, "Foot.L"));
+    CHECK(lifted.world_position[fl].y - rest.world_position[fl].y > 0.15f);
+    // Knees still bend forward (a two-bone solve can flip them).
+    for (const std::size_t f : {std::size_t(5), std::size_t(50)}) {
+        const Pose p = capture::pose_at(b, clip, f);
+        for (const char* side : {"L", "R"}) {
+            const Vec3 hip = p.world_position[std::size_t(joint(b, std::string("UpperLeg.") + side))];
+            const Vec3 knee = p.world_position[std::size_t(joint(b, std::string("LowerLeg.") + side))];
+            const Vec3 ankle = p.world_position[std::size_t(joint(b, std::string("Foot.") + side))];
+            const Vec3 mid = (hip + ankle) * 0.5f;
+            CHECK(knee.z - mid.z > -0.002f);
+        }
+    }
+}
+
+TEST_CASE("Capture: contact cleanup lowers the hips when a pin is out of reach") {
+    const Body b = mimic::generate();
+    capture::Clip clip = rest_clip(b, bob);
+    capture::ContactReport rep = capture::fix_foot_contacts(b, clip);
+    MESSAGE("hips drop " << rep.hips_drop * 1000 << " mm, miss " << rep.reach_miss * 1000 << " mm");
+    CHECK(rep.contacts == 2);
+    CHECK(rep.hips_drop > 0.005f);
+    CHECK(rep.hips_drop < 0.03f);
+    CHECK(rep.reach_miss < 0.001f);
+    // Without the hips, the pin is missed by about the drop that was needed.
+    capture::Clip stiff = rest_clip(b, bob);
+    capture::ContactOptions o;
+    o.adjust_hips = false;
+    rep = capture::fix_foot_contacts(b, stiff, o);
+    CHECK(rep.hips_drop == 0.0f);
+    CHECK(rep.reach_miss > 0.005f);
+}
+
+TEST_CASE("Capture: a clip with no planted feet, or no joints, is left as it is") {
+    const Body b = mimic::generate();
+    capture::Clip clip = rest_clip(b, run);
+    const capture::Clip before = clip;
+    const capture::ContactReport rep = capture::fix_foot_contacts(b, clip);
+    CHECK(rep.contacts == 0);
+    CHECK(clip.rotations == before.rotations);
+    capture::Clip face_only;
+    face_only.times = {0.0f, 0.5f};
+    CHECK(capture::fix_foot_contacts(b, face_only).contacts == 0);
+    CHECK(capture::detect_foot_contacts(b, face_only).empty());
+}
