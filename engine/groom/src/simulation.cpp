@@ -333,6 +333,7 @@ void GuideSim::reset(const Layer& layer, const Attachment& at) { reset(layer, st
 void GuideSim::reset(const Layer& layer, std::span<const Attachment> roots) {
     guides_ = static_cast<std::uint32_t>(layer.guides.size());
     per_ = guides_ ? static_cast<std::uint32_t>(layer.guides[0].points.size()) : 0;
+    rest_rho_.clear(); // volume: measured again on the new rest pose
     rest_.clear();
     rest_.reserve(std::size_t(guides_) * per_);
     for (const Guide& g : layer.guides) {
@@ -869,7 +870,8 @@ void GuideSim::substep(float h, float alpha0, float alpha, float t, const SimSet
 
 void GuideSim::interact(float dt, const SimSettings& s, jobs::JobSystem* jobs) {
     const float fr = std::clamp(s.hair_friction, 0.0f, 1.0f);
-    if (fr <= 0 || guides_ < 2 || per_ < 2 || !(dt > 0)) return;
+    const float vol = std::clamp(s.volume, 0.0f, 1.0f);
+    if ((fr <= 0 && vol <= 0) || guides_ < 2 || per_ < 2 || !(dt > 0)) return;
     // The velocity the next substep carries, DFTL reactions included (ADR-1111). Smoothing it
     // without them left each guide's reaction unsmoothed, and with the bend reaction in the fix
     // that cancelled the friction almost entirely.
@@ -944,17 +946,110 @@ void GuideSim::interact(float dt, const SimSettings& s, jobs::JobSystem* jobs) {
                 my += cp[2] * w[c];
                 mz += cp[3] * w[c];
             }
-            if (mw <= 1e-6f) continue;
+            if (mw <= 1e-6f || fr <= 0) continue;
             Vec3 dv = (Vec3{mx, my, mz} * (1.0f / mw) - true_velocity(i)) * fr;
             const Vec3 tg = unit(pos_[i] - pos_[i - 1]);
             dv = dv - tg * math::dot(dv, tg);
             prev_[i] = prev_[i] - dv;
         }
     };
+    if (fr > 0) {
+        if (jobs && guides_ >= 128)
+            jobs->parallel_for(0, guides_, 64, gather);
+        else
+            gather(0, guides_);
+    }
+    if (vol <= 0) return;
+
+    // Volume (ADR-1129). The rest density of each point, on a lattice of the same cell size laid
+    // over the rest pose (density does not change under the head's rigid motion).
+    if (rest_rho_.size() != pos_.size() || rest_rho_cell_ != cell) {
+        rest_rho_.assign(pos_.size(), 0.0f);
+        rest_rho_cell_ = cell;
+        Vec3 rlo = rest_[0], rhi = rest_[0];
+        for (const Vec3 v : rest_) {
+            rlo = {std::min(rlo.x, v.x), std::min(rlo.y, v.y), std::min(rlo.z, v.z)};
+            rhi = {std::max(rhi.x, v.x), std::max(rhi.y, v.y), std::max(rhi.z, v.z)};
+        }
+        const Vec3 ro{std::floor(rlo.x * inv) * cell - cell, std::floor(rlo.y * inv) * cell - cell, std::floor(rlo.z * inv) * cell - cell};
+        const int rx = static_cast<int>((rhi.x - ro.x) * inv) + 3, ry = static_cast<int>((rhi.y - ro.y) * inv) + 3,
+                  rz = static_cast<int>((rhi.z - ro.z) * inv) + 3;
+        if (std::size_t(rx) * ry * rz < (std::size_t(1) << 26)) {
+            std::vector<float> rg(std::size_t(rx) * ry * rz, 0.0f);
+            const std::size_t ty = std::size_t(rx), tz = std::size_t(rx) * ry;
+            const auto at = [&](Vec3 p, std::size_t& base, float w[8]) {
+                const Vec3 l = (p - ro) * inv;
+                const int x = std::clamp(static_cast<int>(l.x), 0, rx - 2), y = std::clamp(static_cast<int>(l.y), 0, ry - 2),
+                          z = std::clamp(static_cast<int>(l.z), 0, rz - 2);
+                const float fx = std::clamp(l.x - float(x), 0.0f, 1.0f), fy = std::clamp(l.y - float(y), 0.0f, 1.0f),
+                            fz = std::clamp(l.z - float(z), 0.0f, 1.0f);
+                const float gx = 1 - fx, gy = 1 - fy, gz = 1 - fz;
+                base = std::size_t(z) * tz + std::size_t(y) * ty + std::size_t(x);
+                w[0] = gx * gy * gz, w[1] = fx * gy * gz, w[2] = gx * fy * gz, w[3] = fx * fy * gz;
+                w[4] = gx * gy * fz, w[5] = fx * gy * fz, w[6] = gx * fy * fz, w[7] = fx * fy * fz;
+            };
+            const std::size_t rc[8] = {0, 1, ty, ty + 1, tz, tz + 1, tz + ty, tz + ty + 1};
+            for (std::size_t i = 0; i < rest_.size(); ++i) {
+                if (i % per_ == 0) continue;
+                std::size_t b;
+                float w[8];
+                at(rest_[i], b, w);
+                for (int c = 0; c < 8; ++c) rg[b + rc[c]] += w[c];
+            }
+            for (std::size_t i = 0; i < rest_.size(); ++i) {
+                if (i % per_ == 0) continue;
+                std::size_t b;
+                float w[8];
+                at(rest_[i], b, w);
+                float r = 0;
+                for (int c = 0; c < 8; ++c) r += rg[b + rc[c]] * w[c];
+                rest_rho_[i] = r;
+            }
+        }
+    }
+    // Push each over-dense point down the density gradient (the trilinear field's exact gradient),
+    // across its strand, by the excess as a fraction of a cell (at most a quarter cell).
+    push_.assign(pos_.size(), Vec3{});
+    const float tol = std::max(s.volume_tolerance, 0.0f);
+    const auto press = [&](std::size_t g0, std::size_t g1) {
+        for (std::size_t g = g0; g < g1; ++g)
+            for (std::uint32_t j = 1; j < per_; ++j) {
+                const std::size_t i = g * per_ + j;
+                const float* w = wts_.data() + i * 8;
+                const float* const cb = grid + std::size_t(cell_[i]) * kC;
+                float rho = 0;
+                for (int c = 0; c < 8; ++c) rho += cb[corner[c] * kC] * w[c];
+                const float limit = rest_rho_[i] * (1.0f + tol);
+                if (!(rest_rho_[i] > 0) || rho <= limit) continue;
+                const Vec3 l = (pos_[i] - origin) * inv;
+                const float fx = std::clamp(l.x - std::floor(l.x), 0.0f, 1.0f), fy = std::clamp(l.y - std::floor(l.y), 0.0f, 1.0f),
+                            fz = std::clamp(l.z - std::floor(l.z), 0.0f, 1.0f);
+                Vec3 grad{};
+                for (int c = 0; c < 8; ++c) {
+                    const float G = cb[corner[c] * kC];
+                    const float ax = (c & 1) ? fx : 1 - fx, ay = (c & 2) ? fy : 1 - fy, az = (c & 4) ? fz : 1 - fz;
+                    grad.x += G * ((c & 1) ? 1.0f : -1.0f) * ay * az;
+                    grad.y += G * ((c & 2) ? 1.0f : -1.0f) * ax * az;
+                    grad.z += G * ((c & 4) ? 1.0f : -1.0f) * ax * ay;
+                }
+                const Vec3 tg = unit(pos_[i] - pos_[i - 1]);
+                grad = grad - tg * math::dot(grad, tg);
+                const float gl = len(grad);
+                if (!(gl > 1e-6f)) continue;
+                const float excess = (rho - limit) / rho;
+                push_[i] = grad * (-std::min(vol * excess, 0.25f) * cell / gl);
+            }
+    };
     if (jobs && guides_ >= 128)
-        jobs->parallel_for(0, guides_, 64, gather);
+        jobs->parallel_for(0, guides_, 64, press);
     else
-        gather(0, guides_);
+        press(0, guides_);
+    // Mostly a position projection: 30 % of the push becomes velocity, so packed hair springs
+    // back out without the push pumping energy into the groom.
+    for (std::size_t i = 0; i < pos_.size(); ++i) {
+        pos_[i] = pos_[i] + push_[i];
+        prev_[i] = prev_[i] + push_[i] * 0.7f;
+    }
 }
 
 float GuideSim::settle_rest(const SimSettings& settings, std::uint32_t rounds, jobs::JobSystem* jobs) {

@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Groom: volume preservation pushes packed hair back to its rest density, so grooms keep their body in wind and motion (ADR-1129).
 - Groom: `mimic_face_groom` turns MIMIC brows, lashes and beard cards into strand layers on their authored paths (ADR-1128).
 - Groom: `mimic_groom` turns any MIMIC hairstyle into a simulated strand groom on the body in one call; guides go up to 128 segments (ADR-1127).
 - Groom: wind eddies, divergence-free turbulence carried by the wind and sampled per hair point (ADR-1126).
