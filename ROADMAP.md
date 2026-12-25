@@ -55,7 +55,7 @@ Ranked by how many developer workflows a gap blocks and how much it erodes trust
 
 - [~] **Studio maturity:** layout polish, undo for every panel, tutorials for each template.
 - [~] **Studio reskin:** tokens, brand-amber accent semantics and WCAG-passing hints done (ADR-1141); next field outlines, a Light theme, JetBrains Mono for code and data; Lucide icons; viewport at least 45% of the window. See [docs/research/2026-12/STUDIO_UX.md](docs/research/2026-12/STUDIO_UX.md).
-- [~] **Day-to-day Studio gaps:** find in files (ADR-1144), an asset size audit (ADR-1145) and viewport icons (ADR-1146) done; next a background-task centre, luau-lsp navigation, VCS conflict view and blame, a dependency graph view, data tables, per-draw frame debugger, device simulator, `.blend` import with a separate GPL "Send to Gamut" Blender add-on.
+- [~] **Day-to-day Studio gaps:** find in files (ADR-1144), an asset size audit (ADR-1145) viewport icons (ADR-1146) and a background-task centre (ADR-1147) done; next a notification history, luau-lsp navigation, VCS conflict view and blame, a dependency graph view, data tables, per-draw frame debugger, device simulator, `.blend` import with a separate GPL "Send to Gamut" Blender add-on.
 - [ ] **Real-time Studio collaboration:** shared sessions, presence, live scene and document editing, conflict-safe operations, permissions, asset transfer and reconnect/recovery. See [docs/COLLABORATION.md](docs/COLLABORATION.md).
 - [ ] **Modding:** sandboxed, permissioned plugins, signed mod packages, plugin hot reload.
 
