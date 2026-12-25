@@ -407,7 +407,18 @@ When names do not line up, give the Animator an explicit `bone_map` (ADR-1067): 
 
 The [Gamut Library](../library/README.md) (ADR-0279) ships 302 CC0 clips on the Gamut humanoid skeleton in five GLB packs (interaction and doors, reactions, combat, locomotion, emotes); install one from the Asset Store and use it as a `clip_source`.
 
-Rest poses should be similar (both T-pose or both A-pose); there is no automatic pose correction, no IK for foot contact (add an `IKConstraint`) and no bone-map editor yet. `gamut check` warns when no bone of the clip source matches the model. C++: `gamut/animation/retarget.hpp` (`map_bones`, `retarget_clip`, `retarget_set`, `RetargetOptions::bone_map` for explicit mappings).
+Rest poses should be similar (both T-pose or both A-pose); there is no automatic pose correction and no IK for foot contact (add an `IKConstraint`). `gamut check` warns when no bone of the clip source matches the model. C++: `gamut/animation/retarget.hpp` (`map_bones`, `retarget_clip`, `retarget_set`, `RetargetOptions::bone_map` for explicit mappings).
+
+## Clip keys
+
+Imported skeletal clips can carry bone key layers (ADR-1070), like Unreal's additive layer tracks: keyed offsets added to one bone's animated local pose, saved in the model's `.meta` clip list and baked into the clip on every import. A key has a time, a translation (metres, parent space, added) and a rotation (pitch, yaw, roll in degrees, applied after the clip's own rotation). Offsets are linear between keys and hold before the first and after the last.
+
+```json
+"clips": [{"source": "Walk", "name": "Walk", "layers": [
+  {"bone": "Head", "keys": [{"time": 0.0}, {"time": 0.4, "rotation": [0, 20, 0]}]}]}]
+```
+
+In Studio, the Animation window's Clip Keys section shows a dopesheet for one bone of one clip of the Animator's clip source (else its model): the clip's own keys on top, layer keys below. Set the time by clicking the strip or the slider, enter a move and turn, and press Set Key; Delete Key removes the key under the time line. Changes stay pending until Apply re-imports the model (Discard drops them). The bone's channels get keys at the union of the clip's and the layer's key times; step channels stay step and cubic-spline channels become linear.
 
 ## Morph targets
 

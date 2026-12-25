@@ -792,6 +792,29 @@ public:
     Status set_clip_source(scene::Entity e, const Uuid& model);
     Status set_retarget_bone(scene::Entity e, std::string_view target_bone, std::string_view source_bone);
     Status clear_retarget_bone_map(scene::Entity e);
+    // Clip keys (Animation window, ADR-1070): bone key layers on the clips of the Animator's clip
+    // source (else its model), kept in that model's .meta clip list and baked on re-import. Edits
+    // collect in a pending copy of the import settings until apply_clip_keys queues the re-import
+    // (discard_clip_keys drops them). The view lists the model's imported clips and bones; `keys`
+    // holds, per bone of `clip`, the times of the imported clip's own keys for the dopesheet.
+    struct ClipKeysView {
+        std::string problem;
+        Uuid model;
+        std::string model_path;
+        std::vector<std::string> clips;
+        std::vector<float> durations;
+        std::vector<std::string> bones;
+    };
+    [[nodiscard]] ClipKeysView clip_keys_view(scene::Entity e);
+    // Key times of `bone` in imported clip `clip` (translation and rotation channels, merged).
+    [[nodiscard]] std::vector<float> clip_bone_key_times(scene::Entity e, std::string_view clip, std::string_view bone);
+    Status set_clip_key(scene::Entity e, std::string_view clip, std::string_view bone, const assets::ClipLayerKey& key);
+    Status remove_clip_key(scene::Entity e, std::string_view clip, std::string_view bone, float time);
+    // The pending (else saved) layer of `bone` on `clip`; null when it has none.
+    [[nodiscard]] const assets::ClipBoneLayer* clip_layer(scene::Entity e, std::string_view clip, std::string_view bone);
+    [[nodiscard]] bool clip_keys_dirty() const noexcept { return clip_keys_edit_.has_value(); }
+    Status apply_clip_keys();
+    void discard_clip_keys() noexcept { clip_keys_edit_.reset(); }
     [[nodiscard]] animation::Controller* edited_controller() noexcept { return ctrl_doc_ ? &ctrl_doc_->c : nullptr; }
     [[nodiscard]] std::string edited_controller_path() const { return ctrl_doc_ ? ctrl_doc_->path : std::string(); }
     Status edit_controller(const std::function<Status(animation::Controller&)>& fn);
@@ -3675,6 +3698,7 @@ private:
     void draw_controller_editor(scene::Entity e, const std::string& path);
     void draw_animation_inspect(scene::Entity e);
     void draw_retarget_section(scene::Entity e); // retarget_panel.cpp (ADR-1067)
+    void draw_clip_keys_section(scene::Entity e); // clip_keys_panel.cpp (ADR-1070)
     void controller_live_edit(const std::function<void(animation::Controller&)>& fn); // drag = one undo step
     void draw_controller_events(const animation::Controller& whole, const animation::ControllerState& st);
     void draw_controller_layer(scene::Entity e, const animation::Controller& whole, std::int32_t layer);
@@ -3696,6 +3720,14 @@ private:
     int anim_tab_request_{0}; // 1 Inspect, 2 Edit (selected next frame)
     std::string retarget_key_; // model, clip source and bone map retarget_cache_ was built for
     RetargetView retarget_cache_;
+    std::string clip_keys_key_;
+    ClipKeysView clip_keys_cache_;
+    std::shared_ptr<const animation::AnimationSet> clip_keys_set_;
+    Uuid clip_keys_model_{};                                  // the model clip_keys_edit_ belongs to
+    std::optional<assets::ModelImportSettings> clip_keys_edit_; // pending, not yet re-imported
+    std::string clip_keys_clip_, clip_keys_bone_, clip_keys_filter_;
+    float clip_keys_time_{0.0f};
+    assets::ClipLayerKey clip_keys_value_{};
     std::string retarget_filter_; // Retargeting section bone filter
     bool anim_edit_tab_drawn_{false};
     std::optional<animation::Controller> ctrl_drag_before_; // document before the held drag

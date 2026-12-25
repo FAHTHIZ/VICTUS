@@ -54,6 +54,31 @@ struct CorrectiveSettings {
     bool operator==(const CorrectiveSettings&) const = default;
 };
 
+// Bone key layers (ADR-1070), as Unreal's additive layer tracks: keyed offsets added to one bone's
+// animated local pose, baked into the clip on import. A key's translation is added (parent space,
+// metres) and its rotation (pitch, yaw, roll in degrees, as Quat::euler) is applied after the
+// clip's own rotation. Offsets are linear between keys and hold before the first and after the
+// last; the bone's channels get keys at the union of the old and the layer's times (step channels
+// stay step, cubic-spline ones become linear).
+struct ClipLayerKey {
+    float time{0.0f};
+    math::Vec3 translation{};
+    math::Vec3 rotation{}; // degrees
+    bool operator==(const ClipLayerKey&) const = default;
+};
+struct ClipBoneLayer {
+    std::string bone;
+    std::vector<ClipLayerKey> keys; // sorted by time
+    bool operator==(const ClipBoneLayer&) const = default;
+};
+// The layer's offset at `time` (no keys: none).
+[[nodiscard]] ClipLayerKey sample_layer(const ClipBoneLayer& layer, float time) noexcept;
+// Bakes `layers` into `clip`, whose channels index `nodes`. Fails naming a bone `nodes` lacks.
+[[nodiscard]] Result<void> apply_bone_layers(animation::Clip& clip, std::span<const ModelNode> nodes,
+                                             std::span<const ClipBoneLayer> layers);
+// Inserts a key at `key.time` (replacing a key within 1 ms of it), keeping keys sorted.
+void set_layer_key(ClipBoneLayer& layer, const ClipLayerKey& key);
+
 // One animation clip to import (ADR-0574), as Unity's clip list: `source` names a clip in the file;
 // the result is called `name` (empty: the source name) and covers `start`..`end` seconds of it
 // (end < 0: to the source's end), with keys and markers shifted to start at 0. `skip` drops the
@@ -69,6 +94,8 @@ struct ClipImportSettings {
     std::optional<bool> loop;
     // With loop set to true: play forward then backward (ADR-1052); `.meta` "loop": "ping_pong".
     bool ping_pong{false};
+    // Bone key layers baked into the resulting clip (ADR-1070); `.meta` "layers".
+    std::vector<ClipBoneLayer> layers;
     [[nodiscard]] json::Value to_json() const;
     static Result<ClipImportSettings> from_json(const json::Value& v);
     bool operator==(const ClipImportSettings&) const = default;
