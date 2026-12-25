@@ -16,7 +16,7 @@ Strand hair for every region from one system (ADR-0367). Part of [Gamut MIMIC](D
 | Concept | Meaning |
 |---|---|
 | Region | scalp, eyebrows, eyelashes, moustache, beard, sideburns, body (synonyms: hair, brows, lashes, mustache) |
-| Style | density, guide spacing, length, segments, comb direction, lift, droop, width root/tip, clump strength and shape, curl radius, frequency and flatness, frizz, colour and variation. `region_style(r)` gives a preset |
+| Style | density, guide spacing, length, segments, comb direction, lift, droop, width root/tip, clump strength and shape, sub-clumps, curl radius, frequency and flatness, frizz, colour and variation. `region_style(r)` gives a preset |
 | Surface | positions, normals, triangle indices, optional per-vertex mask (0..1) where hair grows |
 | Guide | a polyline grown from a root on the surface; the simulated and authored curve |
 | Strand | 3 guide indices and weights, a clump guide, an offset in the guide frame, length, width, curl phase, seed, colour tint |
@@ -75,6 +75,10 @@ ADR-1120. Render strands resample their guides, so `Style::render_segments` (0 =
 ADR-1119. `apply_curl(style, CurlType::V)` sets a style's curl from the De La Mettrie hair shape types (I straight to VIII tightest), or `apply_curl(style, CurlMeasure{cd, i})` from a measured curve diameter (metres) and curl index. It raises the render strands' `render_segments` (ADR-1120; up to 255, the guides keep `segments`) and returns the points per turn the strands get; below about 6 the curl aliases. At 6 cm types II-VII fit; type VIII (about 79 turns) needs hair under about 2.5 cm or accepts a looser look. `curl_measure(style)` and `curl_type_of(measure)` go the other way.
 
 ADR-1124. Wavy hair waves in a plane: `Style::curl_flatness` (0 a round helix, 1 a flat S-wave) shrinks the curl's second axis, on the CPU deform and the GPU shader alike (`style2.z`). `natural_flatness(CurlType)` gives a starting value (II 0.85, III 0.65, IV 0.35, coils 0); set it after `apply_curl`, whose measure is the helix's. Documents keep it as `curl_flatness`.
+
+## Sub-clumps
+
+ADR-1125. Real hair clumps at more than one scale: wet or oiled hair, curls and locks form small strand groups inside the larger shapes. `Style::sub_clump` (0..1), `sub_clump_shape` (the pull's growth along the strand, like `clump_shape`) and `sub_clump_size` (metres across) add a second level: seed strands are thrown a sub-clump size apart inside each guide clump and every strand pulls toward its nearest seed's interpolated curve, so the groups follow the guides' fan-out and converge at the tips (a 2.5 cm test: nearest-tip spacing 6.6 mm loose, 0.8 mm sub-clumped). Roots never move. GPU records carry the seed index (five vec4s per strand); the shader samples the seed's curve.
 
 ## Rendering
 
@@ -147,6 +151,7 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Measured curl types I-VIII (curve diameter, curl index) with `apply_curl` (ADR-1119) | done |
 | Render strands finer than guides (`render_segments` up to 255, 256-point strands) with curl-aware LOD (ADR-1120) | done |
 | Planar S-waves: `curl_flatness` 0 helix .. 1 flat wave, CPU and GPU (ADR-1124) | done |
+| Two-level clumping: sub-clumps toward seed strands inside guide clumps, CPU and GPU (ADR-1125) | done |
 | Behaviour presets per hair type and length; wet hair for motion, shape and shading (ADR-1109) | done |
 | Guide brushes: comb, cut, length, lift, smooth, puff, clump, curl, straighten, frizz, relax, density paint (ADR-1108) | done |
 | Studio: in-panel preview, viewport brush tool, live LOD readout | planned |

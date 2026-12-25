@@ -61,6 +61,11 @@ struct Style {
     bool collide{true};            // keep guides outside the fitted head sphere while growing
     float clump{0.35f};            // pull toward the clump guide at the tip (0..1)
     float clump_shape{1.5f};       // >1 keeps roots loose and clumps the ends
+    // Second clump level (ADR-1125): strands also gather into small sub-clumps, about
+    // `sub_clump_size` across (m), around seed strands inside each guide clump. 0 = off.
+    float sub_clump{0.0f};
+    float sub_clump_shape{0.7f};
+    float sub_clump_size{0.004f};
     float curl_radius{0.0f};       // metres
     float curl_frequency{0.0f};    // turns per metre
     // 0 a round helix .. 1 a flat S-wave (ADR-1124): the curl's second axis shrinks by this much, so
@@ -103,6 +108,7 @@ struct Guide {
 };
 inline constexpr std::uint32_t kNoLeader = 0xFFFFFFFFu;
 
+inline constexpr std::uint32_t kNoSubSeed = 0xFFFFFFFFu;
 struct Strand {
     std::array<std::uint32_t, 3> guides{};
     std::array<float, 3> weights{};
@@ -111,6 +117,7 @@ struct Strand {
     float length{1.0f};           // fraction of the guide length
     float width{1.0f};            // width multiplier
     float phase{0.0f};            // curl phase (radians)
+    std::uint32_t sub_seed{kNoSubSeed}; // strand whose curve this one sub-clumps toward (ADR-1125)
     std::uint32_t seed{0};
     math::Vec3 color;
 };
@@ -163,10 +170,10 @@ void deform_strands(const Layer& layer, std::span<const math::Vec3> guides, cons
                     jobs::JobSystem* jobs);
 
 // GPU twin of deform_strands (ADR-0982, render/shaders/strand_deform.comp). The per-strand inputs
-// never change after cooking: pack them once (four vec4s per strand: blend and clump guide indices
+// never change after cooking: pack them once (five vec4s per strand: blend and clump guide indices
 // as uint bits, weights 0 and 1, length, curl phase, root-frame offset, width, colour, seed) and
 // upload them; each frame only the guide points and these parameters go to the GPU.
-inline constexpr std::uint32_t kGpuStrandRecordVec4s = 4;
+inline constexpr std::uint32_t kGpuStrandRecordVec4s = 5; // + sub-clump seed (ADR-1125)
 void pack_gpu_strands(const Layer& layer, std::vector<math::Vec4>& out);
 struct GpuDeformParams {
     std::uint32_t strands{0}, points{0}, per_guide{0}, segments{0}; // strands kept by the LOD, points per strand
@@ -176,6 +183,7 @@ struct GpuDeformParams {
     // band before it over which strand widths fall to 0 (in strands; 0 = no fade), z the curl
     // flatness (ADR-1124), w unused.
     math::Vec4 style2;
+    math::Vec4 style3; // sub-clump amount and shape (ADR-1125), zw unused
 };
 // Strand and point counts and style constants for `lod`, exactly as deform_strands uses them.
 [[nodiscard]] GpuDeformParams gpu_deform_params(const Layer& layer, const Lod& lod);

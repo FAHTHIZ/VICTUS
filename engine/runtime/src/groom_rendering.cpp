@@ -593,6 +593,7 @@ void GroomCache::extract(scene::Scene& scene, GpuAssetCache& assets, render::Sce
                         job.style0 = dp.style0;
                         job.style1 = dp.style1;
                         job.style2 = dp.style2;
+                        job.style3 = dp.style3;
                         // New guide positions go to the other region, keeping the previous one
                         // for motion vectors. Back from culling, the previous region is stale:
                         // write both, so the hair reappears without a motion streak.
