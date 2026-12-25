@@ -56,6 +56,7 @@ struct Look {
     float root_dark{0.35f}; // roots darker (scalp occlusion and the root tone)
     float tip_light{0.0f};  // tips lighter (from the groom's tips control)
     bool wide{true};        // integrate h for sub-pixel fibres (noise-free; 8 BSDF taps)
+    float ellipse{1.25f};   // fibre cross-section axis ratio (ADR-1136); each fibre's axis turns by its index
 };
 
 // Deep opacity map along one light.
@@ -230,6 +231,9 @@ inline std::vector<float> render(const gamut::anatomy::mimic::HairFibres& fib, c
         fb::Params p;
         p.beta_m = look.beta_m, p.beta_n = look.beta_n, p.alpha = look.alpha_deg * 3.14159265f / 180.0f;
         p.sigma_a = fb::absorption_from_color({fib.color[f][0], fib.color[f][1], fib.color[f][2]}, p.beta_n);
+        // Oval fibres with their major axis at a hashed azimuth per fibre: glints sparkle fibre to fibre.
+        p.ellipse = look.ellipse;
+        p.ellipse_angle = float((std::uint32_t(f) * 2654435761u) >> 8) * (3.14159265f / 16777216.0f);
         lobes[f] = fb::prepare(p);
     }
     // Bin segments into tiles.

@@ -62,6 +62,13 @@ struct Params {
     float beta_n{0.3f};               // azimuthal roughness (0..1)
     float alpha{0.035f};              // cuticle scale tilt (radians, about 2 degrees)
     float eta{1.55f};                 // keratin index of refraction
+    // Elliptical cross-section (ADR-1136): major / minor axis ratio (1 round; straight East Asian
+    // hair about 1.1-1.3, European 1.3-1.5, tightly curled hair more) and the major axis' azimuth
+    // about the tangent from the fibre's reference normal (radians; strands twist, so vary it per
+    // strand). Following Marschner et al. 2003 (sec. 4.3) the TRT lobe sees an azimuth-dependent
+    // index; the approximation holds for mild ellipticity, so the ratio is clamped to 0.67 .. 1.5.
+    float ellipse{1.0f};
+    float ellipse_angle{0.0f};
 };
 
 // Per-fibre constants derived from Params once (variances, logistic scale, tilt terms).
@@ -70,6 +77,7 @@ struct Lobes {
     std::array<float, kLobes> v{};      // longitudinal variance per lobe
     float s{0};                         // azimuthal logistic scale
     std::array<float, 3> sin2k{}, cos2k{}; // sin / cos of 2^k alpha
+    float eta1{1.55f}, eta2{1.55f};        // Marschner 2003 indices along and across the major axis
 };
 
 [[nodiscard]] inline Lobes prepare(const Params& p) {
@@ -81,6 +89,11 @@ struct Lobes {
     L.v[1] = 0.25f * L.v[0];
     L.v[2] = 4.0f * L.v[0];
     L.v[3] = L.v[2];
+    {
+        const float a = std::clamp(std::isfinite(p.ellipse) ? p.ellipse : 1.0f, 0.67f, 1.5f), e = p.eta;
+        L.eta1 = a == 1.0f ? e : std::max(1.05f, 2 * (e - 1) * a * a - e + 2);
+        L.eta2 = a == 1.0f ? e : std::max(1.05f, 2 * (e - 1) / (a * a) - e + 2);
+    }
     L.s = std::sqrt(kPi / 8.0f) * (0.265f * bn + 1.194f * bn * bn + 5.372f * std::pow(bn, 22.0f));
     L.sin2k[0] = std::sin(p.alpha);
     L.cos2k[0] = std::sqrt(std::max(0.0f, 1.0f - L.sin2k[0] * L.sin2k[0]));
@@ -139,6 +152,15 @@ inline float wrap_pi(float x) {
 }
 } // namespace detail
 
+// The fibre's reference normal: a fixed unit vector normal to t, so ellipse_angle is measured
+// from the same direction wherever the fibre points.
+[[nodiscard]] inline math::Vec3 reference_normal(math::Vec3 t) {
+    const math::Vec3 up = std::abs(t.y) < 0.9f ? math::Vec3{0, 1, 0} : math::Vec3{1, 0, 0};
+    const math::Vec3 n = math::cross(t, up);
+    const float l = math::length(n);
+    return l > 1e-6f ? n * (1 / l) : math::Vec3{0, 0, 1};
+}
+
 // Attenuations A_p for a ray hitting the fibre at h with longitudinal angle cos_theta_o.
 [[nodiscard]] inline std::array<Rgb, kLobes> attenuation(const Lobes& L, float cos_theta_o, float sin_theta_o, float h,
                                                          float& gamma_o, float& gamma_t) {
@@ -179,6 +201,19 @@ inline float wrap_pi(float x) {
     }
     float gamma_o = 0, gamma_t = 0;
     const std::array<Rgb, kLobes> ap = attenuation(L, cos_o, sin_o, h, gamma_o, gamma_t);
+    // Elliptical fibre (ADR-1136): TRT refracts with the index of the half azimuth phi_h of wo and
+    // wi relative to the major axis (Marschner 2003 eq. 12-13); R and TT keep the round fibre's.
+    float gamma_t_trt = gamma_t;
+    if (L.eta1 != L.eta2 && lo > 1e-6f && li > 1e-6f) {
+        const math::Vec3 n0 = reference_normal(t), n1 = math::cross(t, n0);
+        const math::Vec3 hv = po * (1 / lo) + pi * (1 / li);
+        const float phi_h = math::length(hv) > 1e-5f ? std::atan2(math::dot(hv, n1), math::dot(hv, n0))
+                                                     : std::atan2(math::dot(po, n1), math::dot(po, n0)) + 0.5f * kPi;
+        const float c2 = std::cos(2 * (phi_h - L.p.ellipse_angle));
+        const float eta_h = 0.5f * ((L.eta1 + L.eta2) + c2 * (L.eta1 - L.eta2));
+        const float etap = std::sqrt(std::max(0.0f, eta_h * eta_h - sin_o * sin_o)) / std::max(cos_o, 1e-5f);
+        gamma_t_trt = std::asin(std::clamp(h / std::max(etap, 1e-5f), -1.0f, 1.0f));
+    }
     Rgb sum{};
     for (int p = 0; p < 3; ++p) {
         // Cuticle tilt: R is shifted by -2 alpha, TT by +alpha, TRT by +4 alpha.
@@ -188,7 +223,8 @@ inline float wrap_pi(float x) {
         else so = sin_o * L.cos2k[2] + cos_o * L.sin2k[2], co = cos_o * L.cos2k[2] - sin_o * L.sin2k[2];
         co = std::abs(co);
         const float m = detail::mp(cos_i, co, sin_i, so, L.v[std::size_t(p)]);
-        const float dphi = detail::wrap_pi(phi - (2 * float(p) * gamma_t - 2 * gamma_o + float(p) * kPi));
+        const float gt = p == 2 ? gamma_t_trt : gamma_t;
+        const float dphi = detail::wrap_pi(phi - (2 * float(p) * gt - 2 * gamma_o + float(p) * kPi));
         const float n = detail::trimmed_logistic(dphi, L.s, -kPi, kPi);
         sum = sum + ap[std::size_t(p)] * (m * n);
     }

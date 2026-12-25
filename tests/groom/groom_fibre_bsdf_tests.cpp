@@ -78,3 +78,37 @@ TEST_CASE("fibre BSDF: eval is finite and non-negative; eval_wide averages h") {
         CHECK(w.b >= 0.0f);
     }
 }
+
+TEST_CASE("fibre BSDF: elliptical fibres move the TRT glint with orientation (ADR-1136)") {
+    Params round;
+    round.beta_n = 0.15f; // smooth fibres show glints
+    Params oval = round;
+    oval.ellipse = 1.4f;
+    const Lobes Lr = prepare(round), Lo = prepare(oval);
+    CHECK(Lr.eta1 == Lr.eta2);
+    CHECK(Lo.eta1 > round.eta);
+    CHECK(Lo.eta2 < round.eta);
+    // Energy: the azimuthal lobes stay normalised, so a clear oval fibre still conserves energy.
+    {
+        Params p = oval;
+        p.sigma_a = {0, 0, 0};
+        const float e = albedo(prepare(p), Vec3{std::sin(0.4f), std::cos(0.4f), 0}, 11u);
+        CHECK(e == doctest::Approx(1.0f).epsilon(0.04));
+    }
+    // Scatter at the TRT glint angle: the response depends on where the major
+    // axis points, is the same for an axis and its opposite, and round fibres ignore the angle.
+    const Vec3 t{1, 0, 0}, wo{0, 1, 0};
+    const Vec3 wi = gamut::math::normalize(Vec3{0.1f, std::cos(0.8f), std::sin(0.8f)});
+    float lo = 1e9f, hi = 0;
+    for (int k = 0; k < 8; ++k) {
+        Params a = oval, b = oval, r = round;
+        a.ellipse_angle = float(k) * kPi / 8, b.ellipse_angle = a.ellipse_angle + kPi, r.ellipse_angle = a.ellipse_angle;
+        const float fa = eval_wide(prepare(a), t, wo, wi).avg(), fb = eval_wide(prepare(b), t, wo, wi).avg();
+        CHECK(fa == doctest::Approx(fb).epsilon(1e-4));
+        CHECK(eval_wide(prepare(r), t, wo, wi).avg() == doctest::Approx(eval_wide(Lr, t, wo, wi).avg()).epsilon(1e-6));
+        lo = std::min(lo, fa), hi = std::max(hi, fa);
+    }
+    MESSAGE("oval fibre TRT glint over the major axis' azimuth: " << lo << " .. " << hi << " (round "
+                                                                     << eval_wide(Lr, t, wo, wi).avg() << ")");
+    CHECK(hi > lo * 3.0f);
+}
