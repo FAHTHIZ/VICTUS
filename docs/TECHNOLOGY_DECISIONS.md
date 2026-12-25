@@ -11016,3 +11016,15 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 **Alternatives:** a task registry that every job registers with (one more thing for each job to get right, and it can leak an entry when a job fails early); a dockable panel (a popup from the status bar is where VS Code and JetBrains IDEs put background progress, and Studio's panel count is already high); cancellation for the bake and export (needs cancel flags threaded through `runtime` and `player`, left for later).
 
 **Consequences:** everything Studio is doing in the background is one click from the status bar. Limits: only imports, tests and the Android run can be cancelled; only imports report progress; no notification history yet; LFS lock refreshes, AI requests, Asset Store downloads and plugin jobs are not listed.
+
+### ADR-1148: Notification history
+
+**Status:** Accepted (2026-12-25). Completes item 3 (notification and background-task centre, the "history of toasts" half) of the day-to-day Studio gaps in [research/2026-12/STUDIO_UX.md](research/2026-12/STUDIO_UX.md), after ADR-1147.
+
+**Context:** `Editor::notify` showed a message in the status bar for four seconds and then cleared it. A message that arrived while the user looked elsewhere (an export that finished, a failed save) was only in the Console, mixed with engine log lines.
+
+**Decision:** `notify` also appends a `Notification {text, error, time}` to a 200-entry history and counts unread messages and errors. The status bar keeps the latest notification after the four seconds (dimmed, errors in the danger colour) as a button with "(+N)" for newer unread ones; clicking it marks them read and opens a popup that lists the history newest first with the local time, with Copy (all, with times, to the clipboard) and Clear. `messages()` keeps its 64-entry list for existing callers.
+
+**Alternatives:** stacked toast pop-ups in a corner (they cover the viewport, and Studio already has one status line); a dockable Notifications panel (one more panel for a short list); saving the history with the project (messages refer to the session, such as paths and errors that may be fixed by the next start).
+
+**Consequences:** no notification is lost after four seconds, and errors stay visible until read. Limits: the history is per session and in memory only; no OS notifications, actions on notifications or grouping of repeats.

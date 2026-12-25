@@ -6493,3 +6493,36 @@ TEST_CASE("studio background tasks: running jobs are listed with progress, shown
     for (int k = 0; k < static_cast<int>(K::Count); ++k)
         CHECK(std::string(editor::Editor::background_task_name(static_cast<K>(k))).size() > 3);
 }
+
+TEST_CASE("studio notification history: messages are kept with their time and unread counts (ADR-1148)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Notes", "Notes", "empty").ok());
+    h.ed->clear_notifications();
+    CHECK(h.ed->notifications().empty());
+    CHECK(h.ed->unread_notifications() == 0);
+    const auto before = std::chrono::system_clock::now();
+    h.ed->notify("Saved scene");
+    h.ed->notify("Export failed: disk full", true);
+    h.ed->notify(std::string(300, 'x') + "\nsecond line");
+    REQUIRE(h.ed->notifications().size() == 3);
+    CHECK(h.ed->notifications()[0].text == "Saved scene");
+    CHECK_FALSE(h.ed->notifications()[0].error);
+    CHECK(h.ed->notifications()[1].error);
+    CHECK(h.ed->notifications()[1].at >= before);
+    CHECK(h.ed->unread_notifications() == 3);
+    CHECK(h.ed->unread_notification_errors() == 1);
+    h.frames(2); // the status bar draws the latest one (long and multi-line) and the unread count
+    h.ed->mark_notifications_read();
+    CHECK(h.ed->unread_notifications() == 0);
+    CHECK(h.ed->unread_notification_errors() == 0);
+    CHECK(h.ed->notifications().size() == 3);
+    for (int i = 0; i < 250; ++i) h.ed->notify(std::format("message {}", i));
+    CHECK(h.ed->notifications().size() == 200); // oldest dropped
+    CHECK(h.ed->notifications().back().text == "message 249");
+    h.ed->clear_notifications();
+    CHECK(h.ed->notifications().empty());
+    h.frames(1);
+}

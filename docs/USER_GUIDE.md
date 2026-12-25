@@ -89,6 +89,10 @@ A `.vgraph` file is a script made of nodes instead of text (Assets > New Visual 
 
 When Studio works in the background (importing assets, checking the project, baking lighting, exporting, creating a diagnostics bundle, running tests, pulling or pushing, or running the game on an Android phone), the status bar at the bottom shows what it is doing, or "N background tasks" when several run at once. Click it to see each task with how long it has run and, for imports, a progress bar. Show opens the panel or dialog of the task; Cancel stops imports, a test run or the Android run.
 
+### Notifications
+
+Messages such as "Saved scene" or an export error appear in the status bar. After a few seconds they dim but stay there, with "(+N)" when newer messages arrived that you have not opened yet. Click the message to see the last 200 with the time each arrived, errors in red; Copy puts them all on the clipboard and Clear empties the list.
+
 ### Viewport icons
 
 In the 3D viewport, objects without a mesh show a small round icon: lights (yellow), cameras (blue), sound sources, particle emitters and reflection probes. Click an icon to select its object; the selected one gets an accent outline. Icons get smaller with distance and disappear beyond 400 m. Turn them off with View > Icons, the viewport's Show menu or "Viewport Icons" in the command palette (Ctrl+Shift+P).

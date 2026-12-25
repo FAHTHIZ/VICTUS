@@ -1299,9 +1299,10 @@ void Editor::draw_status_bar() {
             sep();
             draw_background_tasks_button(tasks);
         }
-        if (status_time_ > 0 && !status_line_.empty()) {
+        // The latest notification, then dimmed; click for the history (ADR-1148).
+        if (!notifications_.empty()) {
             sep();
-            ImGui::TextUnformatted(status_line_.c_str());
+            draw_notifications_button();
         }
 
         // Right-aligned: errors, warnings, fps.

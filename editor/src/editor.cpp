@@ -172,8 +172,17 @@ void Editor::notify(std::string message, bool error) {
     else GAMUT_LOG_INFO("editor", "{}", message);
     status_line_ = message;
     status_time_ = 4.0;
+    notifications_.push_back({message, error, std::chrono::system_clock::now()});
+    if (notifications_.size() > 200) notifications_.pop_front();
+    ++unread_notifications_;
+    if (error) ++unread_notification_errors_;
     status_messages_.push_back(std::move(message));
     if (status_messages_.size() > 64) status_messages_.erase(status_messages_.begin());
+}
+
+void Editor::clear_notifications() noexcept {
+    notifications_.clear();
+    mark_notifications_read();
 }
 
 void Editor::update_title() {
