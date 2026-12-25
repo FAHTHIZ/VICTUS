@@ -180,7 +180,7 @@ TEST_CASE("gpu overdraw: stacked layers are counted per pixel and shown as heat"
 
     // Out-of-range values sanitise to None.
     RenderSettings bad = s;
-    bad.debug_view = static_cast<DebugView>(9);
+    bad.debug_view = static_cast<DebugView>(200);
     CHECK(bad.sanitized().debug_view == DebugView::None);
     ctx.destroy(plane);
 }
