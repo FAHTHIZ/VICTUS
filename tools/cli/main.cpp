@@ -517,7 +517,8 @@ int cmd_body(const std::vector<std::string>& a) {
         .option("groom", "MIMIC: also write the hair as a strand groom (.vgroom): scalp, brows, lashes and beard (ADR-1130)")
         .option("groom-density", "strands per cm^2 of scalp for --groom", "150")
         .flag("lods", "MIMIC: bake four LODs into the GLB as MSFT_lod (ADR-0620; about 2 s)")
-        .option("mocap", "retarget a BVH capture (RGB MoCap, Mixamo, SMPL, Unreal names) into a clip")
+        .option("mocap", "retarget a BVH or FBX capture (RGB MoCap, Mixamo, Rokoko, SMPL, Unreal names) into a clip")
+        .option("mocap-take", "FBX take (animation stack) for --mocap; empty = the first animated take")
         .option("face", "add a face capture: Live Link Face CSV or RGB MoCap face TXT")
         .option("clip-name", "name of the --mocap / --face clip", "Capture")
         .option("mocap-fps", "resample the capture clip to this rate (0 = the file's)", "0")
@@ -1051,9 +1052,22 @@ int cmd_body(const std::vector<std::string>& a) {
     if (p.has("mocap") || p.has("face")) {
         anatomy::capture::Clip clip;
         if (p.has("mocap")) {
-            auto t = fs::read_text(fs::Path(p.get("mocap")));
-            if (!t) return error(t.error().message);
-            const auto parsed = anatomy::capture::parse_bvh(t.value());
+            const std::string mocap_path = p.get("mocap");
+            std::string ext = fs::Path(mocap_path).extension().string();
+            for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
+            anatomy::capture::BvhResult parsed;
+            if (ext == ".fbx") { // ADR-1140
+                auto bytes = fs::read_binary(fs::Path(mocap_path));
+                if (!bytes) return error(bytes.error().message);
+                anatomy::capture::FbxOptions fo;
+                fo.take = p.get("mocap-take");
+                fo.fps = std::strtof(p.get("mocap-fps").c_str(), nullptr);
+                parsed = anatomy::capture::parse_fbx(bytes.value(), fo);
+            } else {
+                auto t = fs::read_text(fs::Path(mocap_path));
+                if (!t) return error(t.error().message);
+                parsed = anatomy::capture::parse_bvh(t.value());
+            }
             if (!parsed.bvh) return error(std::format("{}: {}", p.get("mocap"), parsed.error));
             anatomy::capture::RetargetOptions ro;
             ro.fps = std::strtof(p.get("mocap-fps").c_str(), nullptr);

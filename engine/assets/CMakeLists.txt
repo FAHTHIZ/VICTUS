@@ -5,9 +5,12 @@ target_include_directories(gamut_cgltf PUBLIC ${PROJECT_SOURCE_DIR}/third_party/
 set_target_properties(gamut_cgltf PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # ufbx (FBX/OBJ loader, ADR-0173) is third-party C code: built without Gamut warning flags.
-add_library(gamut_ufbx STATIC ${PROJECT_SOURCE_DIR}/third_party/ufbx/ufbx.c)
-target_include_directories(gamut_ufbx SYSTEM PUBLIC ${PROJECT_SOURCE_DIR}/third_party/ufbx)
-set_target_properties(gamut_ufbx PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# engine/anatomy defines the same target for FBX motion capture (ADR-1140) when it is selected.
+if(NOT TARGET gamut_ufbx)
+    add_library(gamut_ufbx STATIC ${PROJECT_SOURCE_DIR}/third_party/ufbx/ufbx.c)
+    target_include_directories(gamut_ufbx SYSTEM PUBLIC ${PROJECT_SOURCE_DIR}/third_party/ufbx)
+    set_target_properties(gamut_ufbx PROPERTIES POSITION_INDEPENDENT_CODE ON)
+endif()
 
 gamut_add_module(assets
     SOURCES

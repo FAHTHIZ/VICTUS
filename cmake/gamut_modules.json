@@ -127,7 +127,8 @@
       "fetch": [],
       "paths": [
         "engine/anatomy",
-        "third_party/stb"
+        "third_party/stb",
+        "third_party/ufbx"
       ],
       "tests": [
         "tests/anatomy"

@@ -10,6 +10,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 - Build: pick engine modules with `-DGAMUT_MODULES=physics,audio` (dependencies are added and only their third-party libraries are fetched), and download only those folders with `tools/components/get_gamut.py clone physics`; a physics checkout is 2.6 MB and 315 build steps instead of 224 MB and about 1,970 (ADR-1139, docs/MODULES.md).
+- Studio: visual language v3. The accent is brand amber `#F7A33A`, used only for primary actions, focus, selection and the active tab; surfaces step apart more; captions and hints pass WCAG AA (4.5:1); check marks and sliders are neutral (ADR-1141).
+- Capture: FBX takes (Mixamo, Rokoko, Blender, Maya) as motion capture input: `capture::parse_fbx`, `list_fbx_takes` and `gamut body --mocap take.fbx --mocap-take NAME`; same retargeting as BVH (ADR-1140).
 - Anatomy: GNM Head, Google's Apache-2.0 scan-learned head (skin, eyes, teeth, gums, tongue; 126 identity and 68 FACS shapes plus the 52 ARKit shapes) baked into the engine as `gamut::anatomy::gnm`, with skinned GLB export; verified against GNM's own forward pass (ADR-1138).
 - Fixed: `gamut body --parents ... --sex 1` and `--heritage ... --sex` were rejected as mannequin options although the child's or person's sex is a MIMIC design-tool input (ADR-0794, ADR-0792).
 - Groom: elliptical hair fibres in the reference fibre BSDF (`Params::ellipse`, `ellipse_angle`; Marschner 2003 TRT index), so glints vary fibre to fibre; used by the MIMIC review renderer (ADR-1136).

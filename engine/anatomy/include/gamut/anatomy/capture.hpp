@@ -60,6 +60,29 @@ struct BvhResult {
 void evaluate_bvh(const Bvh& bvh, std::uint32_t frame, std::vector<math::Quat>& rotation,
                   std::vector<math::Vec3>& translation);
 
+// ---- FBX (ADR-1140) -------------------------------------------------------------------------
+
+// FBX takes (Mixamo, Rokoko, Blender, Maya, MotionBuilder ...) read with ufbx into a Bvh, so the
+// same retarget() and options apply. Every bone and its ancestors become joints with position
+// and ZXY rotation channels; the file's static pose is the rest pose; units become metres and
+// axes +Y up, +Z front.
+struct FbxOptions {
+    std::string take; // animation stack name; empty = the first take with a time range
+    float fps{0};     // sample rate; 0 = the file's frame rate (30 if it has none)
+};
+[[nodiscard]] BvhResult parse_fbx(std::span<const std::uint8_t> bytes, const FbxOptions& options = {});
+
+struct FbxTakes {
+    std::vector<std::string> names;
+    std::vector<float> seconds;
+    std::string error;
+};
+[[nodiscard]] FbxTakes list_fbx_takes(std::span<const std::uint8_t> bytes);
+
+// (a, b, c) degrees with q = Rz(a) * Rx(b) * Ry(c), the composition of BVH "Zrotation Xrotation
+// Yrotation" channels in evaluate_bvh.
+[[nodiscard]] math::Vec3 zxy_degrees(math::Quat q) noexcept;
+
 // ---- Face tracks ----------------------------------------------------------------------------
 
 struct FaceTrack {
