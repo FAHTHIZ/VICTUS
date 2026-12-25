@@ -140,4 +140,47 @@ void add_face(Clip& clip, const FaceTrack& face, float offset_seconds = 0);
 // Weights of expression_names() at `frame` (zeros without face channels).
 [[nodiscard]] std::vector<float> face_at(const Clip& clip, std::size_t frame);
 
+// ---- Foot contacts (ADR-1142) ---------------------------------------------------------------
+
+// Captured feet slide: the source actor's proportions differ from the body's, video estimators
+// jitter, and retargeting is rotation-only. Contact cleanup finds the frames where a foot is
+// planted and pins it there with two-bone leg IK, so the clip is clean wherever it plays
+// (Sequencer, crowds, motion matching), not only under the runtime foot lock (ADR-0163).
+//
+// A foot is planted while its ankle (Foot.L / Foot.R) is within `height` of that foot's lowest
+// point in the clip and moves slower than `speed` horizontally. It lifts once it passes
+// `release` times either limit, so noise near a threshold does not flicker the contact.
+struct ContactOptions {
+    float height{0.04f};            // metres above the foot's lowest ankle height in the clip
+    float speed{0.30f};             // metres per second, horizontal ankle speed
+    float release{1.5f};            // hysteresis factor (>= 1) for lifting a planted foot
+    std::uint32_t min_frames{3};    // shorter contacts are ignored
+    float blend_seconds{0.10f};     // ease into and out of each pin
+    bool adjust_hips{true};         // lower the hips where a pin is out of the leg's reach
+};
+
+struct FootContact {
+    int foot{0};                    // 0 = left (Foot.L), 1 = right (Foot.R)
+    std::size_t first{0}, last{0};  // frames, inclusive
+    math::Vec3 pin;                 // ankle position held during the contact (clip space, metres)
+};
+
+// Planted spans of both feet, ordered by foot then frame. Empty when the body has no legs.
+[[nodiscard]] std::vector<FootContact> detect_foot_contacts(const Body& body, const Clip& clip,
+                                                            const ContactOptions& options = {});
+
+struct ContactReport {
+    std::size_t contacts{0};
+    float slide_before{0};  // largest horizontal ankle travel inside one contact, metres
+    float slide_after{0};
+    float hips_drop{0};     // largest hips lowering applied, metres
+    float reach_miss{0};    // largest distance left between a fully pinned ankle and its pin
+};
+
+// Detects contacts and pins them: each ankle eases onto its pin over `blend_seconds`, the hips
+// drop where a pin needs a longer leg, and thigh and shin turn (keeping the knee in its bend
+// plane) so the ankle reaches the target while the foot keeps its animated world rotation. Only
+// the hips height and the UpperLeg, LowerLeg and Foot rotations change. Returns what it did.
+ContactReport fix_foot_contacts(const Body& body, Clip& clip, const ContactOptions& options = {});
+
 } // namespace gamut::anatomy::capture
