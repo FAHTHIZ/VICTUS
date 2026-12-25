@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Added: MIMIC baby hairs (`FibreOptions::baby_hairs`) soften the fibre hairline, and parting fill fibres rise with their lock instead of cutting a trench (ADR-1115).
 - Fixed: MIMIC fibre hair no longer shows a bald strip at the parting or bare rows between locks; each fibre roots anywhere in its lock's patch of scalp and stops just short of the part line (ADR-1114).
 - Added: per-curve widths for `layer_from_curves`. Strands are dealt to curves in proportion to width and stay with their lock, and MIMIC Human hair locks pass their card widths, so hairline locks stay fine and crown locks full (ADR-1113).
 - Added: groom flyaways. `make_flyaways` builds a sparse layer of fine stray hairs that follow the base hair, then break away and arc off the mass, with lift, wander, frizz, width and seed controls, plus looser simulation settings from `flyaway_sim` (ADR-1112).
