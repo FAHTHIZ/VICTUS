@@ -3652,11 +3652,19 @@ bool rest_tri_tri(const std::array<math::Vec3, 3>& a, const std::array<math::Vec
         return n;
     };
     const auto one = [](const std::array<float, 3>& d) { return (d[0] > 0 && d[1] > 0 && d[2] > 0) || (d[0] < 0 && d[1] < 0 && d[2] < 0); };
+    // How far a triangle reaches through the other's plane on its shorter side, in metres. Under
+    // 10 um is touching within float noise (one CI machine counted such a pair), not a crossing.
+    const auto depth = [](const std::array<float, 3>& d, Vec3 n) {
+        float pos = 0.0f, neg = 0.0f;
+        for (const float x : d) pos = std::max(pos, x), neg = std::max(neg, -x);
+        const float l = math::length(n);
+        return l > 0.0f ? std::min(pos, neg) / l : 0.0f;
+    };
     std::array<float, 3> db{}, da{};
     const Vec3 na = side(a, b, db);
-    if (one(db)) return false;
+    if (one(db) || depth(db, na) < 1e-5f) return false;
     const Vec3 nb = side(b, a, da);
-    if (one(da) || (da[0] == 0 && da[1] == 0 && da[2] == 0)) return false;
+    if (one(da) || (da[0] == 0 && da[1] == 0 && da[2] == 0) || depth(da, nb) < 1e-5f) return false;
     // The triangles straddle each other's planes, so they intersect if an edge of one passes through
     // the other. Projecting both onto the planes' intersection line instead (Moller's last step) is
     // unstable when neighbouring triangles are nearly parallel, where that line's direction is noise.
@@ -3708,7 +3716,9 @@ std::size_t rest_skin_intersections(const Body& body) {
                 if (share) continue;
                 const std::array<math::Vec3, 3> A{body.positions[body.indices[a]], body.positions[body.indices[a + 1]], body.positions[body.indices[a + 2]]};
                 const std::array<math::Vec3, 3> B{body.positions[body.indices[b]], body.positions[body.indices[b + 1]], body.positions[body.indices[b + 2]]};
-                if (rest_tri_tri(A, B)) hits.insert({std::min(a, b), std::max(a, b)});
+                if (rest_tri_tri(A, B) && hits.insert({std::min(a, b), std::max(a, b)}).second && hits.size() <= 3)
+                    MESSAGE("crossing skin triangles " << a / 3 << " and " << b / 3 << " near (" << A[0].x << ", " << A[0].y << ", "
+                                                       << A[0].z << ")");
             }
     return hits.size();
 }
