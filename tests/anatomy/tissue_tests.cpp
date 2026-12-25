@@ -21,6 +21,18 @@
 #ifndef GAMUT_TISSUE_SLOW
 #define GAMUT_TISSUE_SLOW 0
 #endif
+// Sanitizer builds (Debug + instrumentation, run beside other suites in CI) measured 21-54 ms
+// and 12-16 ms here, past the plain-Debug allowance: their budget scales by 10.
+#if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
+#define GAMUT_TISSUE_SANITIZER_SCALE 10.0
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer) || __has_feature(memory_sanitizer)
+#define GAMUT_TISSUE_SANITIZER_SCALE 10.0
+#endif
+#endif
+#ifndef GAMUT_TISSUE_SANITIZER_SCALE
+#define GAMUT_TISSUE_SANITIZER_SCALE 1.0
+#endif
 
 using namespace gamut;
 using namespace gamut::anatomy;
@@ -456,7 +468,7 @@ TEST_CASE("Tissue: quality tiers, significance and budgets") {
     const double ms = total / 270;
     MESSAGE("tissue step: " << ms << " ms per frame (" << t.stats().handles << " handles, " << t.stats().vertices
                             << " vertices)");
-    CHECK(ms < (GAMUT_TISSUE_SLOW ? 10.0 : double(prof.budget_ms)));
+    CHECK(ms < (GAMUT_TISSUE_SLOW ? 10.0 * GAMUT_TISSUE_SANITIZER_SCALE : double(prof.budget_ms)));
 }
 
 TEST_CASE("Tissue: thighs pressed together do not sink into each other") {
