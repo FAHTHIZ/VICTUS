@@ -34,12 +34,13 @@ same runtime and the same project, so moving up a level never means starting ove
 </p>
 
 > [!WARNING]
-> Gamut is pre-release. The only tag is the 0.2.0-rc.1 release candidate, nobody has shipped a game with it, and it has never
-> run on a consumer GPU or a phone. It is tested on software rendering (Mesa lavapipe and llvmpipe),
-> CI's virtual Apple GPU and a headless NVIDIA T4, and Studio has only been used day to day on
-> Linux. File formats and the C++ API still change. [Known limitations](docs/KNOWN_LIMITATIONS.md)
-> lists what works and how well, subsystem by subsystem. Please read it before you plan a project
-> around Gamut.
+> Gamut is pre-release. The only tag is the 0.2.0-rc.1 release candidate, and nobody has shipped a
+> game with it. It has been tested on physical NVIDIA hardware: two Tesla T4 datacenter GPUs on
+> Kaggle, using headless Vulkan (no display, swapchain or presentation). It has not yet run on a
+> consumer GPU or a phone. Other tested paths include software rendering (Mesa lavapipe and llvmpipe)
+> and CI's virtual Apple GPU. Studio has only been used day to day on Linux. File formats and the
+> C++ API still change. [Known limitations](docs/KNOWN_LIMITATIONS.md) lists what works and how
+> well, subsystem by subsystem. Please read it before you plan a project around Gamut.
 
 > Author's note: I started Gamut in November 2026 because I wanted one engine where a first-timer
 > and a graphics programmer could open the same project and both get something done. It is a big
@@ -256,14 +257,14 @@ another engine, you probably want Expert. For a row-by-row check against the Unr
 |---|---|
 | Builds | Linux, Windows and macOS in CI; Android APK packaged in CI; Web export experimental |
 | Studio | Used daily on Linux; built but never used interactively on Windows or macOS |
-| GPUs | Software rasterisers, CI's virtual Apple GPU and a headless NVIDIA T4. No consumer NVIDIA, AMD, Intel, Apple or mobile GPU yet |
+| GPUs | Physical NVIDIA Tesla T4s on Kaggle (headless Vulkan; no display/present), software rasterisers and CI's virtual Apple GPU. Consumer NVIDIA/AMD/Intel/Apple and mobile GPUs remain untested |
 | Phones | APK builds; never installed on a device |
 | Releases | 0.2.0-rc.1 (release candidate, a draft pre-release built by `release.yml` from the `v0.2.0-rc.1` tag) |
 | Experimental | Particles and VFX, terrain and foliage, Sequencer, networking, traffic, procedural cities, MIMIC, groom, motion matching, project tests, RenderDoc capture, Run on Android Device, Web export. Visual scripting is beta |
 | Not started | Consoles, iOS, XR, multi-user editing |
 
 Compared with Unreal, Unity or Godot, Gamut has a long feature list and very little mileage. What it
-lacks most is shipped games, real hardware, a community and a download button.
+lacks most is shipped games, broad consumer-hardware validation, a community and a download button.
 [Engine critique](docs/ENGINE_CRITIQUE.md) ranks those gaps without being polite about it, the
 [roadmap](ROADMAP.md) orders the work, and [release readiness](docs/RELEASE_READINESS.md) lists what
 blocks a first official release.
