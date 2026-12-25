@@ -447,6 +447,15 @@ function(gamut_fetch_glslang)
         DOWNLOAD_EXTRACT_TIMESTAMP ON
         EXCLUDE_FROM_ALL SYSTEM)
     FetchContent_MakeAvailable(glslang)
+    # The generated Bison parser (glslang_tab.cpp) is mostly one huge parse function: at -O3
+    # it took 53 s, the second-slowest third-party file, and at -O1 it takes 11 s. Run-time
+    # cost is nil: compiling every built-in shader (shader_compiler_tests, cache off) took
+    # 0.57 s either way. GCC and Clang only. SPIRV-Cross was measured too and gains only ~28%.
+    if(NOT MSVC)
+        set_source_files_properties(${glslang_SOURCE_DIR}/glslang/MachineIndependent/glslang_tab.cpp
+            TARGET_DIRECTORY glslang
+            PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-O1>")
+    endif()
     foreach(t glslang SPIRV glslang-default-resource-limits GenericCodeGen MachineIndependent OSDependent)
         if(TARGET ${t})
             get_target_property(_type ${t} TYPE)
