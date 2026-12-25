@@ -19,11 +19,13 @@
 #endif
 
 #include <algorithm>
+#include <bit>
 #include <array>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <format>
+#include <unordered_map>
 
 namespace gamut::rhi {
 
@@ -313,6 +315,65 @@ struct Device::Impl {
     std::vector<std::unique_ptr<TimingBlock>> timing_blocks; // every block (ownership)
     std::vector<TimingBlock*> timing_free;
     std::vector<GpuPassTiming> timing_results;
+    // Per-draw capture (ADR-1156): the bound state of the current render pass and the records.
+    struct DrawCaptureState {
+        DrawCaptureDesc desc;
+        DrawCapture out;
+        std::string label{"pass"};
+        std::uint32_t label_draws{0};
+        std::uint32_t render_passes{0};
+        std::string pipeline;
+        bool viewport_set{false}, scissor_set{false};
+        Viewport viewport;
+        Rect scissor;
+        std::uint32_t vertex_slots{0}; // bit per bound slot
+        bool index_buffer{false};
+        IndexType index_type{IndexType::U16};
+        std::vector<DrawTextureBinding> textures;
+        void begin_pass() {
+            pipeline.clear();
+            viewport_set = scissor_set = false;
+            vertex_slots = 0;
+            index_buffer = false;
+            textures.clear();
+        }
+        // Records a draw; false when step-through drops it.
+        bool draw(DrawKind kind, std::uint32_t count, std::uint32_t instances, std::uint32_t first, std::int32_t vertex_offset,
+                  std::uint32_t indirect) {
+            const std::uint32_t index = label_draws++;
+            const bool skip = !desc.stop_pass.empty() && label == desc.stop_pass && index > desc.stop_after;
+            if (skip) ++out.skipped;
+            if (out.draws.size() >= desc.max_records) {
+                ++out.dropped;
+                return !skip;
+            }
+            DrawRecord r;
+            r.pass = label;
+            r.render_pass = render_passes == 0 ? 0 : render_passes - 1;
+            r.index = index;
+            r.pipeline = pipeline;
+            r.kind = kind;
+            r.count = count;
+            r.instances = instances;
+            r.first = first;
+            r.vertex_offset = vertex_offset;
+            r.indirect_draws = indirect;
+            r.viewport_set = viewport_set;
+            r.viewport = viewport;
+            r.scissor_set = scissor_set;
+            r.scissor = scissor;
+            r.vertex_buffers = static_cast<std::uint32_t>(std::popcount(vertex_slots));
+            r.index_buffer = index_buffer;
+            r.index_type = index_type;
+            r.textures = textures;
+            r.skipped = skip;
+            out.draws.push_back(std::move(r));
+            return !skip;
+        }
+    };
+    std::unique_ptr<DrawCaptureState> capture;
+    std::unordered_map<std::uint64_t, std::string> pipeline_names; // for capture records
+    static std::uint64_t key(PipelineHandle h) noexcept { return (std::uint64_t{h.generation} << 32) | h.index; }
     bool timing{false};
     float ns_per_tick{0}; // SDL_GetGPUTimestampFrequency: 0 when timestamps are unsupported
     std::uint64_t* timed_passes{nullptr};
@@ -796,7 +857,11 @@ Result<ShaderHandle> Device::create_shader(const ShaderDesc& desc) {
 }
 
 Result<PipelineHandle> Device::create_pipeline(const PipelineDesc& desc) {
-    if (auto* gl = impl_->gl.get()) return gl->create_pipeline(desc);
+    if (auto* gl = impl_->gl.get()) {
+        auto r = gl->create_pipeline(desc);
+        if (r) impl_->pipeline_names[Impl::key(*r)] = desc.name;
+        return r;
+    }
     SDL_GPUShader** vs = impl_->shaders.get(desc.vertex);
     SDL_GPUShader** fs = impl_->shaders.get(desc.fragment);
     if (!vs || !fs) return make_error(ErrorCode::InvalidArgument, std::format("pipeline '{}' references invalid shaders", desc.name));
@@ -846,6 +911,7 @@ Result<PipelineHandle> Device::create_pipeline(const PipelineDesc& desc) {
     if (!p) return make_error(ErrorCode::DeviceError, std::format("create pipeline '{}' failed: {}", desc.name, SDL_GetError()));
     auto h = impl_->pipelines.insert<PipelineHandle>(PipelineEntry{p});
     stats_.live_pipelines = impl_->pipelines.live;
+    impl_->pipeline_names[Impl::key(h)] = desc.name;
     return h;
 }
 
@@ -928,6 +994,7 @@ void Device::destroy(ComputePipelineHandle h) {
 }
 
 void Device::destroy(PipelineHandle h) {
+    impl_->pipeline_names.erase(Impl::key(h));
     if (auto* gl = impl_->gl.get()) return gl->destroy(h);
     PipelineEntry e;
     if (!impl_->pipelines.remove(h, e)) return;
@@ -1044,7 +1111,34 @@ std::vector<GpuPassTiming> Device::take_gpu_timings() {
 
 void CommandBuffer::set_timing_label(std::string_view label) {
     if (timing_) label_.assign(label);
+    if (auto* c = device_->impl_->capture.get()) {
+        c->label.assign(label.empty() ? std::string_view("pass") : label);
+        c->label_draws = 0;
+    }
 }
+
+const char* to_string(DrawKind k) noexcept {
+    switch (k) {
+    case DrawKind::Draw: return "draw";
+    case DrawKind::Indexed: return "indexed";
+    case DrawKind::Indirect: return "indirect";
+    }
+    return "draw";
+}
+
+void Device::begin_draw_capture(DrawCaptureDesc desc) {
+    impl_->capture = std::make_unique<Impl::DrawCaptureState>();
+    impl_->capture->desc = std::move(desc);
+}
+
+DrawCapture Device::end_draw_capture() {
+    if (!impl_->capture) return {};
+    DrawCapture out = std::move(impl_->capture->out);
+    impl_->capture.reset();
+    return out;
+}
+
+bool Device::draw_capture_active() const noexcept { return impl_->capture != nullptr; }
 
 bool CommandBuffer::next_timestamp(void* info) {
     auto* b = static_cast<Device::Impl::TimingBlock*>(timing_);
@@ -1332,6 +1426,10 @@ TextureHandle CommandBuffer::acquire_swapchain(platform::Window& window, std::ui
 }
 
 RenderPass CommandBuffer::begin_render_pass(const RenderPassDesc& desc) {
+    if (auto* c = device_->impl_->capture.get()) {
+        ++c->render_passes;
+        c->begin_pass();
+    }
     if (auto* gl = device_->impl_->gl.get()) return RenderPass(device_, gl->begin_render_pass(desc) ? gl : nullptr);
     auto& impl = *device_->impl_;
     SDL_GPUColorTargetInfo colors[4]{};
@@ -1525,20 +1623,33 @@ void CommandBuffer::submit_and_wait() {
 // ---- RenderPass ----------------------------------------------------------------------
 
 void RenderPass::bind_pipeline(PipelineHandle pipeline) {
+    if (auto* c = device_->impl_->capture.get()) {
+        const auto it = device_->impl_->pipeline_names.find(Device::Impl::key(pipeline));
+        c->pipeline = it != device_->impl_->pipeline_names.end() ? it->second : std::string{};
+    }
     if (auto* gl = device_->impl_->gl.get()) return gl->bind_pipeline(pipeline);
     if (auto* p = device_->impl_->pipelines.get(pipeline)) SDL_BindGPUGraphicsPipeline(static_cast<SDL_GPURenderPass*>(pass_), p->pipe);
 }
 void RenderPass::set_viewport(const Viewport& vp) {
+    if (auto* c = device_->impl_->capture.get()) {
+        c->viewport = vp;
+        c->viewport_set = true;
+    }
     if (auto* gl = device_->impl_->gl.get()) return gl->set_viewport(vp);
     SDL_GPUViewport v{vp.x, vp.y, vp.width, vp.height, vp.min_depth, vp.max_depth};
     SDL_SetGPUViewport(static_cast<SDL_GPURenderPass*>(pass_), &v);
 }
 void RenderPass::set_scissor(const Rect& r) {
+    if (auto* c = device_->impl_->capture.get()) {
+        c->scissor = r;
+        c->scissor_set = true;
+    }
     if (auto* gl = device_->impl_->gl.get()) return gl->set_scissor(r);
     SDL_Rect rect{r.x, r.y, r.width, r.height};
     SDL_SetGPUScissor(static_cast<SDL_GPURenderPass*>(pass_), &rect);
 }
 void RenderPass::bind_vertex_buffer(std::uint32_t slot, BufferHandle buffer, std::uint32_t offset) {
+    if (auto* c = device_->impl_->capture.get(); c && slot < 32) c->vertex_slots |= 1u << slot;
     if (auto* gl = device_->impl_->gl.get()) return gl->bind_vertex_buffer(slot, buffer, offset);
     if (auto* b = device_->impl_->buffers.get(buffer)) {
         SDL_GPUBufferBinding bind{b->buf, offset};
@@ -1546,6 +1657,10 @@ void RenderPass::bind_vertex_buffer(std::uint32_t slot, BufferHandle buffer, std
     }
 }
 void RenderPass::bind_index_buffer(BufferHandle buffer, IndexType type, std::uint32_t offset) {
+    if (auto* c = device_->impl_->capture.get()) {
+        c->index_buffer = true;
+        c->index_type = type;
+    }
     if (auto* gl = device_->impl_->gl.get()) return gl->bind_index_buffer(buffer, type, offset);
     if (auto* b = device_->impl_->buffers.get(buffer)) {
         SDL_GPUBufferBinding bind{b->buf, offset};
@@ -1553,6 +1668,26 @@ void RenderPass::bind_index_buffer(BufferHandle buffer, IndexType type, std::uin
     }
 }
 void RenderPass::bind_texture(ShaderStage stage, std::uint32_t slot, TextureHandle texture, SamplerHandle sampler) {
+    if (auto* c = device_->impl_->capture.get()) {
+        DrawTextureBinding b;
+        b.stage = stage;
+        b.slot = slot;
+        if (const TextureDesc* d = device_->describe(texture)) {
+            b.name = d->name;
+            b.width = d->width;
+            b.height = d->height;
+            b.format = d->format;
+        }
+        auto at = std::find_if(c->textures.begin(), c->textures.end(),
+                               [&](const DrawTextureBinding& t) { return t.stage == stage && t.slot == slot; });
+        if (at != c->textures.end()) *at = std::move(b);
+        else {
+            c->textures.push_back(std::move(b));
+            std::sort(c->textures.begin(), c->textures.end(), [](const DrawTextureBinding& x, const DrawTextureBinding& y) {
+                return x.stage != y.stage ? x.stage < y.stage : x.slot < y.slot;
+            });
+        }
+    }
     if (auto* gl = device_->impl_->gl.get()) return gl->bind_texture(stage, slot, texture, sampler);
     auto* t = device_->impl_->textures.get(texture);
     auto* s = device_->impl_->samplers.get(sampler);
@@ -1573,16 +1708,21 @@ void RenderPass::bind_storage_buffer(ShaderStage stage, std::uint32_t slot, Buff
     else SDL_BindGPUFragmentStorageBuffers(static_cast<SDL_GPURenderPass*>(pass_), slot, &buf, 1);
 }
 void RenderPass::draw(std::uint32_t vertex_count, std::uint32_t instance_count, std::uint32_t first_vertex, std::uint32_t first_instance) {
+    if (auto* c = device_->impl_->capture.get(); c && !c->draw(DrawKind::Draw, vertex_count, instance_count, first_vertex, 0, 0)) return;
     if (auto* gl = device_->impl_->gl.get()) return gl->draw(vertex_count, instance_count, first_vertex, first_instance);
     SDL_DrawGPUPrimitives(static_cast<SDL_GPURenderPass*>(pass_), vertex_count, instance_count, first_vertex, first_instance);
     device_->stats_.draw_calls++;
 }
 void RenderPass::draw_indexed(std::uint32_t index_count, std::uint32_t instance_count, std::uint32_t first_index, std::int32_t vertex_offset, std::uint32_t first_instance) {
+    if (auto* c = device_->impl_->capture.get();
+        c && !c->draw(DrawKind::Indexed, index_count, instance_count, first_index, vertex_offset, 0))
+        return;
     if (auto* gl = device_->impl_->gl.get()) return gl->draw_indexed(index_count, instance_count, first_index, vertex_offset, first_instance);
     SDL_DrawGPUIndexedPrimitives(static_cast<SDL_GPURenderPass*>(pass_), index_count, instance_count, first_index, vertex_offset, first_instance);
     device_->stats_.draw_calls++;
 }
 void RenderPass::draw_indexed_indirect(BufferHandle buffer, std::uint32_t offset, std::uint32_t draw_count) {
+    if (auto* c = device_->impl_->capture.get(); c && draw_count > 0 && !c->draw(DrawKind::Indirect, 0, 1, 0, 0, draw_count)) return;
     if (auto* gl = device_->impl_->gl.get()) return gl->draw_indexed_indirect(buffer, offset, draw_count);
     auto* b = device_->impl_->buffers.get(buffer);
     if (!b || draw_count == 0) return;
