@@ -141,9 +141,12 @@ jobs:
       - name: Install ccache
         if: runner.os == 'macOS'
         run: brew install ccache
+      # Restore and save are separate steps: actions/cache saves only when the whole job passes,
+      # so a failing test kept these jobs on a days-old cache and every run rebuilt from scratch.
+      # The cache is saved as soon as the build succeeds, whatever the tests do.
       - name: Compiler cache
         if: runner.os != 'Windows'
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: .ccache
           key: ccache-${{ matrix.os }}-${{ matrix.build_type }}-${{ github.sha }}
@@ -163,6 +166,12 @@ jobs:
           jobs=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
           cmake --build build --config ${{ matrix.build_type }} --parallel "$jobs"
           if command -v ccache > /dev/null; then ccache -s; fi
+      - name: Save compiler cache
+        if: runner.os != 'Windows'
+        uses: actions/cache/save@v6
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.os }}-${{ matrix.build_type }}-${{ github.sha }}
       - name: Test
         shell: bash
         run: |
@@ -383,7 +392,7 @@ jobs:
       - name: Install Linux dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_DEPS
       - name: Compiler cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6 # saved after Build, like build-and-test
         with:
           path: .ccache
           # Cache keys cannot contain commas, so "address,undefined" is spelled asan-ubsan.
@@ -398,6 +407,11 @@ jobs:
           ccache -z
           cmake --build build --parallel
           ccache -s
+      - name: Save compiler cache
+        uses: actions/cache/save@v6
+        with:
+          path: .ccache
+          key: ccache-sanitize-${{ matrix.sanitize == 'thread' && 'tsan' || 'asan-ubsan' }}-${{ github.sha }}
       - name: Test
         run: |
           # The Mesa driver itself is not sanitizer-instrumented; GPU tests run in the main matrix.
