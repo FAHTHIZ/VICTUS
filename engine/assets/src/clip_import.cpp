@@ -18,6 +18,31 @@ json::Value ClipImportSettings::to_json() const {
     if (skip) v.set("skip", true);
     if (loop && *loop && ping_pong) v.set("loop", "ping_pong");
     else if (loop) v.set("loop", *loop);
+    if (!layers.empty()) {
+        const auto vec = [](math::Vec3 x) {
+            json::Value a = json::Value::array();
+            a.push(x.x);
+            a.push(x.y);
+            a.push(x.z);
+            return a;
+        };
+        json::Value ls = json::Value::array();
+        for (const ClipBoneLayer& l : layers) {
+            json::Value lv = json::Value::object();
+            lv.set("bone", l.bone);
+            json::Value keys = json::Value::array();
+            for (const ClipLayerKey& k : l.keys) {
+                json::Value kv = json::Value::object();
+                kv.set("time", k.time);
+                if (k.translation != math::Vec3{}) kv.set("translation", vec(k.translation));
+                if (k.rotation != math::Vec3{}) kv.set("rotation", vec(k.rotation));
+                keys.push(std::move(kv));
+            }
+            lv.set("keys", std::move(keys));
+            ls.push(std::move(lv));
+        }
+        v.set("layers", std::move(ls));
+    }
     return v;
 }
 
@@ -36,6 +61,30 @@ Result<ClipImportSettings> ClipImportSettings::from_json(const json::Value& v) {
     if (v["loop"].as_string_or("") == "ping_pong") {
         c.loop = true;
         c.ping_pong = true;
+    }
+    if (const json::Value* ls = v.find("layers"); ls && ls->is_array()) {
+        const auto vec = [](const json::Value& a) {
+            math::Vec3 x{};
+            if (a.is_array() && a.size() == 3) x = {a[0].as_float(), a[1].as_float(), a[2].as_float()};
+            if (!std::isfinite(x.x) || !std::isfinite(x.y) || !std::isfinite(x.z)) x = {};
+            return x;
+        };
+        for (const json::Value& lv : ls->as_array()) {
+            if (!lv["bone"].is_string() || lv["bone"].as_string().empty())
+                return Error{ErrorCode::ParseError, std::format("clip \"{}\": a layer needs a \"bone\" name", c.source)};
+            ClipBoneLayer l;
+            l.bone = lv["bone"].as_string();
+            if (lv["keys"].is_array())
+                for (const json::Value& kv : lv["keys"].as_array()) {
+                    ClipLayerKey k;
+                    k.time = kv["time"].as_float(0.0f);
+                    if (!std::isfinite(k.time) || k.time < 0.0f) k.time = 0.0f;
+                    k.translation = vec(kv["translation"]);
+                    k.rotation = vec(kv["rotation"]);
+                    set_layer_key(l, k);
+                }
+            c.layers.push_back(std::move(l));
+        }
     }
     return c;
 }
@@ -118,6 +167,95 @@ animation::Clip cut_clip(const animation::Clip& clip, float start, float end, st
     return out;
 }
 
+void set_layer_key(ClipBoneLayer& layer, const ClipLayerKey& key) {
+    for (ClipLayerKey& k : layer.keys)
+        if (std::abs(k.time - key.time) < 0.001f) {
+            k = key;
+            return;
+        }
+    const auto at = std::ranges::upper_bound(layer.keys, key.time, {}, &ClipLayerKey::time);
+    layer.keys.insert(at, key);
+}
+
+ClipLayerKey sample_layer(const ClipBoneLayer& layer, float time) noexcept {
+    ClipLayerKey out;
+    out.time = time;
+    const auto& ks = layer.keys;
+    if (ks.empty()) return out;
+    if (time <= ks.front().time) {
+        out = ks.front();
+    } else if (time >= ks.back().time) {
+        out = ks.back();
+    } else {
+        std::size_t hi = 1;
+        while (hi < ks.size() && ks[hi].time < time) ++hi;
+        const ClipLayerKey& a = ks[hi - 1];
+        const ClipLayerKey& b = ks[hi];
+        const float span = b.time - a.time;
+        const float f = span > 0.0f ? (time - a.time) / span : 0.0f;
+        out.translation = a.translation + (b.translation - a.translation) * f;
+        out.rotation = a.rotation + (b.rotation - a.rotation) * f;
+    }
+    out.time = time;
+    return out;
+}
+
+Result<void> apply_bone_layers(animation::Clip& clip, std::span<const ModelNode> nodes, std::span<const ClipBoneLayer> layers) {
+    constexpr float kDeg = 3.14159265358979f / 180.0f;
+    for (const ClipBoneLayer& layer : layers) {
+        if (layer.keys.empty()) continue;
+        std::uint32_t node = 0;
+        while (node < nodes.size() && nodes[node].name != layer.bone) ++node;
+        if (node >= nodes.size())
+            return Error{ErrorCode::NotFound, std::format("clip \"{}\": the model has no bone \"{}\"", clip.name, layer.bone)};
+        const bool moves = std::ranges::any_of(layer.keys, [](const ClipLayerKey& k) { return k.translation != math::Vec3{}; });
+        const bool turns = std::ranges::any_of(layer.keys, [](const ClipLayerKey& k) { return k.rotation != math::Vec3{}; });
+        const auto channel_of = [&](animation::Path path) -> animation::Channel* {
+            for (animation::Channel& ch : clip.channels)
+                if (ch.node == node && ch.path == path) return &ch;
+            return nullptr;
+        };
+        // Key times: the bone's own keys plus the layer's, inside the clip.
+        std::vector<float> times;
+        for (const animation::Path p : {animation::Path::Translation, animation::Path::Rotation})
+            if (const animation::Channel* ch = channel_of(p)) times.insert(times.end(), ch->times.begin(), ch->times.end());
+        for (const ClipLayerKey& k : layer.keys) times.push_back(std::min(k.time, clip.duration));
+        if (clip.duration > 0.0f) {
+            times.push_back(0.0f);
+            times.push_back(clip.duration);
+        }
+        std::ranges::sort(times);
+        times.erase(std::unique(times.begin(), times.end(), [](float a, float b) { return std::abs(a - b) < 1e-5f; }), times.end());
+        const auto rebuild = [&](animation::Path path) {
+            const animation::Channel* old = channel_of(path);
+            animation::Channel next;
+            next.node = node;
+            next.path = path;
+            next.interpolation = old && old->interpolation == animation::Interpolation::Step ? animation::Interpolation::Step
+                                                                                              : animation::Interpolation::Linear;
+            for (const float t : times) {
+                const ClipLayerKey off = sample_layer(layer, t);
+                next.times.push_back(t);
+                if (path == animation::Path::Translation) {
+                    const math::Vec3 base = old ? animation::sample_vec3(*old, t) : nodes[node].translation;
+                    const math::Vec3 v = base + off.translation;
+                    next.values.insert(next.values.end(), {v.x, v.y, v.z});
+                } else {
+                    const math::Quat base = old ? animation::sample_quat(*old, t) : nodes[node].rotation;
+                    const math::Quat d = math::Quat::euler(off.rotation.x * kDeg, off.rotation.y * kDeg, off.rotation.z * kDeg);
+                    const math::Quat q = math::normalize(base * d);
+                    next.values.insert(next.values.end(), {q.x, q.y, q.z, q.w});
+                }
+            }
+            if (animation::Channel* ch = channel_of(path)) *ch = std::move(next);
+            else clip.channels.push_back(std::move(next));
+        };
+        if (moves) rebuild(animation::Path::Translation);
+        if (turns) rebuild(animation::Path::Rotation);
+    }
+    return {};
+}
+
 Result<void> apply_import_clips(CookedModel& model, std::span<const ClipImportSettings> clips) {
     if (clips.empty()) return {};
     const auto find = [&](std::string_view n) -> const animation::Clip* {
@@ -159,6 +297,8 @@ Result<void> apply_import_clips(CookedModel& model, std::span<const ClipImportSe
         }
         if (e.loop)
             out.back().loop = !*e.loop ? animation::ClipLoop::Once : e.ping_pong ? animation::ClipLoop::PingPong : animation::ClipLoop::Loop;
+        if (!e.layers.empty())
+            if (auto r = apply_bone_layers(out.back(), model.nodes, e.layers); !r) return std::move(r).error();
     }
     model.animations = std::move(out);
     return {};

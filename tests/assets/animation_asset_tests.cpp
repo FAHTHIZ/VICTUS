@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <numbers>
 
 using namespace gamut;
 using namespace gamut::assets;
@@ -240,6 +241,69 @@ TEST_CASE("assets: the clip list renames, splits and skips clips on import (ADR-
     CHECK_FALSE(apply_import_clips(e, std::vector<ClipImportSettings>{{"Lift", "Zero", 1.5f, 1.0f, false}}).ok());
     CHECK_FALSE(apply_import_clips(e, std::vector<ClipImportSettings>{{"Lift", "Bend", 0, 1, false}}).ok());
     CHECK(e.animations.size() == 2); // failed lists leave the model alone
+}
+
+TEST_CASE("assets: bone key layers add keyed offsets to a clip on import (ADR-1070)") {
+    const CookedModel model = test::make_skinned_column();
+    ClipBoneLayer spine{"Spine", {}};
+    set_layer_key(spine, {1.0f, {}, {0.0f, 90.0f, 0.0f}});
+    set_layer_key(spine, {0.0f, {}, {}});
+    set_layer_key(spine, {1.0004f, {}, {0.0f, 45.0f, 0.0f}}); // replaces the key at 1 s
+    REQUIRE(spine.keys.size() == 2);
+    CHECK(spine.keys[0].time == 0.0f);
+    CHECK(spine.keys[1].rotation.y == doctest::Approx(45.0f));
+    CHECK(sample_layer(spine, 0.5f).rotation.y == doctest::Approx(22.5f).epsilon(0.001)); // the replaced key moved to 1.0004 s
+    CHECK(sample_layer(spine, 5.0f).rotation.y == doctest::Approx(45.0f));
+    ClipBoneLayer hip{"Hip", {{0.5f, {0.0f, 0.25f, 0.0f}, {}}}};
+
+    // Settings round-trip through the .meta JSON; zero offsets are left out.
+    ModelImportSettings s;
+    s.clips = {{"Bend", "Bend", 0.0f, -1.0f, false}};
+    s.clips[0].layers = {spine, hip};
+    const json::Value js = s.to_json();
+    CHECK(ModelImportSettings::from_json(js).clips == s.clips);
+    CHECK(js["clips"][0]["layers"][0]["keys"][0].find("rotation") == nullptr);
+    CHECK_FALSE(ClipImportSettings::from_json(*json::parse(R"({"source":"Bend","layers":[{"keys":[]}]})")).ok());
+
+    CookedModel m = model;
+    REQUIRE(apply_import_clips(m, s.clips).ok());
+    REQUIRE(m.animations.size() == 2);
+    const animation::Clip& bend = m.animations[1].name == "Bend" ? m.animations[1] : m.animations[0];
+    REQUIRE(bend.name == "Bend");
+    CHECK(animation::validate(bend, m.nodes.size()).ok());
+    const animation::Channel* rot = nullptr;
+    const animation::Channel* tr = nullptr;
+    for (const animation::Channel& ch : bend.channels) {
+        if (ch.node == 2 && ch.path == animation::Path::Rotation) rot = &ch;
+        if (ch.node == 1 && ch.path == animation::Path::Translation) tr = &ch;
+    }
+    REQUIRE(rot);
+    REQUIRE(tr); // the Hip had no translation channel: one is made from its rest pose
+    // At 1 s: the clip's 90 degree roll followed by the layer's 45 degree yaw.
+    const math::Quat base = math::Quat::axis_angle({0, 0, 1}, std::numbers::pi_v<float> / 2);
+    const math::Quat want = math::normalize(base * math::Quat::euler(0.0f, std::numbers::pi_v<float> / 4, 0.0f));
+    const math::Quat got = animation::sample_quat(*rot, 1.0f);
+    CHECK(std::abs(got.x * want.x + got.y * want.y + got.z * want.z + got.w * want.w) == doctest::Approx(1.0f).epsilon(1e-4));
+    const math::Quat start = animation::sample_quat(*rot, 0.0f);
+    CHECK(std::abs(start.w) == doctest::Approx(1.0f).epsilon(1e-4)); // no offset at 0 s
+    CHECK(animation::sample_vec3(*tr, 0.0f).y == doctest::Approx(0.25f)); // held before its only key
+    CHECK(animation::sample_vec3(*tr, 1.0f).y == doctest::Approx(0.25f));
+
+    // A step channel stays step; an unknown bone fails naming it.
+    ModelImportSettings lift;
+    lift.clips = {{"Lift", "Lift", 0.0f, -1.0f, false}};
+    lift.clips[0].layers = {{"Hip", {{0.0f, {1.0f, 0.0f, 0.0f}, {}}}}};
+    CookedModel l = model;
+    REQUIRE(apply_import_clips(l, lift.clips).ok());
+    const animation::Clip& lc = l.animations[1].name == "Lift" ? l.animations[1] : l.animations[0];
+    CHECK(lc.channels[0].interpolation == animation::Interpolation::Step);
+    CHECK(animation::sample_vec3(lc.channels[0], 1.5f).x == doctest::Approx(1.0f));
+    CHECK(animation::sample_vec3(lc.channels[0], 1.5f).y == doctest::Approx(0.5f));
+    lift.clips[0].layers[0].bone = "Tail";
+    CookedModel bad = model;
+    const auto r = apply_import_clips(bad, lift.clips);
+    REQUIRE_FALSE(r.ok());
+    CHECK(r.error().message.find("Tail") != std::string::npos);
 }
 
 TEST_CASE("assets: the database re-imports a model with its clip list (ADR-0574)") {
