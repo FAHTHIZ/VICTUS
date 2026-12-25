@@ -136,6 +136,10 @@ TEST_CASE("MIMIC face rig: Eyes blink the MIMIC lids and turn its eye joints (AD
     e.micro_saccades = false;
     e.blink = true;
     e.gaze_aversion = 0; // hold the gaze for the aim check (ADR-0408)
+    // Full blinks from a fixed seed: the default seed comes from the entity's random UUID and
+    // 15 % of blinks close only part way, so a run could peak at 0.47 and fail.
+    e.partial_blinks = 0;
+    e.seed = 7;
     const auto peak = r.run(8.0f);
     CHECK(peak.at("eyeBlinkLeft") > 0.8f);
     CHECK(peak.at("eyeBlinkRight") > 0.8f);
