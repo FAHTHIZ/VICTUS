@@ -244,8 +244,6 @@ void record_trail(const std::string& scene, const std::string& variant, const Co
     record({scene, variant, c, m});
 }
 
-bool temporal(const Rig& rig) { return rig.renderer().stats().taa; }
-
 } // namespace
 
 // --- Thin features: fences, wires, railings ---------------------------------------------------
