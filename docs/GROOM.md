@@ -110,6 +110,7 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Skin binding: grow on the character mesh, roots follow skinned triangles (ADR-0974) | done |
 | Studio Hair panel: looks, regions, colours, shape, sim and shading controls, per-region cost and warnings (ADR-0568) | done |
 | Layers from authored curves; MIMIC Human hair locks as engine guides (ADR-1110) | done |
+| Substep-consistent solver: DFTL and bend reactions summed per substep, energy-free hair friction (ADR-1111) | done |
 | Behaviour presets per hair type and length; wet hair for motion, shape and shading (ADR-1109) | done |
 | Guide brushes: comb, cut, length, lift, smooth, puff, clump, curl, straighten, frizz, relax, density paint (ADR-1108) | done |
 | Studio: in-panel preview, viewport brush tool, live LOD readout | planned |
