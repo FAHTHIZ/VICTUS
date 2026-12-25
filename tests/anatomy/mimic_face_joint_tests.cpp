@@ -244,3 +244,49 @@ TEST_CASE("MIMIC face joints: ARKit expressions as joint poses (ADR-1123)") {
     // Without face joints there is nothing to fit.
     CHECK(mimic::face_joint_shapes(mimic::generate({}), ex).empty());
 }
+
+TEST_CASE("MIMIC tongue joints: a four-joint chain under Jaw curls the tongue and nothing else (ADR-1131)") {
+    const Body base = mimic::generate({});
+    Body b = base;
+    const mimic::TongueJointResult r = mimic::add_tongue_joints(b);
+    REQUIRE(r.ok());
+    CHECK_FALSE(mimic::add_tongue_joints(b).ok()); // once
+    CHECK(r.joints == 4);
+    const int root = find(b, "TongueRoot"), t1 = find(b, "Tongue1"), tip = find(b, "TongueTip");
+    REQUIRE(root >= 0);
+    REQUIRE(tip >= 0);
+    CHECK(b.joints[std::size_t(root)].parent == find(b, "Jaw"));
+    CHECK(b.joints[std::size_t(tip)].world_position.z > b.joints[std::size_t(root)].world_position.z); // the tip is in front
+    MESSAGE("tongue chain " << r.length * 1000 << " mm over " << r.vertices << " vertices");
+    CHECK(r.length > 0.02f);
+    CHECK(r.length < 0.06f);
+    std::vector<char> tongue(b.positions.size(), 0);
+    for (const BodyPart& part : b.parts)
+        if (part.name == "tongue")
+            for (std::uint32_t i = part.first_index; i < part.first_index + part.index_count; ++i) tongue[b.indices[i]] = 1;
+    CHECK(r.vertices == std::size_t(std::count(tongue.begin(), tongue.end(), 1)));
+    // Rest unchanged; the jaw still carries the whole tongue.
+    const std::vector<Vec3> rest = skinned(b, posed(b));
+    float worst = 0;
+    for (std::size_t v = 0; v < b.positions.size(); ++v) worst = std::max(worst, math::length(rest[v] - b.positions[v]));
+    CHECK(worst < 1e-4f);
+    const Quat open = Quat::axis_angle(Vec3{1, 0, 0}, 0.3f);
+    const std::vector<Vec3> a = skinned(base, posed(base, find(base, "Jaw"), open)), c = skinned(b, posed(b, find(b, "Jaw"), open));
+    float d = 0;
+    for (std::size_t v = 0; v < b.positions.size(); ++v) d = std::max(d, math::length(a[v] - c[v]));
+    CHECK(d < 1e-4f);
+    // Curling from Tongue1 lifts the front of the tongue, leaves its back and the rest of the body.
+    const std::vector<Vec3> curl = skinned(b, posed(b, t1, Quat::axis_angle(Vec3{1, 0, 0}, -0.6f)));
+    float front = 0, back = 0, other = 0;
+    const float z1 = b.joints[std::size_t(t1)].world_position.z, z0 = b.joints[std::size_t(root)].world_position.z;
+    for (std::size_t v = 0; v < b.positions.size(); ++v) {
+        const float m = math::length(curl[v] - b.positions[v]);
+        if (!tongue[v]) other = std::max(other, m);
+        else if (b.positions[v].z > z1 + 0.6f * r.length) front = std::max(front, curl[v].y - b.positions[v].y);
+        else if (b.positions[v].z < z0) back = std::max(back, m);
+    }
+    MESSAGE("curl: front lifts " << front * 1000 << " mm, back moves " << back * 1000 << " mm");
+    CHECK(front > 0.005f);
+    CHECK(back < 1e-4f);
+    CHECK(other < 1e-4f); // float rounding of the skin transforms
+}

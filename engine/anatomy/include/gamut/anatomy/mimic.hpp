@@ -1134,6 +1134,20 @@ struct FaceJointResult {
 [[nodiscard]] bool has_face_joints(const Body& body);
 FaceJointResult add_face_joints(Body& body, const FaceJointOptions& options = {});
 
+// Tongue joints (ADR-1131): a chain TongueRoot > Tongue1 > Tongue2 > TongueTip under Jaw along the
+// tongue's midline, back to tip, oriented like Head. The tongue's Jaw weight is split between the
+// two chain joints either side of each vertex (linear along the tongue), so curling, lifting and
+// pointing the tongue for speech is a bone pose; the rest pose is unchanged. Call on the cage
+// (before subdivide()); errors without a tongue, Jaw or when already rigged.
+struct TongueJointResult {
+    std::uint32_t joints{0}, vertices{0};
+    float length{0}; // root to tip joint, metres
+    std::string error;
+    [[nodiscard]] bool ok() const noexcept { return error.empty(); }
+};
+[[nodiscard]] std::span<const std::string_view> tongue_joint_names() noexcept;
+TongueJointResult add_tongue_joints(Body& body);
+
 // Joint-driven expressions (ADR-1123): each expression as face joint moves and turns plus jaw and
 // eye turns, the least-squares fit of its vertex deltas under the body's own skin weights
 // (linearised: a bone moves a vertex by w (t + omega x (p - c))), so game runtimes can play ARKit

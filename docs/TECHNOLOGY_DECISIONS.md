@@ -10789,3 +10789,14 @@ alpha still draw them opaque, as they already did for the lenses.
 **Decision:** `gamut body` gains `--beard STYLE` (`add_beard`), `--groom FILE.vgroom` and `--groom-density` (scalp strands per cm², 150 by default). `--groom` combines the `mimic_groom` scalp layer of the hairstyle grown by `--hair` or `--random-look` with the `mimic_face_groom` brow, lash and beard layers. It writes them as one compact `.vgroom` JSON, built on the rest body before any pose. `--groom` alone, without `--out` or `--measure`, is enough. The CLI links `GAMUT::Groom`.
 
 **Consequences:** A test builds an afro scalp with 128-segment guides, brows, lashes and a short beard (four layers, 12,293 guides), writes it to `.vgroom` and reads it back. Regions, guide counts, segments, sub-clumps, curl flatness and guide points survive. The pretty-printed file is 26 MiB, so the CLI writes it compact. The `.vgroom` stores guides only, and render strands are dealt again on load (ADR-0367).
+
+### ADR-1131: MIMIC tongue joint chain
+
+**Status:** Accepted (2026-12-25).
+
+**Context:** The 52 face joints of ADR-1122 left the tongue rigid on Jaw. Speech animation (the L, T, D and TH visemes), tongue curl and licking were only possible with blend shapes, while game and film face rigs (MetaHuman, most in-house rigs) pose the tongue with a joint chain that animators and procedural speech systems drive directly. The `gamut body` CLI could not add the face joints at all.
+
+**Decision:** `anatomy::mimic::add_tongue_joints(body)` appends `TongueRoot > Tongue1 > Tongue2 > TongueTip` under Jaw. The stations sit at 12, 42, 70 and 92 % of the tongue part's length along its midline at mid-height, oriented like Head. Each tongue vertex's Jaw weight is split between the two chain joints either side of it with hat functions along the tongue axis, then renormalised to the top four influences, so the rest pose is unchanged and the tongue bends smoothly between joints. Teeth, gums and the mouth bag stay rigid on Jaw. `gamut body --face-joints` adds the face joints and the tongue chain after the cards, so brows, lashes and beard follow the joints.
+
+**Consequences:** On the default MIMIC head the chain is 37.4 mm long over 290 vertices. In the test, curling the front two joints lifts the tip 14.5 mm while the back of the tongue moves 0.003 mm, and no vertex outside the tongue moves more than the rounding of the skin transforms. MIMIC now has 116 joints with face joints. The tongue has no collision with the teeth or palate yet; a strong curl can pass through the upper teeth.
+
