@@ -1873,6 +1873,8 @@ SceneRenderer::~SceneRenderer() {
         if (pl) d.destroy(pl);
     for (auto pl : decal_pipelines_)
         if (pl) d.destroy(pl);
+    for (std::size_t i = 4; i < motion_pipelines_.size(); ++i) // 0..3 are motion_cull_ ... above
+        if (motion_pipelines_[i]) d.destroy(motion_pipelines_[i]);
     for (auto pl : {water_pipeline_, water_depth_pipeline_, mirror_pipeline_})
         if (pl) d.destroy(pl);
     for (const OceanTexture& t : ocean_textures_)
@@ -2064,7 +2066,7 @@ bool SceneRenderer::ensure_motion_pipelines() {
     auto vs = ctx_.shader("motion.vert");
     auto skin_vs = vs ? ctx_.shader("motion_skinned.vert") : Result<rhi::ShaderHandle>(vs.error());
     auto fs = skin_vs ? ctx_.shader("motion.frag") : Result<rhi::ShaderHandle>(skin_vs.error());
-    std::array<rhi::PipelineHandle, 4> made{};
+    std::array<rhi::PipelineHandle, 8> made{};
     std::optional<Error> failure;
     if (!fs) failure = fs.error();
     if (!failure) {
@@ -2090,12 +2092,16 @@ bool SceneRenderer::ensure_motion_pipelines() {
         skin.attributes.push_back({12, 2, rhi::VertexFormat::Float4, 8});
         skin.attributes.push_back({13, 1, rhi::VertexFormat::Float4, 112});
         const rhi::PipelineDesc* descs[4] = {&desc, &desc, &skin, &skin};
-        const char* names[4] = {"motion_vectors", "motion_vectors_double_sided", "motion_vectors_skinned",
-                                "motion_vectors_skinned_double_sided"};
-        for (int i = 0; i < 4 && !failure; ++i) {
-            rhi::PipelineDesc pd = *descs[i];
+        const char* names[8] = {"motion_vectors", "motion_vectors_double_sided", "motion_vectors_skinned",
+                                "motion_vectors_skinned_double_sided", "motion_vectors_alpha_tested",
+                                "motion_vectors_alpha_tested_double_sided", "motion_vectors_alpha_tested_skinned",
+                                "motion_vectors_alpha_tested_skinned_double_sided"};
+        for (int i = 0; i < 8 && !failure; ++i) {
+            rhi::PipelineDesc pd = *descs[i & 3];
             pd.name = names[i];
             pd.cull = (i & 1) ? rhi::CullMode::None : rhi::CullMode::Back;
+            // Alpha-tested (D2): only where the cut-out surface itself wrote the depth.
+            if (i >= 4) pd.depth_compare = rhi::CompareOp::Equal;
             auto p = d.create_pipeline(pd);
             if (!p) failure = p.error();
             else made[i] = p.value();
@@ -2112,6 +2118,7 @@ bool SceneRenderer::ensure_motion_pipelines() {
     motion_double_ = made[1];
     skin_motion_cull_ = made[2];
     skin_motion_double_ = made[3];
+    motion_pipelines_ = made;
     return true;
 }
 
@@ -3465,6 +3472,32 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     const bool ssr_capture = !taa && !capture_mode_ && S.screen_space_reflections && S.ssr_max_roughness > 0.0f &&
                              dev.capabilities().backend != rhi::Backend::GLES && proj_unjittered[2].w < 0.0f &&
                              depth_history_format_ != rhi::Format::RGBA8_UNORM && S.debug_view == DebugView::None;
+    // Camera cuts (docs/RENDERING_ARTIFACTS.md D1): a shot change, teleport or projection switch
+    // has no usable history; blending into it ghosts the previous shot for the first frames and,
+    // through the depth history, misreads the new shot's depth as disocclusion.
+    stats_.camera_cut = source_cut_;
+    if (source_cut_) reactive_valid_[0] = reactive_valid_[1] = false;
+    source_cut_ = false;
+    if (!capture_mode_) {
+        if (cut_prev_valid_ && S.taa_cut_detection) {
+            const Camera3D& p = cut_prev_camera_;
+            bool cut = p.orthographic() != camera_.orthographic();
+            if (S.taa_cut_distance > 0.0f && length(camera_.position - p.position) > S.taa_cut_distance) cut = true;
+            if (S.taa_cut_angle > 0.0f &&
+                dot(normalize(camera_.forward()), normalize(p.forward())) < std::cos(std::min(S.taa_cut_angle, 3.14159f)))
+                cut = true;
+            const float a = camera_.orthographic() ? camera_.ortho_height : camera_.fov_y;
+            const float b = p.orthographic() ? p.ortho_height : p.fov_y;
+            if (a > 0.0f && b > 0.0f && std::max(a, b) > 1.5f * std::min(a, b)) cut = true;
+            if (cut) {
+                reset_history();
+                reactive_valid_[0] = reactive_valid_[1] = false;
+                stats_.camera_cut = true;
+            }
+        }
+        cut_prev_camera_ = camera_;
+        cut_prev_valid_ = true;
+    }
     if (!taa) {
         if (!ssr_capture) history_valid_ = false;
         reactive_valid_[0] = reactive_valid_[1] = false;
@@ -3953,9 +3986,12 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         // with one may move, tracked or not; a paused clock leaves only transform/pose changes.
         const bool clock_moved = shader_time_ != motion_prev_time_;
         for (const Draw* d : visible) {
-            // Alpha-tested draws would write motion through their holes (no discard here).
-            if (d->material->alpha_cutoff > 0.0f) continue;
             const bool vertex_fn = d->material->vertex_stage != nullptr;
+            // Alpha-tested draws (docs/RENDERING_ARTIFACTS.md D2) use the depth-equal motion
+            // pipelines: the motion pass has no alpha discard, but at a hole the scene depth is the
+            // background's, which the cut-out surface never equals, so no motion leaks through.
+            // Vertex-function draws (their own motion shaders) still skip.
+            if (d->material->alpha_cutoff > 0.0f && (vertex_fn || !S.alpha_tested_motion)) continue;
             if (vertex_fn && d->group >= 0) {
                 // Retained clusters never move: only the clock can move their vertices.
                 if (clock_moved) vertex_motion_batches.push_back({d, d->cluster_first, d->cluster_count, d->lod,
@@ -4005,6 +4041,8 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         }
         if (!moving.empty() && ensure_motion_pipelines()) {
             std::stable_sort(moving.begin(), moving.end(), [](const auto& a, const auto& b) {
+                const bool at = a.first->material->alpha_cutoff > 0.0f, bt = b.first->material->alpha_cutoff > 0.0f;
+                if (at != bt) return !at;
                 if (a.first->skinned != b.first->skinned) return !a.first->skinned;
                 if (a.first->material->double_sided != b.first->material->double_sided) return !a.first->material->double_sided;
                 if (a.first->mesh != b.first->mesh) return a.first->mesh < b.first->mesh;
@@ -4016,7 +4054,8 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 if (!motion_batches.empty()) {
                     const Draw* f = motion_batches.back().first;
                     if (f->mesh == d->mesh && d->vg < 0 && f->lod == d->lod && f->skinned == d->skinned && f->palette_src == d->palette_src &&
-                        f->material->double_sided == d->material->double_sided) {
+                        f->material->double_sided == d->material->double_sided &&
+                        (f->material->alpha_cutoff > 0.0f) == (d->material->alpha_cutoff > 0.0f)) {
                         ++motion_batches.back().instance_count;
                         continue;
                     }
@@ -6974,17 +7013,25 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             const float tolerance = std::max(1.37e-5f * kfov * 0.5f * static_cast<float>(hw), 0.005f);
             // The coefficients are set on every frame, also without a history: this frame's linear
             // depth is next frame's comparison.
-            const bool linear = depth_history_format_ != rhi::Format::RGBA8_UNORM && std::abs(p23) > 1e-12f &&
-                                proj_unjittered[2].w < 0.0f;
+            // Orthographic (docs/RENDERING_ARTIFACTS.md D4): d = p22 z + p23, so L = -z = (p23 - d) / p22,
+            // flagged to the shader by a negative tolerance. Previously disocclusion was off there and
+            // uncovered surfaces kept the occluder's history (revealed MAE 13x perspective's).
+            const bool perspective = proj_unjittered[2].w < 0.0f;
+            const bool ortho = !perspective && std::abs(proj_unjittered[2].w) < 1e-12f && std::abs(p22) > 1e-12f;
+            const bool linear = depth_history_format_ != rhi::Format::RGBA8_UNORM &&
+                                ((perspective && std::abs(p23) > 1e-12f) || ortho);
             const bool usable = linear && have_prev && depth_history_[prev];
             const float strength = usable ? S.taa_disocclusion : 0.0f;
-            tu.depth_clip = {strength, linear ? 1.0f / p23 : 0.0f, linear ? p22 / p23 : 1.0f, tolerance};
+            if (ortho && linear)
+                tu.depth_clip = {strength, -1.0f / p22, p23 / p22, -0.01f}; // no fov term: footprint is depth-independent
+            else
+                tu.depth_clip = {strength, linear ? 1.0f / p23 : 0.0f, linear ? p22 / p23 : 1.0f, tolerance};
             stats_.taa_disocclusion = strength > 0.0f;
             // ADR-0148: a lock lasts 8 frames unless the ridge is seen again (FSR2: one jitter period;
             // the upscaler's longer periods, 32 frames at half resolution, held vanished wires too long).
             const bool lockable = have_prev && depth_history_[prev] && depth_history_format_ != rhi::Format::RGBA8_UNORM;
             const float lock = lockable ? S.taa_thin_features : 0.0f;
-            tu.lock = {lock, 1.0f / 8.0f, 1.05f, 0.0f};
+            tu.lock = {lock, 1.0f / 8.0f, 1.05f, lock > 0.0f ? std::max(S.taa_lock_luma_ratio, 0.0f) : 0.0f};
             stats_.taa_thin_features = lock > 0.0f;
         }
         scene_w = hw;
@@ -7034,8 +7081,9 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     bound = {};
                     for (const auto& b : motion_batches) {
                         const Draw* d = b.first;
-                        const rhi::PipelineHandle want = d->skinned ? (d->material->double_sided ? skin_motion_double_ : skin_motion_cull_)
-                                                                    : (d->material->double_sided ? motion_double_ : motion_cull_);
+                        const std::size_t variant = (d->material->alpha_cutoff > 0.0f ? 4u : 0u) + (d->skinned ? 2u : 0u) +
+                                                    (d->material->double_sided ? 1u : 0u);
+                        const rhi::PipelineHandle want = motion_pipelines_[variant];
                         if (!(bound == want)) {
                             pass.bind_pipeline(want);
                             if (d->skinned) pass.bind_storage_buffer(rhi::ShaderStage::Vertex, 0, palette_of(*d));
