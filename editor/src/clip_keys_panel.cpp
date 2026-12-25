@@ -185,7 +185,6 @@ Status Editor::apply_clip_keys() {
 }
 
 void Editor::draw_clip_keys_section(Entity e) {
-    if (!ImGui::CollapsingHeader("Clip Keys")) return;
     const ClipKeysView v = clip_keys_view(e);
     if (!v.problem.empty()) {
         ImGui::TextDisabled("%s", v.problem.c_str());
