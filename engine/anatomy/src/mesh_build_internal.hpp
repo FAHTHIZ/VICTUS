@@ -204,7 +204,7 @@ inline void append_part(Body& body, std::string name, const Mesh& m, Bind bind, 
         body.positions.push_back(m.p[i]);
         body.normals.push_back(unit_or(m.n[i], Vec3{0, 0, 1}));
         body.uvs.push_back(m.uv[i]);
-        std::array<std::uint8_t, 4> j{};
+        SkinJoints j{};
         std::array<float, 4> w{};
         bind(m.p[i], j, w);
         body.skin_joints.push_back(j);
@@ -225,7 +225,7 @@ inline void append_part(Body& body, std::string name, const Mesh& m, Bind bind, 
     body.parts.push_back(std::move(part));
 }
 inline auto rigid(int joint) {
-    return [joint](Vec3, std::array<std::uint8_t, 4>& j, std::array<float, 4>& w) {
+    return [joint](Vec3, SkinJoints& j, std::array<float, 4>& w) {
         j = {std::uint8_t(std::max(joint, 0)), 0, 0, 0};
         w = {1, 0, 0, 0};
     };

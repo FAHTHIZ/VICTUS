@@ -357,7 +357,7 @@ struct HairFibres {
     std::vector<std::uint32_t> first;           // fibre f is points[first[f], first[f + 1])
     std::vector<std::array<float, 3>> color;    // per fibre: linear multiple-scattered colour
     std::vector<std::uint8_t> layer;            // per fibre: the shell layer of its lock (0 innermost)
-    std::vector<std::array<std::uint8_t, 4>> skin_joints; // per point, as the body's (Head, Neck, Chest)
+    std::vector<SkinJoints> skin_joints; // per point, as the body's (Head, Neck, Chest)
     std::vector<std::array<float, 4>> skin_weights;
     [[nodiscard]] std::size_t fibres() const noexcept { return first.empty() ? 0 : first.size() - 1; }
 };

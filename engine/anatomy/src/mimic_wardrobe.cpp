@@ -1579,7 +1579,7 @@ bool dress(Body& body, const Outfit& outfit, DressStats* stats) {
             }
             float sum = 0;
             for (const auto& [w, j] : top) sum += w;
-            std::array<std::uint8_t, 4> js{};
+            SkinJoints js{};
             std::array<float, 4> ws{};
             for (std::size_t q = 0; q < 4; ++q) {
                 js[q] = top[q].first > 0 ? top[q].second : 0;
@@ -1713,7 +1713,7 @@ bool dress(Body& body, const Outfit& outfit, DressStats* stats) {
                 }
                 float sum = 0;
                 for (const auto& [w, j] : top) sum += w;
-                std::array<std::uint8_t, 4> js{};
+                SkinJoints js{};
                 std::array<float, 4> ws{};
                 for (std::size_t q = 0; q < 4; ++q) {
                     js[q] = top[q].first > 0 ? top[q].second : 0;

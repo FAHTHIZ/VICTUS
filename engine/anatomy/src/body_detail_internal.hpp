@@ -2,6 +2,7 @@
 // MIMIC body landmarks (ADR-0645): bony and muscular surface detail that the scan-population mean
 // averages away (foundation defect D2). Used by generate() in mimic.cpp.
 #pragma once
+#include "gamut/anatomy/anatomy.hpp"
 #include "gamut/core/math.hpp"
 
 #include <array>
@@ -26,7 +27,7 @@ struct BodyDetailRef {
 // Per-position skin data the field needs (welded positions).
 struct BodyDetailInput {
     std::span<const math::Vec3> normals;
-    std::span<const std::array<std::uint8_t, 4>> joints;
+    std::span<const SkinJoints> joints;
     std::span<const std::array<float, 4>> weights;
     std::span<const math::Vec3> J; // the 60 layout joints of this body, layout order
     float masculine{0}; // 0 feminine .. 1 masculine (SkinDetail::form): scales the masculine-only features
@@ -68,7 +69,7 @@ struct FineRelief {
     float mid_x{0};
 };
 [[nodiscard]] FineRelief fine_relief(std::span<const math::Vec3> J, const DetailVisibility& vis, float masculine);
-[[nodiscard]] float fine_gate(const FineRelief::Seg& g, const std::array<std::uint8_t, 4>& joints,
+[[nodiscard]] float fine_gate(const FineRelief::Seg& g, const SkinJoints& joints,
                               const std::array<float, 4>& weights);
 // Height in metres at `p` (normal `n`) from the segments listed, each with its interpolated gate.
 [[nodiscard]] float fine_height(const FineRelief& r, std::span<const std::uint32_t> segs, std::span<const float> gates,

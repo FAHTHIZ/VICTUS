@@ -182,6 +182,50 @@ TEST_CASE("Anatomy: the GLB carries the skinned mesh, UVs and the joint names") 
     CHECK(body);
 }
 
+TEST_CASE("Anatomy: bodies carry more than 256 joints and export 16-bit JOINTS_0 (ADR-1121)") {
+    Body b = generate(find_preset("average_female")->params);
+    const std::size_t base = b.joints.size();
+    // Append a chain of 300 helper joints under Head and bind a few vertices to the last ones.
+    for (int i = 0; i < 300; ++i) {
+        Joint j = b.joints[4];
+        j.name = "Helper" + std::to_string(i);
+        j.parent = i == 0 ? 4 : int(base) + i - 1;
+        j.translation = {0, 0.001f, 0};
+        b.joints.push_back(j);
+    }
+    const auto last = std::uint16_t(b.joints.size() - 1);
+    CHECK(last > 255);
+    for (std::size_t v = 0; v < 8; ++v) b.skin_joints[v] = {last, 0, 0, 0}, b.skin_weights[v] = {1, 0, 0, 0};
+    CHECK(validate(b).empty());
+    b.skin_joints[0][0] = std::uint16_t(b.joints.size());
+    CHECK_FALSE(validate(b).empty());
+    b.skin_joints[0][0] = last;
+    const std::vector<std::uint8_t> glb = write_glb(b, "Wide", {}, {0.8f, 0.7f, 0.6f});
+    std::uint32_t jl = 0;
+    std::memcpy(&jl, glb.data() + 12, 4);
+    const auto doc = json::parse(std::string_view(reinterpret_cast<const char*>(glb.data() + 20), jl));
+    REQUIRE(doc);
+    const json::Value& prim = (*(*(*doc).find("meshes"))[0].find("primitives"))[0];
+    const auto ja = std::size_t(prim.find("attributes")->find("JOINTS_0")->as_int(-1));
+    const json::Value& acc = (*(*doc).find("accessors"))[ja];
+    CHECK(acc.find("componentType")->as_int(0) == 5123);
+    // The joint index survives in the binary chunk.
+    const json::Value& view = (*(*doc).find("bufferViews"))[std::size_t(acc.find("bufferView")->as_int(0))];
+    const std::size_t bin0 = 20 + jl + 8;
+    std::uint16_t first = 0;
+    std::memcpy(&first, glb.data() + bin0 + std::size_t(view.find("byteOffset")->as_int(0)), 2);
+    CHECK(first == last);
+    // Up to 256 joints keep the compact byte form.
+    const Body plain = generate(find_preset("average_female")->params);
+    const std::vector<std::uint8_t> g2 = write_glb(plain, "Plain", {}, {0.8f, 0.7f, 0.6f});
+    std::memcpy(&jl, g2.data() + 12, 4);
+    const auto d2 = json::parse(std::string_view(reinterpret_cast<const char*>(g2.data() + 20), jl));
+    REQUIRE(d2);
+    const json::Value& p2 = (*(*(*d2).find("meshes"))[0].find("primitives"))[0];
+    const auto j2 = std::size_t(p2.find("attributes")->find("JOINTS_0")->as_int(-1));
+    CHECK((*(*d2).find("accessors"))[j2].find("componentType")->as_int(0) == 5121);
+}
+
 TEST_CASE("Anatomy: a body generates within the performance budget") {
     (void)generate(BodyParams{}); // template load
     const auto t0 = std::chrono::steady_clock::now();

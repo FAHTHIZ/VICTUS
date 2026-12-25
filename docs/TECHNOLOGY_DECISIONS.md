@@ -10681,3 +10681,13 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** `gamut_groom_tests`: a type VI style on 6 cm hair keeps 16 guide segments and renders more than 64; at 300 px the curl LOD keeps at least 6 points per turn where the plain rule would not; at 10 px and for straight hair the result equals the plain rule; `render_segments` round-trips and 300 fails validation. Curl types II-VII at 6 cm now get 6.5 points per turn or more. Older grooms load unchanged (absent key = 0).
 
+### ADR-1121: 16-bit body joint indices
+
+**Status:** Accepted (2026-12-25).
+
+**Context:** `anatomy::Body::skin_joints` stored each vertex's four joint indices as bytes, so a body could never bind more than 256 joints. The 60-joint starter layout fits, but production face rigs alone use hundreds of joints (MetaHuman's LOD0 head has 846), and helper, muscle and corrective joints add more. The engine side was already wider: render vertices, `human::RiggedHuman` and the GPU palette use 16-bit indices and grow with the skeleton.
+
+**Decision:** `using SkinJoints = std::array<std::uint16_t, 4>` and `kMaxBodyJoints = 65536`; `Body::skin_joints`, `mimic::HairFibres::skin_joints` and every builder in the anatomy module use it. The embedded template and MIMIC asset files keep their byte joints and widen on load. `write_glb` writes JOINTS_0 as unsigned bytes (5121) while a body has at most 256 joints, so existing exports are byte-identical, and as unsigned shorts (5123) beyond. `validate` already checks indices against `joints.size()`.
+
+**Consequences:** `gamut_anatomy_tests` (184 cases) pass unchanged. A new case appends a 300-joint helper chain, binds vertices to joint 359, validates, exports 16-bit JOINTS_0 whose first index reads back as 359, rejects an index past the end, and checks a plain body still exports bytes. Joint arrays sized to the 60-joint layout inside the MIMIC builders (wardrobe transfer, regressors) still apply to the layout only; joints added later must be skinned by their own tools.
+

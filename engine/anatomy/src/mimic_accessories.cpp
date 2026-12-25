@@ -495,11 +495,11 @@ bool add_necklace(Body& body, const NecklaceOptions& o) {
         }
         tube(m, sp, Vec3{0, 1, 0}, wire * 0.6f, 6, true);
     }
-    const auto bind = [&](Vec3 p, std::array<std::uint8_t, 4>& j, std::array<float, 4>& w) {
+    const auto bind = [&](Vec3 p, SkinJoints& j, std::array<float, 4>& w) {
         const float c = smooth(yn + 0.01f, yn - 0.03f, p.y);
-        j = {std::uint8_t(neck), std::uint8_t(chest), 0, 0};
+        j = {std::uint16_t(neck), std::uint16_t(chest), 0, 0};
         w = {1.0f - c, c, 0, 0};
-        if (w[0] <= 0) j = {std::uint8_t(chest), 0, 0, 0}, w = {1, 0, 0, 0};
+        if (w[0] <= 0) j = {std::uint16_t(chest), 0, 0, 0}, w = {1, 0, 0, 0};
         else if (w[1] <= 0) j[1] = 0, w[1] = 0;
     };
     append_part(body, "acc_necklace", m, bind, rgba(o.color), o.roughness, 1.0f);

@@ -1159,8 +1159,8 @@ bool add_hair(Body& body, const HairOptions& options) {
     const float neck_y = body.joints[std::size_t(neck)].world_position.y, chest_y = body.joints[std::size_t(chest)].world_position.y;
     const float head_y = body.joints[std::size_t(head)].world_position.y;
     const float strand_amt = std::clamp(g.strands, 0.0f, 1.0f);
-    const auto weights_at = [&](Vec3 P, std::array<std::uint8_t, 4>& j, std::array<float, 4>& wt) {
-        j = {std::uint8_t(head), std::uint8_t(neck), std::uint8_t(chest), 0};
+    const auto weights_at = [&](Vec3 P, SkinJoints& j, std::array<float, 4>& wt) {
+        j = {std::uint16_t(head), std::uint16_t(neck), std::uint16_t(chest), 0};
         const float below = smooth(neck_y + 0.25f * (head_y - neck_y), neck_y - 0.02f, P.y);
         const float chest_w = smooth(neck_y - 0.02f, chest_y + 0.05f, P.y);
         wt = {1.0f - below, below * (1.0f - chest_w), below * chest_w, 0};
@@ -1193,7 +1193,7 @@ bool add_hair(Body& body, const HairOptions& options) {
             const float shell_w = 0.65f * (1.0f - 0.45f * smooth(0.3f, 1.0f, t) * smooth(60.0f, 160.0f, c.length_mm));
             n = unit_or(n * (1.0f - shell_w) + sdf.grad(P) * shell_w, n);
             // Head near the scalp; long hair resting below the neck blends to Neck and Chest.
-            std::array<std::uint8_t, 4> j{std::uint8_t(head), std::uint8_t(neck), std::uint8_t(chest), 0};
+            SkinJoints j{std::uint16_t(head), std::uint16_t(neck), std::uint16_t(chest), 0};
             const float below = smooth(neck_y + 0.25f * (head_y - neck_y), neck_y - 0.02f, P.y);
             const float chest_w = smooth(neck_y - 0.02f, chest_y + 0.05f, P.y);
             std::array<float, 4> wt{1.0f - below, below * (1.0f - chest_w), below * chest_w, 0};
@@ -1282,7 +1282,7 @@ bool add_hair(Body& body, const HairOptions& options) {
                     Vec3 n = unit_or(math::cross(side, tng), out);
                     if (math::dot(n, sdf.grad(P)) < 0) n = n * -1.0f;
                     n = unit_or(n * 0.4f + sdf.grad(P) * 0.6f, n);
-                    std::array<std::uint8_t, 4> j{};
+                    SkinJoints j{};
                     std::array<float, 4> wt{};
                     weights_at(P, j, wt);
                     for (int k = 0; k < 2; ++k) {
@@ -1357,7 +1357,7 @@ bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& 
     const double target = std::min(double(fo.max_fibres), 1.0e5 * double(density));
     const float neck_y = body.joints[std::size_t(G.neck)].world_position.y, chest_y = body.joints[std::size_t(G.chest)].world_position.y;
     const float head_y = body.joints[std::size_t(G.head)].world_position.y;
-    const auto weights_at = [&](Vec3 P, std::array<std::uint8_t, 4>& j, std::array<float, 4>& wt) {
+    const auto weights_at = [&](Vec3 P, SkinJoints& j, std::array<float, 4>& wt) {
         j = {std::uint8_t(G.head), std::uint8_t(G.neck), std::uint8_t(G.chest), 0};
         const float below = smooth(neck_y + 0.25f * (head_y - neck_y), neck_y - 0.02f, P.y);
         const float chest_w = smooth(neck_y - 0.02f, chest_y + 0.05f, P.y);
@@ -1489,7 +1489,7 @@ bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& 
                 const float rad = rad0 * (1.0f - 0.75f * smooth(1.0f - taper, 1.0f, tf));
                 out.points.push_back(Q);
                 out.radius.push_back(rad);
-                std::array<std::uint8_t, 4> j{};
+                SkinJoints j{};
                 std::array<float, 4> wt{};
                 weights_at(Q, j, wt);
                 out.skin_joints.push_back(j);
@@ -1566,7 +1566,7 @@ bool grow_hair_fibres(const Body& body, const HairOptions& options, HairFibres& 
                 const Vec3 Q = X + n * (0.2f * mm + rise * sl);
                 out.points.push_back(Q);
                 out.radius.push_back(rad0 * (1.0f - 0.75f * tf));
-                std::array<std::uint8_t, 4> j{};
+                SkinJoints j{};
                 std::array<float, 4> wt{};
                 weights_at(Q, j, wt);
                 out.skin_joints.push_back(j);
