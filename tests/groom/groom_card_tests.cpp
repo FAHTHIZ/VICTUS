@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: Apache-2.0
+// Hair cards from a strand groom (ADR-1133).
+#include "gamut/groom/cards.hpp"
+#include "gamut/groom/groom.hpp"
+
+#include <doctest.h>
+
+#include <chrono>
+#include <cmath>
+
+using namespace gamut;
+using namespace gamut::groom;
+using math::Quat;
+using math::Vec3;
+
+namespace {
+
+Layer scalp_layer(float curl = 0.0f) {
+    const Surface head = make_head_surface(0.1f);
+    Style st = region_style(Region::Scalp);
+    st.length = 0.18f;
+    st.segments = 16;
+    st.clump = 0.5f;
+    if (curl > 0) st.curl_radius = curl, st.curl_frequency = 40.0f;
+    auto layer = grow_layer(head, Region::Scalp, st, 7, "scalp");
+    REQUIRE(layer);
+    return std::move(layer.value());
+}
+
+float curve_distance(const std::vector<Vec3>& pts, Vec3 p) {
+    float best = 1e30f;
+    for (std::size_t k = 0; k + 1 < pts.size(); ++k) {
+        const Vec3 a = pts[k], ab = pts[k + 1] - a;
+        const float t = std::clamp(math::dot(p - a, ab) / std::max(math::dot(ab, ab), 1e-20f), 0.0f, 1.0f);
+        best = std::min(best, math::length(p - (a + ab * t)));
+    }
+    return best;
+}
+
+} // namespace
+
+TEST_CASE("groom cards: one card per clump, sized from its strands (ADR-1133)") {
+    const Layer layer = scalp_layer();
+    const auto t0 = std::chrono::steady_clock::now();
+    auto made = make_cards(layer);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    REQUIRE(made);
+    const CardMesh& m = made->mesh;
+    MESSAGE(layer.guides.size() << " guides, " << layer.strands.size() << " strands -> " << m.cards() << " cards, "
+                                << m.positions.size() << " vertices, " << m.indices.size() / 3 << " triangles in " << ms << " ms");
+    CHECK(m.cards() > 50);
+    CHECK(m.cards() <= layer.guides.size());
+    CHECK(m.strands_covered >= layer.strands.size() * 8 / 10);
+    CHECK(m.vertices_per_card == 17 * 3);
+    CHECK(m.positions.size() == m.cards() * 17 * 3);
+    CHECK(m.indices.size() == m.cards() * 16 * 2 * 6);
+    for (const std::uint32_t i : m.indices) REQUIRE(i < m.positions.size());
+    float wmin = 1e9f, wmax = 0, wsum = 0;
+    for (const float w : m.card_width) wmin = std::min(wmin, w), wmax = std::max(wmax, w), wsum += w;
+    MESSAGE("card width " << wmin * 1000 << " .. " << wmax * 1000 << " mm, mean " << wsum / float(m.cards()) * 1000 << " mm");
+    CHECK(wmin >= 0.002f - 1e-6f);
+    CHECK(wmax <= 0.04f + 1e-6f);
+    // Triangles face their normals (counter-clockwise), and normals point away from the head.
+    int facing = 0, outward = 0;
+    for (std::size_t t = 0; t < m.indices.size(); t += 3) {
+        const Vec3 a = m.positions[m.indices[t]], b = m.positions[m.indices[t + 1]], c = m.positions[m.indices[t + 2]];
+        const Vec3 n = math::cross(b - a, c - a);
+        facing += math::dot(n, m.normals[m.indices[t]]) > 0 ? 1 : 0;
+    }
+    for (std::size_t v = 0; v < m.positions.size(); v += m.vertices_per_card) outward += math::dot(m.normals[v], m.positions[v]) > 0 ? 1 : 0;
+    CHECK(facing == int(m.indices.size() / 3));
+    CHECK(outward >= int(m.cards()) * 95 / 100);
+    // The strands a card replaces lie on it: most rest strand points are within the card's half
+    // width of its centre curve.
+    StrandBuffer rest;
+    deform_strands(layer, guide_points(layer), Lod{}, rest);
+    std::size_t in = 0, total = 0;
+    for (std::size_t c = 0; c < m.cards(); ++c) {
+        std::vector<Vec3> centre;
+        for (std::size_t k = 0; k < 17; ++k) centre.push_back(layer.guides[m.card_guide[c]].points[k]);
+        for (std::uint32_t s = 0; s < rest.strands; ++s) {
+            if (layer.strands[s].clump != m.card_guide[c]) continue;
+            for (std::uint32_t j = 0; j < rest.points_per_strand; j += 3) {
+                total++;
+                in += curve_distance(centre, rest.points[std::size_t(s) * rest.points_per_strand + j].xyz()) <= 0.5f * m.card_width[c] + 0.002f;
+            }
+        }
+    }
+    MESSAGE("strand points on their card: " << 100.0 * double(in) / double(total) << " %");
+    CHECK(double(in) / double(total) > 0.85);
+}
+
+TEST_CASE("groom cards: rest, rigid head turns and simulated guides re-pose the cards (ADR-1133)") {
+    const Layer layer = scalp_layer();
+    auto made = make_cards(layer);
+    REQUIRE(made);
+    const CardMesh& m = made->mesh;
+    const std::vector<Vec3> guides = guide_points(layer);
+    std::vector<Vec3> p, n;
+    deform_cards(layer, m, guides, Quat{}, p, n);
+    float d = 0;
+    for (std::size_t v = 0; v < p.size(); ++v) d = std::max(d, math::length(p[v] - m.positions[v]));
+    CHECK(d < 1e-6f);
+    // A rigid head turn moves the cards rigidly.
+    const Quat q = math::normalize(Quat::axis_angle(math::normalize(Vec3{0.3f, 1, 0.2f}), 0.9f));
+    std::vector<Vec3> turned = guides;
+    for (Vec3& g : turned) g = q.rotate(g);
+    deform_cards(layer, m, turned, q, p, n);
+    d = 0;
+    float dn = 0;
+    for (std::size_t v = 0; v < p.size(); ++v) {
+        d = std::max(d, math::length(p[v] - q.rotate(m.positions[v])));
+        dn = std::max(dn, math::length(n[v] - q.rotate(m.normals[v])));
+    }
+    MESSAGE("rigid turn: position error " << d * 1e6f << " um, normal error " << dn);
+    CHECK(d < 2e-5f);
+    CHECK(dn < 1e-3f);
+    // Guides swung by the simulation: the card centre stays on its guide.
+    std::vector<Vec3> swung = guides;
+    std::size_t at = 0;
+    for (const Guide& g : layer.guides) {
+        for (std::size_t k = 0; k < g.points.size(); ++k) {
+            const float s = float(k) / float(g.points.size() - 1);
+            swung[at + k] = swung[at + k] + Vec3{0.04f * s * s, -0.01f * s, 0.03f * s};
+        }
+        at += g.points.size();
+    }
+    deform_cards(layer, m, swung, Quat{}, p, n);
+    float off = 0;
+    std::vector<std::size_t> first(layer.guides.size() + 1, 0);
+    for (std::size_t g = 0; g < layer.guides.size(); ++g) first[g + 1] = first[g] + layer.guides[g].points.size();
+    for (std::size_t v = 1; v < p.size(); v += 3) {
+        const std::uint32_t g = m.guide[v];
+        const std::vector<Vec3> curve(swung.begin() + std::ptrdiff_t(first[g]), swung.begin() + std::ptrdiff_t(first[g + 1]));
+        off = std::max(off, curve_distance(curve, p[v]) - m.offset[v].z);
+    }
+    CHECK(off < 1e-4f);
+}
+
+TEST_CASE("groom cards: the atlas is baked from the strands in card space (ADR-1133)") {
+    const Layer layer = scalp_layer(0.004f);
+    CardOptions o;
+    o.atlas_size = 512;
+    o.atlas_tiles = 4;
+    auto made = make_cards(layer, o);
+    REQUIRE(made);
+    const CardAtlas& a = made->atlas;
+    CHECK(a.size == 512);
+    CHECK(a.rgba.size() == 512u * 512u * 4u);
+    const std::uint32_t tp = a.size / a.tiles;
+    int used = 0;
+    for (std::uint32_t tile = 0; tile < a.tiles * a.tiles; ++tile) {
+        const bool referenced = std::find(made->mesh.card_tile.begin(), made->mesh.card_tile.end(), tile) != made->mesh.card_tile.end();
+        if (!referenced) continue;
+        ++used;
+        const std::uint32_t x0 = tile % a.tiles * tp, y0 = tile / a.tiles * tp;
+        double cov = 0, mid = 0, edge = 0, root_b = 0, tip_b = 0;
+        int nroot = 0, ntip = 0;
+        for (std::uint32_t y = 0; y < tp; ++y)
+            for (std::uint32_t x = 0; x < tp; ++x) {
+                const auto px = a.at(x0 + x, y0 + y);
+                cov += px[0];
+                if (x > tp * 2 / 5 && x < tp * 3 / 5) mid += px[0];
+                if (x < tp / 10 || x > tp * 9 / 10) edge += px[0];
+                if (px[0] > 128 && y < tp / 5) root_b += px[2], ++nroot;
+                if (px[0] > 128 && y > tp * 3 / 5) tip_b += px[2], ++ntip;
+            }
+        cov /= 255.0 * tp * tp;
+        mid /= 255.0 * tp * (tp / 5);
+        edge /= 255.0 * tp * (tp / 5);
+        if (used == 1) MESSAGE("tile " << tile << ": coverage " << cov << ", centre " << mid << ", edges " << edge);
+        CHECK(cov > 0.1);
+        CHECK(cov < 0.95);
+        CHECK(mid > edge);
+        REQUIRE(nroot > 0);
+        REQUIRE(ntip > 0);
+        CHECK(root_b / nroot < tip_b / ntip);
+    }
+    CHECK(used > 4);
+    // Every vertex's UV stays inside its card's tile.
+    const CardMesh& m = made->mesh;
+    for (std::size_t c = 0; c < m.cards(); ++c) {
+        const std::uint32_t tile = m.card_tile[c];
+        const float u0 = float(tile % a.tiles) / float(a.tiles), v0 = float(tile / a.tiles) / float(a.tiles);
+        for (std::size_t k = 0; k < m.vertices_per_card; ++k) {
+            const auto uv = m.uvs[c * m.vertices_per_card + k];
+            CHECK(uv[0] >= u0);
+            CHECK(uv[0] <= u0 + 1.0f / float(a.tiles));
+            CHECK(uv[1] >= v0);
+            CHECK(uv[1] <= v0 + 1.0f / float(a.tiles));
+        }
+    }
+}
+
+TEST_CASE("groom cards: options are checked (ADR-1133)") {
+    const Layer layer = scalp_layer();
+    CardOptions o;
+    o.atlas_size = 1000;
+    CHECK_FALSE(make_cards(layer, o));
+    o = {};
+    o.width_scale = 0;
+    CHECK_FALSE(make_cards(layer, o));
+    o = {};
+    o.min_strands = 1u << 30;
+    CHECK_FALSE(make_cards(layer, o));
+    Layer empty = layer;
+    empty.strands.clear();
+    CHECK_FALSE(make_cards(empty));
+    o = {};
+    o.segments = 6;
+    auto six = make_cards(layer, o);
+    REQUIRE(six);
+    CHECK(six->mesh.vertices_per_card == 7 * 3);
+}

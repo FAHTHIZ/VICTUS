@@ -143,7 +143,8 @@ ADR-0974. With `surface = mesh`, put the Groom on the entity that has the charac
 | Physically fitted strand shading: absorption from colour, fitted TT/TRT lobes, dual scattering (ADR-0984) | done |
 | Runtime: `Groom` scene component, head-joint attachment, per-frame sim, screen-size LOD, parallel deform, serialization (ADR-0370) | done |
 | Quality-tier budgets and solid strands without TAA (ADR-0371) | done |
-| Low tiers: guide-only and clump strands, card fallback | next |
+| Card fallback: cards and a strand-baked atlas from the groom, posed by the guides (`make_cards`, ADR-1133) | done |
+| Low tiers: guide-only and clump strands; cards drawn at runtime by screen size | next |
 | All-region proof on a head: scalp, brows, lashes, moustache, beard, sideburns, body | planned |
 | Skin binding: grow on the character mesh, roots follow skinned triangles (ADR-0974) | done |
 | Studio Hair panel: looks, regions, colours, shape, sim and shading controls, per-region cost and warnings (ADR-0568) | done |

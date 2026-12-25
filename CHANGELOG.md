@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Hair cards with a baked strand atlas generated from a strand groom, re-posed by the guide simulation (ADR-1133).
 - Bodies carry eight skin influences per vertex; GLB export writes JOINTS_1/WEIGHTS_1 for the face rig (ADR-1132).
 - MIMIC tongue joint chain (TongueRoot to TongueTip under Jaw) and `gamut body --face-joints` (ADR-1131).
 - CLI: `gamut body --beard STYLE --groom FILE.vgroom` writes a MIMIC character's strand groom (scalp, brows, lashes, beard) (ADR-1130).
