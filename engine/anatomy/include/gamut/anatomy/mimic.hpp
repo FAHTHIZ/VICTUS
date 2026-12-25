@@ -109,8 +109,15 @@ enum class FaceShape : std::uint8_t {
     ChinCleft,
     Temples,
     DoubleChin,
+    // ADR-0793: structural facial ageing, the soft-tissue half of ageing that Look::age's skin
+    // texture (ADR-0720) cannot show. +1 is roughly a 75-year-old's soft tissue: jowls over the
+    // jaw line beside the chin, the malar fat pad descended (a deeper nasolabial line), thinner
+    // lips set back with a longer upper lip, lower-lid bags, a lowered outer brow, hollower
+    // temples, a drooping nose tip and turned-down mouth corners. -1 lifts and fills the same
+    // regions (a youthful, tight face). Random bodies leave it at 0.
+    FaceAge,
 };
-inline constexpr std::size_t kFaceShapeCount = 38;
+inline constexpr std::size_t kFaceShapeCount = 39;
 struct FaceShapeInfo {
     std::string_view name;  // "nose_width", ...
     std::string_view label; // "Nose width", ...

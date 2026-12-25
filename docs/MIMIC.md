@@ -152,6 +152,7 @@ together:
 | Nose detail | `nostril_flare` (2.4 mm per side), `nose_tip` (2.6 mm up, rotating the tip), `nose_hump` (3 mm; ADR-0735) |
 | Mouth detail | `mouth_corners` (2 mm up), `mouth_height` (3 mm up), `philtrum` (1 mm deeper; ADR-0735) |
 | Face detail | `cheek_hollow` (3 mm in), `chin_cleft` (1.2 mm), `temples` (2.8 mm out), `double_chin` (3.2 mm; ADR-0735) |
+| Age | `face_age` (+1: soft tissue of about 75 — jowls 3.6 mm down beside the chin, the malar pad 3 mm lower, thinner lips set back with a longer upper lip and down-turned corners, lower-lid bags, a lower outer brow, hollow temples and a drooping nose tip; -1 lifts and fills the same regions; 4.2 mm peak; ADR-0793). Pair it with `look.age` (ADR-0720) for the skin |
 | Ears | `ear_size` (15 % larger about the ear's root, 6.4 mm peak), `ear_protrusion` (+1 turns the ear 15 degrees off the head, -1 lays it flatter; about 10 mm peak; ADR-0733) |
 
 `p.face_side` (ADR-0723) sets the sides apart, as `girth_side` does for the limbs: the face's left

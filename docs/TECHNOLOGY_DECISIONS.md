@@ -10483,6 +10483,16 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Consequences:** A non-expert gets a plausible person of any single or mixed heritage in one step and can keep editing every control. The recipes are averages with individual variation of the same size on top, so the same heritage still gives very different people; the offsets are directions from the literature mapped onto MIMIC's controls by eye on review renders, not fitted to scan data (no ancestry-labelled scans are available to Gamut). The 15 regions are coarse: within-region diversity (for example Horn of Africa against Great Lakes faces, or Andean against Amazonian) is left to variation and the face controls. Head shape (cephalic index) and body fat distribution are not driven by heritage, because MHR's components are not labelled for them.
 
+### ADR-0793: MIMIC structural facial ageing face shape
+
+**Status:** Accepted (2026-12-25).
+
+**Context:** Skin age (ADR-0720) paints permanent lines, spots and a sallower tint, but an aged face is mostly a change of soft-tissue shape: fat compartments deflate and descend between retaining ligaments, so jowls form in front of the mandibular ligament, the malar pad slides towards the nasolabial line, the lips thin and the upper lip lengthens, orbital fat bulges below the lower lid, and the lateral brow and nose tip drop (Mendelson and Wong 2012; Coleman and Grover 2006). Without it an "old" MIMIC face is a young face with wrinkles painted on. MetaHuman and Character Creator ship age morphs for the same reason.
+
+**Decision:** A 39th face shape, `FaceShape::FaceAge` (`face_age`, group "Age", 4.2 mm peak), appended after `DoubleChin` so existing files and the random() stream are unchanged. In `apply_face` it sums seven small fields on the face's own landmarks: jowls (3.6 mm down, 1.8 mm out, faded on the neck like the other jaw fields), malar descent (3 mm down), lips (1.4 mm back, 0.6 mm down) and down-turned corners, lower-lid bags (1.6 mm forward; the eye-socket mask fades them at the lid), the outer brow (1.8 mm down), temple hollows (1.6 mm in) and the nose tip (1.6 mm down). -1 runs the same fields the other way, a lifted, full face. It is a design control like every other face shape: random() and heritage leave it at 0, `.gbody` stores it as `face.face_age`, the Creator lists it under Age and `face_side` applies.
+
+**Consequences:** Age now reads in silhouette and in profile, and `look.age` plus `face_age` give a convincing older person from two values. It passes the face-shape contract (symmetric, no flipped skin triangles, nothing behind the head, below the chin or in the sockets moves). Bone changes of ageing (orbital widening, maxillary and mandibular resorption), ear lengthening and neck banding are not modelled, and the shape is not tied to `look.age` automatically, so users set both.
+
 ### ADR-1104: 3D physics sync resolves collider columns per archetype
 
 **Status:** Accepted (2026-12-24).

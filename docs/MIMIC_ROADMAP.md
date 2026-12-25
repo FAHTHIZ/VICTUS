@@ -717,3 +717,4 @@ written down below as an interface request instead of being changed quietly.
   recipes (face shapes, height, limb proportions, skin range, iris and hair palettes, hair texture) on top of
   `random()`'s individual variation; `gamut body --heritage` and a Creator Heritage card. New `mimic_heritage_tests`
   cases (table, parsing, reproducibility and range, anthropometric directions, blending, height, looks, a valid body).
+- 2026-12-25: ADR-0793 structural facial ageing (`face_age`: jowls, malar descent, thin lips, eye bags, brow and tip droop, temple hollows).
