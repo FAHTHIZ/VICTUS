@@ -49,6 +49,12 @@ if((DEFINED ENV{CI} AND CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache|sccache") OR
     set(_gamut_pch_default OFF)
 endif()
 option(GAMUT_PCH "Precompile common headers (C++ standard library; editor.hpp for the Studio)" ${_gamut_pch_default})
+# Optimisation of the test sources themselves (docs/BUILDING.md, "Build less"). Test files are
+# mostly straight-line CHECK code, where -O3 spends most of the compile in the optimiser for no
+# benefit: -O1 compiles them about 40% faster. Only the test files change; the engine libraries
+# they test keep the build type's flags, so the code under test is the code that ships. Empty
+# keeps the build type's flags. GCC and Clang only, in optimised build types.
+set(GAMUT_TEST_OPTIMIZATION "-O1" CACHE STRING "Optimisation flag for test sources in optimised builds (empty: same as the build type)")
 # Debug information (docs/BUILDING.md, "Disk space"). Full -g makes a Debug build directory
 # several times larger than the code it holds; "lines" (-g1) keeps file and line for stack
 # traces, crash reports and profilers, "none" drops it. Applies to Debug and RelWithDebInfo.
