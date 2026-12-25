@@ -1,0 +1,152 @@
+# Rendering artifacts: audit, measurements and fixes
+
+> Author's note: This page is about the things players complain about: ghost trails, shimmering
+> fences, the last shot bleeding into a camera cut. Everything here is measured by
+> `gamut_artifact_gpu_tests`, and anything we have not fixed is listed with its number.
+
+Status: audit and suite in place (2026-12-25); fixes D1-D5 merged; open items in "Remaining".
+The standard this work holds itself to is in [IMAGE_QUALITY_STANDARD.md](IMAGE_QUALITY_STANDARD.md).
+
+## Running it
+
+```
+cmake --build build --target gamut_artifact_gpu_tests
+GAMUT_REQUIRE_GPU=1 ./build/bin/gamut_artifact_gpu_tests             # CI pair: High native, Low half scale
+GAMUT_ARTIFACT_CONFIGS=full ./build/bin/gamut_artifact_gpu_tests    # Low/Medium/High/Ultra x native/half
+python3 tools/render/artifact_report.py build/test_output/artifacts/artifacts.json          # summary
+python3 tools/render/artifact_report.py BASELINE.json CURRENT.json --fail-on-regression     # gate
+```
+
+Each run writes `test_output/artifacts/artifacts.json` (schema `gamut.artifacts.v1`: one record per scene,
+variant, preset and render scale, with the device string and `GAMUT_REVISION`) and one PNG strip per case
+(output frames next to the reference). Baselines are in `tests/render/artifact/baselines/`. The report refuses
+to gate across devices. On the Kaggle T4: `gamut compute submit engine.test --param artifact_configs=full ...`
+(the worker tags results with `nvidia-smi` GPU and driver and returns `artifacts.json`).
+
+The suite is in `tests/render/gpu_artifact_tests.cpp` (scenes), `tests/render/artifact/artifact_harness.*`
+(renderer rig, supersampled reference, recording) and `tests/render/artifact/artifact_metrics.hpp` (metrics,
+unit-tested on synthetic images in `tests/render/artifact_metrics_tests.cpp`, part of `gamut_render_tests`).
+It reuses the GPU test fixture (`GAMUT_REQUIRE_GPU_OR_SKIP`, `GAMUT_GPU_DRIVER`) and the real `SceneRenderer`;
+no scene is rendered with a test-only path.
+
+## Method
+
+- **Reference.** Every scene is rendered a second time by a separate renderer at 4x the width and height,
+  TAA and all temporal features off, and box-filtered 4x4 in linear light to the test size. Metrics are distances
+  to that reference in display (sRGB, 0-255) units unless stated. The reference is not perfect (4x4 box filter,
+  mip selection of the bigger target), so some metrics have a non-zero floor; before/after comparisons use the
+  same reference.
+- **Resolution.** 128x128 output (a quarter of 512x512 references), small enough for lavapipe CI and still
+  several pixels per feature.
+- **Configurations.** The engine's quality presets (`QualityTier` Low, Medium, High, Ultra) applied through the
+  same settings the runtime uses, at render scale 1.0 and 0.5 (Low at 0.5 switches to TAAU, ADR-0188). Only SSAO,
+  bloom, auto exposure and contact shadows are turned off, so the numbers isolate anti-aliasing and history.
+- **Legacy toggles.** Each fix that changes behaviour keeps the old path behind a setting
+  (`taa_cut_detection`, `alpha_tested_motion`, `taa_lock_luma_ratio = 0`), and the suite runs both, so
+  before/after is measured in the same binary. D4 and D5 (shader-only) are compared against the baseline run of
+  the previous revision instead.
+- **Performance.** Per-pass GPU time from SDL_GPU timestamps where the build has them (SDL preview builds,
+  ADR-0500; `perf.gpu_ms_median`, -1 when unavailable, as on lavapipe), CPU wall time per frame, and texture and
+  buffer memory of the renderer (`mem.texture_mb`, `mem.buffer_mb`).
+
+### Metrics
+
+| Metric | Meaning |
+|---|---|
+| `ghost_mae`, `ghost_max`, `ghost_energy` | Error in the **trail region** (pixels a moving object covered in recent frames but no longer covers, two-pixel dilation removed); energy is the residue relative to the object's own contrast |
+| `object_mae` | Error on the moving object itself (smearing, or no reconstruction without motion vectors) |
+| `static_mae` | Error on pixels nothing ever covered: the converged baseline of the scene |
+| `revealed_mae`, `revealed_max` | Disocclusion residue: error where a moving occluder uncovered the background |
+| `coverage_ratio`, `bar_coverage_ratio` | Energy of sub-pixel features (fence wires) relative to the reference; 1.0 is correct, below 1 thin features fade |
+| `flicker_mean`, `flicker_p99`, `flicker_step` | Per-pixel standard deviation and mean frame-to-frame step on a still camera (shimmer) |
+| `pan_edge_mae`, `pan_error_step(_p99)` | Error and frame-to-frame change of the error while the camera pans (temporal stair-stepping, popping) |
+| `lock_excess_f1/f3/f6`, `lock_ghost_max_f3` | Extra error on thin-feature pixels 1, 3, 6 frames after the background behind them changed, over the converged error |
+| `leak_f0/f1/f3` | After a camera cut: mean difference to a run with an explicit `reset_history()` where the two shots differ. 0 = no trace of the previous shot |
+| `cut_mae_f0/f1/f3`, `converged_mae`, `prev_shot_f*` | Error after the cut; fraction of pixels closer to the previous shot's reference than to the new one's (aliasing in a history-less frame inflates it, so `leak` is the gate) |
+| `detail_ratio_near/far` | Laplacian energy of a fine texture relative to the reference, near and far: below 1 = softness |
+| `psnr`, `ssim` | Whole-image, converged |
+
+## Audit
+
+What was inspected: `engine/render/shaders/taa.frag`, `taa_upscale.frag` (TAA and TAAU), FXAA and MSAA selection
+(ADR-0152, ADR-0188), the motion-vector pass and its batching in `scene_renderer.cpp`, the depth-history
+disocclusion test (ADR-0147), thin-feature locks (ADR-0148), the reactive mask (ADR-0143), the planar reflection and
+SSR history (ADR-0199, ADR-0250, ADR-0260), the runtime's camera extraction (`engine/runtime/src/scene_rendering.cpp`),
+the existing GPU tests that cover TAA (`gpu: taa keeps sub-pixel wires`, the reference-scene FLIP tests) and
+[KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+
+Confirmed by measurement (severity: High = visible in normal play on default presets; Medium = specific content
+or camera; Low = minor or edge case):
+
+| ID | Problem | Severity | Evidence before the fix | Status |
+|---|---|---|---|---|
+| D1 | Camera cuts blend the previous shot into the new one. The renderer had no cut detection; only an explicit `reset_history()` helped, and the runtime never called it when the active camera changed | High | `leak_f0` 9.6 (High) / 9.6 (Low half) of 255 mean on the changed pixels, still 6.5 / 7.8 three frames later | Fixed for camera-entity changes and large jumps; see D1 |
+| D2 | Alpha-tested draws (foliage, fences, cut-outs) wrote no motion vectors, so moving alpha-tested geometry was reprojected with camera motion only and smeared | High | moving cut-out `object_mae` 60.1 (High) / 60.6 (Low half) vs 3.3 / 5.2 for the same object opaque | Fixed |
+| D3 | Thin-feature locks keep unclipped history even when the scene behind the wire changes (light off, untracked object leaving), so the old background ghosts on the wire for the lock's lifetime | Medium | `lock_excess_f3` 30.8 / 30.3, `lock_ghost_max_f3` 155 / 167 | Reduced |
+| D4 | Depth disocclusion was disabled for orthographic cameras (the linear-depth decode assumed perspective), so surfaces uncovered by a moving occluder kept the occluder's history | Medium (2D/isometric/CAD views) | ortho `revealed_mae` 4.8 / 9.3, `revealed_max` 109-127, vs perspective 0.37 / 2.5 | Reduced |
+| D5 | Behind moving objects the 3x3 farthest-depth disocclusion footprint finds background beside the object's trailing edge and keeps its history: a striped trail along the whole path on high-contrast backgrounds | High | tracked `ghost_mae` 29.1 / 46.8, `ghost_energy` 0.24 / 0.41 | Reduced; residual in "Remaining" |
+
+Measured and not (yet) fixed, see "Remaining": sub-pixel fence coverage, pan stair-stepping, distant texture
+softness, reflections of moving objects, glass and rain residue at low presets.
+
+## Fixes
+
+### D1: camera cuts
+
+- `RenderSettings::taa_cut_detection` (default on) resets history when the projection switches between
+  perspective and orthographic, the camera moves more than `taa_cut_distance` (10 m) or turns more than
+  `taa_cut_angle` (60 degrees) in one frame, or the field of view / ortho height changes by more than 1.5x.
+- `SceneRenderer::set_camera_source(id)`: a change of source id is a cut. The runtime passes the primary camera
+  entity, so switching cameras in a game or sequence is a cut without game code. `SceneStats::camera_cut` reports it.
+- Result: `cut_camera_source` leaks 0.000 at every configuration (bit-identical to an explicit reset);
+  `projection_switch` 0.000 (was 0.02 / 0.001: history was already mostly rejected).
+- Not caught automatically: a cut between two nearby shots with the same camera entity (the test's 41-degree,
+  3.8 m jump). Thresholds stay conservative because fast mouse turns reach that in one frame and must keep their
+  history; such cuts need `reset_history()` or a separate camera entity. This is the same contract FSR 2 and DLSS
+  have (a reset flag), with the common case automated.
+
+### D2: alpha-tested motion vectors
+
+Alpha-tested draws are now part of the motion-vector pass (`RenderSettings::alpha_tested_motion`, default on),
+batched separately with depth test Equal against the prepass so the cut-out's holes get no motion. Result in the
+table below: moving cut-out `object_mae` 60.1 to 26.4 (High), 60.6 to 40.4 (Low half). Its trail metric is higher
+than the legacy path (`ghost_mae` about 18 to 29 at High), partly because the legacy object was never reconstructed
+in the first place (a smeared object's smear counts as object error, not trail). This is a real trade, stated as
+such: the object itself improves by about 34 levels, the area behind it worsens by about 11. The residual trail is
+the D5 residual below.
+
+### D3: lock shading check
+
+A locked pixel keeps its unclipped history only while the history's luma stays within
+`taa_lock_luma_ratio` (1.5) of the current 3x3 range, and only while the ridge is visible this frame, so jitter
+phases that miss a sub-pixel wire keep the lock (FSR 2's "shading change" kill, reformulated without an extra lock
+luma target). The visibility condition matters: without it, any ratio cost 25 % of converged accuracy on the fence.
+Ratio sweep (High, `thin_lock`): 0 (off) `lock_excess_f3` 30.8 / converged 14.7; 4: 29.7 / 13.4; 2: 25.8 / 12.6;
+1.5: 19.4 / 9.4; 1.25: 18.5 / 9.1. 1.5 was chosen for margin against HDR specular noise.
+
+### D4: orthographic disocclusion
+
+The resolve's linear-depth decode now has an orthographic form (depth is linear in window depth), flagged by the
+sign of the tolerance uniform, with a fixed 1 % relative tolerance (the perspective FOV term does not apply).
+
+### D5: trailing edges of moving objects
+
+The depth history marks texels a moving object covered (negative lock channel). When the texel a surface
+reprojects to was one, the disocclusion footprint counts only the moving taps, so the background beside the object
+no longer vetoes the test. Locks read the lifetime as `max(g, 0)`.
+
+### Tried and rejected
+
+- Tent-filtering uncovered pixels (FSR 2-style spatial fallback for history-less pixels): tracked `ghost_mae`
+  23.3 to 34.6 (High), because the 4-texel checker is resolvable and the filter blurs it.
+- A per-pixel sample count (1/n accumulation for young history) packed into the depth history: no change on the
+  trail (23.3 to 23.1), converged `static_mae` 6.0 to 6.3. Diagnostics showed the trail is not stale history: forcing
+  full rejection wherever a mover was last frame left `ghost_mae` unchanged (23.37).
+
+## Results
+
+RESULTS_PLACEHOLDER
+
+## Remaining
+
+REMAINING_PLACEHOLDER
