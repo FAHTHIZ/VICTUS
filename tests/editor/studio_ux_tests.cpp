@@ -6307,3 +6307,75 @@ TEST_CASE("studio workspace: the Window menu lists every panel exactly once (aud
         CHECK(seen[i] == 1);
     }
 }
+
+TEST_CASE("studio find in files: search the project, open a match, replace in all files (ADR-1144)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    const sfs::path proj = h.dir / "Find";
+    REQUIRE(h.ed->create_project(proj, "Find", "3d").ok());
+    h.frames(2);
+    CHECK(std::string_view(editor::panel_title(editor::Panel::FindInFiles)) == "Find in Files");
+    sfs::create_directories(proj / "assets/gameplay");
+    {
+        std::ofstream f(proj / "assets/gameplay/door.luau", std::ios::binary);
+        f << "local speed = 2\nlocal SPEED_MAX = 9\nreturn { speed = speed }\n";
+    }
+    {
+        std::ofstream f(proj / "assets/gameplay/lift.luau", std::ios::binary);
+        f << "local speed = 4\n";
+    }
+
+    h.ed->open_find_in_files("speed");
+    CHECK(h.ed->panel_open(editor::Panel::FindInFiles));
+    auto& f = h.ed->find_in_files();
+    f.include = "*.luau";
+    REQUIRE(h.ed->run_find_in_files().ok());
+    REQUIRE(f.report);
+    CHECK(f.report->matches.size() == 5); // case folded: SPEED_MAX too
+    CHECK(f.report->files_matched == 2);
+    h.frames(2); // the panel draws its results
+
+    f.match_case = true;
+    f.whole_word = true;
+    REQUIRE(h.ed->run_find_in_files().ok());
+    CHECK(f.report->matches.size() == 4);
+    const auto& first = f.report->matches.front();
+    CHECK(first.file == "assets/gameplay/door.luau");
+    CHECK(first.line == 1);
+    CHECK(first.column == 7);
+
+    // Opening a script match lands in the Script Editor at its line.
+    REQUIRE(h.ed->studio_script_editor());
+    REQUIRE(h.ed->open_find_result(first).ok());
+    CHECK(h.ed->script_cursor("gameplay/door.luau").first == 1);
+
+    // A tab with unsaved edits is skipped; the other file is rewritten.
+    REQUIRE(h.ed->set_script_text("gameplay/door.luau", "local speed = 3\n").ok());
+    f.replacement = "velocity";
+    std::vector<std::string> skipped;
+    auto r = h.ed->replace_in_project(&skipped);
+    REQUIRE(r);
+    CHECK(r->replacements == 1);
+    REQUIRE(skipped.size() == 1);
+    CHECK(skipped.front() == "assets/gameplay/door.luau");
+    CHECK(*fs::read_text(proj / "assets/gameplay/lift.luau") == "local velocity = 4\n");
+
+    // Saved, the tab follows the rewritten file.
+    REQUIRE(h.ed->revert_script("gameplay/door.luau").ok());
+    r = h.ed->replace_in_project(&skipped);
+    REQUIRE(r);
+    CHECK(r->replacements == 3);
+    CHECK(skipped.empty());
+    sfs::last_write_time(proj / "assets/gameplay/door.luau", sfs::file_time_type::clock::now() + std::chrono::seconds(2));
+    h.ed->poll_script_files();
+    CHECK(h.ed->script_text("gameplay/door.luau") == "local velocity = 2\nlocal SPEED_MAX = 9\nreturn { velocity = velocity }\n");
+    CHECK(f.report->matches.empty());
+
+    // An invalid pattern is an error shown in the panel, not a crash.
+    f.regex = true;
+    f.query = "(";
+    CHECK_FALSE(h.ed->run_find_in_files().ok());
+    CHECK_FALSE(f.error.empty());
+    h.frames(1);
+}

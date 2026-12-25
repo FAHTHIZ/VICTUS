@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+// Find and replace in files (ADR-1144).
+#include "doctest.h"
+#include "gamut/core/text_search.hpp"
+
+#include <filesystem>
+#include <string>
+
+using namespace gamut;
+namespace ts = gamut::text_search;
+
+namespace {
+
+struct Folder {
+    fs::Path root;
+    Folder() {
+        root = std::filesystem::temp_directory_path() / ("gamut_text_search_" + std::to_string(std::hash<std::string>{}(
+                                                                                     std::to_string(reinterpret_cast<std::uintptr_t>(this)))));
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root);
+    }
+    ~Folder() {
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+    }
+    void put(const std::string& rel, std::string_view text) const {
+        std::filesystem::create_directories((root / rel).parent_path());
+        REQUIRE(fs::write_text_atomic(root / rel, text).ok());
+    }
+    [[nodiscard]] std::string get(const std::string& rel) const { return fs::read_text(root / rel).value(); }
+};
+
+ts::Options query(std::string q) {
+    ts::Options o;
+    o.query = std::move(q);
+    return o;
+}
+
+} // namespace
+
+TEST_CASE("text search: plain matches with lines, columns, case and whole words") {
+    const std::string text = "local Health = 10\r\nfunction Player:heal(n)\n    self.health += n -- healthy\n";
+    auto m = ts::find_in_text(text, query("health"), "player.luau");
+    REQUIRE(m.ok());
+    REQUIRE(m->size() == 3);
+    CHECK((*m)[0].file == "player.luau");
+    CHECK((*m)[0].line == 1);
+    CHECK((*m)[0].column == 7);
+    CHECK((*m)[0].length == 6);
+    CHECK((*m)[0].text == "local Health = 10"); // the \r is not part of the line
+    CHECK((*m)[1].line == 3);
+    CHECK((*m)[1].column == 10);
+    CHECK((*m)[2].column == 25);
+
+    auto o = query("health");
+    o.match_case = true;
+    CHECK(ts::find_in_text(text, o).value().size() == 2);
+    o.whole_word = true;
+    auto w = ts::find_in_text(text, o).value();
+    REQUIRE(w.size() == 1); // "healthy" is not the word
+    CHECK(w[0].line == 3);
+    CHECK(w[0].text_offset == 9);
+
+    // Non-overlapping, left to right; no match on an empty query or a multi-line one.
+    CHECK(ts::find_in_text("aaaa", query("aa")).value().size() == 2);
+    CHECK_FALSE(ts::find_in_text("x", query("")).ok());
+    CHECK_FALSE(ts::find_in_text("x", query("a\nb")).ok());
+}
+
+TEST_CASE("text search: regular expressions, invalid ones and long lines") {
+    auto o = query(R"re(emit\("(\w+)")re");
+    o.regex = true;
+    auto m = ts::find_in_text("self:emit(\"died\")\nself:EMIT(\"won\")\n", o);
+    REQUIRE(m.ok());
+    CHECK(m->size() == 2); // case-insensitive by default
+    o.match_case = true;
+    CHECK(ts::find_in_text("self:emit(\"died\")\nself:EMIT(\"won\")\n", o).value().size() == 1);
+
+    auto bad = query("(unclosed");
+    bad.regex = true;
+    const auto st = ts::validate(bad);
+    REQUIRE_FALSE(st.ok());
+    CHECK(st.error().message.find("invalid regular expression") != std::string::npos);
+
+    auto empty = query("x*"); // empty matches are not reported
+    empty.regex = true;
+    CHECK(ts::find_in_text("abc", empty).value().empty());
+
+    const std::string line = std::string(5000, 'a') + "needle" + std::string(5000, 'b');
+    auto l = ts::find_in_text(line, query("needle")).value();
+    REQUIRE(l.size() == 1);
+    CHECK(l[0].column == 5001);
+    CHECK(l[0].text.size() <= 410);
+    CHECK(l[0].text.substr(l[0].text_offset, 6) == "needle");
+}
+
+TEST_CASE("text search: files under a folder, skipping binaries, derived folders and big files") {
+    Folder f;
+    f.put("scripts/b.luau", "print('coin')\n");
+    f.put("scripts/a.luau", "-- coin counter\nlocal coins = 0\n");
+    f.put("scenes/level.vscene", "{\"name\": \"Coin\"}\n");
+    f.put(".gamut/cache/x.json", "coin");      // derived data
+    f.put("build/out.txt", "coin");            // the project's build output
+    f.put("assets/build/notes.txt", "coin");   // a nested folder named build is content
+    f.put("scripts/.a.luau.vbak1", "coin");    // save backups
+    f.put("big.txt", std::string(2000, 'x') + "coin");
+    std::string binary = "coin";
+    binary.push_back('\0');
+    f.put("image.png", binary);
+
+    auto o = query("coin");
+    o.max_file_bytes = 1000;
+    auto r = ts::find_in_files(f.root, o);
+    REQUIRE(r.ok());
+    std::vector<std::string> files;
+    for (const auto& m : r->matches) files.push_back(m.file);
+    CHECK(files == std::vector<std::string>{"assets/build/notes.txt", "scenes/level.vscene", "scripts/a.luau", "scripts/a.luau",
+                                            "scripts/b.luau"});
+    CHECK(r->files_matched == 4);
+    CHECK(r->files_skipped == 2); // big.txt, image.png
+    CHECK_FALSE(r->truncated);
+
+    o.include = {"*.luau"};
+    CHECK(ts::find_in_files(f.root, o).value().matches.size() == 3);
+    o.include = {"vscene", "LUAU"};
+    CHECK(ts::find_in_files(f.root, o).value().matches.size() == 4);
+    o.include.clear();
+    o.max_matches = 2;
+    auto t = ts::find_in_files(f.root, o).value();
+    CHECK(t.matches.size() == 2);
+    CHECK(t.truncated);
+
+    std::atomic<bool> stop{true};
+    auto c = ts::find_in_files(f.root, o, &stop);
+    REQUIRE_FALSE(c.ok());
+    CHECK(c.error().code == ErrorCode::Cancelled);
+    CHECK_FALSE(ts::find_in_files(f.root / "missing", o).ok());
+}
+
+TEST_CASE("text search: replace in text and in files") {
+    std::size_t n = 0;
+    CHECK(ts::replace_in_text("Coin coin\r\ncoins\n", query("coin"), "gem", &n).value() == "gem gem\r\ngems\n");
+    CHECK(n == 3);
+    auto word = query("coin");
+    word.whole_word = true;
+    CHECK(ts::replace_in_text("coin coins", word, "gem").value() == "gem coins");
+    auto re = query(R"re(emit\("(\w+)"\))re");
+    re.regex = true;
+    CHECK(ts::replace_in_text("emit(\"died\") emit(\"won\")", re, "send(\"on_$1\") $$").value() ==
+          "send(\"on_died\") $ send(\"on_won\") $");
+
+    Folder f;
+    f.put("a.luau", "coin\n");
+    f.put("b.luau", "coin coin\n");
+    f.put("c.luau", "gem\n");
+    auto r = ts::replace_in_files(f.root, query("coin"), "gem", {"b.luau", "c.luau"});
+    REQUIRE(r.ok());
+    CHECK(r->files == std::vector<std::string>{"b.luau"});
+    CHECK(r->replacements == 2);
+    CHECK(f.get("a.luau") == "coin\n"); // not in the list
+    CHECK(f.get("b.luau") == "gem gem\n");
+    r = ts::replace_in_files(f.root, query("coin"), "gem");
+    REQUIRE(r.ok());
+    CHECK(r->files == std::vector<std::string>{"a.luau"});
+    CHECK(f.get("a.luau") == "gem\n");
+}

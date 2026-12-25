@@ -85,6 +85,14 @@ A `.vgraph` file is a script made of nodes instead of text (Assets > New Visual 
 - Comments: right-click the canvas > Add Comment Here, or right-click a node > Add Comment Around. Drag a frame's header to move it and every node inside it; drag its corner to resize it. Edit the text and colour in the side panel.
 - Breakpoints: select a node and press F9 (or right-click > Toggle Breakpoint). A red dot marks it. In Play mode the game stops before the node runs, the node gets a yellow outline and arrow, and the values on its pins and the graph's variables appear on the canvas and in the side panel. Continue (F5) or step (F10) in the Script Debugger.
 
+### Finding text in the project
+
+Edit > Find in Files (Ctrl+Shift+F) searches every text file of the project: scripts, shaders, scenes, prefabs, visual scripts, string tables and `.meta` files. Type the text and press Enter. Aa matches case, W matches whole words only, and `.*` reads the query as a regular expression (ECMAScript syntax, one line at a time). "Files to include" narrows the search to patterns such as `*.luau, *.vscene`. Results are grouped by file; click one to open a script or shader in the Script Editor at that line, or to select the asset in the Assets panel.
+
+Replace All rewrites every listed match after asking first. With a regular expression, `$1` and `$&` in the replacement insert a group or the whole match. Scripts with unsaved edits in the Script Editor and the open scene with unsaved changes are skipped (save them and replace again); the open scene without changes is reopened from the rewritten file. The `.gamut` and `build` folders, dot folders, binary files and files over 8 MiB are not searched, and one search stops at 5,000 matches.
+
+From a terminal, `gamut find <project> <text>` prints the same matches as `file:line:column: text` (exit code 0 with matches, 1 without, 2 on an error). `--regex`, `--case`, `--word`, `--include "*.luau"` and `--max N` work as in the panel, and `--json` prints them as JSON. `--replace TEXT` shows what would change; add `--write` to rewrite the files.
+
 ### Debugging scripts
 
 In the Studio, open Window > Script Debugger (it is part of the Scripting and Debugging layouts). Pick a script, click a line number to set a breakpoint, and press Play. When a script reaches it, the game stops and the panel shows the line, the call stack, locals and upvalues (expand tables), watches and an evaluate box for the selected frame. Continue with F5, Step Over with F10, Step Into with F11 and Step Out with Shift+F11; Stop Game ends play once the stopped call returns. The Breakpoints tab adds conditions and log messages. "Break on errors" stops on script errors before they unwind. The rest of the Studio is read-only while stopped. Breakpoints are saved in the project's `.gamut/breakpoints.json`.

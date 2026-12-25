@@ -743,6 +743,7 @@ void Editor::draw_workspace(float) {
     draw_gameplay_panel();
     draw_version_control_panel();
     draw_test_runner();
+    draw_find_in_files();
     draw_frame_debugger();
     draw_plugins_panel();
     draw_plugin_panels();
@@ -856,6 +857,9 @@ void Editor::draw_menu_bar() {
             ImGui::EndMenu();
         }
         ImGui::Separator();
+        if (ImGui::MenuItem("Find in Files...", shortcuts_.label(ShortcutAction::FindInFiles).c_str(), false, project_.has_value()))
+            open_find_in_files();
+        kit::tooltip("Search every script, scene and text file of the project, and replace in all of them");
         if (ImGui::MenuItem("Undo History", nullptr, show_history_)) show_panel(Panel::History);
         ImGui::Separator();
         if (ImGui::MenuItem("Project Settings...", nullptr, show_project_settings_)) show_panel(Panel::ProjectSettings);
@@ -3534,6 +3538,10 @@ void Editor::handle_shortcuts() {
     const bool editing = play_state_ == PlayState::Editing;
     if (shortcut_pressed(ShortcutAction::CommandPalette)) {
         open_command_palette();
+        return;
+    }
+    if (project_ && shortcut_pressed(ShortcutAction::FindInFiles)) {
+        open_find_in_files();
         return;
     }
     if (shortcut_pressed(ShortcutAction::ZoomIn)) step_ui_scale(1);
