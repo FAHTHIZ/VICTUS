@@ -6582,3 +6582,44 @@ TEST_CASE("studio script navigation: go to definition, references and rename (AD
     CHECK_FALSE(h.ed->rename_script_symbol("scripts/mover.luau", 2, 8, "local").ok());   // a keyword
     h.frames(2);
 }
+
+TEST_CASE("studio script hover documentation and signature help (ADR-1150)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Docs", "Docs", "empty").ok());
+    const sfs::path proj = h.ed->project()->root();
+    sfs::create_directories(proj / "assets/scripts");
+    const std::string src = "local M = {}\n"
+                            "function M:update(dt)\n"
+                            "    local p = scene.find(\"Player\")\n"
+                            "    self.entity:set(\"Light\", {intensity = 2}, \n"
+                            "end\n"
+                            "return M\n";
+    REQUIRE(fs::write_text_atomic(proj / "assets/scripts/docs.luau", src).ok());
+    REQUIRE(h.ed->edit_in_studio("scripts/docs.luau").ok());
+    h.frames(1);
+
+    const script::ApiDoc* d = h.ed->script_doc_at("scripts/docs.luau", 3, 22);
+    REQUIRE(d != nullptr);
+    CHECK(d->symbol == "scene.find");
+    const script::ApiDoc* cb = h.ed->script_doc_at("scripts/docs.luau", 2, 13);
+    REQUIRE(cb != nullptr);
+    CHECK(cb->symbol == "M:update");
+    CHECK(h.ed->script_doc_at("scripts/docs.luau", 1, 3) == nullptr); // `local`
+    CHECK(h.ed->script_doc_at("missing.luau", 1, 1) == nullptr);
+
+    // Inside the table argument of entity:set: the second parameter.
+    REQUIRE(h.ed->set_script_cursor("scripts/docs.luau", 4, 31).ok());
+    h.frames(1);
+    script::SignatureHelp s = h.ed->script_signature_help("scripts/docs.luau");
+    REQUIRE(s.doc != nullptr);
+    CHECK(s.doc->symbol == "entity:set");
+    CHECK(s.argument == 1);
+    CHECK(s.parameter == "fields");
+    REQUIRE(h.ed->set_script_cursor("scripts/docs.luau", 5, 1).ok());
+    h.frames(1);
+    CHECK(h.ed->script_signature_help("scripts/docs.luau").doc == nullptr);
+    h.frames(2);
+}

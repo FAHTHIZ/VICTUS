@@ -41,6 +41,55 @@ std::size_t glyph_to_byte(std::string_view line, std::size_t glyph) {
     }
     return b;
 }
+// A reference description without Markdown: code spans lose their backticks, links keep their text.
+std::string plain_markdown(std::string_view md) {
+    std::string out;
+    out.reserve(md.size());
+    for (std::size_t i = 0; i < md.size(); ++i) {
+        const char c = md[i];
+        if (c == '`') continue;
+        if (c == ']' && i + 1 < md.size() && md[i + 1] == '(') {
+            const std::size_t close = md.find(')', i);
+            if (close != std::string_view::npos) {
+                i = close;
+                continue;
+            }
+        }
+        if (c == '[' && md.find("](", i) != std::string_view::npos) continue;
+        if (c == '*' && i + 1 < md.size() && md[i + 1] == '*') {
+            ++i;
+            continue;
+        }
+        out += c;
+    }
+    return out;
+}
+
+void draw_api_doc(const script::ApiDoc& doc, std::string_view active = {}) {
+    // `active` is a view into doc.signature (SignatureHelp::parameter).
+    const std::string_view sig = doc.signature;
+    const char* b = sig.data();
+    if (!active.empty() && active.data() >= b && active.data() + active.size() <= b + sig.size()) {
+        const auto off = static_cast<std::size_t>(active.data() - b);
+        ImGui::TextUnformatted(b, b + off);
+        ImGui::SameLine(0, 0);
+        ImGui::PushStyleColor(ImGuiCol_Text, tk::kInfo);
+        ImGui::TextUnformatted(active.data(), active.data() + active.size());
+        ImGui::PopStyleColor();
+        ImGui::SameLine(0, 0);
+        ImGui::TextUnformatted(active.data() + active.size(), b + sig.size());
+    } else {
+        ImGui::TextUnformatted(b, b + sig.size());
+    }
+    if (!doc.text.empty()) {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 32.0f);
+        ImGui::PushStyleColor(ImGuiCol_Text, tk::kTextMuted);
+        ImGui::TextUnformatted(plain_markdown(doc.text).c_str());
+        ImGui::PopStyleColor();
+        ImGui::PopTextWrapPos();
+    }
+}
+
 std::size_t byte_to_glyph(std::string_view line, std::size_t byte) {
     std::size_t g = 0;
     for (std::size_t b = 0; b < byte && b < line.size(); ++b)
@@ -148,6 +197,9 @@ struct Editor::ScriptEditorState {
     int nav_line{0}, nav_column{0};
     std::string rename_text, rename_error;
     bool show_problems{true};
+    // Hover documentation (ADR-1150): the glyph under the mouse and since when it has been there.
+    TextEditor::DocPos hover_pos{};
+    double hover_since{0};
 
     const std::set<std::string>& script_api() {
         if (!api_loaded) {
@@ -685,7 +737,45 @@ void Editor::draw_script_editor() {
         cur->focus = false;
     }
     cur->editor.Render("##text", ImVec2(0, -(status_h + list_h)));
+    const bool text_hovered = ImGui::IsItemHovered();
     st.sync(*cur);
+
+    // Hover documentation and signature help for engine functions (ADR-1150).
+    if (cur->luau) {
+        bool hover_shown = false;
+        const ImVec2 mouse = ImGui::GetMousePos();
+        if (text_hovered && !ImGui::IsAnyMouseDown() && cur->editor.IsMousePosOverGlyph(mouse)) {
+            const TextEditor::DocPos at = cur->editor.GetDocPosAtMousePos(mouse);
+            if (at.line != st.hover_pos.line || at.index != st.hover_pos.index) {
+                st.hover_pos = at;
+                st.hover_since = now_seconds();
+            } else if (now_seconds() - st.hover_since > 0.45) {
+                const std::string text = cur->editor.GetLineText(at.line);
+                if (const script::ApiDoc* d = script::api_doc_at(text, static_cast<int>(glyph_to_byte(text, at.index)) + 1)) {
+                    if (ImGui::BeginTooltip()) {
+                        draw_api_doc(*d);
+                        ImGui::EndTooltip();
+                    }
+                    hover_shown = true;
+                }
+            }
+        } else {
+            st.hover_since = now_seconds();
+        }
+        if (!hover_shown && script_editor_focused_ && !cur->editor.AnyCursorHasSelection()) {
+            const auto p = cur->editor.GetMainCursorPosition();
+            const std::string text = cur->editor.GetLineText(p.line);
+            const script::SignatureHelp h = script::signature_help_at(text, static_cast<int>(glyph_to_byte(text, p.index)) + 1);
+            if (h.doc) {
+                const ImVec2 caret = cur->editor.DocPos2ScreenPos(p);
+                ImGui::SetNextWindowPos(ImVec2(caret.x, caret.y - 2.0f), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+                if (ImGui::BeginTooltip()) {
+                    draw_api_doc(*h.doc, h.parameter);
+                    ImGui::EndTooltip();
+                }
+            }
+        }
+    }
 
     // Problems of this file.
     if (list_h > 0 && ImGui::BeginChild("##problems", ImVec2(0, list_h), ImGuiChildFlags_Borders)) {
@@ -806,6 +896,24 @@ void Editor::draw_script_editor() {
         ImGui::EndPopup();
     }
     ImGui::End();
+}
+
+// ---- hover documentation and signature help (ADR-1150) ---------------------------------------------
+
+const script::ApiDoc* Editor::script_doc_at(std::string_view file, int line, int column) const {
+    if (!script_editor_ || line < 1) return nullptr;
+    auto* t = script_editor_->find(file);
+    if (!t || !t->luau) return nullptr;
+    return script::api_doc_at(t->editor.GetLineText(static_cast<std::size_t>(line - 1)), column);
+}
+
+script::SignatureHelp Editor::script_signature_help(std::string_view file) const {
+    if (!script_editor_) return {};
+    auto* t = script_editor_->find(file);
+    if (!t || !t->luau) return {};
+    const auto [line, column] = script_cursor(file);
+    if (line < 1) return {};
+    return script::signature_help_at(t->editor.GetLineText(static_cast<std::size_t>(line - 1)), column);
 }
 
 // ---- symbol navigation (ADR-1149) ----------------------------------------------------------------
