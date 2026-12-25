@@ -25,7 +25,7 @@ Inputs: `docs/images/studio-*.jpg` (CI captures at 1600x900, Xvfb + lavapipe, `.
   7. Data tables and curve assets
   8. Per-draw frame debugger (done, ADR-1156; remote trace download open)
   9. Device simulator
-  10. Blender `.blend` import/live-link
+  10. Blender `.blend` import/live-link (import and Send to Gamut done, ADR-1157; live link open)
 
 ---
 

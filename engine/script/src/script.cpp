@@ -378,6 +378,8 @@ void open_gamut_libs(lua_State* L) {
     register_lib(L, "save", save_fns);
     const luaL_Reg data_fns[] = {{"get", data_get}, {"rows", data_rows}, {"keys", data_keys}, {"columns", data_columns}, {nullptr, nullptr}};
     register_lib(L, "data", data_fns);
+    const luaL_Reg curve_fns[] = {{"eval", curve_eval}, {"sample", curve_sample}, {"range", curve_range}, {"channels", curve_channels}, {nullptr, nullptr}};
+    register_lib(L, "curve", curve_fns);
     lua_pushcfunction(L, log_info, "print");
     lua_setglobal(L, "print");
     lua_pushcfunction(L, script_require, "require");

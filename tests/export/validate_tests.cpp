@@ -507,3 +507,22 @@ TEST_CASE("validate: data tables must parse and asset cells must exist (ADR-1153
     CHECK(broken->category == player::Category::DataTable);
     CHECK(std::string(player::to_string(player::Category::DataTable)) == "data table");
 }
+
+TEST_CASE("validate: curve assets must parse (ADR-1158)") {
+    TempDir tmp("gamut_validate_curve");
+    const fs::Path dir = tmp.path / "game";
+    auto created = project::Project::create(dir, "Curves", "3d");
+    REQUIRE(created.ok());
+    const fs::Path assets = dir / "assets";
+    REQUIRE(fs::write_text_atomic(assets / "curves" / "ok.vcurve", "{\"channels\": [{\"keys\": [{\"t\": 0, \"v\": 1}]}]}\n").ok());
+    REQUIRE(fs::write_text_atomic(assets / "curves" / "bad.vcurve", "{\"channels\": [{\"keys\": [{\"t\": 0, \"v\": 1, \"interp\": \"bounce\"}]}]}\n").ok());
+    auto r = player::validate_project(*created);
+    REQUIRE(r.ok());
+    for (const auto& d : r->diagnostics) MESSAGE(d.line());
+    const auto* bad = find(*r, "curves/bad.vcurve: channel 1 key 1: unknown interp 'bounce'");
+    REQUIRE(bad);
+    CHECK(bad->category == player::Category::Curve);
+    CHECK(bad->severity == player::Severity::Error);
+    CHECK_FALSE(find(*r, "curves/ok.vcurve"));
+    CHECK(std::string(player::to_string(player::Category::Curve)) == "curve");
+}

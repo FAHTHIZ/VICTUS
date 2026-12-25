@@ -29,6 +29,7 @@ gamut_add_module(script
         src/bind_render.cpp
         src/bind_cvar.cpp
         src/bind_data.cpp
+        src/bind_curve.cpp
         src/bind_mesh.cpp
         src/bind_net.cpp
         src/bind_world.cpp

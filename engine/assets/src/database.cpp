@@ -240,6 +240,7 @@ AssetKind kind_for_extension(std::string_view extension) noexcept {
     if (e == ".vanim") return AssetKind::AnimController;
     if (e == ".vdlg") return AssetKind::Dialogue; // screenplay (ADR-0351)
     if (e == ".vtable") return AssetKind::DataTable; // CSV with typed columns (ADR-1153)
+    if (e == ".vcurve") return AssetKind::Curve;     // keyed float channels (ADR-1158)
     if (e == ".wav" || e == ".ogg" || e == ".mp3" || e == ".flac") return AssetKind::Audio;
     return AssetKind::Unknown;
 }

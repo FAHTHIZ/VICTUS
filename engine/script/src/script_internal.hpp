@@ -21,6 +21,7 @@
 #include "gamut/core/profiler.hpp"
 #include <unordered_set>
 #include "gamut/gameplay/capture.hpp"
+#include "gamut/gameplay/curve.hpp"
 #include "gamut/gameplay/data_table.hpp"
 #include "gamut/gameplay/dialogue.hpp"
 #include "gamut/audio/audio.hpp"
@@ -302,6 +303,12 @@ struct ScriptHost::Impl {
         std::shared_ptr<const gameplay::DataTable> table;
     };
     std::unordered_map<std::string, DataTableEntry> data_tables;
+    // Curve assets behind `curve.*` (ADR-1158), cached the same way.
+    struct CurveEntry {
+        std::filesystem::file_time_type mtime{};
+        std::shared_ptr<const gameplay::Curve> curve;
+    };
+    std::unordered_map<std::string, CurveEntry> curves;
     gameui::Localization& loc() {
         if (!localization) {
             localization = options.assets_root.empty()
@@ -1017,6 +1024,11 @@ int data_get(lua_State* L);
 int data_rows(lua_State* L);
 int data_keys(lua_State* L);
 int data_columns(lua_State* L);
+// bind_curve.cpp
+int curve_eval(lua_State* L);
+int curve_sample(lua_State* L);
+int curve_range(lua_State* L);
+int curve_channels(lua_State* L);
 int save_available(lua_State* L);
 int save_version(lua_State* L);
 int save_write(lua_State* L);
