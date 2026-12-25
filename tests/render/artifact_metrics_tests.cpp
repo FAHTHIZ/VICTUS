@@ -3,7 +3,7 @@
 // suite's numbers are only as trustworthy as these functions, so each is checked on synthetic
 // images whose correct answer is known.
 #include "artifact/artifact_metrics.hpp"
-#include <doctest/doctest.h>
+#include "doctest.h"
 
 using namespace gamut::artifact;
 
@@ -54,7 +54,7 @@ TEST_CASE("artifact metrics: flicker separates a static from a shimmering sequen
     std::vector<Frame> still, shimmer;
     for (int i = 0; i < 6; ++i) {
         still.push_back(stripes(32, 8, 2, 0));
-        shimmer.push_back(stripes(32, 8, 2, i % 2)); // every pixel flips each frame
+        shimmer.push_back(stripes(32, 8, 2, (i % 2) * 2)); // every pixel flips each frame
     }
     const Mask m = full_mask(still[0]);
     CHECK(flicker(still, m).mean == doctest::Approx(0.0));
