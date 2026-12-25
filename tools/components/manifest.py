@@ -79,6 +79,25 @@ def main(argv):
         for p in m.get("paths", []) + m.get("tests", []):
             if not (ROOT / p).exists():
                 errors.append(f"{name}: path {p} does not exist")
+    # Files a module's CMakeLists.txt reads from outside engine/<module> must be in a folder the
+    # module, one of its dependencies or "always" downloads, or a sparse checkout cannot build it.
+    always = data.get("always", [])
+    for name in on_disk:
+        if name not in modules:
+            continue
+        closure, stack = set(), [name]
+        while stack:
+            m = stack.pop()
+            if m in closure or m not in modules:
+                continue
+            closure.add(m)
+            stack += modules[m].get("deps", [])
+        covered = list(always) + [p for m in closure for p in modules[m].get("paths", []) + modules[m].get("tests", [])]
+        text = (ROOT / "engine" / name / "CMakeLists.txt").read_text()
+        for ref in sorted(set(re.findall(r"\$\{PROJECT_SOURCE_DIR\}/([A-Za-z0-9_./-]+)", text))):
+            ref = ref.rstrip("/")
+            if not any(ref == c or ref.startswith(c.rstrip("/") + "/") for c in covered):
+                errors.append(f"{name}: CMakeLists.txt uses {ref}, which is not in its 'paths' (or a dependency's)")
     if mode == "update":
         MANIFEST.write_text(json.dumps(data, indent=2) + "\n")
         print(f"updated {MANIFEST.relative_to(ROOT)}")
