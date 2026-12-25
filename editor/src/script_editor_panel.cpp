@@ -736,7 +736,11 @@ void Editor::draw_script_editor() {
         cur->editor.SetFocus();
         cur->focus = false;
     }
-    cur->editor.Render("##text", ImVec2(0, -(status_h + list_h)));
+    {
+        // TextEditor lays text out on a fixed glyph grid ("#" width), so it needs a monospace font.
+        const kit::MonoFont mono;
+        cur->editor.Render("##text", ImVec2(0, -(status_h + list_h)));
+    }
     const bool text_hovered = ImGui::IsItemHovered();
     st.sync(*cur);
 

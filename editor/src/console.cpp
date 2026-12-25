@@ -227,7 +227,10 @@ void Editor::draw_console() {
             ImGui::SameLine(0, tk::kSpace2);
             ImGui::TextColored(tk::kTextMuted, "%s", r.category.c_str());
             ImGui::SameLine(0, tk::kSpace2);
-            ImGui::TextColored(col, "%s", r.message.c_str());
+            {
+                const kit::MonoFont mono; // log text: paths, numbers and stack traces line up
+                ImGui::TextColored(col, "%s", r.message.c_str());
+            }
             if (row.repeats > 1) {
                 ImGui::SameLine(0, tk::kSpace2);
                 kit::pill(std::format("x{}", row.repeats), ui::Tone::Neutral);

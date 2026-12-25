@@ -143,6 +143,22 @@ add_custom_command(OUTPUT ${_out}
     VERBATIM)
 set_source_files_properties(${_out} PROPERTIES OBJECT_DEPENDS ${_gamut_brand_mark})
 target_sources(gamut_editor_core PRIVATE ${_out})
+# JetBrains Mono (SIL OFL 1.1, third_party/fonts/jetbrains-mono): Studio's code and data font
+# (ADR-1160). Editor only, so exported games do not carry it.
+foreach(_sub "" -latin-ext -cyrillic -greek)
+    string(REPLACE "-" "_" _sym "kMono${_sub}")
+    set(_font ${PROJECT_SOURCE_DIR}/third_party/fonts/jetbrains-mono/JetBrainsMono-Regular${_sub}.ttf)
+    set(_out ${CMAKE_CURRENT_BINARY_DIR}/generated/mono_font${_sub}.cpp)
+    add_custom_command(OUTPUT ${_out}
+        COMMAND ${CMAKE_COMMAND} -DINPUT=${_font} -DOUTPUT=${_out}
+                -DSYMBOL=${_sym} -DNAMESPACE=gamut::editor::embedded -DMODE=${_gamut_preview_mode}
+                -P ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
+        DEPENDS ${_font} ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
+        COMMENT "Embedding JetBrainsMono-Regular${_sub}.ttf"
+        VERBATIM)
+    set_source_files_properties(${_out} PROPERTIES OBJECT_DEPENDS ${_font})
+    target_sources(gamut_editor_core PRIVATE ${_out})
+endforeach()
 # ImGuiColorTextEdit (MIT, third_party/imgui_color_text_edit) for the Script Editor
 # (ADR-0978): third-party code, built without Gamut warning flags.
 set(GAMUT_TEXT_EDIT_DIR ${PROJECT_SOURCE_DIR}/third_party/imgui_color_text_edit)

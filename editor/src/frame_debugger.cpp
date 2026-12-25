@@ -274,7 +274,10 @@ void Editor::draw_frame_debugger() {
             }
             if (p.culled) ImGui::PopStyleColor();
             ImGui::TableNextColumn();
-            if (const double ms = gpu_ms(p.name); ms >= 0) ImGui::Text("%.3f", ms);
+            if (const double ms = gpu_ms(p.name); ms >= 0) {
+                const kit::MonoFont mono;
+                ImGui::Text("%.3f", ms);
+            }
             else ImGui::TextColored(tk::kTextMuted, "-");
             ImGui::TableNextColumn();
             for (const render::GraphResourceUse& u : p.uses) {
