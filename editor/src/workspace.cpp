@@ -114,6 +114,8 @@ const char* window_id(Panel p) noexcept {
         return "Reference Viewer";
     case Panel::DataTableEditor:
         return "Data Table Editor";
+    case Panel::CurveEditor:
+        return "Curve Editor";
     case Panel::Count:
         break;
     }
@@ -196,6 +198,8 @@ const char* panel_hint(Panel p) noexcept {
         return "Edit scripts and shaders inside Studio: errors while you type, autocomplete for the engine API, breakpoints and hot reload on save";
     case Panel::DataTableEditor:
         return "Edit data tables (.vtable) as a grid of typed cells that scripts read by key";
+    case Panel::CurveEditor:
+        return "Shape curve assets (.vcurve): drag keys and tangents, pick presets and wrap modes; scripts sample them with curve.eval";
     case Panel::ReferenceViewer:
         return "A graph of the files that use an asset and the assets it uses; double-click a file to centre on it";
     case Panel::AssetAudit:
@@ -377,6 +381,8 @@ bool* Editor::panel_flag(Panel p) noexcept {
         return &show_reference_viewer_;
     case Panel::DataTableEditor:
         return &show_data_table_;
+    case Panel::CurveEditor:
+        return &show_curve_editor_;
     default:
         return nullptr;
     }
@@ -559,7 +565,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                   Panel::Profiler, Panel::Network, Panel::ScriptDebugger, Panel::AudioMixer, Panel::World, Panel::Systems, Panel::StringTables},
                  bottom);
         dock_all({Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::VersionControl, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face}, right);
-        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor}, center);
+        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor, Panel::CurveEditor}, center);
         break;
     }
     case Layout::LevelDesign: {
@@ -572,7 +578,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
             {Panel::Inspector, Panel::TerrainTools, Panel::TilePalette, Panel::MaterialEditor, Panel::InputActions},
             right);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
-        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor}, center);
+        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor, Panel::CurveEditor}, center);
         dock_all({Panel::Animation, Panel::Sequencer, Panel::Profiler, Panel::FrameDebugger, Panel::Network, Panel::AiDebugger, Panel::ScriptDebugger,
                   Panel::AudioMixer, Panel::Systems, Panel::AndroidDevice},
                  left_bottom);
@@ -594,7 +600,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                  bottom_right);
         dock(Panel::Place, left);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
-        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor}, center);
+        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor, Panel::CurveEditor}, center);
         break;
     }
     case Layout::Scripting: {
@@ -612,7 +618,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                  bottom);
         dock(Panel::Place, left_bottom);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
-        dock_all({Panel::ScriptEditor, Panel::GraphEditor, Panel::Viewport, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor}, center);
+        dock_all({Panel::ScriptEditor, Panel::GraphEditor, Panel::Viewport, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor, Panel::CurveEditor}, center);
         break;
     }
     case Layout::Debugging: {
@@ -630,7 +636,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all({Panel::Profiler, Panel::Systems}, bottom_right);
         dock(Panel::Place, left);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
-        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor}, center);
+        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor, Panel::CurveEditor}, center);
         break;
     }
     case Layout::Art:
@@ -657,7 +663,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                   Panel::Network, Panel::ScriptDebugger, Panel::Systems},
                  bottom);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::VersionControl}, right);
-        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor}, center);
+        dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor, Panel::CurveEditor}, center);
         break;
     }
     }
@@ -671,7 +677,7 @@ std::span<const Editor::WindowMenuGroup> Editor::window_menu_groups() {
         {"Content", {Panel::Place, Panel::AssetStore, Panel::ImportQueue, Panel::AssetAudit, Panel::ReferenceViewer}},
         {"Tools",
          {Panel::ScriptEditor, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face, Panel::AudioMixer, Panel::World,
-          Panel::Animation, Panel::Sequencer, Panel::GraphEditor, Panel::BehaviorTreeEditor, Panel::DataTableEditor, Panel::UiEditor, Panel::MaterialEditor,
+          Panel::Animation, Panel::Sequencer, Panel::GraphEditor, Panel::BehaviorTreeEditor, Panel::DataTableEditor, Panel::CurveEditor, Panel::UiEditor, Panel::MaterialEditor,
           Panel::TilePalette, Panel::TerrainTools, Panel::InputActions, Panel::Gameplay, Panel::StringTables, Panel::Plugins,
           Panel::ProjectSettings, Panel::History, Panel::VersionControl}},
         {"Debug",

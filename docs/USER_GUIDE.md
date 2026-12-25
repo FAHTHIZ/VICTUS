@@ -212,6 +212,8 @@ Curve assets (ADR-1158) hold values that change smoothly with something else: da
   {"name": "value", "keys": [{"t": 0, "v": 40}, {"t": 10, "v": 25}, {"t": 30, "v": 0, "interp": "linear"}]}]}
 ```
 
+Editing in Studio (ADR-1159): Assets > New Curve writes `curves/Curve.vcurve`, and double-clicking a `.vcurve` opens it in the Curve Editor. Click a channel name to edit it (the checkbox beside it shows or hides it), drag keys (Shift keeps the time, Ctrl the value), double-click to add a key on the curve (Ctrl+double-click: at the mouse), and drag the white handles of the selected key to set its slope (Alt gives the two sides different slopes). Right-click a key for its segment (Constant, Linear, Cubic) and tangent (Auto, Flat, User, Broken), or use the bar under the graph for exact numbers. Preset replaces the active channel with a linear, ease-in, ease-out, ease-in-out, bell or step shape; Before and After set the wrap modes; the mouse wheel zooms (Shift: time only, Ctrl: values only), middle-drag pans and F frames the keys. Sample at shows every channel's value at a time, Copy Lua copies the script call, and Undo/Redo (Ctrl+Z, Ctrl+Y) and Save (Ctrl+S) work as in the Data Table Editor.
+
 Scripts sample curves by assets-relative path: `curve.eval("curves/falloff", distance)` gives the first channel, `curve.eval(path, t, "g")` a named one and `curve.sample(path, t)` all of them as a table; `curve.range(path)` returns the first and last key time (see the [script reference](SCRIPT_REFERENCE.md#curve)). Edits to the file show up on the next call while the game runs, and `gamut check`, the Problems panel and export report a curve that does not parse.
 
 ### Rendering from scripts

@@ -1,0 +1,747 @@
+// SPDX-License-Identifier: Apache-2.0
+// Curve Editor (ADR-1159): `.vcurve` curve assets (ADR-1158) as a graph. Every channel is drawn
+// over the visible time range (dimmed outside its keys, where pre/post wrapping applies); keys
+// of the active channel are dragged, double-clicking adds one on the curve, the selected key's
+// tangent handles set its slopes (Alt breaks them), and a key panel below edits exact numbers,
+// segment and tangent modes. Presets, channels and wrap modes sit in the toolbar, edits have
+// their own undo, and saving writes the JSON a running game reloads on its next curve.* call.
+#include "gamut/editor/editor.hpp"
+#include "widgets.hpp"
+
+#include "gamut/core/fs.hpp"
+#include "gamut/ui/style.hpp"
+
+#include <imgui.h>
+#include <imgui_stdlib.h>
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+namespace gamut::editor {
+
+namespace tk = ui::tokens;
+namespace sfs = std::filesystem;
+using gameplay::Curve;
+using gameplay::CurveChannel;
+using gameplay::CurveInterp;
+using gameplay::CurveKey;
+using gameplay::CurveTangent;
+using gameplay::CurveWrap;
+
+namespace {
+
+constexpr std::size_t kUndoLimit = 200;
+constexpr float kSameTime = 1e-6f;
+constexpr float kPad = 12.0f;
+constexpr float kHandlePx = 44.0f;
+constexpr const char* kInterpLabels[] = {"Constant", "Linear", "Cubic"};
+constexpr const char* kTangentLabels[] = {"Auto", "Flat", "User", "Broken"};
+constexpr const char* kWrapLabels[] = {"Clamp", "Loop", "Ping-pong", "Offset"};
+constexpr const char* kPresetLabels[] = {"Linear", "Ease In", "Ease Out", "Ease In-Out", "Bell", "Step"};
+constexpr ImU32 kChannelColors[] = {IM_COL32(90, 210, 210, 255), IM_COL32(235, 95, 90, 255), IM_COL32(120, 210, 95, 255),
+                                    IM_COL32(95, 140, 240, 255), IM_COL32(230, 190, 80, 255), IM_COL32(200, 120, 230, 255)};
+
+ImU32 channel_color(const Curve& c, std::size_t i) {
+    // r/g/b/a and x/y/z channels take their usual colours; others cycle.
+    const std::string& n = c.channels[i].name;
+    if (n == "r" || n == "x") return kChannelColors[1];
+    if (n == "g" || n == "y") return kChannelColors[2];
+    if (n == "b" || n == "z") return kChannelColors[3];
+    if (n == "a" || n == "w") return IM_COL32(200, 200, 200, 255);
+    return kChannelColors[i % std::size(kChannelColors)];
+}
+
+float nice_step(float target) {
+    if (!(target > 0) || !std::isfinite(target)) return 1.0f;
+    const float p = std::pow(10.0f, std::floor(std::log10(target)));
+    for (float m : {1.0f, 2.0f, 5.0f})
+        if (m * p >= target) return m * p;
+    return 10.0f * p;
+}
+
+std::string fresh_channel(const Curve& c, std::string_view base) {
+    std::string name(base);
+    for (int i = 2; c.channel(name) != Curve::npos; ++i) name = std::format("{}_{}", base, i);
+    return name;
+}
+
+std::vector<CurveKey> preset_keys(Editor::CurvePreset p) {
+    using P = Editor::CurvePreset;
+    switch (p) {
+    case P::Linear: return {CurveKey{0, 0, CurveInterp::Linear}, CurveKey{1, 1, CurveInterp::Linear}};
+    case P::EaseIn: return {CurveKey{0, 0, CurveInterp::Cubic, CurveTangent::User, 0, 0}, CurveKey{1, 1, CurveInterp::Cubic, CurveTangent::User, 2, 2}};
+    case P::EaseOut: return {CurveKey{0, 0, CurveInterp::Cubic, CurveTangent::User, 2, 2}, CurveKey{1, 1, CurveInterp::Cubic, CurveTangent::User, 0, 0}};
+    case P::EaseInOut: return {CurveKey{0, 0}, CurveKey{1, 1}};
+    case P::Bell: return {CurveKey{0, 0}, CurveKey{0.5f, 1}, CurveKey{1, 0}};
+    case P::Step: return {CurveKey{0, 0, CurveInterp::Constant}, CurveKey{1, 1, CurveInterp::Constant}};
+    }
+    return {};
+}
+
+} // namespace
+
+// ---- document ------------------------------------------------------------------------------
+
+Status Editor::open_curve(std::string_view path) {
+    if (!db_) return make_error(ErrorCode::InvalidArgument, "no project is open");
+    const assets::AssetRecord* rec = db_->find_path(path);
+    if (!rec || rec->kind != assets::AssetKind::Curve) return make_error(ErrorCode::NotFound, std::format("{} is not a curve in the project", path));
+    if (cv_curve_ && cv_dirty_ && cv_path_ != rec->path)
+        return make_error(ErrorCode::InvalidArgument, std::format("{} has unsaved changes; save or revert it first", cv_path_));
+    cv_path_ = rec->path;
+    cv_curve_.reset();
+    cv_error_.clear();
+    cv_undo_.clear();
+    cv_redo_.clear();
+    cv_dirty_ = false;
+    cv_channel_ = 0;
+    cv_key_.reset();
+    cv_drag_.reset();
+    cv_hidden_ = 0;
+    cv_frame_ = true;
+    show_curve_editor_ = true;
+    show_panel(Panel::CurveEditor);
+    auto text = fs::read_text(db_->source_path(*rec));
+    if (!text) {
+        cv_error_ = text.error().message;
+        return make_error(text.error().code, std::format("{}: {}", rec->path, cv_error_));
+    }
+    auto c = gameplay::parse_curve(*text, rec->path);
+    if (!c) {
+        cv_error_ = c.error().message;
+        return make_error(ErrorCode::InvalidArgument, cv_error_);
+    }
+    cv_curve_ = std::move(*c);
+    return {};
+}
+
+Result<Uuid> Editor::create_curve(std::string_view relative_path) {
+    if (!db_) return make_error(ErrorCode::InvalidArgument, "no project is open");
+    std::string rel(relative_path);
+    if (rel.empty()) {
+        rel = "curves/Curve.vcurve";
+        for (int i = 2; sfs::exists(db_->assets_dir() / rel); ++i) rel = std::format("curves/Curve_{}.vcurve", i);
+    } else if (!rel.ends_with(gameplay::kCurveExtension)) {
+        rel += gameplay::kCurveExtension;
+    }
+    auto clean = fs::sanitize_relative(rel);
+    if (!clean) return std::move(clean).error();
+    const sfs::path file = db_->assets_dir() / *clean;
+    if (sfs::exists(file)) return make_error(ErrorCode::AlreadyExists, *clean + " already exists");
+    std::error_code ec;
+    sfs::create_directories(file.parent_path(), ec);
+    GAMUT_TRY_STATUS(fs::write_text_atomic(file, gameplay::write_curve(gameplay::default_curve())));
+    (void)db_->refresh();
+    const assets::AssetRecord* rec = db_->find_path(*clean);
+    if (!rec) return make_error(ErrorCode::IoError, "curve was written but not registered: " + *clean);
+    notify("Created curve " + *clean);
+    if (!cv_dirty_) GAMUT_TRY_STATUS(open_curve(rec->path));
+    return rec->uuid;
+}
+
+Status Editor::save_curve() {
+    if (!db_ || !cv_curve_) return make_error(ErrorCode::InvalidArgument, "no curve is open");
+    if (const auto problems = cv_curve_->problems(); !problems.empty())
+        return make_error(ErrorCode::InvalidArgument, std::format("{} not saved: {}", cv_path_, problems.front()));
+    const assets::AssetRecord* rec = db_->find_path(cv_path_);
+    if (!rec) return make_error(ErrorCode::NotFound, cv_path_ + " is no longer in the project");
+    GAMUT_TRY_STATUS(fs::write_text_atomic(db_->source_path(*rec), gameplay::write_curve(*cv_curve_)));
+    cv_dirty_ = false;
+    notify("Saved " + cv_path_);
+    return {};
+}
+
+void Editor::revert_curve() {
+    if (cv_path_.empty()) return;
+    cv_dirty_ = false;
+    const std::string path = cv_path_;
+    (void)open_curve(path);
+}
+
+void Editor::cv_checkpoint() {
+    if (!cv_curve_) return;
+    cv_undo_.push_back(*cv_curve_);
+    if (cv_undo_.size() > kUndoLimit) cv_undo_.erase(cv_undo_.begin());
+    cv_redo_.clear();
+    cv_dirty_ = true;
+}
+
+bool Editor::undo_curve() {
+    if (!cv_curve_ || cv_undo_.empty()) return false;
+    cv_redo_.push_back(std::move(*cv_curve_));
+    cv_curve_ = std::move(cv_undo_.back());
+    cv_undo_.pop_back();
+    cv_dirty_ = true;
+    cv_key_.reset();
+    cv_channel_ = std::min(cv_channel_, cv_curve_->channels.size() - 1);
+    return true;
+}
+
+bool Editor::redo_curve() {
+    if (!cv_curve_ || cv_redo_.empty()) return false;
+    cv_undo_.push_back(std::move(*cv_curve_));
+    cv_curve_ = std::move(cv_redo_.back());
+    cv_redo_.pop_back();
+    cv_dirty_ = true;
+    cv_key_.reset();
+    cv_channel_ = std::min(cv_channel_, cv_curve_->channels.size() - 1);
+    return true;
+}
+
+void Editor::set_curve_active_channel(std::size_t channel) noexcept {
+    if (!cv_curve_ || channel >= cv_curve_->channels.size() || channel == cv_channel_) return;
+    cv_channel_ = channel;
+    cv_key_.reset();
+    if (channel < 32) cv_hidden_ &= ~(1u << channel);
+}
+
+std::optional<std::size_t> Editor::curve_add_key(std::size_t channel, float time, std::optional<float> value) {
+    if (!cv_curve_ || channel >= cv_curve_->channels.size() || !std::isfinite(time)) return std::nullopt;
+    CurveChannel& ch = cv_curve_->channels[channel];
+    if (ch.keys.size() >= gameplay::kMaxCurveKeys) return std::nullopt;
+    cv_checkpoint();
+    CurveKey k;
+    k.time = time;
+    k.value = value.value_or(ch.evaluate(time));
+    const std::size_t i = ch.insert(k);
+    if (channel == cv_channel_) cv_key_ = i;
+    return i;
+}
+
+Result<std::size_t> Editor::curve_set_key(std::size_t channel, std::size_t index, const CurveKey& key) {
+    if (!cv_curve_ || channel >= cv_curve_->channels.size() || index >= cv_curve_->channels[channel].keys.size())
+        return make_error(ErrorCode::InvalidArgument, "no such key");
+    if (!std::isfinite(key.time) || !std::isfinite(key.value) || !std::isfinite(key.in_slope) || !std::isfinite(key.out_slope))
+        return make_error(ErrorCode::InvalidArgument, "key numbers must be finite");
+    CurveChannel& ch = cv_curve_->channels[channel];
+    for (std::size_t i = 0; i < ch.keys.size(); ++i)
+        if (i != index && std::abs(ch.keys[i].time - key.time) <= kSameTime)
+            return make_error(ErrorCode::InvalidArgument, std::format("another key is at time {:g}", key.time));
+    if (ch.keys[index] == key) return index;
+    cv_checkpoint();
+    ch.keys.erase(ch.keys.begin() + static_cast<std::ptrdiff_t>(index));
+    const std::size_t at = ch.insert(key);
+    if (channel == cv_channel_) cv_key_ = at;
+    return at;
+}
+
+Status Editor::curve_remove_key(std::size_t channel, std::size_t index) {
+    if (!cv_curve_ || channel >= cv_curve_->channels.size() || index >= cv_curve_->channels[channel].keys.size())
+        return make_error(ErrorCode::InvalidArgument, "no such key");
+    cv_checkpoint();
+    auto& keys = cv_curve_->channels[channel].keys;
+    keys.erase(keys.begin() + static_cast<std::ptrdiff_t>(index));
+    if (channel == cv_channel_) cv_key_.reset();
+    return {};
+}
+
+Status Editor::curve_set_wrap(std::size_t channel, CurveWrap pre, CurveWrap post) {
+    if (!cv_curve_ || channel >= cv_curve_->channels.size()) return make_error(ErrorCode::InvalidArgument, "no such channel");
+    CurveChannel& ch = cv_curve_->channels[channel];
+    if (ch.pre == pre && ch.post == post) return {};
+    cv_checkpoint();
+    ch.pre = pre;
+    ch.post = post;
+    return {};
+}
+
+Result<std::size_t> Editor::curve_add_channel(std::string name) {
+    if (!cv_curve_) return make_error(ErrorCode::InvalidArgument, "no curve is open");
+    if (cv_curve_->channels.size() >= gameplay::kMaxCurveChannels)
+        return make_error(ErrorCode::InvalidArgument, std::format("a curve has at most {} channels", gameplay::kMaxCurveChannels));
+    if (name.empty()) name = fresh_channel(*cv_curve_, "value");
+    if (!gameplay::is_curve_channel_name(name))
+        return make_error(ErrorCode::InvalidArgument, std::format("'{}' is not a channel name (a letter or _, then letters, digits or _)", name));
+    if (cv_curve_->channel(name) != Curve::npos) return make_error(ErrorCode::AlreadyExists, std::format("there is already a channel '{}'", name));
+    cv_checkpoint();
+    CurveChannel ch;
+    if (!cv_curve_->channels.empty()) ch = cv_curve_->channels.front();
+    else ch.keys = gameplay::default_curve().channels.front().keys;
+    ch.name = std::move(name);
+    cv_curve_->channels.push_back(std::move(ch));
+    set_curve_active_channel(cv_curve_->channels.size() - 1);
+    return cv_curve_->channels.size() - 1;
+}
+
+Status Editor::curve_remove_channel(std::size_t channel) {
+    if (!cv_curve_ || channel >= cv_curve_->channels.size()) return make_error(ErrorCode::InvalidArgument, "no such channel");
+    if (cv_curve_->channels.size() == 1) return make_error(ErrorCode::InvalidArgument, "a curve keeps at least one channel");
+    cv_checkpoint();
+    cv_curve_->channels.erase(cv_curve_->channels.begin() + static_cast<std::ptrdiff_t>(channel));
+    cv_channel_ = std::min(cv_channel_, cv_curve_->channels.size() - 1);
+    cv_key_.reset();
+    return {};
+}
+
+Status Editor::curve_rename_channel(std::size_t channel, std::string name) {
+    if (!cv_curve_ || channel >= cv_curve_->channels.size()) return make_error(ErrorCode::InvalidArgument, "no such channel");
+    if (cv_curve_->channels[channel].name == name) return {};
+    if (!gameplay::is_curve_channel_name(name))
+        return make_error(ErrorCode::InvalidArgument, std::format("'{}' is not a channel name (a letter or _, then letters, digits or _)", name));
+    if (cv_curve_->channel(name) != Curve::npos) return make_error(ErrorCode::AlreadyExists, std::format("there is already a channel '{}'", name));
+    cv_checkpoint();
+    cv_curve_->channels[channel].name = std::move(name);
+    return {};
+}
+
+Status Editor::curve_apply_preset(std::size_t channel, CurvePreset preset) {
+    if (!cv_curve_ || channel >= cv_curve_->channels.size()) return make_error(ErrorCode::InvalidArgument, "no such channel");
+    cv_checkpoint();
+    cv_curve_->channels[channel].keys = preset_keys(preset);
+    if (channel == cv_channel_) cv_key_.reset();
+    cv_frame_ = true;
+    return {};
+}
+
+// ---- panel ---------------------------------------------------------------------------------
+
+void Editor::draw_curve_editor() {
+    if (!show_curve_editor_) return;
+    ImGui::SetNextWindowSize(ImVec2(820, 520), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin(panel_title(Panel::CurveEditor), &show_curve_editor_)) {
+        ImGui::End();
+        return;
+    }
+    if (!db_) {
+        ImGui::TextColored(tk::kTextMuted, "Open a project to edit its curves.");
+        ImGui::End();
+        return;
+    }
+    if (cv_path_.empty()) {
+        ImGui::TextWrapped("Curves map one number to another: damage over distance, XP per level, a shake over time. "
+                           "Scripts sample them with curve.eval. Double-click a .vcurve in Assets, or create one.");
+        if (ImGui::Button("New Curve"))
+            if (auto id = create_curve(); !id) notify(id.error().message, true);
+        ImGui::End();
+        return;
+    }
+
+    // Toolbar: file, history.
+    ImGui::TextUnformatted(cv_path_.c_str());
+    if (cv_dirty_) {
+        ImGui::SameLine();
+        ImGui::TextColored(tk::kWarning, "(unsaved)");
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!cv_curve_ || !cv_dirty_);
+    if (ImGui::SmallButton("Save"))
+        if (auto st = save_curve(); !st) notify(st.error().message, true);
+    ImGui::EndDisabled();
+    kit::tooltip("Write the curve (Ctrl+S while this window is focused)");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!cv_dirty_);
+    if (ImGui::SmallButton("Revert")) revert_curve();
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(cv_undo_.empty());
+    if (ImGui::SmallButton("Undo")) (void)undo_curve();
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(cv_redo_.empty());
+    if (ImGui::SmallButton("Redo")) (void)redo_curve();
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Edit as Text"))
+        if (auto st = edit_in_studio(cv_path_); !st) notify(st.error().message, true);
+    kit::tooltip("Open the JSON in the Script Editor");
+
+    if (!cv_curve_) {
+        ImGui::Separator();
+        ImGui::TextColored(tk::kDanger, "This curve does not load:");
+        ImGui::TextWrapped("%s", cv_error_.c_str());
+        if (ImGui::Button("Reload")) revert_curve();
+        ImGui::End();
+        return;
+    }
+    Curve& c = *cv_curve_;
+    cv_channel_ = std::min(cv_channel_, c.channels.size() - 1);
+    if (cv_key_ && *cv_key_ >= c.channels[cv_channel_].keys.size()) cv_key_.reset();
+
+    const ImGuiIO& io = ImGui::GetIO();
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput) {
+        const bool ctrl = io.KeyCtrl || io.KeySuper;
+        if (ctrl && ImGui::IsKeyPressed(ImGuiKey_S) && cv_dirty_)
+            if (auto st = save_curve(); !st) notify(st.error().message, true);
+        if (ctrl && ImGui::IsKeyPressed(ImGuiKey_Z)) (void)(io.KeyShift ? redo_curve() : undo_curve());
+        if (ctrl && ImGui::IsKeyPressed(ImGuiKey_Y)) (void)redo_curve();
+        if (cv_key_ && (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace)))
+            (void)curve_remove_key(cv_channel_, *cv_key_);
+        if (ImGui::IsKeyPressed(ImGuiKey_F)) cv_frame_ = true;
+    }
+
+    // Channels: visibility toggles, the active one, add/rename/remove.
+    for (std::size_t i = 0; i < c.channels.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        bool on = i >= 32 || (cv_hidden_ & (1u << i)) == 0;
+        ImGui::PushStyleColor(ImGuiCol_CheckMark, channel_color(c, i));
+        if (ImGui::Checkbox("##vis", &on) && i < 32) cv_hidden_ ^= 1u << i;
+        ImGui::PopStyleColor();
+        kit::tooltip("Show or hide this channel");
+        ImGui::SameLine(0, 2);
+        if (ImGui::Selectable(c.channels[i].name.c_str(), i == cv_channel_, 0, ImVec2(ImGui::CalcTextSize(c.channels[i].name.c_str()).x, 0)))
+            set_curve_active_channel(i);
+        if (ImGui::BeginPopupContextItem("##chan")) {
+            ImGui::SetNextItemWidth(140);
+            std::string name = c.channels[i].name;
+            if (ImGui::InputText("Name", &name, ImGuiInputTextFlags_EnterReturnsTrue))
+                if (auto st = curve_rename_channel(i, name); !st) notify(st.error().message, true);
+            if (ImGui::MenuItem("Remove Channel", nullptr, false, c.channels.size() > 1))
+                if (auto st = curve_remove_channel(i); !st) notify(st.error().message, true);
+            ImGui::EndPopup();
+        }
+        kit::tooltip("Click to edit this channel; right-click to rename or remove it");
+        ImGui::SameLine();
+        ImGui::PopID();
+        if (i >= c.channels.size()) break; // removed from the context menu
+    }
+    if (ImGui::SmallButton("+ Channel")) ImGui::OpenPopup("##cv_new_channel");
+    if (ImGui::BeginPopup("##cv_new_channel")) {
+        ImGui::SetNextItemWidth(140);
+        const bool enter = ImGui::InputTextWithHint("##name", "name (r, g, b, a ...)", &cv_new_channel_, ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::SameLine();
+        if (ImGui::Button("Add") || enter) {
+            if (auto r = curve_add_channel(cv_new_channel_); !r) notify(r.error().message, true);
+            cv_new_channel_.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        if (ImGui::MenuItem("RGBA colour channels", nullptr, false, c.channels.size() + 4 <= gameplay::kMaxCurveChannels)) {
+            for (const char* n : {"r", "g", "b", "a"})
+                if (c.channel(n) == Curve::npos) (void)curve_add_channel(n);
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Preset")) ImGui::OpenPopup("##cv_preset");
+    kit::tooltip("Replace the active channel with a ready-made shape from (0, 0) to (1, 1)");
+    if (ImGui::BeginPopup("##cv_preset")) {
+        for (int p = 0; p < static_cast<int>(std::size(kPresetLabels)); ++p)
+            if (ImGui::MenuItem(kPresetLabels[p])) (void)curve_apply_preset(cv_channel_, static_cast<CurvePreset>(p));
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+    {
+        CurveChannel& ch = c.channels[cv_channel_];
+        int pre = static_cast<int>(ch.pre), post = static_cast<int>(ch.post);
+        ImGui::SetNextItemWidth(96);
+        const bool a = ImGui::Combo("Before", &pre, kWrapLabels, static_cast<int>(std::size(kWrapLabels)));
+        kit::tooltip("What the active channel does before its first key");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(96);
+        const bool b = ImGui::Combo("After", &post, kWrapLabels, static_cast<int>(std::size(kWrapLabels)));
+        kit::tooltip("What the active channel does after its last key");
+        if (a || b) (void)curve_set_wrap(cv_channel_, static_cast<CurveWrap>(pre), static_cast<CurveWrap>(post));
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Frame")) cv_frame_ = true;
+    kit::tooltip("Fit the view to the keys (F)");
+
+    // Canvas.
+    const float bottom = ImGui::GetFrameHeightWithSpacing() * 2.6f;
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    const ImVec2 size(std::max(ImGui::GetContentRegionAvail().x, 80.0f), std::max(ImGui::GetContentRegionAvail().y - bottom, 60.0f));
+    const ImVec2 p1(p0.x + size.x, p0.y + size.y);
+    auto visible = [&](std::size_t i) { return i >= 32 || (cv_hidden_ & (1u << i)) == 0; };
+
+    if (cv_frame_) {
+        cv_frame_ = false;
+        const auto range = c.range();
+        float t0 = range ? range->first : 0.0f, t1 = range ? range->second : 1.0f;
+        if (t1 - t0 < 1e-3f) t0 -= 0.5f, t1 += 0.5f;
+        float lo = 1e30f, hi = -1e30f;
+        for (std::size_t i = 0; i < c.channels.size(); ++i) {
+            if (!visible(i)) continue;
+            for (int s = 0; s <= 200; ++s) {
+                const float v = c.channels[i].evaluate(t0 + (t1 - t0) * static_cast<float>(s) / 200.0f);
+                lo = std::min(lo, v);
+                hi = std::max(hi, v);
+            }
+        }
+        if (lo > hi) lo = 0, hi = 1;
+        if (hi - lo < 1e-3f) lo -= 0.5f, hi += 0.5f;
+        const float mt = (t1 - t0) * 0.08f, mv = (hi - lo) * 0.12f;
+        cv_t0_ = t0 - mt;
+        cv_t1_ = t1 + mt;
+        cv_lo_ = lo - mv;
+        cv_hi_ = hi + mv;
+    }
+    if (!(cv_t1_ - cv_t0_ > 1e-6f)) cv_t1_ = cv_t0_ + 1;
+    if (!(cv_hi_ - cv_lo_ > 1e-6f)) cv_hi_ = cv_lo_ + 1;
+    const float sx = (size.x - 2 * kPad) / (cv_t1_ - cv_t0_); // pixels per time unit
+    const float sy = (size.y - 2 * kPad) / (cv_hi_ - cv_lo_); // pixels per value unit
+    auto tx = [&](float t) { return p0.x + kPad + (t - cv_t0_) * sx; };
+    auto xt = [&](float x) { return (x - p0.x - kPad) / sx + cv_t0_; };
+    auto vy = [&](float v) { return p1.y - kPad - (v - cv_lo_) * sy; };
+    auto yv = [&](float y) { return (p1.y - kPad - y) / sy + cv_lo_; };
+
+    ImGui::InvisibleButton("##cv_canvas", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+    const bool hovered = ImGui::IsItemHovered();
+    const ImVec2 mouse = io.MousePos;
+    if (hovered && io.MouseWheel != 0.0f) { // wheel: zoom around the mouse (Shift: time only, Ctrl: values only)
+        const float f = std::pow(1.15f, -io.MouseWheel);
+        const float at_t = xt(mouse.x), at_v = yv(mouse.y);
+        if (!io.KeyCtrl) {
+            cv_t0_ = at_t + (cv_t0_ - at_t) * f;
+            cv_t1_ = at_t + (cv_t1_ - at_t) * f;
+        }
+        if (!io.KeyShift) {
+            cv_lo_ = at_v + (cv_lo_ - at_v) * f;
+            cv_hi_ = at_v + (cv_hi_ - at_v) * f;
+        }
+    }
+    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0.0f)) {
+        const float dt = io.MouseDelta.x / sx, dv = io.MouseDelta.y / sy;
+        cv_t0_ -= dt;
+        cv_t1_ -= dt;
+        cv_lo_ += dv;
+        cv_hi_ += dv;
+    }
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(p0, p1, true);
+    dl->AddRectFilled(p0, p1, ImGui::GetColorU32(tk::kSurfaceSunken));
+    const ImU32 grid = IM_COL32(50, 52, 60, 255), axis = IM_COL32(95, 98, 110, 255), label = ImGui::GetColorU32(tk::kTextMuted);
+    const float vstep = nice_step(40.0f / sy);
+    for (float v = std::ceil(cv_lo_ / vstep) * vstep; v <= cv_hi_; v += vstep) {
+        const bool zero = std::abs(v) < vstep * 0.01f;
+        dl->AddLine(ImVec2(p0.x, vy(v)), ImVec2(p1.x, vy(v)), zero ? axis : grid);
+        dl->AddText(ImVec2(p0.x + 3, vy(v) - 14), label, std::format("{:g}", zero ? 0.0f : v).c_str());
+    }
+    const float tstep = nice_step(70.0f / sx);
+    for (float t = std::ceil(cv_t0_ / tstep) * tstep; t <= cv_t1_; t += tstep) {
+        const bool zero = std::abs(t) < tstep * 0.01f;
+        dl->AddLine(ImVec2(tx(t), p0.y), ImVec2(tx(t), p1.y), zero ? axis : grid);
+        dl->AddText(ImVec2(tx(t) + 3, p1.y - 16), label, std::format("{:g}", zero ? 0.0f : t).c_str());
+    }
+
+    // Curves: inactive channels first so the active one draws on top.
+    const int samples = std::max(2, static_cast<int>(size.x / 2.0f));
+    std::vector<ImVec2> pts;
+    auto draw_channel = [&](std::size_t i, bool active) {
+        const CurveChannel& ch = c.channels[i];
+        const ImU32 col = channel_color(c, i);
+        const ImU32 dim = (col & 0x00ffffffu) | (active ? 0x70000000u : 0x40000000u);
+        const auto range = ch.range();
+        pts.clear();
+        std::vector<ImVec2> inside;
+        for (int s = 0; s <= samples; ++s) {
+            const float t = cv_t0_ + (cv_t1_ - cv_t0_) * static_cast<float>(s) / static_cast<float>(samples);
+            const ImVec2 p(tx(t), vy(ch.evaluate(t)));
+            pts.push_back(p);
+            if (range && t >= range->first && t <= range->second) inside.push_back(p);
+        }
+        dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), dim, 1.0f);
+        if (inside.size() > 1) dl->AddPolyline(inside.data(), static_cast<int>(inside.size()), active ? col : ((col & 0x00ffffffu) | 0xA0000000u), active ? 2.0f : 1.5f);
+        for (const CurveKey& k : ch.keys) {
+            const ImVec2 kp(tx(k.time), vy(k.value));
+            if (active) dl->AddRectFilled(ImVec2(kp.x - 4, kp.y - 4), ImVec2(kp.x + 4, kp.y + 4), col);
+            else dl->AddCircleFilled(kp, 2.5f, dim);
+        }
+    };
+    for (std::size_t i = 0; i < c.channels.size(); ++i)
+        if (i != cv_channel_ && visible(i)) draw_channel(i, false);
+    draw_channel(cv_channel_, true);
+
+    // The selected key's tangent handles (cubic segments only).
+    CurveChannel& ch = c.channels[cv_channel_];
+    auto handle_pos = [&](std::size_t k, int side) {
+        const CurveKey& key = ch.keys[k];
+        const gameplay::CurveSlopes s = ch.slopes(k);
+        const float m = side == 1 ? s.in : s.out;
+        float dx = sx, dy = -m * sy;
+        const float len = std::sqrt(dx * dx + dy * dy);
+        dx = dx / std::max(len, 1e-6f) * kHandlePx;
+        dy = dy / std::max(len, 1e-6f) * kHandlePx;
+        const float dir = side == 1 ? -1.0f : 1.0f;
+        return ImVec2(tx(key.time) + dir * dx, vy(key.value) + dir * dy);
+    };
+    auto has_handle = [&](std::size_t k, int side) {
+        if (side == 2) return k + 1 < ch.keys.size() && ch.keys[k].interp == CurveInterp::Cubic;
+        return k > 0 && ch.keys[k - 1].interp == CurveInterp::Cubic;
+    };
+    if (cv_key_) {
+        const std::size_t k = *cv_key_;
+        const ImVec2 kp(tx(ch.keys[k].time), vy(ch.keys[k].value));
+        dl->AddRect(ImVec2(kp.x - 6, kp.y - 6), ImVec2(kp.x + 6, kp.y + 6), ImGui::GetColorU32(tk::kAccent), 0.0f, 2.0f);
+        for (int side : {1, 2}) {
+            if (!has_handle(k, side)) continue;
+            const ImVec2 h = handle_pos(k, side);
+            dl->AddLine(kp, h, IM_COL32(200, 200, 200, 180));
+            dl->AddCircleFilled(h, 4.0f, IM_COL32(230, 230, 230, 255));
+        }
+    }
+
+    // Hit testing: handles of the selected key first, then keys of the active channel.
+    struct Hit {
+        std::size_t key{0};
+        int handle{-1};
+    } hit;
+    if (hovered && !cv_drag_) {
+        float best = 8.0f;
+        auto consider = [&](ImVec2 p, std::size_t k, int handle) {
+            const float d = std::hypot(p.x - mouse.x, p.y - mouse.y);
+            if (d < best) best = d, hit = {k, handle};
+        };
+        if (cv_key_)
+            for (int side : {1, 2})
+                if (has_handle(*cv_key_, side)) consider(handle_pos(*cv_key_, side), *cv_key_, side);
+        if (hit.handle < 0)
+            for (std::size_t k = 0; k < ch.keys.size(); ++k) consider(ImVec2(tx(ch.keys[k].time), vy(ch.keys[k].value)), k, 0);
+    }
+    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (hit.handle >= 0) {
+            cv_key_ = hit.key;
+            cv_drag_ = CurveDrag{hit.key, hit.handle, false};
+        } else {
+            cv_key_.reset();
+        }
+    }
+    if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && hit.handle < 0)
+        (void)curve_add_key(cv_channel_, xt(mouse.x), io.KeyCtrl ? std::optional<float>(yv(mouse.y)) : std::nullopt);
+    if (cv_drag_ && ImGui::IsMouseDown(ImGuiMouseButton_Left) && cv_drag_->key < ch.keys.size()) {
+        if (!cv_drag_->started && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f)) {
+            cv_drag_->started = true;
+            cv_checkpoint(); // one undo step per drag
+        }
+        if (cv_drag_->started) {
+            CurveKey& k = ch.keys[cv_drag_->key];
+            if (cv_drag_->handle == 0) {
+                float t = xt(mouse.x);
+                const float v = io.KeyShift ? k.value : yv(mouse.y); // Shift: time only
+                // Keys keep their order while dragged: stop just short of the neighbours.
+                const float gap = 1e-4f * (cv_t1_ - cv_t0_);
+                if (cv_drag_->key > 0) t = std::max(t, ch.keys[cv_drag_->key - 1].time + gap);
+                if (cv_drag_->key + 1 < ch.keys.size()) t = std::min(t, ch.keys[cv_drag_->key + 1].time - gap);
+                if (!io.KeyCtrl) k.time = t; // Ctrl: value only
+                k.value = v;
+            } else {
+                const float dt = xt(mouse.x) - k.time;
+                const float dv = yv(mouse.y) - k.value;
+                float slope = std::abs(dt) > 1e-6f ? dv / dt : (dv > 0 ? 1e4f : -1e4f);
+                slope = std::clamp(slope, -1e4f, 1e4f);
+                const gameplay::CurveSlopes s = ch.slopes(cv_drag_->key);
+                if (io.KeyAlt || k.tangent == CurveTangent::Broken) {
+                    k.tangent = CurveTangent::Broken;
+                    k.in_slope = cv_drag_->handle == 1 ? slope : s.in;
+                    k.out_slope = cv_drag_->handle == 2 ? slope : s.out;
+                } else {
+                    k.tangent = CurveTangent::User;
+                    k.out_slope = slope;
+                    k.in_slope = slope;
+                }
+            }
+        }
+    } else if (cv_drag_) {
+        cv_drag_.reset();
+    }
+    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+        if (hit.handle == 0) cv_key_ = hit.key;
+        ImGui::OpenPopup(cv_key_ && hit.handle == 0 ? "##cv_key_menu" : "##cv_canvas_menu");
+        cv_probe_ = xt(mouse.x);
+    }
+    if (hovered && !cv_drag_) {
+        const float t = xt(mouse.x);
+        dl->AddLine(ImVec2(mouse.x, p0.y), ImVec2(mouse.x, p1.y), IM_COL32(255, 255, 255, 28));
+        const std::string tip = std::format("t {:.3g}   {} {:.4g}", t, ch.name, ch.evaluate(t));
+        dl->AddText(ImVec2(mouse.x + 6, p0.y + 4), ImGui::GetColorU32(tk::kText), tip.c_str());
+    }
+    dl->PopClipRect();
+
+    if (ImGui::BeginPopup("##cv_key_menu")) {
+        if (cv_key_ && *cv_key_ < ch.keys.size()) {
+            CurveKey k = ch.keys[*cv_key_];
+            for (int i = 0; i < 3; ++i)
+                if (ImGui::MenuItem(kInterpLabels[i], nullptr, k.interp == static_cast<CurveInterp>(i))) {
+                    k.interp = static_cast<CurveInterp>(i);
+                    (void)curve_set_key(cv_channel_, *cv_key_, k);
+                }
+            ImGui::Separator();
+            for (int i = 0; i < 4; ++i)
+                if (ImGui::MenuItem(kTangentLabels[i], nullptr, k.tangent == static_cast<CurveTangent>(i))) {
+                    const gameplay::CurveSlopes s = ch.slopes(*cv_key_); // keep the shape when switching to User/Broken
+                    k.tangent = static_cast<CurveTangent>(i);
+                    k.in_slope = s.in;
+                    k.out_slope = k.tangent == CurveTangent::User ? 0.5f * (s.in + s.out) : s.out;
+                    (void)curve_set_key(cv_channel_, *cv_key_, k);
+                }
+            ImGui::Separator();
+            if (ImGui::MenuItem("Delete Key", "Del")) (void)curve_remove_key(cv_channel_, *cv_key_);
+        }
+        ImGui::EndPopup();
+    }
+    if (ImGui::BeginPopup("##cv_canvas_menu")) {
+        if (ImGui::MenuItem("Add Key Here")) (void)curve_add_key(cv_channel_, cv_probe_);
+        if (ImGui::MenuItem("Frame All", "F")) cv_frame_ = true;
+        ImGui::EndPopup();
+    }
+
+    // Selected key: exact numbers and modes.
+    if (!ImGui::IsAnyItemActive()) cv_field_edit_ = false;
+    if (cv_key_ && *cv_key_ < ch.keys.size()) {
+        CurveKey k = ch.keys[*cv_key_];
+        bool changed = false;
+        ImGui::SetNextItemWidth(90);
+        changed |= ImGui::DragFloat("Time", &k.time, 0.01f, 0, 0, "%.4g");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(90);
+        changed |= ImGui::DragFloat("Value", &k.value, 0.01f, 0, 0, "%.4g");
+        ImGui::SameLine();
+        int interp = static_cast<int>(k.interp), tangent = static_cast<int>(k.tangent);
+        ImGui::SetNextItemWidth(96);
+        if (ImGui::Combo("Segment", &interp, kInterpLabels, 3)) k.interp = static_cast<CurveInterp>(interp), changed = true;
+        kit::tooltip("How the curve goes from this key to the next");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(90);
+        if (ImGui::Combo("Tangent", &tangent, kTangentLabels, 4)) {
+            const gameplay::CurveSlopes s = ch.slopes(*cv_key_);
+            k.tangent = static_cast<CurveTangent>(tangent);
+            k.in_slope = s.in;
+            k.out_slope = k.tangent == CurveTangent::User ? 0.5f * (s.in + s.out) : s.out;
+            changed = true;
+        }
+        kit::tooltip("Auto: smooth without overshoot. Flat: level. User: one slope. Broken: separate in and out slopes");
+        if (k.tangent == CurveTangent::Broken) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(70);
+            changed |= ImGui::DragFloat("In", &k.in_slope, 0.01f, 0, 0, "%.3g");
+        }
+        if (k.tangent == CurveTangent::User || k.tangent == CurveTangent::Broken) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(70);
+            changed |= ImGui::DragFloat(k.tangent == CurveTangent::User ? "Slope" : "Out", &k.out_slope, 0.01f, 0, 0, "%.3g");
+        }
+        // A drag of these fields is one undo step: checkpoint on the first change of an edit.
+        if (changed && std::isfinite(k.time) && std::isfinite(k.value) && std::isfinite(k.in_slope) && std::isfinite(k.out_slope)) {
+            const std::size_t at = *cv_key_;
+            bool clash = false;
+            for (std::size_t i = 0; i < ch.keys.size(); ++i) clash |= i != at && std::abs(ch.keys[i].time - k.time) <= kSameTime;
+            if (!clash) {
+                if (!cv_field_edit_) cv_checkpoint();
+                cv_field_edit_ = true;
+                ch.keys.erase(ch.keys.begin() + static_cast<std::ptrdiff_t>(at));
+                cv_key_ = ch.insert(k);
+            }
+        }
+    } else {
+        ImGui::TextColored(tk::kTextMuted, "Click a key to edit it. Double-click adds a key on the curve (Ctrl: at the mouse), "
+                                           "drag keys (Shift: time only, Ctrl: value only) or handles (Alt breaks), right-click for modes, "
+                                           "wheel zooms (Shift: time, Ctrl: values), middle-drag pans.");
+    }
+    ImGui::SetNextItemWidth(120);
+    ImGui::DragFloat("Sample at", &cv_probe_, 0.01f, 0, 0, "%.4g");
+    ImGui::SameLine();
+    std::string values;
+    for (const CurveChannel& o : c.channels) values += std::format("{}{} = {:.4g}", values.empty() ? "" : "   ", o.name, o.evaluate(cv_probe_));
+    ImGui::TextUnformatted(values.c_str());
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Copy Lua")) {
+        const std::string stem = cv_path_.ends_with(gameplay::kCurveExtension) ? cv_path_.substr(0, cv_path_.size() - gameplay::kCurveExtension.size()) : cv_path_;
+        const std::string lua = c.channels.size() == 1 ? std::format("curve.eval(\"{}\", t)", stem) : std::format("curve.sample(\"{}\", t)", stem);
+        ImGui::SetClipboardText(lua.c_str());
+        notify("Copied " + lua);
+    }
+    kit::tooltip("Copy the script call that samples this curve");
+    ImGui::End();
+}
+
+} // namespace gamut::editor

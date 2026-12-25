@@ -6784,3 +6784,85 @@ TEST_CASE("studio data table editor: edit, validate, undo and save (ADR-1154)") 
     h.ed->set_panel_open(editor::Panel::DataTableEditor, false);
     h.frames(1);
 }
+
+TEST_CASE("studio curve editor: keys, channels, presets, undo and save (ADR-1159)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Curves", "Curves", "3d").ok());
+    h.frames(1);
+    CHECK(std::string_view(editor::panel_title(editor::Panel::CurveEditor)) == "Curve Editor");
+    const auto id = h.ed->create_curve("curves/falloff");
+    REQUIRE(id);
+    CHECK(h.ed->curve_path() == "curves/falloff.vcurve");
+    REQUIRE(h.ed->curve());
+    REQUIRE(h.ed->curve()->channels.size() == 1);
+    CHECK(h.ed->curve()->channels[0].keys.size() == 2);
+    h.frames(2);
+
+    // A key added without a value lies on the curve.
+    const float before = h.ed->curve()->evaluate(0.25f);
+    const auto k = h.ed->curve_add_key(0, 0.25f);
+    REQUIRE(k);
+    CHECK(*k == 1);
+    CHECK(h.ed->curve()->channels[0].keys[1].value == doctest::Approx(before));
+    CHECK(h.ed->curve_dirty());
+    gameplay::CurveKey moved = h.ed->curve()->channels[0].keys[1];
+    moved.time = 2;
+    moved.value = 5;
+    moved.interp = gameplay::CurveInterp::Linear;
+    const auto at = h.ed->curve_set_key(0, 1, moved);
+    REQUIRE(at);
+    CHECK(*at == 2); // re-sorted after the key at t = 1
+    moved.time = 1;
+    CHECK_FALSE(h.ed->curve_set_key(0, 2, moved).ok()); // lands on another key
+    REQUIRE(h.ed->curve_set_wrap(0, gameplay::CurveWrap::Clamp, gameplay::CurveWrap::Loop).ok());
+    h.frames(2);
+
+    CHECK(h.ed->undo_curve());
+    CHECK(h.ed->curve()->channels[0].post == gameplay::CurveWrap::Clamp);
+    CHECK(h.ed->redo_curve());
+    CHECK(h.ed->curve()->channels[0].post == gameplay::CurveWrap::Loop);
+
+    // Channels.
+    CHECK_FALSE(h.ed->curve_add_channel("2x").ok());
+    CHECK_FALSE(h.ed->curve_add_channel("value").ok());
+    const auto g = h.ed->curve_add_channel("glow");
+    REQUIRE(g);
+    CHECK(*g == 1);
+    CHECK(h.ed->curve_active_channel() == 1);
+    CHECK(h.ed->curve()->channels[1].keys == h.ed->curve()->channels[0].keys);
+    REQUIRE(h.ed->curve_apply_preset(1, editor::Editor::CurvePreset::EaseIn).ok());
+    CHECK(h.ed->curve()->channels[1].evaluate(0.5f) == doctest::Approx(0.25f)); // s^2
+    REQUIRE(h.ed->curve_apply_preset(1, editor::Editor::CurvePreset::Bell).ok());
+    CHECK(h.ed->curve()->channels[1].evaluate(1.0f) == doctest::Approx(0.0f));
+    REQUIRE(h.ed->curve_rename_channel(1, "pulse").ok());
+    CHECK_FALSE(h.ed->curve_rename_channel(1, "value").ok());
+    REQUIRE(h.ed->curve_remove_key(1, 1).ok());
+    h.frames(2);
+
+    REQUIRE(h.ed->save_curve().ok());
+    CHECK_FALSE(h.ed->curve_dirty());
+    auto text = fs::read_text(h.ed->project()->root() / "assets" / "curves" / "falloff.vcurve");
+    REQUIRE(text);
+    auto back = gameplay::parse_curve(*text);
+    REQUIRE(back);
+    CHECK(*back == *h.ed->curve());
+    CHECK(back->channel("pulse") == 1);
+    REQUIRE(h.ed->curve_remove_channel(1).ok());
+    CHECK_FALSE(h.ed->curve_remove_channel(0).ok()); // the last channel stays
+
+    // Another curve cannot open over unsaved edits; a broken file opens with its error shown.
+    REQUIRE(fs::write_text_atomic(h.ed->project()->root() / "assets" / "curves" / "bad.vcurve", "{\"channels\": []}\n").ok());
+    REQUIRE(h.ed->reimport_assets().ok());
+    CHECK_FALSE(h.ed->open_curve("curves/bad.vcurve").ok());
+    CHECK(h.ed->curve_path() == "curves/falloff.vcurve");
+    h.ed->revert_curve();
+    CHECK(h.ed->curve()->channels.size() == 2);
+    CHECK(h.ed->open_curve("curves/bad.vcurve").error().message.find("at least one channel") != std::string::npos);
+    CHECK_FALSE(h.ed->curve());
+    h.frames(2);
+    h.ed->set_panel_open(editor::Panel::CurveEditor, false);
+    h.frames(1);
+}

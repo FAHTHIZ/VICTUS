@@ -32,6 +32,7 @@
 #include "gamut/assets/import_queue.hpp"
 #include "gamut/assets/size_audit.hpp"
 #include "gamut/assets/cooked.hpp"
+#include "gamut/gameplay/curve.hpp"
 #include "gamut/gameplay/data_table.hpp"
 #include "gamut/assets/shipped_textures.hpp"
 #include "gamut/assets/skeleton.hpp"
@@ -335,6 +336,7 @@ enum class Panel : std::uint8_t {
     AssetAudit,     // ADR-1145
     ReferenceViewer, // ADR-1152
     DataTableEditor, // ADR-1154
+    CurveEditor,     // ADR-1159
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -2733,6 +2735,38 @@ public:
     Status sort_data_table(std::size_t column, bool descending = false);
     bool undo_data_table();
     bool redo_data_table();
+
+    // ---- Curve Editor (ADR-1159) ----
+    // `.vcurve` curve assets (ADR-1158) as a graph. Channels are numbered from 0; every edit is
+    // one undo step of the editor's own history. open_curve refuses a curve that does not parse
+    // (the panel shows the error and offers Edit as Text) and, while another curve has unsaved
+    // changes, a different one.
+    enum class CurvePreset : std::uint8_t { Linear, EaseIn, EaseOut, EaseInOut, Bell, Step };
+    Status open_curve(std::string_view path);
+    // Writes a starter curve (curves/Curve.vcurve, numbered when taken) and opens it.
+    Result<Uuid> create_curve(std::string_view relative_path = {});
+    Status save_curve(); // refused while Curve::problems() is not empty
+    void revert_curve();
+    [[nodiscard]] const gameplay::Curve* curve() const noexcept { return cv_curve_ ? &*cv_curve_ : nullptr; }
+    [[nodiscard]] const std::string& curve_path() const noexcept { return cv_path_; }
+    [[nodiscard]] bool curve_dirty() const noexcept { return cv_dirty_; }
+    // Adds a key at `time`; without a value it lies on the curve (so the shape does not change).
+    // A key already at that time is replaced. Returns its index, or nullopt for a bad channel.
+    std::optional<std::size_t> curve_add_key(std::size_t channel, float time, std::optional<float> value = std::nullopt);
+    // Replaces key `index`; keys are re-sorted and the key's new index returned. Refused when the
+    // new time lands on another key.
+    Result<std::size_t> curve_set_key(std::size_t channel, std::size_t index, const gameplay::CurveKey& key);
+    Status curve_remove_key(std::size_t channel, std::size_t index);
+    Status curve_set_wrap(std::size_t channel, gameplay::CurveWrap pre, gameplay::CurveWrap post);
+    Result<std::size_t> curve_add_channel(std::string name); // a copy of the shape of channel 0 when there is one
+    Status curve_remove_channel(std::size_t channel);        // not the last one
+    Status curve_rename_channel(std::size_t channel, std::string name);
+    // Replaces a channel's keys with a preset shape from (0, 0) to (1, 1) (Bell returns to 0).
+    Status curve_apply_preset(std::size_t channel, CurvePreset preset);
+    bool undo_curve();
+    bool redo_curve();
+    [[nodiscard]] std::size_t curve_active_channel() const noexcept { return cv_channel_; }
+    void set_curve_active_channel(std::size_t channel) noexcept;
     // Opens a result: scripts and shaders in the Script Editor (or code editor) at the match,
     // assets in the Assets panel.
     Status open_find_result(const text_search::Match& m);
@@ -3319,6 +3353,23 @@ private:
     std::size_t dt_select_row_{static_cast<std::size_t>(-1)};
     void dt_checkpoint();
     void draw_data_table_editor();
+    bool show_curve_editor_{false};
+    std::string cv_path_, cv_error_, cv_new_channel_;
+    std::optional<gameplay::Curve> cv_curve_;
+    std::vector<gameplay::Curve> cv_undo_, cv_redo_;
+    bool cv_dirty_{false}, cv_frame_{true}, cv_field_edit_{false};
+    std::size_t cv_channel_{0};
+    std::optional<std::size_t> cv_key_; // selected key of the active channel
+    std::uint32_t cv_hidden_{0};        // channel visibility bits
+    float cv_t0_{0}, cv_t1_{1}, cv_lo_{0}, cv_hi_{1}, cv_probe_{0};
+    struct CurveDrag {
+        std::size_t key{0};
+        int handle{0}; // 0 key, 1 in, 2 out
+        bool started{false};
+    };
+    std::optional<CurveDrag> cv_drag_;
+    void cv_checkpoint();
+    void draw_curve_editor();
     std::array<double, static_cast<std::size_t>(BackgroundTaskKind::Count)> task_started_{}; // steady seconds, 0 = idle
     void draw_background_tasks_button(const std::vector<BackgroundTask>& tasks);
     std::optional<assets::SizeAudit> audit_;

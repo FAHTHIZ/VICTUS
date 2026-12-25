@@ -70,6 +70,8 @@ constexpr SystemInfo kSystems[] = {
      {"AttributeSet", "Tags", "SimulationLod", "GameRules", nullptr}, Panel::Gameplay, "Gameplay"},
     {"Gameplay & Logic", "Data Tables", "gameplay", "Rows of typed values in CSV files, edited as a grid and read by key from scripts", Maturity::Usable,
      {nullptr}, Panel::DataTableEditor, "Data Table Editor"},
+    {"Gameplay & Logic", "Curves", "gameplay", "Keyed curves (falloffs, level tables, colour ramps) shaped in a graph and sampled by scripts", Maturity::Usable,
+     {nullptr}, Panel::CurveEditor, "Curve Editor"},
     {"Gameplay & Logic", "Input Actions", "platform", "Named actions bound to keys, mouse and gamepads, remappable by players", Maturity::Usable,
      {nullptr}, Panel::InputActions, "Input Actions"},
     {"Gameplay & Logic", "Cinematics", "sequencer", "Timelines with camera cuts, animation, audio, events and property tracks", Maturity::Experimental,
