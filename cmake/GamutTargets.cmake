@@ -234,6 +234,11 @@ function(gamut_add_test name)
     endif()
     add_executable(${name} ${ARG_SOURCES})
     target_link_libraries(${name} PRIVATE gamut_doctest_main ${ARG_DEPS})
+    if(GAMUT_TEST_OPTIMIZATION AND NOT MSVC)
+        # After the build type's -O3/-O2, so it wins; before the PCH grouping, so the suites
+        # share a precompiled header built with the same level.
+        target_compile_options(${name} PRIVATE "$<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:${GAMUT_TEST_OPTIMIZATION}>")
+    endif()
     gamut_configure_target(${name})
     if(ARG_NO_TEST)
         return()
