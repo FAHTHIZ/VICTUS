@@ -2,6 +2,8 @@
 #include "gamut/core/jobs.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <thread>
 
 namespace gamut::jobs {
 
@@ -145,6 +147,7 @@ void JobSystem::worker_main(std::uint32_t index) {
 void JobSystem::wait(Counter& counter) {
     const std::uint32_t self = current_thread_index();
     std::uint32_t idle_spins = 0;
+    std::chrono::steady_clock::time_point idle_since{};
     // External threads (the game/render thread) help only with frame work: picking up a
     // Background job (an asset decode, a mesh-shape build) here would stall the frame for its
     // whole duration. Workers keep running them; there is always at least one worker.
@@ -154,8 +157,16 @@ void JobSystem::wait(Counter& counter) {
             idle_spins = 0;
             continue;
         }
-        // Remaining work is running on other threads; back off progressively.
-        if (++idle_spins < 64) std::this_thread::yield();
+        // Remaining work is running on other threads; back off progressively. Yield for up to
+        // half a millisecond before sleeping: Windows rounds even a 50 us sleep up to its timer
+        // period (1 to 15.6 ms), which made short parallel_for calls slower than serial ones.
+        if (++idle_spins < 64) {
+            std::this_thread::yield();
+            continue;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (idle_spins == 64) idle_since = now;
+        if (now - idle_since < std::chrono::microseconds(500)) std::this_thread::yield();
         else std::this_thread::sleep_for(std::chrono::microseconds(50));
     }
 }
