@@ -335,6 +335,16 @@ TEST_CASE("gpu: foliage beyond its impostor distance draws baked octahedral card
     CHECK(mesh.stats.foliage_instances == rt->instances);
     CHECK(mesh.stats.foliage_impostors == 0u);
     CHECK(cache.impostor_bakes() == 0u);
+    if (gpu().ctx->device().capabilities().backend == rhi::Backend::GLES) {
+        // The impostor shader samples two atlases; GLES surface shaders get one texture, so the
+        // bake is refused and every instance keeps drawing as a mesh.
+        s.world().get<terrain::FoliageComponent>(bushes)->impostor_distance = 5.0f;
+        const Frame fallback = draw(s, cache);
+        CHECK(cache.impostor_bakes() == 0u);
+        CHECK(fallback.stats.foliage_instances == rt->instances);
+        CHECK(fallback.stats.foliage_impostors == 0u);
+        return;
+    }
 
     // Every instance is farther than 5 m from the camera 12 m up: all cards, baked once.
     s.world().get<terrain::FoliageComponent>(bushes)->impostor_distance = 5.0f;
@@ -460,6 +470,7 @@ TEST_CASE("gpu: procedural trees scatter as a foliage species with impostors (AD
     test::save_output("tree_foliage_meshes", W, H, mesh.px);
     CHECK(mesh.stats.foliage_instances == rt->instances);
     CHECK(mesh.stats.foliage_impostors == 0u);
+    if (gpu().ctx->device().capabilities().backend == rhi::Backend::GLES) return; // no impostors on GLES (one shader texture)
 
     // Past 30 m the far trees become cards baked from the merged tree mesh.
     s.world().get<terrain::FoliageComponent>(forest)->impostor_distance = 30.0f;
