@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+// Hair cards from a strand groom (ADR-1133): the low-tier and far-LOD fallback. Every guide that
+// strands clump toward becomes one textured ribbon along its rest curve, as wide as the strands
+// it replaces (measured per station), lying along the scalp. A texture atlas is baked from the
+// strands themselves in each card's own space (coverage, depth, root-to-tip, strand id), and the
+// cards are re-posed every frame from the same simulated guide points the strands use, so a
+// character switches between strands and cards without a separate card groom or a DCC round trip.
+
+#include "gamut/core/math.hpp"
+#include "gamut/core/result.hpp"
+#include "gamut/groom/groom.hpp"
+
+#include <array>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+namespace gamut::groom {
+
+struct CardOptions {
+    std::uint32_t segments{0};       // quads along a card; 0 = the guide's segments (1 .. kMaxGuideSegments)
+    std::uint32_t min_strands{3};    // clumps with fewer strands get no card
+    float width_scale{1.0f};         // card width over the measured clump width (0.25 .. 4)
+    float coverage{0.9f};            // share of the clump's strands (laterally) inside the card (0.5 .. 1)
+    float min_width{0.002f};         // metres
+    float max_width{0.04f};          // metres: a stray strand cannot widen a card past this
+    float bend{0.15f};               // centre lift of a three-wide card, fraction of its half width (0 = flat)
+    std::uint32_t atlas_size{1024};  // texels per side (64 .. 8192, power of two)
+    std::uint32_t atlas_tiles{4};    // tiles per atlas side (tiles^2 card textures; 1 .. 16)
+    float min_texel_width{0.75f};    // strands are drawn at least this many texels wide
+};
+
+// The card mesh. Vertices run root to tip, three across (left, centre, right) per station.
+struct CardMesh {
+    std::vector<math::Vec3> positions, normals;
+    std::vector<math::Vec4> tangents;            // xyz root-to-tip, w = +1
+    std::vector<std::array<float, 2>> uvs;       // into the atlas (v = 0 at the root)
+    std::vector<math::Vec3> colors;              // mean colour of the strands at that station
+    std::vector<std::uint32_t> indices;          // triangles, counter-clockwise seen from the normal side
+    // Deformation binding: per vertex the guide, the station's guide parameter (point index +
+    // fraction) and the offset in the guide's rest frame (tangent, side, normal).
+    std::vector<std::uint32_t> guide;
+    std::vector<float> station;
+    std::vector<math::Vec3> offset;
+    std::vector<std::uint32_t> card_guide;       // per card: its guide
+    std::vector<std::uint32_t> card_tile;        // per card: its atlas tile
+    std::vector<float> card_width;               // per card: widest station (m)
+    std::uint32_t vertices_per_card{0};
+    std::uint32_t strands_covered{0};            // strands of the clumps that got a card
+    [[nodiscard]] std::size_t cards() const noexcept { return card_guide.size(); }
+};
+
+// RGBA8 atlas: R coverage, G depth (128 = on the card, higher = toward its normal), B root to tip
+// along the strand (0 .. 255), A a random value per strand (0 where empty).
+struct CardAtlas {
+    std::uint32_t size{0}, tiles{0};
+    std::vector<std::uint8_t> rgba;
+    [[nodiscard]] std::array<std::uint8_t, 4> at(std::uint32_t x, std::uint32_t y) const noexcept {
+        const std::size_t i = (std::size_t(y) * size + x) * 4;
+        return {rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]};
+    }
+};
+
+struct HairCards {
+    CardMesh mesh;
+    CardAtlas atlas;
+};
+
+// Builds cards from `layer`'s rest guides and render strands (call after build_strands).
+[[nodiscard]] Result<HairCards> make_cards(const Layer& layer, const CardOptions& options = {});
+
+// Re-poses the cards from guide points (as guide_points(), e.g. the simulation's). `head` turns
+// every root frame (the head joint's rotation since rest), so a rigid head motion moves the cards
+// rigidly; past the root each frame follows its guide by parallel transport.
+void deform_cards(const Layer& layer, const CardMesh& mesh, std::span<const math::Vec3> guides, math::Quat head,
+                  std::vector<math::Vec3>& positions, std::vector<math::Vec3>& normals);
+
+} // namespace gamut::groom
