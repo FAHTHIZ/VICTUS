@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+// Gamut MIMIC Groom hair behaviour (ADR-1109): physical presets per hair type and length, and a
+// wetness model that changes how hair moves (heavier, clinging, clumped, less springy), how it is
+// shaped (clumps from the root, curls loosen and lengthen, no frizz) and how it looks (darker,
+// glossier: the water film smooths the cuticle). One value drives all three, so a character can
+// walk out of the rain and dry over time.
+#pragma once
+#include "gamut/groom/fibre_bsdf.hpp"
+#include "gamut/groom/groom.hpp"
+#include "gamut/groom/simulation.hpp"
+
+#include <cstdint>
+#include <string_view>
+
+namespace gamut::groom {
+
+enum class HairType : std::uint8_t {
+    FineStraight, // fine East Asian or Nordic straight hair: light, flowing, little friction
+    Straight,
+    Wavy,
+    Curly,        // springy ringlets: stiffer bends, more hair-hair friction
+    Coily,        // tight coils: holds its shape as a mass, high friction, little swing
+    Beard,
+    Brows,        // short and stiff: kinematic
+    Lashes,
+};
+
+[[nodiscard]] std::string_view hair_type_name(HairType t) noexcept;
+[[nodiscard]] bool parse_hair_type(std::string_view name, HairType& t) noexcept;
+// The type a Style's curl suggests (no curl: Straight; loose waves: Wavy; tight: Curly or Coily).
+[[nodiscard]] HairType classify(const Style& style) noexcept;
+
+// Simulation settings for a hair type at a typical guide length (metres). Longer hair is softer
+// per segment, swings more and gets an extra iteration; short hair is stiffer and follows the head
+// more. The values are starting points that read like the reference type on a head shake.
+[[nodiscard]] SimSettings behaviour_preset(HairType type, float length);
+
+// Wetness in 0..1 (0 dry, 1 soaked). Water roughly doubles hair mass at saturation (hair takes up
+// about 30 % of its weight and holds about as much again on the surface), capillary bridges bind
+// strands into clumps, and the film smooths the cuticle.
+[[nodiscard]] SimSettings wet(SimSettings settings, float wetness);
+[[nodiscard]] Style wet(Style style, float wetness);
+[[nodiscard]] fibre::Params wet(fibre::Params params, float wetness);
+// Linear albedo of wet hair: water fills the gaps between fibres and raises internal scattering
+// paths, so it darkens (about 0.6x at mid albedo when soaked) more than it changes hue.
+[[nodiscard]] math::Vec3 wet_color(math::Vec3 linear, float wetness) noexcept;
+
+// Drying: wetness after `seconds` (exponential, time constant `tau` seconds; 0 dries at once).
+[[nodiscard]] float dry(float wetness, float seconds, float tau = 600.0f) noexcept;
+
+} // namespace gamut::groom
