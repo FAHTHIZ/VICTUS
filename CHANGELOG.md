@@ -9,6 +9,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: renaming an asset label updates the saved searches that use it (ADR-1216).
+- Studio: the game view's size menu has Add Device... for devices of your own, with their size, pixel ratio, corners and safe-area insets (ADR-1215).
 - Studio: File > Open Recent lists the project's last ten scenes, and opening a scene with unsaved edits now asks to save them first (ADR-1214).
 - Studio: prefab mode saves the root's Transform; new instances start from it and placed instances keep their own (ADR-1213).
 - Studio: notifications can carry a button; exports, diagnostics bundles, profiler traces, memory snapshots and heightmap exports offer Show in Folder (ADR-1212).

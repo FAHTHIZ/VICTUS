@@ -5802,6 +5802,12 @@ TEST_CASE("studio assets panel: labels for the selection and saved searches (ADR
     CHECK(h.ed->asset_rows() == 2);
     CHECK(sfs::exists(root / ".gamut" / "asset_searches.json"));
     CHECK_FALSE(h.ed->apply_saved_asset_search("Nope"));
+    // Renaming a label rewrites the saved searches that name it (ADR-1216).
+    CHECK(h.ed->rename_asset_label("enemy", "monster") == 2);
+    REQUIRE(h.ed->saved_asset_searches().size() == 1);
+    CHECK(h.ed->saved_asset_searches().front().search == "l:monster");
+    CHECK(h.ed->rename_asset_label("monster", "enemy") == 2);
+    CHECK(h.ed->saved_asset_searches().front().search == "l:enemy");
     REQUIRE(h.ed->delete_saved_asset_search("Enemies").ok());
     CHECK(h.ed->saved_asset_searches().empty());
 
@@ -7010,4 +7016,61 @@ TEST_CASE("studio: File > Open Recent lists this project's scenes and asks befor
     h.frames(2);
     REQUIRE(ed.recent_scenes().size() == 2);
     CHECK(ed.recent_scenes()[1] == "scenes/second.vscene");
+}
+
+TEST_CASE("studio device simulator: devices of your own play with their size and safe area (ADR-1215)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "MyDevice", "MyDevice", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    const std::size_t builtin = std::size(editor::kGameViewSizes);
+    CHECK(ed.game_view_size_count() == builtin);
+    CHECK_FALSE(ed.add_custom_device({}));          // no name
+    editor::CustomDevice d;
+    d.name = "  Fold Inner  ";
+    d.width = 1812;
+    d.height = 2176;
+    d.pixel_ratio = 2.5f;
+    d.portrait = {0, 90, 0, 40};
+    d.landscape = {90, 0, 0, 40};
+    d.corner_radius = 60;
+    const auto index = ed.add_custom_device(d);
+    REQUIRE(index);
+    CHECK(*index == builtin);
+    CHECK(ed.custom_devices().front().name == "Fold Inner"); // trimmed
+    CHECK(ed.game_view_size_count() == builtin + 1);
+
+    ed.set_game_view_size(*index);
+    REQUIRE(ed.game_view_device());
+    CHECK(std::string(ed.game_view_device()->name) == "Fold Inner");
+    ed.play();
+    h.frames(3);
+    CHECK(ed.viewport_texture_width() == 1812);
+    CHECK(ed.viewport_texture_height() == 2176);
+    CHECK(gameui::safe_insets(ed.active_scene()).top == doctest::Approx(90.0f));
+    ed.set_game_view_landscape(true);
+    h.frames(3);
+    CHECK(ed.viewport_texture_width() == 2176);
+    CHECK(gameui::safe_insets(ed.active_scene()).left == doctest::Approx(90.0f));
+    ed.stop();
+    ed.set_game_view_landscape(false);
+    h.frames(2);
+
+    // Saving under the same name replaces it; the device and the selection are in the preferences.
+    d.name = "Fold Inner";
+    d.width = 1800;
+    REQUIRE(ed.add_custom_device(d) == std::optional<std::size_t>(builtin));
+    CHECK(ed.custom_devices().size() == 1);
+    auto text = fs::read_text(ed.preferences_file());
+    REQUIRE(text);
+    CHECK(text.value().find("custom_devices") != std::string::npos);
+    CHECK(text.value().find("Fold Inner") != std::string::npos);
+
+    // Removing the selected device falls back to the free size.
+    CHECK(ed.remove_custom_device(0));
+    CHECK(ed.game_view_size() == 0);
+    CHECK(ed.game_view_size_count() == builtin);
+    CHECK_FALSE(ed.remove_custom_device(0));
 }

@@ -197,6 +197,16 @@ inline constexpr GameViewSize kGameViewSizes[] = {
     {"iPad Pro 13-inch", 2064, 2752, false, 6},
 };
 inline constexpr std::size_t kFirstDeviceGameViewSize = 16;
+// A device the user adds from the game view's size menu (ADR-1215), saved with the preferences.
+// It is listed after the built-in sizes (index std::size(kGameViewSizes) + its position).
+struct CustomDevice {
+    std::string name;
+    std::uint32_t width{1080}, height{2400}; // portrait pixels
+    float pixel_ratio{3};
+    DeviceInsets portrait, landscape;
+    float corner_radius{0}; // pixels
+};
+inline constexpr std::size_t kMaxCustomDevices = 64;
 // The size actually rendered: a device turned to landscape swaps width and height.
 [[nodiscard]] GameViewSize oriented_game_view_size(const GameViewSize& size, bool landscape) noexcept;
 // The simulated device's safe insets in its rendered pixels, for the orientation; all zero for
@@ -1893,9 +1903,20 @@ public:
     // The current size with the device orientation applied.
     [[nodiscard]] GameViewSize current_game_view_size() const noexcept;
     [[nodiscard]] const DeviceProfile* game_view_device() const noexcept;
+    // The current device's safe insets for its orientation (zero without a device).
+    [[nodiscard]] DeviceInsets game_view_device_insets() const noexcept;
+    // Built-in sizes followed by the user's devices (ADR-1215).
+    [[nodiscard]] std::size_t game_view_size_count() const noexcept { return std::size(kGameViewSizes) + custom_devices_.size(); }
+    [[nodiscard]] GameViewSize game_view_size_at(std::size_t index) const noexcept;
+    [[nodiscard]] const DeviceProfile* device_profile(int device) const noexcept;
+    // Adds or replaces (same name) a device of your own; returns its game view size index, or
+    // nothing when the name is empty, the size is zero or there are kMaxCustomDevices already.
+    std::optional<std::size_t> add_custom_device(CustomDevice device);
+    bool remove_custom_device(std::size_t position);
+    [[nodiscard]] const std::vector<CustomDevice>& custom_devices() const noexcept { return custom_devices_; }
     // True while playing with a size other than Free: the viewport texture follows that size.
     [[nodiscard]] bool game_view_sized() const noexcept {
-        return play_state_ != PlayState::Editing && game_view_size_ != 0 && game_view_size_ < std::size(kGameViewSizes);
+        return play_state_ != PlayState::Editing && game_view_size_ != 0 && game_view_size_ < game_view_size_count();
     }
     [[nodiscard]] std::uint32_t viewport_texture_width() const noexcept { return viewport_w_; }
     [[nodiscard]] std::uint32_t viewport_texture_height() const noexcept { return viewport_h_; }
@@ -3751,6 +3772,11 @@ private:
     void sync_console_vars();
     void draw_console_command_line();
     std::size_t game_view_size_{0};
+    std::vector<CustomDevice> custom_devices_;     // ADR-1215
+    std::vector<DeviceProfile> custom_profiles_;   // their profiles; names point into custom_devices_
+    CustomDevice new_device_;                      // the Add Device form
+    void rebuild_custom_profiles();
+    void draw_add_device_popup();
     bool game_view_landscape_{false};
     bool device_frame_visible_{true};
     void draw_game_view_size_picker(float x, float y);

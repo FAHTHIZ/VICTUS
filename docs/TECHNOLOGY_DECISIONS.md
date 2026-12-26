@@ -12118,3 +12118,34 @@ edits.
 
 **Consequences:** The list is per computer, like the rest of the workspace file, and is not shared
 through version control.
+
+### ADR-1215: Devices of your own in the device simulator
+
+**Status:** Accepted
+
+**Context:** The device simulator (ADR-1155) shipped seven phones and tablets. Teams target
+devices that are not in the list (foldables, Android tablets, handhelds) and had to pick the
+nearest fixed resolution, which has no safe area.
+
+**Decision:** The game view's size menu ends with Add Device..., a form for the name, portrait
+size in pixels, pixel ratio, corner radius and the safe-area insets for portrait and landscape.
+Devices are listed under Your devices after the built-in ones, right-click edits or removes one,
+and they are saved in the Studio preferences with the selected size. Saving a device under an
+existing name replaces it. They behave like the built-in devices in Play: rotation, the frame
+overlay and the safe insets the game UI sees.
+
+**Consequences:** Devices of your own have no notch or camera cutout drawn in the frame overlay.
+They belong to the computer, not the project; at most 64 are kept.
+
+### ADR-1216: Label renames reach saved searches
+
+**Status:** Accepted
+
+**Context:** Renaming an asset label (ADR-1207) updated every asset and the search box, but a
+saved search such as `l:enemy` kept the old name and quietly matched nothing.
+
+**Decision:** The rename rewrites the `l:` terms of every saved search in the project that names
+the old label, the same way it rewrites the current search: the new name replaces the old one and
+appears once when the search already had it.
+
+**Consequences:** None beyond one more small file write per rename.

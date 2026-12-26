@@ -2684,7 +2684,7 @@ Status Editor::render(rhi::CommandBuffer& cmd) {
     }
     {
         // Device simulator (ADR-1155): the game UI sees the simulated device's safe insets.
-        const DeviceInsets in = sized ? game_view_safe_insets(current_game_view_size(), game_view_landscape_) : DeviceInsets{};
+        const DeviceInsets in = sized ? game_view_device_insets() : DeviceInsets{};
         gameui::set_safe_insets(s, {in.left, in.top, in.right, in.bottom});
     }
     HiddenDrawables hidden; // editor-only hide, restored when this frame is recorded
