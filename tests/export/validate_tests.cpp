@@ -6,6 +6,7 @@
 #include "gamut/core/json.hpp"
 #include "gamut/gameui/gameui.hpp"
 #include "gamut/gameui/localization.hpp"
+#include "gamut/script/api.hpp"
 #include "gamut/script/script.hpp"
 #include "gamut/player/validate.hpp"
 #include "gamut/physics/physics.hpp"
@@ -553,4 +554,22 @@ TEST_CASE("validate: curve assets must parse (ADR-1158)") {
     CHECK(bad->severity == player::Severity::Error);
     CHECK_FALSE(find(*r, "curves/ok.vcurve"));
     CHECK(std::string(player::to_string(player::Category::Curve)) == "curve");
+}
+
+TEST_CASE("validate: scripts that name deprecated API symbols are warnings with the line (ADR-1192)") {
+    script::detail::ScopedApiDeprecations scoped({{"json.encode", "1.3", "json.write", ""}});
+    TempDir tmp("gamut_validate_deprecated");
+    const fs::Path dir = tmp.path / "game";
+    REQUIRE(project::Project::create(dir, "Deprecated", "2d").ok());
+    REQUIRE(fs::write_text_atomic(dir / "assets" / "scripts" / "old.luau", "local s = 1\nprint(json.encode(s))\n").ok());
+    auto r = player::validate_project(dir);
+    REQUIRE(r.ok());
+    for (const auto& d : r->diagnostics) MESSAGE(d.line());
+    CHECK(r->ok()); // warnings only
+    REQUIRE(r->warnings() == 1);
+    const auto* d = find(*r, "json.encode is deprecated");
+    REQUIRE(d);
+    CHECK(d->severity == player::Severity::Warning);
+    CHECK(d->path == "scripts/old.luau");
+    CHECK(d->line().starts_with("warning: scripts/old.luau:2:"));
 }

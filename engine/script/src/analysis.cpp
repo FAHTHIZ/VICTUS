@@ -198,13 +198,13 @@ public:
         // x:old_method(...) — the receiver's type is unknown, so any method call of a deprecated
         // Entity method's name warns (scripts rarely reuse engine method names on their tables).
         if (node->op == ':')
-            if (const ApiDeprecation* d = deprecated(std::string("Entity:") + node->index.value)) warn(node->indexLocation, deprecation_message(*d));
+            if (const ApiDeprecation* d = deprecated(std::string("Entity:") + node->index.value)) warn(node->indexLocation, deprecation_message(*d), true);
         auto* g = node->expr->as<Luau::AstExprGlobal>();
         if (!g) return true;
         const std::string lib = g->name.value;
         if (assigned_globals.contains(lib)) return true; // the script replaced or extended it
         const std::string member = node->index.value;
-        if (const ApiDeprecation* d = deprecated(lib + "." + member)) warn(node->indexLocation, deprecation_message(*d));
+        if (const ApiDeprecation* d = deprecated(lib + "." + member)) warn(node->indexLocation, deprecation_message(*d), true);
         if (auto it = api_.libraries.find(lib); it != api_.libraries.end()) {
             if (!it->second.contains(member)) {
                 const std::string guess = closest(member, it->second, typo_budget(member));
@@ -249,8 +249,9 @@ private:
         return e->is<Luau::AstExprGlobal>();
     }
     void declare(Luau::AstLocal* l) { declared_.push_back(l); }
-    void warn(const Luau::Location& loc, std::string message) {
+    void warn(const Luau::Location& loc, std::string message, bool deprecated = false) {
         ScriptDiagnostic d;
+        d.deprecated = deprecated;
         d.severity = DiagnosticSeverity::Warning;
         d.line = static_cast<int>(loc.begin.line) + 1;
         d.column = static_cast<int>(loc.begin.column) + 1;

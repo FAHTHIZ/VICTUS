@@ -18,6 +18,8 @@
 #include "gamut/project/project.hpp"
 #include "gamut/runtime/surface_shader.hpp"
 #include "gamut/scene/scene.hpp"
+#include "gamut/script/analysis.hpp"
+#include "gamut/script/api.hpp"
 #include "gamut/script/script.hpp"
 #include "gamut/sequencer/sequencer.hpp"
 #include "gamut/terrain/terrain.hpp"
@@ -28,6 +30,7 @@
 #include <cctype>
 #include <filesystem>
 #include <format>
+#include <optional>
 #include <set>
 
 namespace gamut::player {
@@ -134,6 +137,7 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
     std::vector<std::string> prefab_files;
     std::set<Uuid> prefab_uuids;
     std::error_code ec;
+    std::optional<std::set<std::string>> deprecation_api; // flattened script API, built on first use
     for (auto it = std::filesystem::recursive_directory_iterator(assets, ec);
          !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
         // Non-throwing checks: atomic saves create and rename hidden `.x.tmp` files while we walk.
@@ -158,6 +162,19 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
             sink.error(Category::Script, rel, st.error().message, "Fix the syntax error at the reported line.");
         } else {
             for (std::string& key : script::localization_references(*text)) key_uses.push_back({rel, std::move(key), {}, {}});
+            // Deprecated API uses (ADR-1192), the same warnings the Script Editor shows (ADR-1187).
+            if (!script::api_deprecations().empty()) {
+                if (!deprecation_api) {
+                    deprecation_api.emplace();
+                    if (auto live = script::describe_api())
+                        if (auto syms = script::api_symbols(*live)) *deprecation_api = std::move(*syms);
+                }
+                for (const script::ScriptDiagnostic& d : script::analyze_script(*text, *deprecation_api).diagnostics)
+                    if (d.deprecated)
+                        sink.add(Severity::Warning, Category::Script, rel,
+                                 rel + ":" + std::to_string(d.line) + ":" + std::to_string(d.column) + ": " + d.message,
+                                 "Port the call to the replacement before the next major script API version removes it.");
+            }
             for (const std::string& target : script::scene_references(*text))
                 if (std::find(project_scenes.begin(), project_scenes.end(), target) == project_scenes.end())
                     sink.error(Category::Script, rel,

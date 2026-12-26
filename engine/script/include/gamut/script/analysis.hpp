@@ -26,6 +26,7 @@ struct ScriptDiagnostic {
     int column{1};     // 1-based
     int end_column{0}; // 1-based, exclusive; 0 = to the end of the token
     std::string message;
+    bool deprecated{false}; // names a deprecated API symbol (ADR-1187); `gamut check` reports these (ADR-1192)
 };
 
 // A function the script defines, for the editor's outline and "go to symbol".
