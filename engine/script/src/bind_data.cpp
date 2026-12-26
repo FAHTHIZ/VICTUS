@@ -20,6 +20,9 @@ const gameplay::DataTable& table_arg(lua_State* L) {
     auto& h = host_of(L);
     const std::string path = table_path(luaL_checkstring(L, 1));
     std::string error;
+    // Already looked at this frame (ADR-1203): no path resolution or file time check.
+    if (auto it = h.data_tables.find(path); it != h.data_tables.end() && it->second.table && it->second.checked == h.asset_epoch)
+        return *it->second.table;
     {
         auto file = fs::resolve_under(h.options.assets_root, path);
         if (!file) {
@@ -40,7 +43,11 @@ const gameplay::DataTable& table_arg(lua_State* L) {
                     h.data_tables.erase(path);
                 }
             }
-            if (error.empty()) return *h.data_tables[path].table;
+            if (error.empty()) {
+                auto& kept = h.data_tables[path];
+                kept.checked = h.asset_epoch;
+                return *kept.table;
+            }
         }
     }
     // luaL_error is declared noreturn (l_noret) for every compiler, so nothing may follow it:
