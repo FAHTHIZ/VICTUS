@@ -5643,7 +5643,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0340: Keep the Gamut name and complete the brand around Vix
 
-**Status:** Accepted (2026-12-18).
+**Status:** Accepted (2026-12-18). The name stands; the Vix mascot and `sheets.py` were retired on 2026-12-26 for the ribbon mark (see [Brand](BRAND.md)), and the old files are kept in `archive/brand/`.
 
 **Context:** Two open questions: is Gamut a good name, and what would a finished identity look like? The target was a mascot on the level of Godot's robot and a logo on par with Unreal and Unity. The mark and wordmark existed ([Brand](BRAND.md)), but Vix used its own colours, had one pose and no small version, and there were no lockups, splash or README artwork. "Gamut" is also a registered HP mark for gaming computers, and in Canada HP's registration includes game software.
 
