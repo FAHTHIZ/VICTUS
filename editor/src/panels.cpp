@@ -943,6 +943,8 @@ void Editor::draw_menu_bar() {
         }
         kit::tooltip("Look through the selected object (a camera, light or anything else) and move it by flying the camera");
         if (ImGui::MenuItem("Hide Selected in Studio", shortcuts_.label(ShortcutAction::HideSelected).c_str(), false, editing && !selection_.empty())) toggle_hide_selected();
+        if (ImGui::MenuItem("Hide Unselected", shortcuts_.label(ShortcutAction::HideUnselected).c_str(), false, editing && !selection_.empty())) (void)hide_unselected();
+        kit::tooltip("Work on the selection alone: hide everything else in Studio only (the game is not changed)");
         if (ImGui::MenuItem("Show All Hidden", shortcuts_.label(ShortcutAction::ShowAllHidden).c_str(), false, editing)) show_all_editor_hidden();
         if (ImGui::MenuItem("Unlock All", nullptr, false, editing)) unlock_all_editor_locked();
         if (ImGui::BeginMenu("Camera Bookmarks", project_.has_value())) {
@@ -3798,6 +3800,7 @@ void Editor::handle_shortcuts() {
     if (!mouse_nav && editing && !selection_.empty() && shortcut_pressed(ShortcutAction::RenameSelected)) rename_popup_ = true;
     if (!mouse_nav && editing && shortcut_pressed(ShortcutAction::ShowAllHidden)) show_all_editor_hidden();
     if (!mouse_nav && editing && shortcut_pressed(ShortcutAction::HideSelected)) toggle_hide_selected();
+    if (!mouse_nav && editing && !selection_.empty() && shortcut_pressed(ShortcutAction::HideUnselected)) (void)hide_unselected();
     if (!mouse_nav) camera_bookmark_shortcuts();
     if (!mouse_nav && editing) selection_set_shortcuts();
     gizmo_shortcuts();

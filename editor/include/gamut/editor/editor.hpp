@@ -1704,6 +1704,10 @@ public:
     void show_all_editor_hidden();
     // H in Studio: hides the selection, or shows it again when all of it is hidden already.
     void toggle_hide_selected();
+    // Shift+H (Blender's Hide Unselected, ADR-1245): hides, in Studio only, everything that is not
+    // selected, an ancestor of the selection or inside it, so the selection is worked on alone; the
+    // selection is shown if it was hidden. Alt+H shows all again. Returns how many entities it hid.
+    std::size_t hide_unselected();
     void unlock_all_editor_locked();
     [[nodiscard]] std::vector<int> camera_bookmark_slots() const;
     // Selection sets (ADR-1243): slots 1..9 per scene in .gamut/selection_sets.json, by UUID.

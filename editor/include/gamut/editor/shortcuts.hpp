@@ -42,6 +42,7 @@ enum class ShortcutAction : std::uint8_t {
     FindInFiles,
     GroupSelected,
     RenameSelected, // ADR-1242
+    HideUnselected, // ADR-1245
     Count
 };
 

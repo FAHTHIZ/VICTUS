@@ -154,6 +154,38 @@ void Editor::toggle_hide_selected() {
     }
 }
 
+std::size_t Editor::hide_unselected() {
+    sync_scene_visibility();
+    prune_selection();
+    if (selection_.empty()) return 0;
+    Scene& s = active_scene();
+    const std::unordered_set<Uuid, UuidHash> selected(selection_.begin(), selection_.end());
+    std::size_t hid = 0;
+    // True when `e`'s subtree holds a selected entity; hides the topmost subtrees that do not.
+    const auto visit = [&](const auto& self, Entity e) -> bool {
+        if (selected.contains(s.uuid(e))) return true;
+        const std::vector<Entity> kids = s.children(e);
+        std::vector<char> keep(kids.size());
+        bool any = false;
+        for (std::size_t i = 0; i < kids.size(); ++i) any |= (keep[i] = self(self, kids[i]) ? 1 : 0) != 0;
+        if (!any) return false;
+        for (std::size_t i = 0; i < kids.size(); ++i)
+            if (!keep[i]) hid += editor_hidden_.insert(s.uuid(kids[i])).second ? 1 : 0;
+        return true;
+    };
+    for (const Entity r : s.roots())
+        if (!visit(visit, r)) hid += editor_hidden_.insert(s.uuid(r)).second ? 1 : 0;
+    // The selection and its ancestors must be visible, or isolating would show nothing.
+    bool shown = false;
+    for (const Uuid& id : selection_)
+        for (Entity e = s.find(id); !e.is_null(); e = s.parent(e)) shown |= editor_hidden_.erase(s.uuid(e)) > 0;
+    if (hid || shown) {
+        save_scene_visibility();
+        notify("Showing only the selection in Studio (" + shortcuts_.label(ShortcutAction::ShowAllHidden) + " shows all)");
+    }
+    return hid;
+}
+
 void Editor::unlock_all_editor_locked() {
     sync_scene_visibility();
     if (editor_locked_.empty()) return;

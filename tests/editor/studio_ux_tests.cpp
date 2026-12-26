@@ -7295,6 +7295,41 @@ TEST_CASE("studio: Replace Selected swaps objects for a prefab in place, in one 
     CHECK(ed.replace_selected(Uuid{}) == 0);
 }
 
+TEST_CASE("studio: Hide Unselected isolates the selection in Studio only (ADR-1245)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Isolate", "Isolate", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const scene::Entity room = ed.create_entity(editor::Primitive::Empty);
+    const scene::Entity lamp = ed.create_entity(editor::Primitive::Cube, room);
+    const scene::Entity bulb = ed.create_entity(editor::Primitive::PointLight, lamp);
+    const scene::Entity chair = ed.create_entity(editor::Primitive::Cube, room);
+    const scene::Entity other = ed.create_entity(editor::Primitive::Sphere);
+    ed.set_editor_hidden(lamp, true); // hidden before: isolating it shows it again
+    const bool dirty = ed.dirty();
+    const std::size_t depth = ed.undo_stack().size();
+    ed.select(lamp, false);
+    CHECK(ed.hide_unselected() >= 2);
+    CHECK_FALSE(ed.is_editor_hidden(lamp));
+    CHECK_FALSE(ed.is_editor_hidden(bulb)); // inside the selection
+    CHECK_FALSE(ed.is_editor_hidden(room)); // an ancestor: hiding it would hide the lamp
+    CHECK(ed.editor_hidden_self(chair));
+    CHECK(ed.editor_hidden_self(other));
+    CHECK_FALSE(ed.editor_hidden_self(room));
+    CHECK(ed.hide_unselected() == 0); // already isolated
+    CHECK(ed.undo_stack().size() == depth); // Studio-only: not a scene edit
+    CHECK(ed.dirty() == dirty);
+    ed.show_all_editor_hidden();
+    CHECK_FALSE(ed.is_editor_hidden(chair));
+    CHECK_FALSE(ed.is_editor_hidden(other));
+    ed.clear_selection();
+    CHECK(ed.hide_unselected() == 0);
+    (void)s;
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

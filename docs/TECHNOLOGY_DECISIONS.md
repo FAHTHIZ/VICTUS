@@ -12436,3 +12436,13 @@ stop inside the baker would free it sooner.
 **Decision:** Assets > right-click a model or prefab > Replace Selected With This calls `Editor::replace_selected(asset)`. Each top-level selected object (children go with their parent) is destroyed and an instance of the asset takes its parent, Hierarchy position and local position, rotation and scale. The whole swap is one undo step, and the new instances become the selection. Entities that are parts of another prefab instance are skipped with a note, because deleting a part has to be recorded on its instance (ADR-0478).
 
 **Consequences:** The test swaps two of three children of a shelf, one with a child of its own, for a two-entity lamp prefab. It checks Hierarchy order, transforms, the prefab link and the Bulb child, then undoes and redoes the swap. The new objects take the asset's name, not the old one, and the old objects' components, scripts and children are not carried over; references to the old entities by UUID (scripts, sequencer tracks) are not redirected. The asset's own root transform is replaced by the old object's, so a prefab whose root is offset or scaled loses that offset. There is no viewport drag-to-replace modifier.
+
+### ADR-1245: Hide Unselected (isolate the selection)
+
+**Status:** Accepted
+
+**Context:** Editor-only hide (H) and Show All (Alt+H) already exist, but working on one object in a dense level meant selecting everything else to hide it. Blender's Shift+H (Hide Unselected), Maya's Isolate Select and Unreal's Ctrl+Shift+H all isolate the selection in one key.
+
+**Decision:** `Editor::hide_unselected` (Shift+H, rebindable as `hide_unselected`; View menu and command search) adds to the Studio-only hidden set (scene_visibility.json) the topmost subtrees that hold no selected entity. Ancestors of the selection stay visible because hiding is inherited, and the selection and its ancestors are shown if they were hidden. Alt+H restores everything as before. Like H, it is not a scene edit: no undo step, no dirty flag, and nothing changes in the game.
+
+**Consequences:** The test isolates a lamp inside a room: its bulb and the room stay visible, the room's other child and an unrelated root are hidden, a second Shift+H changes nothing, and Alt+H shows all. Isolation does not remember what was hidden before it, so Alt+H also shows objects hidden by hand earlier. Hidden lights and other non-drawable effects still affect the viewport as with H. The shortcut list now has 24 global commands.

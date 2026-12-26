@@ -173,6 +173,9 @@ std::vector<EditorCommand> Editor::commands() {
     add("Help: Getting Started", {}, project_.has_value(), [this] { show_panel(Panel::GettingStarted); });
     add("Help: Search Help", shortcuts_.label(ShortcutAction::Help), true, [this] { open_help(); });
     add("Help: Keyboard Shortcuts", {}, true, [this] { open_help("Keyboard shortcuts"); });
+    add("View: Hide Selected in Studio", shortcuts_.label(ShortcutAction::HideSelected), !selection_.empty() && play_state_ == PlayState::Editing, [this] { toggle_hide_selected(); });
+    add("View: Hide Unselected (Isolate)", shortcuts_.label(ShortcutAction::HideUnselected), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)hide_unselected(); });
+    add("View: Show All Hidden", shortcuts_.label(ShortcutAction::ShowAllHidden), play_state_ == PlayState::Editing, [this] { show_all_editor_hidden(); });
     add("View: Bigger Interface", shortcuts_.label(ShortcutAction::ZoomIn), true, [this] { step_ui_scale(1); });
     add("View: Smaller Interface", shortcuts_.label(ShortcutAction::ZoomOut), true, [this] { step_ui_scale(-1); });
     add("View: Normal Interface Size", shortcuts_.label(ShortcutAction::ZoomReset), true, [this] { step_ui_scale(0); });
