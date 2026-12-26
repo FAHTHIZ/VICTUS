@@ -232,6 +232,23 @@ constexpr PresetBinding kPresetBindings[] = {
 
 } // namespace
 
+std::string shortcut_keys_text(const ShortcutMap& map, std::span<const ShortcutAction> actions) {
+    std::string out;
+    if (actions.size() == 1) {
+        const auto& b = map.bindings(actions[0]);
+        for (const KeyChord& c : b) {
+            if (c.empty()) continue;
+            out += (out.empty() ? "" : " or ") + format_chord(c);
+        }
+        return out.empty() ? std::string("(none)") : out;
+    }
+    for (ShortcutAction a : actions) {
+        const std::string l = map.label(a);
+        out += (out.empty() ? "" : " / ") + (l.empty() ? std::string("(none)") : l);
+    }
+    return out;
+}
+
 std::span<const KeymapPreset> keymap_presets() noexcept { return kPresets; }
 
 std::optional<ShortcutMap> keymap_preset(std::string_view id) {

@@ -95,6 +95,10 @@ private:
     std::array<std::array<KeyChord, 2>, static_cast<std::size_t>(ShortcutAction::Count)> bindings_;
 };
 
+// Help text for the current keys (ADR-1178): one action gives "Ctrl+Shift+P or F1", several give
+// their first chords joined by " / " ("W / E / R"); an unbound action shows "(none)".
+[[nodiscard]] std::string shortcut_keys_text(const ShortcutMap& map, std::span<const ShortcutAction> actions);
+
 // Keymap files and presets (ADR-1177). A keymap file lists every action:
 // {"format": "gamut.keymap", "version": 1, "name": "...", "bindings": {"undo": ["Ctrl+Z", ""], ...}}.
 struct KeymapPreset {

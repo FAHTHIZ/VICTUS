@@ -11389,3 +11389,20 @@ a shared file would then depend on the receiver's defaults.
 
 **Consequences:** Presets cover only the 20 global commands; panel keys stay fixed. There is no
 file dialog, so the path is typed. Keypad Decimal now shows as `Keypad.`.
+
+### ADR-1178: Help shortcut list shows the current keys
+
+**Status:** Accepted
+
+**Context:** Help > Keyboard shortcuts was a fixed table of default chords, so after a rebind or a
+keymap preset (ADR-1177) it described keys that no longer did anything.
+
+**Decision:** Each row names the actions it describes; `shortcut_keys_text(map, actions)` renders
+them from the live `ShortcutMap` ("Ctrl+Shift+P or F1" for one action with two chords, "W / E / R"
+for a group, "(none)" when unbound). Fixed keys (mouse, Assets panel keys, camera bookmarks) stay
+literal rows. Find in Files and camera bookmarks were added to the list.
+
+**Alternatives:** Generating the whole list from the shortcut table: it would lose the fixed keys
+and the friendlier grouped descriptions.
+
+**Consequences:** Guide and lesson prose ("Press Ctrl+S") still names the default keys.

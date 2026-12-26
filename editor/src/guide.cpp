@@ -165,24 +165,35 @@ constexpr HelpTopic kTopics[] = {
      "bug crash report diagnostics support"},
 };
 
-constexpr const char* kShortcuts[][2] = {
-    {"Ctrl+S", "Save the scene"},
-    {"Ctrl+Z / Ctrl+Y", "Undo / redo"},
-    {"Ctrl+P", "Play or stop"},
-    {"F6", "Step one frame while paused"},
-    {"Ctrl+D", "Duplicate the selection"},
-    {"Delete", "Delete the selection"},
-    {"F", "Frame the selection in the viewport"},
-    {"W / E / R", "Move / rotate / scale tool"},
-    {"T", "Switch between world and local space"},
-    {"Right mouse + WASD", "Fly the 3D camera (Q/E down and up)"},
-    {"Mouse wheel", "Zoom the viewport"},
-    {"Ctrl+Shift+P or F1", "Search every command"},
-    {"Ctrl+= / Ctrl+- / Ctrl+0", "Bigger / smaller / default interface size"},
-    {"F2 (Assets panel)", "Rename the clicked asset"},
-    {"Delete (Assets panel)", "Move the clicked asset to the Trash"},
-    {"Shift+Alt+F (Assets panel)", "Find what uses the clicked asset"},
-    {"F2 (elsewhere)", "Help topics"},
+// Rows of the Help shortcut list. Rows with actions show the user's current keys (ADR-1178);
+// the others are fixed keys.
+struct HelpShortcut {
+    ShortcutAction actions[3];
+    std::size_t count;
+    const char* fixed;
+    const char* what;
+};
+using SA = ShortcutAction;
+const HelpShortcut kShortcuts[] = {
+    {{SA::Save, SA::Count, SA::Count}, 1, nullptr, "Save the scene"},
+    {{SA::Undo, SA::Redo, SA::Count}, 2, nullptr, "Undo / redo"},
+    {{SA::PlayStop, SA::Count, SA::Count}, 1, nullptr, "Play or stop"},
+    {{SA::StepFrame, SA::Count, SA::Count}, 1, nullptr, "Step one frame while paused"},
+    {{SA::Duplicate, SA::Count, SA::Count}, 1, nullptr, "Duplicate the selection"},
+    {{SA::Delete, SA::Count, SA::Count}, 1, nullptr, "Delete the selection"},
+    {{SA::FrameSelected, SA::Count, SA::Count}, 1, nullptr, "Frame the selection in the viewport"},
+    {{SA::GizmoMove, SA::GizmoRotate, SA::GizmoScale}, 3, nullptr, "Move / rotate / scale tool"},
+    {{SA::GizmoSpace, SA::Count, SA::Count}, 1, nullptr, "Switch between world and local space"},
+    {{SA::Count, SA::Count, SA::Count}, 0, "Right mouse + WASD", "Fly the 3D camera (Q/E down and up)"},
+    {{SA::Count, SA::Count, SA::Count}, 0, "Mouse wheel", "Zoom the viewport"},
+    {{SA::CommandPalette, SA::Count, SA::Count}, 1, nullptr, "Search every command"},
+    {{SA::FindInFiles, SA::Count, SA::Count}, 1, nullptr, "Find text in project files"},
+    {{SA::ZoomIn, SA::ZoomOut, SA::ZoomReset}, 3, nullptr, "Bigger / smaller / default interface size"},
+    {{SA::Count, SA::Count, SA::Count}, 0, "F2 (Assets panel)", "Rename the clicked asset"},
+    {{SA::Count, SA::Count, SA::Count}, 0, "Delete (Assets panel)", "Move the clicked asset to the Trash"},
+    {{SA::Count, SA::Count, SA::Count}, 0, "Shift+Alt+F (Assets panel)", "Find what uses the clicked asset"},
+    {{SA::Help, SA::Count, SA::Count}, 1, nullptr, "Help topics"},
+    {{SA::Count, SA::Count, SA::Count}, 0, "Ctrl+1..9 / Ctrl+Shift+1..9", "Go to / store a camera bookmark"},
 };
 
 std::string lower(std::string_view s) {
@@ -802,12 +813,14 @@ void Editor::draw_help() {
         if (ImGui::BeginTable("##keys", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
             ImGui::TableSetupColumn("Keys", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 13.0f);
             ImGui::TableSetupColumn("Action");
-            for (const auto& k : kShortcuts) {
+            for (const HelpShortcut& k : kShortcuts) {
+                const std::string keys = k.fixed ? std::string(k.fixed)
+                                                 : shortcut_keys_text(shortcuts_, std::span(k.actions, k.count));
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
-                ImGui::TextColored(tk::kAccent, "%s", k[0]);
+                ImGui::TextColored(tk::kAccent, "%s", keys.c_str());
                 ImGui::TableNextColumn();
-                ImGui::TextUnformatted(k[1]);
+                ImGui::TextUnformatted(k.what);
             }
             ImGui::EndTable();
         }

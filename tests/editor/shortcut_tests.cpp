@@ -132,3 +132,17 @@ TEST_CASE("shortcuts: keymap presets, export and import (ADR-1177)") {
     CHECK_FALSE(keymap_from_text(R"({"format": "gamut.keymap", "version": 2, "bindings": {}})"));
     CHECK_FALSE(keymap_from_text(R"({"format": "gamut.keymap", "version": 1})"));
 }
+
+TEST_CASE("shortcuts: help text shows the current keys (ADR-1178)") {
+    ShortcutMap m;
+    const ShortcutAction palette[] = {ShortcutAction::CommandPalette};
+    CHECK(shortcut_keys_text(m, palette) == "Ctrl+Shift+P or F1");
+    const ShortcutAction tools[] = {ShortcutAction::GizmoMove, ShortcutAction::GizmoRotate, ShortcutAction::GizmoScale};
+    CHECK(shortcut_keys_text(m, tools) == "W / E / R");
+    m.set(ShortcutAction::GizmoMove, 0, *parse_chord("G"));
+    CHECK(shortcut_keys_text(m, tools) == "G / E / R");
+    m.set(ShortcutAction::CommandPalette, 0, {});
+    CHECK(shortcut_keys_text(m, palette) == "F1");
+    m.set(ShortcutAction::CommandPalette, 1, {});
+    CHECK(shortcut_keys_text(m, palette) == "(none)");
+}
