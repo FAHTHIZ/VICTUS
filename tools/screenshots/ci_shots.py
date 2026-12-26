@@ -6,13 +6,15 @@ Used by .github/workflows/studio.yml; also runs locally:
     python3 tools/screenshots/ci_shots.py --editor build/dev/bin/gamut_editor --out /tmp/shots [name ...]
 
 Each shot is `name:template:extra args`, extra args separated by commas. The LAYOUTS environment
-variable (space-separated shots) overrides the default list.
+variable (space-separated shots) overrides the default list. A template with a slash in it is a
+project folder instead (e.g. `monument:samples/monument:--quality,ultra`), copied and opened as is.
 """
 from __future__ import annotations
 
 import argparse
 import concurrent.futures
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -43,9 +45,15 @@ def shoot(editor: str, out: Path, spec: str) -> tuple[str, int]:
     name, template, extra = parse(spec)
     with tempfile.TemporaryDirectory() as work:
         env = dict(os.environ, XDG_RUNTIME_DIR=tempfile.mkdtemp())
-        cmd = ['xvfb-run', '-a', '-s', '-screen 0 1600x900x24', editor, '--new', str(Path(work) / 'SampleGame'),
-               '--template', template, '--data-dir', str(Path(work) / 'data'), '--width', '1600',
-               '--height', '900', '--frames', '40', '--screenshot', str(out / f'{name}.png'), *extra]
+        if '/' in template:
+            project = Path(work) / Path(template).name
+            shutil.copytree(template, project)
+            source = [str(project)]
+        else:
+            source = ['--new', str(Path(work) / 'SampleGame'), '--template', template]
+        cmd = ['xvfb-run', '-a', '-s', '-screen 0 1920x1080x24', editor, *source,
+               '--data-dir', str(Path(work) / 'data'), '--width', '1600', '--height', '900', '--frames', '40',
+               '--screenshot', str(out / f'{name}.png'), *extra]
         with open(out / f'{name}.log', 'w') as log:
             code = subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=900).returncode
     return name, code
