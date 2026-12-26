@@ -87,7 +87,7 @@ $B/gamut export MyGame --out MyGame-export
 ./MyGame-export/MyGame
 ~~~
 
-`gamut export` re-imports stale assets, validates every scene and script, and writes the player executable, `game/game.vpak` (cooked assets only, byte-reproducible), `THIRD_PARTY_NOTICES.txt` and `export.json`. It exports for the platform you are on. Android APKs are built with Gradle from an export; see [Android](ANDROID.md).
+`gamut export` re-imports stale assets, validates every scene and script, and writes the player executable, `game/game.vpak` (cooked assets only, byte-reproducible), `THIRD_PARTY_NOTICES.txt` and `export.json`. It exports for the platform you are on.
 
 ## 6. Before you contribute
 

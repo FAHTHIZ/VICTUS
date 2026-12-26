@@ -13,7 +13,7 @@ Project/build services: Project model | Asset database | Import/cook | Package |
 Gamut APIs: Gameplay | World/ECS | Tasks | Simulation | Physics | Navigation | AI
              Rendering/RHI | 2D | Animation | Audio | Input | UI | Networking | Scripting
 Platform adapters + audited specialist dependencies
-Windows | Linux | macOS | Android | iOS | optional XR/Web/console targets
+Windows | Linux | macOS | Web
 ~~~
 
 Dependencies point inward toward Gamut-owned contracts. Public APIs should not expose third-party types without a documented architectural decision.
@@ -50,9 +50,9 @@ Every engine module is a static library `gamut_<name>` (alias `GAMUT::<Name>`) u
 | 7 | `library` | Asset Store: licence-checked search and install from open asset providers (Poly Haven, ambientCG, Sketchfab and others) into `assets/library/`, provenance and `CREDITS.md` (ADR-0174). Host tools only: built with `GAMUT_BUILD_TOOLS` and linked by the Studio and the CLI, never by shipped games |
 | 8 | `runtime` | Scene to renderer extraction, SceneView, GPU asset cache, surface shaders (material graphs through `graph`), hot reload |
 | 8 | `project` | Project manifest, templates, component registration for every module |
-| 9 | `player` | Game loop for `gamut run`, the exported player and Android; export; project validation (`gamut check`, editor Problems panel); diagnostics bundles (`gamut diagnose`) |
+| 9 | `player` | Game loop for `gamut run`, the exported player and the web player; export; project validation (`gamut check`, editor Problems panel); diagnostics bundles (`gamut diagnose`) |
 
-Above the engine: `editor/` (Gamut Studio, links `player`-level modules, `ui` and `library`), `tools/cli` (`gamut`), `apps/player`, and `apps/android` (the Android activity and game shared library).
+Above the engine: `editor/` (Gamut Studio, links `player`-level modules, `ui` and `library`), `tools/cli` (`gamut`) and `apps/player`.
 
 `GAMUT_WITH_GRAPHICS=OFF` configures the headless core: layers 0-7 without `platform`, `rhi`, `render`, `shadercompiler`, `ui` and everything that needs them (`assets`, `runtime`, `project`, `player`, `library`, the editor and the CLI). It is the build for simulation libraries and servers that must not pull in SDL or a GPU stack. Rule of thumb: put code in the lowest module that has everything it needs; integration code that wires several systems together belongs in `script`, `runtime`, `project` or `player`, not in a system module.
 

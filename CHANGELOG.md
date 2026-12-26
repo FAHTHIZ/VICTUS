@@ -9,6 +9,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Removed: Android support (ADR-1198). The Gradle project (`platforms/android`), the Android app and benchmark (`apps/android`), Studio's Run on Android Device window, the `android` export target and texture preview, and the Android CI job are gone. Gamut targets desktop (Linux, Windows, macOS) and the Web.
+- Removed: the project website, internal planning and audit documents, and stale screenshots; the README follows the layout of established open source engines.
 - Dialogue: conditions, `<<set>>` values and `{interpolations}` are compiled once per runner instead of re-parsed on every evaluation (ADR-1197).
 - Localization: `loc.select(key, choice, params?)` picks `key.<choice>` then `key.other`, for grammatical gender and other choices (ADR-1196).
 - Scripting: Entity properties can be deprecated like methods: the Script Editor and `gamut check` warn where a script reads or assigns one, and the game logs once per VM on first use (ADR-1195).

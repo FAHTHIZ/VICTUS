@@ -52,7 +52,7 @@ void Editor::open_export_dialog() {
 }
 
 void Editor::set_export_target(std::string_view target) {
-    if (target == "desktop" || target == "web" || target == "android") export_target_ = std::string(target);
+    if (target == "desktop" || target == "web") export_target_ = std::string(target);
 }
 
 Status Editor::reload_export_presets() {
@@ -68,7 +68,7 @@ Status Editor::apply_export_preset(std::string_view name) {
     GAMUT_TRY_STATUS(reload_export_presets());
     const player::ExportPreset* p = player::find_export_preset(export_presets_, name);
     if (!p) return make_error(ErrorCode::NotFound, std::format("no export preset named '{}'", name));
-    if (p->target == "all") return make_error(ErrorCode::Unsupported, "target 'all' presets are for `gamut export --preset`; Studio exports desktop, web or android");
+    if (p->target == "all") return make_error(ErrorCode::Unsupported, "target 'all' presets are for `gamut export --preset`; Studio exports desktop or web");
     auto o = player::export_options_for(*p, project_->root());
     if (!o) return std::move(o).error();
     export_target_ = p->target;
@@ -101,7 +101,7 @@ Status Editor::save_export_preset(std::string name) {
     const bool near = !rel_s.empty() && rel.root_path().empty() && !rel_s.starts_with("../../../");
     p.output = near ? rel_s : out.string();
     if (export_name_ != player::executable_base_name(project_->settings().name)) p.executable_name = export_name_;
-    p.pack_only = export_target_ == "android";
+    p.pack_only = false;
     p.compress_textures = export_settings_.compress_textures;
     p.compression_level = export_settings_.compression_level;
     p.signing_key = export_settings_.signing_key;
@@ -165,9 +165,6 @@ Status Editor::start_export(const fs::Path& output, std::string executable_name)
     }
     if (export_target_ == "web") {
         o.target = "web"; // the web player ships in bin/web beside Studio
-    } else if (export_target_ == "android") {
-        o.target = "android"; // ASTC textures, 1024 px cap; the Gradle project adds the player
-        o.include_player = false;
     } else {
         o.player_executable = options_.player_executable;
     }
@@ -272,15 +269,7 @@ void Editor::draw_export_dialog() {
         ImGui::SameLine(0, tk::kSpace2);
         ImGui::TextDisabled("(not included in this copy of Gamut)");
     }
-    ImGui::SameLine(0, tk::kSpace5);
-    ImGui::BeginDisabled(running);
-    if (ImGui::RadioButton("Android (game pack)", export_target_ == "android")) export_target_ = "android";
-    ImGui::EndDisabled();
-    if (export_target_ == "android") {
-        ImGui::TextColored(tk::kTextMuted, "Writes game/game.vpak with ASTC textures (up to 1024 px) for phones. Build the APK from "
-                                           "platforms/android with this pack as its game folder (docs/ANDROID.md), or use File > Run on "
-                                           "Android Device to build, install and start it in one click.");
-    } else if (export_web) {
+    if (export_web) {
         ImGui::TextColored(tk::kTextMuted, "Builds a folder for any web host: zip it and upload it to itch.io as an HTML "
                                            "game, or put it on your own site. Players need a browser with WebGL 2 "
                                            "(current Chrome, Edge, Firefox or Safari); nothing to install. Browsers do "
@@ -314,7 +303,7 @@ void Editor::draw_export_dialog() {
     }
     if (ImGui::CollapsingHeader("Advanced")) {
         ImGui::Checkbox("Compress 3D textures for the GPU", &export_settings_.compress_textures);
-        kit::tooltip("BC7 on desktop and web, ASTC on Android: about a quarter of the GPU memory. Cached in .gamut/export_cache.");
+        kit::tooltip("BC7 textures: about a quarter of the GPU memory. Cached in .gamut/export_cache.");
         ImGui::SetNextItemWidth(200);
         ImGui::SliderInt("Pack compression (zstd level)", &export_settings_.compression_level, 1, 19);
         kit::tooltip("Higher is smaller and slower to export; loading speed does not depend on it.");

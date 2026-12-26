@@ -253,55 +253,6 @@ jobs:
             build/test_output/reference_scenes/**/*.png
           if-no-files-found: ignore
 
-  android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install Linux dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_DEPS
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '9.9.1'
-      - name: Android SDK packages
-        run: |
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$sdkmanager" --licenses > /dev/null
-          "$sdkmanager" "platforms;android-36" "build-tools;36.0.0" "cmake;3.31.6" "ndk;29.0.14206865"
-      - name: Host CLI (exports the game)
-        run: |
-          tools/ci/retry.sh cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_BUILD_TESTS=OFF -DGAMUT_BUILD_SAMPLES=OFF -DGAMUT_BUILD_BENCHMARKS=OFF
-          cmake --build build-host --target gamut_cli --parallel
-      - name: Export the 3D template
-        run: |
-          build-host/bin/gamut new build-host/android3d --template 3d --name "Android 3D"
-          build-host/bin/gamut export build-host/android3d --out build-host/android3d-export --name android3d --target android
-      - name: Build the APK
-        run: gradle -p platforms/android assembleDebug -Pgamut.game=$PWD/build-host/android3d-export -Pgamut.appName="Gamut 3D"
-      - name: Check the APK
-        run: tools/android/check_apk.sh platforms/android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Upload the APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: android-3d-template-debug-apk
-          path: platforms/android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Build the benchmark APK
-        # Same native libraries; a separate package that runs 1800 frames and shows its frame
-        # times on screen (ADR-0972), so it installs beside the game.
-        run: |
-          gradle -p platforms/android assembleDebug -Pgamut.game=$PWD/build-host/android3d-export \
-            -Pgamut.appName="Gamut Benchmark" -Pgamut.applicationId=dev.gamut.benchmark -Pgamut.benchmarkFrames=1800
-          unzip -l platforms/android/app/build/outputs/apk/debug/app-debug.apk | grep -q 'assets/gamut_benchmark.txt'
-      - name: Upload the benchmark APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: android-benchmark-debug-apk
-          path: platforms/android/app/build/outputs/apk/debug/app-debug.apk
-
   sdl-preview:
     # GPU pass timings (ADR-0500) need SDL 3.6 timestamp queries; release builds stay on the
     # stable pin. This lane builds the GPU suite against the pinned 3.6 preview so API breaks

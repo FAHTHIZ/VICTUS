@@ -77,13 +77,9 @@ One row per GPU family, driver and back end that a game could plausibly run on. 
 | AMD Radeon | RADV, AMD Adrenalin | Linux, Windows | Vulkan, D3D12 | Untested | - |
 | Intel integrated and Arc | ANV, Intel Windows driver | Linux, Windows | Vulkan, D3D12 | Untested | - |
 | Apple M-series (physical) | macOS system driver | macOS | Metal | Untested | - |
-| Qualcomm Adreno | vendor | Android | Vulkan, OpenGL ES | Untested | - |
-| Arm Mali | vendor | Android | Vulkan, OpenGL ES | Untested | - |
-| Imagination PowerVR, Samsung Xclipse | vendor | Android | Vulkan, OpenGL ES | Untested | - |
 | Any physical GPU | - | any | WebGL 2 in Chrome, Firefox or Safari | Untested | - |
 
 ## Not covered yet
 
 - Windows and macOS: the script is Linux only. On Windows, the CI steps in `.github/workflows/ci.yml` can be followed by hand.
-- Android devices: use the APK from CI on a device lab (for example Samsung Remote Test Lab or Firebase Test Lab); there is no automated device run yet.
 - Frame-time captures beyond the benchmark executables: per-pass GPU timings exist in SDL 3.6 preview builds (`gamut run --profile`, ADR-0500) but the validation script does not build with `GAMUT_SDL_PREVIEW=ON` or export them to the results folder yet.

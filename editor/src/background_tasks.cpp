@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Background Tasks (ADR-1147): one place in the status bar that lists everything Studio is doing
 // in the background (imports, the project check, the lighting bake, exports, diagnostics bundles,
-// tests, VCS pull and push, the Android pipeline), how long each has run, its progress where it
+// tests, VCS pull and push), how long each has run, its progress where it
 // is known, and Show / Cancel buttons. Built from each job's own state every frame.
 #include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
@@ -43,7 +43,6 @@ const char* Editor::background_task_name(BackgroundTaskKind kind) noexcept {
     case BackgroundTaskKind::Tests: return "Running tests";
     case BackgroundTaskKind::VcsPull: return "Pulling changes";
     case BackgroundTaskKind::VcsPush: return "Pushing commits";
-    case BackgroundTaskKind::Android: return "Running on Android";
     case BackgroundTaskKind::Count: break;
     }
     return "Background task";
@@ -85,10 +84,6 @@ std::vector<Editor::BackgroundTask> Editor::background_tasks() {
     note(K::Tests, tests_running(), test_status_, -1.0f, true);
     note(K::VcsPull, vcs_pulling());
     note(K::VcsPush, vcs_pushing());
-    {
-        const bool busy = android_busy();
-        note(K::Android, busy, busy ? android_phase_name(android_phase()) : std::string{}, -1.0f, true);
-    }
     return out;
 }
 
@@ -101,10 +96,6 @@ Status Editor::cancel_background_task(BackgroundTaskKind kind) {
     case BackgroundTaskKind::Tests:
         if (!tests_running()) return make_error(ErrorCode::NotFound, "no test run is running");
         stop_tests();
-        return {};
-    case BackgroundTaskKind::Android:
-        if (!android_busy()) return make_error(ErrorCode::NotFound, "nothing is running on Android");
-        stop_android_run(false);
         return {};
     default:
         return make_error(ErrorCode::Unsupported, std::format("{} cannot be cancelled", background_task_name(kind)));
@@ -120,7 +111,6 @@ void Editor::show_background_task(BackgroundTaskKind kind) {
     case BackgroundTaskKind::Tests: show_panel(Panel::TestRunner); break;
     case BackgroundTaskKind::VcsPull:
     case BackgroundTaskKind::VcsPush: show_panel(Panel::VersionControl); break;
-    case BackgroundTaskKind::Android: show_panel(Panel::AndroidDevice); break;
     case BackgroundTaskKind::LightingBake: // progress and result go to the Console
     case BackgroundTaskKind::Count: focus_console(); break;
     }

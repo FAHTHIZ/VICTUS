@@ -188,8 +188,8 @@ Status settings_from_json(const Value& source, ProjectSettings& s) {
     s.asset_budget_mb = static_cast<int>(budget);
     s.texture_streaming = r["texture_streaming"].as_bool(false);
     s.preview_textures = r["preview_textures"].as_string_or("off");
-    if (s.preview_textures != "off" && s.preview_textures != "desktop" && s.preview_textures != "android")
-        return bad("rendering.preview_textures must be \"off\", \"desktop\" or \"android\"");
+    if (s.preview_textures != "off" && s.preview_textures != "desktop")
+        return bad("rendering.preview_textures must be \"off\" or \"desktop\"");
     s.render_scale = r["render_scale"].as_float(0.0f);
     if (!(s.render_scale == 0.0f || (s.render_scale >= 0.25f && s.render_scale <= 2.0f)))
         return bad("rendering.render_scale must be 0 (tier default) or between 0.25 and 2");

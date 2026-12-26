@@ -14,7 +14,7 @@ namespace gamut::player {
 
 namespace {
 
-constexpr std::array<std::string_view, 4> kTargets{"desktop", "web", "android", "all"};
+constexpr std::array<std::string_view, 3> kTargets{"desktop", "web", "all"};
 constexpr std::array<std::string_view, 4> kBundles{"auto", "app", "appimage", "none"};
 constexpr int kPresetsVersion = 1;
 
@@ -34,7 +34,7 @@ std::vector<std::string> validate_export_preset(const ExportPreset& p) {
     std::vector<std::string> problems;
     if (p.name.empty()) problems.emplace_back("the preset has no name");
     if (std::find(kTargets.begin(), kTargets.end(), p.target) == kTargets.end())
-        problems.push_back(std::format("unknown target '{}' (desktop, web, android or all)", p.target));
+        problems.push_back(std::format("unknown target '{}' (desktop, web or all)", p.target));
     if (std::find(kBundles.begin(), kBundles.end(), p.bundle) == kBundles.end())
         problems.push_back(std::format("unknown packaging '{}' (auto, app, appimage or none)", p.bundle));
     if (p.output.empty()) problems.emplace_back("choose a folder for the export");

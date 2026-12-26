@@ -7,8 +7,6 @@ add_library(gamut_editor_core STATIC
     src/code_editor_actions.cpp
     src/script_editor_panel.cpp
     src/gpu_capture_panel.cpp
-    src/android_run.cpp
-    src/android_run_panel.cpp
     src/editor.cpp
     src/panels.cpp
     src/network_panel.cpp
@@ -182,7 +180,6 @@ endif()
 add_executable(gamut_editor app/main.cpp)
 target_link_libraries(gamut_editor PRIVATE gamut_editor_core GAMUT::Platform)
 # Development builds find the bundled samples in the source tree (GAMUT_SAMPLES_DIR overrides).
-target_compile_definitions(gamut_editor PRIVATE GAMUT_SOURCE_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/samples"
-    GAMUT_SOURCE_ANDROID_DIR="${PROJECT_SOURCE_DIR}/platforms/android")
+target_compile_definitions(gamut_editor PRIVATE GAMUT_SOURCE_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/samples")
 gamut_configure_target(gamut_editor)
 gamut_windows_gui_app(gamut_editor "Gamut Studio")

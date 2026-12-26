@@ -53,7 +53,6 @@ Dry run: Actions → "Gamut release" → Run workflow with a tag name builds and
 
 - Code signing and notarization: Windows Authenticode and macOS Developer ID signing + notarization need certificates and Apple credentials only the maintainer can provide. Until then, Windows SmartScreen and macOS Gatekeeper warn on first launch (macOS: right-click → Open, or `xattr -d com.apple.quarantine`).
 - Installers (MSI, DMG, .deb/AppImage) and auto-update; archives only.
-- Android and other platforms: the Android APK is built by CI per commit but is not a release asset.
 - Universal macOS binaries (arm64 only; Intel Macs are not built).
 
 ## Security response

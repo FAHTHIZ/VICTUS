@@ -28,11 +28,11 @@ struct ExportOptions {
     std::string executable_name;    // empty = sanitized project name
     bool include_player{true};      // false = pack only (e.g. when the platform build adds its own)
     // Texture profile of the target platform (assets::texture_export_profile): "all" ships the
-    // cooked cache as is, "desktop" drops ASTC, "android" ships ASTC at up to 1024 px (ADR-0149).
+    // cooked cache as is, "desktop" drops ASTC (ADR-0149).
     // "auto" (default): "desktop" when the host's desktop player is shipped, else "all".
     std::string target{"auto"};
     // Block-compress textures the target cannot sample compressed (ADR-0435): model textures and
-    // textures of linear-filtered materials get BC7 (desktop) or ASTC 4x4 (android), using about
+    // textures of linear-filtered materials get BC7, using about
     // a quarter of the GPU memory. Results are cached in .gamut/export_cache.
     bool compress_textures{true};
     // Packaging (ADR-0437): "app" wraps the export in a macOS application bundle

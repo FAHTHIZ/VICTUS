@@ -285,7 +285,7 @@ TEST_CASE("export: the default target ships desktop textures with the desktop pl
     CHECK(player::resolve_export_target("auto", true) == "desktop");
     CHECK(player::resolve_export_target("", true) == "desktop");
     CHECK(player::resolve_export_target("auto", false) == "all");
-    CHECK(player::resolve_export_target("android", true) == "android");
+    CHECK(player::resolve_export_target("web", true) == "web");
     CHECK(player::resolve_export_target("all", true) == "all");
     CHECK(player::ExportOptions{}.target == "auto");
 }
@@ -328,8 +328,8 @@ TEST_CASE("export: the web target writes index.html, the web player and game/gam
     CHECK(player::export_game(o).ok());
 }
 
-TEST_CASE("export: the android target ships ASTC-only textures that still load and decode") {
-    TempDir tmp("gamut_export_android");
+TEST_CASE("export: the desktop target ships BC7-only textures that still load and decode") {
+    TempDir tmp("gamut_export_desktop_bc7");
     const fs::Path src = make_project(tmp.path);
     {
         auto db = assets::AssetDatabase::open(src);
@@ -346,14 +346,14 @@ TEST_CASE("export: the android target ships ASTC-only textures that still load a
     o.include_player = false;
     o.target = "mars";
     CHECK(player::export_game(o).error().code == ErrorCode::InvalidArgument);
-    o.target = "android";
+    o.target = "desktop";
     auto r = player::export_game(o);
     REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
-    CHECK(r->target == "android");
+    CHECK(r->target == "desktop");
     CHECK(r->cooked_bytes_out < r->cooked_bytes_in);
     auto manifest = json::parse(fs::read_text(tmp.path / "out" / "export.json").value());
     REQUIRE(manifest.ok());
-    CHECK((*manifest)["target"].as_string() == "android");
+    CHECK((*manifest)["target"].as_string() == "desktop");
 
     const fs::Path game = tmp.path / "shipped" / "game";
     std::filesystem::create_directories(game);
@@ -368,7 +368,7 @@ TEST_CASE("export: the android target ships ASTC-only textures that still load a
     auto tex = (*db)->load_texture(logo->uuid);
     REQUIRE(tex.ok());
     REQUIRE(tex->compressed.size() == 1);
-    CHECK(tex->compressed[0].codec == assets::TextureCodec::ASTC4x4);
+    CHECK(tex->compressed[0].codec == assets::TextureCodec::BC7);
     CHECK(tex->mips[0].width == 32);
     CHECK(tex->mips[0].pixels.empty() == false); // 32 px is under the 64 px RGBA8 floor
     auto m = (*db)->find_path("models/quad.gltf");
@@ -707,14 +707,14 @@ TEST_CASE("project: rendering.preview_textures round-trips and rejects unknown t
     auto p = project::Project::open(src);
     REQUIRE(p.ok());
     CHECK(p->settings().preview_textures == "off");
-    p->settings().preview_textures = "android";
+    p->settings().preview_textures = "desktop";
     REQUIRE(p->save().ok());
     auto again = project::Project::open(src);
     REQUIRE(again.ok());
-    CHECK(again->settings().preview_textures == "android");
+    CHECK(again->settings().preview_textures == "desktop");
     auto text = fs::read_text(src / "gamut.project");
     REQUIRE(text.ok());
-    const auto at = text->find("\"android\"");
+    const auto at = text->find("\"desktop\"");
     REQUIRE(at != std::string::npos);
     std::string bad = *text;
     bad.replace(at, 9, "\"phone\"");
@@ -941,9 +941,9 @@ TEST_CASE("export presets save, load and drive an export (ADR-0965)") {
     CHECK(none->empty());
 
     std::vector<player::ExportPreset> presets(3);
-    presets[0].name = "Android";
-    presets[0].target = "android";
-    presets[0].output = "../builds/android";
+    presets[0].name = "Web";
+    presets[0].target = "web";
+    presets[0].output = "../builds/web";
     presets[0].compression_level = 19;
     presets[1].name = "Pack for CI";
     presets[1].target = "all";
@@ -957,19 +957,17 @@ TEST_CASE("export presets save, load and drive an export (ADR-0965)") {
     auto loaded = player::load_export_presets(project);
     REQUIRE(loaded);
     REQUIRE(loaded->size() == 2);
-    CHECK((*loaded)[0].target == "android");
+    CHECK((*loaded)[0].target == "web");
     CHECK((*loaded)[0].compression_level == 19);
     CHECK_FALSE((*loaded)[1].compress_textures);
     CHECK(player::find_export_preset(*loaded, "Pack for CI") == &(*loaded)[1]);
     CHECK(player::find_export_preset(*loaded, "nope") == nullptr);
 
-    // Options: android and all never ship a player; paths resolve from the project folder.
-    auto android = player::export_options_for((*loaded)[0], project);
-    REQUIRE(android);
-    CHECK_FALSE(android->include_player);
-    CHECK(android->target == "android");
-    CHECK(android->bundle == "none");
-    CHECK(android->output == (tmp.path / "builds" / "android").lexically_normal());
+    // Options: paths resolve from the project folder.
+    auto web = player::export_options_for((*loaded)[0], project);
+    REQUIRE(web);
+    CHECK(web->target == "web");
+    CHECK(web->output == (tmp.path / "builds" / "web").lexically_normal());
 
     // Invalid presets say why.
     player::ExportPreset bad;

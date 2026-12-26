@@ -332,8 +332,6 @@ void Editor::load_preferences() {
     code_editor_command_ = (*doc)["code_editor"].as_string_or("");
     studio_script_editor_ = (*doc)["script_editor"].as_string_or("studio") != "external";
     load_renderdoc_ = (*doc)["renderdoc"].as_bool(false);
-    android_adb_override_ = (*doc)["android_adb"].as_string_or("");
-    android_gradle_override_ = (*doc)["android_gradle"].as_string_or("");
     blender_path_ = (*doc)["blender"].as_string_or("");
     assets::set_blender_path(blender_path_);
     shortcuts_.from_json((*doc)["shortcuts"]);
@@ -416,9 +414,7 @@ void Editor::save_preferences() const {
     if (!code_editor_command_.empty()) doc.set("code_editor", code_editor_command_);
     if (!studio_script_editor_) doc.set("script_editor", "external");
     if (load_renderdoc_) doc.set("renderdoc", true);
-    if (!android_adb_override_.empty()) doc.set("android_adb", android_adb_override_);
     if (!blender_path_.empty()) doc.set("blender", blender_path_);
-    if (!android_gradle_override_.empty()) doc.set("android_gradle", android_gradle_override_);
     if (json::Value sc = shortcuts_.to_json(); sc.size() > 0) doc.set("shortcuts", std::move(sc));
     if (game_view_size_ != 0) doc.set("game_view", kGameViewSizes[game_view_size_].name);
     if (game_view_landscape_) doc.set("game_view_landscape", true);
@@ -994,7 +990,6 @@ const char* Editor::continuous_frame_reason() const {
     if (effect_preview_system_ && !effect_preview_emitters_.empty() && !effect_preview_paused_) return "effect preview";
     if (anim_backup_.has_value() && !anim_preview_paused_) return "animation preview";
     if (seq_playing_) return "sequencer";
-    if (android_busy() || android_phase() == AndroidPhase::Running) return "Android device run";
     if (gpu_capture_wait_ > 0) return "GPU capture"; // RenderDoc records a presented frame (ADR-0979)
     if (imports_ && imports_->progress().busy()) return "importing";
     if (checking_project() || baking_lighting() || exporting() || creating_bundle() || video_exporting()) return "background task";
