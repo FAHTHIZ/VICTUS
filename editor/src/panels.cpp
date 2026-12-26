@@ -875,9 +875,24 @@ void Editor::draw_menu_bar() {
         }
         if (ImGui::BeginMenu("Open Scene", editing && project_)) {
             for (const std::string& s : project_->scenes())
-                if (ImGui::MenuItem(s.c_str(), nullptr, s == scene_path_))
-                    if (auto st = open_scene(s); !st.ok()) notify(st.error().message, true);
+                if (ImGui::MenuItem(s.c_str(), nullptr, s == scene_path_)) (void)request_open_scene(s);
             ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Open Recent", editing && project_ && !recent_scenes_.empty())) {
+            std::string open;
+            for (const std::string& s : recent_scenes_) {
+                auto path = project_->resolve(s);
+                const bool exists = path && sfs::exists(*path);
+                if (ImGui::MenuItem(s.c_str(), nullptr, s == scene_path_, exists)) open = s;
+                if (!exists) kit::tooltip("This scene was moved or deleted");
+            }
+            ImGui::Separator();
+            if (ImGui::MenuItem("Clear Recent Scenes")) {
+                recent_scenes_.clear();
+                recent_scenes_dirty_ = true;
+            }
+            ImGui::EndMenu();
+            if (!open.empty()) (void)request_open_scene(open);
         }
         if (ImGui::MenuItem("Save Scene", shortcuts_.label(ShortcutAction::Save).c_str(), false, editing)) {
             if (scene_path_.empty()) show_save_as_ = true;
@@ -3601,7 +3616,8 @@ void Editor::draw_modals() {
         const std::string what = !dirty() && scripts > 0 ? std::format("{} script{}", scripts, scripts == 1 ? "" : "s")
                                  : scripts > 0 ? std::format("{} and {} script{}", scene_path_.empty() ? "the untitled scene" : scene_path_, scripts, scripts == 1 ? "" : "s")
                                                : (scene_path_.empty() ? std::string("the untitled scene") : scene_path_);
-        ImGui::Text("Save changes to %s before %s?", what.c_str(), pending_action_ == Pending::Quit ? "quitting" : "closing");
+        ImGui::Text("Save changes to %s before %s?", what.c_str(),
+                    pending_action_ == Pending::Quit ? "quitting" : pending_action_ == Pending::OpenScene ? "opening another scene" : "closing");
         ImGui::Spacing();
         const auto finish = [&] {
             const Pending a = pending_action_;
@@ -3616,6 +3632,10 @@ void Editor::draw_modals() {
                 if (platform_) platform_->request_quit();
             } else if (a == Pending::CloseProject) {
                 close_project();
+            } else if (a == Pending::OpenScene) {
+                if (dirty()) undo_.mark_saved(); // Don't Save: the edits are dropped with the scene
+                if (auto st = open_scene(pending_scene_); !st.ok()) notify(st.error().message, true);
+                pending_scene_.clear();
             }
         };
         if (ImGui::Button("Save", ImVec2(110, 0))) {
@@ -3624,7 +3644,7 @@ void Editor::draw_modals() {
                 if (scene_path_.empty()) (void)save_scene_as("scenes/untitled");
                 st = save_scene();
             }
-            if (st.ok()) st = save_all_scripts();
+            if (st.ok() && pending_action_ != Pending::OpenScene) st = save_all_scripts(); // scripts stay open across scenes
             if (!st.ok()) notify(st.error().message, true);
             else finish();
         }

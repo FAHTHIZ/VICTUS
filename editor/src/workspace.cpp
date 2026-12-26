@@ -419,14 +419,16 @@ void Editor::set_open_panels(std::uint64_t mask) noexcept {
 void Editor::save_workspace_if_changed() {
     if (!project_) return;
     const std::uint64_t mask = open_panels();
-    if (mask == saved_panels_) return;
+    if (mask == saved_panels_ && !recent_scenes_dirty_) return;
+    if (mask != saved_panels_) save_preferences();
     saved_panels_ = mask;
-    save_preferences();
+    recent_scenes_dirty_ = false;
     save_project_workspace();
 }
 
 namespace {
 fs::Path workspace_file(const project::Project& p) { return p.root() / ".gamut" / "workspace.json"; }
+constexpr std::size_t kMaxRecentScenes = 10;
 } // namespace
 
 void Editor::save_project_workspace() const {
@@ -440,6 +442,9 @@ void Editor::save_project_workspace() const {
         if ((mask >> i) & 1u) open.push(json::Value(panel_title(static_cast<Panel>(i))));
     doc.set("panels", std::move(open));
     doc.set("ini", ui_.layout_snapshot());
+    json::Value recent = json::Value::array();
+    for (const std::string& s : recent_scenes_) recent.push(json::Value(s));
+    doc.set("recent_scenes", std::move(recent));
     const fs::Path file = workspace_file(*project_);
     std::error_code ec;
     std::filesystem::create_directories(file.parent_path(), ec);
@@ -466,12 +471,28 @@ bool Editor::load_project_workspace() {
         set_open_panels(mask);
         saved_panels_ = mask;
     }
+    if (const json::Value& recent = d["recent_scenes"]; recent.is_array()) {
+        const std::string current = scene_path_; // the scene open_project already opened goes first
+        recent_scenes_.clear();
+        for (std::size_t k = 0; k < recent.size() && recent_scenes_.size() < kMaxRecentScenes; ++k)
+            if (const std::string s = recent[k].as_string_or(""); !s.empty()) recent_scenes_.push_back(s);
+        if (!current.empty()) note_recent_scene(current);
+    }
     if (const std::string ini = d["ini"].as_string_or(""); !ini.empty()) {
         ui_.load_layout(ini);
         layout_built_ = true;
         layout_rebuild_ = false;
     }
     return true;
+}
+
+void Editor::note_recent_scene(const std::string& path) {
+    if (path.empty() || !project_) return;
+    if (!recent_scenes_.empty() && recent_scenes_.front() == path) return;
+    std::erase(recent_scenes_, path);
+    recent_scenes_.insert(recent_scenes_.begin(), path);
+    if (recent_scenes_.size() > kMaxRecentScenes) recent_scenes_.resize(kMaxRecentScenes);
+    recent_scenes_dirty_ = true;
 }
 
 bool Editor::save_custom_layout(std::string_view name) {

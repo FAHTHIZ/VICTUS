@@ -12101,3 +12101,20 @@ override, as in Unity; new instances start from the saved rotation and scale.
 
 **Consequences:** Changing the root's scale in prefab mode does not resize existing instances;
 set theirs by hand (or place them again) to pick up the new one.
+
+### ADR-1214: Recent scenes and a prompt before switching scenes
+
+**Status:** Accepted
+
+**Context:** Moving between the scenes of a project meant going through File > Open Scene's full
+list every time, and opening another scene from that menu replaced the current one without
+asking, so unsaved edits were left to the autosave.
+
+**Decision:** Studio keeps the last ten scenes opened or saved in each project, newest first, in
+the project's `.gamut/workspace.json` (ADR-1211), and lists them under File > Open Recent with a
+Clear Recent Scenes item. Scenes that were moved or deleted stay in the list, greyed out. Both
+menus now go through the Unsaved Changes prompt (Save, Don't Save, Cancel) when the scene has
+edits.
+
+**Consequences:** The list is per computer, like the rest of the workspace file, and is not shared
+through version control.
