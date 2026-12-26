@@ -8,6 +8,7 @@
 
 #include "doctest.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -369,6 +370,24 @@ TEST_CASE("script: loc.plural_range fills start and end (ADR-1194)") {
     CHECK(eval_str(*host, "return loc.plural_range('trip.days', 1, 5)") == "1-5 dney");
     CHECK(eval_str(*host, "return loc.plural_range_category(1, 5)") == "many");
     CHECK_FALSE(host->eval("return loc.plural_range('trip.days', 1)").ok());
+}
+
+TEST_CASE("script: loc.select picks a form by choice, for grammatical gender (ADR-1196)") {
+    LocDir d;
+    d.write("localization/en.vstrings", R"j({"strings":{"invite":{"female":"{name} invited you to her party","male":"{name} invited you to his party","other":"{name} invited you to their party"},"title":"Plain","only":{"female":"F"}}})j");
+    d.write("localization/fr.vstrings", R"j({"strings":{"invite":{"female":"{name} vous a invitée"}}})j");
+    auto host = host_for(d);
+    CHECK(eval_str(*host, "return loc.select('invite', 'female', {name = 'Ana'})") == "Ana invited you to her party");
+    CHECK(eval_str(*host, "return loc.select('invite', 'male', {name = 'Bo'})") == "Bo invited you to his party");
+    CHECK(eval_str(*host, "return loc.select('invite', 'robot', {name = 'R2'})") == "R2 invited you to their party");
+    CHECK(eval_str(*host, "return loc.select('title', 'female')") == "Plain");
+    CHECK(eval_str(*host, "return loc.select('only', 'male')") == "only"); // no form, no other: the key
+    REQUIRE(eval_str(*host, "return tostring(loc.set_locale('fr'))") == "true");
+    CHECK(eval_str(*host, "return loc.select('invite', 'female', {name = 'Ana'})") == "Ana vous a invitée");
+    CHECK(eval_str(*host, "return loc.select('invite', 'male', {name = 'Bo'})") == "Bo invited you to his party"); // the fallback locale's form
+    CHECK_FALSE(host->eval("return loc.select('invite')").ok());
+    const auto refs = script::localization_references("local t = loc.select(\"invite\", g)");
+    CHECK(std::ranges::find(refs, std::string("invite")) != refs.end());
 }
 
 TEST_CASE("localization: keyed UiText picks plural forms for its count (ADR-0296)") {
