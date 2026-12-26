@@ -2168,6 +2168,38 @@ math::Vec3 Editor::grid_center(const GridSettings& g, math::Vec3 target) noexcep
     return {snap(target.x), 0.0f, snap(target.z)};
 }
 
+const char* Editor::grid_plane_name(GridSettings::Plane p) noexcept {
+    switch (p) {
+    case GridSettings::Plane::Auto: return "Auto";
+    case GridSettings::Plane::Ground: return "Ground (XZ)";
+    case GridSettings::Plane::Front: return "Front (XY)";
+    case GridSettings::Plane::Side: return "Side (YZ)";
+    }
+    return "Auto";
+}
+
+render::SceneRenderer::GridPlane Editor::resolve_grid_plane(GridSettings::Plane p, ViewportView view) noexcept {
+    using GP = render::SceneRenderer::GridPlane;
+    switch (p) {
+    case GridSettings::Plane::Ground: return GP::XZ;
+    case GridSettings::Plane::Front: return GP::XY;
+    case GridSettings::Plane::Side: return GP::YZ;
+    case GridSettings::Plane::Auto: break;
+    }
+    if (view == ViewportView::Front || view == ViewportView::Back) return GP::XY;
+    if (view == ViewportView::Left || view == ViewportView::Right) return GP::YZ;
+    return GP::XZ;
+}
+
+math::Vec3 Editor::grid_center(const GridSettings& g, math::Vec3 target, render::SceneRenderer::GridPlane plane) noexcept {
+    const float s = g.spacing > 0 ? g.spacing : 1.0f;
+    const auto snap = [s](float v) { return std::isfinite(v) ? std::round(v / s) * s : 0.0f; };
+    using GP = render::SceneRenderer::GridPlane;
+    if (plane == GP::XY) return {snap(target.x), snap(target.y), 0.0f};
+    if (plane == GP::YZ) return {0.0f, snap(target.y), snap(target.z)};
+    return {snap(target.x), 0.0f, snap(target.z)};
+}
+
 void Editor::set_grid(GridSettings g) {
     grid_ = clamp_grid(g);
     save_preferences();
@@ -2181,9 +2213,11 @@ void Editor::match_snap_to_grid() {
 
 void Editor::draw_overlays_3d(render::SceneRenderer& r) {
     Scene& s = active_scene();
-    if (play_state_ == PlayState::Editing && grid_.visible)
+    if (play_state_ == PlayState::Editing && grid_.visible) {
+        const auto plane = resolve_grid_plane(grid_.plane, camera_.view);
         r.grid(grid_.half_size, grid_.spacing, {0.35f, 0.36f, 0.4f, 1},
-               grid_.follow_camera ? grid_center(grid_, camera_.target) : math::Vec3{});
+               grid_.follow_camera ? grid_center(grid_, camera_.target, plane) : math::Vec3{}, plane);
+    }
     for (const Uuid& u : selection_) {
         const Entity e = s.find(u);
         if (e.is_null()) continue;

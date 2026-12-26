@@ -2545,8 +2545,21 @@ public:
         float spacing{1.0f};
         float half_size{20.0f};
         bool follow_camera{true};
+        // Which plane the grid lies on (ADR-1208). Auto: the ground, except in the Front/Back
+        // orthographic views (the z = 0 plane) and Left/Right (the x = 0 plane), where a ground
+        // grid would be seen edge-on, as in Blender's and Unreal's orthographic views.
+        enum class Plane : std::uint8_t { Auto, Ground, Front, Side };
+        Plane plane{Plane::Auto};
     };
     static constexpr float kMaxGridCells = 200.0f;
+    [[nodiscard]] static const char* grid_plane_name(GridSettings::Plane p) noexcept;
+    // The plane actually drawn for setting `p` in viewport view `view`.
+    [[nodiscard]] static render::SceneRenderer::GridPlane resolve_grid_plane(GridSettings::Plane p,
+                                                                             ViewportView view) noexcept;
+    // Where a grid on `plane` is centred for camera target `target` (in-plane components rounded
+    // to the spacing, the third component 0).
+    [[nodiscard]] static math::Vec3 grid_center(const GridSettings& g, math::Vec3 target,
+                                                render::SceneRenderer::GridPlane plane) noexcept;
     // Clamps spacing to [0.01, 100] m and half_size to [spacing, 5000] m within kMaxGridCells.
     [[nodiscard]] static GridSettings clamp_grid(GridSettings g) noexcept;
     // Where the grid is centred for camera target `target` (x/z rounded to the spacing, y = 0).

@@ -542,6 +542,18 @@ void Editor::draw_gizmo_toolbar(math::Vec2 origin, math::Vec2 size) {
         ImGui::DragFloat("Size (m)", &g.half_size, 0.5f, 0.01f, 5000.0f, "%.1f");
         grid_changed |= ImGui::IsItemDeactivatedAfterEdit();
         kit::tooltip("Distance from the centre to the edge. At most 200 cells per side are drawn.");
+        ImGui::SetNextItemWidth(120);
+        if (ImGui::BeginCombo("Plane", grid_plane_name(g.plane))) {
+            for (int i = 0; i < 4; ++i) {
+                const auto p = static_cast<GridSettings::Plane>(i);
+                if (ImGui::Selectable(grid_plane_name(p), p == g.plane)) {
+                    g.plane = p;
+                    grid_changed = true;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        kit::tooltip("Auto lays the grid on the ground, and upright in the Front, Back, Left and Right views");
         grid_changed |= ImGui::Checkbox("Follow camera", &g.follow_camera);
         kit::tooltip("Centre the grid under the camera so it never runs out while you move around");
         grid_ = clamp_grid(g); // live while dragging; saved when the drag ends

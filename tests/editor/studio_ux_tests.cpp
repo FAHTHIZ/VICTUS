@@ -5310,6 +5310,25 @@ TEST_CASE("studio: grid size, spacing and snap steps are settings that persist (
     CHECK(c.x == doctest::Approx(4.0f));
     CHECK(c.y == doctest::Approx(0.0f));
     CHECK(c.z == doctest::Approx(-4.0f));
+    // Grid planes (ADR-1208): Auto stands the grid up in the front and side orthographic views.
+    using GP = render::SceneRenderer::GridPlane;
+    using V = editor::ViewportView;
+    CHECK(editor::Editor::resolve_grid_plane(G::Plane::Auto, V::Perspective) == GP::XZ);
+    CHECK(editor::Editor::resolve_grid_plane(G::Plane::Auto, V::Top) == GP::XZ);
+    CHECK(editor::Editor::resolve_grid_plane(G::Plane::Auto, V::Front) == GP::XY);
+    CHECK(editor::Editor::resolve_grid_plane(G::Plane::Auto, V::Back) == GP::XY);
+    CHECK(editor::Editor::resolve_grid_plane(G::Plane::Auto, V::Left) == GP::YZ);
+    CHECK(editor::Editor::resolve_grid_plane(G::Plane::Auto, V::Right) == GP::YZ);
+    CHECK(editor::Editor::resolve_grid_plane(G::Plane::Ground, V::Front) == GP::XZ);
+    CHECK(editor::Editor::resolve_grid_plane(G::Plane::Side, V::Perspective) == GP::YZ);
+    const math::Vec3 cf = editor::Editor::grid_center(G{true, 2.0f, 20.0f, true}, {3.1f, 7.0f, -4.9f}, GP::XY);
+    CHECK(cf.x == doctest::Approx(4.0f));
+    CHECK(cf.y == doctest::Approx(8.0f));
+    CHECK(cf.z == doctest::Approx(0.0f));
+    const math::Vec3 cs = editor::Editor::grid_center(G{true, 2.0f, 20.0f, true}, {3.1f, 7.0f, -4.9f}, GP::YZ);
+    CHECK(cs.x == doctest::Approx(0.0f));
+    CHECK(cs.y == doctest::Approx(8.0f));
+    CHECK(cs.z == doctest::Approx(-4.0f));
 
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
@@ -5329,7 +5348,12 @@ TEST_CASE("studio: grid size, spacing and snap steps are settings that persist (
     ed.save_snap_preferences();
     ed.camera().target = {50.0f, 0.0f, -30.0f};
     h.frames(2); // the grid draws around the camera at the new spacing
-    ed.set_grid(G{false, 0.25f, 10.0f, true});
+    ed.camera().view = editor::ViewportView::Front;
+    h.frames(1); // Auto: upright on the front plane
+    ed.camera().view = editor::ViewportView::Perspective;
+    G side{false, 0.25f, 10.0f, true};
+    side.plane = G::Plane::Side;
+    ed.set_grid(side);
     h.frames(1); // and not at all when hidden
     {
         auto text = fs::read_text(ed.preferences_file());
@@ -5338,6 +5362,7 @@ TEST_CASE("studio: grid size, spacing and snap steps are settings that persist (
         REQUIRE(doc);
         CHECK_FALSE(doc.value()["grid"]["visible"].as_bool(true));
         CHECK(doc.value()["grid"]["spacing"].as_float(0) == doctest::Approx(0.25f));
+        CHECK(doc.value()["grid"]["plane"].as_string_or("") == "side");
         CHECK(doc.value()["snap"]["enabled"].as_bool(false));
     }
 
@@ -5354,6 +5379,7 @@ TEST_CASE("studio: grid size, spacing and snap steps are settings that persist (
     CHECK_FALSE(h.ed->grid_settings().visible);
     CHECK(h.ed->grid_settings().spacing == doctest::Approx(0.25f));
     CHECK(h.ed->grid_settings().half_size == doctest::Approx(10.0f));
+    CHECK(h.ed->grid_settings().plane == G::Plane::Side);
     CHECK(h.ed->gizmo_settings().snap);
     CHECK(h.ed->gizmo_settings().steps.translate == doctest::Approx(0.25f));
     CHECK(h.ed->gizmo_settings().steps.rotate_degrees == doctest::Approx(45.0f));
