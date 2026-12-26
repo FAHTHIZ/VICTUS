@@ -127,6 +127,16 @@ std::vector<EditorCommand> Editor::commands() {
     add("Edit: Copy", shortcuts_.label(ShortcutAction::Copy), !selection_.empty(), [this] { (void)copy_selected(); });
     add("Edit: Cut", shortcuts_.label(ShortcutAction::Cut), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)cut_selected(); });
     add("Edit: Paste", shortcuts_.label(ShortcutAction::Paste), play_state_ == PlayState::Editing, [this] { (void)paste_entities(); });
+    add("Edit: Move to View", shortcuts_.label(ShortcutAction::MoveToView), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)move_selected_to_view(); });
+    add("Edit: Align With View", shortcuts_.label(ShortcutAction::AlignWithView), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)align_selected_with_view(); });
+    for (int a = 0; a < 3; ++a) {
+        const std::string ax(1, static_cast<char>('X' + a));
+        const bool many = selection_.size() >= 2 && play_state_ == PlayState::Editing;
+        add("Edit: Align " + ax + " Min", {}, many, [this, a] { (void)align_selected(a, AlignEdge::Min); });
+        add("Edit: Align " + ax + " Center", {}, many, [this, a] { (void)align_selected(a, AlignEdge::Center); });
+        add("Edit: Align " + ax + " Max", {}, many, [this, a] { (void)align_selected(a, AlignEdge::Max); });
+        add("Edit: Distribute " + ax, {}, selection_.size() >= 3 && play_state_ == PlayState::Editing, [this, a] { (void)distribute_selected(a); });
+    }
     add("Edit: Select All", shortcuts_.label(ShortcutAction::SelectAll), play_state_ == PlayState::Editing, [this] { (void)select_all(); });
     add("Edit: Invert Selection", shortcuts_.label(ShortcutAction::InvertSelection), play_state_ == PlayState::Editing, [this] { (void)invert_selection(); });
     add("Edit: Select Similar", shortcuts_.label(ShortcutAction::SelectSimilar), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)select_similar(); });

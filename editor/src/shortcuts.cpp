@@ -39,6 +39,8 @@ constexpr ShortcutInfo kShortcuts[] = {
     {ShortcutAction::Copy, "copy", "Copy selected objects", "Edit", "Ctrl+C", ""},
     {ShortcutAction::Cut, "cut", "Cut selected objects", "Edit", "Ctrl+X", ""},
     {ShortcutAction::Paste, "paste", "Paste objects", "Edit", "Ctrl+V", ""},
+    {ShortcutAction::MoveToView, "move_to_view", "Move selection to the view's focus", "Edit", "Ctrl+Alt+F", ""},
+    {ShortcutAction::AlignWithView, "align_with_view", "Align selection with the view camera", "Edit", "Ctrl+Alt+Shift+F", ""},
 };
 static_assert(std::size(kShortcuts) == static_cast<std::size_t>(ShortcutAction::Count));
 

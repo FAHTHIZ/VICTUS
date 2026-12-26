@@ -7462,6 +7462,90 @@ TEST_CASE("studio: copy, cut and paste objects keep world placement and get new 
     CHECK(ed.paste_entities("not json") == 0);
 }
 
+TEST_CASE("studio: Move to View, Align With View, Align and Distribute move the selection in one step (ADR-1248)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Align", "Align", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const auto place = [&](scene::Entity e, math::Vec3 p, float scale) {
+        s.world().get<scene::Transform>(e)->position = p;
+        s.world().get<scene::Transform>(e)->scale = {scale, scale, scale};
+    };
+    const auto pos = [&](scene::Entity e) { return s.world_matrix(e).transform_point({}); };
+    const scene::Entity a = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity b = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity c = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity parent = ed.create_entity(editor::Primitive::Empty);
+    const scene::Entity d = ed.create_entity(editor::Primitive::Cube, parent);
+    place(a, {0, 0, 0}, 1);
+    place(b, {3, 1, 0}, 2); // bounds x 2..4, y 0..2
+    place(c, {10, 0, 0}, 1);
+    place(parent, {0, 5, 0}, 1);
+    place(d, {1, 0, 0}, 1); // world (1, 5, 0)
+    s.update_transforms();
+    using E = editor::Editor::AlignEdge;
+
+    // Align lines the bounds up with the primary (a: -0.5..0.5); the primary stays put.
+    ed.select(a, false);
+    ed.select(b, true);
+    const std::size_t depth = ed.undo_stack().size();
+    CHECK(ed.align_selected(0, E::Min) == 2);
+    CHECK(ed.undo_stack().size() == depth + 1);
+    CHECK(pos(b).x == doctest::Approx(0.5f));
+    CHECK(pos(a).x == doctest::Approx(0.0f));
+    CHECK(ed.align_selected(1, E::Max) == 2);
+    CHECK(pos(b).y == doctest::Approx(-0.5f));
+    CHECK(ed.align_selected(2, E::Center) == 2);
+    CHECK(pos(b).z == doctest::Approx(0.0f));
+    ed.undo();
+    ed.undo();
+    ed.undo();
+    CHECK(pos(b).x == doctest::Approx(3.0f));
+    CHECK(pos(b).y == doctest::Approx(1.0f));
+    ed.select(a, false);
+    CHECK(ed.align_selected(0, E::Min) == 0); // one object: nothing to align with
+
+    // Distribute: centres 0, 3 and 10 become 0, 5 and 10; a child of a parent works in world space.
+    ed.select(a, false);
+    ed.select(b, true);
+    ed.select(c, true);
+    CHECK(ed.distribute_selected(0) == 3);
+    CHECK(pos(b).x == doctest::Approx(5.0f));
+    CHECK(pos(c).x == doctest::Approx(10.0f));
+    ed.select(a, false);
+    ed.select(d, true);
+    CHECK(ed.align_selected(1, E::Center) == 2);
+    CHECK(pos(d).y == doctest::Approx(0.0f));
+    CHECK(s.world().get<scene::Transform>(d)->position.y == doctest::Approx(-5.0f)); // local under the parent
+
+    // Move to View: the primary goes to the focus point, the rest keep their offsets.
+    ed.camera().target = {7, 8, 9};
+    ed.select(a, false);
+    ed.select(c, true);
+    const math::Vec3 off = pos(c) - pos(a);
+    CHECK(ed.move_selected_to_view() == 2);
+    CHECK(pos(a).x == doctest::Approx(7.0f));
+    CHECK(pos(a).y == doctest::Approx(8.0f));
+    CHECK(pos(a).z == doctest::Approx(9.0f));
+    CHECK((pos(c) - pos(a)).x == doctest::Approx(off.x));
+
+    // Align With View: position and facing of the viewport camera, scale kept.
+    ed.select(b, false);
+    const render::Camera3D cam = ed.editor_camera().camera3d();
+    CHECK(ed.align_selected_with_view() == 1);
+    const math::Mat4 eye = math::inverse(cam.view);
+    CHECK(pos(b).x == doctest::Approx(eye.transform_point({}).x).epsilon(1e-3));
+    CHECK(pos(b).z == doctest::Approx(eye.transform_point({}).z).epsilon(1e-3));
+    const math::Vec3 fwd_b = s.world_matrix(b).transform_point({0, 0, -1}) - pos(b);
+    const math::Vec3 fwd_cam = eye.transform_point({0, 0, -1}) - eye.transform_point({});
+    CHECK(fwd_b.x / 2.0f == doctest::Approx(fwd_cam.x).epsilon(1e-3)); // b is scaled 2
+    CHECK(fwd_b.y / 2.0f == doctest::Approx(fwd_cam.y).epsilon(1e-3));
+    CHECK(s.world().get<scene::Transform>(b)->scale.x == doctest::Approx(2.0f));
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

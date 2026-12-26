@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: Edit > Transform adds Move to View (Ctrl+Alt+F), Align With View (Ctrl+Alt+Shift+F), Align X/Y/Z Min/Center/Max and Distribute X/Y/Z for the selection, each as one undo step (ADR-1248).
 - Studio: copy, cut and paste scene objects (Ctrl+C / Ctrl+X / Ctrl+V) through the system clipboard, between scenes and Studio windows; pasted objects get new ids, keep their world placement and keep references among themselves (ADR-1247).
 - Studio: Select All (Ctrl+A), Invert Selection (Ctrl+I) and Select Similar (Shift+G: same prefab, mesh, sprite or light type) skip hidden and locked objects and treat prefab instances as one (ADR-1246). The Group menu tooltip shows on Group again.
 - Studio: Shift+H (View > Hide Unselected) isolates the selection by hiding everything else in Studio only; Alt+H shows all again (ADR-1245).

@@ -49,6 +49,8 @@ enum class ShortcutAction : std::uint8_t {
     Copy, // ADR-1247
     Cut,
     Paste,
+    MoveToView, // ADR-1248
+    AlignWithView,
     Count
 };
 

@@ -1723,6 +1723,17 @@ public:
     // entities that are not selected. Select Similar (Shift+G, as in Blender; Unreal's "Select All
     // With Same Mesh") adds every pickable entity sharing the primary's prefab, mesh asset and
     // index (or primitive), sprite texture or light type. Each returns the new selection size.
+    // Transform tools (ADR-1248), each one undo step on the top-level selected objects:
+    // Move to View (Ctrl+Alt+F) puts the primary at the camera's focus point, the rest keeping
+    // their offsets; Align With View gives them the viewport camera's position and rotation (3D;
+    // aim a camera or light from where you look); Align moves each object's world bounds so its
+    // min, centre or max on `axis` (0 = X, 1 = Y, 2 = Z) matches the primary's; Distribute spaces
+    // three or more objects' centres evenly between the outermost two. Return how many were handled.
+    enum class AlignEdge : std::uint8_t { Min, Center, Max };
+    std::size_t move_selected_to_view();
+    std::size_t align_selected_with_view();
+    std::size_t align_selected(int axis, AlignEdge edge);
+    std::size_t distribute_selected(int axis);
     std::size_t select_all();
     // Entity clipboard (ADR-1247): Ctrl+C / Ctrl+X / Ctrl+V. Copy puts the top-level selected
     // subtrees (with world placement) on the system clipboard as "gamut.entities" JSON and in
@@ -3266,6 +3277,10 @@ private:
     void update_title();
     [[nodiscard]] Status ensure_viewport(std::uint32_t w, std::uint32_t h);
     [[nodiscard]] math::Aabb entity_bounds(scene::Entity e, bool* has_mesh);
+    // World bounds of the drawable parts of `root`'s subtree (its origin when nothing draws).
+    [[nodiscard]] math::Aabb subtree_world_bounds(scene::Entity root);
+    // Selected entities without a selected ancestor, in selection order.
+    [[nodiscard]] std::vector<scene::Entity> selected_roots();
     void draw_overlays_3d(render::SceneRenderer& r);
     void draw_overlays_2d(render::SpriteBatch& b);
     void prune_selection();

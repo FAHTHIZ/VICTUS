@@ -944,6 +944,31 @@ void Editor::draw_menu_bar() {
         if (ImGui::MenuItem("Select Similar", shortcuts_.label(ShortcutAction::SelectSimilar).c_str(), false, editing && !selection_.empty()))
             (void)select_similar();
         kit::tooltip("Add every object that uses the same prefab, mesh, sprite or light type as the selected one");
+        if (ImGui::BeginMenu("Transform", editing && !selection_.empty())) {
+            if (ImGui::MenuItem("Move to View", shortcuts_.label(ShortcutAction::MoveToView).c_str())) (void)move_selected_to_view();
+            kit::tooltip("Bring the selection to the point the viewport camera orbits");
+            if (ImGui::MenuItem("Align With View", shortcuts_.label(ShortcutAction::AlignWithView).c_str())) (void)align_selected_with_view();
+            kit::tooltip("Give the selection the viewport camera's position and rotation (aim a camera or light from here)");
+            ImGui::Separator();
+            static constexpr const char* kAxes[] = {"X", "Y", "Z"};
+            const bool many = selection_.size() >= 2;
+            for (int a = 0; a < 3; ++a) {
+                const std::string menu = std::string("Align ") + kAxes[a];
+                if (ImGui::BeginMenu(menu.c_str(), many)) {
+                    if (ImGui::MenuItem("Min")) (void)align_selected(a, AlignEdge::Min);
+                    if (ImGui::MenuItem("Center")) (void)align_selected(a, AlignEdge::Center);
+                    if (ImGui::MenuItem("Max")) (void)align_selected(a, AlignEdge::Max);
+                    ImGui::EndMenu();
+                }
+            }
+            kit::tooltip("Line the objects' bounds up with the first selected object");
+            for (int a = 0; a < 3; ++a) {
+                const std::string item = std::string("Distribute ") + kAxes[a];
+                if (ImGui::MenuItem(item.c_str(), nullptr, false, selection_.size() >= 3)) (void)distribute_selected(a);
+            }
+            kit::tooltip("Space three or more objects evenly between the outermost two");
+            ImGui::EndMenu();
+        }
         if (ImGui::MenuItem("Frame Selected", shortcuts_.label(ShortcutAction::FrameSelected).c_str(), false, !selection_.empty())) frame_selected();
         if (ImGui::MenuItem("Drop to Floor", shortcuts_.label(ShortcutAction::DropToFloor).c_str(), false, editing && !selection_.empty())) drop_to_floor();
         if (piloting()) {
@@ -3820,6 +3845,8 @@ void Editor::handle_shortcuts() {
         if (!selection_.empty() && shortcut_pressed(ShortcutAction::Copy)) (void)copy_selected();
         if (!selection_.empty() && shortcut_pressed(ShortcutAction::Cut)) (void)cut_selected();
         if (shortcut_pressed(ShortcutAction::Paste)) (void)paste_entities();
+        if (!selection_.empty() && shortcut_pressed(ShortcutAction::MoveToView)) (void)move_selected_to_view();
+        if (!selection_.empty() && shortcut_pressed(ShortcutAction::AlignWithView)) (void)align_selected_with_view();
     }
     if (!mouse_nav) camera_bookmark_shortcuts();
     if (!mouse_nav && editing) selection_set_shortcuts();

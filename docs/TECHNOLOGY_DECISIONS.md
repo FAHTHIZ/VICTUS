@@ -12466,3 +12466,19 @@ stop inside the baker would free it sooner.
 **Decision:** `Editor::copy_selected`, `cut_selected` and `paste_entities` (Ctrl+C / Ctrl+X / Ctrl+V, rebindable; Edit menu; command search). Copy writes the top-level selected subtrees as `gamut.entities` JSON: each root's world position, rotation and scale plus its `Scene::save_subtree` snapshots. The text goes to the system clipboard and to an in-Studio copy. Paste reads the system clipboard first when it holds that format. Every pasted entity gets a new UUID, and any string in the snapshots equal to a copied entity's old UUID is rewritten, so references among the copied objects (a joint's target, a camera's follow target) point at the copies. The pasted roots become siblings of the primary selection (or roots when nothing is selected), with their world transforms kept, as one undo step. Cut is copy then the normal delete, so prefab part removal is still recorded (ADR-0478). Parts of a prefab instance copied without their instance root lose `PrefabPart` and paste as ordinary objects; whole instances paste still linked. The shortcuts act only while the viewport or Hierarchy has focus, so the curve editor, controller graph and text editors keep their own clipboard keys.
 
 **Consequences:** The test copies a lamp with a child bulb from inside an offset shelf, pastes it at the root at the same world place with new UUIDs (twice, then undone), and checks cut, paste after cut, the undo of both, and that non-clipboard text is ignored. References from other, uncopied objects still point at the originals, and references to uncopied objects are left as they were. Pasting does not offset copies, so a copy pasted into the same scene sits on its original (Duplicate does the same). Components the target scene's engine does not know survive as unknown components (as with scene loading). Paste into an open prefab works like any scene. The shortcut list now has 30 global commands.
+
+### ADR-1248: Move to View, Align With View, Align and Distribute
+
+**Status:** Accepted
+
+**Context:** Lining up a row of props, centring objects on a table or aiming a camera from the current view took typing numbers into the Inspector one object at a time. Unity has Move to View and Align With View (GameObject menu), Unreal and Maya have align and distribute tools, and Godot has Align Transform with View.
+
+**Decision:** Edit > Transform has, each as one undo step on the top-level selected objects with their children moving along:
+- Move to View (Ctrl+Alt+F) puts the primary at the viewport camera's focus point, and the rest keep their offsets from it. In 2D, depth is kept.
+- Align With View (Ctrl+Alt+Shift+F; Ctrl+Shift+F is Find in Files) gives the objects the viewport camera's world position and rotation and keeps their scale (3D only).
+- Align X/Y/Z Min, Center or Max moves each object along the axis so the min, centre or max of its subtree's world bounds (`Editor::subtree_world_bounds`) matches the primary's.
+- Distribute X/Y/Z spaces three or more objects' bound centres evenly between the outermost two.
+
+All of them work in world space through each object's parent, and are also in the command search. `Editor::selected_roots` is the shared "top-level selection" helper.
+
+**Consequences:** The test aligns min, max and centre against a scaled neighbour, undoes all three, distributes 0/3/10 to 0/5/10, aligns a child of an offset parent (local Y −5), moves two objects to the view with their offset, and aims a scaled cube along the camera. Align and Distribute move objects only (no rotation or scale), use axis-aligned world bounds (a rotated object's box grows), and do not snap. There is no Distribute by gap, and Align With View does not set a Camera component's field of view. The shortcut list now has 32 global commands.
