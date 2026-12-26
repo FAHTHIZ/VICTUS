@@ -12236,3 +12236,12 @@ stop inside the baker would free it sooner.
 
 **Consequences:** Typing, the viewport and play mode keep running during a long search. Cancel does not stop the file reads, so a cancelled search still uses a core until it ends. `text_search::Options` has no cancel token, which keeps the core library's interface unchanged.
 
+### ADR-1225: Curve Editor snap steps and number fields for several keys
+
+**Status:** Accepted
+
+**Context:** Snapping in the Curve Editor followed the grid lines, so the step changed with the zoom and a key could not be put on every eighth of a second at any zoom level. With several keys selected, editing the Time or Value field moved only the primary key and dropped the rest of the selection.
+
+**Decision:** When Snap is on, the toolbar has a time step and a value step; 0 (the default) keeps the grid behaviour, and negative or non-finite values count as 0. With more than one key selected, the Time and Value fields move every selected key by the primary key's change, clamped so no key passes an unselected one, as one undo step per field drag. The Segment and Tangent combos apply to every selected key, and show an empty choice when the keys differ. `curve_set_keys_interp` and `curve_set_keys_tangent` do the same from code. A tangent change keeps each key's current slopes, as the single-key field does.
+
+**Consequences:** Snap steps live only for the Studio session; they are not saved to the project. The In, Out and Slope numbers are still typed for one key at a time.
