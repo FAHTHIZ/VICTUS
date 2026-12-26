@@ -31,6 +31,7 @@ constexpr ShortcutInfo kShortcuts[] = {
     {ShortcutAction::Help, "help", "Help", "View", "F2", ""},
     {ShortcutAction::FindInFiles, "find_in_files", "Find in files", "Edit", "Ctrl+Shift+F", ""},
     {ShortcutAction::GroupSelected, "group_selected", "Group under a new parent", "Edit", "Ctrl+Shift+G", ""},
+    {ShortcutAction::RenameSelected, "rename_selected", "Rename selected (batch)", "Edit", "Ctrl+F2", ""},
 };
 static_assert(std::size(kShortcuts) == static_cast<std::size_t>(ShortcutAction::Count));
 

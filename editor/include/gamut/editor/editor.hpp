@@ -984,6 +984,22 @@ public:
     scene::Entity group_selected();
     bool reparent(scene::Entity e, scene::Entity new_parent, scene::Entity before = scene::kNullEntity);
     void rename(scene::Entity e, std::string name);
+    // Batch rename (ADR-1242; Blender's Ctrl+F2, Unreal's Bulk Rename): renames every selected entity
+    // in hierarchy order as one undo step. Each old name first has `find` replaced by `replace`
+    // (every occurrence, case-sensitive; empty `find` skips it), then `pattern` builds the new name:
+    // `{name}` is that result, a run of `#` is the counter padded to the run's length ("Crate_##"
+    // gives Crate_01, Crate_02...), and `{n}` is the counter unpadded. The counter starts at `start`
+    // and grows by `step`. Returns how many names changed.
+    struct BatchRename {
+        std::string pattern{"{name}"};
+        std::string find, replace;
+        int start{1}, step{1};
+    };
+    [[nodiscard]] static std::string batch_rename_name(const BatchRename& r, std::string_view old_name, int index);
+    std::size_t rename_selected(const BatchRename& r);
+    // The names rename_selected would give, in the same order (for the dialog's preview).
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> preview_rename_selected(const BatchRename& r,
+                                                                                         std::size_t limit = 8);
     // Adds a model asset (glTF) as a new entity tree.
     scene::Entity instantiate_asset(const Uuid& asset);
     // ---- prefabs (undoable while editing; the prefab files themselves are not part of undo) ----
@@ -3356,6 +3372,8 @@ private:
     std::unique_ptr<terrain::TerrainSystem> terrains_;           // terrain chunks + colliders (edit and play)
     // "Create Sprite Sheet" popup of the asset table.
     Uuid sheet_texture_;
+    bool rename_popup_{false}; // Edit > Rename Selected... (ADR-1242)
+    BatchRename rename_dialog_;
     Uuid import_texture_; // "Texture Import Settings" popup target
     assets::TextureImportSettings import_edit_;
     void draw_model_import_settings();

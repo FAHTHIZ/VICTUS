@@ -111,7 +111,8 @@ std::vector<EditorCommand> Editor::commands() {
     add("Edit: Group Selected", shortcuts_.label(ShortcutAction::GroupSelected), !selection_.empty(), [this] { (void)group_selected(); });
     add("Edit: Delete Selected", shortcuts_.label(ShortcutAction::Delete), !selection_.empty(), [this] { delete_selected(); });
     add("Edit: Frame Selected", shortcuts_.label(ShortcutAction::FrameSelected), !selection_.empty(), [this] { frame_selected(); });
-    add("Edit: Drop to Floor", shortcuts_.label(ShortcutAction::DropToFloor), !selection_.empty() && play_state_ == PlayState::Editing, [this] { drop_to_floor(); });
+add("Edit: Rename Selected...", shortcuts_.label(ShortcutAction::RenameSelected), !selection_.empty() && play_state_ == PlayState::Editing, [this] { rename_popup_ = true; });
+        add("Edit: Drop to Floor", shortcuts_.label(ShortcutAction::DropToFloor), !selection_.empty() && play_state_ == PlayState::Editing, [this] { drop_to_floor(); });
     for (int i = 1; i <= 9; ++i) {
         add("View: Go to Camera Bookmark " + std::to_string(i), "Ctrl+" + std::to_string(i), project_.has_value(),
             [this, i] { (void)recall_camera_bookmark(i); });

@@ -930,6 +930,9 @@ void Editor::draw_menu_bar() {
         if (ImGui::MenuItem("Duplicate", shortcuts_.label(ShortcutAction::Duplicate).c_str(), false, !selection_.empty())) duplicate_selected();
         if (ImGui::MenuItem("Delete", shortcuts_.label(ShortcutAction::Delete).c_str(), false, !selection_.empty())) delete_selected();
         if (ImGui::MenuItem("Group", shortcuts_.label(ShortcutAction::GroupSelected).c_str(), false, !selection_.empty())) group_selected();
+        if (ImGui::MenuItem("Rename Selected...", shortcuts_.label(ShortcutAction::RenameSelected).c_str(), false, editing && !selection_.empty()))
+            rename_popup_ = true;
+        kit::tooltip("Rename every selected object at once: find and replace, {name}, and numbers with # (Crate_## gives Crate_01...)");
         kit::tooltip("Put the selected objects under a new empty parent, keeping where they are");
         if (ImGui::MenuItem("Frame Selected", shortcuts_.label(ShortcutAction::FrameSelected).c_str(), false, !selection_.empty())) frame_selected();
         if (ImGui::MenuItem("Drop to Floor", shortcuts_.label(ShortcutAction::DropToFloor).c_str(), false, editing && !selection_.empty())) drop_to_floor();
@@ -3396,6 +3399,32 @@ void Editor::draw_assets() {
         ImGui::EndPopup();
     }
     draw_model_import_settings();
+    if (rename_popup_) {
+        ImGui::OpenPopup("Rename Selected");
+        rename_popup_ = false;
+    }
+    if (ImGui::BeginPopupModal("Rename Selected", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        // ADR-1242: find/replace, then the pattern; the preview shows the first names it gives.
+        ImGui::Text("%zu selected, numbered in Hierarchy order", selection_.size());
+        ImGui::InputText("Find", &rename_dialog_.find);
+        ImGui::InputText("Replace with", &rename_dialog_.replace);
+        ImGui::InputText("New name", &rename_dialog_.pattern);
+        kit::tooltip("{name} is the old name (after Find/Replace); # is the number, ## pads it to two digits; {n} is the plain number");
+        ImGui::InputInt("Start at", &rename_dialog_.start);
+        ImGui::InputInt("Step", &rename_dialog_.step);
+        ImGui::Separator();
+        for (const auto& [from, to] : preview_rename_selected(rename_dialog_)) ImGui::Text("%s  ->  %s", from.c_str(), to.c_str());
+        if (selection_.size() > 8) ImGui::TextDisabled("...");
+        ImGui::Separator();
+        if (ImGui::Button("Rename") || ImGui::IsKeyPressed(ImGuiKey_Enter)) {
+            const std::size_t n = rename_selected(rename_dialog_);
+            notify(std::format("Renamed {} {}", n, n == 1 ? "object" : "objects"), false);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
     if (!sheet_texture_.is_nil()) ImGui::OpenPopup("Create Sprite Sheet");
     if (ImGui::BeginPopupModal("Create Sprite Sheet", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         const auto* tex = db_ ? db_->find(sheet_texture_) : nullptr;
@@ -3751,6 +3780,7 @@ void Editor::handle_shortcuts() {
     if (!mouse_nav && !assets_focused_ && shortcut_pressed(ShortcutAction::Delete)) delete_selected();
     if (!mouse_nav && shortcut_pressed(ShortcutAction::FrameSelected)) frame_selected();
     if (!mouse_nav && editing && shortcut_pressed(ShortcutAction::DropToFloor)) drop_to_floor();
+    if (!mouse_nav && editing && !selection_.empty() && shortcut_pressed(ShortcutAction::RenameSelected)) rename_popup_ = true;
     if (!mouse_nav && editing && shortcut_pressed(ShortcutAction::ShowAllHidden)) show_all_editor_hidden();
     if (!mouse_nav && editing && shortcut_pressed(ShortcutAction::HideSelected)) toggle_hide_selected();
     if (!mouse_nav) camera_bookmark_shortcuts();

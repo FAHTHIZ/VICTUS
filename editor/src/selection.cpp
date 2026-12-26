@@ -6,6 +6,7 @@
 #include "gamut/scene/prefab.hpp"
 
 #include <algorithm>
+#include <format>
 #include <unordered_set>
 
 namespace gamut::editor {
@@ -155,6 +156,104 @@ void Editor::apply_multi_edit(Entity primary, const json::Value& before) {
         snap.set("components", std::move(merged));
         (void)s.restore_entity(snap);
     }
+}
+
+// ---- batch rename (ADR-1242) ----------------------------------------------------------------------
+
+std::string Editor::batch_rename_name(const BatchRename& r, std::string_view old_name, int index) {
+    std::string base(old_name);
+    if (!r.find.empty()) {
+        std::string out;
+        for (std::size_t i = 0;;) {
+            const std::size_t at = base.find(r.find, i);
+            if (at == std::string::npos) {
+                out.append(base, i);
+                break;
+            }
+            out.append(base, i, at - i).append(r.replace);
+            i = at + r.find.size();
+        }
+        base = std::move(out);
+    }
+    const long long n = static_cast<long long>(r.start) + static_cast<long long>(r.step) * index;
+    std::string out;
+    const std::string_view p = r.pattern.empty() ? std::string_view("{name}") : std::string_view(r.pattern);
+    for (std::size_t i = 0; i < p.size();) {
+        if (p.substr(i, 6) == "{name}") {
+            out += base;
+            i += 6;
+        } else if (p.substr(i, 3) == "{n}") {
+            out += std::to_string(n);
+            i += 3;
+        } else if (p[i] == '#') {
+            std::size_t run = 0;
+            while (i + run < p.size() && p[i + run] == '#') ++run;
+            std::string digits = std::to_string(n < 0 ? -n : n);
+            if (digits.size() < run) digits.insert(0, run - digits.size(), '0');
+            if (n < 0) out += '-';
+            out += digits;
+            i += run;
+        } else {
+            out += p[i++];
+        }
+    }
+    return out;
+}
+
+namespace {
+// Selected entities in hierarchy order, so numbering follows what the Hierarchy panel shows.
+std::vector<Entity> selected_in_order(Scene& s, const std::vector<Uuid>& selection, const std::vector<Entity>& order) {
+    std::unordered_set<std::uint64_t> want;
+    for (const Uuid& u : selection)
+        if (const Entity e = s.find(u); !e.is_null()) want.insert(e.bits());
+    std::vector<Entity> out;
+    for (const Entity e : order)
+        if (want.contains(e.bits())) out.push_back(e);
+    return out;
+}
+} // namespace
+
+std::vector<std::pair<std::string, std::string>> Editor::preview_rename_selected(const BatchRename& r, std::size_t limit) {
+    Scene& s = active_scene();
+    std::vector<std::pair<std::string, std::string>> out;
+    int index = 0;
+    for (const Entity e : selected_in_order(s, selection_, hierarchy_order())) {
+        if (out.size() >= limit) break;
+        const Name* n = s.world().get<Name>(e);
+        if (!n) continue;
+        out.emplace_back(n->value, batch_rename_name(r, n->value, index++));
+    }
+    return out;
+}
+
+std::size_t Editor::rename_selected(const BatchRename& r) {
+    prune_selection();
+    if (play_state_ != PlayState::Editing) return 0;
+    Scene& s = active_scene();
+    const std::vector<Entity> targets = selected_in_order(s, selection_, hierarchy_order());
+    std::vector<std::pair<Entity, std::string>> changes;
+    int index = 0;
+    for (const Entity e : targets) {
+        const Name* n = s.world().get<Name>(e);
+        if (!n) continue;
+        std::string name = batch_rename_name(r, n->value, index++);
+        if (name != n->value) changes.emplace_back(e, std::move(name));
+    }
+    if (changes.empty()) return 0;
+    std::vector<Uuid> ids;
+    for (const auto& [e, name] : changes) {
+        ids.push_back(s.uuid(e));
+        if (const Entity root = instance_root(s, e); !root.is_null() && root != e) ids.push_back(s.uuid(root));
+    }
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    auto before = capture(s, ids);
+    for (auto& [e, name] : changes) {
+        s.world().get<Name>(e)->value = std::move(name);
+        mark_prefab_overrides(e, before);
+    }
+    record_edit(changes.size() == 1 ? "Rename" : std::format("Rename {} entities", changes.size()), std::move(before));
+    return changes.size();
 }
 
 } // namespace gamut::editor

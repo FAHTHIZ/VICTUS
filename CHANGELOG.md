@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: Edit > Rename Selected (Ctrl+F2) renames the whole selection with a pattern (`Lamp_##`, `{name}`, `{n}`), literal find/replace and numbering, with a live preview and one undo step (ADR-1242).
 - Render: pipelines for every submitted draw are pre-warmed before culling, so objects that come into view no longer hitch on first sight (`RenderSettings::prewarm_pipelines`, on by default; ADR-1241).
 - Navigation: NavLinks cross with a jump arc (`arc_height`), their own `duration` and a `tag` reported in `nav_state()` as `link_tag` with `link_progress`, so animation can play jumps and climbs (ADR-1240).
 - Dialogue: `* [fallback] -> name` choices are never shown and are taken when no other choice of the group can be offered, so a hub of `[once]` questions can end with its own line (ADR-1239).

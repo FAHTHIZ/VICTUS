@@ -7128,6 +7128,53 @@ TEST_CASE("studio: Group puts the selection under a new parent in one undo step 
     CHECK(s.world_matrix(s.find(ib)).transform_point({}).z == doctest::Approx(4.0f));
 }
 
+TEST_CASE("studio: batch rename numbers and rewrites the selection in one undo step (ADR-1242)") {
+    using R = editor::Editor::BatchRename;
+    CHECK(editor::Editor::batch_rename_name(R{.pattern = "Crate_##"}, "Cube", 0) == "Crate_01");
+    CHECK(editor::Editor::batch_rename_name(R{.pattern = "Crate_##"}, "Cube", 11) == "Crate_12");
+    CHECK(editor::Editor::batch_rename_name(R{.pattern = "Crate_#"}, "Cube", 120) == "Crate_121"); // grows past the run
+    CHECK(editor::Editor::batch_rename_name(R{.pattern = "{name} ({n})", .start = 0, .step = 10}, "Lamp", 2) == "Lamp (20)");
+    CHECK(editor::Editor::batch_rename_name(R{.find = "Cube", .replace = "Box"}, "Cube.001 Cube", 0) == "Box.001 Box");
+    CHECK(editor::Editor::batch_rename_name(R{.pattern = ""}, "Same", 3) == "Same");
+    CHECK(editor::Editor::batch_rename_name(R{.pattern = "T_###", .start = -1}, "x", 0) == "T_-001");
+
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Rename", "Rename", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const scene::Entity a = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity b = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity c = ed.create_entity(editor::Primitive::Sphere);
+    const Uuid ia = s.uuid(a), ib = s.uuid(b), ic = s.uuid(c);
+    const std::string old_a = s.world().get<scene::Name>(a)->value, old_c = s.world().get<scene::Name>(c)->value;
+    // Selected out of order: numbering still follows the Hierarchy.
+    ed.select(c, false);
+    ed.select(a, true);
+    ed.select(b, true);
+    const R r{.pattern = "Prop_##"};
+    const auto preview = ed.preview_rename_selected(r);
+    REQUIRE(preview.size() == 3);
+    CHECK(preview[0].second == "Prop_01");
+    CHECK(preview[2].first == old_c);
+    const std::size_t undo_depth = ed.undo_stack().size();
+    CHECK(ed.rename_selected(r) == 3);
+    CHECK(ed.undo_stack().size() == undo_depth + 1);
+    CHECK(s.world().get<scene::Name>(s.find(ia))->value == "Prop_01");
+    CHECK(s.world().get<scene::Name>(s.find(ib))->value == "Prop_02");
+    CHECK(s.world().get<scene::Name>(s.find(ic))->value == "Prop_03");
+    CHECK(ed.rename_selected(r) == 0); // nothing changes, nothing recorded
+    CHECK(ed.undo_stack().size() == undo_depth + 1);
+    h.frames(1);
+    ed.undo();
+    CHECK(s.world().get<scene::Name>(s.find(ia))->value == old_a);
+    CHECK(s.world().get<scene::Name>(s.find(ic))->value == old_c);
+    ed.redo();
+    CHECK(s.world().get<scene::Name>(s.find(ib))->value == "Prop_02");
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
