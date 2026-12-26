@@ -33,7 +33,7 @@ engine where a first-timer and a graphics programmer can open the same project a
 something done. It is young and pre-release, and [Known limitations](docs/KNOWN_LIMITATIONS.md)
 says honestly, subsystem by subsystem, what is solid and what is not.
 
-[![Screenshot of Gamut Studio playing the Foundry showcase: an armoured robot walks down a sci-fi hangar towards a glowing reactor door, with the Hierarchy, Assets and Inspector panels around the viewport](docs/images/showcase.jpg)](samples/showcase)
+[![Screenshot of Gamut Studio playing the Monument sample: a steel sculpture of the Gamut mark stands on a stone plinth at the end of a jetty, over a still lake with rocks and a hazy afternoon sky, with the Hierarchy, Assets and Inspector panels around the viewport](docs/images/showcase.jpg)](samples/monument)
 
 ## Getting the engine
 
@@ -72,6 +72,6 @@ first level to a shipped game, and keep the [User guide](docs/USER_GUIDE.md) and
 [script reference](docs/SCRIPT_REFERENCE.md) at hand. The script reference is also available from
 inside Gamut Studio.
 
-Playable demos live in [`samples/`](samples/), including the [Foundry](samples/showcase/) showcase
-pictured above, and `gamut new --template` creates a project from any of the built-in templates
+Playable demos live in [`samples/`](samples/), including the [Monument](samples/monument/)
+pictured above ([in-game frame](docs/images/monument.jpg)) and the [Foundry](samples/showcase/) showcase, and `gamut new --template` creates a project from any of the built-in templates
 (`gamut templates` lists them).
