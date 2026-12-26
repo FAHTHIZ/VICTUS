@@ -6421,7 +6421,7 @@ TEST_CASE("studio background tasks: running jobs are listed with progress, shown
         CHECK(std::string(editor::Editor::background_task_name(static_cast<K>(k))).size() > 3);
 }
 
-TEST_CASE("studio notification history: messages are kept with their time and unread counts (ADR-1148)") {
+TEST_CASE("studio notification history: messages are kept with their time and unread counts (ADR-1148, ADR-1199)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
@@ -6449,6 +6449,20 @@ TEST_CASE("studio notification history: messages are kept with their time and un
     for (int i = 0; i < 250; ++i) h.ed->notify(std::format("message {}", i));
     CHECK(h.ed->notifications().size() == 200); // oldest dropped
     CHECK(h.ed->notifications().back().text == "message 249");
+    // Repeats of the latest message are grouped into one row (ADR-1199); a different message,
+    // or the same text with another severity, starts a new row.
+    h.ed->clear_notifications();
+    for (int i = 0; i < 5; ++i) h.ed->notify("Shader compile failed", true);
+    REQUIRE(h.ed->notifications().size() == 1);
+    CHECK(h.ed->notifications().back().count == 5);
+    CHECK(h.ed->unread_notifications() == 5);
+    CHECK(h.ed->unread_notification_errors() == 5);
+    h.ed->notify("Shader compile failed");
+    h.ed->notify("Saved scene");
+    h.ed->notify("Shader compile failed", true);
+    REQUIRE(h.ed->notifications().size() == 4);
+    CHECK(h.ed->notifications().back().count == 1);
+    h.frames(1); // the grouped row and the status bar's repeat count draw
     h.ed->clear_notifications();
     CHECK(h.ed->notifications().empty());
     h.frames(1);

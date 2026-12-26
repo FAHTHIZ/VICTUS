@@ -11857,3 +11857,19 @@ promised it.
 **Consequences:** Projects with `"preview_textures": "android"` fail validation and must switch
 to `off` or `desktop`; export presets with target `android` are reported invalid. ASTC encoding
 stays in the cooker (it is part of the `all` cache), but no shipped target selects it.
+
+### ADR-1199: Grouped repeat notifications
+
+**Status:** Accepted
+
+**Context:** A failing shader, a script error in a loop or a file watcher can call `notify()`
+with the same message many times a second. The Notifications history (ADR-1148) kept one row
+per call, so a burst pushed every earlier message out of its 200 rows.
+
+**Decision:** A message whose text and severity match the latest notification is grouped into
+it: the row's `count` goes up and its time moves to the newest repeat. The status bar shows
+`x<count>` after the text, the popup shows the count before the row, and Copy writes `(x<count>)`.
+Unread counts still count every call. Only consecutive repeats are grouped, so the order of
+different messages is kept.
+
+**Consequences:** Interleaved repeats (A, B, A, B) still take one row each.
