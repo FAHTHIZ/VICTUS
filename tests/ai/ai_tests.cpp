@@ -711,6 +711,26 @@ TEST_CASE("ai: utility response curves and the compensated product") {
     c.midpoint = 0.3f;
     CHECK(consideration_response(c, 29) == 0.0f);
     CHECK(consideration_response(c, 30) == 1.0f);
+    // Points (ADR-1166): straight lines through the points, flat outside them, a jump at equal x.
+    c.curve = ResponseCurve::Points;
+    c.points = {{0.2f, 0.0f}, {0.5f, 1.0f}, {0.5f, 0.4f}, {0.9f, 0.2f}};
+    CHECK(consideration_response(c, 0) == doctest::Approx(0.0f));    // before the first point
+    CHECK(consideration_response(c, 35) == doctest::Approx(0.5f));   // halfway up the first line
+    CHECK(consideration_response(c, 50) == doctest::Approx(1.0f));   // the jump takes the earlier point at x
+    CHECK(consideration_response(c, 51) == doctest::Approx(0.395f)); // just after the jump
+    CHECK(consideration_response(c, 70) == doctest::Approx(0.3f));
+    CHECK(consideration_response(c, 100) == doctest::Approx(0.2f));  // after the last point
+    c.invert = true;
+    CHECK(consideration_response(c, 100) == doctest::Approx(0.8f));
+    c.invert = false;
+    c.points = {{0.5f, 0.9f}}; // fewer than two points: linear
+    CHECK(consideration_response(c, 30) == doctest::Approx(0.3f));
+    std::vector<std::array<float, 2>> messy{{0.9f, 2.0f}, {std::nanf(""), 0.5f}, {-1.0f, 0.3f}, {0.4f, 0.6f}};
+    tidy_curve_points(messy);
+    REQUIRE(messy.size() == 3);
+    CHECK(messy[0] == std::array<float, 2>{0.0f, 0.3f});
+    CHECK(messy[1] == std::array<float, 2>{0.4f, 0.6f});
+    CHECK(messy[2] == std::array<float, 2>{0.9f, 1.0f});
     // A reversed range (max < min) counts down.
     Consideration r;
     r.min = 10;
@@ -828,14 +848,19 @@ TEST_CASE("ai: utility trees round-trip through tree_to_json and reject bad cons
         {"type": "wait", "seconds": 1, "utility": {"weight": 0.5, "considerations": [
             {"key": "hunger", "curve": "power", "exponent": 3, "min": 0, "max": 10},
             {"key": "enemy", "input": "distance", "curve": "logistic", "steepness": 8, "midpoint": 0.4,
-             "min": 2, "max": 20, "invert": true}]}},
+             "min": 2, "max": 20, "invert": true},
+            {"key": "ammo", "curve": "points", "points": [[0.6, 1], [0, 0], [0.2, 0.9]], "max": 30}]}},
         {"type": "succeed"}]}})");
     REQUIRE(t->nodes().size() == 3);
     CHECK(t->nodes()[0].type == NodeType::Utility);
     CHECK(t->nodes()[0].momentum == doctest::Approx(0.3f));
     const Node& w = t->nodes()[1];
     CHECK(w.utility_weight == doctest::Approx(0.5f));
-    REQUIRE(w.considerations.size() == 2);
+    REQUIRE(w.considerations.size() == 3);
+    CHECK(w.considerations[2].curve == ResponseCurve::Points);
+    REQUIRE(w.considerations[2].points.size() == 3);
+    CHECK(w.considerations[2].points[0][0] == 0.0f); // sorted on load
+    CHECK(w.considerations[2].points[2][0] == doctest::Approx(0.6f));
     CHECK(w.considerations[0].curve == ResponseCurve::Power);
     CHECK(w.considerations[1].input == ConsiderationInput::Distance);
     CHECK(w.considerations[1].invert);
@@ -857,6 +882,10 @@ TEST_CASE("ai: utility trees round-trip through tree_to_json and reject bad cons
         R"({"root": {"type": "succeed", "utility": {"considerations": [{"key": "a", "curve": "cubic"}]}}})",
         R"({"root": {"type": "succeed", "utility": {"considerations": [{"key": "a", "input": "angle"}]}}})",
         R"({"root": {"type": "succeed", "utility": {"considerations": [{"key": "a", "min": 4, "max": 4}]}}})",
+        R"({"root": {"type": "succeed", "utility": {"considerations": [{"key": "a", "curve": "points"}]}}})",
+        R"({"root": {"type": "succeed", "utility": {"considerations": [{"key": "a", "curve": "points", "points": [[0, 0]]}]}}})",
+        R"({"root": {"type": "succeed", "utility": {"considerations": [{"key": "a", "curve": "points", "points": [[0, 0], [1]]}]}}})",
+        R"({"root": {"type": "succeed", "utility": {"considerations": [{"key": "a", "curve": "points", "points": [[0, 0], "x"]}]}}})",
     };
     for (const char* b : bad) CHECK_FALSE(BehaviorTree::parse(b).ok());
 }

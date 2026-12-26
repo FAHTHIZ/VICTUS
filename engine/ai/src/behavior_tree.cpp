@@ -147,6 +147,7 @@ struct CurveName {
 constexpr CurveName kCurves[] = {
     {ResponseCurve::Linear, "linear"}, {ResponseCurve::Power, "power"},
     {ResponseCurve::Logistic, "logistic"}, {ResponseCurve::Step, "step"},
+    {ResponseCurve::Points, "points"},
 };
 
 float finite_nonneg(const json::Value* v, float fallback);
@@ -180,8 +181,21 @@ Status parse_utility(const json::Value& v, Node& n, const std::string& path) {
         else return make_error(ErrorCode::ParseError, at + ": unknown input \"" + input + "\" (value or distance)");
         const std::string curve = c["curve"].as_string_or("linear");
         const auto rc = response_curve_from_name(curve);
-        if (!rc) return make_error(ErrorCode::ParseError, at + ": unknown curve \"" + curve + "\" (linear, power, logistic or step)");
+        if (!rc) return make_error(ErrorCode::ParseError, at + ": unknown curve \"" + curve + "\" (linear, power, logistic, step or points)");
         k.curve = *rc;
+        if (k.curve == ResponseCurve::Points) {
+            const json::Value* pts = c.find("points");
+            if (!pts || !pts->is_array() || pts->size() < 2 || pts->size() > kMaxCurvePoints)
+                return make_error(ErrorCode::ParseError, std::format("{}: a points curve needs \"points\": 2 to {} [x, y] pairs", at, kMaxCurvePoints));
+            for (std::size_t p = 0; p < pts->size(); ++p) {
+                const json::Value& xy = (*pts)[p];
+                if (!xy.is_array() || xy.size() != 2 || !xy[0].is_number() || !xy[1].is_number() ||
+                    !std::isfinite(xy[0].as_number()) || !std::isfinite(xy[1].as_number()))
+                    return make_error(ErrorCode::ParseError, std::format("{}/points/{}: must be [x, y] numbers", at, p));
+                k.points.push_back({static_cast<float>(xy[0].as_number()), static_cast<float>(xy[1].as_number())});
+            }
+            tidy_curve_points(k.points);
+        }
         k.min = finite_or(c.find("min"), 0.0f);
         k.max = finite_or(c.find("max"), 1.0f);
         if (k.max == k.min) return make_error(ErrorCode::ParseError, at + ": \"min\" and \"max\" must differ");
@@ -342,9 +356,36 @@ float consideration_response(const Consideration& c, double input) noexcept {
     case ResponseCurve::Power: y = std::pow(x, static_cast<double>(std::max(c.exponent, 0.0f))); break;
     case ResponseCurve::Logistic: y = 1.0 / (1.0 + std::exp(-static_cast<double>(c.steepness) * (x - c.midpoint))); break;
     case ResponseCurve::Step: y = x + 1e-6 >= c.midpoint ? 1.0 : 0.0; break;
+    case ResponseCurve::Points: {
+        const auto& p = c.points;
+        if (p.size() < 2) break; // too few points: linear
+        if (x <= p.front()[0]) {
+            y = p.front()[1];
+            break;
+        }
+        y = p.back()[1];
+        for (std::size_t i = 1; i < p.size(); ++i) {
+            if (x > p[i][0]) continue;
+            const double x0 = p[i - 1][0], x1 = p[i][0];
+            const double t = x1 > x0 ? (x - x0) / (x1 - x0) : 1.0;
+            y = p[i - 1][1] + (static_cast<double>(p[i][1]) - p[i - 1][1]) * t;
+            break;
+        }
+        break;
+    }
     }
     if (c.invert) y = 1.0 - y;
     return static_cast<float>(std::isfinite(y) ? std::clamp(y, 0.0, 1.0) : 0.0);
+}
+
+void tidy_curve_points(std::vector<std::array<float, 2>>& points) {
+    std::erase_if(points, [](const std::array<float, 2>& p) { return !std::isfinite(p[0]) || !std::isfinite(p[1]); });
+    for (auto& p : points) {
+        p[0] = std::clamp(p[0], 0.0f, 1.0f);
+        p[1] = std::clamp(p[1], 0.0f, 1.0f);
+    }
+    std::stable_sort(points.begin(), points.end(), [](const auto& a, const auto& b) { return a[0] < b[0]; });
+    if (points.size() > kMaxCurvePoints) points.resize(kMaxCurvePoints);
 }
 
 float combine_considerations(const float* responses, std::size_t count, float weight) noexcept {
@@ -426,6 +467,16 @@ Result<json::Value> node_to_json(const std::vector<Node>& nodes, std::uint32_t i
                 if (k.curve == ResponseCurve::Logistic) c.set("steepness", k.steepness);
                 if ((k.curve == ResponseCurve::Logistic || k.curve == ResponseCurve::Step) && k.midpoint != dk.midpoint)
                     c.set("midpoint", k.midpoint);
+                if (k.curve == ResponseCurve::Points) {
+                    json::Value pts = json::Value::array();
+                    for (const auto& xy : k.points) {
+                        json::Value pair = json::Value::array();
+                        pair.push(xy[0]);
+                        pair.push(xy[1]);
+                        pts.push(std::move(pair));
+                    }
+                    c.set("points", std::move(pts));
+                }
                 if (k.invert) c.set("invert", true);
                 list.push(std::move(c));
             }

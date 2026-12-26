@@ -422,6 +422,7 @@ std::string BehaviorTreeDocument::node_problem(int node) const {
         const ai::Consideration& c = n.considerations[i];
         if (c.key.empty()) return std::format("consideration {} needs a blackboard key", i + 1);
         if (c.min == c.max) return std::format("consideration {} needs different min and max values", i + 1);
+        if (c.curve == ai::ResponseCurve::Points && c.points.size() < 2) return std::format("consideration {} needs at least two curve points", i + 1);
     }
     return {};
 }

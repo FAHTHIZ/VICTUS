@@ -11232,3 +11232,15 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 **Alternatives:** adding the weights like Expression (a captured neutral face would still carry the emotion's offset, and blinks would double with the procedural ones); writing `MorphWeightsComponent` directly from the receiver (bypasses the face channels, so it would compound with the other layers and fight them frame to frame); linking the animation module to anatomy for the receiver (couples the runtime to one capture source).
 
 **Consequences:** `gamut_animation_tests` `face performance*`: a feed replaces the animated weights within 1 % after a second and does not drift, eases back to the animated pose after `hold`, comes back when frames resume, blends halfway at weight 0.5, leaves the jaw alone with `mouth` off, and replaces an emotion's smile while shapes the feed does not name keep it. Limits: no Luau binding, Studio toggle or `.vanim` source yet (C++ only); head and eye rotations are not applied; one weight for the whole face.
+
+### ADR-1166: Custom response curves for utility considerations
+
+**Status:** Accepted (2026-12-26). Extends ADR-0494 (utility AI).
+
+**Context:** utility considerations map their normalised input through one of four built-in shapes (linear, power, logistic, step). Designers regularly need shapes those cannot make: a bell (best at a middle distance), a plateau, or "matters only below a fifth". Infinite Axis Utility tools and Unreal's curve-based scoring let designers draw them.
+
+**Decision:** a fifth curve, `points`: 2 to 16 `(x, y)` points in normalised 0..1 units, joined by straight lines and flat outside the first and last point. Points are tidied on load and after every Studio edit (`tidy_curve_points`: non-finite dropped, clamped to 0..1, stable-sorted by x), so two points at the same x make a deliberate jump with the earlier point taken at that x. Fewer than two points respond like `linear` in code, and the file format and the editor's validation refuse them. `invert` applies as for the other curves. The Behaviour Tree Editor seeds a new points curve with (0, 0), (0.5, 0.8), (1, 1) and its Add point splits the widest gap at its midpoint, so adding a point never changes the response.
+
+**Alternatives:** reusing `.vcurve` assets (ADR-0571): Hermite tangents and wrap modes are more than a 0..1 score needs, and a tree would depend on a separate file per consideration; cubic interpolation through the points (overshoots outside 0..1 between steep points, so scores would need clamping that flattens peaks).
+
+**Consequences:** `gamut_ai_tests` `ai: utility response curves*` checks the lines, the flat ends, the jump, `invert` and tidying, and `ai: utility trees round-trip*` checks loading, sorting, writing back and four malformed `points` files. Limits: straight lines only (no smooth tangents), at most 16 points, and the editor edits points as numbers (no dragging on the plot).

@@ -30,6 +30,7 @@
 #include "gamut/gameplay/gameplay.hpp"
 #include "gamut/scene/scene.hpp"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -113,7 +114,9 @@ enum class ResponseCurve : std::uint8_t {
     Power,    // y = x^exponent
     Logistic, // y = 1 / (1 + e^(-steepness * (x - midpoint)))
     Step,     // y = 1 when x >= midpoint, else 0
+    Points,   // straight lines through `points` (ADR-1166), flat before the first and after the last
 };
+inline constexpr std::size_t kMaxCurvePoints = 16;
 [[nodiscard]] std::string_view response_curve_name(ResponseCurve c) noexcept;
 [[nodiscard]] std::optional<ResponseCurve> response_curve_from_name(std::string_view name) noexcept;
 [[nodiscard]] std::string_view consideration_input_name(ConsiderationInput i) noexcept;
@@ -128,9 +131,15 @@ struct Consideration {
     float steepness{10.0f}; // Logistic
     float midpoint{0.5f};  // Logistic and Step, in normalised 0..1 units
     bool invert{false};    // y = 1 - y
+    // Points: (x, y) in normalised 0..1 units, sorted by x, 2..kMaxCurvePoints of them (fewer
+    // than two respond like Linear). Equal x values make a jump.
+    std::vector<std::array<float, 2>> points;
     friend bool operator==(const Consideration&, const Consideration&) = default;
 };
 
+// Sorts `points` by x (stable, so equal x keep their order), clamps them to 0..1, drops non-finite
+// ones and keeps at most kMaxCurvePoints.
+void tidy_curve_points(std::vector<std::array<float, 2>>& points);
 // Response of one consideration to a raw input (before normalisation), in 0..1.
 [[nodiscard]] float consideration_response(const Consideration& c, double input) noexcept;
 // weight * product of the responses, each compensated for the number of considerations.
