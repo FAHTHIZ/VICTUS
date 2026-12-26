@@ -7651,6 +7651,42 @@ TEST_CASE("studio: Frame All frames every visible object and keeps the selection
     CHECK(ed.is_selected(a));
 }
 
+TEST_CASE("studio: Select N selects what the Hierarchy search matches (ADR-1251)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "SelMatch", "SelMatch", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const auto named = [&](editor::Primitive p, const char* n, scene::Entity parent = scene::kNullEntity) {
+        const scene::Entity e = ed.create_entity(p, parent);
+        s.world().get<scene::Name>(e)->value = n;
+        return e;
+    };
+    const scene::Entity room = named(editor::Primitive::Empty, "Room");
+    const scene::Entity l1 = named(editor::Primitive::PointLight, "Lamp A", room);
+    const scene::Entity l2 = named(editor::Primitive::PointLight, "Lamp B");
+    const scene::Entity locked = named(editor::Primitive::PointLight, "Lamp C");
+    const scene::Entity crate = named(editor::Primitive::Cube, "Crate");
+    ed.set_editor_locked(locked, true);
+
+    ed.set_hierarchy_filter("");
+    CHECK(ed.select_hierarchy_matches() == 0); // no search: nothing happens
+    ed.select(crate, false);
+    ed.set_hierarchy_filter("t:light lamp");
+    CHECK(ed.select_hierarchy_matches() == 2); // nested and top-level; the locked one is skipped
+    CHECK(ed.is_selected(l1));
+    CHECK(ed.is_selected(l2));
+    CHECK_FALSE(ed.is_selected(locked));
+    CHECK_FALSE(ed.is_selected(crate));
+    CHECK_FALSE(ed.is_selected(room));
+    ed.set_hierarchy_filter("crate");
+    CHECK(ed.select_hierarchy_matches(true) == 1);
+    CHECK(ed.selection().size() == 3);
+    ed.set_hierarchy_filter("");
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

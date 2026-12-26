@@ -89,6 +89,20 @@ bool Editor::hierarchy_entity_matches(Entity e) const {
     return true;
 }
 
+std::size_t Editor::select_hierarchy_matches(bool additive) {
+    if (hierarchy_query().empty()) return 0;
+    prune_selection();
+    if (!additive) selection_.clear();
+    Scene& s = active_scene();
+    std::size_t n = 0;
+    for (const Entity e : hierarchy_order()) {
+        if (is_editor_locked(e) || !hierarchy_entity_matches(e)) continue;
+        ++n;
+        if (!is_selected(e)) selection_.push_back(s.uuid(e));
+    }
+    return n;
+}
+
 void Editor::set_hierarchy_scope(std::string term, std::string label) {
     hierarchy_scope_ = std::move(term);
     hierarchy_scope_label_ = std::move(label);

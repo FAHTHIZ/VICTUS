@@ -1673,6 +1673,10 @@ public:
     [[nodiscard]] const std::string& hierarchy_scope() const noexcept { return hierarchy_scope_; }
     // Search text plus the workspace scope: what hierarchy_entity_matches() tests.
     [[nodiscard]] std::string hierarchy_query() const;
+    // Selects every object the Hierarchy search matches (ADR-1251): the "Select N" button beside a
+    // search, and Ctrl+A in the Hierarchy while searching. Replaces the selection unless
+    // `additive`; locked objects are skipped. Returns how many match (0 without a search).
+    std::size_t select_hierarchy_matches(bool additive = false);
     // Rows the Hierarchy drew last frame and, while filtering, how many entities matched.
     [[nodiscard]] std::size_t hierarchy_rows() const noexcept { return hierarchy_rows_; }
     [[nodiscard]] std::size_t hierarchy_matches() const noexcept { return hierarchy_matches_; }

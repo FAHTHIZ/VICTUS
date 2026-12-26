@@ -12495,3 +12495,9 @@ All of them work in world space through each object's parent, and are also in th
 **Decision:** `Editor::frame_all()` runs the existing `frame_selected()` bounds logic over every pickable object that is not hidden in Studio, then restores the selection untouched. Default key Home, rebindable, only while the viewport or Hierarchy has focus (graphs and curve panels keep their own Home). An empty scene returns false and leaves the camera alone.
 **Consequences:** One far-away object makes the framing wide; hide it (H) to exclude it. In 2D it moves the camera centre but does not change the 2D zoom, as with F.
 
+### ADR-1251: Select what the Hierarchy search matches
+**Status:** Accepted
+**Context:** The Hierarchy search already filters by name and component (`t:Light lamp`), but acting on the result meant Ctrl-clicking every row. Unity's Ctrl+A in a filtered Hierarchy selects the shown objects.
+**Decision:** `Editor::select_hierarchy_matches(additive)` selects every object, in Hierarchy order, that matches the current search (plus a workspace focus scope when one is set), skipping objects locked in Studio. A "Select N" button appears beside a search that has matches (Ctrl-click adds), and Ctrl+A while the Hierarchy has focus and a search is typed selects the matches instead of everything.
+**Consequences:** Parents that are only shown to reveal a match are not selected. Without a search, Ctrl+A keeps selecting all.
+

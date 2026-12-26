@@ -2173,6 +2173,10 @@ void Editor::draw_hierarchy() {
         ImGui::TextColored(tk::kTextMuted, "Nothing in this scene matches \"%s\".", hierarchy_filter_.c_str());
         ImGui::PopTextWrapPos();
         if (ImGui::SmallButton("Clear search")) hierarchy_filter_.clear();
+    } else if (!hierarchy_filter_.empty() && hierarchy_matches_ > 0) {
+        if (ImGui::SmallButton(std::format("Select {}", hierarchy_matches_).c_str()))
+            (void)select_hierarchy_matches(ImGui::GetIO().KeyCtrl);
+        kit::tooltip("Select every object this search matches (Ctrl+A here does the same; Ctrl-click adds them)");
     }
     ImGui::PushStyleColor(ImGuiCol_Header, tk::kAccentSubtle);
     // Search results open their own copy of the tree, so clearing the search brings back
@@ -3862,7 +3866,11 @@ void Editor::handle_shortcuts() {
     if (!mouse_nav && editing && !selection_.empty() && shortcut_pressed(ShortcutAction::HideUnselected)) (void)hide_unselected();
     // Panels with their own Ctrl+A (curves, sequencer, assets, text) keep it: only here or the viewport.
     if (!mouse_nav && editing && (viewport_focused_ || hierarchy_focused_)) {
-        if (shortcut_pressed(ShortcutAction::SelectAll)) (void)select_all();
+        if (shortcut_pressed(ShortcutAction::SelectAll)) {
+            // While the Hierarchy is filtered, Ctrl+A takes what the search shows (as in Unity).
+            if (hierarchy_focused_ && !hierarchy_filter_.empty()) (void)select_hierarchy_matches();
+            else (void)select_all();
+        }
         if (shortcut_pressed(ShortcutAction::InvertSelection)) (void)invert_selection();
         if (!selection_.empty() && shortcut_pressed(ShortcutAction::SelectSimilar)) (void)select_similar();
         if (!selection_.empty() && shortcut_pressed(ShortcutAction::Copy)) (void)copy_selected();

@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: a Select N button beside a Hierarchy search, and Ctrl+A in the Hierarchy while searching, select every match (`t:light` selects all lights); locked objects are skipped (ADR-1251).
 - Studio: Frame All (Home, View menu, command search) frames every visible pickable object and keeps the selection (ADR-1250).
 - Studio: Select Parent (`[`), Select Children (`]`), Select Whole Hierarchy and Reset Transform (Alt+R, one undo step) in the Edit menu, command search and rebindable shortcuts (ADR-1249).
 - Studio: the Hierarchy right-click menu now offers Cut, Copy, Paste, Rename Selected, Select Similar and Hide Unselected with their shortcut labels; a test covers pasting a prefab part (unlinked) and a whole instance (stays linked) (ADR-1247).
