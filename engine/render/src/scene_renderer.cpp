@@ -1469,6 +1469,7 @@ rhi::PipelineHandle SceneRenderer::surface_pipeline(rhi::ShaderHandle fragment, 
                         ctx_.device().destroy(pl);
                     }
             surface_pipelines_.clear();
+            warmed_pipelines_.clear();
         }
         it = surface_pipelines_.emplace(key, std::array<rhi::PipelineHandle, 4 * kVertexVariants * 2>{}).first;
     }
@@ -1496,6 +1497,44 @@ rhi::PipelineHandle SceneRenderer::surface_pipeline(rhi::ShaderHandle fragment, 
         remember_forward(*p, d);
     }
     return it->second[i];
+}
+
+std::uint32_t SceneRenderer::warm_pipelines(std::uint32_t msaa, bool alpha_to_coverage) {
+    // ADR-1241: the forward pass picks these same pipelines; creating them here, for draws that
+    // may still be culled, moves the compile to the frame the object is submitted.
+    std::uint32_t created = 0;
+    const auto warm = [&](const GpuMesh* mesh, const Material& m, bool skinned) {
+        const bool custom = m.surface_shader || m.vertex_stage;
+        const bool blended = m.blend != MaterialBlend::Opaque;
+        if (!custom && !blended && msaa <= 1) return; // built-in opaque pipelines exist from init
+        const std::uint32_t variant = skinned ? kVertexSkinned : (env_.lightmap && mesh && mesh->lightmapped()) ? kVertexLightmapped : kVertexStatic;
+        const bool a2c = msaa > 1 && alpha_to_coverage && m.alpha_cutoff > 0.0f && !blended;
+        std::uint64_t key = shader_bits(m.surface_shader) * 0x9e3779b97f4a7c15ull;
+        if (m.vertex_stage) key ^= (shader_bits(m.vertex_stage->shaders[0]) + 0x632be59bd9b4e019ull) * 0xff51afd7ed558ccdull;
+        key ^= (std::uint64_t{variant} << 1) | (std::uint64_t{m.double_sided} << 3) | (std::uint64_t(m.blend) << 4) |
+               (std::uint64_t{blended ? 1u : msaa} << 8) | (std::uint64_t{a2c} << 16);
+        if (!warmed_pipelines_.insert(key).second) return;
+        rhi::PipelineHandle p;
+        if (custom) p = surface_pipeline(m.surface_shader, m.vertex_stage, variant, m.double_sided, m.blend);
+        if (!p && blended) p = blend_pipeline(m.blend, variant, m.double_sided);
+        if (!p && !blended)
+            p = variant == kVertexSkinned       ? (m.double_sided ? skin_double_ : skin_cull_)
+                : variant == kVertexLightmapped ? (m.double_sided ? lightmap_double_ : lightmap_cull_)
+                                                : (m.double_sided ? opaque_double_ : opaque_cull_);
+        if (p && !blended && msaa > 1) (void)multisampled(p, msaa, a2c);
+        if (m.vertex_stage && !blended) { // the depth pre-pass and shadow maps run the vertex function too
+            (void)surface_prepass_pipeline(*m.vertex_stage, skinned, m.double_sided);
+            if (m.cast_shadows) (void)surface_shadow_pipeline(*m.vertex_stage, skinned, !skinned && shadow_alpha_tested(m));
+        }
+        ++created;
+    };
+    for (const Draw& d : draws_)
+        if (d.material) warm(d.mesh, *d.material, d.skinned);
+    for (const InstanceGroup& g : groups_)
+        if (g.live) warm(g.mesh, g.material, false);
+    // Hot reload makes new shader handles and the caches drop old sets; keep the set bounded too.
+    if (warmed_pipelines_.size() > 4096) warmed_pipelines_.clear();
+    return created;
 }
 
 bool SceneRenderer::strand_deform_supported() {
@@ -3526,6 +3565,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     // MSAA (ADR-0152) replaces TAA's anti-aliasing; never both.
     const std::uint32_t msaa = !taa && S.msaa_samples > 1 && S.debug_view == DebugView::None ? supported_msaa(S.msaa_samples) : 1u;
     stats_.msaa_samples = msaa;
+    stats_.pipelines_prewarmed = S.prewarm_pipelines && S.debug_view == DebugView::None ? warm_pipelines(msaa, S.alpha_to_coverage) : 0;
     facts_.msaa_samples = msaa;
     facts_.alpha_to_coverage = msaa > 1 && S.alpha_to_coverage;
     const float upscale_ratio = std::max(static_cast<float>(width) / static_cast<float>(rw),

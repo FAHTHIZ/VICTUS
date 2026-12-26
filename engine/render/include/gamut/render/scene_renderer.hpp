@@ -993,6 +993,11 @@ struct RenderSettings {
     // from it and tests every opaque main-pass instance; survivors are drawn with indirect draws.
     // Conservative: the image is identical with it off. Needs compute (RenderCaps::compute).
     bool occlusion_culling{true};
+    // Pipeline pre-warming (ADR-1241): before culling, every submitted draw and instance group gets
+    // its forward pipeline (custom surface/vertex shaders, blend and MSAA variants) created, so a
+    // material compiles when its object is first submitted (usually at scene load) rather than the
+    // frame it first comes into view, when the driver compile shows as a hitch. On by default.
+    bool prewarm_pipelines{true};
     // Irradiance volumes (ADR-0056): baked probe grids replace environment diffuse light inside
     // their box. Off on Low (runtime cubemap capture, 18 extra texture fetches per lit pixel).
     bool irradiance_volumes{true};
@@ -1104,6 +1109,7 @@ struct SceneStats {
     std::uint32_t light_indices{0};     // clustered light index list length
     std::uint32_t max_cluster_lights{0}; // most lights in one cluster
     std::uint32_t shadow_cascades{0}, shadow_draws{0}, prepass_draws{0};
+    std::uint32_t pipelines_prewarmed{0}; // forward pipelines created this frame before culling (ADR-1241)
     std::uint32_t render_width{0}, render_height{0};
     bool taa{false};                   // TAA resolved this frame
     bool taa_by_scale{false};          // ... because the render scale fell below taa_below_scale (ADR-0188)
@@ -1718,6 +1724,9 @@ private:
     std::uint32_t line_capacity_{0};
     rhi::BufferHandle instance_buffer_;
     std::vector<InstanceGroup> groups_; // slot i has id (generation << 16) | (i + 1)
+    // ADR-1241: forward pipeline variants already ensured (see warm_pipelines).
+    std::unordered_set<std::uint64_t> warmed_pipelines_;
+    std::uint32_t warm_pipelines(std::uint32_t msaa, bool alpha_to_coverage);
     std::unordered_map<std::uint64_t, std::uint32_t> group_cache_; // cache key -> group id
     std::uint64_t group_builds_{0};
     std::uint64_t group_frame_{0};                                   // begin() calls

@@ -29,7 +29,7 @@ struct ShaderScene {
     std::unique_ptr<assets::AssetDatabase> db;
     Uuid shader, material;
     Scene scene;
-    Entity plane;
+    Entity plane, camera;
     int bump{0};
 
     ShaderScene() {
@@ -52,6 +52,7 @@ struct ShaderScene {
         scene.world().get<Transform>(cam)->position = {0, 6, 0};
         scene.world().get<Transform>(cam)->rotation = math::Quat::axis_angle({1, 0, 0}, math::radians(-90));
         scene.world().add<CameraComponent>(cam);
+        camera = cam;
         plane = scene.create("Floor");
         scene.world().get<Transform>(plane)->scale = {20, 1, 20};
         auto& mr = scene.world().add<MeshRendererComponent>(plane);
@@ -534,5 +535,53 @@ TEST_CASE("gpu: surface shader named parameters and textures reach both stages")
     const auto yellow = [](std::uint32_t p) { return channel(p, 0) > 150 && channel(p, 1) > 150 && channel(p, 2) < 60; };
     CHECK(yellow(left) != yellow(right));
     CHECK((yellow(left) || yellow(right)));
+    cache.clear();
+}
+
+// ADR-1241: a surface-shader object still out of view has its pipeline created on the frame it is
+// first submitted, so turning towards it compiles nothing new (no hitch) and it draws correctly.
+TEST_CASE("gpu: pipelines are pre-warmed for submitted draws that are still out of view (ADR-1241)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    ShaderScene s;
+    runtime::GpuAssetCache cache(*gpu().ctx, s.db.get());
+    REQUIRE(cache.material(s.material).ok());
+    auto& dev = gpu().ctx->device();
+    constexpr std::uint32_t W = 96, H = 64;
+    const Entity cam = s.camera;
+    for (const bool prewarm : {true, false}) {
+        CAPTURE(prewarm);
+        auto sr = render::SceneRenderer::create(*gpu().ctx);
+        REQUIRE(sr.ok());
+        auto settings = (*sr)->settings();
+        settings.prewarm_pipelines = prewarm;
+        (*sr)->set_settings(settings);
+        auto target = test::make_target(W, H);
+        const auto frame = [&]() {
+            s.scene.update_transforms();
+            (void)runtime::extract_scene(s.scene, cache, **sr, {});
+            auto cmd = dev.begin_commands();
+            const auto t0 = std::chrono::steady_clock::now();
+            REQUIRE((*sr)->render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            cmd.submit_and_wait();
+            return ms;
+        };
+        // Looking up, away from the floor: it is culled.
+        s.scene.world().get<Transform>(cam)->rotation = math::Quat::axis_angle({1, 0, 0}, math::radians(90));
+        const double away = frame();
+        CHECK((*sr)->stats().visible == 0);
+        CHECK((*sr)->stats().pipelines_prewarmed == (prewarm ? 1u : 0u));
+        // Turning to it: drawn with its shader, and with pre-warming nothing is created now.
+        s.scene.world().get<Transform>(cam)->rotation = math::Quat::axis_angle({1, 0, 0}, math::radians(-90));
+        const double towards = frame();
+        CHECK((*sr)->stats().visible == 1);
+        CHECK((*sr)->stats().pipelines_prewarmed == 0);
+        CHECK((*sr)->stats().surface_shader_draws == 1);
+        auto px = dev.read_texture(target);
+        REQUIRE(px.ok());
+        CHECK(is_blue(pixel(*px, W, W / 2, H / 2)));
+        MESSAGE("prewarm " << prewarm << ": frame away " << away << " ms, first frame in view " << towards << " ms");
+        dev.destroy(target);
+    }
     cache.clear();
 }
