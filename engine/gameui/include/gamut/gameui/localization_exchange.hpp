@@ -55,8 +55,14 @@ struct SheetImport {
 //   msgctxt = key, msgid = source text (the key itself, with a "#." note, when the source table
 //   lacks it), msgstr = translation (empty = untranslated). An empty target writes a .pot template.
 //   Import: msgctxt is the key (an entry without one is an error), empty msgstr and "#, fuzzy"
-//   entries are not imported (counted in `skipped`), "#~" obsolete entries are ignored, and
-//   msgid_plural entries are refused (Gamut writes each plural form as its own key).
+//   entries are not imported (counted in `skipped`) and "#~" obsolete entries are ignored.
+//   Gamut writes each plural form as its own key ("coins.one", "coins.other"). Plural entries
+//   from other tools (msgctxt = key, msgid_plural, msgstr[0..5]; ADR-1170) import as those keys:
+//   the header's Plural-Forms formula is evaluated for the counts 0..1000 and each msgstr[i]
+//   takes the CLDR category (plural.hpp) most of its counts have in the target language. A form
+//   no category claims is skipped, and the last form also fills "other" when no form maps to it.
+//   Without Plural-Forms the language's categories are taken in CLDR order, and the number of
+//   forms must match.
 // - XLIFF 1.2 (written) and 1.2 or 2.0 (read): trans-unit / unit id = key, <source>, <target>.
 //   Targets in state "new" / "needs-translation" (1.2) or "initial" (2.0) are skipped. Inline
 //   markup (<g>, <mrk>, <pc>) contributes its text; placeholders without text add nothing. DOCTYPE

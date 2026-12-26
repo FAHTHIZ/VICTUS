@@ -77,7 +77,10 @@ TEST_CASE("strings po: fuzzy, obsolete, comments, escapes and errors (ADR-1002)"
     CHECK(s->skipped == 1);
 
     CHECK_FALSE(parse_strings_po("msgid \"x\"\nmsgstr \"y\"\n", "fr")); // no msgctxt key
-    CHECK_FALSE(parse_strings_po("msgctxt \"k\"\nmsgid \"x\"\nmsgid_plural \"xs\"\nmsgstr[0] \"a\"\nmsgstr[1] \"b\"\n", "fr"));
+    // Plural entries import as plural keys since ADR-1170 (French with no header: one, other).
+    const auto pl = parse_strings_po("msgctxt \"k\"\nmsgid \"x\"\nmsgid_plural \"xs\"\nmsgstr[0] \"a\"\nmsgstr[1] \"b\"\n", "fr");
+    REQUIRE(pl);
+    CHECK(pl->keys == std::vector<std::string>{"k.one", "k.other"});
     CHECK_FALSE(parse_strings_po("msgctxt \"k\"\nmsgid \"x\"\nmsgstr \"a\"\nmsgctxt \"k\"\nmsgid \"x\"\nmsgstr \"b\"\n", "fr"));
     CHECK_FALSE(parse_strings_po("msgctxt \"k\"\nmsgid \"x\nmsgstr \"a\"\n", "fr"));
     CHECK_FALSE(parse_strings_po("bogus \"k\"\n", "fr"));
@@ -187,4 +190,78 @@ TEST_CASE("localization: unused_message_keys finds keys no source mentions (ADR-
     // A prefix only counts with a trailing '.' or '_', and must be shorter than the key.
     const std::vector<std::string_view> partial{R"("menu")", R"("old.banner.")"};
     CHECK(unused_message_keys(keys, partial).size() == keys.size());
+}
+
+TEST_CASE("localization: PO plural entries map msgstr[i] to CLDR categories (ADR-1170)") {
+    auto po = [](std::string_view lang, std::string_view forms, std::string_view body) {
+        std::string out = "msgid \"\"\nmsgstr \"\"\n\"Language: " + std::string(lang) + "\\n\"\n";
+        if (!forms.empty()) out += "\"Plural-Forms: " + std::string(forms) + "\\n\"\n";
+        return out + "\n" + std::string(body);
+    };
+    // Russian: three gettext forms; CLDR's fourth category, "other" (fractions), takes the last.
+    const auto ru = parse_strings_po(po("ru",
+        "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);",
+        "msgctxt \"coins\"\nmsgid \"{count} coin\"\nmsgid_plural \"{count} coins\"\n"
+        "msgstr[0] \"{count} монета\"\nmsgstr[1] \"{count} монеты\"\nmsgstr[2] \"{count} монет\"\n\n"
+        "msgctxt \"menu.start\"\nmsgid \"Start\"\nmsgstr \"Начать\"\n"));
+    REQUIRE(ru);
+    CHECK(ru->locales == std::vector<std::string>{"ru"});
+    CHECK(ru->keys == std::vector<std::string>{"coins.one", "coins.few", "coins.many", "coins.other", "menu.start"});
+    CHECK(value(*ru, "coins.one") == "{count} монета");
+    CHECK(value(*ru, "coins.few") == "{count} монеты");
+    CHECK(value(*ru, "coins.many") == "{count} монет");
+    CHECK(value(*ru, "coins.other") == "{count} монет");
+    CHECK(value(*ru, "menu.start") == "Начать");
+
+    // Arabic: six forms in gettext's usual order line up with zero, one, two, few, many, other.
+    const auto ar = parse_strings_po(po("ar",
+        "nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5;",
+        "msgctxt \"d\"\nmsgid \"day\"\nmsgid_plural \"days\"\nmsgstr[0] \"z\"\nmsgstr[1] \"o\"\nmsgstr[2] \"t\"\n"
+        "msgstr[3] \"f\"\nmsgstr[4] \"m\"\nmsgstr[5] \"x\"\n"));
+    REQUIRE(ar);
+    CHECK(ar->keys == std::vector<std::string>{"d.zero", "d.one", "d.two", "d.few", "d.many", "d.other"});
+    CHECK(value(*ar, "d.other") == "x");
+
+    // The formula decides, not the order: a file that lists "other" first still maps correctly.
+    const auto en = parse_strings_po(po("en", "nplurals=2; plural=(n != 1) ? 0 : 1;",
+        "msgctxt \"c\"\nmsgid \"c\"\nmsgid_plural \"cs\"\nmsgstr[0] \"many\"\nmsgstr[1] \"single\"\n"));
+    REQUIRE(en);
+    CHECK(value(*en, "c.one") == "single");
+    CHECK(value(*en, "c.other") == "many");
+
+    // Japanese has one form, "other". Empty forms and fuzzy entries are skipped.
+    const auto ja = parse_strings_po(po("ja", "nplurals=1; plural=0;",
+        "msgctxt \"c\"\nmsgid \"c\"\nmsgid_plural \"cs\"\nmsgstr[0] \"{count}枚\"\n\n"
+        "#, fuzzy\nmsgctxt \"f\"\nmsgid \"f\"\nmsgid_plural \"fs\"\nmsgstr[0] \"guess\"\n"));
+    REQUIRE(ja);
+    CHECK(ja->keys == std::vector<std::string>{"c.other", "f.other"});
+    CHECK(value(*ja, "c.other") == "{count}枚");
+    CHECK_FALSE(value(*ja, "f.other").has_value());
+    CHECK(ja->skipped == 1);
+    const auto en_empty = parse_strings_po(po("en", "nplurals=2; plural=n != 1;",
+        "msgctxt \"c\"\nmsgid \"c\"\nmsgid_plural \"cs\"\nmsgstr[0] \"\"\nmsgstr[1] \"cs\"\n"));
+    REQUIRE(en_empty);
+    CHECK_FALSE(value(*en_empty, "c.one").has_value());
+    CHECK(en_empty->skipped == 1);
+
+    // Errors: no target language, form count that does not fit without a header, a broken
+    // formula, forms out of order, msgstr[] without msgid_plural and plain msgstr in a plural entry.
+    const std::string_view entry = "msgctxt \"c\"\nmsgid \"c\"\nmsgid_plural \"cs\"\nmsgstr[0] \"a\"\nmsgstr[1] \"b\"\n";
+    CHECK_FALSE(parse_strings_po(entry));
+    CHECK_FALSE(parse_strings_po(po("ru", "", entry)));
+    CHECK_FALSE(parse_strings_po(po("en", "nplurals=2; plural=(n != ;", entry)));
+    CHECK_FALSE(parse_strings_po(po("en", "nplurals=2; plural=n != 1;",
+        "msgctxt \"c\"\nmsgid \"c\"\nmsgid_plural \"cs\"\nmsgstr[1] \"a\"\nmsgstr[0] \"b\"\n")));
+    CHECK_FALSE(parse_strings_po(po("en", "", "msgctxt \"c\"\nmsgid \"c\"\nmsgstr[0] \"a\"\n")));
+    CHECK_FALSE(parse_strings_po(po("en", "", "msgctxt \"c\"\nmsgid \"c\"\nmsgid_plural \"cs\"\nmsgstr \"a\"\n")));
+    CHECK_FALSE(parse_strings_po(po("en", "nplurals=2; plural=((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((n))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))));", entry)));
+
+    // Applied to a table, the plural keys become one plural message.
+    REQUIRE(ru);
+    SheetImport rep;
+    const auto doc = apply_strings_sheet("", *ru, "ru", rep);
+    REQUIRE(doc);
+    const auto t = StringTable::parse(*doc);
+    REQUIRE(t);
+    CHECK(t->message_keys() == std::vector<std::string>{"coins", "menu.start"});
 }
