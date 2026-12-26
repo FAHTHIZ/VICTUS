@@ -6,6 +6,7 @@
 
 #include <doctest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -202,4 +203,112 @@ TEST_CASE("Live face: the UDP receiver reads packets sent to it") {
     CHECK(rx->received() == 6);
     CHECK(rx->rejected() == 1);
     CHECK(rx->last_error().find("version") != std::string::npos);
+}
+
+namespace {
+
+// A 60 Hz eyeBlink-like channel: 0.3 at rest with sensor jitter, one blink at 1 s (up in 50 ms,
+// held 100 ms, down in 80 ms), rest again.
+struct Signal {
+    std::vector<double> t;
+    std::vector<float> clean, noisy;
+};
+Signal blink_signal() {
+    Signal s;
+    std::uint32_t state = 12345;
+    const auto uniform = [&] {
+        state = state * 1664525u + 1013904223u;
+        return (double(state >> 8) + 0.5) / double(1u << 24);
+    };
+    for (int i = 0; i < 150; ++i) {
+        const double t = double(i) / 60.0;
+        double c = 0.3;
+        if (t >= 1.0 && t < 1.05) c = 0.3 + 0.7 * (t - 1.0) / 0.05;
+        else if (t >= 1.05 && t < 1.15) c = 1.0;
+        else if (t >= 1.15 && t < 1.23) c = 1.0 - 0.7 * (t - 1.15) / 0.08;
+        const double g = std::sqrt(-2.0 * std::log(uniform())) * std::cos(6.283185307179586 * uniform());
+        s.t.push_back(t);
+        s.clean.push_back(float(c));
+        s.noisy.push_back(float(std::clamp(c + 0.02 * g, 0.0, 1.0)));
+    }
+    return s;
+}
+float rest_jitter(const std::vector<float>& v) { // spread over 0.3 .. 0.95 s (after settling)
+    double sum = 0, sq = 0;
+    int n = 0;
+    for (int i = 18; i < 57; ++i) {
+        sum += v[std::size_t(i)];
+        sq += double(v[std::size_t(i)]) * v[std::size_t(i)];
+        ++n;
+    }
+    const double m = sum / n;
+    return float(std::sqrt(std::max(0.0, sq / n - m * m)));
+}
+double rise_time(const Signal& s, const std::vector<float>& v) { // first crossing of 0.65 after 1 s
+    for (std::size_t i = 60; i < v.size(); ++i)
+        if (v[i] >= 0.65f) return s.t[i];
+    return 99;
+}
+
+} // namespace
+
+TEST_CASE("Live face: the One Euro filter calms a still face and keeps blinks") {
+    const Signal s = blink_signal();
+    const auto run = [&](const OneEuroOptions& o) {
+        OneEuroFilter f(o);
+        std::vector<float> out;
+        for (std::size_t i = 0; i < s.t.size(); ++i) out.push_back(f(s.noisy[i], i == 0 ? 0.0 : s.t[i] - s.t[i - 1]));
+        return out;
+    };
+    const std::vector<float> euro = run({});
+    const std::vector<float> lowpass = run({.min_cutoff = 1.5f, .beta = 0.0f}); // same rest cutoff, no speed term
+    const float in_j = rest_jitter(s.noisy), euro_j = rest_jitter(euro);
+    const double in_rise = rise_time(s, s.clean), euro_rise = rise_time(s, euro), lp_rise = rise_time(s, lowpass);
+    const float euro_peak = *std::max_element(euro.begin() + 60, euro.end());
+    const float lp_peak = *std::max_element(lowpass.begin() + 60, lowpass.end());
+    MESSAGE("rest jitter " << in_j << " -> " << euro_j << "; blink peak " << euro_peak << " (plain low-pass "
+                           << lp_peak << "); half-rise lag " << (euro_rise - in_rise) * 1000 << " ms (low-pass "
+                           << (lp_rise - in_rise) * 1000 << " ms)");
+    CHECK(euro_j < 0.35f * in_j);
+    CHECK(euro_peak > 0.9f);
+    CHECK(lp_peak < euro_peak);
+    CHECK(euro_rise - in_rise < 0.035);
+    CHECK(lp_rise - in_rise > euro_rise - in_rise);
+
+    // A constant input is a fixed point; dt <= 0 repeats the output.
+    OneEuroFilter still;
+    CHECK(still(0.4f, 0) == 0.4f);
+    for (int i = 0; i < 10; ++i) CHECK(still(0.4f, 1.0 / 60) == doctest::Approx(0.4f));
+    CHECK(still(0.9f, 0) == doctest::Approx(0.4f));
+}
+
+TEST_CASE("Live face: smoothing a stream and a recorded track agree") {
+    const Signal s = blink_signal();
+    const std::size_t jaw = expr("jawOpen");
+    LiveFaceSmoother live;
+    LiveFaceRecorder raw;
+    std::vector<float> live_out;
+    for (std::size_t i = 0; i < s.t.size(); ++i) {
+        LiveFaceFrame f = sample(6000000 + std::int32_t(i), 0);
+        f.weights.fill(0.0f);
+        f.weights[jaw] = s.noisy[i];
+        raw.add(f);
+        live.apply(f);
+        live_out.push_back(f.weights[jaw]);
+        // Replaying the same frame is ignored (already filtered).
+        LiveFaceFrame again = f;
+        live.apply(again);
+        CHECK(again.weights[jaw] == f.weights[jaw]);
+    }
+    FaceTrack track = raw.track();
+    smooth_face(track);
+    const std::size_t E = expression_names().size();
+    float worst = 0;
+    for (std::size_t i = 0; i < s.t.size(); ++i) worst = std::max(worst, std::abs(track.weights[i * E + jaw] - live_out[i]));
+    CHECK(worst < 1e-5f);
+    CHECK(rest_jitter(live_out) < 0.35f * rest_jitter(s.noisy));
+    for (const float w : track.weights) {
+        CHECK(w >= 0.0f);
+        CHECK(w <= 1.0f);
+    }
 }

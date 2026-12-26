@@ -88,6 +88,50 @@ private:
     std::size_t dropped_{0};
 };
 
+// ---- Smoothing (ADR-1163) ---------------------------------------------------------------------
+// The One Euro filter (Casiez, Roussel and Vogel, CHI 2012): a low-pass whose cutoff rises with
+// the signal's speed, so a still face stops jittering while blinks and jaw moves keep their
+// timing. The cutoff is min_cutoff + beta * |speed| (Hz, speed in units per second).
+struct OneEuroOptions {
+    float min_cutoff{1.5f}; // Hz at rest: lower removes more jitter and adds lag to slow moves
+    float beta{0.5f};       // how fast the cutoff rises with speed: higher keeps fast moves sharp
+    float d_cutoff{1.0f};   // Hz for the speed estimate
+};
+
+class OneEuroFilter {
+public:
+    explicit OneEuroFilter(const OneEuroOptions& options = {}) : options_(options) {}
+    // Filters one sample `dt` seconds after the previous one (the first sample passes through;
+    // dt <= 0 repeats the last output).
+    float operator()(float x, double dt) noexcept;
+    void reset() noexcept { primed_ = false; }
+
+private:
+    OneEuroOptions options_;
+    bool primed_{false};
+    float x_{0};
+    float dx_{0};
+};
+
+// Filters every channel of a live stream in place (weights stay in [0, 1]). Feed it frames in
+// arrival order; out-of-order and untracked frames pass through untouched.
+class LiveFaceSmoother {
+public:
+    explicit LiveFaceSmoother(const OneEuroOptions& options = {});
+    void apply(LiveFaceFrame& frame) noexcept;
+    void reset() noexcept;
+
+private:
+    OneEuroOptions options_;
+    std::array<OneEuroFilter, kLiveFaceShapes + kLiveFaceRotations> filters_;
+    double last_{0};
+    bool primed_{false};
+};
+
+// Filters a recorded track's weights forward along its times with the same causal filter a live
+// preview uses, so a smoothed take matches what was seen while recording.
+void smooth_face(FaceTrack& track, const OneEuroOptions& options = {});
+
 struct LiveFaceReceiverOptions {
     std::uint16_t port{kLiveLinkFacePort}; // 0 = any free port (see port())
 };

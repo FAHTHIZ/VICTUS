@@ -678,6 +678,13 @@ second phone are ignored unless `subject_filter` names it, and frames that arriv
 dropped. The head and eye rotations (`rotations`, 9 values) are recorded and written to the CSV
 but not applied to the head or eye joints yet.
 
+Phone tracking jitters a little while the face is still. `capture::LiveFaceSmoother` filters
+each frame in place before it is shown or recorded, and `capture::smooth_face(track)` does the
+same to a recorded track (ADR-1163). Both use the One Euro filter, whose cutoff rises with speed:
+on a test channel with sensor noise it removes about three quarters of the jitter at rest and
+keeps 96 % of a blink's height, two frames behind at 60 fps. Lower `min_cutoff` for a calmer
+face, raise `beta` if fast moves look late.
+
 ## LODs
 
 `mimic::build_lods(body)` (ADR-0620) adds four levels to `body.lods`: index lists over the same

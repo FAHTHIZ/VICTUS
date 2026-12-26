@@ -280,6 +280,64 @@ void LiveFaceRecorder::clear() {
     dropped_ = 0;
 }
 
+// ---- One Euro filter -------------------------------------------------------------------------
+
+namespace {
+float smoothing_alpha(float cutoff, double dt) {
+    const double tau = 1.0 / (2.0 * 3.14159265358979323846 * double(std::max(cutoff, 1e-4f)));
+    return float(1.0 / (1.0 + tau / dt));
+}
+} // namespace
+
+float OneEuroFilter::operator()(float x, double dt) noexcept {
+    if (!primed_) {
+        primed_ = true;
+        x_ = x;
+        dx_ = 0;
+        return x;
+    }
+    if (!(dt > 0)) return x_;
+    const float raw_dx = float(double(x - x_) / dt);
+    dx_ += smoothing_alpha(options_.d_cutoff, dt) * (raw_dx - dx_);
+    const float cutoff = options_.min_cutoff + options_.beta * std::abs(dx_);
+    x_ += smoothing_alpha(cutoff, dt) * (x - x_);
+    return x_;
+}
+
+LiveFaceSmoother::LiveFaceSmoother(const OneEuroOptions& options) : options_(options) { reset(); }
+
+void LiveFaceSmoother::reset() noexcept {
+    for (OneEuroFilter& f : filters_) f = OneEuroFilter(options_);
+    primed_ = false;
+    last_ = 0;
+}
+
+void LiveFaceSmoother::apply(LiveFaceFrame& frame) noexcept {
+    if (!frame.tracked) return;
+    const double t = frame.seconds();
+    if (primed_ && t <= last_) return;
+    const double dt = primed_ ? t - last_ : 0.0;
+    primed_ = true;
+    last_ = t;
+    for (std::size_t i = 0; i < kLiveFaceShapes; ++i) frame.weights[i] = std::clamp(filters_[i](frame.weights[i], dt), 0.0f, 1.0f);
+    for (std::size_t i = 0; i < kLiveFaceRotations; ++i)
+        frame.rotations[i] = filters_[kLiveFaceShapes + i](frame.rotations[i], dt);
+}
+
+void smooth_face(FaceTrack& track, const OneEuroOptions& options) {
+    const std::size_t n = track.times.size();
+    if (n == 0 || track.weights.size() % n != 0) return;
+    const std::size_t E = track.weights.size() / n;
+    for (std::size_t e = 0; e < E; ++e) {
+        OneEuroFilter f(options);
+        for (std::size_t i = 0; i < n; ++i) {
+            const double dt = i == 0 ? 0.0 : double(track.times[i]) - double(track.times[i - 1]);
+            float& w = track.weights[i * E + e];
+            w = std::clamp(f(w, dt), 0.0f, 1.0f);
+        }
+    }
+}
+
 // ---- UDP receiver (ENet's portable socket layer; no ENet protocol) ----------------------------
 
 struct LiveFaceReceiver::Impl {
