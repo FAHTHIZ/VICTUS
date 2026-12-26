@@ -1321,7 +1321,21 @@ void Editor::draw_sequencer() {
     };
 
     if (!seq_doc_) {
-        ImGui::TextDisabled("No sequence open. Drop a .vseq here, open the selection's sequence or create one.");
+        std::vector<kit::StartItem> items;
+        std::vector<std::string> paths;
+        if (db_)
+            for (const auto& r : db_->records())
+                if (r.kind == assets::AssetKind::Sequence) {
+                    const auto slash = r.path.find_last_of('/');
+                    items.push_back({kit::Icon::Sequence, slash == std::string::npos ? r.path : r.path.substr(slash + 1), r.path});
+                    paths.push_back(r.path);
+                }
+        (void)kit::empty_state(kit::Icon::Sequence, paths.empty() ? "No cutscenes yet" : "Open a sequence",
+                               "A sequence is a timeline for cutscenes and scripted moments: cameras, animation, "
+                               "sound and events. Drop a .vseq here, or start a new one.");
+        if (const int i = kit::start_list("In this project", items); i >= 0)
+            if (auto st = open_sequence(paths[static_cast<std::size_t>(i)]); !st) notify(st.error().message, true);
+        ImGui::Dummy(ImVec2(0, ui::tokens::kSpace3));
         if (ImGui::Button("New Sequence")) {
             if (auto path = create_sequence(); !path)
                 notify(path.error().message, true);

@@ -1430,7 +1430,31 @@ void Editor::draw_graph_editor() {
     }
     graph_focused_ = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
     if (graph_asset_.is_nil() || !db_ || !db_->find(graph_asset_)) {
-        ImGui::TextDisabled("Double-click a .vgraph or .vmatgraph in Assets, or create one:");
+        // Studio 3: list the graphs the project already has instead of a bare prompt.
+        std::vector<kit::StartItem> items;
+        std::vector<Uuid> ids;
+        if (db_)
+            for (const auto& r : db_->records()) {
+                const bool vs = r.kind == assets::AssetKind::Script && r.path.ends_with(".vgraph");
+                const bool mg = r.kind == assets::AssetKind::Shader && r.path.ends_with(".vmatgraph");
+                if (!vs && !mg) continue;
+                const auto slash = r.path.find_last_of('/');
+                items.push_back({vs ? kit::Icon::Graph : kit::Icon::Material,
+                                 slash == std::string::npos ? r.path : r.path.substr(slash + 1),
+                                 vs ? "Visual script" : "Material graph"});
+                ids.push_back(r.uuid);
+            }
+        (void)kit::empty_state(kit::Icon::Graph, ids.empty() ? "No graphs in this project yet" : "Open a graph",
+                               "Visual scripts give objects logic without code; material graphs build surfaces. "
+                               "Both can also be opened by double-clicking them in Assets.");
+        if (const int i = kit::start_list("In this project", items); i >= 0)
+            if (auto st = open_graph_editor(ids[static_cast<std::size_t>(i)]); !st.ok()) notify(st.error().message, true);
+        ImGui::Dummy(ImVec2(0, ui::tokens::kSpace3));
+        {
+            const float bw = ImGui::CalcTextSize("New Visual Script").x + ImGui::CalcTextSize("New Material Graph").x +
+                             ImGui::GetStyle().FramePadding.x * 4.0f + ImGui::GetStyle().ItemSpacing.x;
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (ImGui::GetContentRegionAvail().x - bw) * 0.5f));
+        }
         if (ImGui::Button("New Visual Script") && db_) {
             if (auto id = create_graph(); !id) notify("cannot create visual script: " + id.error().message, true);
             else if (auto st = open_graph_editor(*id); !st.ok()) notify(st.error().message, true);

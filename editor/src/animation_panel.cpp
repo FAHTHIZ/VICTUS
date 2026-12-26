@@ -5,6 +5,7 @@
 // and restores its transforms when the preview ends (never saved, autosaved or played). "Scrub a
 // Clip" (ADR-0607) is the same preview with the controller set aside: one clip posed at any time.
 #include "gamut/editor/editor.hpp"
+#include "widgets.hpp"
 
 #include <imgui.h>
 
@@ -221,7 +222,23 @@ void Editor::draw_animation_panel() {
     else if (!selection_.empty()) e = s.find(selection_.front());
     const auto* a = e.is_null() ? nullptr : s.world().get<animation::AnimatorComponent>(e);
     if (!a) {
-        ImGui::TextDisabled("Select an entity with an Animator.");
+        // Studio 3: not a dead end. List the animated objects already in the scene.
+        std::vector<kit::StartItem> items;
+        std::vector<Entity> targets;
+        s.world().each<animation::AnimatorComponent>([&](Entity ae, const animation::AnimatorComponent&) {
+            const Name* an = s.world().get<Name>(ae);
+            items.push_back({kit::Icon::Animation, an ? an->value : std::string("(unnamed)"), "Animator"});
+            targets.push_back(ae);
+        });
+        if (targets.empty()) {
+            (void)kit::empty_state(kit::Icon::Animation, "Nothing in this scene is animated yet",
+                                   "Add an Animator to a character (Inspector > Add Component > Animator), or place a "
+                                   "starter character from the Place panel. Its clips and states appear here.");
+        } else {
+            (void)kit::empty_state(kit::Icon::Animation, "Pick something to animate",
+                                   "Select an animated object in the viewport or the Hierarchy, or pick one here.");
+            if (const int i = kit::start_list("Animated in this scene", items); i >= 0) select(targets[static_cast<std::size_t>(i)]);
+        }
         ImGui::End();
         return;
     }

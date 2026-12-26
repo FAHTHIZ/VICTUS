@@ -9,6 +9,7 @@
 
 #include <imgui.h>
 
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -133,6 +134,19 @@ void pill(std::string_view text, ui::Tone tone);
 /// Centered empty-state block for panels with nothing to show: icon, title, body, and an
 /// optional action button. Returns true when the action was clicked.
 bool empty_state(Icon icon, std::string_view title, std::string_view body, const char* action = nullptr);
+
+/// One row of a start list: something that already exists in the scene or project and that a
+/// panel can open straight away (an animated character, a visual script, a sequence).
+struct StartItem {
+    Icon icon{Icon::Entity};
+    std::string label;
+    std::string hint; // muted text on the right, e.g. the asset folder or the component
+};
+
+/// Shown under an empty state instead of a dead end (Studio 3): a muted heading and up to
+/// `max_rows` clickable rows, centered like the empty state. Returns the clicked index or -1.
+/// When there are more items than rows, the last line says how many are left out.
+int start_list(std::string_view heading, std::span<const StartItem> items, int max_rows = 8);
 
 /// A search field with a magnifier inside it and a clear button while it holds text; Escape
 /// clears it too. `width` <= 0 fills the remaining width. Returns true when the text changed.
