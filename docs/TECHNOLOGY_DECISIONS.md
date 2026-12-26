@@ -12237,3 +12237,13 @@ stop inside the baker would free it sooner.
 
 **Consequences:** Eight 1080p frames took 12.5 s on one thread and 6.1 s on a two-core machine; wider machines scale further until memory bandwidth limits it. Peak memory grows with the number of frames in flight (a few float maps per 1080p frame each). A single image still runs FLIP itself on one thread.
 
+### ADR-1225: Shader cache trimmed during a session, least recently used first
+
+**Status:** Accepted
+
+**Context:** The shader disk cache (ADR-0468) was trimmed to 64 MiB only the first time a process used it, by oldest write time. A long Studio session with hot reload and many materials could grow it well past the cap, and the shaders evicted first were often the built-in ones every project loads, because they were written earliest.
+
+**Decision:** A cache hit sets the entry's file time to now, so the file time records last use, and trimming removes the oldest file times first, which makes the cache least recently used. Besides the trim on first use, a process trims again each time it has written an eighth of the limit since its last trim; a writer that finds another thread trimming skips rather than waits. `set_cache_limit` overrides the limit for tests and tools.
+
+**Consequences:** The folder stays within about an eighth of the cap per running process. A hit now costs one file-time update. File times are coarse on some file systems (FAT keeps two seconds), which only blurs the order of entries used within the same moment. Several processes may still compile and write the same entry at once.
+

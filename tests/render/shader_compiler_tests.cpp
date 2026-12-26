@@ -9,6 +9,9 @@
 #include "doctest.h"
 
 #include <algorithm>
+#include <chrono>
+#include <format>
+#include <map>
 #include <cstdint>
 #include <span>
 #include <cstdlib>
@@ -295,6 +298,69 @@ TEST_CASE("shader compiler: disk cache hits on reload, keys on every input, surv
     sc::set_cache_directory(blocker / "shaders");
     CHECK(sc::compile_glsl(src, sc::Stage::Fragment, o).ok());
 
+    sc::set_cache_directory(previous);
+    std::filesystem::remove_all(dir);
+}
+
+// ADR-1225: the cache stays under its limit during a session, not only at startup, and evicts
+// what nobody loads any more first (a hit refreshes the entry).
+TEST_CASE("shader compiler: disk cache trims during a session, least recently used first") {
+    const std::filesystem::path previous = sc::cache_directory();
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gamut_shader_cache_lru_test";
+    std::filesystem::remove_all(dir);
+    sc::set_cache_directory(dir);
+    const auto shader = [](int n) {
+        return std::format("#version 450\nlayout(location = 0) out vec4 o;\nvoid main() {{ o = vec4({}.0 / 64.0); }}\n", n);
+    };
+    const auto compile = [&](int n) {
+        sc::CompileOptions o;
+        o.name = std::format("lru{}.frag", n);
+        auto r = sc::compile_glsl(shader(n), sc::Stage::Fragment, o);
+        REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
+    };
+    const auto entries = [&] {
+        std::map<std::filesystem::path, std::filesystem::file_time_type> m;
+        std::uint64_t total = 0;
+        for (const auto& e : std::filesystem::directory_iterator(dir)) {
+            m[e.path()] = e.last_write_time();
+            total += e.file_size();
+        }
+        return std::pair{m, total};
+    };
+
+    compile(0);
+    const auto [one, entry_size] = entries();
+    REQUIRE(one.size() == 1);
+    const std::filesystem::path first = one.begin()->first;
+    // Room for about three entries.
+    sc::set_cache_limit(entry_size * 3 + entry_size / 2);
+    // Give every write a distinct, increasing file time so the order is not left to clock granularity.
+    auto stamp = std::filesystem::file_time_type::clock::now() - std::chrono::hours(1);
+    std::filesystem::last_write_time(first, stamp);
+    for (int n = 1; n <= 2; ++n) {
+        compile(n);
+        for (const auto& [path, time] : entries().first)
+            if (path != first && time > stamp + std::chrono::minutes(5)) std::filesystem::last_write_time(path, stamp + std::chrono::minutes(n));
+    }
+    const auto before_hit = entries().first;
+    CHECK(before_hit.size() == 3);
+    // A hit makes entry 0 the most recently used.
+    sc::reset_cache_stats();
+    compile(0);
+    CHECK(sc::cache_stats().hits == 1);
+    CHECK(std::filesystem::last_write_time(first) > stamp + std::chrono::minutes(30));
+
+    // Two more shaders push the folder over the limit; the trim runs in this process and drops the
+    // two oldest unused entries (1 and 2), keeping 0.
+    compile(3);
+    compile(4);
+    const auto [after, total] = entries();
+    CHECK(total <= entry_size * 3 + entry_size / 2);
+    CHECK(after.count(first) == 1);
+    for (const auto& [path, time] : before_hit)
+        if (path != first) CHECK(after.count(path) == 0);
+
+    sc::set_cache_limit(0);
     sc::set_cache_directory(previous);
     std::filesystem::remove_all(dir);
 }

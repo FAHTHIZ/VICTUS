@@ -60,9 +60,13 @@ struct CompiledShader {
 // Default directory: $GAMUT_SHADER_CACHE, else the per-user cache next to the shared cooked-asset
 // cache (%LOCALAPPDATA%\Gamut\Cache\shaders, ~/Library/Caches/Gamut/shaders,
 // $XDG_CACHE_HOME/gamut/shaders or ~/.cache/gamut/shaders); none on Android until the app sets
-// one. GAMUT_SHADER_CACHE=off disables it. The folder is trimmed to 64 MiB (oldest files first)
-// the first time it is used in a process.
+// one. GAMUT_SHADER_CACHE=off disables it. The folder is kept under 64 MiB, least recently used
+// entries first (a hit refreshes the entry's file time): it is trimmed the first time it is used in a
+// process and again whenever this process has written an eighth of the limit since the last trim, so
+// a long editor session cannot grow it without bound (ADR-1225).
 inline constexpr std::uint64_t kShaderCacheLimitBytes = 64ull << 20;
+// Overrides the size limit (0 restores kShaderCacheLimitBytes). Mainly for tests and tools.
+void set_cache_limit(std::uint64_t bytes);
 // Overrides the directory; an empty path turns the cache off.
 void set_cache_directory(std::filesystem::path dir);
 [[nodiscard]] std::filesystem::path cache_directory();

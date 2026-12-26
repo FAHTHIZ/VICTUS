@@ -254,6 +254,9 @@ std::mutex g_cache_mutex;
 bool g_cache_resolved = false;
 bool g_cache_trimmed = false;
 std::filesystem::path g_cache_dir;
+std::atomic<std::uint64_t> g_cache_limit{kShaderCacheLimitBytes};
+std::atomic<std::uint64_t> g_written_since_trim{0};
+std::mutex g_trim_mutex; // one trimming pass at a time; other writers skip rather than wait
 
 std::filesystem::path default_cache_dir() {
     if (const char* e = std::getenv("GAMUT_SHADER_CACHE")) {
@@ -274,8 +277,9 @@ std::filesystem::path default_cache_dir() {
     return {};
 }
 
-// Removes the oldest entries until the folder is under the limit.
+// Removes the least recently used entries (oldest file time) until the folder is under the limit.
 void trim(const std::filesystem::path& dir) {
+    const std::uint64_t limit = g_cache_limit.load(std::memory_order_relaxed);
     struct Entry {
         std::filesystem::path path;
         std::filesystem::file_time_type time;
@@ -293,10 +297,10 @@ void trim(const std::filesystem::path& dir) {
         entries.push_back({it->path(), time, size});
         total += size;
     }
-    if (total <= kShaderCacheLimitBytes) return;
+    if (total <= limit) return;
     std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.time < b.time; });
     for (const Entry& e : entries) {
-        if (total <= kShaderCacheLimitBytes) break;
+        if (total <= limit) break;
         if (std::filesystem::remove(e.path, ec)) total -= e.size;
     }
 }
@@ -309,6 +313,7 @@ std::filesystem::path active_cache_dir() {
     }
     if (!g_cache_dir.empty() && !g_cache_trimmed) {
         g_cache_trimmed = true;
+        g_written_since_trim.store(0, std::memory_order_relaxed);
         trim(g_cache_dir);
     }
     return g_cache_dir;
@@ -418,6 +423,8 @@ Result<CompiledShader> compile_glsl(std::string_view source, Stage stage, const 
             CompiledShader cached;
             if (decode(*bytes, key, cached)) {
                 g_hits.fetch_add(1, std::memory_order_relaxed);
+                // Mark it recently used so trimming removes entries nobody loads any more first.
+                std::filesystem::last_write_time(file, std::filesystem::file_time_type::clock::now(), ec);
                 if (diagnostics) diagnostics->clear();
                 return cached;
             }
@@ -429,7 +436,20 @@ Result<CompiledShader> compile_glsl(std::string_view source, Stage stage, const 
     auto compiled = compile_uncached(source, stage, options, diagnostics);
     if (compiled) {
         std::filesystem::create_directories(dir, ec);
-        if (auto st = fs::write_atomic(file, encode(key, *compiled)); st) g_writes.fetch_add(1, std::memory_order_relaxed);
+        const auto bytes = encode(key, *compiled);
+        if (auto st = fs::write_atomic(file, bytes); st) {
+            g_writes.fetch_add(1, std::memory_order_relaxed);
+            // Trim again once this process has added an eighth of the limit, so a long session
+            // (hot reload, many materials) stays near the cap instead of only at startup.
+            const std::uint64_t written = g_written_since_trim.fetch_add(bytes.size(), std::memory_order_relaxed) + bytes.size();
+            if (written > g_cache_limit.load(std::memory_order_relaxed) / 8) {
+                std::unique_lock trim_lock(g_trim_mutex, std::try_to_lock);
+                if (trim_lock.owns_lock()) {
+                    g_written_since_trim.store(0, std::memory_order_relaxed);
+                    trim(dir);
+                }
+            }
+        }
         // A read-only or full disk only costs the cache, never the compile.
     }
     return compiled;
@@ -443,6 +463,8 @@ void set_cache_directory(std::filesystem::path dir) {
 }
 
 std::filesystem::path cache_directory() { return active_cache_dir(); }
+
+void set_cache_limit(std::uint64_t bytes) { g_cache_limit.store(bytes ? bytes : kShaderCacheLimitBytes, std::memory_order_relaxed); }
 
 CacheStats cache_stats() noexcept {
     return {g_hits.load(std::memory_order_relaxed), g_compiles.load(std::memory_order_relaxed), g_writes.load(std::memory_order_relaxed),
