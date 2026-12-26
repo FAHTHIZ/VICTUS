@@ -1563,6 +1563,67 @@ int entity_react(lua_State* L) {
     return 1;
 }
 
+// The character a face performance plays on: the entity itself or the nearest Animator below it
+// (as expression_entity), else the entity (ADR-1193).
+static scene::Entity face_performance_entity(scene::Scene& s, scene::Entity e) {
+    std::vector<scene::Entity> layer{e};
+    for (int depth = 0; depth < 5 && !layer.empty(); ++depth) {
+        std::vector<scene::Entity> next;
+        for (const scene::Entity x : layer) {
+            if (s.world().has<animation::FacePerformanceComponent>(x) || s.world().has<animation::AnimatorComponent>(x)) return x;
+            for (const scene::Entity c : s.children(x)) next.push_back(c);
+        }
+        layer = std::move(next);
+    }
+    return e;
+}
+
+// entity:set_face_weights({eyeBlinkLeft = 1, jawOpen = 0.4, ...}) -> bool: one frame of captured
+// face weights (ARKit names) for the FacePerformance layer (ADR-1165, ADR-1193). Adds the component.
+int entity_set_face_weights(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    luaL_checktype(L, 2, LUA_TTABLE);
+    std::vector<std::string> names;
+    std::vector<float> weights;
+    lua_pushnil(L);
+    while (lua_next(L, 2) != 0) {
+        if (lua_type(L, -2) == LUA_TSTRING && lua_isnumber(L, -1)) {
+            names.emplace_back(lua_tostring(L, -2));
+            weights.push_back(static_cast<float>(lua_tonumber(L, -1)));
+        }
+        lua_pop(L, 1);
+    }
+    std::vector<std::string_view> views(names.begin(), names.end());
+    lua_pushboolean(L, animation::set_face_performance(s, face_performance_entity(s, e), views, weights));
+    return 1;
+}
+
+// entity:face_performance() -> {active, age, frames, meshes, targets, fade} | nil without one.
+int entity_face_performance(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity x = face_performance_entity(s, check_live(L, 1, s));
+    if (!s.world().has<animation::FacePerformanceComponent>(x)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const animation::FacePerformanceStatus st = animation::face_performance_status(s, x);
+    lua_createtable(L, 0, 6);
+    lua_pushboolean(L, st.active);
+    lua_setfield(L, -2, "active");
+    lua_pushnumber(L, st.age);
+    lua_setfield(L, -2, "age");
+    lua_pushnumber(L, static_cast<double>(st.frames));
+    lua_setfield(L, -2, "frames");
+    lua_pushinteger(L, static_cast<int>(st.meshes));
+    lua_setfield(L, -2, "meshes");
+    lua_pushinteger(L, static_cast<int>(st.targets));
+    lua_setfield(L, -2, "targets");
+    lua_pushnumber(L, st.fade);
+    lua_setfield(L, -2, "fade");
+    return 1;
+}
+
 // entity:animation_clips() -> {names...} (empty until the model resolves)
 int entity_animation_clips(lua_State* L) {
     const AssetLoadPause pause{L, "animation_clips"};

@@ -899,6 +899,8 @@ int entity_blink(lua_State* L);
 int entity_gaze(lua_State* L);
 int entity_set_emotion(lua_State* L);
 int entity_emotion(lua_State* L);
+int entity_set_face_weights(lua_State* L);
+int entity_face_performance(lua_State* L);
 int entity_react(lua_State* L);
 int entity_root_motion(lua_State* L);
 int entity_set_ik_target(lua_State* L);
