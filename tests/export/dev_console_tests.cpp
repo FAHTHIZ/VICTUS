@@ -424,7 +424,7 @@ TEST_CASE("dev console: game commands load scenes, pause, set gravity and print 
     CHECK_FALSE(bare.has_command("scene.load"));
 }
 
-TEST_CASE("dev console: scene.load passes key=value params and physics.gravity2d sets 2D gravity (ADR-1062)") {
+TEST_CASE("dev console: scene.load passes key=value params and physics.gravity2d sets 2D gravity (ADR-1062, ADR-1205)") {
     auto p = player::parse_scene_params(std::vector<std::string>{"spawn=door2", "lives=3", "hard=true", "seed=-1.5", "tag=0x10", "name="});
     REQUIRE(p.ok());
     REQUIRE(p->is_object());
@@ -438,6 +438,19 @@ TEST_CASE("dev console: scene.load passes key=value params and physics.gravity2d
     CHECK_FALSE(player::parse_scene_params(std::vector<std::string>{"spawn"}).ok());
     CHECK_FALSE(player::parse_scene_params(std::vector<std::string>{"=3"}).ok());
     CHECK_FALSE(player::parse_scene_params(std::vector<std::string>{"a=1", "a=2"}).ok());
+    // Dotted keys nest and JSON arrays or objects are values (ADR-1205).
+    auto n = player::parse_scene_params(std::vector<std::string>{"spawn.x=3", "spawn.y=1", "path=[1,2,0]", "boss={\"hp\":3}"});
+    REQUIRE(n.ok());
+    REQUIRE(n->find("spawn") != nullptr);
+    CHECK(n->find("spawn")->find("x")->as_number() == doctest::Approx(3.0));
+    CHECK(n->find("spawn")->find("y")->as_number() == doctest::Approx(1.0));
+    REQUIRE(n->find("path")->is_array());
+    CHECK(n->find("path")->as_array().size() == 3);
+    CHECK(n->find("boss")->find("hp")->as_number() == doctest::Approx(3.0));
+    CHECK_FALSE(player::parse_scene_params(std::vector<std::string>{"a=1", "a.b=2"}).ok()); // a is a value
+    CHECK_FALSE(player::parse_scene_params(std::vector<std::string>{"a.b=1", "a.b=2"}).ok());
+    CHECK_FALSE(player::parse_scene_params(std::vector<std::string>{"a..b=1"}).ok());
+    CHECK_FALSE(player::parse_scene_params(std::vector<std::string>{"a=[1,"}).ok());
 
     cvar::Registry reg;
     std::string running = "scenes/main.vscene";
