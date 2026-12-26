@@ -1132,6 +1132,30 @@ return { before = before == nil, ok = ok, emotion = now.emotion, dominant = now.
     CHECK_FALSE(q2.ok()); // typos surface
 }
 
+TEST_CASE("script: face performance API (entity:set_face_weights, entity:face_performance; ADR-1193)") {
+    TempDir d("gamut_script_face_performance");
+    auto host = make_host(d);
+    Scene s;
+    const Entity root = s.create("Hero");
+    const Entity model = s.create("Model", root);
+    s.world().add<animation::AnimatorComponent>(model);
+    auto q = host->eval(R"lua(
+local h = scene.find("Hero")
+local before = h:face_performance()
+local ok = h:set_face_weights({ eyeBlinkLeft = 1, jawOpen = 0.4, [1] = 5 })
+local now = h:face_performance()
+return { before = before == nil, ok = ok, frames = now.frames, active = now.active }
+)lua", &s);
+    REQUIRE(q.ok());
+    CHECK(q.value()["before"].as_bool());
+    CHECK(q.value()["ok"].as_bool());
+    CHECK(q.value()["frames"].as_number() == 1);
+    CHECK(q.value()["active"].as_bool());
+    CHECK(s.world().has<animation::FacePerformanceComponent>(model)); // on the Animator
+    CHECK_FALSE(s.world().has<animation::FacePerformanceComponent>(root));
+    CHECK_FALSE(host->eval(R"lua(return scene.find("Hero"):set_face_weights(3))lua", &s).ok());
+}
+
 TEST_CASE("script: animation playback API") {
     TempDir d("gamut_script_animation");
     d.write("scripts/dancer.luau", R"lua(

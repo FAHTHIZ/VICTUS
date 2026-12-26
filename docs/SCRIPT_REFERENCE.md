@@ -174,6 +174,8 @@ Entities are userdata values. `entity.valid` is false once the entity is destroy
 - `entity:set_emotion(name | mix, intensity?) -> boolean`: `"happy"`, `"sad 0.5"` or `"happy 0.6, surprised 0.3"`; unknown names are an error.
 - `entity:emotion() -> {emotion, dominant, settle, reaction}?`
 - `entity:react(name, intensity?, duration?) -> boolean`: `nod`, `shake`, `brow_flash`, `think`, `hesitate`, `wince`, `laugh`, `gasp` or `listen`.
+- `entity:set_face_weights(weights) -> boolean`: one frame of captured face weights, `{eyeBlinkLeft = 1, jawOpen = 0.4}` with ARKit blend shape names, for the FacePerformance layer on the character's Animator (added when missing; ADR-1165, ADR-1193).
+- `entity:face_performance() -> {active, age, frames, meshes, targets, fade}?`
 
 ### Sprites and tilemaps
 

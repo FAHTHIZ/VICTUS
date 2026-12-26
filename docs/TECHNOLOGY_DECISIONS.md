@@ -11719,3 +11719,26 @@ analyzer warnings: too noisy for CI on existing projects.
 
 **Consequences:** Warnings do not fail `gamut check` (only errors do). Lines in a `.vgraph` refer
 to its generated Luau. Entity properties and callbacks are still not covered.
+
+### ADR-1193: Face performance from Luau (script API 1.4)
+
+**Status:** Accepted
+
+**Context:** The face performance layer (ADR-1165) took frames only from C++
+(`set_face_performance`), so a game could not drive a face from its own tracker, a network
+message or a recorded take without a native plugin.
+
+**Decision:** Two Entity methods. `entity:set_face_weights(weights)` takes a table of ARKit
+names to weights (non-string keys and non-number values are skipped) and hands it to
+`set_face_performance` on the character: the entity if it has a FacePerformance or Animator,
+else the nearest Animator up to five levels below (as `set_emotion` finds Expression), else the
+entity. `entity:face_performance()` returns `face_performance_status` as
+`{active, age, frames, meshes, targets, fade}` or nil without a component. The script API
+becomes 1.4 (1.3 is frozen in the v0.2.0-rc.2 tag) with a new snapshot.
+
+**Alternatives:** Arrays of names and weights like the C++ function: two tables that must stay
+in step are easy to get wrong in Luau. A `face` library with entity arguments: the other
+character layers are Entity methods.
+
+**Consequences:** One call per frame builds the name list again; fine for one or two faces at
+60 Hz. Head and eye rotations are still not taken.

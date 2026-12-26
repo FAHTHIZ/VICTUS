@@ -69,6 +69,8 @@ void open_gamut_libs(lua_State* L) {
                                 {"gaze", entity_gaze},
                                 {"set_emotion", entity_set_emotion},
                                 {"emotion", entity_emotion},
+                                {"set_face_weights", entity_set_face_weights},
+                                {"face_performance", entity_face_performance},
                                 {"react", entity_react},
                                 {"root_motion", entity_root_motion},
                                 {"set_ik_target", entity_set_ik_target},
