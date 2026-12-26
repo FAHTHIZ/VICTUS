@@ -7,6 +7,7 @@
 #include "widgets.hpp"
 
 #include "gamut/core/fs.hpp"
+#include "gamut/gameplay/dialogue.hpp"
 #include "gamut/gameui/localization.hpp"
 #include "gamut/ui/style.hpp"
 
@@ -252,6 +253,53 @@ Result<gameui::SheetImport> Editor::import_string_sheet(const fs::Path& path) {
     return total;
 }
 
+Result<Editor::DialogueStringsReport> Editor::update_dialogue_strings() {
+    if (!db_ || !project_) return make_error(ErrorCode::InvalidArgument, "no project is open");
+    const fs::Path assets = db_->assets_dir();
+    std::vector<fs::Path> files;
+    std::error_code ec;
+    for (auto it = std::filesystem::recursive_directory_iterator(assets, ec); !ec && it != std::filesystem::recursive_directory_iterator();
+         it.increment(ec))
+        if (it->is_regular_file(ec) && it->path().extension() == ".vdlg") files.push_back(it->path());
+    std::sort(files.begin(), files.end());
+    DialogueStringsReport report;
+    report.files = files.size();
+    StringTableEdit edit;
+    std::vector<gameplay::DialogueString> strings;
+    for (const fs::Path& f : files) {
+        const std::string rel = std::filesystem::relative(f, assets, ec).generic_string();
+        auto text = fs::read_text(f, kMaxTableBytes);
+        if (!text) return make_error(text.error().code, rel + ": " + text.error().message);
+        auto assigned = gameplay::assign_dialogue_ids(*text, gameplay::dialogue_id_prefix(f.stem().string()));
+        if (!assigned) return make_error(assigned.error().code, rel + ": " + assigned.error().message);
+        if (!assigned->added.empty()) {
+            report.ids_assigned += assigned->added.size();
+            edit.files.push_back({f, *text, assigned->text});
+            *text = std::move(assigned->text);
+        }
+        auto d = gameplay::parse_dialogue(*text);
+        if (!d) return make_error(d.error().code, rel + ": " + d.error().message);
+        for (gameplay::DialogueString& ds : gameplay::dialogue_strings(*d)) strings.push_back(std::move(ds));
+    }
+    const std::string def = project_->settings().default_locale.empty() ? std::string("en") : project_->settings().default_locale;
+    const fs::Path table = assets / std::string(gameui::kLocalizationFolder) / (def + std::string(gameui::kStringTableExtension));
+    StringTableEdit::File tf{table, read_file(table), {}};
+    auto update = gameplay::add_dialogue_strings(tf.before.value_or(std::string()), strings);
+    if (!update) return make_error(update.error().code, std::format("localization/{}.vstrings: {}", def, update.error().message));
+    if (!update->conflicts.empty())
+        return make_error(ErrorCode::AlreadyExists, std::format("'{}' would nest under or over a string already in localization/{}.vstrings",
+                                                                update->conflicts.front(), def));
+    report.strings_added = update->added.size();
+    if (!update->added.empty()) {
+        tf.after = std::move(update->text);
+        edit.files.push_back(std::move(tf));
+    }
+    if (!edit.files.empty()) GAMUT_TRY_STATUS(write_string_tables(std::move(edit)));
+    notify(std::format("String Tables: {} dialogue file(s), {} new id(s), {} string(s) added to {}", report.files, report.ids_assigned,
+                       report.strings_added, def));
+    return report;
+}
+
 bool Editor::apply_string_edit(const StringTableEdit& edit, bool undo) {
     // Refuse when a file no longer holds what this step left there (edited outside the window,
     // or a version-control pull): undoing would overwrite that change.
@@ -370,6 +418,12 @@ void Editor::draw_string_tables() {
         });
     }
     kit::tooltip("Read a translated CSV sheet, PO or XLIFF file back: fills and changes strings (empty cells and untranslated entries keep what is there) as one undo step");
+    ImGui::SameLine();
+    if (ImGui::Button("Dialogue Strings")) {
+        if (auto r = update_dialogue_strings(); !r) notify("String Tables: " + r.error().message, true);
+    }
+    kit::tooltip("Give every dialogue line and choice without an #id one (named by file, section and count) and add the dialogue's "
+                 "texts missing from the default language, as one undo step (gamut strings --assign-ids --write)");
 
     if (ImGui::BeginPopup("##addkey")) {
         ImGui::TextUnformatted("New key, e.g. menu.start or hud.score");

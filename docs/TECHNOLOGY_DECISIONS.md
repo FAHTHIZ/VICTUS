@@ -11676,3 +11676,24 @@ covers flanking and "in front of" with positions it already has.
 **Consequences:** Tagged candidates are snapped to the navmesh like others unless `project` is
 off. The angle ignores height. Tag matches are listed when a query starts, so entities tagged
 during a sliced query are not seen until the next run.
+
+### ADR-1191: Dialogue Strings in the Studio String Tables panel
+
+**Status:** Accepted
+
+**Context:** Automatic dialogue ids (ADR-1175) and filling the default table from screenplays
+were only in the CLI (`gamut strings --assign-ids --write`), so a writer working in the Studio
+had to switch to a terminal.
+
+**Decision:** `Editor::update_dialogue_strings` runs the same engine functions as the CLI over
+every `assets/**/*.vdlg`: `assign_dialogue_ids` per file, then `add_dialogue_strings` into the
+default locale's table. The changed screenplays and the table go into one String Tables undo
+step, so Ctrl+Z in the panel restores all of them. It fails before writing anything when a
+screenplay does not parse or a key collides with an existing string. A Dialogue Strings button
+in the panel toolbar calls it and reports the counts.
+
+**Alternatives:** A per-file button in a dialogue editor: the Studio has no `.vdlg` editor yet,
+and the table update spans every file anyway.
+
+**Consequences:** Ids still follow file, section and count (a moved line keeps its id). Speaker
+names are added as `speaker.<Name>` like the CLI default; there is no option to skip them.

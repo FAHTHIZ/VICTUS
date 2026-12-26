@@ -1754,6 +1754,15 @@ public:
     // One language for a translation tool (ADR-1002): `format` Po or Xliff, the default locale as
     // the source text; default path `<project>/localization-<locale>.po` / `.xlf`.
     Result<fs::Path> export_string_translation(std::string_view locale, gameui::ExchangeFormat format, const fs::Path& path = {});
+    // String Tables > Dialogue Strings (ADR-1191), the Studio form of `gamut strings
+    // --assign-ids --write`: tags every dialogue line and choice without an `#id` in each
+    // assets/**/*.vdlg, then adds the dialogue strings missing from the default locale's table.
+    // Screenplays and table change as one undo step. Fails without writing when a screenplay
+    // does not parse or a key would collide with an existing string.
+    struct DialogueStringsReport {
+        std::size_t files{0}, ids_assigned{0}, strings_added{0};
+    };
+    Result<DialogueStringsReport> update_dialogue_strings();
     bool string_tables_undo();
     bool string_tables_redo();
     [[nodiscard]] bool string_tables_can_undo() const noexcept { return !string_undo_.empty(); }

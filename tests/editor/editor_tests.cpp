@@ -6062,3 +6062,35 @@ TEST_CASE("wind zones and foliage benders feed the renderer environment (ADR-097
     CHECK(still.foliage_bender_count == 0);
     CHECK(still.wind_gust == 0.0f);
 }
+
+TEST_CASE("editor: String Tables > Dialogue Strings assigns ids and fills the default table as one undo step (ADR-1191)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Dlg", "Dlg", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    const auto assets = ed.project()->root() / "assets";
+    std::filesystem::create_directories(assets / "dialogue");
+    const std::string screenplay = "Guard: Halt!\nGuard: Who goes there? #id=gate.who\n";
+    REQUIRE(fs::write_text_atomic(assets / "dialogue" / "gate.vdlg", screenplay).ok());
+    ed.reload_string_tables();
+    auto r = ed.update_dialogue_strings();
+    INFO((r ? std::string() : r.error().message));
+    REQUIRE(r);
+    CHECK(r->files == 1);
+    CHECK(r->ids_assigned == 1);
+    CHECK(r->strings_added >= 2);
+    auto tagged = fs::read_text(assets / "dialogue" / "gate.vdlg");
+    REQUIRE(tagged);
+    CHECK(tagged->find("Halt! #id=gate.start.1") != std::string::npos);
+    CHECK(std::ranges::binary_search(ed.string_table_keys(), std::string("gate.who")));
+    // A second run changes nothing; undo restores the screenplay and the table together.
+    auto again = ed.update_dialogue_strings();
+    REQUIRE(again);
+    CHECK(again->ids_assigned == 0);
+    CHECK(again->strings_added == 0);
+    REQUIRE(ed.string_tables_undo());
+    CHECK(*fs::read_text(assets / "dialogue" / "gate.vdlg") == screenplay);
+    CHECK_FALSE(std::ranges::binary_search(ed.string_table_keys(), std::string("gate.who")));
+}
