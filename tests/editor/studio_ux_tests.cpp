@@ -5731,6 +5731,22 @@ TEST_CASE("studio assets panel: labels for the selection and saved searches (ADR
     CHECK(h.ed->asset_rows() == 0);
     h.frames(2);
 
+    // Renaming a label changes it on every asset and in the search (ADR-1207).
+    h.ed->set_asset_filter("l:enemy orc");
+    CHECK(h.ed->rename_asset_label("enemy", "Foe", &err) == 2);
+    CHECK(h.ed->asset_labels() == LabelCounts{{"foe", 2}, {"level-1", 1}});
+    CHECK(h.ed->asset_filter() == "l:foe orc");
+    CHECK(h.ed->asset_rows() == 1);
+    CHECK(h.ed->rename_asset_label("level-1", "foe") == 1); // merges into an existing label
+    CHECK(h.ed->asset_labels() == LabelCounts{{"foe", 3}});
+    err.clear();
+    CHECK(h.ed->rename_asset_label("foe", "bad/label", &err) == 0);
+    CHECK(err.find("not a label") != std::string::npos);
+    CHECK(h.ed->rename_asset_label("foe", "enemy") == 3);
+    CHECK(h.ed->remove_asset_label(std::vector<Uuid>{door}, "enemy") == 1);
+    CHECK(h.ed->add_asset_label(std::vector<Uuid>{door}, "level-1") == 1);
+    CHECK(h.ed->asset_labels() == LabelCounts{{"enemy", 2}, {"level-1", 1}});
+
     // Saved searches keep the text, type and folder, per project on this computer.
     h.ed->set_asset_filter("l:enemy");
     h.ed->set_asset_kind_filter(assets::AssetKind::Script);

@@ -12,6 +12,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -109,6 +110,42 @@ std::size_t Editor::remove_asset_label(std::span<const Uuid> list, std::string_v
         std::vector<std::string> next = r->labels;
         std::erase(next, std::string(label));
         if (db_->set_labels(u, next).ok()) ++changed;
+    }
+    return changed;
+}
+
+std::size_t Editor::rename_asset_label(std::string_view from, std::string_view to, std::string* error) {
+    const auto n = assets::normalize_asset_label(to);
+    if (!n) {
+        if (error)
+            *error = std::format("\"{}\" is not a label: use up to {} letters, digits, '-', '_' or '.'", to,
+                                 assets::kMaxAssetLabelLength);
+        return 0;
+    }
+    if (!db_ || *n == from) return 0;
+    std::size_t changed = 0;
+    for (const assets::AssetRecord& r : db_->records()) {
+        if (!has_label(r, from)) continue;
+        std::vector<std::string> next;
+        for (const std::string& l : r.labels)
+            if (l != from && l != *n) next.push_back(l);
+        next.push_back(*n);
+        if (auto st = db_->set_labels(r.uuid, next); st.ok()) ++changed;
+        else if (error) *error = st.error().message;
+    }
+    // Keep the current search pointing at the renamed label.
+    const AssetQuery q = parse_asset_query(asset_search_);
+    if (std::find(q.labels.begin(), q.labels.end(), std::string(from)) != q.labels.end()) {
+        std::string rebuilt;
+        bool added = false;
+        for (const auto& l : q.labels) {
+            const bool renamed = l == from || l == *n;
+            if (renamed && added) continue;
+            rebuilt += (rebuilt.empty() ? "" : " ") + ("l:" + (renamed ? *n : l));
+            added = added || renamed;
+        }
+        if (!q.text.empty()) rebuilt += (rebuilt.empty() ? "" : " ") + q.text;
+        asset_search_ = rebuilt;
     }
     return changed;
 }
@@ -223,6 +260,27 @@ void Editor::draw_asset_labels_button() {
             } else {
                 asset_search_ = asset_search_.empty() ? "l:" + l : asset_search_ + " l:" + l;
             }
+        }
+        // Right-click: rename the label on every asset (ADR-1207).
+        if (ImGui::BeginPopupContextItem(("##lblctx_" + l).c_str())) {
+            if (label_rename_from_ != l) {
+                label_rename_from_ = l;
+                std::snprintf(label_rename_buf_.data(), label_rename_buf_.size(), "%s", l.c_str());
+            }
+            ImGui::TextColored(tok::kTextMuted, "Rename \"%s\" on %zu asset(s)", l.c_str(), n);
+            ImGui::SetNextItemWidth(180);
+            const bool go = ImGui::InputText("##lbl_rename", label_rename_buf_.data(), label_rename_buf_.size(),
+                                             ImGuiInputTextFlags_EnterReturnsTrue);
+            ImGui::SameLine();
+            if (ImGui::Button("Rename") || go) {
+                std::string error;
+                const std::size_t changed = rename_asset_label(l, label_rename_buf_.data(), &error);
+                if (!error.empty()) notify(error, true);
+                else if (changed) notify(std::format("Renamed label \"{}\" to \"{}\" on {} asset(s)", l, label_rename_buf_.data(), changed));
+                label_rename_from_.clear();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
         }
     }
     ImGui::Separator();

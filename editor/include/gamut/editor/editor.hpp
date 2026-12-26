@@ -2901,6 +2901,10 @@ public:
     [[nodiscard]] Status set_asset_labels(const Uuid& asset, const std::vector<std::string>& labels);
     std::size_t add_asset_label(std::span<const Uuid> assets, std::string_view label, std::string* error = nullptr);
     std::size_t remove_asset_label(std::span<const Uuid> assets, std::string_view label);
+    // Renames a label on every asset that has it (ADR-1207); assets that already carry `to` keep
+    // one copy. The Assets search's `l:from` terms follow. Returns how many assets changed;
+    // 0 with `error` set when `to` is not a valid label.
+    std::size_t rename_asset_label(std::string_view from, std::string_view to, std::string* error = nullptr);
     void begin_edit_asset_labels(std::span<const Uuid> assets); // the Labels dialog
     [[nodiscard]] const std::vector<Uuid>& asset_labels_targets() const noexcept { return labels_targets_; }
     [[nodiscard]] std::vector<SavedAssetSearch> saved_asset_searches() const;
@@ -3740,6 +3744,8 @@ private:
     void draw_delete_folder_dialog();
     bool draw_test_problems(); // failing tests in the Problems panel (ADR-1057)
     std::vector<Uuid> labels_targets_; // the Labels dialog's assets (ADR-0591)
+    std::string label_rename_from_;    // the label being renamed in the labels menu (ADR-1207)
+    std::array<char, 65> label_rename_buf_{};
     std::string labels_input_, labels_error_;
     void draw_asset_labels_dialog();
     void draw_asset_labels_button();
