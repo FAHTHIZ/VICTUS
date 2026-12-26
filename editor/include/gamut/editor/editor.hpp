@@ -1002,6 +1002,10 @@ public:
                                                                                          std::size_t limit = 8);
     // Adds a model asset (glTF) as a new entity tree.
     scene::Entity instantiate_asset(const Uuid& asset);
+    // Replaces every top-level selected object with an instance of model or prefab `asset` at the
+    // same parent, Hierarchy position and local transform (ADR-1244). One undo step; the new
+    // objects become the selection. Parts of another prefab instance are skipped. Returns how many.
+    std::size_t replace_selected(const Uuid& asset);
     // ---- prefabs (undoable while editing; the prefab files themselves are not part of undo) ----
     // Saves `e`'s subtree as a prefab asset (default "prefabs/<name>.vprefab", made unique) and
     // turns `e` into an instance of it. Returns the new asset's UUID.

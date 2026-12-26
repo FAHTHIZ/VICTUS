@@ -7225,6 +7225,76 @@ TEST_CASE("studio: selection sets store and recall the selection per scene (ADR-
     (void)ic;
 }
 
+TEST_CASE("studio: Replace Selected swaps objects for a prefab in place, in one undo step (ADR-1244)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Replace", "Replace", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const scene::Entity lamp = ed.create_entity(editor::Primitive::Cube);
+    ed.rename(lamp, "Lamp");
+    ed.rename(ed.create_entity(editor::Primitive::PointLight, lamp), "Bulb");
+    const auto asset = ed.create_prefab(lamp);
+    REQUIRE(asset);
+
+    const scene::Entity shelf = ed.create_entity(editor::Primitive::Empty);
+    const scene::Entity a = ed.create_entity(editor::Primitive::Cube, shelf);
+    const scene::Entity b = ed.create_entity(editor::Primitive::Sphere, shelf);
+    const scene::Entity c = ed.create_entity(editor::Primitive::Cube, shelf);
+    const scene::Entity under_b = ed.create_entity(editor::Primitive::Cube, b);
+    s.world().get<scene::Transform>(b)->position = {1, 2, 3};
+    s.world().get<scene::Transform>(b)->scale = {2, 2, 2};
+    s.world().get<scene::Transform>(c)->position = {-4, 0, 0};
+    s.world().get<scene::Transform>(c)->rotation = math::Quat::axis_angle({0, 1, 0}, 1.0f);
+    s.update_transforms();
+    const Uuid ia = s.uuid(a), ib = s.uuid(b), ic = s.uuid(c), iu = s.uuid(under_b), ishelf = s.uuid(shelf);
+    ed.select(b, false);
+    ed.select(c, true);
+    ed.select(under_b, true); // inside b: goes with it
+    const std::size_t depth = ed.undo_stack().size();
+    REQUIRE(ed.replace_selected(*asset) == 2);
+    CHECK(ed.undo_stack().size() == depth + 1);
+    CHECK(s.find(ib).is_null());
+    CHECK(s.find(ic).is_null());
+    CHECK(s.find(iu).is_null());
+    const auto kids = s.children(s.find(ishelf));
+    REQUIRE(kids.size() == 3);
+    CHECK(s.uuid(kids[0]) == ia);
+    REQUIRE(ed.selection().size() == 2);
+    CHECK(s.uuid(kids[1]) == ed.selection()[0]); // same Hierarchy slot as the object it replaced
+    for (std::size_t i = 1; i < 3; ++i) {
+        CHECK(s.world().get<scene::Name>(kids[i])->value == "Lamp");
+        CHECK(s.world().has<scene::PrefabInstance>(kids[i]));
+        CHECK(s.children(kids[i]).size() == 1); // the Bulb came along
+    }
+    const scene::Transform* t1 = s.world().get<scene::Transform>(kids[1]);
+    CHECK(t1->position.y == doctest::Approx(2.0f));
+    CHECK(t1->scale.x == doctest::Approx(2.0f));
+    const scene::Transform* t2 = s.world().get<scene::Transform>(kids[2]);
+    CHECK(t2->position.x == doctest::Approx(-4.0f));
+    CHECK(t2->rotation.y == doctest::Approx(math::Quat::axis_angle({0, 1, 0}, 1.0f).y));
+    const Uuid lamp1 = s.uuid(kids[1]);
+
+    h.frames(1);
+    ed.undo();
+    CHECK_FALSE(s.find(ib).is_null());
+    CHECK_FALSE(s.find(ic).is_null());
+    CHECK_FALSE(s.find(iu).is_null());
+    CHECK(s.find(lamp1).is_null());
+    CHECK(s.children(s.find(ishelf)).size() == 3);
+    ed.redo();
+    CHECK(s.find(ib).is_null());
+    CHECK_FALSE(s.find(lamp1).is_null());
+
+    // Only models and prefabs can replace; nothing selected replaces nothing.
+    ed.clear_selection();
+    CHECK(ed.replace_selected(*asset) == 0);
+    ed.select(s.find(ia), false);
+    CHECK(ed.replace_selected(Uuid{}) == 0);
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

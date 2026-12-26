@@ -282,6 +282,11 @@ void Editor::draw_asset_context_items(const assets::AssetRecord& r) {
         const bool has = !file_versions(r.path).empty();
         if (ImGui::MenuItem("Previous Versions...", nullptr, false, has)) open_file_versions(r.path);
     }
+    if (r.kind == assets::AssetKind::Model || r.kind == assets::AssetKind::Prefab) {
+        const bool can = play_state_ == PlayState::Editing && !selection_.empty();
+        if (ImGui::MenuItem("Replace Selected With This", nullptr, false, can)) (void)replace_selected(r.uuid);
+        kit::tooltip("Swap each selected object for this asset, keeping its place, rotation and scale (one undo step)");
+    }
     ImGui::Separator();
     const bool text_file = (r.kind == assets::AssetKind::Script && !r.path.ends_with(".vgraph")) ||
                            (r.kind == assets::AssetKind::Shader && !r.path.ends_with(".vmatgraph"));

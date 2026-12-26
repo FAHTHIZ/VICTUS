@@ -12426,3 +12426,13 @@ stop inside the baker would free it sooner.
 **Decision:** Nine numbered selection sets per scene. Alt+Shift+1..9 stores the current selection in a slot (an empty selection clears it) and Alt+1..9 replaces the selection with it; Edit > Selection Sets and the command search list the same actions. `Editor::store_selection_set`, `recall_selection_set(slot, additive)` and `selection_set_slots` keep entities by UUID in `.gamut/selection_sets.json`, keyed by scene like camera bookmarks (ADR-0420), so sets are local to the computer and never reach the scene file, exports or version control. The primary selection is stored first and stays primary on recall. Objects that no longer exist are skipped with a note; undoing their deletion brings them back into the set.
 
 **Consequences:** The test stores two sets, recalls them alone and additively without duplicates, deletes a member, undoes the deletion and clears a slot. Sets are not named, there are only nine of them, and they are not shared with the team. Alt+digit chords are fixed (not in the rebindable shortcut list), as camera bookmarks are. Renaming or moving the scene file leaves its sets under the old path.
+
+### ADR-1244: Replace Selected with a model or prefab
+
+**Status:** Accepted
+
+**Context:** Greyboxing places cubes and cylinders as stand-ins; when the real art or a prefab arrives, each block had to be deleted and the asset dragged in and lined up again. Unreal's "Replace Selected Actors with", Godot's "Replace with Branch Scene" and Unity's Replace Prefab Asset all do this in one action.
+
+**Decision:** Assets > right-click a model or prefab > Replace Selected With This calls `Editor::replace_selected(asset)`. Each top-level selected object (children go with their parent) is destroyed and an instance of the asset takes its parent, Hierarchy position and local position, rotation and scale. The whole swap is one undo step, and the new instances become the selection. Entities that are parts of another prefab instance are skipped with a note, because deleting a part has to be recorded on its instance (ADR-0478).
+
+**Consequences:** The test swaps two of three children of a shelf, one with a child of its own, for a two-entity lamp prefab. It checks Hierarchy order, transforms, the prefab link and the Bulb child, then undoes and redoes the swap. The new objects take the asset's name, not the old one, and the old objects' components, scripts and children are not carried over; references to the old entities by UUID (scripts, sequencer tracks) are not redirected. The asset's own root transform is replaced by the old object's, so a prefab whose root is offset or scaled loses that offset. There is no viewport drag-to-replace modifier.

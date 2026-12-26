@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: right-click a model or prefab in Assets > Replace Selected With This swaps every selected object for it in place (parent, Hierarchy order, position, rotation and scale) as one undo step (ADR-1244).
 - Studio: selection sets: Alt+Shift+1..9 stores the selection and Alt+1..9 selects it again, per scene (Edit > Selection Sets; ADR-1243).
 - Studio: Edit > Rename Selected (Ctrl+F2) renames the whole selection with a pattern (`Lamp_##`, `{name}`, `{n}`), literal find/replace and numbering, with a live preview and one undo step (ADR-1242).
 - Render: pipelines for every submitted draw are pre-warmed before culling, so objects that come into view no longer hitch on first sight (`RenderSettings::prewarm_pipelines`, on by default; ADR-1241).

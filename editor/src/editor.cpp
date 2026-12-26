@@ -1024,6 +1024,98 @@ void pair_states(std::vector<EntityState>& before, std::vector<EntityState>& aft
 }
 } // namespace
 
+// Replace Selected (ADR-1244): every top-level selected object becomes an instance of a model or
+// prefab asset in the same place (parent, Hierarchy position and local transform), as Unreal's
+// Replace Selected Actors with. One undo step; parts inside another prefab instance are skipped.
+std::size_t Editor::replace_selected(const Uuid& asset) {
+    if (!db_ || play_state_ != PlayState::Editing) return 0;
+    const assets::AssetRecord* rec = db_->find(asset);
+    if (!rec || (rec->kind != assets::AssetKind::Model && rec->kind != assets::AssetKind::Prefab)) {
+        notify("Replace Selected needs a model or prefab asset", true);
+        return 0;
+    }
+    prune_selection();
+    Scene& s = *scene_;
+    std::vector<Uuid> roots;
+    std::size_t skipped = 0;
+    for (const Uuid& u : selection_) {
+        const Entity e = s.find(u);
+        bool covered = false;
+        for (const Uuid& v : selection_)
+            if (v != u && s.is_descendant(e, s.find(v))) covered = true;
+        if (covered) continue;
+        const Entity owner = scene::instance_root(s, e);
+        if (!owner.is_null() && owner != e && s.world().has<PrefabPart>(e)) {
+            ++skipped;
+            continue;
+        }
+        roots.push_back(u);
+    }
+    if (roots.empty()) {
+        if (skipped) notify("Prefab parts cannot be replaced; replace their instance instead", true);
+        return 0;
+    }
+    std::optional<Prefab> prefab;
+    const assets::CookedModel* model = nullptr;
+    if (rec->kind == assets::AssetKind::Prefab) {
+        auto p = load_prefab(asset);
+        if (!p) {
+            notify("cannot load prefab: " + p.error().message, true);
+            return 0;
+        }
+        prefab = std::move(*p);
+    } else {
+        if (!cache_) return 0;
+        auto m = cache_->model(asset);
+        if (!m) {
+            notify("cannot load model: " + m.error().message, true);
+            return 0;
+        }
+        model = &(*m)->cpu;
+    }
+    const std::string name = fs::Path(rec->path).stem().string();
+    auto before = capture_subtrees(s, roots);
+    std::vector<Uuid> created;
+    for (const Uuid& u : roots) {
+        const Entity old = s.find(u);
+        if (old.is_null()) continue;
+        const Transform local = s.world().get<Transform>(old) ? *s.world().get<Transform>(old) : Transform{};
+        Entity fresh = kNullEntity;
+        if (prefab) {
+            auto r = scene::instantiate(s, *prefab, asset, InstantiateOptions{.parent = s.parent(old)});
+            if (!r) {
+                notify("cannot instantiate prefab: " + r.error().message, true);
+                continue;
+            }
+            fresh = *r;
+        } else {
+            fresh = runtime::instantiate_model(s, asset, *model, name, s.parent(old));
+        }
+        if (fresh.is_null()) continue;
+        (void)s.move_before(fresh, old);
+        if (Transform* t = s.world().get<Transform>(fresh)) {
+            t->position = local.position;
+            t->rotation = local.rotation;
+            t->scale = local.scale;
+        }
+        s.destroy(old);
+        created.push_back(s.uuid(fresh));
+    }
+    s.update_transforms();
+    if (created.empty()) return 0;
+    auto after = capture_subtrees(s, created);
+    auto gone = absent(before);
+    after.insert(after.end(), gone.begin(), gone.end());
+    auto added = absent(capture_subtrees(s, created));
+    before.insert(before.end(), added.begin(), added.end());
+    undo_.push({created.size() == 1 ? "Replace with " + name : "Replace " + std::to_string(created.size()) + " with " + name,
+                std::move(before), std::move(after)});
+    update_title();
+    selection_ = created;
+    if (skipped) notify(std::to_string(skipped) + " prefab parts were left as they are");
+    return created.size();
+}
+
 Result<std::size_t> Editor::update_prefab_instances(const Uuid& asset) {
     auto prefab = load_prefab(asset);
     if (!prefab) return std::move(prefab).error();
