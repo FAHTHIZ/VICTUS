@@ -3324,3 +3324,54 @@ TEST_CASE("profile link trims an oversized report to the payload limit") {
     CHECK(scopes.size() > 100);
     CHECK(scopes.front().name == "scope.with.a.fairly.long.name.0"); // the most expensive kept
 }
+
+TEST_CASE("profile link with a password is encrypted and keeps strangers out (ADR-1226)") {
+    MemoryNetwork network;
+    ProfileServerOptions so;
+    so.target = "arena (Vulkan)";
+    so.password = "hunter2";
+    so.interval = 0.1;
+    auto server = ProfileServer::listen(so, std::move(network.listen(27963)).value());
+    REQUIRE(server);
+    CHECK((*server)->encrypted());
+    const auto make = [] {
+        profiler::FrameReport r;
+        r.frames = 60;
+        r.last_ms = 16.0;
+        return r;
+    };
+    const auto run = [&](ProfileClient& c, double& t, int frames) {
+        for (int i = 0; i < frames; ++i) {
+            t += 1.0 / 30.0;
+            (*server)->update(t, make);
+            c.update(t);
+        }
+    };
+    double t = 0.0;
+
+    // The right password: reports arrive, and the client knows the link is encrypted.
+    auto good = ProfileClient::connect("memory", 27963, network.endpoint(), "hunter2");
+    REQUIRE(good);
+    CHECK((*good)->encrypted());
+    for (int i = 0; i < 120 && !(*good)->latest(); ++i) run(**good, t, 1);
+    REQUIRE((*good)->latest());
+    CHECK((*good)->target() == "arena (Vulkan)");
+    CHECK((*server)->viewers() == 1);
+
+    // A wrong password is turned away and told why; it never sees a report.
+    auto wrong = ProfileClient::connect("memory", 27963, network.endpoint(), "letmein");
+    REQUIRE(wrong);
+    for (int i = 0; i < 300 && (*wrong)->status().empty(); ++i) run(**wrong, t, 1);
+    CHECK_FALSE((*wrong)->connected());
+    CHECK((*wrong)->status().find("password") != std::string::npos);
+    CHECK_FALSE((*wrong)->latest());
+
+    // A plain viewer cannot complete the handshake, cannot ask for the scene, and gets a hint.
+    auto plain = ProfileClient::connect("memory", 27963, network.endpoint());
+    REQUIRE(plain);
+    CHECK_FALSE((*plain)->encrypted());
+    for (int i = 0; i < 600 && (*plain)->status().empty(); ++i) run(**plain, t, 1);
+    CHECK_FALSE((*plain)->latest());
+    CHECK((*plain)->target().empty());
+    CHECK((*server)->viewers() == 1);
+}

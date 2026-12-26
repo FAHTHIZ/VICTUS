@@ -649,11 +649,13 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     if (o.profile_port != 0) {
         net::ProfileServerOptions po;
         po.port = o.profile_port;
+        po.password = o.profile_password;
         po.target = std::format("{} ({})", proj->settings().name.empty() ? std::string("game") : proj->settings().name,
                                 dev ? rhi::to_string(dev->capabilities().backend) : "no GPU");
         if (auto link = net::ProfileServer::listen(po)) {
             profile_server = std::move(link).value();
-            GAMUT_LOG_INFO("player", "profile link listening on UDP port {}", o.profile_port);
+            GAMUT_LOG_INFO("player", "profile link listening on UDP port {}{}", o.profile_port,
+                           profile_server->encrypted() ? " (encrypted, password required)" : " (open: anyone on the network can watch)");
         } else {
             GAMUT_LOG_WARN("player", "profile link: {}", link.error().message);
         }

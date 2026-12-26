@@ -12247,3 +12247,13 @@ stop inside the baker would free it sooner.
 
 **Consequences:** The folder stays within about an eighth of the cap per running process. A hit now costs one file-time update. File times are coarse on some file systems (FAT keeps two seconds), which only blurs the order of entries used within the same moment. Several processes may still compile and write the same entry at once.
 
+### ADR-1226: Password and encryption for the remote profile link
+
+**Status:** Accepted
+
+**Context:** The remote profile link (ADR-0964) and its inspector (ADR-1069) were plain UDP with no password. Anyone on the same network could connect to a running game, read its frame reports and ask for its whole scene and any entity's components. That is fine at home and not fine at a studio, a games event or on a cloud test machine.
+
+**Decision:** A password (`--profile-password` on `gamut run` and the player, `ProfileServerOptions::password`, or `GAMUT_PROFILE_PASSWORD` in the environment) wraps the link in the existing secure transport (`with_encryption`, the same X25519 / XChaCha20-Poly1305 session multiplayer uses), which checks the password only after the channel is encrypted. The player makes a fresh key each run, so viewers do not pin a key; the password is what authenticates them. Viewers (Studio, `gamut profile-watch`, which also takes `--password`) encrypt when they have a password, from the argument or the same environment variable. Without a password nothing changes.
+
+**Consequences:** On a shared network the link can be locked with one flag and no Studio change. A plain viewer cannot tell an encrypted player from a missing one, so its status adds a hint after the five-second handshake timeout; a wrong password is reported as such. Because the key is not pinned, someone who can intercept and change traffic on the network and knows the password could impersonate the player; the link protects against strangers, not against a compromised network. Studio has no password field yet and reads the environment variable.
+

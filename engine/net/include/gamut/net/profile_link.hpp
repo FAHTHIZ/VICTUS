@@ -12,6 +12,11 @@
 //   server -> viewer  {"type":"entity","entity":{...entity_value()...}}
 // Older players ignore the requests, so the link version stays 1.
 // Reports larger than the transport's payload limit drop their smallest scopes to fit.
+// Password (ADR-1226): when the server has one, the whole link runs inside with_encryption()
+// (X25519 handshake, XChaCha20-Poly1305, password checked after the channel is encrypted). The
+// server uses a fresh key per process, so the viewer does not pin it: the password is what keeps
+// strangers out. A viewer without the right password is disconnected with "wrong password"; a
+// viewer that speaks the plain link to an encrypted player times out.
 #pragma once
 #include "gamut/core/profiler.hpp"
 #include "gamut/core/result.hpp"
@@ -41,7 +46,13 @@ struct ProfileServerOptions {
     std::uint16_t port{kDefaultProfilePort};
     std::string target;     // shown in Studio, e.g. "MyGame (Linux, Vulkan)"
     double interval{0.5};   // seconds between reports while a viewer is connected
+    // Non-empty: encrypt the link and require this password from viewers (ADR-1226). Empty: the
+    // GAMUT_PROFILE_PASSWORD environment variable, if set; otherwise the plain, open link.
+    std::string password;
 };
+
+// GAMUT_PROFILE_PASSWORD, or "" when unset.
+[[nodiscard]] std::string profile_password_from_env();
 
 class ProfileServer {
 public:
@@ -55,6 +66,8 @@ public:
     void update(double now, const std::function<profiler::FrameReport()>& make, const scene::Scene* scene);
     [[nodiscard]] std::size_t viewers() const noexcept { return viewers_.size(); }
     [[nodiscard]] std::uint64_t reports_sent() const noexcept { return sent_; }
+    // True when viewers need the password and the link is encrypted.
+    [[nodiscard]] bool encrypted() const noexcept { return transport_ && transport_->encrypted(); }
     // A viewer asked for a fresh window since the last call (the caller resets its profiler).
     [[nodiscard]] bool take_reset_request() noexcept {
         const bool r = reset_requested_;
@@ -77,8 +90,13 @@ private:
 class ProfileClient {
 public:
     // Connects to host:port over UDP, or through `transport` when given (connect("memory", port)).
+    // A password (or GAMUT_PROFILE_PASSWORD when `password` is empty) encrypts the link and is sent
+    // to a player that requires one (ADR-1226).
     [[nodiscard]] static Result<std::unique_ptr<ProfileClient>> connect(std::string_view host, std::uint16_t port,
-                                                                       std::unique_ptr<Transport> transport = nullptr);
+                                                                       std::unique_ptr<Transport> transport = nullptr,
+                                                                       std::string password = {});
+    // True when the link is encrypted (a password was given).
+    [[nodiscard]] bool encrypted() const noexcept { return encrypted_; }
     void update(double now);
     [[nodiscard]] bool connected() const noexcept { return connected_; }
     // Why the link closed ("" while connecting or connected).
@@ -105,6 +123,8 @@ private:
     PeerId server_{0};
     bool connected_{false};
     bool closed_{false};
+    bool encrypted_{false};
+    bool hello_{false}; // the player's hello arrived (an encrypted player sends none to a plain viewer)
     std::string status_, target_, address_;
     std::optional<profiler::FrameReport> latest_;
     std::vector<float> history_;

@@ -121,7 +121,7 @@ constexpr const char* kUsage =
     "  info <project>                                             show project settings, scenes, assets\n"
     "  import <project>                                           import changed assets (exit 1 on failure)\n"
     "  run <project> [--scene S] [--frames N] [--screenshot PNG] [--quality TIER] [--profile F] [--trace F]  play a scene\n"
-    "      [--profile-port P]                                     ...stream live frame reports (Studio Profiler > Remote, profile-watch)\n"
+    "      [--profile-port P] [--profile-password W]              ...stream live frame reports (Studio Profiler > Remote, profile-watch)\n"
     "      [--capture-dir DIR] [--capture-every N] [--render-report F.json]  ...capture frames, report the rendering path\n"
     "      [--video F.mp4] [--video-fps N]  ...record a video with audio (ffmpeg)\n"
     "      [--connect HOST[:PORT]] [--name NAME]                  ...as a client of a `gamut serve` server\n"
@@ -132,7 +132,7 @@ constexpr const char* kUsage =
     "           [--record F.vcapture] [--replay F.vcapture]         ...record a session, or replay one and verify it\n"
     "           [--connect HOST[:PORT]]                           ...as a headless multiplayer client\n"
     "  test <project> [--filter TEXT] [--file F,...] [--fps N] [--junit F.xml] [--json] [--list] [--stop-on-failure]  run tests/*.test.luau and *.vcapture\n"
-    "  profile-watch HOST[:PORT] [--seconds N] [--out F.json]   print the live frame report of `run --profile-port`\n"
+    "  profile-watch HOST[:PORT] [--seconds N] [--out F.json] [--password W]  print the live frame report of `run --profile-port`\n"
     "  face-listen [--port P] [--seconds N] [--out TAKE.csv] [--smooth]  record Live Link Face (iPhone) over UDP (ADR-1162)\n"
     "  serve <project> [--port P] [--max-clients N] [--frames N]  host a multiplayer session (dedicated server)\n"
     "        [--password P] [--key FILE] [--insecure]              ...encrypted by default; prints its public key\n"
@@ -1447,6 +1447,7 @@ int cmd_profile_watch(const std::vector<std::string>& a) {
     p.positional("address", "player host[:port] (default port 27961)", true)
         .option("seconds", "stop after this long (0 = until the player exits)", "0")
         .option("out", "write the last report (the --profile JSON format) to this file at exit")
+        .option("password", "the player's profile password (or set GAMUT_PROFILE_PASSWORD)")
         .flag("quiet", "do not print each report");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
@@ -1457,7 +1458,7 @@ int cmd_profile_watch(const std::vector<std::string>& a) {
         host.resize(colon);
     }
     if (port == 0) return error("bad port in '" + p.get("address") + "'");
-    auto client = net::ProfileClient::connect(host.empty() ? "127.0.0.1" : host, port);
+    auto client = net::ProfileClient::connect(host.empty() ? "127.0.0.1" : host, port, nullptr, p.has("password") ? p.get("password") : std::string());
     if (!client) return error(client.error().message);
     const double seconds = p.get_number("seconds", 0);
     const bool quiet = p.has("quiet");
@@ -1619,6 +1620,7 @@ int cmd_run(const std::vector<std::string>& all) {
         .option("profile", "write frame-time percentiles and per-scope timings (JSON) to this file at exit")
         .option("trace", "write a Chrome/Perfetto trace of the first 600 frames to this file")
         .option("profile-port", "stream live frame reports to Studio's Profiler on this UDP port (27961 is the default Studio uses), 0 = off", "0")
+        .option("profile-password", "require this password from profilers and encrypt the link (or set GAMUT_PROFILE_PASSWORD)")
         .option("seed", "script random seed (math.random); default: fixed with --frames, time-based otherwise", "0");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
@@ -1628,6 +1630,7 @@ int cmd_run(const std::vector<std::string>& all) {
     o.profile = p.get("profile");
     o.trace = p.get("trace");
     o.profile_port = static_cast<std::uint16_t>(p.get_number("profile-port", 0));
+    if (p.has("profile-password")) o.profile_password = p.get("profile-password");
     o.record = p.get("record");
     o.replay = p.get("replay");
     o.connect = p.get("connect");

@@ -100,8 +100,9 @@ check for a level's opening shot.
 2. `gamut run Hopper --profile report.json` writes the same report after a run.
 3. To profile an exported build on another machine, start it with `--profile-port 27961`, then
    in the Profiler pick Target: Remote Player and connect. `gamut profile-watch 127.0.0.1:27961
-   --seconds 30 --out live.json` does the same from a terminal. Only open that port on networks you
-   trust.
+   --seconds 30 --out live.json` does the same from a terminal. On a network you share, add
+   `--profile-password <word>` to the player and set `GAMUT_PROFILE_PASSWORD` to the same word
+   where Studio runs; the link is then encrypted.
 4. `gamut run Hopper --render-report render.json` lists every rendering feature as active, reduced
    or off, and why.
 

@@ -6,6 +6,7 @@
 #include "gamut/core/log.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <format>
 #include <span>
 
@@ -54,6 +55,11 @@ std::string entity_message(const scene::Scene& scene, const Uuid& id, std::size_
 }
 
 } // namespace
+
+std::string profile_password_from_env() {
+    const char* v = std::getenv("GAMUT_PROFILE_PASSWORD");
+    return v ? std::string(v) : std::string();
+}
 
 json::Value scene_tree_value(const scene::Scene& scene, std::size_t limit) {
     json::Value list = json::Value::array();
@@ -113,6 +119,16 @@ Result<std::unique_ptr<ProfileServer>> ProfileServer::listen(const ProfileServer
         if (!t) return make_error(t.error().code, std::format("profile server on port {}: {}", options.port, t.error().message));
         transport = std::move(t).value();
     }
+    const std::string password = options.password.empty() ? profile_password_from_env() : options.password;
+    if (!password.empty()) {
+        auto keys = generate_key_pair();
+        if (!keys) return make_error(keys.error().code, std::format("profile server: {}", keys.error().message));
+        SecureOptions secure;
+        secure.server_secret = keys->secret;
+        secure.password = password;
+        transport = with_encryption(std::move(transport), std::move(secure));
+    }
+    server->options_.password.clear(); // the secure layer keeps (and wipes) its own copy
     server->transport_ = std::move(transport);
     return server;
 }
@@ -169,12 +185,20 @@ void ProfileServer::update(double now, const std::function<profiler::FrameReport
     ++sent_;
 }
 
-Result<std::unique_ptr<ProfileClient>> ProfileClient::connect(std::string_view host, std::uint16_t port, std::unique_ptr<Transport> transport) {
+Result<std::unique_ptr<ProfileClient>> ProfileClient::connect(std::string_view host, std::uint16_t port, std::unique_ptr<Transport> transport,
+                                                              std::string password) {
     auto client = std::unique_ptr<ProfileClient>(new ProfileClient());
     if (!transport) {
         auto t = create_udp_transport(UdpOptions{});
         if (!t) return std::move(t).error();
         transport = std::move(t).value();
+    }
+    if (password.empty()) password = profile_password_from_env();
+    if (!password.empty()) {
+        SecureOptions secure;
+        secure.password = std::move(password);
+        transport = with_encryption(std::move(transport), std::move(secure));
+        client->encrypted_ = true;
     }
     auto peer = transport->connect(host, port);
     if (!peer) return std::move(peer).error();
@@ -196,6 +220,10 @@ void ProfileClient::update(double now) {
         } else if (e.type == TransportEvent::Type::Disconnected) {
             status_ = connected_ ? "the player closed the connection" : "could not reach a player at " + address_;
             if (!e.reason.empty()) status_ += " (" + e.reason + ")";
+            // A plain viewer cannot tell an encrypted player from a missing one; say what to try.
+            if (!hello_ && e.reason.empty())
+                status_ += encrypted_ ? "; check that the player was started with the same profile password"
+                                      : "; if the player was started with a profile password, set GAMUT_PROFILE_PASSWORD";
             connected_ = false;
             closed_ = true;
         } else if (e.type == TransportEvent::Type::Received) {
@@ -203,6 +231,7 @@ void ProfileClient::update(double now) {
             if (!v || !v->find("type")) continue;
             const std::string type = v->find("type")->as_string_or("");
             if (type == "hello") {
+                hello_ = true;
                 if (const json::Value* t = v->find("target")) target_ = t->as_string_or("");
                 const json::Value* ver = v->find("version");
                 if (ver && static_cast<int>(ver->as_number()) != kProfileLinkVersion)

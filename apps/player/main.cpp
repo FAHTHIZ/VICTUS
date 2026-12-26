@@ -33,6 +33,7 @@ int main(int argc, char** argv) {
         .option("password", "password of a protected server (or of the hosted session)")
         .flag("insecure", "no encryption: join a server started with --insecure, or host one")
         .option("profile-port", "stream live frame reports to Studio's Profiler on this UDP port (Studio's default is 27961), 0 = off", "0")
+        .option("profile-password", "require this password from profilers and encrypt the link (or set GAMUT_PROFILE_PASSWORD)")
         .option("device-recoveries", "GPU device losses to recover from before giving up", "3")
         .option("saves", "save games folder (default: the per-user Gamut saves folder)")
         .flag("console", "allow the developer console (backquote key) even if the game turned it off")
@@ -80,6 +81,7 @@ int main(int argc, char** argv) {
     o.quality = p.get("quality");
     o.locale = p.get("locale");
     o.profile_port = static_cast<std::uint16_t>(p.get_number("profile-port", 0));
+    if (p.has("profile-password")) o.profile_password = p.get("profile-password");
     o.connect = p.get("connect");
     o.player_name = p.get("name");
     o.server_key = p.get("server-key");

@@ -103,6 +103,9 @@ struct PlayerOptions {
     // Live profiling (ADR-0964): non-zero publishes the rolling frame report on this UDP port
     // for Studio's Profiler (Remote target). net::kDefaultProfilePort is 27961.
     std::uint16_t profile_port{0};
+    // Encrypts the profile link and requires this password from viewers (ADR-1226); empty falls
+    // back to GAMUT_PROFILE_PASSWORD, then to the open link.
+    std::string profile_password;
     // Console variable overrides (ADR-0513): "+set", name, value triples applied after the
     // player registers r.quality, r.render_scale and game.time_scale (cvar::Registry::apply_args).
     std::vector<std::string> cvar_args;
