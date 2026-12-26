@@ -171,8 +171,15 @@ void Editor::notify(std::string message, bool error) {
     else GAMUT_LOG_INFO("editor", "{}", message);
     status_line_ = message;
     status_time_ = 4.0;
-    notifications_.push_back({message, error, std::chrono::system_clock::now()});
-    if (notifications_.size() > 200) notifications_.pop_front();
+    const auto now = std::chrono::system_clock::now();
+    if (!notifications_.empty() && notifications_.back().error == error && notifications_.back().text == message) {
+        Notification& last = notifications_.back(); // grouped repeat (ADR-1199)
+        ++last.count;
+        last.at = now;
+    } else {
+        notifications_.push_back({message, error, now});
+        if (notifications_.size() > 200) notifications_.pop_front();
+    }
     ++unread_notifications_;
     if (error) ++unread_notification_errors_;
     status_messages_.push_back(std::move(message));

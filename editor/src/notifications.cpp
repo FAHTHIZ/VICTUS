@@ -52,6 +52,7 @@ void Editor::draw_notifications_button() {
     ImVec4 col = fresh ? tk::kText : tk::kTextMuted;
     if (last.error) col = fresh ? tk::kDanger : ui::with_alpha(tk::kDanger, 0.75f);
     std::string label = one_line(last.text, 72);
+    if (last.count > 1) label += std::format(" x{}", last.count);
     if (unread_notifications_ > 1) label += std::format("  (+{})", unread_notifications_ - 1);
     ImGui::PushStyleColor(ImGuiCol_Text, col);
     const bool open = ImGui::Selectable((label + "##notifications").c_str(), false, ImGuiSelectableFlags_None,
@@ -73,7 +74,8 @@ void Editor::draw_notifications_button() {
     if (ImGui::SmallButton("Copy")) {
         std::string all;
         for (const Notification& n : notifications_)
-            all += std::format("{} {}{}\n", clock_time(n.at), n.error ? "error: " : "", n.text);
+            all += std::format("{} {}{}{}\n", clock_time(n.at), n.error ? "error: " : "", n.text,
+                               n.count > 1 ? std::format(" (x{})", n.count) : std::string());
         ImGui::SetClipboardText(all.c_str());
     }
     kit::tooltip("Copy every notification, with its time, to the clipboard");
@@ -87,6 +89,11 @@ void Editor::draw_notifications_button() {
         for (auto it = notifications_.rbegin(); it != notifications_.rend(); ++it) { // newest first
             ImGui::TextColored(tk::kTextMuted, "%s", clock_time(it->at).c_str());
             ImGui::SameLine();
+            if (it->count > 1) {
+                ImGui::TextColored(tk::kTextMuted, "x%u", it->count);
+                kit::tooltip("Repeated messages - the time is the latest one");
+                ImGui::SameLine();
+            }
             if (it->error) ImGui::TextColored(tk::kDanger, "%s", it->text.c_str());
             else ImGui::TextUnformatted(it->text.c_str());
         }

@@ -2960,11 +2960,14 @@ public:
     void notify(std::string message, bool error = false);
     // Notification history (ADR-1148): the last 200 notify() messages with their time, newest
     // last, for the status bar's Notifications popup. Unread counts what arrived since the
-    // popup was last opened (mark_notifications_read).
+    // popup was last opened (mark_notifications_read). A message that repeats the latest one
+    // (same text and severity) is grouped into it (ADR-1199): its count goes up and its time
+    // moves to the newest repeat, so a burst of identical messages takes one row.
     struct Notification {
         std::string text;
         bool error{false};
         std::chrono::system_clock::time_point at{};
+        std::uint32_t count{1};
     };
     [[nodiscard]] const std::deque<Notification>& notifications() const noexcept { return notifications_; }
     [[nodiscard]] std::size_t unread_notifications() const noexcept { return unread_notifications_; }

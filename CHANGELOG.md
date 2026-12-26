@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: repeats of the latest notification are grouped into one row with a count, so a burst of identical messages no longer pushes the history out (ADR-1199).
 - Removed: Android support (ADR-1198). The Gradle project (`platforms/android`), the Android app and benchmark (`apps/android`), Studio's Run on Android Device window, the `android` export target and texture preview, and the Android CI job are gone. Gamut targets desktop (Linux, Windows, macOS) and the Web.
 - Removed: the project website, internal planning and audit documents, and stale screenshots; the README follows the layout of established open source engines.
 - Dialogue: conditions, `<<set>>` values and `{interpolations}` are compiled once per runner instead of re-parsed on every evaluation (ADR-1197).
