@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Regenerates engine/player/src/gamut_icon_png.inc (the default window icon, ADR-0433) and
-assets/brand/gamut.ico (the Windows executable icon) from the brand PNGs."""
+"""Regenerates engine/player/src/gamut_icon_png.inc, the player's default window icon, from
+assets/brand/png/gamut-icon-192.png. Run it after tools/brand/build.py."""
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -14,13 +14,6 @@ def main() -> None:
         "// SPDX-License-Identifier: Apache-2.0\n"
         "// Generated from assets/brand/png/gamut-icon-192.png (the default window icon, ADR-0433).\n"
         "// Regenerate: python3 tools/brand/embed_icon.py\n" + ",\n".join(lines) + "\n")
-    try:
-        from PIL import Image
-    except ImportError:
-        print("Pillow not installed: gamut.ico not regenerated")
-        return
-    src = Image.open(ROOT / "assets/brand/png/gamut-icon-1024.png").convert("RGBA")
-    src.save(ROOT / "assets/brand/gamut.ico", sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)])
 
 
 if __name__ == "__main__":
