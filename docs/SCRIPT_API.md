@@ -82,3 +82,9 @@ the version the change needs. To change the API:
 4. `gamut script-api --check engine/script/api` (or the test) must pass.
 
 Removing a symbol is a major version: also document the port in the CHANGELOG.
+
+To retire a library function or Entity method, deprecate it first (ADR-1187): add an entry
+(symbol, the API version, the replacement and an optional note) to the list in
+`engine/script/src/api.cpp`. The symbol keeps working, the Studio Script Editor warns on every
+line that names it, and the running game logs one warning per VM with the script and line the
+first time it is called. Remove it only in the next major version.

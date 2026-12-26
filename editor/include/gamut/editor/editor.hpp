@@ -3208,6 +3208,8 @@ private:
     int debug_source_line_{0};         // highlighted (the stop line), 0 = none
     bool debug_source_scroll_{false};
     std::vector<std::string> debug_watches_;
+    std::string debug_edit_text_;  // Variables tab "Set" popup (ADR-1188)
+    std::string debug_edit_error_;
     std::string debug_watch_input_, debug_eval_input_, debug_eval_result_;
     std::unique_ptr<physics::PhysicsWorld> play_physics_; // fresh per play session
     std::unique_ptr<animation::AnimationSystem> play_animation_; // fresh per play session

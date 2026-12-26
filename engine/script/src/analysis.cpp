@@ -2,6 +2,7 @@
 // Script analysis for the Studio Script Editor (ADR-0978): the Luau parser's full error list,
 // Gamut-specific warnings from an AST walk, the outline, and completions.
 #include "gamut/script/analysis.hpp"
+#include "gamut/script/api.hpp"
 
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
@@ -194,11 +195,16 @@ public:
 
     bool visit(Luau::AstExprIndexName* node) override {
         if (collecting || !has_api_) return true;
+        // x:old_method(...) — the receiver's type is unknown, so any method call of a deprecated
+        // Entity method's name warns (scripts rarely reuse engine method names on their tables).
+        if (node->op == ':')
+            if (const ApiDeprecation* d = deprecated(std::string("Entity:") + node->index.value)) warn(node->indexLocation, deprecation_message(*d));
         auto* g = node->expr->as<Luau::AstExprGlobal>();
         if (!g) return true;
         const std::string lib = g->name.value;
         if (assigned_globals.contains(lib)) return true; // the script replaced or extended it
         const std::string member = node->index.value;
+        if (const ApiDeprecation* d = deprecated(lib + "." + member)) warn(node->indexLocation, deprecation_message(*d));
         if (auto it = api_.libraries.find(lib); it != api_.libraries.end()) {
             if (!it->second.contains(member)) {
                 const std::string guess = closest(member, it->second, typo_budget(member));
@@ -227,6 +233,12 @@ public:
     }
 
 private:
+    const ApiDeprecation* deprecated(const std::string& symbol) const {
+        for (const ApiDeprecation& d : api_deprecations())
+            if (d.symbol == symbol) return &d;
+        return nullptr;
+    }
+
     bool known_global(const std::string& name) const {
         if (assigned_globals.contains(name) || api_.globals.contains(name) || api_.libraries.contains(name)) return true;
         const auto& b = luau_builtin_globals();

@@ -379,12 +379,14 @@ bool DapSession::handle(const json::Value& request) {
     }
     if (command == "setVariable") {
         const int ref = static_cast<int>(args["variablesReference"].as_int());
-        if (!stop_ || ref <= 0 || ref > kTableBase) {
-            respond(request, false, json::Value::object(), "only locals and upvalues of a stopped frame can be set");
+        if (!stop_ || ref <= 0) {
+            respond(request, false, json::Value::object(), "only variables of a stopped script can be set");
             return true;
         }
-        const auto frame = static_cast<std::size_t>((ref - 1) / 2);
-        auto v = stop_->set_variable(frame, args["name"].as_string_or(""), args["value"].as_string_or("nil"));
+        // Table entries (ADR-1188) evaluate their new value in the innermost frame.
+        auto v = ref > kTableBase ? stop_->set_child(ref - kTableBase, args["name"].as_string_or(""), args["value"].as_string_or("nil"))
+                                  : stop_->set_variable(static_cast<std::size_t>((ref - 1) / 2), args["name"].as_string_or(""),
+                                                        args["value"].as_string_or("nil"));
         if (!v) {
             respond(request, false, json::Value::object(), v.error().message);
             return true;

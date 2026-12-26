@@ -181,6 +181,7 @@ void open_gamut_libs(lua_State* L) {
                                 {nullptr, nullptr}};
     for (const luaL_Reg* f = methods; f->name; ++f) {
         push_native(L, f->func, f->name);
+        wrap_if_deprecated(L, std::string("Entity:") + f->name);
         lua_setfield(L, -2, f->name);
     }
     lua_setreadonly(L, -1, 1);

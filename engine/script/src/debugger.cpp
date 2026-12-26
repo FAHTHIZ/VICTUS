@@ -374,6 +374,59 @@ Result<DebugVariable> DebugStop::set_variable(std::size_t frame, std::string_vie
     return v;
 }
 
+Result<DebugVariable> DebugStop::set_child(int reference, std::string_view name, std::string_view expression, std::size_t frame) {
+    if (reference <= 0 || static_cast<std::size_t>(reference) > impl_->refs.size())
+        return make_error(ErrorCode::InvalidArgument, "no such table");
+    if (frame >= impl_->levels.size()) return make_error(ErrorCode::InvalidArgument, "no such frame");
+    lua_State* L = impl_->L;
+    lua_rawcheckstack(L, 6);
+    lua_getref(L, impl_->refs[static_cast<std::size_t>(reference - 1)]);
+    const int t = lua_gettop(L);
+    if (!lua_istable(L, t)) {
+        lua_pop(L, 1);
+        return make_error(ErrorCode::InvalidArgument, "not a table");
+    }
+    if (lua_getreadonly(L, t)) {
+        lua_pop(L, 1);
+        return make_error(ErrorCode::InvalidArgument, "the table is read-only");
+    }
+    // Find the key whose display name (as children() shows it) matches.
+    bool found = false;
+    lua_pushnil(L);
+    while (lua_next(L, t) != 0) {
+        lua_pop(L, 1); // value
+        const int kt = lua_type(L, -1);
+        const std::string shown = kt == LUA_TSTRING ? std::string(lua_tostring(L, -1)) : "[" + plain_text(L, -1) + "]";
+        if (shown == name && kt != LUA_TTABLE && kt != LUA_TFUNCTION && kt != LUA_TUSERDATA && kt != LUA_TTHREAD) {
+            found = true;
+            break; // key stays on the stack
+        }
+    }
+    if (!found) {
+        // A new string field, or a new numeric index written as [n].
+        if (name.size() > 2 && name.front() == '[' && name.back() == ']') {
+            const std::string inner(name.substr(1, name.size() - 2));
+            char* end = nullptr;
+            const double n = std::strtod(inner.c_str(), &end);
+            if (end == inner.c_str() || *end) {
+                lua_pop(L, 1);
+                return make_error(ErrorCode::InvalidArgument, std::format("cannot name the key {}", name));
+            }
+            lua_pushnumber(L, n);
+        } else {
+            lua_pushlstring(L, name.data(), name.size());
+        }
+    }
+    if (auto st = impl_->eval_push(expression, frame); !st) {
+        lua_settop(L, t - 1);
+        return st.error();
+    }
+    DebugVariable v = impl_->describe(std::string(name), -1);
+    lua_rawset(L, t);
+    lua_pop(L, 1);
+    return v;
+}
+
 // ---- hooks --------------------------------------------------------------------------------------
 
 namespace {
