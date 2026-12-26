@@ -12016,3 +12016,19 @@ with the other grid preferences as `grid.plane`.
 **Consequences:** Only one plane is drawn at a time, always through the world origin (no custom
 plane offset or local-space grid), and snapping is still the gizmo's Move step, not a snap to the
 displayed plane.
+
+### ADR-1209: Viewport icons for triggers, decals, fog volumes and splines
+
+**Status:** Accepted
+
+**Context:** Viewport icons (ADR-1146) covered lights, cameras, sound sources, particle emitters
+and reflection probes. A decal, fog volume, spline or trigger placed without a mesh was only
+visible as a wire shape while selected and could only be picked from the Hierarchy.
+
+**Decision:** These four components get icons too (target, texture, fog and graph glyphs; the
+trigger tinted green), but only on entities with no MeshRendererComponent or SpriteComponent:
+a visible trigger cube or a decal on a mesh is already clickable, and an icon over it would only
+hide the object. The earlier five kinds keep priority, in the same order.
+
+**Consequences:** Still one icon per entity and no per-script or custom-component icons; icons
+remain an overlay without depth testing (ADR-1146).
