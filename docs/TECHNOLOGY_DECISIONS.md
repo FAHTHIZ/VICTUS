@@ -12226,4 +12226,13 @@ stop inside the baker would free it sooner.
 **Decision:** Arrays of two to four numbers with the same length in base, ours and theirs merge per component: each axis takes the side that changed it. If either side changed one axis to a different value than the other side, the whole vector is a conflict, as before, so a half-merged position never appears silently. Four-component arrays of unit length on all three sides are taken to be quaternions and stay whole, because mixing components of two rotations gives a rotation neither person made.
 
 **Consequences:** Moving, scaling or recolouring the same object on two branches merges cleanly when the edits are on different axes. Unit-length colours with four channels are treated like rotations and still conflict whole; that is rare and the old behaviour.
+### ADR-1224: Find in Files searches off the main thread
+
+**Status:** Accepted
+
+**Context:** The Find in Files panel (ADR-1144) ran the search when Enter was pressed and held the frame until every file had been read. On a large project, or with a regular expression, Studio froze for seconds.
+
+**Decision:** The panel starts the search with `std::async` on a copy of its options and the project root, then checks for the result every frame. While it runs, the panel shows the elapsed time and a Cancel button. A new search or Cancel moves the running one to an abandoned list. The search only reads files, so it can finish unseen; the list is cleared as searches finish, and Studio waits for any that are left when it closes. `run_find_in_files` stays synchronous for scripts, tests and Replace All, and abandons a background search first so that a late result cannot overwrite its own.
+
+**Consequences:** Typing, the viewport and play mode keep running during a long search. Cancel does not stop the file reads, so a cancelled search still uses a core until it ends. `text_search::Options` has no cancel token, which keeps the core library's interface unchanged.
 
