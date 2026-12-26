@@ -12,6 +12,7 @@
 #include "gamut/animation/ik.hpp"
 #include "gamut/animation/eyes.hpp"
 #include "gamut/animation/expression.hpp"
+#include "gamut/animation/face_performance.hpp"
 #include "gamut/animation/lipsync.hpp"
 #include "gamut/animation/spring_bone.hpp"
 #include "gamut/animation/sprite.hpp"
@@ -311,6 +312,7 @@ struct AnimationStats {
     SpringBoneStats springs; // secondary motion after IK (spring_bone.hpp, ADR-0263)
     ExpressionStats expression; // emotions and reactions, first face layer (expression.hpp, ADR-0364)
     EyesStats eyes;       // blinking, gaze and head-eye coordination before springs (eyes.hpp, ADR-0362)
+    FacePerformanceStats face_performance; // captured face weights after Eyes (face_performance.hpp, ADR-1165)
     LipSyncStats lipsync; // mouth shapes from typed lines and voice, applied last (lipsync.hpp, ADR-0349)
     MotionMatchingStats motion_matching; // pose-database locomotion (motion_matching.hpp, ADR-0366)
 };
