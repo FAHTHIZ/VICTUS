@@ -573,6 +573,20 @@ void Editor::draw_script_editor() {
             ImGui::Separator();
             if (ImGui::MenuItem("Find / Replace", "Ctrl+F")) e.OpenFindReplaceWindow();
             if (ImGui::MenuItem("Select Next Occurrence", "Ctrl+D")) e.AddNextOccurrence();
+            ImGui::Separator();
+            // These keys were always bound by the text editor; the menu makes them discoverable.
+            if (ImGui::MenuItem("Toggle Line Comment", "Ctrl+/")) e.ToggleComments();
+            if (ImGui::MenuItem("Indent", "Ctrl+]")) e.IndentLines();
+            if (ImGui::MenuItem("Outdent", "Ctrl+[")) e.DeindentLines();
+            if (ImGui::MenuItem("Move Lines Up", "Alt+Up")) e.MoveUpLines();
+            if (ImGui::MenuItem("Move Lines Down", "Alt+Down")) e.MoveDownLines();
+            if (ImGui::BeginMenu("Transform")) {
+                if (ImGui::MenuItem("Upper Case")) e.SelectionToUpperCase();
+                if (ImGui::MenuItem("Lower Case")) e.SelectionToLowerCase();
+                if (ImGui::MenuItem("Trim Trailing Whitespace")) e.StripTrailingWhitespaces();
+                if (ImGui::MenuItem("Tabs to Spaces")) e.TabsToSpaces();
+                ImGui::EndMenu();
+            }
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Go", cur != nullptr)) {

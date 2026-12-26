@@ -5146,6 +5146,17 @@ TEST_CASE("studio prefab mode: open a prefab on its own, save it, and go back to
         CHECK(shade);
     }
 
+    // The root's own Transform is saved too: new instances start from it.
+    stage.world().get<scene::Transform>(ed.prefab_stage_root())->scale = {2.0f, 2.0f, 2.0f};
+    REQUIRE(ed.save_prefab().ok());
+    {
+        const auto prefab = ed.load_prefab(*asset);
+        REQUIRE(prefab.ok());
+        const json::Value& scale = prefab->entities[0]["components"]["Transform"]["scale"];
+        REQUIRE(scale.size() == 3);
+        CHECK(scale[0].as_number() == doctest::Approx(2.0));
+    }
+
     // An unsaved edit is discarded by Back without saving.
     ed.rename(ed.prefab_stage_root(), "Renamed");
     REQUIRE(ed.close_prefab(false).ok());
@@ -5161,6 +5172,9 @@ TEST_CASE("studio prefab mode: open a prefab on its own, save it, and go back to
         CHECK(outer->world().get<scene::Name>(inst)->value != "Renamed");
     }
     CHECK(outer->size() == outer_entities + 2);
+    // A placed instance keeps its own placement when the prefab root's Transform changes.
+    REQUIRE_FALSE(outer->find(lamp2_id).is_null());
+    CHECK(outer->world().get<scene::Transform>(outer->find(lamp2_id))->scale.x == doctest::Approx(1.0f));
     h.frames(2);
 
     // Not a prefab: refused; reopening and closing with save works.
@@ -6544,6 +6558,19 @@ TEST_CASE("studio notification history: messages are kept with their time and un
     h.ed->clear_notifications();
     CHECK(h.ed->notifications().empty());
     h.frames(1);
+
+    // ADR-1212: a notification can carry one button; it runs from the history and status bar.
+    int runs = 0;
+    h.ed->notify("Exported the game", "Show in Folder", [&runs] { ++runs; });
+    CHECK(h.ed->notifications().back().action_label == "Show in Folder");
+    CHECK(h.ed->run_notification_action(0));
+    CHECK(runs == 1);
+    h.ed->notify("plain message");
+    CHECK_FALSE(h.ed->run_notification_action(0));
+    CHECK(h.ed->run_notification_action(1)); // the earlier one still has its button
+    CHECK(runs == 2);
+    CHECK_FALSE(h.ed->run_notification_action(10000));
+    h.frames(1);
 }
 
 TEST_CASE("studio script navigation: go to definition, references and rename (ADR-1149)") {
@@ -6858,4 +6885,91 @@ TEST_CASE("studio code font: JetBrains Mono installs and is monospace (ADR-1160)
     h.ed->set_panel_open(editor::Panel::Console, true);
     h.frames(3);
     CHECK(h.ed->panel_open(editor::Panel::ScriptEditor));
+}
+
+TEST_CASE("studio: Group puts the selection under a new parent in one undo step (ADR-1210)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Group", "Group", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const scene::Entity a = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity b = ed.create_entity(editor::Primitive::Sphere);
+    const scene::Entity child = ed.create_entity(editor::Primitive::Cube, a);
+    s.world().get<scene::Transform>(a)->position = {2, 0, 0};
+    s.world().get<scene::Transform>(b)->position = {0, 0, 4};
+    s.update_transforms();
+    const Uuid ia = s.uuid(a), ib = s.uuid(b), ic = s.uuid(child);
+    ed.select(a, false);
+    ed.select(b, true);
+    ed.select(child, true); // moves with its selected parent
+    const std::size_t undo_depth = ed.undo_stack().size();
+    const scene::Entity g = ed.group_selected();
+    REQUIRE_FALSE(g.is_null());
+    CHECK(ed.undo_stack().size() == undo_depth + 1);
+    CHECK(s.world().get<scene::Name>(g)->value == "Group");
+    CHECK(s.parent(s.find(ia)) == g);
+    CHECK(s.parent(s.find(ib)) == g);
+    CHECK(s.parent(s.find(ic)) == s.find(ia));
+    const math::Vec3 gp = s.world_matrix(g).transform_point({});
+    CHECK(gp.x == doctest::Approx(1.0f));
+    CHECK(gp.z == doctest::Approx(2.0f));
+    const math::Vec3 ap = s.world_matrix(s.find(ia)).transform_point({});
+    CHECK(ap.x == doctest::Approx(2.0f));
+    CHECK(ap.z == doctest::Approx(0.0f));
+    REQUIRE(ed.selection().size() == 1);
+    CHECK(ed.selection().front() == s.uuid(g));
+    h.frames(1);
+
+    const Uuid ig = s.uuid(g);
+    ed.undo();
+    CHECK(s.find(ig).is_null());
+    CHECK(s.parent(s.find(ia)).is_null());
+    CHECK(s.parent(s.find(ib)).is_null());
+    CHECK(s.world_matrix(s.find(ib)).transform_point({}).z == doctest::Approx(4.0f));
+    ed.redo();
+    REQUIRE_FALSE(s.find(ig).is_null());
+    CHECK(s.parent(s.find(ib)) == s.find(ig));
+    CHECK(s.world_matrix(s.find(ib)).transform_point({}).z == doctest::Approx(4.0f));
+}
+
+TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "LayoutA", "LayoutA", "empty").ok());
+    h.frames(2);
+    REQUIRE(h.ed->panel_open(editor::Panel::Console));
+    h.ed->set_panel_open(editor::Panel::Console, false);
+    h.frames(2);
+    h.ed->close_project();
+    const auto file = h.dir / "LayoutA" / ".gamut" / "workspace.json";
+    REQUIRE(sfs::exists(file));
+    {
+        auto text = fs::read_text(file);
+        REQUIRE(text);
+        auto doc = json::parse(text.value());
+        REQUIRE(doc);
+        CHECK_FALSE(doc.value()["ini"].as_string_or("").empty());
+        bool console = false;
+        const json::Value& ps = doc.value()["panels"];
+        for (std::size_t i = 0; i < ps.size(); ++i) console |= ps[i].as_string_or("") == "Console";
+        CHECK_FALSE(console);
+    }
+
+    // Another project keeps its own panels; reopening the first brings its workspace back.
+    REQUIRE(h.ed->create_project(h.dir / "LayoutB", "LayoutB", "empty").ok());
+    h.frames(2);
+    h.ed->set_panel_open(editor::Panel::Console, true);
+    h.frames(1);
+    h.ed->close_project();
+    REQUIRE(h.ed->open_project(h.dir / "LayoutA").ok());
+    h.frames(2);
+    CHECK_FALSE(h.ed->panel_open(editor::Panel::Console));
+    h.ed->close_project();
+    REQUIRE(h.ed->open_project(h.dir / "LayoutB").ok());
+    h.frames(2);
+    CHECK(h.ed->panel_open(editor::Panel::Console));
 }

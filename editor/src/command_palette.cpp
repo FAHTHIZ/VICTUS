@@ -108,6 +108,7 @@ std::vector<EditorCommand> Editor::commands() {
     add("Edit: Undo", shortcuts_.label(ShortcutAction::Undo), undo_.can_undo(), [this] { undo(); });
     add("Edit: Redo", shortcuts_.label(ShortcutAction::Redo), undo_.can_redo(), [this] { redo(); });
     add("Edit: Duplicate Selected", shortcuts_.label(ShortcutAction::Duplicate), !selection_.empty(), [this] { duplicate_selected(); });
+    add("Edit: Group Selected", shortcuts_.label(ShortcutAction::GroupSelected), !selection_.empty(), [this] { (void)group_selected(); });
     add("Edit: Delete Selected", shortcuts_.label(ShortcutAction::Delete), !selection_.empty(), [this] { delete_selected(); });
     add("Edit: Frame Selected", shortcuts_.label(ShortcutAction::FrameSelected), !selection_.empty(), [this] { frame_selected(); });
     add("Edit: Drop to Floor", shortcuts_.label(ShortcutAction::DropToFloor), !selection_.empty() && play_state_ == PlayState::Editing, [this] { drop_to_floor(); });

@@ -12032,3 +12032,72 @@ hide the object. The earlier five kinds keep priority, in the same order.
 
 **Consequences:** Still one icon per entity and no per-script or custom-component icons; icons
 remain an overlay without depth testing (ADR-1146).
+
+### ADR-1210: Group the selection under a new parent
+
+**Status:** Accepted
+
+**Context:** Tidying a scene meant creating an empty object, moving it to the right place and
+dragging every object onto it one by one in the Hierarchy. Unity has Create Empty Parent
+(Ctrl+Shift+G), Godot Reparent to New Node and Blender Ctrl+G.
+
+**Decision:** Edit > Group, the Hierarchy right-click menu, the command search and Ctrl+Shift+G
+(Ctrl+G in the Blender keymap) put the selected objects under a new empty "Group" placed at their
+average world position. Objects keep their world placement; selected descendants of selected
+objects stay under their own parents. When every object shares a parent the group goes there, in
+the first object's place in the list; otherwise it goes to the scene root. The whole change is
+one undo step and the group ends up selected, ready to rename. The Script Editor's Edit menu now
+also lists the line commands the text editor already had keys for (toggle comment, indent,
+outdent, move lines, case changes).
+
+**Consequences:** The group is always a plain entity named "Group" with no rotation; there is no
+"ungroup" (Unparent on each child does it).
+
+### ADR-1211: Panels and docking remembered per project
+
+**Status:** Accepted
+
+**Context:** Open panels, the layout preset and dock positions were one Studio-wide workspace.
+Someone switching between a 2D game that lives in the Tilemap and Sprite panels and a 3D game laid
+out for lighting had to rearrange Studio each time, unlike Unreal, which keeps the layout with
+each project's saved config.
+
+**Decision:** Each project keeps its workspace in `.gamut/workspace.json` (ignored by git like
+the rest of `.gamut`): the layout preset, the open panels and the ImGui docking text. It is written
+when the open panels change, when the project closes and when Studio quits, and restored when the
+project opens. A project without one starts with the Studio-wide workspace, which is still saved
+as before. Named layouts stay Studio-wide so they can be used in every project.
+
+**Consequences:** Moving a dock splitter alone is saved when the project closes or Studio quits;
+a crash in between loses that change but nothing else.
+
+### ADR-1212: Notification buttons
+
+**Status:** Accepted
+
+**Context:** After an export, a diagnostics bundle or a saved profiler trace, Studio named the
+file in a notification and the user had to find the folder by hand. VS Code, Unity and Unreal
+toasts carry a button for the obvious next step.
+
+**Decision:** A notification may carry one labelled action. It shows as a small button beside
+the message in the status bar while the message is fresh, and beside its row in the
+Notifications history for as long as the row is kept. `notify_file` is the common case: Show in
+Folder for the written file. Exports, diagnostics bundles, memory snapshots, profiler traces and
+heightmap exports use it.
+
+**Consequences:** One action per notification; the history is still in memory only, so buttons
+do not survive a restart.
+
+### ADR-1213: Prefab mode saves the root Transform
+
+**Status:** Accepted
+
+**Context:** Prefab mode (ADR-0577) dropped any change to the root's own Transform on save, so
+a prefab that should spawn rotated or scaled had to be fixed on every instance.
+
+**Decision:** Saving in prefab mode writes the root's Transform from the stage into the prefab.
+Instances already placed in scenes keep their own placement, which is always an instance
+override, as in Unity; new instances start from the saved rotation and scale.
+
+**Consequences:** Changing the root's scale in prefab mode does not resize existing instances;
+set theirs by hand (or place them again) to pick up the new one.

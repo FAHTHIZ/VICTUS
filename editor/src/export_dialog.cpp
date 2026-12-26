@@ -180,9 +180,8 @@ void Editor::poll_export() {
     if (r) {
         export_report_ = std::move(r).value();
         complete_guide_step(GuideStep::Export);
-        notify(std::format("Exported the game to {}", export_report_->executable.empty()
-                                                           ? export_report_->pack.parent_path().string()
-                                                           : export_report_->executable.parent_path().string()));
+        const fs::Path out = export_report_->executable.empty() ? export_report_->pack : export_report_->executable;
+        notify_file(std::format("Exported the game to {}", out.parent_path().string()), out);
     } else {
         export_error_ = r.error().message;
         notify("export failed: " + export_error_, true);

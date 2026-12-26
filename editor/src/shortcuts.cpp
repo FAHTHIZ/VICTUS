@@ -30,6 +30,7 @@ constexpr ShortcutInfo kShortcuts[] = {
     {ShortcutAction::ZoomReset, "ui.zoom_reset", "Default interface size", "View", "Ctrl+0", ""},
     {ShortcutAction::Help, "help", "Help", "View", "F2", ""},
     {ShortcutAction::FindInFiles, "find_in_files", "Find in files", "Edit", "Ctrl+Shift+F", ""},
+    {ShortcutAction::GroupSelected, "group_selected", "Group under a new parent", "Edit", "Ctrl+Shift+G", ""},
 };
 static_assert(std::size(kShortcuts) == static_cast<std::size_t>(ShortcutAction::Count));
 
@@ -240,6 +241,7 @@ constexpr PresetBinding kPresetBindings[] = {
     {"blender", "gizmo.rotate", "R", ""},
     {"blender", "gizmo.scale", "S", ""},
     {"blender", "play", "Ctrl+P", "Alt+P"},
+    {"blender", "group_selected", "Ctrl+G", "Ctrl+Shift+G"},
     {"unity", "step_frame", "Ctrl+Alt+P", "F6"},
     {"unity", "gizmo.space", "X", "T"},
     {"unity", "command_palette", "Ctrl+K", "Ctrl+Shift+P"},
