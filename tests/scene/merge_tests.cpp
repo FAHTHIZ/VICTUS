@@ -183,6 +183,37 @@ TEST_CASE("merge: vectors merge axis by axis, rotations stay whole") {
     CHECK_FALSE(merge(Value(), ours, theirs).clean());
 }
 
+TEST_CASE("merge: lists without an identity merge by position when no element changed twice") {
+    const Value base = parse(R"({"points": [[0, 0, 0], [1, 0, 0], [2, 0, 0]],
+        "keys": [{"t": 0, "v": 1}, {"t": 1, "v": 2}, {"t": 2, "v": 3}]})");
+    // Ours moves the first point and edits the last key; theirs moves the last point and the
+    // first key. Every position changed on one side only: clean.
+    const Value ours = parse(R"({"points": [[0, 1, 0], [1, 0, 0], [2, 0, 0]],
+        "keys": [{"t": 0, "v": 1}, {"t": 1, "v": 2}, {"t": 2, "v": 9}]})");
+    const Value theirs = parse(R"({"points": [[0, 0, 0], [1, 0, 0], [2, 0, 5]],
+        "keys": [{"t": 0, "v": 7}, {"t": 1, "v": 2}, {"t": 2, "v": 3}]})");
+    MergeResult r = merge(base, ours, theirs);
+    CHECK(r.clean());
+    CHECK(r.merged["points"] == parse("[[0, 1, 0], [1, 0, 0], [2, 0, 5]]"));
+    CHECK(r.merged["keys"] == parse(R"([{"t": 0, "v": 7}, {"t": 1, "v": 2}, {"t": 2, "v": 9}])"));
+
+    // A reorder on one side and an edit on the other touch the same position: one conflict on
+    // the whole list, holding ours, never a mix of the two orders.
+    const Value swapped = parse(R"({"points": [[1, 0, 0], [0, 0, 0], [2, 0, 0]],
+        "keys": [{"t": 0, "v": 1}, {"t": 1, "v": 2}, {"t": 2, "v": 3}]})");
+    const Value edited = parse(R"({"points": [[0, 0, 4], [1, 0, 0], [2, 0, 0]],
+        "keys": [{"t": 0, "v": 1}, {"t": 1, "v": 2}, {"t": 2, "v": 3}]})");
+    MergeResult c = merge(base, swapped, edited);
+    REQUIRE(c.conflicts.size() == 1);
+    CHECK(c.conflicts[0].path == "points");
+    CHECK(c.merged["points"] == swapped["points"]);
+
+    // An added point is a length change: still one conflict when the other side edited the list.
+    const Value longer = parse(R"({"points": [[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0]],
+        "keys": [{"t": 0, "v": 1}, {"t": 1, "v": 2}, {"t": 2, "v": 3}]})");
+    CHECK_FALSE(merge(base, longer, edited).clean());
+}
+
 TEST_CASE("merge: an entity edited on one side and deleted on the other is kept and reported") {
     const Value base = parse(kBase);
     Value ours = base;

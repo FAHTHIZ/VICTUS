@@ -13,6 +13,9 @@
 //  - vectors of two to four numbers (`position`, `scale`, colours) merge axis by axis, so moving
 //    an object along X on one side and along Z on the other is clean; unit quaternions
 //    (`rotation`) stay whole, since mixing two rotations' components makes a third;
+//  - lists of objects or lists without an identity (spline points, keys, polygon rings) merge
+//    by position when neither side added or removed an element and no element changed on both
+//    sides; otherwise the list is one conflict, so a reorder is never mixed with an edit;
 //  - every other value (numbers, longer number lists, mixed arrays) is atomic: if both sides
 //    changed it to different values, that is a conflict.
 // Arrays whose elements have a `parent` reference are re-ordered stably so parents come before

@@ -12257,3 +12257,13 @@ stop inside the baker would free it sooner.
 
 **Consequences:** On a shared network the link can be locked with one flag and no Studio change. A plain viewer cannot tell an encrypted player from a missing one, so its status adds a hint after the five-second handshake timeout; a wrong password is reported as such. Because the key is not pinned, someone who can intercept and change traffic on the network and knows the password could impersonate the player; the link protects against strangers, not against a compromised network. Studio has no password field yet and reads the environment variable.
 
+### ADR-1227: Lists without an identity merge by position
+
+**Status:** Accepted
+
+**Context:** `gamut merge` (ADR-0578) matches list elements by an identity field. Lists that have none, such as spline points, curve keys, polygon rings and path waypoints, were one value: two people editing different points of one spline got a conflict.
+
+**Decision:** A list of objects or lists with the same length in base, ours and theirs merges by position when no position was changed by both sides (to different values). Each position takes the side that changed it. A length change, or one position edited on both sides, keeps the old behaviour: one conflict on the whole list. A reorder on one side looks like edits at every moved position, so it can only merge cleanly when the other side left those positions alone; a reorder is never stitched together with an edit. Lists of plain numbers longer than four (matrices, UV sets) stay atomic.
+
+**Consequences:** Edits to different points or keys of one list merge. A position edited on both sides is not merged field by field even when the fields differ, because by position alone the merge cannot tell an edit from a reorder; that costs a conflict rather than a wrong result.
+

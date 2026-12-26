@@ -415,6 +415,36 @@ std::optional<Value> merge_vector(Ctx& ctx, const Value& b, const Value& o, cons
     return Value(std::move(merged));
 }
 
+// Lists of objects or lists without an identity field (spline points, keys, polygon rings): when
+// no element was added or removed and no element was changed by both sides, each position takes
+// the side that changed it. Anything else (a length change, or one position edited on both sides,
+// which is also what a reorder against an edit looks like) is left to the caller as one conflict,
+// so a reordered list is never stitched together from two orders.
+std::optional<Value> merge_positional(Ctx& ctx, const Value& b, const Value& o, const Value& t) {
+    if (b.size() != o.size() || b.size() != t.size() || b.size() == 0) return std::nullopt;
+    const auto structured = [](const Value& v) {
+        return std::ranges::all_of(v.as_array(), [](const Value& e) { return e.is_object() || e.is_array(); });
+    };
+    if (!structured(b) || !structured(o) || !structured(t)) return std::nullopt;
+    for (std::size_t i = 0; i < b.size(); ++i)
+        if (!(o[i] == b[i]) && !(t[i] == b[i]) && !(o[i] == t[i])) return std::nullopt;
+    Array merged;
+    merged.reserve(b.size());
+    bool from_ours = false, from_theirs = false;
+    for (std::size_t i = 0; i < b.size(); ++i) {
+        if (t[i] == b[i] || o[i] == t[i]) {
+            from_ours = from_ours || !(o[i] == b[i]);
+            merged.push_back(o[i]);
+        } else {
+            from_theirs = true;
+            merged.push_back(t[i]);
+        }
+    }
+    if (from_ours) ++ctx.out.stats.changes_from_ours;
+    if (from_theirs) ++ctx.out.stats.changes_from_theirs;
+    return Value(std::move(merged));
+}
+
 Value merge_value(Ctx& ctx, const Value* b, const Value& o, const Value& t, const std::string& path) {
     if (o == t) return o;
     if (b && *b == o) {
@@ -431,6 +461,7 @@ Value merge_value(Ctx& ctx, const Value* b, const Value& o, const Value& t, cons
         if (b && unique_strings(b) && unique_strings(&o) && unique_strings(&t)) return merge_string_set(ctx, *b, o, t);
         if (b) {
             if (auto v = merge_vector(ctx, *b, o, t)) return std::move(*v);
+            if (auto v = merge_positional(ctx, *b, o, t)) return std::move(*v);
         }
     }
     return pick(ctx, b ? MergeConflictKind::BothChanged : MergeConflictKind::BothAdded, path, b, o, t);
