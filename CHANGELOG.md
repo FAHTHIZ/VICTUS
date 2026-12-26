@@ -9,6 +9,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+## [0.2.0-rc.2] - 2026-12-26
+
 - Build: glslang's generated parser compiles at `-O1` in optimised GCC and Clang builds (53 s to 11 s; run-time shader compiles unchanged at 0.57 s for every built-in shader).
 - Studio: JetBrains Mono (SIL OFL 1.1) for code and data (ADR-1160). The Script Editor, Console messages and command line, Data Table Editor cells and profiler and Frame Debugger timings use it; the Script Editor's caret and selection now line up with the text, which drifted under proportional Inter. The font ships with Studio only, not with exported games.
 - Studio: Curve Editor (ADR-1159). Assets > New Curve writes a starter `.vcurve` and double-clicking one opens it as a graph: every channel is drawn (dimmed where pre/post wrapping applies), keys of the active channel drag (Shift: time only, Ctrl: value only), double-click adds a key on the curve, the selected key's tangent handles set its slope (Alt breaks the tangent), right-click switches segment and tangent modes, and a key bar edits exact time, value and slopes. The toolbar adds, renames and removes channels (RGBA in one click), applies presets (linear, ease in/out, bell, step), sets wrap modes and frames the keys; edits have their own undo, Save writes the file a running game reloads, and Copy Lua copies the `curve.eval` call.
@@ -895,5 +897,6 @@ No Gamut version has been released yet. The first tagged release will be 0.2.0 (
 - Monocypher 4.0.2 → 4.0.3, which fixes a timing leak in Ed25519 signatures (used to sign `.vpak` packs).
 - Untrusted-input hardening for glTF, archives, project files and network packets is described in [SECURITY.md](SECURITY.md) and docs/THIRD_PARTY_AND_LICENSES.md (cgltf advisories are mitigated, not fixed upstream).
 
-[Unreleased]: https://github.com/FenXtD/gamut/compare/v0.2.0-rc.1...main
+[Unreleased]: https://github.com/FenXtD/gamut/compare/v0.2.0-rc.2...main
+[0.2.0-rc.2]: https://github.com/FenXtD/gamut/compare/v0.2.0-rc.1...v0.2.0-rc.2
 [0.2.0-rc.1]: https://github.com/FenXtD/gamut/commits/v0.2.0-rc.1
