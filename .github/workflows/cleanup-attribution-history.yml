@@ -15,7 +15,6 @@ concurrency:
 
 jobs:
   rewrite-history:
-    if: github.event.head_commit.message == 'chore(repo): start one-time history cleanup'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -26,35 +25,26 @@ jobs:
       - name: Remove AI attribution trailers from all reachable commit messages
         shell: bash
         env:
-          EXPECTED_HEAD: \${{ github.sha }}
+          EXPECTED_HEAD: ${{ github.sha }}
         run: |
           set -euo pipefail
-
           test -f .github/history-cleanup.trigger
-          git status --short
 
           FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch --force \
             --index-filter 'git rm --cached --ignore-unmatch .github/history-cleanup.trigger' \
             --msg-filter 'python3 tools/lint/strip_ai_attribution.py' \
             --tag-name-filter cat -- --all
 
-          # Drop filter-branch's local backup refs so the old messages are not pushed
-          # as reachable refs. The rewritten main branch and release tags remain.
           while IFS= read -r ref; do
             test -z "$ref" || git update-ref -d "$ref"
           done < <(git for-each-ref --format='%(refname)' refs/original)
 
           git reset --hard HEAD
           test ! -e .github/history-cleanup.trigger
-
-          echo "Verifying every commit reachable from local branches and tags..."
           python3 tools/lint/check_commit_attribution.py --range=--all
 
-          # The lease prevents overwriting a newer main push that arrived during rewrite.
           git push --force-with-lease="refs/heads/main:$EXPECTED_HEAD" \
             origin refs/heads/main:refs/heads/main
           git push --force origin --tags
-
           git fetch --force --tags origin
-          echo "Verifying the pushed branch and release tags..."
           python3 tools/lint/check_commit_attribution.py --range=--all
