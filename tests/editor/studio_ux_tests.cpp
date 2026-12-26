@@ -6415,6 +6415,24 @@ TEST_CASE("studio viewport icons: lights and cameras are drawn and clicked as ic
     h.ed->select(lamp, false);
     h.frames(2); // drawn, the selected one in the accent colour
 
+    // ADR-1209: a fog volume (no mesh) gets an icon; a cube that is also a trigger does not,
+    // since its mesh is already clickable.
+    const scene::Entity fog = h.ed->create_entity(editor::Primitive::FogVolume);
+    REQUIRE_FALSE(fog.is_null());
+    const scene::Entity cube = h.ed->create_entity(editor::Primitive::Cube);
+    s.world().add<script::TriggerComponent>(cube);
+    s.update_transforms();
+    const auto kind_of = [&](scene::Entity e) -> int {
+        for (const auto& ic : h.ed->viewport_icons(size))
+            if (ic.entity == s.uuid(e)) return static_cast<int>(ic.kind);
+        return -1;
+    };
+    CHECK(kind_of(fog) == static_cast<int>(editor::Editor::ViewportIconKind::FogVolume));
+    CHECK(kind_of(cube) == -1);
+    s.world().remove<scene::MeshRendererComponent>(cube);
+    CHECK(kind_of(cube) == static_cast<int>(editor::Editor::ViewportIconKind::Trigger));
+    h.frames(1);
+
     // Show > Icons off hides them all.
     h.ed->set_show_viewport_icons(false);
     CHECK(h.ed->viewport_icons(size).empty());

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Viewport icons (ADR-1146): lights, cameras, sound sources, particle emitters and reflection
-// probes have no mesh to see or click in the 3D edit viewport, so each gets a screen-space icon
-// (as in Unreal, Unity and O3DE) that shrinks with distance and selects its entity on click.
+// Viewport icons (ADR-1146, ADR-1209): lights, cameras, sound sources, particle emitters,
+// reflection probes, and triggers, decals, fog volumes and splines without a mesh have nothing
+// to see or click in the 3D edit viewport, so each gets a screen-space icon (as in Unreal, Unity
+// and O3DE) that shrinks with distance and selects its entity on click.
 #include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
 #include "gamut/audio/audio.hpp"
 #include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/spline.hpp"
 #include "gamut/particles/particles.hpp"
+#include "gamut/script/behaviours.hpp"
 #include "gamut/runtime/scene_view.hpp"
 #include "gamut/ui/style.hpp"
 
@@ -35,6 +38,10 @@ kit::Icon glyph(Editor::ViewportIconKind k) {
     case Editor::ViewportIconKind::Audio: return kit::Icon::Audio;
     case Editor::ViewportIconKind::Particles: return kit::Icon::Particles;
     case Editor::ViewportIconKind::ReflectionProbe: return kit::Icon::Globe;
+    case Editor::ViewportIconKind::Trigger: return kit::Icon::Focus;
+    case Editor::ViewportIconKind::Decal: return kit::Icon::Texture;
+    case Editor::ViewportIconKind::FogVolume: return kit::Icon::Fog;
+    case Editor::ViewportIconKind::Spline: return kit::Icon::Graph;
     }
     return kit::Icon::Entity;
 }
@@ -43,6 +50,7 @@ ImVec4 tint(Editor::ViewportIconKind k) {
     switch (k) {
     case Editor::ViewportIconKind::Light: return tk::kWarning; // as in the Hierarchy
     case Editor::ViewportIconKind::Camera: return tk::kInfo;
+    case Editor::ViewportIconKind::Trigger: return tk::kSuccess;
     default: return tk::kText;
     }
 }
@@ -64,6 +72,11 @@ std::vector<Editor::ViewportIcon> Editor::viewport_icons(math::Vec2 size) {
         else if (w.has<audio::AudioSourceComponent>(e)) kind = ViewportIconKind::Audio;
         else if (w.has<particles::ParticleEmitterComponent>(e)) kind = ViewportIconKind::Particles;
         else if (w.has<gameplay::ReflectionProbeComponent>(e)) kind = ViewportIconKind::ReflectionProbe;
+        else if (w.has<MeshRendererComponent>(e) || w.has<SpriteComponent>(e)) return; // clickable already
+        else if (w.has<script::TriggerComponent>(e)) kind = ViewportIconKind::Trigger;
+        else if (w.has<gameplay::DecalComponent>(e)) kind = ViewportIconKind::Decal;
+        else if (w.has<gameplay::FogVolumeComponent>(e)) kind = ViewportIconKind::FogVolume;
+        else if (w.has<gameplay::SplineComponent>(e)) kind = ViewportIconKind::Spline;
         else return;
         if (is_editor_hidden(e)) return;
         const math::Vec3 p = wt.matrix.transform_point({});

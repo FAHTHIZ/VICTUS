@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: triggers, decals, fog volumes and splines without a mesh get clickable viewport icons (ADR-1209).
 - Studio: the viewport grid can lie on the front or side plane; Auto stands it up in the Front, Back, Left and Right orthographic views (ADR-1208).
 - Studio: a short logo reveal (about 1.6 s) plays over the start screen when Studio is launched by hand. Any key or click skips to the fade; `--frames` and `--screenshot` runs never show it unless `--intro` is passed.
 - Samples: Monument, the new mark as a steel sculpture in a lake at sunset, built to show the sky, clouds, volumetric light and water in one frame.

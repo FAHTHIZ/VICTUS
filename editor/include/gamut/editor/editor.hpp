@@ -2709,7 +2709,11 @@ public:
     Result<text_search::ReplaceReport> replace_in_project(std::vector<std::string>* skipped = nullptr);
     // Viewport icons (ADR-1146): lights, cameras, sound sources, particle emitters and reflection
     // probes drawn as clickable icons in the 3D edit viewport, smaller with distance (Show > Icons).
-    enum class ViewportIconKind : std::uint8_t { Light, Camera, Audio, Particles, ReflectionProbe };
+    // ADR-1209: triggers, decals, fog volumes and splines too, when the entity has no mesh or
+    // sprite of its own to click.
+    enum class ViewportIconKind : std::uint8_t {
+        Light, Camera, Audio, Particles, ReflectionProbe, Trigger, Decal, FogVolume, Spline
+    };
     struct ViewportIcon {
         Uuid entity;
         ViewportIconKind kind{ViewportIconKind::Light};
