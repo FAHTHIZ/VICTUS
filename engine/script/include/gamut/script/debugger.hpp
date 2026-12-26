@@ -70,6 +70,12 @@ public:
     // Assigns the value of `expression` to a local or upvalue of the frame.
     [[nodiscard]] Result<DebugVariable> set_variable(std::size_t frame, std::string_view name,
                                                      std::string_view expression);
+    // Assigns the value of `expression` (evaluated in `frame`) to the entry `name` of a table
+    // listed by children(reference); `name` is the entry's name as children() shows it ("hp",
+    // "[3]", "[true]"). A raw set: __newindex is not called. Read-only tables are refused, and
+    // entries keyed by tables or functions cannot be named (ADR-1188).
+    [[nodiscard]] Result<DebugVariable> set_child(int reference, std::string_view name, std::string_view expression,
+                                                  std::size_t frame = 0);
 
     struct Impl;
     explicit DebugStop(Impl& impl) noexcept : impl_(&impl) {}

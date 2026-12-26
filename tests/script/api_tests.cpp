@@ -3,6 +3,8 @@
 // hosts refusing scripts written for an incompatible API. Also the CPU-time call budget.
 #include "gamut/core/fs.hpp"
 #include "gamut/core/json.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/script/analysis.hpp"
 #include "gamut/script/api.hpp"
 #include "gamut/script/script.hpp"
 
@@ -223,4 +225,33 @@ TEST_CASE("script api: Luau definitions declare every global, member and Entity 
         CHECK_MESSAGE(d.find(needle) != std::string::npos, s);
     }
     CHECK_FALSE(script::luau_definitions(json::Value::object()).ok());
+}
+
+TEST_CASE("script api: deprecated symbols warn in analysis and once per VM at run time") {
+    CHECK(script::deprecation_message({"scene.find", "1.3", "scene.get", "faster"}) ==
+          "scene.find is deprecated since API 1.3; use scene.get instead (faster)");
+    script::detail::ScopedApiDeprecations scoped({{"json.encode", "1.3", "json.write", ""}, {"Entity:attach", "1.3", "", ""}});
+    auto doc = script::describe_api();
+    REQUIRE(doc);
+    auto api = script::api_symbols(*doc);
+    REQUIRE(api);
+    const auto a = script::analyze_script("local s = json.encode(1)\nprint(s)\nlocal function f(e) e:attach(nil) end\nreturn f\n", *api);
+    const auto has = [&](std::string_view needle, int line) {
+        return std::ranges::any_of(a.diagnostics, [&](const script::ScriptDiagnostic& d) {
+            return d.line == line && d.severity == script::DiagnosticSeverity::Warning && d.message.find(needle) != std::string::npos;
+        });
+    };
+    CHECK(has("json.encode is deprecated since API 1.3; use json.write instead", 1));
+    CHECK(has("Entity:attach is deprecated", 3));
+
+    auto sink = std::make_shared<log::RingSink>();
+    log::logger().add_sink(sink);
+    auto host = script::ScriptHost::create({});
+    REQUIRE(host);
+    auto r = (*host)->eval("return json.encode(1) .. json.encode(2)");
+    log::logger().remove_sink(sink);
+    REQUIRE(r);
+    CHECK(r->as_string() == "12");
+    const auto records = sink->snapshot();
+    CHECK(std::ranges::count_if(records, [](const log::Record& x) { return x.message.find("json.encode is deprecated") != std::string::npos; }) == 1);
 }

@@ -11582,3 +11582,49 @@ that operator new does not already see in engine code, and is not portable.
 churn and leaks look the same. Small one-off allocations may be missed below the rate. The web
 build has no unwinder, so it records nothing. Frames past 24 and stacks beyond 4096 distinct
 ones are dropped (the latter counted in `dropped_allocation_samples`).
+
+### ADR-1187: Script API deprecation warnings
+
+**Status:** Accepted
+
+**Context:** The script API could only add symbols or break scripts in a major version; there
+was no way to tell game developers that a name is going away while it still works.
+
+**Decision:** A list of `ApiDeprecation` entries (symbol, since, replacement, note) in api.cpp,
+empty until something is retired. `analyze_script` warns on `lib.member` names and on
+`x:method` calls of a deprecated Entity method, so the Script Editor marks every use while
+typing. At run time `register_lib` and the Entity method table wrap each deprecated function in
+a closure that logs `script.luau:12: X is deprecated since API 1.3; use Y instead` once per VM
+(an upvalue flag) and then calls the original with all its arguments and results.
+`detail::ScopedApiDeprecations` swaps the list for tests.
+
+**Alternatives:** A `deprecated` field in the frozen snapshots: the snapshot format and every
+old snapshot would change for what is advice, not compatibility. Warning on every call: floods
+the console from `update`.
+
+**Consequences:** Entity properties, callbacks and functions registered outside `register_lib`
+are not covered. Method-call warnings cannot know the receiver's type, so a script table with a
+method of the same name also warns. `gamut check` does not run the analysis yet.
+
+### ADR-1188: Setting table entries from the script debugger
+
+**Status:** Accepted
+
+**Context:** A stopped script's locals and upvalues could be assigned over DAP, but not the
+fields of a table, and the Studio Script Debugger could not assign anything, so changing
+`self.health` while stopped meant an evaluate statement typed by hand.
+
+**Decision:** `DebugStop::set_child(reference, name, expression, frame)` finds the entry whose
+name matches how `children()` shows it ("hp", "[3]", "[true]"), evaluates the expression in the
+frame and stores it with `lua_rawset`. A name not in the table adds a string field, or a
+numeric index when written as `[n]`. DAP `setVariable` with a table reference calls it with the
+innermost frame. The Studio Variables tab gets a right-click "Set" popup on every local,
+upvalue and table entry (an expression box, errors shown in place).
+
+**Alternatives:** Assigning through `evaluate("t.x = ...")`: needs a name path to the table,
+which nested or upvalue-only tables lack, and runs `__newindex`, which may have side effects
+while the game is stopped.
+
+**Consequences:** Raw sets bypass proxies built on `__newindex`. Read-only tables (shared
+libraries, Entity method tables) are refused, and entries keyed by tables, functions or
+userdata cannot be named.

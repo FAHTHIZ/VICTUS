@@ -357,28 +357,55 @@ void Editor::draw_script_debugger() {
                     }
                     ImGui::EndListBox();
                 }
-                // Tables expand lazily through their references (depth-limited).
-                const std::function<void(const script::DebugVariable&, int)> row = [&](const script::DebugVariable& v, int depth) {
+                // Tables expand lazily through their references (depth-limited). Right-click a row
+                // to set it: locals and upvalues of the frame, or a table entry (ADR-1188).
+                // `parent` is the table reference holding the row, 0 for locals and upvalues.
+                const auto edit_menu = [&](const script::DebugVariable& v, int parent) {
+                    if (ImGui::BeginPopupContextItem("##set")) {
+                        if (ImGui::IsWindowAppearing()) debug_edit_text_ = v.type == "string" || v.reference ? "" : v.value;
+                        ImGui::TextUnformatted(std::format("Set {} to (a Luau expression)", v.name).c_str());
+                        ImGui::SetNextItemWidth(260);
+                        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+                        const bool enter = ImGui::InputText("##value", &debug_edit_text_, ImGuiInputTextFlags_EnterReturnsTrue);
+                        if (enter || ImGui::Button("Set")) {
+                            auto r = parent ? stop->set_child(parent, v.name, debug_edit_text_, debug_frame_)
+                                            : stop->set_variable(debug_frame_, v.name, debug_edit_text_);
+                            debug_edit_error_ = r ? std::string() : r.error().message;
+                            if (r) ImGui::CloseCurrentPopup();
+                        }
+                        if (!debug_edit_error_.empty()) ImGui::TextColored(tk::kDanger, "%s", debug_edit_error_.c_str());
+                        ImGui::EndPopup();
+                    }
+                };
+                const std::function<void(const script::DebugVariable&, int, int)> row = [&](const script::DebugVariable& v, int depth,
+                                                                                         int parent) {
                     const std::string text = std::format("{} = {}", v.name, v.value);
+                    const bool editable = v.type != "note" && v.name != "[metatable]";
+                    ImGui::PushID(v.name.c_str()); // stable across frames, unlike the temporary row
                     if (v.reference != 0 && depth < 8) {
-                        if (ImGui::TreeNode(&v, "%s", text.c_str())) {
+                        const bool open = ImGui::TreeNode("##t", "%s", text.c_str());
+                        if (editable) edit_menu(v, parent);
+                        if (ImGui::IsItemHovered() && !v.type.empty()) ImGui::SetTooltip("%s", v.type.c_str());
+                        if (open) {
                             for (const auto& child : stop->children(v.reference))
-                                row(child, depth + 1);
+                                row(child, depth + 1, v.reference);
                             ImGui::TreePop();
                         }
                     } else {
                         ImGui::BulletText("%s", text.c_str());
+                        if (editable) edit_menu(v, parent);
+                        if (ImGui::IsItemHovered() && !v.type.empty()) ImGui::SetTooltip("%s (right-click to set)", v.type.c_str());
                     }
-                    if (ImGui::IsItemHovered() && !v.type.empty()) ImGui::SetTooltip("%s", v.type.c_str());
+                    ImGui::PopID();
                 };
                 if (ImGui::TreeNodeEx("Locals", ImGuiTreeNodeFlags_DefaultOpen)) {
                     for (const auto& v : stop->locals(debug_frame_))
-                        row(v, 0);
+                        row(v, 0, 0);
                     ImGui::TreePop();
                 }
                 if (ImGui::TreeNodeEx("Upvalues")) {
                     for (const auto& v : stop->upvalues(debug_frame_))
-                        row(v, 0);
+                        row(v, 0, 0);
                     ImGui::TreePop();
                 }
             }

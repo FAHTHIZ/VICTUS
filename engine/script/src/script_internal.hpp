@@ -686,6 +686,9 @@ int entity_newindex(lua_State* L);
 int entity_eq(lua_State* L);
 int entity_tostring(lua_State* L);
 void register_lib(lua_State* L, const char* name, const luaL_Reg* fns);
+// Replaces the function on top of the stack with one that logs the ADR-1187 deprecation warning
+// once per VM, when `symbol` ("scene.find", "Entity:attach") is deprecated.
+void wrap_if_deprecated(lua_State* L, const std::string& symbol);
 int json_encode(lua_State* L);
 int json_decode(lua_State* L);
 bool editable(lua_State* L, int idx);

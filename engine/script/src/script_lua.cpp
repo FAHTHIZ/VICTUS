@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Script bindings: Lua VM helpers: allocation and time budget, JSON <-> Lua conversion, Entity userdata and its core methods, the json library.
 #include "script_internal.hpp"
+#include "gamut/script/api.hpp"
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -546,10 +547,40 @@ void push_native(lua_State* L, lua_CFunction fn, const char* name) {
     lua_pushcclosure(L, timed_native, name, 2);
 }
 
+namespace {
+// Upvalues: 1 the real function, 2 the deprecation message, 3 whether this VM has warned.
+int deprecated_call(lua_State* L) {
+    if (!lua_toboolean(L, lua_upvalueindex(3))) {
+        lua_pushboolean(L, 1);
+        lua_replace(L, lua_upvalueindex(3));
+        luaL_where(L, 1); // "script.luau:12: " (empty when called from native code)
+        GAMUT_LOG_WARN("script", "{}{}", lua_tostring(L, -1), lua_tostring(L, lua_upvalueindex(2)));
+        lua_pop(L, 1);
+    }
+    const int n = lua_gettop(L);
+    lua_pushvalue(L, lua_upvalueindex(1));
+    lua_insert(L, 1);
+    lua_call(L, n, LUA_MULTRET);
+    return lua_gettop(L);
+}
+} // namespace
+
+void wrap_if_deprecated(lua_State* L, const std::string& symbol) {
+    for (const ApiDeprecation& d : api_deprecations()) {
+        if (d.symbol != symbol) continue;
+        const std::string message = deprecation_message(d);
+        lua_pushlstring(L, message.data(), message.size());
+        lua_pushboolean(L, 0);
+        lua_pushcclosure(L, deprecated_call, symbol.c_str(), 3);
+        return;
+    }
+}
+
 void register_lib(lua_State* L, const char* name, const luaL_Reg* fns) {
     lua_newtable(L);
     for (const luaL_Reg* f = fns; f->name; ++f) {
         push_native(L, f->func, f->name);
+        wrap_if_deprecated(L, std::string(name) + "." + f->name);
         lua_setfield(L, -2, f->name);
     }
     lua_setglobal(L, name);

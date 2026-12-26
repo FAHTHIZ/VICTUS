@@ -29,6 +29,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace gamut::script {
 
@@ -81,6 +82,34 @@ struct ApiDiff {
 // The snapshot has no argument lists, so functions take `...any` and return `any`; a few Entity
 // properties with an obvious type (valid, name, id, grounded, parent) are typed.
 [[nodiscard]] Result<std::string> luau_definitions(const json::Value& snapshot);
+
+// Deprecations (ADR-1187). A deprecated symbol still works for the rest of its major version,
+// but the Studio Script Editor (analyze_script) warns where a script names it, and the running game logs
+// one warning per VM with the script line the first time it is called. Covers library functions
+// ("scene.find") and Entity methods ("Entity:find_child"); the list is empty until something is
+// deprecated. Removing a deprecated symbol is still a major version.
+struct ApiDeprecation {
+    std::string symbol;      // "scene.find", "Entity:find_child"
+    std::string since;       // API version it was deprecated in, "1.3"
+    std::string replacement; // "scene.get" (optional)
+    std::string note;        // why, or how to port (optional)
+};
+[[nodiscard]] const std::vector<ApiDeprecation>& api_deprecations();
+// "scene.find is deprecated since API 1.3; use scene.get instead (note)".
+[[nodiscard]] std::string deprecation_message(const ApiDeprecation& d);
+namespace detail {
+// Replaces the list for tests (and tools that preview a future deprecation); restored on scope exit.
+class ScopedApiDeprecations {
+public:
+    explicit ScopedApiDeprecations(std::vector<ApiDeprecation> list);
+    ~ScopedApiDeprecations();
+    ScopedApiDeprecations(const ScopedApiDeprecations&) = delete;
+    ScopedApiDeprecations& operator=(const ScopedApiDeprecations&) = delete;
+
+private:
+    std::vector<ApiDeprecation> saved_;
+};
+} // namespace detail
 
 // File name of the snapshot for `v` ("gamut_script_api_1.0.json").
 [[nodiscard]] std::string snapshot_file_name(ApiVersion v);

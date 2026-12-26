@@ -489,3 +489,41 @@ TEST_CASE("script errors name the script and method that failed") {
     CHECK(err.rfind(std::string(kPath) + ":update: ", 0) == 0);
     CHECK(err.find("boom 2") != std::string::npos);
 }
+
+TEST_CASE("script debugger: table entries can be set (ADR-1188)") {
+    Fixture fx;
+    int seen = 0;
+    fx.host->set_debug_handler([&seen](DebugStop& s) {
+        ++seen;
+        const auto locals = s.locals(0);
+        const auto* t = find(locals, "t");
+        REQUIRE(t);
+        REQUIRE(t->reference != 0);
+        if (seen == 1) {
+            auto x = s.set_child(t->reference, "x", "2 + 3");
+            REQUIRE(x.ok());
+            CHECK(x->value == "5");
+            const auto kids = s.children(t->reference);
+            const auto* list = find(kids, "list");
+            REQUIRE(list);
+            CHECK(s.set_child(list->reference, "[2]", "99").ok());
+            CHECK(s.set_child(t->reference, "z", "\"new\"").ok());          // a new field
+            CHECK(s.set_child(list->reference, "[4]", "40").ok());          // a new index
+            CHECK_FALSE(s.set_child(t->reference, "[not a key]", "1").ok()); // unnamed key
+            CHECK_FALSE(s.set_child(t->reference, "x", "+").ok());           // bad expression
+            CHECK_FALSE(s.set_child(9999, "x", "1").ok());
+        } else {
+            auto sum = s.evaluate("t.x + t.list[2] + t.list[4]");
+            REQUIRE(sum.ok());
+            CHECK(sum->value == "144");
+            auto z = s.evaluate("t.z");
+            REQUIRE(z.ok());
+            CHECK(z->value.find("new") != std::string::npos);
+        }
+        return StepAction::Continue;
+    });
+    fx.tick();
+    fx.host->set_breakpoints(kPath, {{.line = 11}, {.line = 12}});
+    fx.tick();
+    CHECK(seen == 2);
+}

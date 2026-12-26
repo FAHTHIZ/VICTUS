@@ -87,6 +87,31 @@ Status check_api_requirement(ApiVersion required, ApiVersion host) {
 
 std::string snapshot_file_name(ApiVersion v) { return std::format("gamut_script_api_{}.json", to_string(v)); }
 
+namespace {
+std::vector<ApiDeprecation>& deprecation_list() {
+    // Add entries here when a symbol is replaced (ADR-1187); keep them until the next major.
+    static std::vector<ApiDeprecation> list;
+    return list;
+}
+} // namespace
+
+const std::vector<ApiDeprecation>& api_deprecations() { return deprecation_list(); }
+
+std::string deprecation_message(const ApiDeprecation& d) {
+    std::string m = d.symbol + " is deprecated";
+    if (!d.since.empty()) m += " since API " + d.since;
+    if (!d.replacement.empty()) m += "; use " + d.replacement + " instead";
+    if (!d.note.empty()) m += " (" + d.note + ")";
+    return m;
+}
+
+namespace detail {
+ScopedApiDeprecations::ScopedApiDeprecations(std::vector<ApiDeprecation> list) : saved_(std::move(deprecation_list())) {
+    deprecation_list() = std::move(list);
+}
+ScopedApiDeprecations::~ScopedApiDeprecations() { deprecation_list() = std::move(saved_); }
+} // namespace detail
+
 Result<json::Value> describe_api() {
     HostOptions options;
     options.watch_files = false;
