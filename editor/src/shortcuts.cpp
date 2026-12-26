@@ -36,6 +36,9 @@ constexpr ShortcutInfo kShortcuts[] = {
     {ShortcutAction::SelectAll, "select_all", "Select all", "Edit", "Ctrl+A", ""},
     {ShortcutAction::InvertSelection, "invert_selection", "Invert selection", "Edit", "Ctrl+I", ""},
     {ShortcutAction::SelectSimilar, "select_similar", "Select similar (same mesh, prefab or sprite)", "Edit", "Shift+G", ""},
+    {ShortcutAction::Copy, "copy", "Copy selected objects", "Edit", "Ctrl+C", ""},
+    {ShortcutAction::Cut, "cut", "Cut selected objects", "Edit", "Ctrl+X", ""},
+    {ShortcutAction::Paste, "paste", "Paste objects", "Edit", "Ctrl+V", ""},
 };
 static_assert(std::size(kShortcuts) == static_cast<std::size_t>(ShortcutAction::Count));
 

@@ -1724,6 +1724,16 @@ public:
     // With Same Mesh") adds every pickable entity sharing the primary's prefab, mesh asset and
     // index (or primitive), sprite texture or light type. Each returns the new selection size.
     std::size_t select_all();
+    // Entity clipboard (ADR-1247): Ctrl+C / Ctrl+X / Ctrl+V. Copy puts the top-level selected
+    // subtrees (with world placement) on the system clipboard as "gamut.entities" JSON and in
+    // Studio; paste reads the system clipboard first, or `text` when given, and adds the objects
+    // with new UUIDs (references among them remapped) next to the selection, keeping their world
+    // transform, as one undo step. Cut is copy then delete. Each returns how many roots it handled.
+    std::size_t copy_selected();
+    std::size_t cut_selected();
+    std::size_t paste_entities(std::string_view text = {});
+    [[nodiscard]] std::string copy_selected_text();
+    [[nodiscard]] bool can_paste_entities() const;
     std::size_t invert_selection();
     std::size_t select_similar();
     // Selects pickable entities whose bounds centre projects inside the viewport-pixel rectangle
@@ -3774,6 +3784,7 @@ private:
     rhi::TextureHandle viewport_tex_;
     std::uint32_t viewport_w_{0}, viewport_h_{0}, forced_w_{0}, forced_h_{0};
     bool viewport_focused_{false};
+    std::string entity_clipboard_; // ADR-1247
     bool hierarchy_focused_{false}; // Ctrl+A / Ctrl+I select entities only from here or the viewport
     bool game_text_input_{false}; // platform text input started for a game text field in play mode
     math::Vec2 drag_origin_;

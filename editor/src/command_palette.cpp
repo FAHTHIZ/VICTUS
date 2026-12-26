@@ -124,6 +124,9 @@ std::vector<EditorCommand> Editor::commands() {
             project_.has_value() && play_state_ == PlayState::Editing, [this, i] { (void)store_selection_set(i); });
     }
     add("Edit: Clear Selection", {}, !selection_.empty(), [this] { clear_selection(); });
+    add("Edit: Copy", shortcuts_.label(ShortcutAction::Copy), !selection_.empty(), [this] { (void)copy_selected(); });
+    add("Edit: Cut", shortcuts_.label(ShortcutAction::Cut), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)cut_selected(); });
+    add("Edit: Paste", shortcuts_.label(ShortcutAction::Paste), play_state_ == PlayState::Editing, [this] { (void)paste_entities(); });
     add("Edit: Select All", shortcuts_.label(ShortcutAction::SelectAll), play_state_ == PlayState::Editing, [this] { (void)select_all(); });
     add("Edit: Invert Selection", shortcuts_.label(ShortcutAction::InvertSelection), play_state_ == PlayState::Editing, [this] { (void)invert_selection(); });
     add("Edit: Select Similar", shortcuts_.label(ShortcutAction::SelectSimilar), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)select_similar(); });

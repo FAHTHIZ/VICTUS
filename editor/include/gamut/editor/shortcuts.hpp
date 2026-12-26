@@ -46,6 +46,9 @@ enum class ShortcutAction : std::uint8_t {
     SelectAll,      // ADR-1246
     InvertSelection,
     SelectSimilar,
+    Copy, // ADR-1247
+    Cut,
+    Paste,
     Count
 };
 

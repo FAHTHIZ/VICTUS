@@ -927,6 +927,10 @@ void Editor::draw_menu_bar() {
         if (ImGui::MenuItem(u ? ("Undo " + u->label).c_str() : "Undo", shortcuts_.label(ShortcutAction::Undo).c_str(), false, editing && u)) undo();
         if (ImGui::MenuItem(r ? ("Redo " + r->label).c_str() : "Redo", shortcuts_.label(ShortcutAction::Redo).c_str(), false, editing && r)) redo();
         ImGui::Separator();
+        if (ImGui::MenuItem("Cut", shortcuts_.label(ShortcutAction::Cut).c_str(), false, editing && !selection_.empty())) (void)cut_selected();
+        if (ImGui::MenuItem("Copy", shortcuts_.label(ShortcutAction::Copy).c_str(), false, !selection_.empty())) (void)copy_selected();
+        if (ImGui::MenuItem("Paste", shortcuts_.label(ShortcutAction::Paste).c_str(), false, editing && can_paste_entities())) (void)paste_entities();
+        kit::tooltip("Paste next to the selection, in the same world place; works between scenes and Studio windows");
         if (ImGui::MenuItem("Duplicate", shortcuts_.label(ShortcutAction::Duplicate).c_str(), false, !selection_.empty())) duplicate_selected();
         if (ImGui::MenuItem("Delete", shortcuts_.label(ShortcutAction::Delete).c_str(), false, !selection_.empty())) delete_selected();
         if (ImGui::MenuItem("Group", shortcuts_.label(ShortcutAction::GroupSelected).c_str(), false, !selection_.empty())) group_selected();
@@ -3813,6 +3817,9 @@ void Editor::handle_shortcuts() {
         if (shortcut_pressed(ShortcutAction::SelectAll)) (void)select_all();
         if (shortcut_pressed(ShortcutAction::InvertSelection)) (void)invert_selection();
         if (!selection_.empty() && shortcut_pressed(ShortcutAction::SelectSimilar)) (void)select_similar();
+        if (!selection_.empty() && shortcut_pressed(ShortcutAction::Copy)) (void)copy_selected();
+        if (!selection_.empty() && shortcut_pressed(ShortcutAction::Cut)) (void)cut_selected();
+        if (shortcut_pressed(ShortcutAction::Paste)) (void)paste_entities();
     }
     if (!mouse_nav) camera_bookmark_shortcuts();
     if (!mouse_nav && editing) selection_set_shortcuts();

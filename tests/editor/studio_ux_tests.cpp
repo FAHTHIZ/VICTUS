@@ -7390,6 +7390,78 @@ TEST_CASE("studio: Select All, Invert Selection and Select Similar respect hidde
     CHECK(ed.undo_stack().size() == depth);
 }
 
+TEST_CASE("studio: copy, cut and paste objects keep world placement and get new ids (ADR-1247)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Clip", "Clip", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const scene::Entity shelf = ed.create_entity(editor::Primitive::Empty);
+    s.world().get<scene::Transform>(shelf)->position = {10, 0, 0};
+    const scene::Entity lamp = ed.create_entity(editor::Primitive::Cube, shelf);
+    ed.rename(lamp, "Lamp");
+    s.world().get<scene::Transform>(lamp)->position = {1, 2, 0};
+    const scene::Entity bulb = ed.create_entity(editor::Primitive::PointLight, lamp);
+    ed.rename(bulb, "Bulb");
+    const scene::Entity floor = ed.create_entity(editor::Primitive::Plane);
+    s.update_transforms();
+    const Uuid lamp_id = s.uuid(lamp);
+
+    ed.select(lamp, false);
+    ed.select(bulb, true); // inside the lamp: copied with it, not twice
+    const std::string text = ed.copy_selected_text();
+    REQUIRE_FALSE(text.empty());
+    CHECK(text.find("gamut.entities") != std::string::npos);
+    CHECK(ed.copy_selected() == 1);
+    CHECK(ed.can_paste_entities());
+
+    // Paste next to the floor (scene root): same world place, new ids, children along.
+    ed.select(floor, false);
+    const std::size_t depth = ed.undo_stack().size();
+    REQUIRE(ed.paste_entities(text) == 1);
+    CHECK(ed.undo_stack().size() == depth + 1);
+    REQUIRE(ed.selection().size() == 1);
+    const scene::Entity pasted = s.find(ed.selection()[0]);
+    REQUIRE_FALSE(pasted.is_null());
+    CHECK(s.uuid(pasted) != lamp_id);
+    CHECK(s.parent(pasted).is_null());
+    CHECK(s.world().get<scene::Name>(pasted)->value == "Lamp");
+    CHECK(s.world_matrix(pasted).transform_point({}).x == doctest::Approx(11.0f));
+    CHECK(s.world_matrix(pasted).transform_point({}).y == doctest::Approx(2.0f));
+    const auto kids = s.children(pasted);
+    REQUIRE(kids.size() == 1);
+    CHECK(s.world().get<scene::Name>(kids[0])->value == "Bulb");
+    CHECK(s.uuid(kids[0]) != s.uuid(bulb));
+    CHECK(s.world().get<scene::Name>(s.find(lamp_id))->value == "Lamp"); // the original is untouched
+    // Pasting again gives yet another copy.
+    const Uuid first_copy = s.uuid(pasted);
+    REQUIRE(ed.paste_entities(text) == 1);
+    const Uuid second_copy = ed.selection()[0];
+    CHECK(second_copy != first_copy);
+    ed.undo();
+    ed.undo();
+    CHECK(s.find(first_copy).is_null());
+    CHECK(s.find(second_copy).is_null());
+
+    // Cut removes it in one undo step; paste puts it back under the shelf's parent (root).
+    ed.select(s.find(lamp_id), false);
+    CHECK(ed.cut_selected() == 1);
+    CHECK(s.find(lamp_id).is_null());
+    ed.clear_selection();
+    REQUIRE(ed.paste_entities(text) == 1);
+    const scene::Entity back = s.find(ed.selection()[0]);
+    CHECK(s.world_matrix(back).transform_point({}).x == doctest::Approx(11.0f));
+    ed.undo(); // paste
+    ed.undo(); // cut
+    CHECK_FALSE(s.find(lamp_id).is_null());
+
+    // Not a clipboard: nothing happens.
+    CHECK(ed.paste_entities("{\"format\":\"something.else\"}") == 0);
+    CHECK(ed.paste_entities("not json") == 0);
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
