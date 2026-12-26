@@ -187,7 +187,7 @@ def main():
         "atmosphere_density": 1.3, "atmosphere_haze": 0.6, "atmosphere_intensity": 1.0, "atmosphere_tints_sun": True,
         "clouds": True, "cloud_coverage": 0.48, "cloud_density": 0.6, "cloud_bottom": 1600, "cloud_thickness": 1800,
         "cloud_size": 1.2, "cloud_detail": 0.6, "cloud_sun": 1.2, "cloud_ambient": 0.7, "cloud_anisotropy": 0.65,
-        "cloud_shadows": True, "cloud_distance": 30000,
+        "cloud_shadows": 0.9, "cloud_distance": 30000,
         "tonemapper": "agx", "exposure": 1.0, "exposure_compensation": 0.2, "auto_exposure": False,
         "saturation": 1.05, "contrast": 1.05, "vignette": 0.22, "bloom_intensity": 0.05, "bloom_threshold": 1.0,
         "film_grain": 0.02, "chromatic_aberration": 0.0,
@@ -195,7 +195,7 @@ def main():
         "fog": "exponential", "fog_density": 0.0035, "fog_color": [0.92, 0.66, 0.5, 1], "fog_from_sky": True,
         "volumetric_fog": True, "volumetric_density": 0.012, "volumetric_height": 0.0, "volumetric_falloff": 0.12,
         "volumetric_anisotropy": 0.75, "volumetric_distance": 120, "volumetric_sun": 1.4,
-        "volumetric_noise": 0.35, "volumetric_noise_scale": 0.08, "volumetric_temporal": True}})
+        "volumetric_noise": 0.35, "volumetric_noise_scale": 0.08, "volumetric_temporal": 0.9}})
 
     # The sculpture on its plinth, turned a little so its depth shows.
     yaw = -22.0
