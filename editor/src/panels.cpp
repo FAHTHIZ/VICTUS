@@ -944,6 +944,12 @@ void Editor::draw_menu_bar() {
         if (ImGui::MenuItem("Select Similar", shortcuts_.label(ShortcutAction::SelectSimilar).c_str(), false, editing && !selection_.empty()))
             (void)select_similar();
         kit::tooltip("Add every object that uses the same prefab, mesh, sprite or light type as the selected one");
+        if (ImGui::MenuItem("Previous Selection", shortcuts_.label(ShortcutAction::SelectionBack).c_str(), false,
+                            editing && can_step_selection_history(false)))
+            (void)selection_history_step(false);
+        if (ImGui::MenuItem("Next Selection", shortcuts_.label(ShortcutAction::SelectionForward).c_str(), false,
+                            editing && can_step_selection_history(true)))
+            (void)selection_history_step(true);
         if (ImGui::MenuItem("Select Parent", shortcuts_.label(ShortcutAction::SelectParent).c_str(), false, editing && !selection_.empty()))
             (void)select_parent();
         if (ImGui::MenuItem("Select Children", shortcuts_.label(ShortcutAction::SelectChildren).c_str(), false, editing && !selection_.empty()))
@@ -3815,6 +3821,7 @@ void Editor::draw_modals() {
 
 void Editor::handle_shortcuts() {
     const ImGuiIO& io = ImGui::GetIO();
+    if (play_state_ == PlayState::Editing) note_selection_history(); // ADR-1253: before any early return
     if (io.WantTextInput || shortcuts_blocked()) return; // a key being recorded in Preferences is not a command
     const bool editing = play_state_ == PlayState::Editing;
     if (shortcut_pressed(ShortcutAction::CommandPalette)) {
@@ -3883,6 +3890,8 @@ void Editor::handle_shortcuts() {
         if (!selection_.empty() && shortcut_pressed(ShortcutAction::SelectParent)) (void)select_parent();
         if (!selection_.empty() && shortcut_pressed(ShortcutAction::SelectChildren)) (void)select_children();
         if (!selection_.empty() && shortcut_pressed(ShortcutAction::ResetTransform)) (void)reset_selected_transform();
+        if (shortcut_pressed(ShortcutAction::SelectionBack)) (void)selection_history_step(false);
+        if (shortcut_pressed(ShortcutAction::SelectionForward)) (void)selection_history_step(true);
     }
     if (!mouse_nav) camera_bookmark_shortcuts();
     if (!mouse_nav && editing) selection_set_shortcuts();

@@ -1747,6 +1747,12 @@ public:
     // Reset Transform (Alt+R) sets the top-level selected objects' local position to 0, rotation to
     // identity and scale to 1 as one undo step. Each returns the selection size / objects reset.
     std::size_t select_parent();
+    // Selection history (ADR-1253): Studio calls note_selection_history() every frame, recording
+    // the previous selection whenever it changes (64 entries). selection_history_step() goes
+    // back (Alt+Left) or forward (Alt+Right), skipping deleted objects; returns false at the end.
+    void note_selection_history();
+    bool selection_history_step(bool forward);
+    [[nodiscard]] bool can_step_selection_history(bool forward) const noexcept;
     std::size_t select_children(bool whole_hierarchy = false);
     std::size_t reset_selected_transform();
     // Snap to Grid (ADR-1252): rounds each top-level selected object's world position to the
@@ -3779,6 +3785,8 @@ private:
     bool replay_diverged_{false};
     std::filesystem::path last_capture_;
     std::vector<Uuid> selection_;
+    std::vector<Uuid> selection_seen_;                                  // ADR-1253
+    std::vector<std::vector<Uuid>> selection_back_, selection_forward_; // ADR-1253
     EditorCamera camera_;
     [[nodiscard]] std::string camera_bookmark_scene_key() const;
     void camera_bookmark_shortcuts();

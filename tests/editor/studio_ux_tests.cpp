@@ -7721,6 +7721,54 @@ TEST_CASE("studio: Snap to Grid rounds world positions to the move step in one u
     ed.gizmo_settings().steps.translate = 0.5f;
 }
 
+TEST_CASE("studio: Alt+Left / Alt+Right step through earlier selections (ADR-1253)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "SelHist", "SelHist", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    const scene::Entity a = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity b = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity c = ed.create_entity(editor::Primitive::Cube);
+    const auto only = [&](scene::Entity e) { return ed.selection().size() == 1 && ed.is_selected(e); };
+    ed.select(a, false);
+    ed.note_selection_history();
+    ed.select(b, false);
+    ed.select(c, true); // {b, c} in the same frame is one entry
+    ed.note_selection_history();
+    ed.select(c, false);
+    h.frames(1); // Studio notes the change itself
+    CHECK_FALSE(ed.can_step_selection_history(true));
+
+    REQUIRE(ed.selection_history_step(false));
+    CHECK(ed.selection().size() == 2);
+    REQUIRE(ed.selection_history_step(false));
+    CHECK(only(a));
+    CHECK_FALSE(ed.selection_history_step(false)); // the start of the history
+    h.frames(1); // stepping is not itself recorded
+    REQUIRE(ed.selection_history_step(true));
+    CHECK(ed.selection().size() == 2);
+    REQUIRE(ed.selection_history_step(true));
+    CHECK(only(c));
+    CHECK_FALSE(ed.selection_history_step(true));
+
+    // A new selection ends the forward branch; deleted objects drop out of old entries.
+    REQUIRE(ed.selection_history_step(false)); // {b, c}
+    ed.select(a, false);
+    ed.note_selection_history();
+    CHECK_FALSE(ed.can_step_selection_history(true));
+    ed.select(b, false);
+    ed.delete_selected();
+    ed.note_selection_history();
+    ed.select(a, false);
+    ed.note_selection_history();
+    // Back: {b} is gone, so the step lands on {b, c} minus b.
+    while (ed.selection_history_step(false))
+        if (only(c)) break;
+    CHECK(only(c));
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

@@ -12507,3 +12507,9 @@ All of them work in world space through each object's parent, and are also in th
 **Decision:** `Editor::snap_selected_to_grid()` rounds each top-level selected object's world position to `GizmoSettings::steps.translate` on every axis (2D scenes keep z, their sorting depth), writing the matching local position under the parent, keeping rotation and scale, as one undo step. It lives in Edit > Transform and command search with no default key.
 **Consequences:** It snaps the pivot, not the bounds: a 1 m cube at the origin snaps its centre. Rotation and scale are not snapped.
 
+### ADR-1253: Selection history
+**Status:** Accepted
+**Context:** Clicking through a scene to inspect something loses the object you were working on; finding it again means searching the Hierarchy. IDEs (navigate back), browsers and Houdini's network editor keep a back / forward history; Unity and Unreal ship it as popular plug-ins.
+**Decision:** Each Studio frame in edit mode, `note_selection_history()` compares the selection with the last one seen and pushes the old one on a back stack (64 entries) when it changed, clearing the forward stack. `selection_history_step(forward)` pops the next entry, drops objects that no longer exist, skips entries that become empty or equal the current selection, and moves the current selection to the other stack. Alt+Left / Alt+Right (rebindable, viewport or Hierarchy focus), Edit menu and command search.
+**Consequences:** Changes within one frame are one entry; an empty selection is not an entry. History is per session and not saved; it is not tied to scenes, so entries from another scene are skipped as deleted.
+
