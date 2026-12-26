@@ -137,6 +137,7 @@ Status Editor::vcs_refresh() {
     vcs_stashes_loaded_ = false;
     vcs_commit_files_.clear();
     vcs_commit_diffs_.clear();
+    vcs_stash_new_files_.clear();
     if (!project_) {
         vcs_.reset();
         return make_error(ErrorCode::InvalidArgument, "no project open");
@@ -1127,9 +1128,42 @@ void Editor::draw_version_control_panel() {
                 ImGui::SameLine();
                 if (ImGui::SmallButton("Drop")) act = std::pair{z.index, 2};
                 kit::tooltip("Throws the stashed changes away");
+                ImGui::SameLine();
+                const bool open_now = vcs_stash_open_ == z.index;
+                if (ImGui::SmallButton(open_now ? "Hide" : "Show")) {
+                    vcs_stash_open_ = open_now ? std::nullopt : std::optional<std::size_t>(z.index);
+                    vcs_stash_file_.clear();
+                }
+                kit::tooltip("Preview the stashed changes before applying them");
+                if (open_now) {
+                    ImGui::Indent();
+                    const std::string ref = std::format("stash@{{{}}}", z.index);
+                    if (auto files = vcs_commit_files(ref); !files) {
+                        ImGui::TextColored(tk::kWarning, "%s", files.error().message.c_str());
+                    } else {
+                        for (const project::VcsCommitFile& f : *files) {
+                            const std::string label = std::format("{}  {}", f.status, f.path);
+                            if (ImGui::Selectable(label.c_str(), vcs_stash_file_ == f.path))
+                                vcs_stash_file_ = vcs_stash_file_ == f.path ? std::string() : f.path;
+                        }
+                        auto nf = vcs_stash_new_files_.find(z.index);
+                        if (nf == vcs_stash_new_files_.end()) {
+                            auto r = project::vcs_stash_untracked_files(project_->root(), z.index);
+                            nf = vcs_stash_new_files_.emplace(z.index, r ? std::move(*r) : std::vector<std::string>{}).first;
+                        }
+                        for (const std::string& n : nf->second) ImGui::TextColored(tk::kSuccess, "new  %s", n.c_str());
+                        if (files->empty() && nf->second.empty()) ImGui::TextColored(tk::kTextMuted, "No file changes.");
+                        if (!vcs_stash_file_.empty()) {
+                            if (auto ld = vcs_commit_diff(ref, vcs_stash_file_)) draw_line_diff(*ld, "##vcsstashlines");
+                            else ImGui::TextColored(tk::kWarning, "%s", ld.error().message.c_str());
+                        }
+                    }
+                    ImGui::Unindent();
+                }
                 ImGui::PopID();
             }
             if (act) {
+                vcs_stash_open_.reset();
                 if (act->second == 2) {
                     if (Status s = vcs_stash_drop(act->first); !s) {
                         vcs_message_ = s.error().message;

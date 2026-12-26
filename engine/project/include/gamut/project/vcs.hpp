@@ -165,6 +165,9 @@ struct VcsStashApply {
 // Applies stash@{index} to the work tree; `pop` also drops it when it applied cleanly. Refused
 // while tracked files have uncommitted changes, so a conflict never mixes with unsaved work.
 [[nodiscard]] Result<VcsStashApply> vcs_stash_apply(const fs::Path& root, std::size_t index, bool pop);
+// New (untracked) files stash@{index} holds (ADR-1185); its tracked changes preview with
+// vcs_commit_files / vcs_commit_diff on "stash@{index}".
+[[nodiscard]] Result<std::vector<std::string>> vcs_stash_untracked_files(const fs::Path& root, std::size_t index);
 // Throws stash@{index} away.
 [[nodiscard]] Status vcs_stash_drop(const fs::Path& root, std::size_t index);
 

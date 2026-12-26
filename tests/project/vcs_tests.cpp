@@ -784,6 +784,17 @@ TEST_CASE("vcs: rename branches and stash changes against a real git (ADR-1182)"
     CHECK((*list)[0].message.find("faster") != std::string::npos);
     CHECK((*list)[0].branch == main_branch);
     CHECK_FALSE((*list)[0].when.empty());
+    // ADR-1185: a stash previews like a commit (tracked changes; new files are listed separately).
+    auto preview = vcs_commit_files(dir, "stash@{0}");
+    REQUIRE(preview);
+    REQUIRE(preview->size() == 1);
+    CHECK((*preview)[0].path == "game.luau");
+    auto preview_lines = vcs_commit_diff(dir, "stash@{0}", "game.luau");
+    REQUIRE(preview_lines);
+    CHECK(preview_lines->added == 1);
+    auto new_files = vcs_stash_untracked_files(dir, 0);
+    REQUIRE(new_files);
+    CHECK(*new_files == std::vector<std::string>{"notes.txt"});
 
     // Apply keeps it, refuses over uncommitted changes, pop drops it.
     REQUIRE(vcs_stash_apply(dir, 0, false));

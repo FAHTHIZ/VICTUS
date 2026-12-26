@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: each stash in Version Control has Show, listing its changed and new files and the line changes of one before you apply it (ADR-1185).
 - Studio: the Version Control branch list shows branches only the remote has; choosing one checks it out as a local tracking branch; `vcs_remote_only_branches` and `vcs_checkout_remote_branch` in the project library (ADR-1184).
 - Studio: Version Control History has Changes per commit (its files and their line changes) and Set Base to compare any two commits; `vcs_commit_files` and `vcs_commit_diff` in the project library (ADR-1183).
 - Studio: the Version Control panel renames branches (right-click in the branch list) and has a Stashes section to put changes aside and apply, pop or drop them; `vcs_rename_branch`, `vcs_stash`, `vcs_stashes`, `vcs_stash_apply` and `vcs_stash_drop` in the project library (ADR-1182).
