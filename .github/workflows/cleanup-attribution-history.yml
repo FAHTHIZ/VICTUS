@@ -9,8 +9,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: attribution-history-cleanup-${{ github.sha }}
-  cancel-in-progress: false
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
 
 jobs:
   cleanup:
