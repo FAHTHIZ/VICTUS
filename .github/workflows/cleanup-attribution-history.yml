@@ -16,7 +16,7 @@ concurrency:
 jobs:
   rewrite-history:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -29,10 +29,12 @@ jobs:
         run: |
           set -euo pipefail
           test -f .github/history-cleanup.trigger
+          stripper="$GITHUB_WORKSPACE/tools/lint/strip_ai_attribution.py"
+          test -f "$stripper"
 
           FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch --force \
             --index-filter 'git rm --cached --ignore-unmatch .github/history-cleanup.trigger' \
-            --msg-filter 'python3 tools/lint/strip_ai_attribution.py' \
+            --msg-filter "python3 '$stripper'" \
             --tag-name-filter cat -- --all
 
           while IFS= read -r ref; do
