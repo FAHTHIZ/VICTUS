@@ -58,10 +58,10 @@
             0
           ],
           "rotation": [
-            -0.0231872,
-            0.9658287,
-            0.0929987,
-            0.2408081
+            -0.0315421,
+            0.958726,
+            0.1177167,
+            0.2568898
           ],
           "scale": [
             1,
@@ -139,22 +139,13 @@
             1
           ],
           "physical_sky": true,
-          "atmosphere_density": 1.1,
-          "atmosphere_haze": 0.25,
+          "atmosphere_density": 1.0,
+          "atmosphere_haze": 0.1,
           "atmosphere_intensity": 1.0,
           "atmosphere_tints_sun": true,
           "clouds": true,
-          "cloud_coverage": 0.48,
-          "cloud_density": 0.6,
-          "cloud_bottom": 1600,
-          "cloud_thickness": 1800,
-          "cloud_size": 1.2,
-          "cloud_detail": 0.6,
-          "cloud_sun": 1.2,
-          "cloud_ambient": 0.7,
-          "cloud_anisotropy": 0.65,
-          "cloud_shadows": 0.9,
-          "cloud_distance": 30000,
+          "cloud_coverage": 0.35,
+          "white_balance": 5400,
           "tonemapper": "agx",
           "exposure": 1.0,
           "exposure_compensation": 0.2,
@@ -170,24 +161,16 @@
           "ao_radius": 0.8,
           "shadow_distance": 120,
           "fog": "exponential",
-          "fog_density": 0.0011,
+          "fog_density": 0.0007,
           "fog_color": [
             0.92,
             0.66,
             0.5,
             1
           ],
-          "fog_from_sky": true,
           "volumetric_fog": true,
-          "volumetric_density": 0.0035,
-          "volumetric_height": 0.0,
-          "volumetric_falloff": 0.12,
-          "volumetric_anisotropy": 0.75,
-          "volumetric_distance": 120,
-          "volumetric_sun": 1.8,
-          "volumetric_noise": 0.35,
-          "volumetric_noise_scale": 0.08,
-          "volumetric_temporal": 0.9
+          "volumetric_density": 0.002,
+          "volumetric_anisotropy": 0.7
         }
       }
     },

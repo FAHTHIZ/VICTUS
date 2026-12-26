@@ -177,25 +177,21 @@ def main():
                            "Transform": tf((-3.2, 1.35, 19.5), rot=quat(-9, 6.5))})
     sc.add("Sun", {"Light": {"type": "directional", "color": [1.0, 0.72, 0.46, 1], "intensity": 5.5, "range": 10.0,
                              "shadows": True},
-                   "Transform": tf((0, 30, 0), rot=quat(152, -11))})
+                   "Transform": tf((0, 30, 0), rot=quat(150, -14))})
     sc.add("Sky Fill", {"Light": {"type": "directional", "color": [0.45, 0.58, 0.85, 1], "intensity": 0.35,
                                   "range": 10.0, "shadows": False},
                         "Transform": tf((0, 30, 0), rot=quat(20, -50))})
     sc.add("Environment", {"Environment": {
         "sky_zenith": [0.16, 0.27, 0.52, 1], "sky_horizon": [0.98, 0.66, 0.42, 1], "ground": [0.12, 0.1, 0.09, 1],
         "ambient_intensity": 0.55, "draw_sky": True, "clear_color": [0.02, 0.02, 0.025, 1], "physical_sky": True,
-        "atmosphere_density": 1.1, "atmosphere_haze": 0.25, "atmosphere_intensity": 1.0, "atmosphere_tints_sun": True,
-        "clouds": True, "cloud_coverage": 0.48, "cloud_density": 0.6, "cloud_bottom": 1600, "cloud_thickness": 1800,
-        "cloud_size": 1.2, "cloud_detail": 0.6, "cloud_sun": 1.2, "cloud_ambient": 0.7, "cloud_anisotropy": 0.65,
-        "cloud_shadows": 0.9, "cloud_distance": 30000,
-        "tonemapper": "agx", "exposure": 1.0, "exposure_compensation": 0.2, "auto_exposure": False,
+        "atmosphere_density": 1.0, "atmosphere_haze": 0.1, "atmosphere_intensity": 1.0, "atmosphere_tints_sun": True,
+        "clouds": True, "cloud_coverage": 0.35,
+        "white_balance": 5400, "tonemapper": "agx", "exposure": 1.0, "exposure_compensation": 0.2, "auto_exposure": False,
         "saturation": 1.05, "contrast": 1.12, "vignette": 0.22, "bloom_intensity": 0.05, "bloom_threshold": 1.0,
         "film_grain": 0.0, "chromatic_aberration": 0.0,
         "ao_intensity": 1.0, "ao_radius": 0.8, "shadow_distance": 120,
-        "fog": "exponential", "fog_density": 0.0011, "fog_color": [0.92, 0.66, 0.5, 1], "fog_from_sky": True,
-        "volumetric_fog": True, "volumetric_density": 0.0035, "volumetric_height": 0.0, "volumetric_falloff": 0.12,
-        "volumetric_anisotropy": 0.75, "volumetric_distance": 120, "volumetric_sun": 1.8,
-        "volumetric_noise": 0.35, "volumetric_noise_scale": 0.08, "volumetric_temporal": 0.9}})
+        "fog": "exponential", "fog_density": 0.0007, "fog_color": [0.92, 0.66, 0.5, 1],
+        "volumetric_fog": True, "volumetric_density": 0.002, "volumetric_anisotropy": 0.7}})
 
     # The sculpture on its plinth, turned a little so its depth shows.
     yaw = -22.0
