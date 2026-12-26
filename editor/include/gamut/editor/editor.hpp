@@ -1730,6 +1730,9 @@ public:
     // Sets (nullopt: removes) one translation. Fails for an unknown locale, a table that does not
     // parse or an invalid key.
     Status set_translation(std::string_view locale, std::string_view key, const std::optional<std::string>& text);
+    // Sets (nullopt or empty: removes) the translator note for `key` in the default locale's
+    // table (ADR-1171); notes travel to CSV, PO and XLIFF exports. One undo step.
+    Status set_string_note(std::string_view key, const std::optional<std::string>& note);
     // Adds `key` to the default locale's table with `text` (creating that table if needed).
     Status add_string_key(std::string_view key, std::string_view text);
     // Removes `key` from every table, as one undo step.
@@ -3294,6 +3297,7 @@ private:
     std::string string_filter_, string_new_key_, string_new_text_, string_new_code_, string_new_name_;
     bool string_missing_only_{false};
     std::string string_edit_key_, string_edit_locale_, string_edit_buf_;
+    std::string string_note_key_, string_note_buf_; // key whose note popup is open (ADR-1171)
     bool string_edit_focus_{false};
     bool string_tables_focused_{false}; // the window has its own Ctrl+Z / Ctrl+Y
     Status write_string_tables(StringTableEdit edit);

@@ -51,8 +51,17 @@ Result<StringTable> StringTable::parse(std::string_view text) {
     const json::Value* strings = doc->find("strings");
     if (!strings || !strings->is_object()) return make_error(ErrorCode::ParseError, "a string table needs a 'strings' object");
     GAMUT_TRY_STATUS(flatten(*strings, {}, 0, t));
+    if (const json::Value* notes = doc->find("notes")) {
+        if (!notes->is_object()) return make_error(ErrorCode::ParseError, "'notes' must be an object of key: note");
+        for (const auto& [key, v] : notes->as_object()) {
+            if (!v.is_string()) return make_error(ErrorCode::ParseError, std::format("notes.{}: a note must be a string", key));
+            if (key.empty() || key.size() > 256) return make_error(ErrorCode::ParseError, "notes: a key must be 1 to 256 characters");
+            t.notes_[key] = v.as_string();
+        }
+    }
     return t;
 }
+
 
 const std::string* StringTable::find(std::string_view key) const {
     const auto it = strings_.find(std::string(key));
@@ -74,6 +83,15 @@ bool is_plural_suffix(std::string_view s) {
 }
 
 } // namespace
+
+const std::string* StringTable::note(std::string_view key) const {
+    if (const auto it = notes_.find(std::string(key)); it != notes_.end()) return &it->second;
+    // A plural form ("coins.one") uses the note on its message ("coins").
+    const std::size_t dot = key.rfind('.');
+    if (dot == std::string_view::npos || dot == 0 || !is_plural_suffix(key.substr(dot + 1))) return nullptr;
+    const auto it = notes_.find(std::string(key.substr(0, dot)));
+    return it == notes_.end() ? nullptr : &it->second;
+}
 
 std::vector<std::string> StringTable::message_keys() const {
     std::vector<std::string> out;
@@ -273,6 +291,34 @@ Result<std::string> set_table_strings(std::string_view table_json,
                 o.erase(m);
             }
         }
+    }
+    return json::stringify(root) + "\n";
+}
+
+Result<std::string> set_table_note(std::string_view table_json, std::string_view key, const std::optional<std::string>& note) {
+    if (key.empty() || key.size() > 256) return make_error(ErrorCode::InvalidArgument, std::format("'{}' is not a valid key", key));
+    json::Value root = json::Value::object();
+    if (table_json.find_first_not_of(" \t\r\n") != std::string_view::npos) {
+        auto parsed = json::parse(table_json);
+        if (!parsed) return std::move(parsed).error();
+        if (!parsed->is_object()) return make_error(ErrorCode::ParseError, "a string table must be a JSON object");
+        root = std::move(*parsed);
+    }
+    if (!root.find("strings")) root.set("strings", json::Value::object());
+    if (const json::Value* n = root.find("notes"); n && !n->is_object())
+        return make_error(ErrorCode::ParseError, "'notes' must be an object of key: note");
+    const bool set = note && !note->empty();
+    if (set && !root.find("notes")) root.set("notes", json::Value::object());
+    if (root.find("notes")) {
+        json::Object& notes = member(root.as_object(), "notes")->second.as_object();
+        const auto m = member(notes, std::string(key));
+        if (set) {
+            if (m != notes.end()) m->second = json::Value(*note);
+            else notes.emplace_back(std::string(key), json::Value(*note));
+        } else if (m != notes.end()) {
+            notes.erase(m);
+        }
+        if (notes.empty()) root.as_object().erase(member(root.as_object(), "notes"));
     }
     return json::stringify(root) + "\n";
 }

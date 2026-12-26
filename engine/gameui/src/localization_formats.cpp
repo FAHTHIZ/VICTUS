@@ -69,6 +69,12 @@ struct SheetBuilder {
         sheet.cells.push_back({std::move(text)});
         return {};
     }
+    // The translator note of the row added last (ADR-1171).
+    void note(std::string_view n) {
+        if (n.empty() || sheet.keys.empty()) return;
+        sheet.notes.resize(sheet.keys.size());
+        sheet.notes.back() = std::string(n);
+    }
 
     Result<StringsSheet> finish(std::string_view locale, std::string_view file_locale) && {
         const std::string code(locale.empty() ? file_locale : locale);
@@ -77,6 +83,7 @@ struct SheetBuilder {
         if (!valid_locale_code(code))
             return make_error(ErrorCode::ParseError, std::format("'{}' is not a locale code (letters, digits, '-' and '_')", code));
         sheet.locales = {code};
+        if (!sheet.notes.empty()) sheet.notes.resize(sheet.keys.size());
         return std::move(sheet);
     }
 };
@@ -180,6 +187,7 @@ struct PoEntry {
     std::string plural_id;
     std::optional<std::string> str;
     std::vector<std::string> forms; // msgstr[0], msgstr[1], ... of a plural entry
+    std::string note;               // "#." extracted comments, joined with '\n' (ADR-1171)
     bool fuzzy{false};
     std::size_t line{0};
     bool any() const { return ctxt || id || str || plural; }
@@ -666,6 +674,14 @@ std::string write_strings_po(const StringsSheet& sheet, std::string_view source_
         const std::optional<std::string>* t = cell(sheet, r, dst);
         out += '\n';
         const bool has_source = s && *s && !(*s)->empty();
+        // Translator notes (ADR-1171) as extracted comments, one "#." line per line of the note.
+        for (std::string_view note = sheet_note(sheet, r); !note.empty();) {
+            const std::size_t nl = note.find('\n');
+            std::string_view l = note.substr(0, nl);
+            if (!l.empty() && l.back() == '\r') l.remove_suffix(1);
+            out += l.empty() ? std::string("#.\n") : std::format("#. {}\n", l);
+            note = nl == std::string_view::npos ? std::string_view{} : note.substr(nl + 1);
+        }
         if (!has_source) out += std::format("#. No {} text; the key is shown as the source.\n", source_locale);
         po_field(out, "msgctxt", sheet.keys[r]);
         po_field(out, "msgid", has_source ? std::string_view(**s) : std::string_view(sheet.keys[r]));
@@ -681,6 +697,7 @@ Result<StringsSheet> parse_strings_po(std::string_view text, std::string_view lo
     std::string plural_forms; // the header's Plural-Forms (ADR-1170)
     PoEntry e;
     bool fuzzy_pending = false;
+    std::string note_pending;
     std::string* target = nullptr; // the field continuation strings append to
     std::size_t line = 0;
     auto finish = [&]() -> Status {
@@ -713,6 +730,7 @@ Result<StringsSheet> parse_strings_po(std::string_view text, std::string_view lo
                     if (!e.forms[i].empty() && !e.fuzzy) value = e.forms[i];
                     else ++b.sheet.skipped;
                     if (auto st = b.add(*e.ctxt + "." + std::string(plural_category_name(c)), std::move(value), e.line); !st) return st;
+                    b.note(e.note);
                 }
             }
             e = {};
@@ -722,6 +740,7 @@ Result<StringsSheet> parse_strings_po(std::string_view text, std::string_view lo
         if (e.str && !e.str->empty() && !e.fuzzy) value = std::move(*e.str);
         else ++b.sheet.skipped;
         auto st = b.add(std::move(*e.ctxt), std::move(value), e.line);
+        if (st) b.note(e.note);
         e = {};
         return st;
     };
@@ -745,6 +764,15 @@ Result<StringsSheet> parse_strings_po(std::string_view text, std::string_view lo
                 if (auto st = finish(); !st) return std::move(st).error();
             }
             if (l.starts_with("#,") && l.find("fuzzy") != std::string_view::npos) fuzzy_pending = true;
+            if (l.starts_with("#.")) { // extracted comment: the translator note (ADR-1171)
+                std::string_view n = l.substr(2);
+                if (n.starts_with(' ')) n.remove_prefix(1);
+                // Gamut's own marker for a key with no source text is not a note.
+                if (!(n.starts_with("No ") && n.ends_with("; the key is shown as the source."))) {
+                    if (!note_pending.empty()) note_pending += '\n';
+                    note_pending += n;
+                }
+            }
             continue;
         }
         if (l.front() == '"') {
@@ -765,6 +793,8 @@ Result<StringsSheet> parse_strings_po(std::string_view text, std::string_view lo
             e.line = line;
             e.fuzzy = fuzzy_pending;
             fuzzy_pending = false;
+            e.note = std::move(note_pending);
+            note_pending.clear();
         }
         auto s = po_unquote(rest, line);
         if (!s) return std::move(s).error();
@@ -835,6 +865,11 @@ std::string write_strings_xliff(const StringsSheet& sheet, std::string_view sour
         } else {
             out += "        <target state=\"needs-translation\"></target>\n";
         }
+        if (const std::string_view note = sheet_note(sheet, r); !note.empty()) { // ADR-1171
+            out += "        <note>";
+            xml_escape(out, note, false);
+            out += "</note>\n";
+        }
         out += "      </trans-unit>\n";
     }
     out += "    </body>\n  </file>\n</xliff>\n";
@@ -880,7 +915,30 @@ Result<StringsSheet> parse_strings_xliff(std::string_view text, std::string_view
             if (const std::string* t = f->attr("target-language")) file_locale = *t;
         collect(collect, *f);
     }
+    // Translator notes (ADR-1171): 1.2 <note> children of the unit, 2.0 <notes><note>.
+    auto unit_note = [&](const XmlNode& u) {
+        std::string out;
+        auto add = [&](const XmlNode& n) {
+            std::string t;
+            inline_text(n, t);
+            if (t.empty()) return;
+            if (!out.empty()) out += '\n';
+            out += t;
+        };
+        for (const auto& c : u.children) {
+            if (!v2 && c->name == "note") add(*c);
+            if (v2 && c->name == "notes")
+                for (const auto& n : c->children)
+                    if (n->name == "note") add(*n);
+        }
+        return out;
+    };
     for (const XmlNode* u : units) {
+        const std::size_t rows = b.sheet.keys.size();
+        const std::string note = unit_note(*u);
+        auto noted = [&] {
+            if (b.sheet.keys.size() > rows) b.note(note);
+        };
         if (v2) {
             // A unit may have several segments; their targets are joined in order.
             std::string joined;
@@ -903,17 +961,20 @@ Result<StringsSheet> parse_strings_xliff(std::string_view text, std::string_view
                 if (!id || id->empty()) id = u->attr("id");
                 if (!id || id->empty()) return make_error(ErrorCode::ParseError, std::format("line {}: a unit has no id", u->line));
                 if (auto st = b.add(*id, std::nullopt, u->line); !st) return std::move(st).error();
+                noted();
                 continue;
             }
             const std::string* id = u->attr("name");
             if (!id || id->empty()) id = u->attr("id");
             if (!id || id->empty()) return make_error(ErrorCode::ParseError, std::format("line {}: a unit has no id", u->line));
             if (auto st = b.add(*id, std::move(joined), u->line); !st) return std::move(st).error();
+            noted();
         } else {
             const XmlNode* tgt = child(*u, "target");
             const std::string* state = tgt ? tgt->attr("state") : nullptr;
             const bool skip = state && (*state == "new" || *state == "needs-translation");
             if (auto st = take(*u, tgt, skip); !st) return std::move(st).error();
+            noted();
         }
     }
     return std::move(b).finish(locale, file_locale);

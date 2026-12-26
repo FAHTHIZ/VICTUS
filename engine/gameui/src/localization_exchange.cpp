@@ -131,12 +131,29 @@ StringsSheet sheet_from_tables(const std::vector<std::pair<std::string, const St
             if (const StringTable* t = tables[c].second)
                 if (const std::string* s = t->find(sheet.keys[r])) sheet.cells[r][c] = *s;
     }
+    // Notes (ADR-1171): the first table with a note for the row, normally the source language.
+    std::vector<std::string> notes(sheet.keys.size());
+    bool any = false;
+    for (std::size_t r = 0; r < sheet.keys.size(); ++r)
+        for (const auto& [code, table] : tables)
+            if (const std::string* n = table ? table->note(sheet.keys[r]) : nullptr; n && !n->empty()) {
+                notes[r] = *n;
+                any = true;
+                break;
+            }
+    if (any) sheet.notes = std::move(notes);
     return sheet;
+}
+
+std::string_view sheet_note(const StringsSheet& sheet, std::size_t r) noexcept {
+    return r < sheet.notes.size() ? std::string_view(sheet.notes[r]) : std::string_view{};
 }
 
 std::string write_strings_csv(const StringsSheet& sheet) {
     std::string out(kBom);
     out += "key";
+    const bool notes = std::any_of(sheet.notes.begin(), sheet.notes.end(), [](const std::string& n) { return !n.empty(); });
+    if (notes) out += ",note";
     for (const auto& l : sheet.locales) {
         out += ',';
         append_field(out, l);
@@ -144,6 +161,10 @@ std::string write_strings_csv(const StringsSheet& sheet) {
     out += "\r\n";
     for (std::size_t r = 0; r < sheet.keys.size(); ++r) {
         append_field(out, sheet.keys[r]);
+        if (notes) {
+            out += ',';
+            append_field(out, sheet_note(sheet, r));
+        }
         for (std::size_t c = 0; c < sheet.locales.size(); ++c) {
             out += ',';
             if (r < sheet.cells.size() && c < sheet.cells[r].size() && sheet.cells[r][c]) {
@@ -174,13 +195,20 @@ Result<StringsSheet> parse_strings_csv(std::string_view text) {
         return make_error(ErrorCode::ParseError, std::format("line {}: the first header cell must be \"key\"", head.line));
     StringsSheet sheet;
     std::unordered_set<std::string> seen_locales;
+    std::vector<std::size_t> column; // head cell of each locale
+    std::size_t note_col = 0;        // 0 = none (ADR-1171)
     for (std::size_t i = 1; i < head.cells.size(); ++i) {
         const std::string& code = head.cells[i];
+        if (lower(code) == "note" && note_col == 0) {
+            note_col = i;
+            continue;
+        }
         if (!valid_locale_code(code))
             return make_error(ErrorCode::ParseError, std::format("line {}: '{}' is not a locale code (letters, digits, '-' and '_')", head.line, code));
         if (!seen_locales.insert(code).second)
             return make_error(ErrorCode::ParseError, std::format("line {}: locale '{}' appears twice", head.line, code));
         sheet.locales.push_back(code);
+        column.push_back(i);
     }
     std::unordered_set<std::string> seen_keys;
     for (std::size_t r = 1; r < records->size(); ++r) {
@@ -200,9 +228,16 @@ Result<StringsSheet> parse_strings_csv(std::string_view text) {
             return make_error(ErrorCode::ParseError, std::format("line {}: key '{}' appears twice", row.line, key));
         sheet.keys.push_back(key);
         auto& cells = sheet.cells.emplace_back(sheet.locales.size());
-        for (std::size_t c = 0; c < sheet.locales.size() && c + 1 < row.cells.size(); ++c)
-            if (!row.cells[c + 1].empty() || row.quoted[c + 1]) cells[c] = row.cells[c + 1];
+        for (std::size_t c = 0; c < sheet.locales.size(); ++c) {
+            const std::size_t i = column[c];
+            if (i < row.cells.size() && (!row.cells[i].empty() || row.quoted[i])) cells[c] = row.cells[i];
+        }
+        if (note_col) {
+            sheet.notes.resize(sheet.keys.size());
+            if (note_col < row.cells.size()) sheet.notes.back() = row.cells[note_col];
+        }
     }
+    if (note_col) sheet.notes.resize(sheet.keys.size());
     return sheet;
 }
 

@@ -25,9 +25,16 @@ struct StringsSheet {
     std::vector<std::string> keys;                               // row order
     std::vector<std::vector<std::optional<std::string>>> cells;  // [row][column]; nullopt = empty
     std::size_t skipped{0}; // PO / XLIFF entries read but not imported (fuzzy, needs translation)
+    // Translator notes per row (ADR-1171); empty, or as many as `keys` ("" = no note). Written as
+    // a CSV "note" column after "key", PO "#." comments and XLIFF <note>, and read back from them.
+    // apply_strings_sheet never changes a table's notes: they belong to the source table.
+    std::vector<std::string> notes;
 };
+// The note of row `r`, or "".
+[[nodiscard]] std::string_view sheet_note(const StringsSheet& sheet, std::size_t r) noexcept;
 
 // The sheet of `tables` (locale code, table) in the given column order; keys are the sorted union.
+// A row's note is the first table's (in column order) that has one for the key.
 [[nodiscard]] StringsSheet sheet_from_tables(const std::vector<std::pair<std::string, const StringTable*>>& tables);
 
 [[nodiscard]] std::string write_strings_csv(const StringsSheet& sheet);

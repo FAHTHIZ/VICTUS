@@ -54,6 +54,11 @@ public:
     // True when find(key) or a plural form of `key` ("key.other") exists in this table.
     [[nodiscard]] bool has_message(std::string_view key) const;
     [[nodiscard]] const std::string& display_name() const noexcept { return name_; }
+    // Translator notes (ADR-1171): the optional top-level "notes" object maps flattened keys to
+    // context for translators ({"notes": {"menu.start": "Title screen button, about 10 letters"}}).
+    // note("coins.one") falls back to the note on "coins". Notes never show in the game.
+    [[nodiscard]] const std::string* note(std::string_view key) const;
+    [[nodiscard]] std::size_t note_count() const noexcept { return notes_.size(); }
     void set(std::string key, std::string value) { strings_[std::move(key)] = std::move(value); }
     // Every message pseudo-translated with pseudo_localize (plural forms included), named
     // "Pseudo (<display name>)". Used for kPseudoLocale.
@@ -62,6 +67,7 @@ public:
 private:
     std::string name_;
     std::unordered_map<std::string, std::string> strings_;
+    std::unordered_map<std::string, std::string> notes_;
 };
 
 // Replaces `{name}` placeholders with param(name); placeholders param() returns nullopt for are
@@ -92,6 +98,10 @@ private:
 // ADR-0566). An invalid key rejects the whole batch.
 [[nodiscard]] Result<std::string> set_table_strings(std::string_view table_json,
                                                     std::span<const std::pair<std::string, std::optional<std::string>>> edits);
+// Sets the translator note on `key` (ADR-1171), or removes it when `note` is nullopt or empty
+// (an empty "notes" object is removed too). The rest of the document is kept as set_table_string does.
+[[nodiscard]] Result<std::string> set_table_note(std::string_view table_json, std::string_view key,
+                                                 const std::optional<std::string>& note);
 // A new, empty table document with display `name` (may be empty).
 [[nodiscard]] std::string new_table_document(std::string_view name);
 
