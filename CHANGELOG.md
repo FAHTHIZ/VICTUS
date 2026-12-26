@@ -9,6 +9,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Curve Editor: choose the snap step for time and value, and with several keys selected the Time, Value, Segment and Tangent fields change them all (ADR-1225).
+- Studio: Find in Files searches on a worker thread, showing the elapsed time and a Cancel button, so a long search no longer freezes Studio (ADR-1223).
 - `gamut merge`: vectors merge axis by axis, so moving an object along x on one branch and along y on another no longer conflicts; rotations still merge whole (ADR-1223).
 - Studio: Find in Files searches on a worker thread, showing the elapsed time and a Cancel button, so a long search no longer freezes Studio (ADR-1224).
 - Curve Editor: copied keys go through the system clipboard, so they paste into a curve open in another Studio window (ADR-1222).
