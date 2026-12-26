@@ -181,7 +181,7 @@ TEST_CASE("studio: the high contrast theme keeps every text pair at 7:1 (audit U
     CHECK(dark.FrameBorderSize == 0.0f);
 }
 
-TEST_CASE("studio: View > Theme switches the live style and is remembered (ADR-1066)") {
+TEST_CASE("studio: View > Theme switches the live style and is remembered (ADR-1066, ADR-1206)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     sfs::path prefs_dir;
     {
@@ -207,6 +207,12 @@ TEST_CASE("studio: View > Theme switches the live style and is remembered (ADR-1
         auto text = fs::read_text(h.dir / "studio_preferences.json", 1u << 20);
         REQUIRE(text.ok());
         CHECK(text->find("\"high_contrast\"") != std::string::npos);
+        // Code text size (ADR-1206): clamped, saved, and applied by the monospace font.
+        h.ed->set_code_font_scale(5.0f);
+        CHECK(h.ed->code_font_scale() == doctest::Approx(1.6f));
+        h.ed->set_code_font_scale(1.2f);
+        h.frames(1);
+        CHECK(fs::read_text(h.dir / "studio_preferences.json", 1u << 20)->find("\"code_font_scale\"") != std::string::npos);
         // Copy the preferences out before this Studio's folder is removed.
         sfs::create_directories(prefs_dir.string() + "_keep");
         sfs::copy_file(h.dir / "studio_preferences.json", prefs_dir.string() + "_keep/studio_preferences.json");
@@ -216,6 +222,7 @@ TEST_CASE("studio: View > Theme switches the live style and is remembered (ADR-1
         Studio h;
         REQUIRE(h.init({}, false, [&](editor::EditorOptions& o) { o.preferences_file = keep / "studio_preferences.json"; }));
         CHECK(h.ed->theme() == editor::Editor::Theme::HighContrast);
+        CHECK(h.ed->code_font_scale() == doctest::Approx(1.2f));
         h.frames(1);
         ImGui::SetCurrentContext(h.ui->imgui());
         CHECK(ImGui::GetStyle().Colors[ImGuiCol_WindowBg].x == 0.0f);

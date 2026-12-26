@@ -47,6 +47,7 @@ void Editor::set_other_engine(OtherEngine e) {
 
 void Editor::reset_preferences() {
     set_ui_scale(options_.default_ui_scale);
+    set_code_font_scale(1.0f);
     set_experience(Experience::Creator);
     set_other_engine(OtherEngine::None);
     set_redraw_mode(RedrawMode::WhenNeeded);
@@ -97,6 +98,9 @@ void Editor::draw_preferences() {
         }
         ImGui::EndCombo();
     }
+    row("Code text size", "Script Editor, Console and logs, relative to the interface size");
+    int code_pct = static_cast<int>(std::lround(code_font_scale_ * 100.0f));
+    if (ImGui::SliderInt("##codefont", &code_pct, 80, 160, "%d %%")) set_code_font_scale(static_cast<float>(code_pct) / 100.0f);
     row("Experience", "Guided shows fewer settings with tips; Expert shows every engine setting and statistic");
     if (ImGui::BeginCombo("##experience", experience_name(experience_))) {
         for (int i = 0; i < static_cast<int>(Experience::Count); ++i) {

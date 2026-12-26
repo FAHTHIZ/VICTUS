@@ -11968,3 +11968,18 @@ an empty name part (`a..b`) or a key that is both a value and an object is an er
 
 **Consequences:** A key that used to contain a dot is now nested; scripts reading
 `params["a.b"]` must read `params.a.b`.
+
+### ADR-1206: Code text size preference
+
+**Status:** Accepted
+
+**Context:** JetBrains Mono (ADR-1160) was drawn at the body font size, so making code larger in
+the Script Editor or the Console meant making the whole interface larger.
+
+**Decision:** Preferences > Interface has a Code text size slider (80 % to 160 % of the
+interface text, saved as `code_font_scale`). `kit::MonoFont` pushes the monospace font at the
+current unscaled size times that factor, so every panel that draws code, logs or tables in it
+follows, on top of the interface size and the display scale.
+
+**Consequences:** It is one setting for every monospace panel; there is still no choice of code
+font and no ligatures.

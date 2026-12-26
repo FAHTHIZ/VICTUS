@@ -663,9 +663,17 @@ ImFont* body_font() { return find_font(kBody); }
 ImFont* bold_font() { return find_font(kBold); }
 ImFont* mono_font() { return find_font(kMono); }
 
+namespace {
+float g_mono_scale = 1.0f;
+} // namespace
+
+void set_mono_font_scale(float scale) noexcept { g_mono_scale = std::clamp(scale, 0.8f, 1.6f); }
+float mono_font_scale() noexcept { return g_mono_scale; }
+
 MonoFont::MonoFont() {
     if (ImFont* f = mono_font()) {
-        ImGui::PushFont(f, 0.0f); // 0: keep the current size
+        // 0 keeps the current size; otherwise scale the current unscaled size (ADR-1206).
+        ImGui::PushFont(f, std::abs(g_mono_scale - 1.0f) < 1e-3f ? 0.0f : ImGui::GetStyle().FontSizeBase * g_mono_scale);
         pushed_ = true;
     }
 }

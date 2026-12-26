@@ -315,12 +315,16 @@ fs::Path Editor::preferences_file() const {
 
 void Editor::load_preferences() {
     ui_scale_ = std::clamp(options_.default_ui_scale, kMinUiScale, kMaxUiScale);
+    code_font_scale_ = 1.0f;
+    kit::set_mono_font_scale(code_font_scale_); // process-wide: a new Studio starts at the default
     auto text = fs::read_text(preferences_file(), 4u << 20);
     if (!text) return;
     auto doc = json::parse(*text);
     if (!doc || !doc->is_object()) return;
     ui_scale_ = std::clamp((*doc)["ui_scale"].as_float(ui_scale_), kMinUiScale, kMaxUiScale);
     theme_ = (*doc)["theme"].as_string_or("dark") == "high_contrast" ? Theme::HighContrast : Theme::Dark;
+    code_font_scale_ = std::clamp((*doc)["code_font_scale"].as_float(1.0f), 0.8f, 1.6f);
+    kit::set_mono_font_scale(code_font_scale_);
     const json::Value& guide = (*doc)["getting_started"];
     guide_done_ = static_cast<std::uint32_t>(guide["done"].as_int(0)) & ((1u << static_cast<unsigned>(GuideStep::Count)) - 1u);
     guide_dismissed_ = guide["dismissed"].as_bool(false);
@@ -404,6 +408,7 @@ void Editor::save_preferences() const {
     json::Value doc = json::Value::object();
     doc.set("ui_scale", static_cast<double>(ui_scale_));
     doc.set("theme", theme_ == Theme::HighContrast ? "high_contrast" : "dark");
+    doc.set("code_font_scale", static_cast<double>(code_font_scale_));
     json::Value guide = json::Value::object();
     guide.set("done", static_cast<double>(guide_done_));
     guide.set("dismissed", guide_dismissed_);
@@ -473,6 +478,14 @@ void Editor::set_ui_scale(float scale) {
     ui_scale_ = s;
     save_preferences();
     notify(std::format("Interface size {:.0f} %", static_cast<double>(s) * 100.0));
+}
+
+void Editor::set_code_font_scale(float scale) {
+    const float s = std::clamp(scale, 0.8f, 1.6f);
+    if (std::abs(s - code_font_scale_) < 1e-4f) return;
+    code_font_scale_ = s;
+    kit::set_mono_font_scale(s);
+    save_preferences();
 }
 
 void Editor::set_theme(Theme theme) {
