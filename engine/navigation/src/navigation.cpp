@@ -769,6 +769,8 @@ struct NavigationSystem::Impl {
     TileLayout layout;                  // of the live mesh when tiled
     std::vector<std::uint64_t> hashes;  // per tile of the live mesh
     std::array<float, 64> area_costs{}; // of the live mesh (ADR-1229)
+    std::array<float, DT_CROWD_MAX_QUERY_FILTER_TYPE> filter_scales{1.0f}; // crowd filter k: area_cost_scale (ADR-1231)
+    int filter_count{1};
     float check_timer{0};
     std::unordered_map<Entity, Agent, ecs::EntityHash> agents;
     std::vector<Entity> scratch;
@@ -788,15 +790,38 @@ struct NavigationSystem::Impl {
         release();
     }
 
-    // Travel costs of the live mesh's area ids for queries and the crowd's path planning.
+    // Travel costs of the live mesh's area ids for queries and the crowd's path planning. Crowd
+    // filter k serves agents whose area_cost_scale is filter_scales[k] (ADR-1231).
+    static float scaled_cost(float cost, float scale) noexcept { return 1.0f + (std::max(cost, 1.0f) - 1.0f) * scale; }
+    static float clamp_scale(float scale) noexcept { return std::isfinite(scale) ? std::clamp(scale, 0.0f, 100.0f) : 1.0f; }
+
+    void fill_filter(dtQueryFilter& f, float scale) const {
+        for (int i = 0; i < 64; ++i) f.setAreaCost(i, scaled_cost(area_costs[static_cast<std::size_t>(i)], scale));
+    }
+
     void apply_area_costs(const std::array<float, 64>& costs) {
         area_costs = costs;
-        for (int i = 0; i < 64; ++i) {
-            const float c = costs[static_cast<std::size_t>(i)] >= 1.0f ? costs[static_cast<std::size_t>(i)] : 1.0f;
-            filter.setAreaCost(i, c);
-            if (crowd)
-                if (dtQueryFilter* f = crowd->getEditableFilter(0)) f->setAreaCost(i, c);
+        fill_filter(filter, 1.0f);
+        if (crowd)
+            for (int k = 0; k < filter_count; ++k)
+                if (dtQueryFilter* f = crowd->getEditableFilter(k)) fill_filter(*f, filter_scales[static_cast<std::size_t>(k)]);
+    }
+
+    // Crowd filter index for a cost scale: an existing one, a new one while fewer than 16 are in
+    // use, otherwise the closest.
+    int filter_for(float scale) {
+        scale = clamp_scale(scale);
+        int best = 0;
+        for (int k = 0; k < filter_count; ++k) {
+            if (std::fabs(filter_scales[static_cast<std::size_t>(k)] - scale) < 1e-4f) return k;
+            if (std::fabs(filter_scales[static_cast<std::size_t>(k)] - scale) < std::fabs(filter_scales[static_cast<std::size_t>(best)] - scale)) best = k;
         }
+        if (filter_count >= DT_CROWD_MAX_QUERY_FILTER_TYPE) return best;
+        const int k = filter_count++;
+        filter_scales[static_cast<std::size_t>(k)] = scale;
+        if (crowd)
+            if (dtQueryFilter* f = crowd->getEditableFilter(k)) fill_filter(*f, scale);
+        return k;
     }
 
     [[nodiscard]] bool has_area_costs() const {
@@ -819,7 +844,7 @@ struct NavigationSystem::Impl {
         return ref;
     }
 
-    [[nodiscard]] dtCrowdAgentParams agent_params(const NavAgentComponent& a) const {
+    [[nodiscard]] dtCrowdAgentParams agent_params(const NavAgentComponent& a) {
         dtCrowdAgentParams p{};
         p.radius = std::max(a.radius, 0.01f);
         p.height = std::max(a.height, 0.05f);
@@ -830,7 +855,8 @@ struct NavigationSystem::Impl {
         p.updateFlags = DT_CROWD_ANTICIPATE_TURNS | DT_CROWD_OPTIMIZE_TOPO;
         // Visibility shortcuts raycast straight ahead and ignore area costs (ADR-1229): only use them
         // on meshes where every walkable area costs the same.
-        if (!has_area_costs()) p.updateFlags |= DT_CROWD_OPTIMIZE_VIS;
+        if (!has_area_costs() || clamp_scale(a.area_cost_scale) == 0.0f) p.updateFlags |= DT_CROWD_OPTIMIZE_VIS;
+        p.queryFilterType = static_cast<unsigned char>(filter_for(a.area_cost_scale));
         if (a.avoidance) p.updateFlags |= DT_CROWD_OBSTACLE_AVOIDANCE | DT_CROWD_SEPARATION;
         p.obstacleAvoidanceType = 3;
         p.separationWeight = a.avoidance ? 2.0f : 0.0f;
@@ -1393,7 +1419,7 @@ std::optional<float> NavigationSystem::area_cost_at(math::Vec3 point, math::Vec3
     return im.filter.getAreaCost(area);
 }
 
-bool NavigationSystem::find_path(math::Vec3 from, math::Vec3 to, std::vector<math::Vec3>& out, bool* partial) const {
+bool NavigationSystem::find_path(math::Vec3 from, math::Vec3 to, std::vector<math::Vec3>& out, bool* partial, float area_cost_scale) const {
     out.clear();
     if (partial) *partial = false;
     const Impl& im = *impl_;
@@ -1403,7 +1429,9 @@ bool NavigationSystem::find_path(math::Vec3 from, math::Vec3 to, std::vector<mat
     if (!sref || !eref) return false;
     dtPolyRef polys[kMaxPathPolys];
     int npolys = 0;
-    if (dtStatusFailed(im.query->findPath(sref, eref, spos, epos, &im.filter, polys, &npolys, kMaxPathPolys)) || npolys == 0)
+    dtQueryFilter scaled = im.filter;
+    if (Impl::clamp_scale(area_cost_scale) != 1.0f) im.fill_filter(scaled, Impl::clamp_scale(area_cost_scale));
+    if (dtStatusFailed(im.query->findPath(sref, eref, spos, epos, &scaled, polys, &npolys, kMaxPathPolys)) || npolys == 0)
         return false;
     float end[3];
     dtVcopy(end, epos);
@@ -1730,6 +1758,8 @@ void register_components() {
             .field(&NavAgentComponent::avoidance, "avoidance", {.tooltip = "Steer around other agents"})
             .field(&NavAgentComponent::rotate, "rotate", {.tooltip = "Turn to face the movement direction"})
             .field(&NavAgentComponent::turn_speed, "turn_speed", {.min = 0, .max = 5000, .speed = 1, .tooltip = "degrees per second"})
+            .field(&NavAgentComponent::area_cost_scale, "area_cost_scale", {.min = 0, .max = 100, .speed = 0.01f,
+                   .tooltip = "How much NavArea costs matter: 0 walks straight through, 1 as authored, 2 twice as picky"})
             .commit();
         scene::Schema<NavLinkComponent>("NavLink", "Navigation")
             .field(&NavLinkComponent::start, "start", {.speed = 0.01f, .tooltip = "Where agents step onto the link (local to the entity)"})

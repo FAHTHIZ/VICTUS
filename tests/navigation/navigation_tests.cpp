@@ -939,3 +939,61 @@ TEST_CASE("navigation: NavArea is reflected and serializes (ADR-1229)") {
     REQUIRE(back);
     CHECK(*back == a);
 }
+
+TEST_CASE("navigation: agents weigh NavArea costs by their own area_cost_scale (ADR-1231)") {
+    Scene s;
+    arena(s, false);
+    area(s, {0, 0, 0}, {6, 2, 6}, 10.0f);
+    NavigationSystem nav;
+    REQUIRE(nav.build(s).ok());
+    std::vector<math::Vec3> path;
+    REQUIRE(nav.find_path({-8, 0, 0}, {8, 0, 0}, path, nullptr, 0.0f));
+    CHECK(max_abs_z(path) < 0.5f); // indifferent: straight through
+    REQUIRE(nav.find_path({-8, 0, 0}, {8, 0, 0}, path, nullptr, 1.0f));
+    CHECK(max_abs_z(path) > 2.9f);
+    // 0.01 makes the mud cost 1.09: still cheaper than the detour.
+    REQUIRE(nav.find_path({-8, 0, 0}, {8, 0, 0}, path, nullptr, 0.01f));
+    CHECK(max_abs_z(path) < 0.5f);
+
+    gameplay::Simulation sim;
+    add_navigation_systems(sim, nav);
+    auto spawn = [&](const char* name, math::Vec3 at, float scale) {
+        const Entity e = s.create(name);
+        s.world().get<Transform>(e)->position = at;
+        NavAgentComponent a;
+        a.speed = 5;
+        a.avoidance = false;
+        a.area_cost_scale = scale;
+        s.world().add<NavAgentComponent>(e, a);
+        return e;
+    };
+    const Entity careful = spawn("Careful", {-8, 0, 0.5f}, 1.0f);
+    const Entity brute = spawn("Brute", {-8, 0, -0.5f}, 0.0f);
+    sim.tick(s, 1.0f / 60.0f);
+    REQUIRE(nav.set_destination(s, careful, {8, 0, 0.5f}));
+    REQUIRE(nav.set_destination(s, brute, {8, 0, -0.5f}));
+    bool careful_in_mud = false, brute_in_mud = false;
+    for (int i = 0; i < 60 * 12 && !(nav.agent_state(careful).reached && nav.agent_state(brute).reached); ++i) {
+        sim.tick(s, 1.0f / 60.0f);
+        const math::Vec3 c = s.world().get<Transform>(careful)->position, b = s.world().get<Transform>(brute)->position;
+        careful_in_mud |= std::fabs(c.x) < 2.5f && std::fabs(c.z) < 2.5f;
+        brute_in_mud |= std::fabs(b.x) < 2.5f && std::fabs(b.z) < 2.5f;
+    }
+    CHECK(nav.agent_state(careful).reached);
+    CHECK(nav.agent_state(brute).reached);
+    CHECK_FALSE(careful_in_mud);
+    CHECK(brute_in_mud);
+
+    // The scales survive a rebuild (new crowd, same filters).
+    area(s, {0, 0, 7}, {2, 2, 2}, 3.0f);
+    REQUIRE(nav.ensure_built(s).ok());
+    REQUIRE(nav.set_destination(s, brute, {-8, 0, -0.5f}));
+    brute_in_mud = false;
+    for (int i = 0; i < 60 * 8 && !nav.agent_state(brute).reached; ++i) {
+        sim.tick(s, 1.0f / 60.0f);
+        const math::Vec3 b = s.world().get<Transform>(brute)->position;
+        brute_in_mud |= std::fabs(b.x) < 2.5f && std::fabs(b.z) < 2.5f;
+    }
+    CHECK(nav.agent_state(brute).reached);
+    CHECK(brute_in_mud);
+}

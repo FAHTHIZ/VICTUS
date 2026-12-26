@@ -53,6 +53,10 @@ struct NavAgentComponent {
     bool avoidance{true};          // steer around other agents
     bool rotate{true};             // turn to face the movement direction (yaw)
     float turn_speed{540.0f};      // degrees per second
+    // How much NavArea costs (ADR-1229) matter to this agent (ADR-1231): an area of cost c costs
+    // 1 + (c - 1) * scale for it. 0 = walks straight through mud, 1 = as authored, 2 = twice as
+    // picky. Unwalkable areas stay closed for every agent. Up to 16 distinct scales per scene.
+    float area_cost_scale{1.0f};
     friend bool operator==(const NavAgentComponent&, const NavAgentComponent&) = default;
 };
 
@@ -152,7 +156,9 @@ public:
     // Straight path (corner points, start and end included). False when either end is off the
     // navmesh; `partial` is set when the end is unreachable and the path leads to the closest point.
     // The path is the cheapest one, counting NavArea costs (ADR-1229).
-    bool find_path(math::Vec3 from, math::Vec3 to, std::vector<math::Vec3>& out, bool* partial = nullptr) const;
+    // `area_cost_scale` weighs NavArea costs as for an agent with that scale (ADR-1231).
+    bool find_path(math::Vec3 from, math::Vec3 to, std::vector<math::Vec3>& out, bool* partial = nullptr,
+                   float area_cost_scale = 1.0f) const;
     // Travel cost of the navmesh at `point` (the nearest polygon within `extent`): 1 for plain
     // ground, a NavArea's cost inside one, nothing off the navmesh.
     [[nodiscard]] std::optional<float> area_cost_at(math::Vec3 point, math::Vec3 extent = {0.5f, 2, 0.5f}) const;

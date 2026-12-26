@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Navigation: `NavAgent.area_cost_scale` makes an agent ignore (0), follow (1) or exaggerate NavArea costs; `find_path` takes the same scale (ADR-1231).
 - 2D navigation: `NavArea2D` boxes give grid cells a travel cost or block them; paths and 2D agents go round expensive ground, and shortcuts never cut back through it (ADR-1230).
 - Navigation: `NavArea` boxes give parts of the 3D navmesh a travel cost (agents walk around mud, prefer roads) or cut them out when not walkable; paths, crowd agents and tiled re-cooks respect them (ADR-1229).
 - `gamut merge`: lists without an identity whose length changed (a point added to a spline on one side, another moved or removed on the other) merge by diff3 alignment when the two sides edited different stretches; overlapping edits are still one conflict (ADR-1228).

@@ -12296,3 +12296,13 @@ stop inside the baker would free it sooner.
 **Decision:** A `NavArea2D` component is a box in the entity's space (rotation and scale apply) with a `cost` and a `walkable` flag. When the grid is built, cells whose centre is inside an enabled box take the highest cost of the boxes over them, or are blocked when a box is not walkable (blocked cells are not grown by the agent radius: the box is where agent centres may not go). A* charges each step its length times the mean cost of its two cells, so the octile heuristic stays admissible. Line-of-sight shortcuts would undo that, so the straight-line fast path is only taken over plain ground, and string pulling may not cross a cell dearer than the most expensive cell of the stretch it replaces. Boxes are part of the grid's change signature and extend the automatic bounds. Cost-1 walkable boxes and disabled boxes are ignored.
 
 **Consequences:** 2D paths and agents go round expensive ground and no-go boxes without colliders. The grid stores one float per cell only when some box has a cost. Costs are per scene, not per agent, boxes are the only shape, and agent avoidance (ADR-0495) can still push an agent briefly onto costly cells (it treats only blocked cells as walls).
+
+### ADR-1231: Per-agent area cost scale
+
+**Status:** Accepted
+
+**Context:** NavArea costs (ADR-1229) were the same for every agent. Games often need agents that care differently: a tank that ignores mud, a civilian that keeps to the road, Unity's per-agent area cost overrides and Unreal's per-query filter classes do this.
+
+**Decision:** `NavAgent::area_cost_scale` scales the extra cost of every area for that agent: an area of cost c costs 1 + (c - 1) * scale. Each distinct scale gets one of Detour's 16 crowd query filters, kept across rebuilds; a seventeenth distinct scale shares the closest filter. `find_path` takes the same scale for one-off queries. Agents with scale 0 keep the crowd's visibility shortcuts, since they ignore costs anyway. Unwalkable areas stay closed for everyone.
+
+**Consequences:** One float per agent covers the common cases (indifferent, normal, extra careful) without named area types. An agent cannot treat two areas of the same cost differently (no area masks or per-type overrides), and more than 16 distinct scales in one scene are rounded to the nearest one.
