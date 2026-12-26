@@ -95,6 +95,16 @@ private:
 // A new, empty table document with display `name` (may be empty).
 [[nodiscard]] std::string new_table_document(std::string_view name);
 
+// Unused string keys (ADR-1169), for `gamut check`. Returns the `keys` (message keys, as
+// StringTable::message_keys gives them) that no source in `sources` mentions, in their order.
+// A source mentions a key when it holds the key as a quoted string ("menu.start" or 'menu.start',
+// so scene JSON, Luau literals and dialogue files all count), or when it holds a quoted prefix
+// ending in '.' or '_' that the key starts with ("item." for keys built as "item." .. id).
+// `#id=key` (screenplay line ids) and bare keys passed in `used` also count.
+[[nodiscard]] std::vector<std::string> unused_message_keys(std::span<const std::string> keys,
+                                                           std::span<const std::string_view> sources,
+                                                           std::span<const std::string> used = {});
+
 class Localization {
 public:
     explicit Localization(std::string fallback_locale = "en");

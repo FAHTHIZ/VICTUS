@@ -456,6 +456,11 @@ TEST_CASE("validate: localization keys must be in the default locale, other loca
     REQUIRE(de);
     CHECK(de->severity == player::Severity::Error);
     CHECK(de->category == player::Category::Localization);
+    // ADR-1169: keys nothing mentions (menu.start is used by the script and a UiText, coins by loc.plural).
+    const auto* unused = find(*r, "localization/en.vstrings: 2 of 4 keys are not used by any scene, script or dialogue (hud.saved, menu.quit)");
+    REQUIRE(unused);
+    CHECK(unused->severity == player::Severity::Warning);
+    CHECK(unused->category == player::Category::Localization);
 }
 
 TEST_CASE("validate: localization_references lists literal keys; message_keys groups plural forms") {
