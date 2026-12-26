@@ -11812,3 +11812,26 @@ select on things that are not gender.
 
 **Consequences:** A select inside a plural (gender and count together) needs nested keys picked
 in script. Keyed `UiText` has no select mode.
+
+### ADR-1197: Compiled dialogue expressions
+
+**Status:** Accepted
+
+**Context:** Dialogue expressions (conditions, `<<set>>` values, `{interpolations}`) were
+evaluated by a recursive-descent parser working directly on the text, so a condition in a loop
+or a choice list shown every frame was parsed again on every evaluation.
+
+**Decision:** The parser now builds a small expression tree (`DialogueExpr`: constants, variable
+names, unary and binary operators and the five built-in functions), and a separate walker
+evaluates it. `evaluate_dialogue_expression` compiles and runs. `DialogueRunner::eval` keeps a
+cache from expression text to compiled tree (or compile error) in a `shared_ptr`, so copies of a
+runner share it. Semantics are unchanged: both sides of `&&` and `||` are still evaluated, string
+and number rules are the same, and the first parse error is reported with the same message.
+
+**Alternatives:** Compiling in `parse_dialogue` and storing trees in the `Dialogue`: it would
+change the public `Dialogue` structure and still need the text path for translations, which can
+carry their own `{expr}`. Bytecode: a tree is enough at these sizes.
+
+**Consequences:** One difference: an expression that does not compile no longer calls the
+resolver for the names before the error. The cache grows with the distinct expression texts a
+runner sees, which a screenplay bounds.
