@@ -12513,3 +12513,9 @@ All of them work in world space through each object's parent, and are also in th
 **Decision:** Each Studio frame in edit mode, `note_selection_history()` compares the selection with the last one seen and pushes the old one on a back stack (64 entries) when it changed, clearing the forward stack. `selection_history_step(forward)` pops the next entry, drops objects that no longer exist, skips entries that become empty or equal the current selection, and moves the current selection to the other stack. Alt+Left / Alt+Right (rebindable, viewport or Hierarchy focus), Edit menu and command search.
 **Consequences:** Changes within one frame are one entry; an empty selection is not an entry. History is per session and not saved; it is not tied to scenes, so entries from another scene are skipped as deleted.
 
+### ADR-1254: Paste component values to the whole selection
+**Status:** Accepted
+**Context:** Copy Component / Paste Component Values worked on the one object whose Inspector card was clicked, so giving twenty lights the same settings took twenty pastes. Unity's Paste Component Values applies to every selected object.
+**Decision:** `Editor::paste_component_to_selection()` captures every selected object (and its prefab instance root), loads the copied values into the component on each (adding it where missing), reverts all of them if any load fails, marks prefab overrides and records one undo step. The component card menu shows "Paste Values to All N Selected" when several objects are selected and the clicked one is among them.
+**Consequences:** It pastes whole components; field-by-field multi-edit stays the Inspector's multi-selection editing. Reset to Defaults still acts on one object.
+

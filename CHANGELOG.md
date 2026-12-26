@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: Inspector component menu > Paste Values to All N Selected pastes a copied component onto every selected object, adding it where missing, as one all-or-nothing undo step (ADR-1254).
 - Studio: selection history; Alt+Left / Alt+Right (Edit menu, command search, rebindable) step back and forward through the last 64 selections, skipping deleted objects (ADR-1253).
 - Studio: Edit > Transform > Snap to Grid rounds the top-level selection's world positions to the gizmo move step, keeping rotation, scale and 2D depth, as one undo step (ADR-1252).
 - Studio: a Select N button beside a Hierarchy search, and Ctrl+A in the Hierarchy while searching, select every match (`t:light` selects all lights); locked objects are skipped (ADR-1251).

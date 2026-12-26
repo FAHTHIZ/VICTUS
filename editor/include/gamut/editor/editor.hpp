@@ -1789,6 +1789,9 @@ public:
     bool copy_component(scene::Entity e, std::string_view type);
     [[nodiscard]] bool can_paste_component(scene::Entity e, std::string_view type = {});
     [[nodiscard]] Status paste_component(scene::Entity e);
+    // Pastes the copied component onto every selected object (adding it where missing) as one
+    // undo step, all or nothing (ADR-1254).
+    [[nodiscard]] Status paste_component_to_selection();
     [[nodiscard]] Status reset_component(scene::Entity e, std::string_view type);
     [[nodiscard]] const std::string& component_clipboard_type() const noexcept { return component_clipboard_type_; }
 

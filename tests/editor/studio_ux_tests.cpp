@@ -7769,6 +7769,33 @@ TEST_CASE("studio: Alt+Left / Alt+Right step through earlier selections (ADR-125
     CHECK(only(c));
 }
 
+TEST_CASE("studio: a copied component pastes onto every selected object in one undo step (ADR-1254)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "PasteAll", "PasteAll", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const scene::Entity src = ed.create_entity(editor::Primitive::PointLight);
+    const scene::Entity l2 = ed.create_entity(editor::Primitive::PointLight);
+    const scene::Entity cube = ed.create_entity(editor::Primitive::Cube); // no light yet: gets one
+    s.world().get<scene::LightComponent>(src)->intensity = 7.5f;
+    REQUIRE(ed.copy_component(src, "Light"));
+    ed.select(l2, false);
+    ed.select(cube, true);
+    const std::size_t depth = ed.undo_stack().size();
+    REQUIRE(ed.paste_component_to_selection().ok());
+    CHECK(ed.undo_stack().size() == depth + 1);
+    CHECK(s.world().get<scene::LightComponent>(l2)->intensity == doctest::Approx(7.5f));
+    REQUIRE(s.world().has<scene::LightComponent>(cube));
+    CHECK(s.world().get<scene::LightComponent>(cube)->intensity == doctest::Approx(7.5f));
+    ed.undo();
+    CHECK(s.world().get<scene::LightComponent>(s.find(ed.selection()[0]))->intensity != doctest::Approx(7.5f));
+    ed.clear_selection();
+    CHECK_FALSE(ed.paste_component_to_selection().ok());
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

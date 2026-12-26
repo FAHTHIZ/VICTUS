@@ -5,6 +5,8 @@
 #include "gamut/editor/editor.hpp"
 #include "gamut/scene/prefab.hpp"
 #include <imgui.h>
+#include <algorithm>
+#include <format>
 #include <memory>
 #include <new>
 
@@ -88,6 +90,33 @@ Status Editor::paste_component(Entity e) {
     return {};
 }
 
+Status Editor::paste_component_to_selection() {
+    if (component_clipboard_type_.empty()) return make_error(ErrorCode::InvalidArgument, "no component has been copied");
+    const auto* ser = serializer(component_clipboard_type_);
+    if (!ser) return make_error(ErrorCode::NotFound, "component type " + component_clipboard_type_ + " is not available");
+    prune_selection();
+    Scene& s = active_scene();
+    std::vector<Entity> targets;
+    std::vector<Uuid> ids;
+    for (const Uuid& u : selection_)
+        if (const Entity e = s.find(u); !e.is_null()) {
+            targets.push_back(e);
+            for (const Uuid& id : edit_ids(s, e))
+                if (std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+        }
+    if (targets.empty()) return make_error(ErrorCode::InvalidArgument, "nothing is selected");
+    auto before = capture(s, ids);
+    for (const Entity e : targets) {
+        if (auto st = assign_fresh(*ser, s.world().add_raw(e, ser->id), component_clipboard_); !st.ok()) {
+            (void)apply_states(s, before); // all or nothing
+            return st;
+        }
+    }
+    for (const Entity e : targets) mark_prefab_overrides(e, before);
+    record_edit(std::format("Paste {} Values ({} objects)", component_clipboard_type_, targets.size()), std::move(before));
+    return {};
+}
+
 Status Editor::reset_component(Entity e, std::string_view type) {
     const auto* ser = serializer(type);
     if (!ser) return make_error(ErrorCode::NotFound, "unknown component type " + std::string(type));
@@ -114,6 +143,13 @@ void Editor::component_card_menu(Entity e, std::string_view type) {
     if (ImGui::MenuItem(paste.c_str(), nullptr, false, same))
         pending_component_ops_.push_back([this, e] {
             if (auto st = paste_component(e); !st.ok()) notify(st.error().message, true);
+        });
+    // Several objects selected: paste onto all of them at once (ADR-1254).
+    if (selection_.size() > 1 && is_selected(e) &&
+        ImGui::MenuItem(std::format("Paste Values to All {} Selected", selection_.size()).c_str(), nullptr, false,
+                        !component_clipboard_type_.empty()))
+        pending_component_ops_.push_back([this] {
+            if (auto st = paste_component_to_selection(); !st.ok()) notify(st.error().message, true);
         });
     if (ImGui::MenuItem("Reset to Defaults"))
         pending_component_ops_.push_back([this, e, t] {
