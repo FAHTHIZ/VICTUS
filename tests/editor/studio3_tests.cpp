@@ -4,7 +4,9 @@
 // bar's frame rate is measured rather than derived from the host's `dt`.
 #include "../render/gpu_fixture.hpp"
 #include "gamut/editor/editor.hpp"
+#include "gamut/scene/reflect.hpp"
 #include "gamut/scene/scene.hpp"
+#include "gamut/script/behaviours.hpp"
 #include "gamut/ui/ui.hpp"
 
 #include <imgui.h>
@@ -186,4 +188,16 @@ TEST_CASE("studio 3: glossary lookups") {
     CHECK(std::string_view(editor::glossary_term("entity", editor::OtherEngine::Unity)) == "GameObject");
     CHECK(editor::glossary_term("Behaviour Tree Editor", editor::OtherEngine::Unity) == nullptr);
     CHECK(editor::glossary_term("Nope", editor::OtherEngine::Unreal) == nullptr);
+}
+
+TEST_CASE("studio 3: fine-tuning fields are marked advanced so the Inspector can fold them") {
+    script::register_behaviour_components();
+    const scene::ComponentSchema* pm = scene::find_schema("PlatformerMovement");
+    REQUIRE(pm != nullptr);
+    REQUIRE(pm->field("coyote_time") != nullptr);
+    CHECK(pm->field("coyote_time")->advanced);
+    CHECK(pm->field("jump_buffer")->advanced);
+    CHECK_FALSE(pm->field("speed")->advanced); // everyday fields stay in view
+    // Input actions are folded by name (`*_action`), not by the flag.
+    CHECK_FALSE(pm->field("jump_action")->advanced);
 }
