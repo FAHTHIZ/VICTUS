@@ -153,7 +153,7 @@
           "cloud_sun": 1.2,
           "cloud_ambient": 0.7,
           "cloud_anisotropy": 0.65,
-          "cloud_shadows": true,
+          "cloud_shadows": 0.9,
           "cloud_distance": 30000,
           "tonemapper": "agx",
           "exposure": 1.0,
@@ -187,7 +187,7 @@
           "volumetric_sun": 1.4,
           "volumetric_noise": 0.35,
           "volumetric_noise_scale": 0.08,
-          "volumetric_temporal": true
+          "volumetric_temporal": 0.9
         }
       }
     },
