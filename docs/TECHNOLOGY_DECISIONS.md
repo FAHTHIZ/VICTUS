@@ -11256,3 +11256,15 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 **Alternatives:** a time budget in milliseconds (results would depend on the machine and stop being reproducible in tests and replays); running queries on worker threads (the physics and navmesh queries are not thread-safe against the simulation step); re-resolving target positions every tick (a target that moves mid-query would mix candidates scored against different positions, and the survivors' normalisation would no longer describe one world).
 
 **Consequences:** `gamut_ai_tests` `ai: time-sliced environment queries match one-tick runs*` checks, for budgets 1, 5, 7 and 64, that each call does at most `budget` line-of-sight tests, that the number of calls is the candidate count divided by the budget rounded up, and that items, scores, filtered counts and rejected points match `run_query`. It also covers errors and the JSON field. `ai: a sliced query node stays Running*` checks that a 19-candidate node at 5 per tick runs for 4 ticks and picks the same cover as the unsliced node, and that a pre-empted run starts over. Limits: positions are fixed when a sliced query starts; `ai.query` from scripts and `AiSystem::query` always run in one call; candidates that snap to the same navmesh point are merged against survivors only, as before.
+
+### ADR-1168: Script queries in the AI debugger
+
+**Status:** Accepted (2026-12-26). Extends ADR-0460 (environment queries).
+
+**Context:** the AI debugger draws the last query each behaviour tree ran. Queries from `ai.query`, the visual-script Find Cover and Find Point Away nodes and C++ `AiSystem::query` were invisible, so a scripted enemy that picked a bad cover spot gave no clue why.
+
+**Decision:** `AiSystem::query` keeps a copy of its result per entity with an age, and each AI update adds the frame time and drops entries older than one second or whose entity is gone. `debug_lines` draws them like tree queries (grey rejected crosses, passing crosses, a tall marker joined to the entity for the best point) but in violet, so the two can be told apart when an entity has both. Entities without a tree are drawn too. A query for a scene other than the one the system is updating is not kept.
+
+**Alternatives:** keeping script queries until the next one (a script that queries once at spawn would leave its markers on screen forever); a per-call `debug` flag (every script would need changing to see anything); sharing the tree query's slot (a script and the entity's tree would overwrite each other's markers every frame).
+
+**Consequences:** `gamut_ai_tests` `ai: the debugger draws queries run from scripts*`: an entity with no tree shows violet markers and a line from itself to the best point right after `AiSystem::query`, still after half a second, none after 1.2 s, and none once the entity is destroyed. Limits: only the latest script query per entity is shown, and the hold time is fixed at one second.

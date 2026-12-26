@@ -159,6 +159,9 @@ static QueryWorld query_world(Scene& s, Entity e, const Blackboard* bb, std::fun
     return w;
 }
 
+// Seconds a query run through AiSystem::query stays in the AI debugger (ADR-1168).
+constexpr float kScriptQueryShown = 1.0f;
+
 struct AiSystem::Impl {
     TreeLoader loader;
     std::unordered_map<std::string, CachedTree> cache;
@@ -169,6 +172,12 @@ struct AiSystem::Impl {
     std::unordered_map<Entity, PerceptionState, ecs::EntityHash> perception;
     std::vector<Noise> noises;
     std::unordered_map<Entity, QueryResult, ecs::EntityHash> last_query; // per entity, for debug drawing
+    // Queries run through AiSystem::query (scripts, visual scripts, C++), drawn for a while (ADR-1168).
+    struct ScriptQuery {
+        QueryResult result;
+        float age{0};
+    };
+    std::unordered_map<Entity, ScriptQuery, ecs::EntityHash> script_query;
     std::unordered_set<std::string> warned_actions;
     const Scene* scene{nullptr};
 
@@ -662,6 +671,7 @@ void AiSystem::set_tree(Scene& scene, Entity e, std::shared_ptr<const BehaviorTr
         im.blackboards.clear();
         im.perception.clear();
         im.last_query.clear();
+        im.script_query.clear();
         im.scene = &scene;
     }
     Instance& inst = im.instances[e];
@@ -693,6 +703,7 @@ Blackboard* AiSystem::blackboard(Scene& scene, Entity e) {
         im.blackboards.clear();
         im.perception.clear();
         im.last_query.clear();
+        im.script_query.clear();
         im.scene = &scene;
     }
     return &im.blackboards[e];
@@ -711,7 +722,14 @@ QueryResult AiSystem::query(Scene& scene, Entity e, const EnvQuery& q,
         r.error = "entity was destroyed";
         return r;
     }
-    return run_query(q, query_world(scene, e, blackboard(scene, e), std::move(extra)));
+    r = run_query(q, query_world(scene, e, blackboard(scene, e), std::move(extra)));
+    // Keep it for the AI debugger (ADR-1168), unless this system is driving a different scene.
+    Impl& im = *impl_;
+    if (im.scene == nullptr || im.scene == &scene) {
+        im.scene = &scene;
+        im.script_query[e] = {r, 0.0f};
+    }
+    return r;
 }
 
 void AiSystem::report_noise(math::Vec3 position, float loudness, Entity source) {
@@ -726,6 +744,7 @@ void AiSystem::update(Scene& scene, float dt) {
         im.blackboards.clear();
         im.perception.clear();
         im.last_query.clear();
+        im.script_query.clear();
         im.scene = &scene;
     }
     im.s = &scene;
@@ -801,6 +820,8 @@ void AiSystem::update(Scene& scene, float dt) {
     }
     std::erase_if(im.blackboards, [&](const auto& kv) { return !w.alive(kv.first); });
     std::erase_if(im.last_query, [&](const auto& kv) { return !w.alive(kv.first) || !im.instances.contains(kv.first); });
+    for (auto& [qe, sq] : im.script_query) sq.age += dt;
+    std::erase_if(im.script_query, [&](const auto& kv) { return !w.alive(kv.first) || kv.second.age > kScriptQueryShown; });
     im.s = nullptr;
 }
 
@@ -864,16 +885,20 @@ void AiSystem::debug_lines(Scene& scene, std::vector<DebugLine>& out) const {
         out.push_back({p - math::Vec3{r, 0, 0}, p + math::Vec3{r, 0, 0}, c});
         out.push_back({p - math::Vec3{0, 0, r}, p + math::Vec3{0, 0, r}, c});
     };
-    for (const auto& [e, r] : im.last_query) {
-        if (!scene.world().alive(e)) continue;
+    const auto draw = [&](Entity e, const QueryResult& r, math::Color pass, math::Color best_color) {
+        if (!scene.world().alive(e)) return;
         for (const math::Vec3& p : r.rejected) cross(p, 0.12f, kReject);
-        for (std::size_t i = 1; i < r.items.size(); ++i) cross(r.items[i].position, 0.18f, kPass);
-        if (r.items.empty()) continue;
+        for (std::size_t i = 1; i < r.items.size(); ++i) cross(r.items[i].position, 0.18f, pass);
+        if (r.items.empty()) return;
         const math::Vec3 best = r.items.front().position;
-        cross(best, 0.35f, kBest);
-        out.push_back({best, best + math::Vec3{0, 1.5f, 0}, kBest});
-        out.push_back({scene.world_matrix(e).transform_point({}), best, kBest});
-    }
+        cross(best, 0.35f, best_color);
+        out.push_back({best, best + math::Vec3{0, 1.5f, 0}, best_color});
+        out.push_back({scene.world_matrix(e).transform_point({}), best, best_color});
+    };
+    for (const auto& [e, r] : im.last_query) draw(e, r, kPass, kBest);
+    // Queries from scripts (ADR-1168) in violet, for kScriptQueryShown seconds after they ran.
+    constexpr math::Color kScriptPass{0.75f, 0.45f, 1.0f, 1}, kScriptBest{0.85f, 0.35f, 1.0f, 1};
+    for (const auto& [e, sq] : im.script_query) draw(e, sq.result, kScriptPass, kScriptBest);
 }
 
 // ---- registration and binding ---------------------------------------------------------------------

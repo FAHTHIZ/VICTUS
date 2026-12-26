@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- AI: the AI debugger draws environment queries run from Luau (`ai.query`), the Find Cover and Find Point Away nodes and `AiSystem::query` in violet for a second after they run, including for entities without a behaviour tree (ADR-1168).
 - AI: time-sliced environment queries (ADR-1167). A query node with `"per_tick": N` tests at most N candidates per tick and stays Running until it is done, with the same result as an unsliced run; Studio shows it as "Points tested per tick". C++ can slice any query with `query_begin` and `query_step`.
 - AI: custom response curves for utility considerations (ADR-1166). `"curve": "points"` with 2 to 16 `[x, y]` pairs draws a piecewise-linear response, flat outside the points, with jumps where two points share an x. The Behaviour Tree Editor has a "Points (custom)" curve with per-point fields, Add point and the live plot.
 - Animation: face performance layer (ADR-1165). A `FacePerformance` component plays captured ARKit face weights on a character (`animation::set_face_performance(scene, character, names, weights)`), from a live Live Link Face feed or a recorded take. It runs after Expression and Eyes and before lip sync on the shared face channels, matches ARKit, capitalised and `_L`/`_R` target names, eases back to the animated face when frames stop for `hold` seconds, and can leave the mouth to lip sync. `face_performance_status` and `AnimationStats::face_performance` report it.
