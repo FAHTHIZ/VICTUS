@@ -799,6 +799,23 @@ Result<VcsStashApply> vcs_stash_apply(const fs::Path& root, std::size_t index, b
     return out;
 }
 
+Result<std::vector<std::string>> vcs_stash_untracked_files(const fs::Path& root, std::size_t index) {
+    if (auto ok = check_stash_index(root, index); !ok) return std::move(ok).error();
+    const std::string third = std::format("stash@{{{}}}^3", index);
+    std::vector<std::string> out;
+    if (auto has = run_git(root, {"rev-parse", "--verify", "--quiet", third}, 10000); !has || !has->ok()) return out; // none stashed
+    auto r = run_git(root, {"-c", "core.quotePath=false", "ls-tree", "-r", "-z", "--name-only", "--full-tree", third}, 30000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "could not list the stash's new files: " + trim(r->output));
+    for (std::size_t at = 0; at < r->output.size();) {
+        const std::size_t z = r->output.find('\0', at);
+        std::string name = r->output.substr(at, z == std::string::npos ? std::string::npos : z - at);
+        if (!name.empty()) out.push_back(std::move(name));
+        at = z == std::string::npos ? r->output.size() : z + 1;
+    }
+    return out;
+}
+
 Status vcs_stash_drop(const fs::Path& root, std::size_t index) {
     if (auto ok = check_stash_index(root, index); !ok) return ok;
     auto r = run_git(root, {"stash", "drop", std::format("stash@{{{}}}", index)}, 30000);

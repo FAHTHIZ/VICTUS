@@ -11536,3 +11536,21 @@ and reopens the scene, with the same Play and unsaved-scene checks as switching.
 already fetches.
 
 **Consequences:** Branches pushed since the last fetch appear only after a Pull.
+
+### ADR-1185: Preview a stash before applying it
+
+**Status:** Accepted
+
+**Context:** The Stashes section (ADR-1182) listed only each stash's message, so choosing which
+one to pop meant guessing.
+
+**Decision:** A stash is a commit whose first parent is the commit it was made on, so
+`vcs_commit_files` / `vcs_commit_diff` (ADR-1183) on `stash@{N}` give its tracked changes.
+`vcs_stash_untracked_files` lists the new files kept in its third parent (`ls-tree -r -z`), empty
+when it has none. Show under a stash lists both and the line changes of a selected file; the
+preview closes on apply, pop or drop because indices move.
+
+**Alternatives:** `git stash show -p`: one more parser for the same unified diff the commit
+preview already reads.
+
+**Consequences:** New files are listed by name only, without their contents.

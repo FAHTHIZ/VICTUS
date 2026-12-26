@@ -3450,6 +3450,9 @@ private:
     bool vcs_branches_loaded_{false};
     std::vector<project::VcsStash> vcs_stashes_;
     std::vector<std::string> vcs_remote_branches_;
+    std::optional<std::size_t> vcs_stash_open_; // ADR-1185: the stash whose changes are shown
+    std::string vcs_stash_file_;
+    std::map<std::size_t, std::vector<std::string>> vcs_stash_new_files_;
     bool vcs_stashes_loaded_{false};
     std::map<std::string, std::vector<project::VcsCommitFile>> vcs_commit_files_;
     std::map<std::string, project::LineDiff> vcs_commit_diffs_;
