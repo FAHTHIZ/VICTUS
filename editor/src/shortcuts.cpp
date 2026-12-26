@@ -249,6 +249,51 @@ std::string shortcut_keys_text(const ShortcutMap& map, std::span<const ShortcutA
     return out;
 }
 
+std::string with_current_keys(std::string_view text, const ShortcutMap& map) {
+    struct Swap {
+        std::string from, to;
+    };
+    std::vector<Swap> swaps;
+    for (const ShortcutInfo& info : kShortcuts) {
+        const char* defaults[2] = {info.primary, info.secondary};
+        for (std::size_t slot = 0; slot < 2; ++slot) {
+            const std::string_view d = defaults[slot];
+            const auto chord = parse_chord(d);
+            if (d.empty() || !chord) continue;
+            const bool fkey = chord->key.size() >= 2 && chord->key[0] == 'F' && std::isdigit(static_cast<unsigned char>(chord->key[1]));
+            if (!chord->ctrl && !chord->alt && !chord->shift && !fkey) continue;
+            const KeyChord& now = map.bindings(info.action)[slot];
+            std::string to = now.empty() ? map.label(info.action) : format_chord(now);
+            if (to.empty()) to = "(no key)";
+            if (to != d) swaps.push_back({std::string(d), std::move(to)});
+        }
+    }
+    if (swaps.empty()) return std::string(text);
+    std::sort(swaps.begin(), swaps.end(), [](const Swap& a, const Swap& b) { return a.from.size() > b.from.size(); });
+    const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '+'; };
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t i = 0; i < text.size();) {
+        const Swap* hit = nullptr;
+        if (i == 0 || !word(text[i - 1])) {
+            for (const Swap& s : swaps) {
+                const std::size_t end = i + s.from.size();
+                if (text.substr(i, s.from.size()) == s.from && (end == text.size() || !word(text[end]))) {
+                    hit = &s;
+                    break;
+                }
+            }
+        }
+        if (hit) {
+            out += hit->to;
+            i += hit->from.size();
+        } else {
+            out += text[i++];
+        }
+    }
+    return out;
+}
+
 std::span<const KeymapPreset> keymap_presets() noexcept { return kPresets; }
 
 std::optional<ShortcutMap> keymap_preset(std::string_view id) {

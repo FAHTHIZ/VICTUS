@@ -99,7 +99,7 @@ bool Editor::start_lesson(Lesson l) {
     if (play_state_ != PlayState::Editing) stop();
     if (dirty()) {
         if (scene_path_.empty()) {
-            notify("Save this scene first (Ctrl+S), then start the lesson", true);
+            notify(with_current_keys("Save this scene first (Ctrl+S), then start the lesson", shortcuts_), true);
             return false;
         }
         if (auto st = save_scene(); !st.ok()) {
@@ -335,7 +335,7 @@ void Editor::draw_lesson() {
         if (current) {
             ImGui::Indent(tk::kSpace4);
             ImGui::PushTextWrapPos(0);
-            ImGui::TextColored(tk::kTextMuted, "%s", two_d ? kSteps[i].how_2d : kSteps[i].how_3d);
+            ImGui::TextColored(tk::kTextMuted, "%s", with_current_keys(two_d ? kSteps[i].how_2d : kSteps[i].how_3d, shortcuts_).c_str());
             ImGui::PopTextWrapPos();
             ImGui::Dummy(ImVec2(0, tk::kSpace1));
             if (kit::icon_text_button(kSteps[i].action, kit::Icon::Rocket, true)) run_lesson_step();

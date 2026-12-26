@@ -146,3 +146,21 @@ TEST_CASE("shortcuts: help text shows the current keys (ADR-1178)") {
     m.set(ShortcutAction::CommandPalette, 1, {});
     CHECK(shortcut_keys_text(m, palette) == "(none)");
 }
+
+TEST_CASE("shortcuts: guide prose uses the current keys (ADR-1179)") {
+    ShortcutMap m;
+    const std::string text = "Press Ctrl+S to save. Ctrl+Shift+P or F1 searches; F frames; File > Delete; Ctrl+Z undoes.";
+    CHECK(with_current_keys(text, m) == text);
+    m.set(ShortcutAction::Save, 0, *parse_chord("Ctrl+Alt+S"));
+    m.set(ShortcutAction::CommandPalette, 0, *parse_chord("F3"));
+    m.set(ShortcutAction::FrameSelected, 0, *parse_chord("KeypadDecimal"));
+    m.set(ShortcutAction::Undo, 0, {});
+    m.set(ShortcutAction::Undo, 1, {});
+    CHECK(with_current_keys(text, m) == "Press Ctrl+Alt+S to save. F3 or F1 searches; F frames; File > Delete; (no key) undoes.");
+    // Swapped chords are rewritten once, not chained.
+    ShortcutMap swap;
+    swap.set(ShortcutAction::Save, 0, *parse_chord("Ctrl+P"));
+    swap.set(ShortcutAction::PlayStop, 0, *parse_chord("Ctrl+S"));
+    CHECK(with_current_keys("Ctrl+S saves, Ctrl+P plays", swap) == "Ctrl+P saves, Ctrl+S plays");
+    CHECK(with_current_keys("Ctrl+Shift+P", swap) == "Ctrl+Shift+P"); // no partial match of Ctrl+P
+}
