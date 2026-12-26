@@ -6732,6 +6732,61 @@ TEST_CASE("studio reference viewer: graph of users and dependencies (ADR-1152)")
     h.frames(1);
 }
 
+TEST_CASE("studio data table editor: ranges copy, paste, fill and clear like a spreadsheet (ADR-1219)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Ranges", "Ranges", "3d").ok());
+    h.frames(1);
+    REQUIRE(h.ed->create_data_table("data/fruit"));
+    using R = editor::Editor::DataRange;
+    const auto cell = [&](std::size_t r, std::size_t c) { return h.ed->data_table()->rows[r].cells[c]; };
+    h.frames(2);
+
+    // Tab-separated text with spreadsheet quoting; rows past the end are added.
+    const std::string text = "a\tApple\t2\nb\t\"Big \"\"B\"\"\"\tx\n";
+    const auto wrote = h.ed->paste_data_table(R{0, 0, 0, 0}, text);
+    REQUIRE(wrote);
+    CHECK(*wrote == R{0, 0, 1, 2});
+    REQUIRE(h.ed->data_table()->rows.size() == 2);
+    CHECK(cell(0, 0) == "a");
+    CHECK(cell(1, 1) == "Big \"B\"");
+    CHECK(cell(1, 2) == "x"); // kept and shown red, like a typed cell
+    CHECK(h.ed->data_table()->row("b") == 1);
+    REQUIRE(h.ed->undo_data_table()); // one undo step
+    CHECK(h.ed->data_table()->rows.size() == 1);
+    CHECK(cell(0, 0) == "first");
+    REQUIRE(h.ed->redo_data_table());
+    CHECK(h.ed->copy_data_table_range(R{0, 0, 1, 2}) == text);
+
+    // Too wide for the columns to the right is refused; one cell fills a range.
+    CHECK_FALSE(h.ed->paste_data_table(R{0, 2, 0, 2}, "1\t2").ok());
+    const auto filled = h.ed->paste_data_table(R{0, 2, 1, 2}, "7");
+    REQUIRE(filled);
+    CHECK(*filled == R{0, 2, 1, 2});
+    CHECK(cell(0, 2) == "7");
+    CHECK(cell(1, 2) == "7");
+    CHECK_FALSE(h.ed->paste_data_table(R{0, 0, 0, 0}, "").ok());
+
+    // Ranges are ordered and clamped; with a filter they cover only matching rows.
+    h.ed->set_data_table_range(R{9, 2, 0, 0});
+    REQUIRE(h.ed->data_table_range());
+    CHECK(*h.ed->data_table_range() == R{0, 0, 1, 2});
+    h.frames(2); // drawn highlighted
+    h.ed->set_data_table_filter("apple");
+    CHECK(h.ed->copy_data_table_range(R{0, 0, 1, 2}) == "a\tApple\t7\n");
+    REQUIRE(h.ed->clear_data_table_range(R{0, 1, 1, 2}).ok());
+    CHECK(cell(0, 1).empty());
+    CHECK(cell(1, 1) == "Big \"B\""); // hidden by the filter, left alone
+    h.ed->set_data_table_filter("");
+    CHECK_FALSE(h.ed->clear_data_table_range(R{0, 0, 1, 0}).ok()); // keys are kept
+    CHECK(cell(0, 0) == "a");
+    h.ed->set_data_table_range(std::nullopt);
+    CHECK_FALSE(h.ed->data_table_range());
+    h.frames(2);
+}
+
 TEST_CASE("studio data table editor: edit, validate, undo and save (ADR-1154)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

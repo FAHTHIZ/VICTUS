@@ -2832,6 +2832,22 @@ public:
     Status remove_data_table_column(std::size_t column); // not the key column
     Status set_data_table_column(std::size_t column, std::string name, gameplay::DataType type);
     Status sort_data_table(std::size_t column, bool descending = false);
+    // Rectangular cell ranges (ADR-1219), inclusive, in table rows and columns. While the row
+    // filter is set a range covers only the rows that pass it. Copy gives tab-separated text (what
+    // spreadsheets put on the clipboard) and paste reads it, so ranges go to and from a spreadsheet.
+    struct DataRange {
+        std::size_t row0{0}, column0{0}, row1{0}, column1{0};
+        bool operator==(const DataRange&) const = default;
+    };
+    void set_data_table_range(std::optional<DataRange> range);
+    [[nodiscard]] std::optional<DataRange> data_table_range() const noexcept { return dt_range_; }
+    [[nodiscard]] std::string copy_data_table_range(const DataRange& range) const;
+    // Writes tab-separated text from the range's top-left cell as one undo step, adding rows at
+    // the end when it runs past the last one; a single copied cell fills the whole range. Refused
+    // when it is wider than the columns from there to the right. Returns the cells written.
+    Result<DataRange> paste_data_table(const DataRange& at, std::string_view text);
+    Status clear_data_table_range(const DataRange& range); // keys are kept
+    void set_data_table_filter(std::string filter) { dt_filter_ = std::move(filter); }
     bool undo_data_table();
     bool redo_data_table();
 
@@ -3505,6 +3521,9 @@ private:
     bool dt_dirty_{false}, dt_editing_{false};
     int dt_new_type_{0}, dt_retype_{0};
     std::size_t dt_select_row_{static_cast<std::size_t>(-1)};
+    std::optional<DataRange> dt_range_;
+    std::optional<std::pair<std::size_t, std::size_t>> dt_anchor_; // last cell clicked: row, column
+    [[nodiscard]] std::vector<std::size_t> dt_range_rows(std::size_t row0, std::size_t row1) const;
     void dt_checkpoint();
     void draw_data_table_editor();
     bool show_curve_editor_{false};
