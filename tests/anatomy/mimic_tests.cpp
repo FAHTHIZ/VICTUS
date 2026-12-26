@@ -11,6 +11,7 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -2794,7 +2795,9 @@ TEST_CASE("MIMIC: baked LODs simplify every part within their error and export a
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     MESSAGE("MIMIC LODs built in " << ms << " ms");
 #if defined(NDEBUG) && !GAMUT_TEST_SANITIZED
-    CHECK(ms < 4000.0);
+    // Shared CI runners vary: the Windows release runner for v0.2.0-rc.3 took 5.3 s (its whole
+    // anatomy suite ran at about twice the usual time), so CI gets 8 s.
+    CHECK(ms < (std::getenv("CI") != nullptr ? 8000.0 : 4000.0));
 #endif
     REQUIRE(b.lods.size() == 4);
     const auto part = [&](std::string_view name) {
