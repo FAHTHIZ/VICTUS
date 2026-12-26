@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- `gamut merge`: lists without an identity whose length changed (a point added to a spline on one side, another moved or removed on the other) merge by diff3 alignment when the two sides edited different stretches; overlapping edits are still one conflict (ADR-1228).
 - `gamut merge`: lists without an identity (spline points, curve keys, polygon rings) merge by position when the two sides edited different elements (ADR-1227).
 - Remote profiling: `--profile-password` (or `GAMUT_PROFILE_PASSWORD`) encrypts the profile link and keeps out viewers without the password; `gamut profile-watch --password` and Studio (through the environment variable) connect to it (ADR-1226).
 - Shader disk cache: stays under its 64 MiB cap during long sessions, not only at startup, and evicts the shaders used least recently instead of the oldest written (ADR-1225).

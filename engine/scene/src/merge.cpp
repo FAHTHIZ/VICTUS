@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <format>
 #include <optional>
 #include <string_view>
@@ -445,6 +447,118 @@ std::optional<Value> merge_positional(Ctx& ctx, const Value& b, const Value& o, 
     return Value(std::move(merged));
 }
 
+bool structured_list(const Value& v) {
+    return std::ranges::all_of(v.as_array(), [](const Value& e) { return e.is_object() || e.is_array(); });
+}
+
+// For each element of `base`, the index of the element of `side` it is matched with by a longest
+// common subsequence of equal elements, or -1 when `side` removed or replaced it. Returns nothing
+// when the lists are too long for the quadratic table (the caller then keeps the list whole).
+std::optional<std::vector<std::ptrdiff_t>> lcs_match(const Array& base, const Array& side) {
+    const std::size_t nb = base.size(), ns = side.size();
+    std::vector<std::ptrdiff_t> match(nb, -1);
+    // Common prefix and suffix need no table, and are most of a typical edit.
+    std::size_t pre = 0;
+    while (pre < nb && pre < ns && base[pre] == side[pre]) {
+        match[pre] = static_cast<std::ptrdiff_t>(pre);
+        ++pre;
+    }
+    std::size_t suf = 0;
+    while (suf < nb - pre && suf < ns - pre && base[nb - 1 - suf] == side[ns - 1 - suf]) {
+        match[nb - 1 - suf] = static_cast<std::ptrdiff_t>(ns - 1 - suf);
+        ++suf;
+    }
+    const std::size_t mb = nb - pre - suf, ms = ns - pre - suf;
+    if (mb == 0 || ms == 0) return match;
+    constexpr std::size_t kMaxCells = std::size_t{1} << 22; // 4M cells, 16 MB
+    if ((mb + 1) > kMaxCells / (ms + 1)) return std::nullopt;
+    // table[i][j]: LCS length of base[pre+i..] and side[pre+j..] within the middle range.
+    std::vector<std::uint32_t> table((mb + 1) * (ms + 1), 0);
+    const auto at = [&](std::size_t i, std::size_t j) -> std::uint32_t& { return table[i * (ms + 1) + j]; };
+    for (std::size_t i = mb; i-- > 0;)
+        for (std::size_t j = ms; j-- > 0;)
+            at(i, j) = base[pre + i] == side[pre + j] ? at(i + 1, j + 1) + 1 : std::max(at(i + 1, j), at(i, j + 1));
+    for (std::size_t i = 0, j = 0; i < mb && j < ms;) {
+        if (base[pre + i] == side[pre + j]) {
+            match[pre + i] = static_cast<std::ptrdiff_t>(pre + j);
+            ++i;
+            ++j;
+        } else if (at(i + 1, j) >= at(i, j + 1)) {
+            ++i;
+        } else {
+            ++j;
+        }
+    }
+    return match;
+}
+
+// Lists of objects or lists without an identity whose length changed on at least one side: the
+// diff3 algorithm (as git uses for lines; Khanna, Kunal and Pierce, "A Formal Investigation of
+// Diff3", 2007). Both sides are aligned to the base by a longest common subsequence of equal
+// elements; runs where an element is unchanged on all three sides are stable, and each run
+// between two stable ones takes the side that changed it. Two people inserting, removing or
+// editing points in different stretches of one spline merge cleanly. A run changed on both sides
+// in different ways (including both inserting at the same place) returns nothing, and the caller
+// reports the whole list as one conflict, as before.
+std::optional<Value> merge_aligned(Ctx& ctx, const Value& b, const Value& o, const Value& t) {
+    if (!structured_list(b) || !structured_list(o) || !structured_list(t)) return std::nullopt;
+    const Array &ba = b.as_array(), &oa = o.as_array(), &ta = t.as_array();
+    const auto mo = lcs_match(ba, oa);
+    const auto mt = lcs_match(ba, ta);
+    if (!mo || !mt) return std::nullopt;
+    const auto same = [](const Array& x, std::size_t x0, std::size_t x1, const Array& y, std::size_t y0, std::size_t y1) {
+        if (x1 - x0 != y1 - y0) return false;
+        for (std::size_t k = 0; k < x1 - x0; ++k)
+            if (!(x[x0 + k] == y[y0 + k])) return false;
+        return true;
+    };
+    Array merged;
+    merged.reserve(std::max(oa.size(), ta.size()));
+    bool from_ours = false, from_theirs = false;
+    std::size_t ib = 0, io = 0, it = 0;
+    const auto at_stable = [&](std::size_t i) {
+        return (*mo)[i] == static_cast<std::ptrdiff_t>(io) && (*mt)[i] == static_cast<std::ptrdiff_t>(it);
+    };
+    for (;;) {
+        while (ib < ba.size() && at_stable(ib)) {
+            merged.push_back(ba[ib]);
+            ++ib;
+            ++io;
+            ++it;
+        }
+        if (ib == ba.size() && io == oa.size() && it == ta.size()) break;
+        // The next base element kept by both sides ends this unstable run.
+        std::size_t jb = ib;
+        while (jb < ba.size() && ((*mo)[jb] < 0 || (*mt)[jb] < 0)) ++jb;
+        const std::size_t jo = jb < ba.size() ? static_cast<std::size_t>((*mo)[jb]) : oa.size();
+        const std::size_t jt = jb < ba.size() ? static_cast<std::size_t>((*mt)[jb]) : ta.size();
+        const bool ours_same = same(oa, io, jo, ba, ib, jb);
+        const bool theirs_same = same(ta, it, jt, ba, ib, jb);
+        const Array* src = nullptr;
+        std::size_t s0 = 0, s1 = 0;
+        if (ours_same) {
+            src = &ta;
+            s0 = it;
+            s1 = jt;
+            from_theirs = from_theirs || !theirs_same;
+        } else if (theirs_same || same(oa, io, jo, ta, it, jt)) {
+            src = &oa;
+            s0 = io;
+            s1 = jo;
+            from_ours = true;
+        } else {
+            return std::nullopt;
+        }
+        for (std::size_t k = s0; k < s1; ++k) merged.push_back((*src)[k]);
+        ib = jb;
+        io = jo;
+        it = jt;
+    }
+    if (from_ours) ++ctx.out.stats.changes_from_ours;
+    if (from_theirs) ++ctx.out.stats.changes_from_theirs;
+    return Value(std::move(merged));
+}
+
 Value merge_value(Ctx& ctx, const Value* b, const Value& o, const Value& t, const std::string& path) {
     if (o == t) return o;
     if (b && *b == o) {
@@ -462,6 +576,8 @@ Value merge_value(Ctx& ctx, const Value* b, const Value& o, const Value& t, cons
         if (b) {
             if (auto v = merge_vector(ctx, *b, o, t)) return std::move(*v);
             if (auto v = merge_positional(ctx, *b, o, t)) return std::move(*v);
+            if (b->size() != o.size() || b->size() != t.size())
+                if (auto v = merge_aligned(ctx, *b, o, t)) return std::move(*v);
         }
     }
     return pick(ctx, b ? MergeConflictKind::BothChanged : MergeConflictKind::BothAdded, path, b, o, t);

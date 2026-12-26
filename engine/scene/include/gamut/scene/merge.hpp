@@ -15,7 +15,9 @@
 //    (`rotation`) stay whole, since mixing two rotations' components makes a third;
 //  - lists of objects or lists without an identity (spline points, keys, polygon rings) merge
 //    by position when neither side added or removed an element and no element changed on both
-//    sides; otherwise the list is one conflict, so a reorder is never mixed with an edit;
+//    sides (ADR-1227); when a length changed, both sides are aligned to the base with diff3
+//    (ADR-1228), so insertions, removals and edits in different stretches merge; a stretch
+//    changed on both sides makes the list one conflict, so a reorder is never mixed with an edit;
 //  - every other value (numbers, longer number lists, mixed arrays) is atomic: if both sides
 //    changed it to different values, that is a conflict.
 // Arrays whose elements have a `parent` reference are re-ordered stably so parents come before

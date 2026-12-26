@@ -208,10 +208,85 @@ TEST_CASE("merge: lists without an identity merge by position when no element ch
     CHECK(c.conflicts[0].path == "points");
     CHECK(c.merged["points"] == swapped["points"]);
 
-    // An added point is a length change: still one conflict when the other side edited the list.
+    // An added point is a length change, merged by alignment (ADR-1228): an append on one side
+    // and an edit of the first point on the other no longer conflict.
     const Value longer = parse(R"({"points": [[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0]],
         "keys": [{"t": 0, "v": 1}, {"t": 1, "v": 2}, {"t": 2, "v": 3}]})");
-    CHECK_FALSE(merge(base, longer, edited).clean());
+    MergeResult appended = merge(base, longer, edited);
+    CHECK(appended.clean());
+    CHECK(appended.merged["points"] == parse("[[0, 0, 4], [1, 0, 0], [2, 0, 0], [3, 0, 0]]"));
+}
+
+TEST_CASE("merge: lists whose length changed merge by alignment when the edits do not overlap (ADR-1228)") {
+    const Value base = parse(R"({"points": [{"p": 0}, {"p": 1}, {"p": 2}, {"p": 3}, {"p": 4}, {"p": 5}]})");
+
+    // Ours inserts a point after 1; theirs deletes point 4. Different stretches: clean.
+    const Value inserted = parse(R"({"points": [{"p": 0}, {"p": 1}, {"p": 1.5}, {"p": 2}, {"p": 3}, {"p": 4}, {"p": 5}]})");
+    const Value removed = parse(R"({"points": [{"p": 0}, {"p": 1}, {"p": 2}, {"p": 3}, {"p": 5}]})");
+    MergeResult r = merge(base, inserted, removed);
+    CHECK(r.clean());
+    CHECK(r.merged["points"] == parse(R"([{"p": 0}, {"p": 1}, {"p": 1.5}, {"p": 2}, {"p": 3}, {"p": 5}])"));
+    CHECK(r.stats.changes_from_ours == 1);
+    CHECK(r.stats.changes_from_theirs == 1);
+    // The same merge with the sides swapped gives the same list.
+    MergeResult swapped = merge(base, removed, inserted);
+    CHECK(swapped.clean());
+    CHECK(swapped.merged["points"] == r.merged["points"]);
+
+    // Insertions at both ends and an edit in the middle, all from different sides.
+    const Value ends = parse(R"({"points": [{"p": -1}, {"p": 0}, {"p": 1}, {"p": 2}, {"p": 3}, {"p": 4}, {"p": 5}, {"p": 6}]})");
+    const Value middle = parse(R"({"points": [{"p": 0}, {"p": 1}, {"p": 2}, {"p": 30}, {"p": 4}, {"p": 5}]})");
+    MergeResult m = merge(base, ends, middle);
+    CHECK(m.clean());
+    CHECK(m.merged["points"] ==
+          parse(R"([{"p": -1}, {"p": 0}, {"p": 1}, {"p": 2}, {"p": 30}, {"p": 4}, {"p": 5}, {"p": 6}])"));
+
+    // Both sides made the same insertion: taken once.
+    MergeResult same = merge(base, inserted, inserted);
+    CHECK(same.clean());
+    CHECK(same.merged["points"] == inserted["points"]);
+
+    // Both sides insert different points at the same place: one conflict on the whole list,
+    // holding the preferred side.
+    const Value other = parse(R"({"points": [{"p": 0}, {"p": 1}, {"p": 1.25}, {"p": 2}, {"p": 3}, {"p": 4}, {"p": 5}]})");
+    MergeResult c = merge(base, inserted, other);
+    REQUIRE(c.conflicts.size() == 1);
+    CHECK(c.conflicts[0].path == "points");
+    CHECK(c.merged["points"] == inserted["points"]);
+    MergeResult ct = merge(base, inserted, other, MergePrefer::Theirs);
+    CHECK(ct.merged["points"] == other["points"]);
+
+    // An edit next to a deletion on the other side touches one stretch: a conflict, as in git.
+    const Value edit2 = parse(R"({"points": [{"p": 0}, {"p": 1}, {"p": 20}, {"p": 3}, {"p": 4}, {"p": 5}]})");
+    const Value drop3 = parse(R"({"points": [{"p": 0}, {"p": 1}, {"p": 2}, {"p": 4}, {"p": 5}]})");
+    CHECK_FALSE(merge(base, edit2, drop3).clean());
+
+    // One side deletes a point the other edited: the point's stretch changed twice.
+    const Value drop2 = parse(R"({"points": [{"p": 0}, {"p": 1}, {"p": 3}, {"p": 4}, {"p": 5}]})");
+    CHECK_FALSE(merge(base, edit2, drop2).clean());
+
+    // Both sides emptied or rebuilt the list from scratch differently: a conflict.
+    CHECK_FALSE(merge(base, parse(R"({"points": [{"p": 9}]})"), parse(R"({"points": [{"p": 8}, {"p": 7}]})")).clean());
+
+    // Lists of plain numbers are not aligned (matrices and UV sets stay whole).
+    const Value nums = parse(R"({"m": [1, 2, 3, 4, 5, 6]})");
+    CHECK_FALSE(merge(nums, parse(R"({"m": [0, 1, 2, 3, 4, 5, 6]})"), parse(R"({"m": [1, 2, 3, 4, 5, 9]})")).clean());
+}
+
+TEST_CASE("merge: aligned list merge of a long spline stays fast and exact (ADR-1228)") {
+    json::Array pts;
+    for (int i = 0; i < 2000; ++i) pts.emplace_back(json::Array{Value(static_cast<double>(i)), Value(0.0), Value(0.0)});
+    Value base(json::Object{{"points", Value(pts)}});
+    json::Array o = pts, t = pts;
+    o.insert(o.begin() + 100, Value(json::Array{Value(100.5), Value(1.0), Value(0.0)}));
+    t.erase(t.begin() + 1500, t.begin() + 1510);
+    t[1800] = Value(json::Array{Value(1810.0), Value(0.0), Value(7.0)}); // base point 1810
+    MergeResult r = merge(base, Value(json::Object{{"points", Value(o)}}), Value(json::Object{{"points", Value(t)}}));
+    CHECK(r.clean());
+    REQUIRE(r.merged["points"].size() == 1991);
+    CHECK(r.merged["points"][100][0].as_number() == doctest::Approx(100.5));
+    CHECK(r.merged["points"][1501][0].as_number() == doctest::Approx(1510));
+    CHECK(r.merged["points"][1801][2].as_number() == doctest::Approx(7));
 }
 
 TEST_CASE("merge: an entity edited on one side and deleted on the other is kept and reported") {
