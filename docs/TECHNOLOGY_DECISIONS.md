@@ -11494,3 +11494,26 @@ it hides work in a place newcomers do not look.
 
 **Consequences:** No preview of a stash's changes before applying, no partial stash of selected
 files, and git runs on the UI thread as for the other panel commands.
+
+### ADR-1183: What a commit changed, and diffs between two commits
+
+**Status:** Accepted
+
+**Context:** History listed commits and could restore a file's version (ADR-1050), but not show
+what a commit changed, so reviewing a teammate's work or finding when a value moved meant the
+command line.
+
+**Decision:** `vcs_commit_files(root, commit, base)` runs `git show --name-status -M -z
+--diff-merges=first-parent` (or `git diff --name-status -M -z base commit`) and parses the
+NUL-separated output (`parse_name_status_z`, renames with both paths). `vcs_commit_diff` gives
+one file's `LineDiff` the same way, reusing `parse_unified_diff`. Revisions are checked with
+`rev-parse --verify <rev>^{commit}` and a leading '-' is refused, so no revision reads as an
+option. In History each commit has Changes (its files, coloured by status; a file shows its
+lines) and Set Base; with a base set, Changes lists everything between the base and that commit.
+Results are cached until the next refresh.
+
+**Alternatives:** A separate commit window: the history list is where people already look, and a
+second window would duplicate its filtering by file.
+
+**Consequences:** Merge commits show their first-parent changes only; binary files say so without
+a preview; git runs on the UI thread as for the other panel commands.

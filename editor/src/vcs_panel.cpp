@@ -135,6 +135,8 @@ Status Editor::vcs_refresh() {
     vcs_conflict_cache_.clear();
     vcs_branches_loaded_ = false;
     vcs_stashes_loaded_ = false;
+    vcs_commit_files_.clear();
+    vcs_commit_diffs_.clear();
     if (!project_) {
         vcs_.reset();
         return make_error(ErrorCode::InvalidArgument, "no project open");
@@ -421,6 +423,26 @@ Status Editor::vcs_delete_branch(std::string_view name, bool force) {
     return vcs_refresh();
 }
 
+Result<std::vector<project::VcsCommitFile>> Editor::vcs_commit_files(std::string_view commit, std::string_view base) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    const std::string key = std::format("{}..{}", base, commit);
+    if (auto it = vcs_commit_files_.find(key); it != vcs_commit_files_.end()) return it->second;
+    auto r = project::vcs_commit_files(project_->root(), commit, base);
+    if (!r) return std::move(r).error();
+    vcs_commit_files_[key] = *r;
+    return r;
+}
+
+Result<project::LineDiff> Editor::vcs_commit_diff(std::string_view commit, std::string_view repo_path, std::string_view base) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    const std::string key = std::format("{}..{}:{}", base, commit, repo_path);
+    if (auto it = vcs_commit_diffs_.find(key); it != vcs_commit_diffs_.end()) return it->second;
+    auto r = project::vcs_commit_diff(project_->root(), commit, repo_path, base);
+    if (!r) return std::move(r).error();
+    vcs_commit_diffs_[key] = *r;
+    return r;
+}
+
 Status Editor::vcs_rename_branch(std::string_view from, std::string_view to) {
     if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
     GAMUT_TRY_STATUS(project::vcs_rename_branch(project_->root(), from, to));
@@ -546,6 +568,32 @@ Result<std::vector<project::BlameLine>> Editor::vcs_blame(std::string_view repo_
     vcs_blames_[std::string(repo_path)] = *b;
     return b;
 }
+
+namespace {
+// Added, removed and hunk lines of a diff in a scrolling box (ADR-1050, ADR-1183).
+void draw_line_diff(const project::LineDiff& ld, const char* id = "##vcslines") {
+    if (ld.binary) {
+        ImGui::TextColored(tk::kTextMuted, "Binary file; compare it with an image or model viewer.");
+        return;
+    }
+    ImGui::TextColored(tk::kTextMuted, "%s", std::format("+{} -{} lines", ld.added, ld.removed).c_str());
+    if (ImGui::BeginChild(id, ImVec2(0, std::min(240.0f, 18.0f * static_cast<float>(ld.lines.size()) + 8.0f)), ImGuiChildFlags_Borders,
+                          ImGuiWindowFlags_HorizontalScrollbar)) {
+        ImGui::PushTextWrapPos(-1.0f);
+        for (const project::DiffLine& l : ld.lines) {
+            switch (l.kind) {
+            case project::DiffLineKind::Added: ImGui::TextColored(tk::kSuccess, "+ %s", l.text.c_str()); break;
+            case project::DiffLineKind::Removed: ImGui::TextColored(tk::kDanger, "- %s", l.text.c_str()); break;
+            case project::DiffLineKind::Hunk: ImGui::TextColored(tk::kTextMuted, "%s", l.text.c_str()); break;
+            default: ImGui::Text("  %s", l.text.c_str()); break;
+            }
+        }
+        if (ld.truncated) ImGui::TextColored(tk::kTextMuted, "... more lines not shown");
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::EndChild();
+}
+} // namespace
 
 void Editor::draw_conflict_blocks(const std::string& repo_path) {
     auto it = vcs_conflict_cache_.find(repo_path);
@@ -935,32 +983,10 @@ void Editor::draw_version_control_panel() {
     // --- What changed in the selected file -----------------------------------------------------
     const auto sel = std::find_if(st.files.begin(), st.files.end(), [&](const project::VcsFile& f) { return f.path == vcs_selected_; });
     if (sel != st.files.end() && ImGui::CollapsingHeader(("Changes: " + sel->path + "###vcsdiff").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-        const auto draw_lines = [&](const project::LineDiff& ld) {
-            if (ld.binary) {
-                ImGui::TextColored(tk::kTextMuted, "Binary file; compare it with an image or model viewer.");
-                return;
-            }
-            ImGui::TextColored(tk::kTextMuted, "%s", std::format("+{} -{} lines", ld.added, ld.removed).c_str());
-            if (ImGui::BeginChild("##vcslines", ImVec2(0, std::min(240.0f, 18.0f * static_cast<float>(ld.lines.size()) + 8.0f)), ImGuiChildFlags_Borders,
-                                  ImGuiWindowFlags_HorizontalScrollbar)) {
-                ImGui::PushTextWrapPos(-1.0f);
-                for (const project::DiffLine& l : ld.lines) {
-                    switch (l.kind) {
-                    case project::DiffLineKind::Added: ImGui::TextColored(tk::kSuccess, "+ %s", l.text.c_str()); break;
-                    case project::DiffLineKind::Removed: ImGui::TextColored(tk::kDanger, "- %s", l.text.c_str()); break;
-                    case project::DiffLineKind::Hunk: ImGui::TextColored(tk::kTextMuted, "%s", l.text.c_str()); break;
-                    default: ImGui::Text("  %s", l.text.c_str()); break;
-                    }
-                }
-                if (ld.truncated) ImGui::TextColored(tk::kTextMuted, "... more lines not shown");
-                ImGui::PopTextWrapPos();
-            }
-            ImGui::EndChild();
-        };
         if (sel->change == project::VcsChange::Deleted) {
             ImGui::TextColored(tk::kDanger, "Deleted since the last commit.");
         } else if (!structured(sel->path)) {
-            if (auto ld = vcs_line_diff(sel->path)) draw_lines(*ld);
+            if (auto ld = vcs_line_diff(sel->path)) draw_line_diff(*ld);
             else ImGui::TextColored(tk::kWarning, "%s", ld.error().message.c_str());
         } else if (auto d = vcs_file_diff(sel->path); !d) {
             ImGui::TextColored(tk::kWarning, "%s", d.error().message.c_str());
@@ -981,7 +1007,7 @@ void Editor::draw_version_control_panel() {
             }
             if (d->truncated) ImGui::TextColored(tk::kTextMuted, "... and more");
             if (ImGui::TreeNode("Text changes")) {
-                if (auto ld = vcs_line_diff(sel->path)) draw_lines(*ld);
+                if (auto ld = vcs_line_diff(sel->path)) draw_line_diff(*ld);
                 else ImGui::TextColored(tk::kWarning, "%s", ld.error().message.c_str());
                 ImGui::TreePop();
             }
@@ -1113,6 +1139,22 @@ void Editor::draw_version_control_panel() {
                     ImGui::TextUnformatted(c.subject.c_str());
                     ImGui::SameLine();
                     ImGui::TextColored(tk::kTextMuted, "%s", std::format("{}  {}", c.author, c.date.substr(0, 10)).c_str());
+                    // ADR-1183: what this commit changed, or what differs since the marked base.
+                    ImGui::SameLine();
+                    const bool shown = vcs_commit_open_ == c.hash;
+                    if (ImGui::SmallButton(shown ? "Hide" : "Changes")) {
+                        vcs_commit_open_ = shown ? std::string() : c.hash;
+                        vcs_commit_file_.clear();
+                    }
+                    kit::tooltip(vcs_compare_base_.empty() ? "The files this commit changed" : "What differs between the base commit and this one");
+                    ImGui::SameLine();
+                    const bool is_base = vcs_compare_base_ == c.hash;
+                    if (ImGui::SmallButton(is_base ? "Base" : "Set Base")) {
+                        vcs_compare_base_ = is_base ? std::string() : c.hash;
+                        vcs_commit_file_.clear();
+                    }
+                    kit::tooltip(is_base ? "Click to stop comparing with this commit"
+                                         : "Compare other commits with this one (Changes then shows everything between them)");
                     if (!path.empty()) {
                         ImGui::SameLine();
                         if (ImGui::SmallButton("Restore")) ImGui::OpenPopup("Restore version?");
@@ -1134,6 +1176,31 @@ void Editor::draw_version_control_panel() {
                     ImGui::PopID();
                 }
                 ImGui::EndChild();
+                if (!vcs_commit_open_.empty()) {
+                    const std::string base = vcs_compare_base_ == vcs_commit_open_ ? std::string() : vcs_compare_base_;
+                    const std::string title = base.empty() ? std::format("Changes in {}", vcs_commit_open_.substr(0, 7))
+                                                           : std::format("Changes from {} to {}", base.substr(0, 7), vcs_commit_open_.substr(0, 7));
+                    kit::heading(title.c_str());
+                    if (auto files = vcs_commit_files(vcs_commit_open_, base); !files) {
+                        ImGui::TextColored(tk::kWarning, "%s", files.error().message.c_str());
+                    } else if (files->empty()) {
+                        ImGui::TextColored(tk::kTextMuted, "No file changes.");
+                    } else {
+                        for (const project::VcsCommitFile& f : *files) {
+                            const ImVec4 col = f.status == 'A' ? tk::kSuccess : f.status == 'D' ? tk::kDanger : tk::kText;
+                            const std::string label = f.old_path.empty() ? std::format("{}  {}", f.status, f.path)
+                                                                         : std::format("{}  {} -> {}", f.status, f.old_path, f.path);
+                            ImGui::PushStyleColor(ImGuiCol_Text, col);
+                            if (ImGui::Selectable(label.c_str(), vcs_commit_file_ == f.path))
+                                vcs_commit_file_ = vcs_commit_file_ == f.path ? std::string() : f.path;
+                            ImGui::PopStyleColor();
+                        }
+                        if (!vcs_commit_file_.empty()) {
+                            if (auto ld = vcs_commit_diff(vcs_commit_open_, vcs_commit_file_, base)) draw_line_diff(*ld, "##vcscommitlines");
+                            else ImGui::TextColored(tk::kWarning, "%s", ld.error().message.c_str());
+                        }
+                    }
+                }
                 // ADR-1151: who last changed each line.
                 if (!path.empty() && ImGui::TreeNode("Blame")) {
                     draw_blame(path);

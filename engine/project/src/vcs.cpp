@@ -1023,4 +1023,76 @@ Result<LineDiff> vcs_line_diff(const fs::Path& root, std::string_view path, std:
     return d;
 }
 
+std::vector<VcsCommitFile> parse_name_status_z(std::string_view text) {
+    std::vector<std::string_view> parts;
+    for (std::size_t at = 0; at < text.size();) {
+        const std::size_t z = text.find('\0', at);
+        parts.push_back(text.substr(at, z == std::string_view::npos ? std::string_view::npos : z - at));
+        at = z == std::string_view::npos ? text.size() : z + 1;
+    }
+    std::vector<VcsCommitFile> out;
+    for (std::size_t i = 0; i < parts.size();) {
+        std::string_view code = parts[i];
+        while (!code.empty() && (code.front() == '\n' || code.front() == '\r')) code.remove_prefix(1);
+        if (code.empty() || i + 1 >= parts.size()) {
+            ++i;
+            continue;
+        }
+        VcsCommitFile f;
+        f.status = code.front();
+        if ((f.status == 'R' || f.status == 'C') && i + 2 < parts.size()) {
+            f.old_path = std::string(parts[i + 1]);
+            f.path = std::string(parts[i + 2]);
+            i += 3;
+        } else {
+            f.path = std::string(parts[i + 1]);
+            i += 2;
+        }
+        out.push_back(std::move(f));
+    }
+    return out;
+}
+
+namespace {
+Status check_revision(const fs::Path& root, std::string_view rev) {
+    if (rev.empty() || rev.starts_with("-")) return make_error(ErrorCode::InvalidArgument, std::format("'{}' is not a commit", rev));
+    auto r = run_git(root, {"rev-parse", "--verify", "--quiet", std::string(rev) + "^{commit}"}, 10000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::NotFound, std::format("there is no commit {}", rev));
+    return {};
+}
+} // namespace
+
+Result<std::vector<VcsCommitFile>> vcs_commit_files(const fs::Path& root, std::string_view commit, std::string_view base) {
+    auto top = repo_top(root);
+    if (!top) return std::move(top).error();
+    GAMUT_TRY_STATUS(check_revision(*top, commit));
+    if (!base.empty()) GAMUT_TRY_STATUS(check_revision(*top, base));
+    std::vector<std::string> args = {"-c", "core.quotePath=false"};
+    if (base.empty()) args.insert(args.end(), {"show", "--format=", "--name-status", "-M", "-z", "--diff-merges=first-parent", std::string(commit)});
+    else args.insert(args.end(), {"diff", "--name-status", "-M", "-z", std::string(base), std::string(commit)});
+    auto r = run_git(*top, args, 60000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "git could not list the commit's files: " + last_line(r->output));
+    return parse_name_status_z(r->output);
+}
+
+Result<LineDiff> vcs_commit_diff(const fs::Path& root, std::string_view commit, std::string_view path, std::string_view base,
+                                 std::size_t max_lines) {
+    if (Status ok = check_lock_path(path); !ok) return std::move(ok).error();
+    auto top = repo_top(root);
+    if (!top) return std::move(top).error();
+    GAMUT_TRY_STATUS(check_revision(*top, commit));
+    if (!base.empty()) GAMUT_TRY_STATUS(check_revision(*top, base));
+    std::vector<std::string> args = {"-c", "core.quotePath=false"};
+    if (base.empty())
+        args.insert(args.end(), {"show", "--format=", "--no-color", "--no-ext-diff", "--no-textconv", "--diff-merges=first-parent", std::string(commit)});
+    else args.insert(args.end(), {"diff", "--no-color", "--no-ext-diff", "--no-textconv", std::string(base), std::string(commit)});
+    args.insert(args.end(), {"--", std::string(path)});
+    auto r = run_git(*top, args, 60000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "git diff failed: " + last_line(r->output));
+    return parse_unified_diff(r->output, max_lines);
+}
+
 } // namespace gamut::project

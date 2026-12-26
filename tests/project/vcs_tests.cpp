@@ -813,3 +813,69 @@ TEST_CASE("vcs: rename branches and stash changes against a real git (ADR-1182)"
     CHECK_FALSE(vcs_stash_drop(dir, 0));
     sfs::remove_all(dir);
 }
+
+TEST_CASE("vcs: files and line changes of a commit, and between two commits (ADR-1183)") {
+    const std::string z("M\0a.txt\0R100\0old name.txt\0new name.txt\0A\0café.luau\0", 52);
+    const auto parsed = parse_name_status_z(z);
+    REQUIRE(parsed.size() == 3);
+    CHECK(parsed[0].status == 'M');
+    CHECK(parsed[1].status == 'R');
+    CHECK(parsed[1].old_path == "old name.txt");
+    CHECK(parsed[1].path == "new name.txt");
+    CHECK(parsed[2].path == "café.luau");
+    if (!process::find_executable("git")) {
+        MESSAGE("git not on PATH; skipped");
+        return;
+    }
+    const sfs::path dir = fresh("show");
+    REQUIRE(vcs_init(dir, "/usr/bin/gamut"));
+    git_ok(dir, {"config", "user.name", "Gamut Test"});
+    git_ok(dir, {"config", "user.email", "test@example.invalid"});
+    git_ok(dir, {"config", "commit.gpgsign", "false"});
+    git_ok(dir, {"config", "core.autocrlf", "false"});
+    REQUIRE(fs::write_text_atomic(dir / "game.luau", "local speed = 4\nreturn speed\n"));
+    REQUIRE(fs::write_text_atomic(dir / "readme.txt", "hello\n"));
+    REQUIRE(vcs_commit(dir, "First"));
+    REQUIRE(fs::write_text_atomic(dir / "game.luau", "local speed = 6\nreturn speed\n"));
+    REQUIRE(fs::write_text_atomic(dir / "hud.luau", "return {}\n"));
+    REQUIRE(vcs_commit(dir, "Second"));
+    REQUIRE(fs::write_text_atomic(dir / "game.luau", "local speed = 8\nreturn speed\n"));
+    git_ok(dir, {"rm", "-q", "readme.txt"});
+    REQUIRE(vcs_commit(dir, "Third"));
+    auto log = vcs_log(dir, 10);
+    REQUIRE(log);
+    REQUIRE(log->size() == 3);
+    const std::string third = (*log)[0].hash, second = (*log)[1].hash, first = (*log)[2].hash;
+
+    auto root_files = vcs_commit_files(dir, first);
+    REQUIRE(root_files);
+    CHECK(root_files->size() >= 2); // the first commit adds everything (plus .gitattributes)
+    CHECK(std::all_of(root_files->begin(), root_files->end(), [](const VcsCommitFile& f) { return f.status == 'A'; }));
+    auto files = vcs_commit_files(dir, second);
+    REQUIRE(files);
+    REQUIRE(files->size() == 2);
+    CHECK((*files)[0].path == "game.luau");
+    CHECK((*files)[0].status == 'M');
+    CHECK((*files)[1].path == "hud.luau");
+    CHECK((*files)[1].status == 'A');
+    auto d = vcs_commit_diff(dir, second, "game.luau");
+    REQUIRE(d);
+    CHECK(d->added == 1);
+    CHECK(d->removed == 1);
+    CHECK(std::any_of(d->lines.begin(), d->lines.end(), [](const DiffLine& l) { return l.kind == DiffLineKind::Removed && l.text == "local speed = 4"; }));
+
+    // Between two commits: first..third skips the middle value.
+    auto span = vcs_commit_files(dir, third, first);
+    REQUIRE(span);
+    CHECK(span->size() == 3); // game.luau M, hud.luau A, readme.txt D
+    CHECK(std::any_of(span->begin(), span->end(), [](const VcsCommitFile& f) { return f.path == "readme.txt" && f.status == 'D'; }));
+    auto two = vcs_commit_diff(dir, third, "game.luau", first);
+    REQUIRE(two);
+    CHECK(std::any_of(two->lines.begin(), two->lines.end(), [](const DiffLine& l) { return l.kind == DiffLineKind::Added && l.text == "local speed = 8"; }));
+    CHECK(std::none_of(two->lines.begin(), two->lines.end(), [](const DiffLine& l) { return l.text.find("speed = 6") != std::string::npos; }));
+
+    CHECK(vcs_commit_files(dir, "--all").error().code == ErrorCode::InvalidArgument);
+    CHECK(vcs_commit_files(dir, "0123456789abcdef0123456789abcdef01234567").error().code == ErrorCode::NotFound);
+    CHECK_FALSE(vcs_commit_diff(dir, second, "../outside.txt"));
+    sfs::remove_all(dir);
+}
