@@ -2637,6 +2637,15 @@ TEST_CASE("studio bake lighting: Assets > Bake Lighting bakes off the UI thread 
     CHECK(env_path == expected);
     h.frames(2); // renders with the lightmap
 
+    // Cancelling a bake (ADR-1217) drops it: the lightmap on disk is not rewritten.
+    const auto written = sfs::last_write_time(h.dir / "Lit" / expected);
+    REQUIRE(h.ed->start_lighting_bake(fast).ok());
+    CHECK(h.ed->cancel_background_task(editor::Editor::BackgroundTaskKind::LightingBake).ok());
+    CHECK_FALSE(h.ed->baking_lighting());
+    CHECK_FALSE(h.ed->cancel_background_task(editor::Editor::BackgroundTaskKind::LightingBake).ok());
+    h.frames(2);
+    CHECK(sfs::last_write_time(h.dir / "Lit" / expected) == written);
+
     // Undo takes the scene back to realtime-only lighting (the file stays on disk).
     h.ed->undo();
     env_path.clear();
@@ -3632,6 +3641,38 @@ TEST_CASE("studio UI editor: add elements, preview sizes, drag to move and resiz
         CHECK(std::ranges::find(picked, pb) != picked.end());
         CHECK(std::ranges::find(picked, pc) != picked.end());
         CHECK(std::ranges::find(picked, child) == picked.end());
+
+        // Several elements resize as one box and take anchors together (ADR-1221).
+        const std::array<scene::Entity, 2> pair{pb, pc};
+        const auto gb = h.ed->ui_elements_bounds(pair);
+        REQUIRE(gb);
+        const auto rb0 = *h.ed->ui_element_rect(pb), rc0 = *h.ed->ui_element_rect(pc);
+        const std::size_t u3 = h.ed->undo_stack().position();
+        REQUIRE(h.ed->resize_ui_elements(pair, {gb->x, gb->y, gb->w * 2, gb->h}));
+        CHECK(h.ed->undo_stack().position() == u3 + 1);
+        CHECK(h.ed->ui_element_rect(pb)->w == doctest::Approx(rb0.w * 2));
+        CHECK(h.ed->ui_element_rect(pc)->x == doctest::Approx(rc0.x + (rc0.x - std::min(rb0.x, rc0.x))));
+        CHECK(h.ed->ui_element_rect(pc)->h == doctest::Approx(rc0.h));
+        h.ed->undo();
+        CHECK(h.ed->ui_element_rect(pb)->w == doctest::Approx(rb0.w));
+        CHECK_FALSE(h.ed->resize_ui_elements(only_text, {0, 0, 10, 10}));
+        h.frames(2);
+        // The group's box has its own handles: dragging the bottom-right one widens both.
+        const auto qb = h.ed->ui_editor_element_screen(pb), qc = h.ed->ui_editor_element_screen(pc);
+        REQUIRE(qb);
+        REQUIRE(qc);
+        const float gx1 = std::max(qb->x + qb->z, qc->x + qc->z), gy1 = std::max(qb->y + qb->w, qc->y + qc->w);
+        drag(gx1, gy1, 50.0f * z, 0.0f);
+        CHECK(h.ed->ui_element_rect(pb)->w == doctest::Approx(rb0.w * (gb->w + 50) / gb->w).epsilon(0.05));
+        CHECK(h.ed->ui_element_rect(pc)->w == doctest::Approx(rc0.w * (gb->w + 50) / gb->w).epsilon(0.05));
+        CHECK(h.ed->undo_stack().position() == u3 + 1); // one step (the resize above was undone)
+        h.ed->undo();
+        CHECK(h.ed->ui_element_rect(pc)->w == doctest::Approx(rc0.w));
+        REQUIRE(h.ed->apply_ui_anchor_preset(std::span<const scene::Entity>(pair), editor::UiAnchorPreset::TopLeft));
+        CHECK(w.get<gameui::UiRectComponent>(pb)->anchor_max.x == 0.0f);
+        CHECK(w.get<gameui::UiRectComponent>(pc)->anchor_max.x == 0.0f);
+        CHECK(h.ed->ui_element_rect(pc)->x == doctest::Approx(rc0.x));
+        h.frames(2);
     }
 
     // Every kind can be added and the window draws with it; Play makes the editor view-only.
@@ -5802,6 +5843,12 @@ TEST_CASE("studio assets panel: labels for the selection and saved searches (ADR
     CHECK(h.ed->asset_rows() == 2);
     CHECK(sfs::exists(root / ".gamut" / "asset_searches.json"));
     CHECK_FALSE(h.ed->apply_saved_asset_search("Nope"));
+    // Renaming a label rewrites the saved searches that name it (ADR-1216).
+    CHECK(h.ed->rename_asset_label("enemy", "monster") == 2);
+    REQUIRE(h.ed->saved_asset_searches().size() == 1);
+    CHECK(h.ed->saved_asset_searches().front().search == "l:monster");
+    CHECK(h.ed->rename_asset_label("monster", "enemy") == 2);
+    CHECK(h.ed->saved_asset_searches().front().search == "l:enemy");
     REQUIRE(h.ed->delete_saved_asset_search("Enemies").ok());
     CHECK(h.ed->saved_asset_searches().empty());
 
@@ -6472,6 +6519,16 @@ TEST_CASE("studio background tasks: running jobs are listed with progress, shown
     CHECK_FALSE(has(K::Import));
     CHECK_FALSE(h.ed->cancel_background_task(K::Import).ok()); // nothing to cancel
     CHECK(h.ed->cancel_background_task(K::VcsPull).error().code == ErrorCode::Unsupported);
+    // The project check can be cancelled; the Problems panel keeps what it had (ADR-1217).
+    h.ed->check_project();
+    REQUIRE(h.ed->checking_project());
+    CHECK(h.ed->cancel_background_task(K::ProjectCheck).ok());
+    CHECK_FALSE(h.ed->checking_project());
+    CHECK_FALSE(h.ed->cancel_background_task(K::ProjectCheck).ok());
+    h.ed->check_project(); // a new check can start while the cancelled one finishes unseen
+    h.ed->wait_for_project_check();
+    CHECK_FALSE(h.ed->checking_project());
+    h.ed->clear_finished_background_tasks();
 
     const sfs::path tex = h.ed->project()->root() / "assets" / "textures";
     sfs::create_directories(tex);
@@ -6707,6 +6764,61 @@ TEST_CASE("studio reference viewer: graph of users and dependencies (ADR-1152)")
     h.frames(1);
 }
 
+TEST_CASE("studio data table editor: ranges copy, paste, fill and clear like a spreadsheet (ADR-1219)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Ranges", "Ranges", "3d").ok());
+    h.frames(1);
+    REQUIRE(h.ed->create_data_table("data/fruit"));
+    using R = editor::Editor::DataRange;
+    const auto cell = [&](std::size_t r, std::size_t c) { return h.ed->data_table()->rows[r].cells[c]; };
+    h.frames(2);
+
+    // Tab-separated text with spreadsheet quoting; rows past the end are added.
+    const std::string text = "a\tApple\t2\nb\t\"Big \"\"B\"\"\"\tx\n";
+    const auto wrote = h.ed->paste_data_table(R{0, 0, 0, 0}, text);
+    REQUIRE(wrote);
+    CHECK(*wrote == R{0, 0, 1, 2});
+    REQUIRE(h.ed->data_table()->rows.size() == 2);
+    CHECK(cell(0, 0) == "a");
+    CHECK(cell(1, 1) == "Big \"B\"");
+    CHECK(cell(1, 2) == "x"); // kept and shown red, like a typed cell
+    CHECK(h.ed->data_table()->row("b") == 1);
+    REQUIRE(h.ed->undo_data_table()); // one undo step
+    CHECK(h.ed->data_table()->rows.size() == 1);
+    CHECK(cell(0, 0) == "first");
+    REQUIRE(h.ed->redo_data_table());
+    CHECK(h.ed->copy_data_table_range(R{0, 0, 1, 2}) == text);
+
+    // Too wide for the columns to the right is refused; one cell fills a range.
+    CHECK_FALSE(h.ed->paste_data_table(R{0, 2, 0, 2}, "1\t2").ok());
+    const auto filled = h.ed->paste_data_table(R{0, 2, 1, 2}, "7");
+    REQUIRE(filled);
+    CHECK(*filled == R{0, 2, 1, 2});
+    CHECK(cell(0, 2) == "7");
+    CHECK(cell(1, 2) == "7");
+    CHECK_FALSE(h.ed->paste_data_table(R{0, 0, 0, 0}, "").ok());
+
+    // Ranges are ordered and clamped; with a filter they cover only matching rows.
+    h.ed->set_data_table_range(R{9, 2, 0, 0});
+    REQUIRE(h.ed->data_table_range());
+    CHECK(*h.ed->data_table_range() == R{0, 0, 1, 2});
+    h.frames(2); // drawn highlighted
+    h.ed->set_data_table_filter("apple");
+    CHECK(h.ed->copy_data_table_range(R{0, 0, 1, 2}) == "a\tApple\t7\n");
+    REQUIRE(h.ed->clear_data_table_range(R{0, 1, 1, 2}).ok());
+    CHECK(cell(0, 1).empty());
+    CHECK(cell(1, 1) == "Big \"B\""); // hidden by the filter, left alone
+    h.ed->set_data_table_filter("");
+    CHECK_FALSE(h.ed->clear_data_table_range(R{0, 0, 1, 0}).ok()); // keys are kept
+    CHECK(cell(0, 0) == "a");
+    h.ed->set_data_table_range(std::nullopt);
+    CHECK_FALSE(h.ed->data_table_range());
+    h.frames(2);
+}
+
 TEST_CASE("studio data table editor: edit, validate, undo and save (ADR-1154)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
@@ -6853,6 +6965,87 @@ TEST_CASE("studio curve editor: keys, channels, presets, undo and save (ADR-1159
     h.frames(2);
     h.ed->set_panel_open(editor::Panel::CurveEditor, false);
     h.frames(1);
+}
+
+TEST_CASE("studio curve editor: several keys are selected, moved, deleted and pasted together (ADR-1218)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "MultiKey", "MultiKey", "3d").ok());
+    h.frames(1);
+    REQUIRE(h.ed->create_curve("curves/wave"));
+    for (float t : {0.25f, 0.5f, 0.75f}) REQUIRE(h.ed->curve_add_key(0, t, t * 2));
+    const auto keys = [&] { return h.ed->curve()->channels[0].keys; };
+    REQUIRE(keys().size() == 5);
+    h.frames(2);
+
+    // Selection is sorted, de-duplicated and keeps the primary key in it.
+    h.ed->curve_select_keys({3, 1, 3, 2, 99});
+    CHECK(h.ed->curve_selected_keys() == std::vector<std::size_t>{1, 2, 3});
+    h.frames(1); // the panel keeps a valid selection as it is
+    CHECK(h.ed->curve_selected_keys() == std::vector<std::size_t>{1, 2, 3});
+
+    // A group move is one undo step and cannot pass an unselected key.
+    CHECK_FALSE(h.ed->curve_move_keys(0, {1, 2}, 0.5f, 0).ok()); // key 2 would pass key 3
+    CHECK_FALSE(h.ed->curve_move_keys(0, {1}, -0.3f, 0).ok());   // key 1 would pass key 0
+    REQUIRE(h.ed->curve_move_keys(0, {1, 2, 3}, 0.1f, 1.0f).ok());
+    CHECK(keys()[1].time == doctest::Approx(0.35f));
+    CHECK(keys()[3].time == doctest::Approx(0.85f));
+    CHECK(keys()[2].value == doctest::Approx(2.0f));
+    CHECK(keys()[0].time == doctest::Approx(0.0f));
+    REQUIRE(h.ed->undo_curve());
+    CHECK(keys()[1].time == doctest::Approx(0.25f));
+    CHECK(keys()[3].value == doctest::Approx(1.5f));
+    REQUIRE(h.ed->redo_curve());
+
+    // Copy keeps times relative to the first key; paste replaces keys at the same times.
+    h.ed->curve_select_keys({1, 2});
+    CHECK(h.ed->curve_copy_keys() == 2);
+    const auto pasted = h.ed->curve_paste_keys(0, 0.0f);
+    REQUIRE(pasted);
+    CHECK(*pasted == std::vector<std::size_t>{0, 1}); // the key at t = 0 was replaced
+    CHECK(keys().size() == 6);
+    CHECK(keys()[0].value == doctest::Approx(1.5f));
+    CHECK(keys()[1].time == doctest::Approx(0.25f));
+    CHECK(h.ed->curve_selected_keys() == *pasted);
+    REQUIRE(h.ed->undo_curve());
+    CHECK(keys().size() == 5);
+    REQUIRE(h.ed->redo_curve());
+
+    // The system clipboard carries keys between Studio windows (ADR-1222); other text there
+    // leaves the keys copied here.
+    const std::string two = ImGui::GetClipboardText();
+    CHECK(two.find("gamut_curve_keys") != std::string::npos);
+    h.ed->curve_select_keys({5});
+    REQUIRE(h.ed->curve_copy_keys() == 1);
+    ImGui::SetClipboardText(two.c_str()); // "from another window"
+    auto from_other = h.ed->curve_paste_keys(0, 3.0f);
+    REQUIRE(from_other);
+    CHECK(from_other->size() == 2);
+    CHECK(keys().back().time == doctest::Approx(3.25f));
+    REQUIRE(h.ed->undo_curve());
+    ImGui::SetClipboardText("hello");
+    from_other = h.ed->curve_paste_keys(0, 3.0f);
+    REQUIRE(from_other);
+    CHECK(from_other->size() == 2); // the two keys taken from the clipboard above are kept
+    REQUIRE(h.ed->undo_curve());
+    CHECK(keys().size() == 6);
+
+    // Deleting the selection is one undo step.
+    REQUIRE(h.ed->curve_remove_keys(0, {0, 1, 2}).ok());
+    CHECK(keys().size() == 3);
+    CHECK(h.ed->curve_selected_keys().empty());
+    CHECK_FALSE(h.ed->curve_remove_keys(0, {7}).ok());
+    REQUIRE(h.ed->undo_curve());
+    CHECK(keys().size() == 6);
+
+    // A bad channel is refused, and snap is a plain toggle.
+    CHECK_FALSE(h.ed->curve_paste_keys(5, 0.0f).ok());
+    CHECK_FALSE(h.ed->curve_snap());
+    h.ed->set_curve_snap(true);
+    CHECK(h.ed->curve_snap());
+    h.frames(2);
 }
 
 TEST_CASE("studio code font: JetBrains Mono installs and is monospace (ADR-1160)") {
@@ -7010,4 +7203,61 @@ TEST_CASE("studio: File > Open Recent lists this project's scenes and asks befor
     h.frames(2);
     REQUIRE(ed.recent_scenes().size() == 2);
     CHECK(ed.recent_scenes()[1] == "scenes/second.vscene");
+}
+
+TEST_CASE("studio device simulator: devices of your own play with their size and safe area (ADR-1215)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "MyDevice", "MyDevice", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    const std::size_t builtin = std::size(editor::kGameViewSizes);
+    CHECK(ed.game_view_size_count() == builtin);
+    CHECK_FALSE(ed.add_custom_device({}));          // no name
+    editor::CustomDevice d;
+    d.name = "  Fold Inner  ";
+    d.width = 1812;
+    d.height = 2176;
+    d.pixel_ratio = 2.5f;
+    d.portrait = {0, 90, 0, 40};
+    d.landscape = {90, 0, 0, 40};
+    d.corner_radius = 60;
+    const auto index = ed.add_custom_device(d);
+    REQUIRE(index);
+    CHECK(*index == builtin);
+    CHECK(ed.custom_devices().front().name == "Fold Inner"); // trimmed
+    CHECK(ed.game_view_size_count() == builtin + 1);
+
+    ed.set_game_view_size(*index);
+    REQUIRE(ed.game_view_device());
+    CHECK(std::string(ed.game_view_device()->name) == "Fold Inner");
+    ed.play();
+    h.frames(3);
+    CHECK(ed.viewport_texture_width() == 1812);
+    CHECK(ed.viewport_texture_height() == 2176);
+    CHECK(gameui::safe_insets(ed.active_scene()).top == doctest::Approx(90.0f));
+    ed.set_game_view_landscape(true);
+    h.frames(3);
+    CHECK(ed.viewport_texture_width() == 2176);
+    CHECK(gameui::safe_insets(ed.active_scene()).left == doctest::Approx(90.0f));
+    ed.stop();
+    ed.set_game_view_landscape(false);
+    h.frames(2);
+
+    // Saving under the same name replaces it; the device and the selection are in the preferences.
+    d.name = "Fold Inner";
+    d.width = 1800;
+    REQUIRE(ed.add_custom_device(d) == std::optional<std::size_t>(builtin));
+    CHECK(ed.custom_devices().size() == 1);
+    auto text = fs::read_text(ed.preferences_file());
+    REQUIRE(text);
+    CHECK(text.value().find("custom_devices") != std::string::npos);
+    CHECK(text.value().find("Fold Inner") != std::string::npos);
+
+    // Removing the selected device falls back to the free size.
+    CHECK(ed.remove_custom_device(0));
+    CHECK(ed.game_view_size() == 0);
+    CHECK(ed.game_view_size_count() == builtin);
+    CHECK_FALSE(ed.remove_custom_device(0));
 }

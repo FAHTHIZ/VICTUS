@@ -351,9 +351,27 @@ void Editor::load_preferences() {
     blender_path_ = (*doc)["blender"].as_string_or("");
     assets::set_blender_path(blender_path_);
     shortcuts_.from_json((*doc)["shortcuts"]);
+    custom_devices_.clear();
+    if (const json::Value& cd = (*doc)["custom_devices"]; cd.is_array())
+        for (std::size_t k = 0; k < cd.size() && custom_devices_.size() < kMaxCustomDevices; ++k) {
+            const json::Value& v = cd[k];
+            CustomDevice d;
+            d.name = v["name"].as_string_or("");
+            d.width = static_cast<std::uint32_t>(std::clamp<std::int64_t>(v["width"].as_int(0), 0, 16384));
+            d.height = static_cast<std::uint32_t>(std::clamp<std::int64_t>(v["height"].as_int(0), 0, 16384));
+            d.pixel_ratio = std::clamp(v["pixel_ratio"].as_float(3.0f), 0.5f, 8.0f);
+            d.corner_radius = std::max(0.0f, v["corner_radius"].as_float(0.0f));
+            const auto insets = [](const json::Value& a) {
+                return DeviceInsets{a[0].as_float(0.0f), a[1].as_float(0.0f), a[2].as_float(0.0f), a[3].as_float(0.0f)};
+            };
+            d.portrait = insets(v["portrait"]);
+            d.landscape = insets(v["landscape"]);
+            if (!d.name.empty() && d.width > 0 && d.height > 0) custom_devices_.push_back(std::move(d));
+        }
+    rebuild_custom_profiles();
     if (const std::string gv = (*doc)["game_view"].as_string_or(""); !gv.empty())
-        for (std::size_t i = 0; i < std::size(kGameViewSizes); ++i)
-            if (gv == kGameViewSizes[i].name) game_view_size_ = i;
+        for (std::size_t i = 0; i < game_view_size_count(); ++i)
+            if (gv == game_view_size_at(i).name) game_view_size_ = i;
     game_view_landscape_ = (*doc)["game_view_landscape"].as_bool(false);
     device_frame_visible_ = (*doc)["device_frame"].as_bool(true);
     if (const json::Value& cs = (*doc)["camera_speed"]; cs.is_number())
@@ -438,7 +456,27 @@ void Editor::save_preferences() const {
     if (load_renderdoc_) doc.set("renderdoc", true);
     if (!blender_path_.empty()) doc.set("blender", blender_path_);
     if (json::Value sc = shortcuts_.to_json(); sc.size() > 0) doc.set("shortcuts", std::move(sc));
-    if (game_view_size_ != 0) doc.set("game_view", kGameViewSizes[game_view_size_].name);
+    if (game_view_size_ != 0) doc.set("game_view", game_view_size_at(game_view_size_).name);
+    if (!custom_devices_.empty()) {
+        json::Value cd = json::Value::array();
+        for (const CustomDevice& d : custom_devices_) {
+            json::Value v = json::Value::object();
+            v.set("name", d.name);
+            v.set("width", static_cast<double>(d.width));
+            v.set("height", static_cast<double>(d.height));
+            v.set("pixel_ratio", static_cast<double>(d.pixel_ratio));
+            v.set("corner_radius", static_cast<double>(d.corner_radius));
+            const auto insets = [](const DeviceInsets& in) {
+                json::Value a = json::Value::array();
+                for (const float f : {in.left, in.top, in.right, in.bottom}) a.push(json::Value(static_cast<double>(f)));
+                return a;
+            };
+            v.set("portrait", insets(d.portrait));
+            v.set("landscape", insets(d.landscape));
+            cd.push(std::move(v));
+        }
+        doc.set("custom_devices", std::move(cd));
+    }
     if (game_view_landscape_) doc.set("game_view_landscape", true);
     if (!device_frame_visible_) doc.set("device_frame", false);
     if (autosave_preference_set_) doc.set("autosave_seconds", static_cast<double>(autosave_seconds_));

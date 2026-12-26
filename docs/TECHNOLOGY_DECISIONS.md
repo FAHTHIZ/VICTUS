@@ -12118,3 +12118,102 @@ edits.
 
 **Consequences:** The list is per computer, like the rest of the workspace file, and is not shared
 through version control.
+
+### ADR-1215: Devices of your own in the device simulator
+
+**Status:** Accepted
+
+**Context:** The device simulator (ADR-1155) shipped seven phones and tablets. Teams target
+devices that are not in the list (foldables, Android tablets, handhelds) and had to pick the
+nearest fixed resolution, which has no safe area.
+
+**Decision:** The game view's size menu ends with Add Device..., a form for the name, portrait
+size in pixels, pixel ratio, corner radius and the safe-area insets for portrait and landscape.
+Devices are listed under Your devices after the built-in ones, right-click edits or removes one,
+and they are saved in the Studio preferences with the selected size. Saving a device under an
+existing name replaces it. They behave like the built-in devices in Play: rotation, the frame
+overlay and the safe insets the game UI sees.
+
+**Consequences:** Devices of your own have no notch or camera cutout drawn in the frame overlay.
+They belong to the computer, not the project; at most 64 are kept.
+
+### ADR-1216: Label renames reach saved searches
+
+**Status:** Accepted
+
+**Context:** Renaming an asset label (ADR-1207) updated every asset and the search box, but a
+saved search such as `l:enemy` kept the old name and quietly matched nothing.
+
+**Decision:** The rename rewrites the `l:` terms of every saved search in the project that names
+the old label, the same way it rewrites the current search: the new name replaces the old one and
+appears once when the search already had it.
+
+**Consequences:** None beyond one more small file write per rename.
+
+### ADR-1217: Cancel the project check and lighting bakes
+
+**Status:** Accepted
+
+**Context:** The background tasks list (ADR-1147) could stop imports and tests only. A lighting
+bake of a large scene or a project check started by a save could not be stopped, and a second
+bake was refused until the first was done.
+
+**Decision:** Both get a Cancel button. Neither writes anything until Studio collects its result
+on the UI thread (the check only reads, and the bake's lightmap is written when it is picked
+up), so cancelling hands the running work to a list of abandoned tasks whose results are dropped
+when they finish. A new check or bake can start straight away. Studio waits for abandoned bakes
+before it shuts its worker threads down.
+
+**Consequences:** A cancelled bake keeps the CPU busy until it reaches its end; a cooperative
+stop inside the baker would free it sooner.
+
+### ADR-1218: Several keys at once in the Curve Editor
+
+**Status:** Accepted
+
+**Context:** The Curve Editor moved one key at a time. Shifting the tail of a falloff curve, or copying one bump of a shake to make another, meant dragging every key by hand and getting one undo step per key.
+
+**Decision:** The editor keeps a sorted selection on the active channel next to the primary key; the key fields still edit the primary. Shift-click adds or removes a key, a drag on the empty canvas draws a selection box (Shift adds to the selection) and Ctrl+A selects every key. Dragging a selected key moves the whole selection by the same offset, as one undo step, and the offset is clamped so no key passes an unselected neighbour, which keeps keys sorted without re-ordering mid-drag. Delete removes the selection. Ctrl+C copies the selected keys with their times relative to the first one, and Ctrl+V pastes them with the first key at the mouse (or at the sample time), replacing keys that sit at the same times. A Snap toggle rounds dragged keys to the grid lines on screen. The same operations are public on the Editor (`curve_select_keys`, `curve_move_keys`, `curve_remove_keys`, `curve_copy_keys`, `curve_paste_keys`) so they are tested without a mouse.
+
+**Consequences:** Copied keys live in the Studio, not the system clipboard, so they do not travel to another program. Snapping follows the grid on screen, so its step changes with the zoom level.
+
+### ADR-1219: Cell ranges in the Data Table Editor
+
+**Status:** Accepted
+
+**Context:** Balancing data usually starts in a spreadsheet. The Data Table Editor edited one cell at a time, so moving a column of numbers in from a sheet meant typing each one again, or editing the CSV as text.
+
+**Decision:** A click on a cell sets the anchor. Shift-click on another cell selects the rectangle between them, a click on a row number selects the row, and a click on a column header selects the column (Shift extends both). Ctrl+C puts the range on the system clipboard as tab-separated text with spreadsheet quoting (a cell holding a tab, newline or quote is quoted, with quotes doubled), because that is what spreadsheets write and read. Ctrl+V reads the same format from the top-left cell of the range and adds rows at the end when the text runs past the last row. Pasting text that holds tabs or newlines while typing in a cell pastes a range from that cell rather than into it. A single copied value fills the whole selected range. Text wider than the columns to the right is refused rather than cut off. Delete clears the range and Ctrl+X copies and clears it; key cells are never cleared, since an empty key is a problem and deleting rows is the honest way to remove them. While the row filter is set, a range covers only the rows that pass it. Each paste, fill or clear is one undo step. The operations are public on the Editor (`set_data_table_range`, `copy_data_table_range`, `paste_data_table`, `clear_data_table_range`) and tested without a mouse.
+
+**Consequences:** Pasted cells are checked like typed ones: invalid values are kept and shown in red, and saving waits until they are fixed. Formulas stay out of scope; cells are values, and computed numbers belong in scripts.
+
+### ADR-1220: Sequencer paste matches tracks by what they animate
+
+**Status:** Accepted
+
+**Context:** The key clipboard (ADR-0480, ADR-0990) pasted each copied track onto the track at the same index if its type matched. Between two sequences, or after tracks were reordered, the door's keys could land on the lamp.
+
+**Decision:** When several tracks are pasted, each copied track goes to an unused track of the same type with the same target and, for property tracks, the same component and property. If more than one track matches, the one at the copied index wins. If none matches, the track at the copied index is still used when its type is compatible, so pasting into a sequence with unnamed targets works as before. A single copied track still pastes onto the selected track when it is compatible.
+
+**Consequences:** Reordered tracks keep their keys. A copied track whose target has no track in the destination (and whose index holds an incompatible track) is skipped, as before.
+
+### ADR-1221: Resizing and anchoring several UI elements together
+
+**Status:** Accepted
+
+**Context:** The UI Editor could move, align, distribute and match the size of a selection (ADR-0272), but its resize handles and anchor presets worked on one element. Scaling a row of buttons, or pinning a whole HUD corner to the top left, meant doing each element by hand.
+
+**Decision:** With two or more elements selected, the canvas draws one box around the ones that can move (not placed by a layout, and not inside another selected element) with eight handles. Dragging a handle maps every element from the old box to the new one, so each keeps its place and share of the group; grid snapping (Alt to skip) applies to the box edges. Escape restores the start, and releasing records one undo step. The Anchors popup applies the chosen preset to every selected element, each staying where it is. `resize_ui_elements`, `ui_elements_bounds` and a span overload of `apply_ui_anchor_preset` do the same without a mouse.
+
+**Consequences:** Layout-placed elements count for nothing in a group resize; their layout decides their size. A group with zero width or height keeps that side's offsets instead of dividing by zero.
+
+### ADR-1222: Curve keys on the system clipboard
+
+**Status:** Accepted
+
+**Context:** Curve key copy and paste (ADR-1218) kept the keys inside one Studio, so keys could not move to a curve in a second Studio window or another project.
+
+**Decision:** Copying also writes the keys to the system clipboard as a one-channel curve in the `.vcurve` format, inside an object tagged `gamut_curve_keys` (version 1), the same pattern the Sequencer uses (ADR-0990). Paste reads the system clipboard first and takes the keys when the text is a valid tagged curve; anything else on the clipboard leaves the keys copied in this Studio as they are.
+
+**Consequences:** Keys copied in one window paste in another. The format is plain JSON, so it can be inspected or written by tools, and an older Studio ignores it.
+

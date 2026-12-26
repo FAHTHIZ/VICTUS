@@ -950,8 +950,24 @@ int Editor::sequence_paste(float time) {
         compatible(seq_doc_->tracks[static_cast<std::size_t>(seq_track_selected_)], seq_clipboard_[0].second)) {
         plan.emplace_back(seq_track_selected_, &seq_clipboard_[0].second);
     } else {
-        for (const auto& [track, keys] : seq_clipboard_)
-            if (track < n && compatible(seq_doc_->tracks[static_cast<std::size_t>(track)], keys)) plan.emplace_back(track, &keys);
+        // Each copied track goes to the track that animates the same thing: same type, target
+        // and (for property tracks) component and property, so keys copied between sequences
+        // whose tracks are in another order still land right. The track at the copied index is
+        // preferred when several match, and is the fallback when none does.
+        std::vector<bool> used(static_cast<std::size_t>(n), false);
+        auto same_thing = [](const Track& a, const Track& b) {
+            return compatible(a, b) && a.target == b.target && (a.type != TrackType::Property || (a.component == b.component && a.property == b.property));
+        };
+        for (const auto& [track, keys] : seq_clipboard_) {
+            int dst = -1;
+            if (track < n && !used[static_cast<std::size_t>(track)] && same_thing(seq_doc_->tracks[static_cast<std::size_t>(track)], keys)) dst = track;
+            for (int i = 0; i < n && dst < 0; ++i)
+                if (!used[static_cast<std::size_t>(i)] && same_thing(seq_doc_->tracks[static_cast<std::size_t>(i)], keys)) dst = i;
+            if (dst < 0 && track < n && !used[static_cast<std::size_t>(track)] && compatible(seq_doc_->tracks[static_cast<std::size_t>(track)], keys)) dst = track;
+            if (dst < 0) continue;
+            used[static_cast<std::size_t>(dst)] = true;
+            plan.emplace_back(dst, &keys);
+        }
     }
     if (plan.empty()) return 0;
     std::map<std::pair<int, int>, std::vector<float>> pasted;

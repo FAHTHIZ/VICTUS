@@ -4122,6 +4122,27 @@ TEST_CASE("editor: sequencer copy, paste and scale of a key selection (ADR-0480)
     ImGui::SetClipboardText("hello");
     CHECK(ed.sequence_paste(0.0f) == 3);
     h.frames(2); // the timeline draws the pasted selection and the toolbar
+
+    // Keys follow the thing they animate, not the track index (ADR-1220): copy keys of a door
+    // and a lamp track, swap the tracks, and each paste still lands on its own target.
+    const int door = ed.sequence_add_track(TrackType::Event, "Door"), lamp = ed.sequence_add_track(TrackType::Event, "Lamp");
+    REQUIRE(ed.edit_sequence([&](sequencer::Sequence& q) {
+        q.tracks[static_cast<std::size_t>(door)].events.push_back({.time = 0.25f, .name = "open"});
+        q.tracks[static_cast<std::size_t>(lamp)].events.push_back({.time = 0.25f, .name = "on"});
+    }));
+    CHECK(ed.sequence_box_select(0.2f, 0.3f, door, lamp) == 2);
+    REQUIRE(ed.sequence_copy_selected() == 2);
+    REQUIRE(ed.edit_sequence([&](sequencer::Sequence& q) {
+        std::swap(q.tracks[static_cast<std::size_t>(door)], q.tracks[static_cast<std::size_t>(lamp)]);
+    }));
+    CHECK(ed.sequence_paste(5.0f) == 2);
+    const auto& lamp_now = doc().tracks[static_cast<std::size_t>(door)];
+    const auto& door_now = doc().tracks[static_cast<std::size_t>(lamp)];
+    CHECK(lamp_now.target == "Lamp");
+    REQUIRE(lamp_now.events.size() == 2);
+    CHECK(lamp_now.events[1].name == "on");
+    REQUIRE(door_now.events.size() == 2);
+    CHECK(door_now.events[1].name == "open");
 }
 
 TEST_CASE("editor: the sequencer curve editor edits tangents and property tracks") {

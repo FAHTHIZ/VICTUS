@@ -11,7 +11,9 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <format>
 #include <utility>
 
@@ -63,15 +65,73 @@ DeviceInsets game_view_safe_insets(const GameViewSize& size, bool landscape) noe
     return landscape ? d.landscape : d.portrait;
 }
 
-GameViewSize Editor::current_game_view_size() const noexcept {
-    const GameViewSize& s = kGameViewSizes[std::min(game_view_size_, std::size(kGameViewSizes) - 1)];
-    return oriented_game_view_size(s, game_view_landscape_);
+GameViewSize Editor::game_view_size_at(std::size_t index) const noexcept {
+    if (index < std::size(kGameViewSizes)) return kGameViewSizes[index];
+    const std::size_t k = index - std::size(kGameViewSizes);
+    if (k >= custom_devices_.size()) return kGameViewSizes[0];
+    const CustomDevice& d = custom_devices_[k];
+    return {d.name.c_str(), d.width, d.height, false, static_cast<std::int8_t>(std::size(kDeviceProfiles) + k)};
 }
 
-const DeviceProfile* Editor::game_view_device() const noexcept {
-    const GameViewSize s = current_game_view_size();
-    if (s.device < 0 || static_cast<std::size_t>(s.device) >= std::size(kDeviceProfiles)) return nullptr;
-    return &kDeviceProfiles[static_cast<std::size_t>(s.device)];
+const DeviceProfile* Editor::device_profile(int device) const noexcept {
+    if (device < 0) return nullptr;
+    const auto i = static_cast<std::size_t>(device);
+    if (i < std::size(kDeviceProfiles)) return &kDeviceProfiles[i];
+    const std::size_t k = i - std::size(kDeviceProfiles);
+    return k < custom_profiles_.size() ? &custom_profiles_[k] : nullptr;
+}
+
+GameViewSize Editor::current_game_view_size() const noexcept {
+    return oriented_game_view_size(game_view_size_at(std::min(game_view_size_, game_view_size_count() - 1)), game_view_landscape_);
+}
+
+const DeviceProfile* Editor::game_view_device() const noexcept { return device_profile(current_game_view_size().device); }
+
+DeviceInsets Editor::game_view_device_insets() const noexcept {
+    const DeviceProfile* d = game_view_device();
+    if (!d) return {};
+    return game_view_landscape_ ? d->landscape : d->portrait;
+}
+
+void Editor::rebuild_custom_profiles() {
+    custom_profiles_.clear();
+    for (const CustomDevice& d : custom_devices_)
+        custom_profiles_.push_back({d.name.c_str(), d.width, d.height, d.pixel_ratio, d.portrait, d.landscape, d.corner_radius,
+                                    CutoutShape::None, 0, 0, 0, 0});
+}
+
+std::optional<std::size_t> Editor::add_custom_device(CustomDevice device) {
+    while (!device.name.empty() && std::isspace(static_cast<unsigned char>(device.name.back()))) device.name.pop_back();
+    while (!device.name.empty() && std::isspace(static_cast<unsigned char>(device.name.front()))) device.name.erase(device.name.begin());
+    if (device.name.empty() || device.width == 0 || device.height == 0) return std::nullopt;
+    device.width = std::min<std::uint32_t>(device.width, 16384);
+    device.height = std::min<std::uint32_t>(device.height, 16384);
+    device.pixel_ratio = std::clamp(device.pixel_ratio, 0.5f, 8.0f);
+    const std::string selected = game_view_size_at(game_view_size_).name;
+    std::size_t k = 0;
+    while (k < custom_devices_.size() && custom_devices_[k].name != device.name) ++k;
+    if (k == custom_devices_.size()) {
+        if (custom_devices_.size() >= kMaxCustomDevices) return std::nullopt;
+        custom_devices_.push_back(std::move(device));
+    } else {
+        custom_devices_[k] = std::move(device);
+    }
+    rebuild_custom_profiles();
+    for (std::size_t i = 0; i < game_view_size_count(); ++i) // names moved; keep the selection
+        if (selected == game_view_size_at(i).name) game_view_size_ = i;
+    save_preferences();
+    return std::size(kGameViewSizes) + k;
+}
+
+bool Editor::remove_custom_device(std::size_t position) {
+    if (position >= custom_devices_.size()) return false;
+    const std::size_t index = std::size(kGameViewSizes) + position;
+    custom_devices_.erase(custom_devices_.begin() + static_cast<std::ptrdiff_t>(position));
+    rebuild_custom_profiles();
+    if (game_view_size_ == index) game_view_size_ = 0;
+    else if (game_view_size_ > index) --game_view_size_;
+    save_preferences();
+    return true;
 }
 
 void Editor::set_game_view_landscape(bool landscape) {
@@ -87,9 +147,51 @@ void Editor::set_device_frame_visible(bool visible) {
 }
 
 void Editor::set_game_view_size(std::size_t index) {
-    if (index >= std::size(kGameViewSizes) || index == game_view_size_) return;
+    if (index >= game_view_size_count() || index == game_view_size_) return;
     game_view_size_ = index;
     save_preferences();
+}
+
+void Editor::draw_add_device_popup() {
+    if (!ImGui::BeginPopupModal("Add Device", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::TextColored(ui::tokens::kTextMuted, "Sizes are in physical pixels, held upright (portrait).");
+    char name[96];
+    std::snprintf(name, sizeof name, "%s", new_device_.name.c_str());
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+    if (ImGui::InputText("Name", name, sizeof name)) new_device_.name = name;
+    int wh[2] = {static_cast<int>(new_device_.width), static_cast<int>(new_device_.height)};
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+    if (ImGui::InputInt2("Width x height", wh)) {
+        new_device_.width = static_cast<std::uint32_t>(std::clamp(wh[0], 1, 16384));
+        new_device_.height = static_cast<std::uint32_t>(std::clamp(wh[1], 1, 16384));
+    }
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+    ImGui::DragFloat("Pixel ratio", &new_device_.pixel_ratio, 0.05f, 0.5f, 8.0f, "%.3g");
+    kit::tooltip("Pixels per point (2 or 3 on most phones)");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+    ImGui::DragFloat("Corner radius", &new_device_.corner_radius, 1.0f, 0.0f, 400.0f, "%.0f px");
+    ImGui::SeparatorText("Safe area");
+    const auto insets = [](const char* id, DeviceInsets& in) {
+        float v[4] = {in.left, in.top, in.right, in.bottom};
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+        if (ImGui::DragFloat4(id, v, 1.0f, 0.0f, 2000.0f, "%.0f")) in = {v[0], v[1], v[2], v[3]};
+    };
+    insets("Portrait", new_device_.portrait);
+    kit::tooltip("Left, top, right and bottom insets in pixels while upright");
+    insets("Landscape", new_device_.landscape);
+    kit::tooltip("Left, top, right and bottom insets in pixels when turned (camera on the left)");
+    ImGui::Spacing();
+    if (ImGui::Button("Save", ImVec2(110, 0))) {
+        if (auto i = add_custom_device(new_device_)) {
+            set_game_view_size(*i);
+            ImGui::CloseCurrentPopup();
+        } else {
+            notify("A device needs a name and a size (up to 64 devices).", true);
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", ImVec2(110, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
 
 float Editor::game_view_picker_width() const {
@@ -104,9 +206,11 @@ void Editor::draw_game_view_size_picker(float x, float y) {
     // "SetCursorPos() to extend boundaries" check when the window ends (debug builds abort).
     ImGui::SetCursorScreenPos(ImVec2(x, y));
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
-    const GameViewSize& cur = kGameViewSizes[std::min(game_view_size_, std::size(kGameViewSizes) - 1)];
-    const char* label = game_view_size_ == 0 ? "Free size" : cur.name;
-    if (ImGui::BeginCombo("##game_view_size", label, ImGuiComboFlags_HeightLarge)) {
+    const GameViewSize cur = game_view_size_at(std::min(game_view_size_, game_view_size_count() - 1));
+    const std::string label = game_view_size_ == 0 ? std::string("Free size") : std::string(cur.name);
+    bool add_device = false;
+    std::optional<std::size_t> remove;
+    if (ImGui::BeginCombo("##game_view_size", label.c_str(), ImGuiComboFlags_HeightLarge)) {
         for (std::size_t i = 0; i < std::size(kGameViewSizes); ++i) {
             if (i == 1 || i == 8) ImGui::Separator(); // free | aspect ratios | resolutions | devices
             if (i == kFirstDeviceGameViewSize) {
@@ -115,8 +219,36 @@ void Editor::draw_game_view_size_picker(float x, float y) {
             }
             if (ImGui::Selectable(kGameViewSizes[i].name, i == game_view_size_)) set_game_view_size(i);
         }
+        if (!custom_devices_.empty()) {
+            ImGui::Separator();
+            ImGui::TextDisabled("Your devices");
+        }
+        for (std::size_t k = 0; k < custom_devices_.size(); ++k) {
+            const std::size_t i = std::size(kGameViewSizes) + k;
+            ImGui::PushID(static_cast<int>(k));
+            if (ImGui::Selectable(custom_devices_[k].name.c_str(), i == game_view_size_)) set_game_view_size(i);
+            if (ImGui::BeginPopupContextItem("##custom_device")) {
+                if (ImGui::MenuItem("Edit...")) {
+                    new_device_ = custom_devices_[k];
+                    add_device = true;
+                }
+                if (ImGui::MenuItem("Remove")) remove = k;
+                ImGui::EndPopup();
+            }
+            kit::tooltip("Right-click to edit or remove this device");
+            ImGui::PopID();
+        }
+        ImGui::Separator();
+        if (ImGui::Selectable("Add Device...")) {
+            new_device_ = CustomDevice{};
+            new_device_.name = "My phone";
+            add_device = true;
+        }
         ImGui::EndCombo();
     }
+    if (remove) (void)remove_custom_device(*remove);
+    if (add_device) ImGui::OpenPopup("Add Device");
+    draw_add_device_popup();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
         std::string tip = "Game view size while playing: an aspect ratio letterboxes the view, a resolution renders "
                           "exactly that many pixels and shrinks or enlarges the image to fit.";

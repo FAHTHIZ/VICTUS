@@ -197,6 +197,16 @@ inline constexpr GameViewSize kGameViewSizes[] = {
     {"iPad Pro 13-inch", 2064, 2752, false, 6},
 };
 inline constexpr std::size_t kFirstDeviceGameViewSize = 16;
+// A device the user adds from the game view's size menu (ADR-1215), saved with the preferences.
+// It is listed after the built-in sizes (index std::size(kGameViewSizes) + its position).
+struct CustomDevice {
+    std::string name;
+    std::uint32_t width{1080}, height{2400}; // portrait pixels
+    float pixel_ratio{3};
+    DeviceInsets portrait, landscape;
+    float corner_radius{0}; // pixels
+};
+inline constexpr std::size_t kMaxCustomDevices = 64;
 // The size actually rendered: a device turned to landscape swaps width and height.
 [[nodiscard]] GameViewSize oriented_game_view_size(const GameViewSize& size, bool landscape) noexcept;
 // The simulated device's safe insets in its rendered pixels, for the orientation; all zero for
@@ -1395,6 +1405,13 @@ public:
     [[nodiscard]] std::optional<gameui::Rect> ui_element_rect(scene::Entity element);
     // Applies an anchor preset without moving the element (one undo step).
     bool apply_ui_anchor_preset(scene::Entity element, UiAnchorPreset preset);
+    // The same for several elements as one undo step (ADR-1221); layout-placed ones are skipped.
+    bool apply_ui_anchor_preset(std::span<const scene::Entity> elements, UiAnchorPreset preset);
+    // Combined canvas-space bounds of the elements that can move (not layout-placed, no listed
+    // ancestor), and a resize of that box: every element keeps its share of the group (ADR-1221).
+    // One undo step; false when nothing can move.
+    [[nodiscard]] std::optional<gameui::Rect> ui_elements_bounds(std::span<const scene::Entity> elements);
+    bool resize_ui_elements(std::span<const scene::Entity> elements, const gameui::Rect& bounds);
     // Selected elements of the edited canvas in selection order (the canvas itself excluded).
     [[nodiscard]] std::vector<scene::Entity> ui_editor_selection();
     // Moves elements by dx, dy canvas units as one undo step. Elements placed by a parent's
@@ -1893,9 +1910,20 @@ public:
     // The current size with the device orientation applied.
     [[nodiscard]] GameViewSize current_game_view_size() const noexcept;
     [[nodiscard]] const DeviceProfile* game_view_device() const noexcept;
+    // The current device's safe insets for its orientation (zero without a device).
+    [[nodiscard]] DeviceInsets game_view_device_insets() const noexcept;
+    // Built-in sizes followed by the user's devices (ADR-1215).
+    [[nodiscard]] std::size_t game_view_size_count() const noexcept { return std::size(kGameViewSizes) + custom_devices_.size(); }
+    [[nodiscard]] GameViewSize game_view_size_at(std::size_t index) const noexcept;
+    [[nodiscard]] const DeviceProfile* device_profile(int device) const noexcept;
+    // Adds or replaces (same name) a device of your own; returns its game view size index, or
+    // nothing when the name is empty, the size is zero or there are kMaxCustomDevices already.
+    std::optional<std::size_t> add_custom_device(CustomDevice device);
+    bool remove_custom_device(std::size_t position);
+    [[nodiscard]] const std::vector<CustomDevice>& custom_devices() const noexcept { return custom_devices_; }
     // True while playing with a size other than Free: the viewport texture follows that size.
     [[nodiscard]] bool game_view_sized() const noexcept {
-        return play_state_ != PlayState::Editing && game_view_size_ != 0 && game_view_size_ < std::size(kGameViewSizes);
+        return play_state_ != PlayState::Editing && game_view_size_ != 0 && game_view_size_ < game_view_size_count();
     }
     [[nodiscard]] std::uint32_t viewport_texture_width() const noexcept { return viewport_w_; }
     [[nodiscard]] std::uint32_t viewport_texture_height() const noexcept { return viewport_h_; }
@@ -2768,7 +2796,8 @@ public:
     };
     [[nodiscard]] const std::deque<FinishedBackgroundTask>& finished_background_tasks() const noexcept { return finished_tasks_; }
     void clear_finished_background_tasks() noexcept { finished_tasks_.clear(); }
-    // Stops imports (cancel_all) and tests; the others cannot be stopped.
+    // Stops imports (cancel_all), tests, the project check and a lighting bake (ADR-1217: the
+    // check and the bake are dropped, nothing is written); the others cannot be stopped.
     Status cancel_background_task(BackgroundTaskKind kind);
     // Opens the panel or dialog that shows the task.
     void show_background_task(BackgroundTaskKind kind);
@@ -2810,6 +2839,22 @@ public:
     Status remove_data_table_column(std::size_t column); // not the key column
     Status set_data_table_column(std::size_t column, std::string name, gameplay::DataType type);
     Status sort_data_table(std::size_t column, bool descending = false);
+    // Rectangular cell ranges (ADR-1219), inclusive, in table rows and columns. While the row
+    // filter is set a range covers only the rows that pass it. Copy gives tab-separated text (what
+    // spreadsheets put on the clipboard) and paste reads it, so ranges go to and from a spreadsheet.
+    struct DataRange {
+        std::size_t row0{0}, column0{0}, row1{0}, column1{0};
+        bool operator==(const DataRange&) const = default;
+    };
+    void set_data_table_range(std::optional<DataRange> range);
+    [[nodiscard]] std::optional<DataRange> data_table_range() const noexcept { return dt_range_; }
+    [[nodiscard]] std::string copy_data_table_range(const DataRange& range) const;
+    // Writes tab-separated text from the range's top-left cell as one undo step, adding rows at
+    // the end when it runs past the last one; a single copied cell fills the whole range. Refused
+    // when it is wider than the columns from there to the right. Returns the cells written.
+    Result<DataRange> paste_data_table(const DataRange& at, std::string_view text);
+    Status clear_data_table_range(const DataRange& range); // keys are kept
+    void set_data_table_filter(std::string filter) { dt_filter_ = std::move(filter); }
     bool undo_data_table();
     bool redo_data_table();
 
@@ -2844,6 +2889,21 @@ public:
     bool redo_curve();
     [[nodiscard]] std::size_t curve_active_channel() const noexcept { return cv_channel_; }
     void set_curve_active_channel(std::size_t channel) noexcept;
+    // Multi-key selection on the active channel (ADR-1218). The primary key (the one the key
+    // fields edit) is always part of the selection; indices are sorted.
+    void curve_select_keys(std::vector<std::size_t> keys);
+    [[nodiscard]] const std::vector<std::size_t>& curve_selected_keys() const noexcept { return cv_sel_; }
+    // Moves keys by (dt, dv) as one undo step. Refused when a key would pass an unselected key or
+    // a number would stop being finite.
+    Status curve_move_keys(std::size_t channel, const std::vector<std::size_t>& keys, float dt, float dv);
+    Status curve_remove_keys(std::size_t channel, const std::vector<std::size_t>& keys); // one undo step
+    // Copies the selected keys (times relative to the first); returns how many.
+    std::size_t curve_copy_keys();
+    // Pastes the copied keys with the first at `time`, replacing keys at the same times, as one undo
+    // step, and selects them. Refused when nothing was copied or the channel would be too big.
+    Result<std::vector<std::size_t>> curve_paste_keys(std::size_t channel, float time);
+    [[nodiscard]] bool curve_snap() const noexcept { return cv_snap_; }
+    void set_curve_snap(bool on) noexcept { cv_snap_ = on; }
     // Opens a result: scripts and shaders in the Script Editor (or code editor) at the match,
     // assets in the Assets panel.
     Status open_find_result(const text_search::Match& m);
@@ -3468,6 +3528,9 @@ private:
     bool dt_dirty_{false}, dt_editing_{false};
     int dt_new_type_{0}, dt_retype_{0};
     std::size_t dt_select_row_{static_cast<std::size_t>(-1)};
+    std::optional<DataRange> dt_range_;
+    std::optional<std::pair<std::size_t, std::size_t>> dt_anchor_; // last cell clicked: row, column
+    [[nodiscard]] std::vector<std::size_t> dt_range_rows(std::size_t row0, std::size_t row1) const;
     void dt_checkpoint();
     void draw_data_table_editor();
     bool show_curve_editor_{false};
@@ -3485,6 +3548,12 @@ private:
         bool started{false};
     };
     std::optional<CurveDrag> cv_drag_;
+    std::vector<std::size_t> cv_sel_;            // selected keys of the active channel, sorted
+    std::vector<gameplay::CurveKey> cv_clip_;    // copied keys, times relative to the first
+    std::vector<gameplay::CurveKey> cv_drag_from_; // the channel's keys when a group drag began
+    std::optional<math::Vec2> cv_box_;           // box selection start (screen) while dragging
+    bool cv_snap_{false}, cv_toggle_on_release_{false};
+    std::optional<float> cv_hover_t_;            // curve time under the mouse last frame
     void cv_checkpoint();
     void draw_curve_editor();
     std::array<double, static_cast<std::size_t>(BackgroundTaskKind::Count)> task_started_{}; // steady seconds, 0 = idle
@@ -3751,6 +3820,11 @@ private:
     void sync_console_vars();
     void draw_console_command_line();
     std::size_t game_view_size_{0};
+    std::vector<CustomDevice> custom_devices_;     // ADR-1215
+    std::vector<DeviceProfile> custom_profiles_;   // their profiles; names point into custom_devices_
+    CustomDevice new_device_;                      // the Add Device form
+    void rebuild_custom_profiles();
+    void draw_add_device_popup();
     bool game_view_landscape_{false};
     bool device_frame_visible_{true};
     void draw_game_view_size_picker(float x, float y);
@@ -3868,7 +3942,10 @@ private:
     struct UiDragItem {
         Uuid uuid;
         gameui::Rect start{}; // local rect, canvas units
+        gameui::Rect abs{};   // canvas-space rect at the start (group resize)
     };
+    bool ui_drag_resize_group_{false}; // handles of several selected elements' combined bounds
+    gameui::Rect ui_drag_bounds_{};    // those bounds when the drag began, canvas units
     std::vector<UiDragItem> ui_drag_group_; // move mode: every selected movable element
     bool ui_marquee_{false};
     bool ui_marquee_additive_{false};
@@ -3899,6 +3976,10 @@ private:
     void poll_project_check();
     // Bake Lighting
     std::future<Result<runtime::SceneLightmapBake>> bake_future_;
+    // Cancelled checks and bakes (ADR-1217) finish on their thread; their results are dropped.
+    std::vector<std::future<Result<player::ValidationReport>>> abandoned_checks_;
+    std::vector<std::future<Result<runtime::SceneLightmapBake>>> abandoned_bakes_;
+    void reap_abandoned_tasks();
     std::optional<runtime::SceneLightmapBake> last_bake_;
     std::string bake_target_, bake_error_, bake_scene_;
     fs::Path bake_target_path_;

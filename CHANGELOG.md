@@ -9,6 +9,15 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Curve Editor: copied keys go through the system clipboard, so they paste into a curve open in another Studio window (ADR-1222).
+- UI Editor: with several elements selected, handles on their combined box resize them together (each keeps its share), and Anchors pins them all at once, each as one undo step (ADR-1221).
+- Sequencer: pasted keys go to the track with the same type, target and property, so copying between sequences whose tracks are in another order no longer puts keys on the wrong object (ADR-1220).
+- Data Table Editor: Shift-click selects a range of cells (or click a row number or column header), Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste it as tab-separated text that spreadsheets read and write, one value fills a range, and Delete clears it (ADR-1219).
+- Curve Editor: select several keys (Shift-click, box drag, Ctrl+A), move them together as one undo step, delete them, copy and paste them with Ctrl+C / Ctrl+V, and snap dragged keys to the grid (ADR-1218).
+- Studio: the project check and lighting bakes can be cancelled from the background tasks list (ADR-1217).
+- Studio: closing a project now forgets its recent scenes and any pending Open Scene prompt (follow-up to ADR-1214).
+- Studio: renaming an asset label updates the saved searches that use it (ADR-1216).
+- Studio: the game view's size menu has Add Device... for devices of your own, with their size, pixel ratio, corners and safe-area insets (ADR-1215).
 - Studio: File > Open Recent lists the project's last ten scenes, and opening a scene with unsaved edits now asks to save them first (ADR-1214).
 - Studio: prefab mode saves the root's Transform; new instances start from it and placed instances keep their own (ADR-1213).
 - Studio: notifications can carry a button; exports, diagnostics bundles, profiler traces, memory snapshots and heightmap exports offer Show in Folder (ADR-1212).
