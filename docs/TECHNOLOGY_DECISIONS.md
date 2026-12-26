@@ -11517,3 +11517,22 @@ second window would duplicate its filtering by file.
 
 **Consequences:** Merge commits show their first-parent changes only; binary files say so without
 a preview; git runs on the UI thread as for the other panel commands.
+
+### ADR-1184: Check out remote-only branches
+
+**Status:** Accepted
+
+**Context:** A teammate's pushed branch could not be opened from Studio: the branch list showed
+local branches only, and switching needed a local branch to exist.
+
+**Decision:** `vcs_remote_only_branches` reads `refs/remotes` with `for-each-ref`, skips symbolic
+refs (`origin/HEAD`) and every ref whose name after the longest matching remote prefix already
+exists as a local branch. `vcs_checkout_remote_branch` accepts only a name from that list, refuses
+uncommitted tracked changes like a branch switch, runs `git switch --track` and returns the new
+local branch. The branch combo lists them under "On the remote only"; choosing one switches to it
+and reopens the scene, with the same Play and unsaved-scene checks as switching.
+
+**Alternatives:** Fetching when the combo opens: slow and network-dependent on every click; Pull
+already fetches.
+
+**Consequences:** Branches pushed since the last fetch appear only after a Pull.

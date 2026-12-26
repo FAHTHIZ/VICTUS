@@ -138,6 +138,14 @@ struct VcsBranch {
 // upstream setting moves with it, the remote branch is left alone. Refuses an existing `to`.
 [[nodiscard]] Status vcs_rename_branch(const fs::Path& root, std::string_view from, std::string_view to);
 
+// Remote-tracking branches with no local branch of the same name ("origin/feature/hud"), by name;
+// the remotes' HEAD aliases are left out. Run `git fetch` (Pull) to see new ones (ADR-1184).
+[[nodiscard]] Result<std::vector<std::string>> vcs_remote_only_branches(const fs::Path& root);
+// Creates a local branch tracking `remote_branch` ("origin/feature/hud" -> "feature/hud") and
+// switches to it. Refused like vcs_switch_branch while tracked files have uncommitted changes.
+// Returns the local branch name.
+[[nodiscard]] Result<std::string> vcs_checkout_remote_branch(const fs::Path& root, std::string_view remote_branch);
+
 struct VcsStash {
     std::size_t index{0}; // stash@{index}; 0 is the newest
     std::string message;  // "On main: tuning jump" or git's "WIP on main: ..."

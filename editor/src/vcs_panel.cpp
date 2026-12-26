@@ -306,8 +306,28 @@ const std::vector<project::VcsBranch>& Editor::vcs_branches() {
         vcs_branches_loaded_ = true;
         if (auto b = project::vcs_branches(project_->root())) vcs_branches_ = std::move(*b);
         else vcs_branches_.clear();
+        if (auto r = project::vcs_remote_only_branches(project_->root())) vcs_remote_branches_ = std::move(*r);
+        else vcs_remote_branches_.clear();
     }
     return vcs_branches_;
+}
+
+const std::vector<std::string>& Editor::vcs_remote_only_branches() {
+    (void)vcs_branches(); // loads both lists
+    return vcs_remote_branches_;
+}
+
+Status Editor::vcs_checkout_remote_branch(std::string_view remote_branch) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop Play before changing branch");
+    if (dirty()) return make_error(ErrorCode::InvalidArgument, "save or undo the scene's changes before switching branch");
+    if (vcs_pull_job_.valid() || vcs_push_job_.valid()) return make_error(ErrorCode::InvalidArgument, "wait for the pull or push to finish");
+    auto local = project::vcs_checkout_remote_branch(project_->root(), remote_branch);
+    if (!local) return std::move(local).error();
+    vcs_reopen_scene(std::format("on {}", *local));
+    vcs_message_ = std::format("Switched to {} (tracking {})", *local, remote_branch);
+    vcs_message_is_error_ = false;
+    return vcs_refresh();
 }
 
 Status Editor::vcs_create_branch(std::string_view name) {
@@ -856,6 +876,20 @@ void Editor::draw_version_control_panel() {
                     }
                 }
                 ImGui::EndPopup();
+            }
+        }
+        // ADR-1184: branches only the remote has; choosing one makes a local tracking branch.
+        if (const auto& remote_only = vcs_remote_only_branches(); !remote_only.empty()) {
+            ImGui::Separator();
+            ImGui::TextColored(tk::kTextMuted, "On the remote only");
+            std::string pick;
+            for (const std::string& rb : remote_only)
+                if (ImGui::Selectable(rb.c_str())) pick = rb;
+            if (!pick.empty()) {
+                if (Status s = vcs_checkout_remote_branch(pick); !s) {
+                    vcs_message_ = s.error().message;
+                    vcs_message_is_error_ = true;
+                }
             }
         }
         ImGui::Separator();

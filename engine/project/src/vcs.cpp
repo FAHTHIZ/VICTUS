@@ -675,6 +675,54 @@ Status vcs_rename_branch(const fs::Path& root, std::string_view from, std::strin
     return {};
 }
 
+Result<std::vector<std::string>> vcs_remote_only_branches(const fs::Path& root) {
+    auto r = run_git(root, {"for-each-ref", "--format=%(refname:short)%09%(symref)", "refs/remotes"}, 30000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "could not list remote branches: " + trim(r->output));
+    auto remotes = run_git(root, {"remote"}, 10000);
+    std::vector<std::string> names;
+    if (remotes && remotes->ok()) {
+        std::istringstream rin(remotes->output);
+        for (std::string n; std::getline(rin, n);)
+            if (!trim(n).empty()) names.push_back(trim(n));
+    }
+    std::vector<std::string> out;
+    std::istringstream in(r->output);
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const std::size_t tab = line.find('\t');
+        const std::string ref = line.substr(0, tab);
+        if (tab != std::string::npos && !trim(line.substr(tab + 1)).empty()) continue; // origin/HEAD -> origin/main
+        if (ref.empty() || ref.find('/') == std::string::npos) continue;               // "origin" alone is origin/HEAD
+        std::size_t remote_len = 0; // the longest remote name the ref starts with ("team/a" before "team")
+        for (const std::string& n : names)
+            if (ref.starts_with(n + "/") && n.size() > remote_len) remote_len = n.size();
+        const std::string local = ref.substr(remote_len ? remote_len + 1 : ref.find('/') + 1);
+        if (local == "HEAD" || local_branch_exists(root, local)) continue;
+        out.push_back(ref);
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+Result<std::string> vcs_checkout_remote_branch(const fs::Path& root, std::string_view remote_branch) {
+    auto list = vcs_remote_only_branches(root);
+    if (!list) return std::move(list).error();
+    if (std::find(list->begin(), list->end(), remote_branch) == list->end())
+        return make_error(ErrorCode::NotFound, std::format("{} is not a remote branch without a local one", remote_branch));
+    auto changed = tracked_changes(root);
+    if (!changed) return std::move(changed).error();
+    if (*changed)
+        return make_error(ErrorCode::InvalidArgument, std::format("{} file{} changed since the last commit; commit, stash or discard {} before switching branch",
+                                                                  *changed, *changed == 1 ? " has" : "s have", *changed == 1 ? "it" : "them"));
+    auto r = run_git(root, {"switch", "--track", std::string(remote_branch)}, 60000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "could not check out the branch: " + trim(r->output));
+    auto st = vcs_status(root);
+    if (!st) return std::move(st).error();
+    return st->branch;
+}
+
 Result<std::vector<VcsStash>> vcs_stashes(const fs::Path& root) {
     auto r = run_git(root, {"stash", "list", "--format=%gd%x1f%gs%x1f%cr"}, 30000);
     if (!r) return std::move(r).error();

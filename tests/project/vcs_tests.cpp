@@ -879,3 +879,47 @@ TEST_CASE("vcs: files and line changes of a commit, and between two commits (ADR
     CHECK_FALSE(vcs_commit_diff(dir, second, "../outside.txt"));
     sfs::remove_all(dir);
 }
+
+TEST_CASE("vcs: check out a branch that only exists on the remote (ADR-1184)") {
+    if (!process::find_executable("git")) {
+        MESSAGE("git not on PATH; skipped");
+        return;
+    }
+    const sfs::path remote = fresh("remote_bare");
+    git_ok(remote, {"init", "-q", "--bare"});
+    const sfs::path dir = fresh("remote_clone");
+    REQUIRE(vcs_init(dir, "/usr/bin/gamut"));
+    for (const auto& [k, v] : std::vector<std::pair<std::string, std::string>>{
+             {"user.name", "Gamut Test"}, {"user.email", "test@example.invalid"}, {"commit.gpgsign", "false"}, {"core.autocrlf", "false"}})
+        git_ok(dir, {"config", k, v});
+    REQUIRE(fs::write_text_atomic(dir / "game.luau", "return 1\n"));
+    REQUIRE(vcs_commit(dir, "First"));
+    const std::string main_branch = vcs_status(dir)->branch;
+    git_ok(dir, {"remote", "add", "origin", remote.string()});
+    git_ok(dir, {"push", "-q", "-u", "origin", main_branch});
+    REQUIRE(vcs_create_branch(dir, "feature/hud"));
+    REQUIRE(fs::write_text_atomic(dir / "hud.luau", "return {}\n"));
+    REQUIRE(vcs_commit(dir, "HUD"));
+    git_ok(dir, {"push", "-q", "origin", "feature/hud"});
+    REQUIRE(vcs_switch_branch(dir, main_branch));
+    REQUIRE(vcs_delete_branch(dir, "feature/hud", true)); // now only origin has it
+    git_ok(dir, {"remote", "set-head", "origin", main_branch});
+
+    auto only = vcs_remote_only_branches(dir);
+    REQUIRE(only);
+    CHECK(*only == std::vector<std::string>{"origin/feature/hud"}); // origin/main has a local branch; origin/HEAD is an alias
+    CHECK(vcs_checkout_remote_branch(dir, "origin/nope").error().code == ErrorCode::NotFound);
+    REQUIRE(fs::write_text_atomic(dir / "game.luau", "return 2\n"));
+    CHECK(vcs_checkout_remote_branch(dir, "origin/feature/hud").error().code == ErrorCode::InvalidArgument);
+    git_ok(dir, {"checkout", "--", "game.luau"});
+    auto local = vcs_checkout_remote_branch(dir, "origin/feature/hud");
+    REQUIRE(local);
+    CHECK(*local == "feature/hud");
+    CHECK(sfs::exists(dir / "hud.luau"));
+    auto st = vcs_status(dir);
+    REQUIRE(st);
+    CHECK(st->upstream == "origin/feature/hud");
+    CHECK(vcs_remote_only_branches(dir)->empty());
+    sfs::remove_all(dir);
+    sfs::remove_all(remote);
+}
