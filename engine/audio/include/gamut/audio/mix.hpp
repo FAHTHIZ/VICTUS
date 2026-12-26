@@ -8,6 +8,8 @@
 #include "gamut/core/json.hpp"
 
 #include <array>
+#include <map>
+#include <string>
 
 namespace gamut::audio {
 
@@ -23,12 +25,16 @@ struct Mix {
     std::array<BusMix, kBusCount> buses{};
     float reverb_decay{0.7f};
     float reverb_damping{0.25f};
+    // ADR-1238: named snapshots the game starts and stops (AudioEngine::start_snapshot).
+    std::map<std::string, MixSnapshot, std::less<>> snapshots;
 };
 
 [[nodiscard]] Mix capture_mix(const AudioEngine& engine);
+// Sets every bus and defines the mix's snapshots (others the engine has are left defined).
 void apply_mix(AudioEngine& engine, const Mix& mix);
 // {"buses": {"music": {"volume": 0.8, "duck": {"trigger": "voice", "depth": 0.5}}, ...},
-//  "reverb": {"decay": 0.7, "damping": 0.25}}. Only values that differ from the defaults are
+//  "reverb": {"decay": 0.7, "damping": 0.25},
+//  "snapshots": {"pause": {"music": {"volume": 0.5, "lowpass": 900}, "sfx": {"volume": 0}}}}. Only values that differ from the defaults are
 // written; missing keys read as defaults, so an empty object is the default mix.
 [[nodiscard]] json::Value mix_to_json(const Mix& mix);
 [[nodiscard]] Result<Mix> mix_from_json(const json::Value& v);

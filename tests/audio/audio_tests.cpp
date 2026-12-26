@@ -862,3 +862,100 @@ TEST_CASE("audio: voice ranking hears how loud each clip is (ADR-1235)") {
     std::error_code ec;
     sfs::remove_all(dir, ec);
 }
+
+TEST_CASE("audio: mix snapshots fade bus changes in and out on top of the mix (ADR-1238)") {
+    const auto dir = temp_dir("snapshots");
+    write_tone(dir / "music.wav", 1.0f, 0.5f, 200.0f);
+    write_tone(dir / "hiss.wav", 1.0f, 0.5f, 8000.0f);
+    auto a = make_engine(dir);
+    scene::Scene s;
+    auto& w = s.world();
+    const auto music = add_source(s, "music.wav", false);
+    w.get<audio::AudioSourceComponent>(music)->loop = true;
+    w.get<audio::AudioSourceComponent>(music)->bus = audio::Bus::Music;
+    a->update(s, 0.0f);
+    (void)mix(*a, 4800);
+    const float full = mix(*a, 4800).rms();
+    REQUIRE(full > 0.1f);
+
+    audio::MixSnapshot pause;
+    pause.buses[static_cast<std::size_t>(audio::Bus::Music)].volume = 0.25f; // -12 dB
+    a->define_snapshot("pause", pause);
+    CHECK_FALSE(a->start_snapshot("nope"));
+    REQUIRE(a->start_snapshot("pause", 0.5f));
+    a->update(s, 0.25f); // half way: half the dB change, so -6 dB
+    CHECK(a->snapshot_weight("pause") == doctest::Approx(0.5f));
+    CHECK(a->acoustics().snapshot_gain[static_cast<std::size_t>(audio::Bus::Music)] == doctest::Approx(0.5f).epsilon(0.01));
+    (void)mix(*a, 480);
+    CHECK(mix(*a, 4800).rms() / full == doctest::Approx(0.5f).epsilon(0.03));
+    a->update(s, 0.5f);
+    CHECK(a->snapshot_weight("pause") == 1.0f);
+    (void)mix(*a, 480);
+    const float paused = mix(*a, 4800).rms();
+    CHECK(paused / full == doctest::Approx(0.25f).epsilon(0.03));
+    // The player's own bus setting is untouched and still applies underneath.
+    CHECK(a->bus_volume(audio::Bus::Music) == 1.0f);
+    a->set_bus_volume(audio::Bus::Music, 0.5f);
+    (void)mix(*a, 480);
+    CHECK(mix(*a, 4800).rms() / full == doctest::Approx(0.125f).epsilon(0.03));
+    a->set_bus_volume(audio::Bus::Music, 1.0f);
+
+    // A second snapshot combines: volumes multiply, the lowest cutoff wins.
+    audio::MixSnapshot slowmo;
+    slowmo.buses[static_cast<std::size_t>(audio::Bus::Music)] = {.volume = 0.5f, .lowpass = 1000.0f};
+    a->define_snapshot("slowmo", slowmo);
+    REQUIRE(a->start_snapshot("slowmo", 0.0f)); // at once
+    CHECK(a->acoustics().snapshot_gain[static_cast<std::size_t>(audio::Bus::Music)] == doctest::Approx(0.125f).epsilon(0.01));
+    CHECK(a->acoustics().lowpass[static_cast<std::size_t>(audio::Bus::Music)] == doctest::Approx(1000.0f).epsilon(0.01));
+    CHECK(a->bus_lowpass(audio::Bus::Music) == 0.0f);
+    REQUIRE(a->active_snapshots().size() == 2);
+    CHECK(a->active_snapshots()[1].name == "slowmo");
+
+    // Stopping fades back; restarting while fading out turns it around from where it is.
+    a->stop_snapshot("slowmo", 0.0f);
+    CHECK(a->acoustics().lowpass[static_cast<std::size_t>(audio::Bus::Music)] == 0.0f);
+    a->stop_snapshot("pause", 1.0f);
+    a->update(s, 0.5f);
+    CHECK(a->snapshot_weight("pause") == doctest::Approx(0.5f));
+    REQUIRE(a->start_snapshot("pause", 1.0f));
+    a->update(s, 0.25f);
+    CHECK(a->snapshot_weight("pause") == doctest::Approx(0.75f));
+    a->stop_snapshot("pause", 0.5f);
+    a->update(s, 1.0f);
+    CHECK(a->active_snapshots().empty());
+    CHECK(a->acoustics().snapshot_gain[static_cast<std::size_t>(audio::Bus::Music)] == 1.0f);
+    (void)mix(*a, 480);
+    CHECK(mix(*a, 4800).rms() / full == doctest::Approx(1.0f).epsilon(0.03));
+
+    // A low-pass snapshot muffles a bright sound; volume 0 at full weight is true silence.
+    const auto hiss = add_source(s, "hiss.wav", false);
+    w.get<audio::AudioSourceComponent>(hiss)->loop = true;
+    w.get<audio::AudioSourceComponent>(music)->volume = 0.0f;
+    a->update(s, 0.0f);
+    (void)mix(*a, 4800);
+    const float bright = mix(*a, 4800).rms();
+    audio::MixSnapshot under;
+    under.buses[static_cast<std::size_t>(audio::Bus::Sfx)].lowpass = 500.0f;
+    a->define_snapshot("under", under);
+    REQUIRE(a->start_snapshot("under", 0.0f));
+    (void)mix(*a, 4800);
+    CHECK(mix(*a, 4800).rms() < 0.1f * bright);
+    audio::MixSnapshot quiet;
+    quiet.buses[static_cast<std::size_t>(audio::Bus::Master)].volume = 0.0f;
+    a->define_snapshot("quiet", quiet);
+    REQUIRE(a->start_snapshot("quiet", 0.0f));
+    (void)mix(*a, 960);
+    CHECK(mix(*a, 4800).rms() == 0.0f);
+    // Redefining an active snapshot takes effect at once; stop_all ends them but keeps definitions.
+    quiet.buses[static_cast<std::size_t>(audio::Bus::Master)].volume = 1.0f;
+    a->define_snapshot("quiet", quiet);
+    CHECK(a->acoustics().snapshot_gain[0] == 1.0f);
+    a->stop_all();
+    CHECK(a->active_snapshots().empty());
+    CHECK(a->acoustics().lowpass[static_cast<std::size_t>(audio::Bus::Sfx)] == 0.0f);
+    CHECK(a->snapshot_names().size() == 4);
+    a->remove_snapshot("quiet");
+    CHECK_FALSE(a->snapshot("quiet"));
+    std::error_code ec;
+    sfs::remove_all(dir, ec);
+}

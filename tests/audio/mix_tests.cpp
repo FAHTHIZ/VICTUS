@@ -78,3 +78,37 @@ TEST_CASE("audio mix: capture and apply on an engine, and stop_all only clears e
     audio::apply_mix(**a, m); // what the player does after stop_all
     CHECK(audio::mix_to_json(audio::capture_mix(**a)) == audio::mix_to_json(m));
 }
+
+TEST_CASE("audio mix: snapshots round-trip, validate and are defined by apply_mix (ADR-1238)") {
+    audio::Mix m;
+    audio::MixSnapshot pause;
+    pause.buses[static_cast<std::size_t>(audio::Bus::Music)] = {.volume = 0.5f, .lowpass = 900.0f};
+    pause.buses[static_cast<std::size_t>(audio::Bus::Sfx)] = {.volume = 0.0f, .reverb_send = 0.4f};
+    m.snapshots.emplace("pause", pause);
+    m.snapshots.emplace("empty", audio::MixSnapshot{});
+    const json::Value v = audio::mix_to_json(m);
+    CHECK(v["snapshots"]["pause"]["music"]["lowpass"].as_float(0) == doctest::Approx(900.0f));
+    CHECK(v["snapshots"]["empty"].is_object());
+    auto back = audio::mix_from_json(v);
+    REQUIRE(back.ok());
+    REQUIRE(back->snapshots.size() == 2);
+    CHECK(back->snapshots.at("pause") == pause);
+    CHECK(audio::mix_to_json(*back) == v);
+
+    for (const char* bad : {R"({"snapshots": []})", R"({"snapshots": {"p": {"radio": {}}}})",
+                            R"({"snapshots": {"p": {"music": {"volume": 5}}}})", R"({"snapshots": {"p": {"music": {"reverb_send": 2}}}})",
+                            R"({"snapshots": {"p": {"master": {"reverb_send": 0.5}}}})"}) {
+        CAPTURE(bad);
+        auto j = json::parse(bad);
+        REQUIRE(j.ok());
+        CHECK_FALSE(audio::mix_from_json(*j).ok());
+    }
+
+    audio::EngineOptions o;
+    o.null_device = true;
+    auto e = audio::AudioEngine::create(o);
+    REQUIRE(e.ok());
+    audio::apply_mix(**e, *back);
+    CHECK((*e)->snapshot_names() == std::vector<std::string>{"empty", "pause"});
+    CHECK(audio::capture_mix(**e).snapshots == back->snapshots);
+}

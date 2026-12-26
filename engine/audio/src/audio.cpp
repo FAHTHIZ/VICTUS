@@ -21,6 +21,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <limits>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <unordered_map>
@@ -341,6 +343,16 @@ struct AudioEngine::Impl {
     std::array<DuckSettings, kBusCount> duck_cfg{};                 // per target bus (ADR-0281)
     std::array<float, kBusCount> duck_gain{1, 1, 1, 1, 1, 1};       // smoothed, applied in apply_bus
     std::array<float, kBusCount> duck_applied{1, 1, 1, 1, 1, 1};
+    // Mix snapshots (ADR-1238): definitions, the active ones in start order, and what they add up to.
+    std::map<std::string, MixSnapshot, std::less<>> snapshot_defs;
+    struct ActiveSnapshot {
+        std::string name;
+        float weight{0}, target{1}, rate{0}; // rate: weight per second (inf = at once)
+    };
+    std::vector<ActiveSnapshot> snaps;
+    std::array<float, kBusCount> snap_gain{1, 1, 1, 1, 1, 1};
+    std::array<float, kBusCount> snap_lowpass{};      // Hz, 0 = none
+    std::array<float, kBusCount> snap_send{};
     std::array<bool, kBusCount> muted{};
     // Effect graph per bus: group -> splitter; splitter out 0 -> (lpf ->) parent, out 1 ->
     // reverb input (Master has no send: the reverb returns into Master).
@@ -398,8 +410,8 @@ struct AudioEngine::Impl {
 
     float bus_gain(Bus b) const {
         const auto i = static_cast<std::size_t>(b);
-        float g = muted[i] ? 0.0f : volume[i] * duck_gain[i];
-        if (i != 0) g *= muted[0] ? 0.0f : volume[0];
+        float g = muted[i] ? 0.0f : volume[i] * duck_gain[i] * snap_gain[i];
+        if (i != 0) g *= muted[0] ? 0.0f : volume[0] * snap_gain[0];
         return g;
     }
 
@@ -540,7 +552,48 @@ struct AudioEngine::Impl {
     void apply_bus(Bus b) {
         const auto i = static_cast<std::size_t>(b);
         duck_applied[i] = duck_gain[i];
-        if (group_ok[i]) ma_sound_group_set_volume(&groups[i], muted[i] ? 0.0f : volume[i] * duck_gain[i]);
+        if (group_ok[i]) ma_sound_group_set_volume(&groups[i], muted[i] ? 0.0f : volume[i] * duck_gain[i] * snap_gain[i]);
+    }
+
+    // Advances snapshot fades and recombines them (ADR-1238). Returns true when the result moved.
+    bool update_snapshots(float dt) {
+        bool moving = false;
+        for (ActiveSnapshot& a : snaps) {
+            if (a.weight == a.target) continue;
+            const float step = std::isinf(a.rate) ? 1.0f : a.rate * dt;
+            a.weight = a.target > a.weight ? std::min(a.target, a.weight + step) : std::max(a.target, a.weight - step);
+            moving = true;
+        }
+        std::erase_if(snaps, [](const ActiveSnapshot& a) { return a.target == 0.0f && a.weight == 0.0f; });
+        return moving && combine_snapshots();
+    }
+
+    bool combine_snapshots() {
+        const float none = std::log2(detail::kNoFilterHz);
+        std::array<float, kBusCount> gain{}, lp{}, send_min{};
+        for (std::size_t i = 0; i < kBusCount; ++i) {
+            double db = 0.0;
+            bool silent = false;
+            float lp_log = none, sm = 0.0f;
+            for (const ActiveSnapshot& a : snaps) {
+                const auto it = snapshot_defs.find(a.name);
+                if (it == snapshot_defs.end() || a.weight <= 0.0f) continue;
+                const BusSnapshot& b = it->second.buses[i];
+                if (b.volume <= 0.0f && a.weight >= 1.0f) silent = true;
+                db += static_cast<double>(a.weight) * std::max(-80.0, 20.0 * std::log10(std::max(b.volume, 1e-6f)));
+                if (b.lowpass > 0.0f) lp_log = std::min(lp_log, none + (std::log2(std::max(20.0f, b.lowpass)) - none) * a.weight);
+                if (b.reverb_send >= 0.0f) sm = std::max(sm, a.weight * b.reverb_send);
+            }
+            gain[i] = silent ? 0.0f : static_cast<float>(std::pow(10.0, db / 20.0));
+            lp[i] = lp_log >= none - 1e-4f ? 0.0f : std::exp2(lp_log);
+            send_min[i] = i == 0 ? 0.0f : sm;
+        }
+        if (gain == snap_gain && lp == snap_lowpass && send_min == snap_send) return false;
+        const bool gain_moved = gain != snap_gain;
+        snap_gain = gain, snap_lowpass = lp, snap_send = send_min;
+        if (gain_moved)
+            for (std::size_t i = 0; i < kBusCount; ++i) apply_bus(static_cast<Bus>(i));
+        return true;
     }
 
     // Ducking look-ahead (ADR-1234): sounds started on a bus that triggers ducking with a
@@ -772,6 +825,9 @@ struct AudioEngine::Impl {
                 const float hz = std::exp2(std::min({user_log, zone_log, uw_log}));
                 eff_lp = hz >= std::min(20000.0f, 0.45f * rate) ? 0.0f : hz;
             }
+            // Snapshots (ADR-1238): the lowest cutoff and the highest send win, as with zones.
+            if (snap_lowpass[i] > 0.0f) eff_lp = eff_lp > 0.0f ? std::min(eff_lp, snap_lowpass[i]) : snap_lowpass[i];
+            if (i != 0) eff_send = std::max(eff_send, snap_send[i]);
             ac.send[i] = eff_send;
             ac.lowpass[i] = eff_lp;
             const auto moved = [](float a, float b) { return (a == 0.0f) != (b == 0.0f) || std::abs(a - b) > 0.005f * std::max(a, b); };
@@ -1165,6 +1221,7 @@ struct AudioEngine::Impl {
         dt = std::isfinite(dt) ? std::clamp(dt, 0.0f, 1.0f) : 0.0f;
         update_occlusion(s, listener_e, listener, dt);
         update_zones(s, listener, dt);
+        update_snapshots(dt);
         refresh_effects();
         update_ducking(dt);
         arbitrate();
@@ -1263,6 +1320,8 @@ void AudioEngine::stop_all() {
     set_reverb_decay(0.7f);
     set_reverb_damping(kDefaultDamping);
     impl_->reset_acoustics();
+    impl_->snaps.clear(); // snapshots stop at once; their definitions stay (ADR-1238)
+    if (impl_->combine_snapshots()) impl_->refresh_effects();
     for (std::size_t i = 0; i < kBusCount; ++i) { // ducking is an effect too: rules cleared, gain lifted
         impl_->duck_cfg[i] = DuckSettings{};
         impl_->duck_gain[i] = 1.0f;
@@ -1286,6 +1345,79 @@ void AudioEngine::set_bus_ducking(Bus target, const DuckSettings& d) {
 DuckSettings AudioEngine::bus_ducking(Bus target) const {
     const auto i = static_cast<std::size_t>(target);
     return i < kBusCount ? impl_->duck_cfg[i] : DuckSettings{};
+}
+
+void AudioEngine::define_snapshot(std::string_view name, const MixSnapshot& snapshot) {
+    MixSnapshot c = snapshot;
+    for (BusSnapshot& b : c.buses) {
+        b.volume = std::isfinite(b.volume) ? std::clamp(b.volume, 0.0f, 4.0f) : 1.0f;
+        b.lowpass = std::isfinite(b.lowpass) ? std::max(0.0f, b.lowpass) : 0.0f;
+        b.reverb_send = std::isfinite(b.reverb_send) ? (b.reverb_send < 0.0f ? -1.0f : std::min(b.reverb_send, 1.0f)) : -1.0f;
+    }
+    c.buses[0].reverb_send = -1.0f; // Master has no send
+    impl_->snapshot_defs.insert_or_assign(std::string(name), c);
+    if (impl_->combine_snapshots()) impl_->refresh_effects();
+}
+
+void AudioEngine::remove_snapshot(std::string_view name) {
+    if (const auto it = impl_->snapshot_defs.find(name); it != impl_->snapshot_defs.end()) impl_->snapshot_defs.erase(it);
+    std::erase_if(impl_->snaps, [&](const Impl::ActiveSnapshot& a) { return a.name == name; });
+    if (impl_->combine_snapshots()) impl_->refresh_effects();
+}
+
+std::optional<MixSnapshot> AudioEngine::snapshot(std::string_view name) const {
+    const auto it = impl_->snapshot_defs.find(name);
+    if (it == impl_->snapshot_defs.end()) return std::nullopt;
+    return it->second;
+}
+
+std::vector<std::string> AudioEngine::snapshot_names() const {
+    std::vector<std::string> out;
+    for (const auto& [k, v] : impl_->snapshot_defs) out.push_back(k);
+    return out;
+}
+
+namespace {
+float fade_rate(float fade) {
+    return std::isfinite(fade) && fade > 0.0f ? 1.0f / std::min(fade, 600.0f) : std::numeric_limits<float>::infinity();
+}
+} // namespace
+
+bool AudioEngine::start_snapshot(std::string_view name, float fade) {
+    if (!impl_->snapshot_defs.contains(name)) return false;
+    auto it = std::find_if(impl_->snaps.begin(), impl_->snaps.end(), [&](const Impl::ActiveSnapshot& a) { return a.name == name; });
+    if (it == impl_->snaps.end()) {
+        impl_->snaps.push_back({std::string(name), 0.0f, 1.0f, fade_rate(fade)});
+        it = std::prev(impl_->snaps.end());
+    }
+    it->target = 1.0f;
+    it->rate = fade_rate(fade);
+    if (std::isinf(it->rate)) it->weight = 1.0f; // at once, without waiting for an update
+    if (impl_->combine_snapshots()) impl_->refresh_effects();
+    return true;
+}
+
+void AudioEngine::stop_snapshot(std::string_view name, float fade) {
+    for (auto& a : impl_->snaps) {
+        if (a.name != name) continue;
+        a.target = 0.0f;
+        a.rate = fade_rate(fade);
+        if (std::isinf(a.rate)) a.weight = 0.0f;
+    }
+    std::erase_if(impl_->snaps, [](const Impl::ActiveSnapshot& a) { return a.target == 0.0f && a.weight == 0.0f; });
+    if (impl_->combine_snapshots()) impl_->refresh_effects();
+}
+
+float AudioEngine::snapshot_weight(std::string_view name) const {
+    for (const auto& a : impl_->snaps)
+        if (a.name == name) return a.weight;
+    return 0.0f;
+}
+
+std::vector<SnapshotState> AudioEngine::active_snapshots() const {
+    std::vector<SnapshotState> out;
+    for (const auto& a : impl_->snaps) out.push_back({a.name, a.weight, a.target});
+    return out;
 }
 
 Status AudioEngine::play(scene::Scene& scene, Entity e) {
@@ -1580,6 +1712,7 @@ AcousticState AudioEngine::acoustics() const {
     st.send = ac.send;
     st.lowpass = ac.lowpass;
     st.duck = impl_->duck_gain;
+    st.snapshot_gain = impl_->snap_gain;
     st.rays = ac.rays;
     st.occluded = ac.occluded;
     return st;

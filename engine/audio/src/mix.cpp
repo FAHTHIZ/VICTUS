@@ -37,6 +37,8 @@ Mix capture_mix(const AudioEngine& e) {
     }
     m.reverb_decay = e.reverb_decay();
     m.reverb_damping = e.reverb_damping();
+    for (const std::string& n : e.snapshot_names())
+        if (auto snap = e.snapshot(n)) m.snapshots.emplace(n, *snap);
     return m;
 }
 
@@ -54,6 +56,7 @@ void apply_mix(AudioEngine& e, const Mix& m) {
     }
     e.set_reverb_decay(m.reverb_decay);
     e.set_reverb_damping(m.reverb_damping);
+    for (const auto& [name, snap] : m.snapshots) e.define_snapshot(name, snap);
 }
 
 Value mix_to_json(const Mix& m) {
@@ -85,6 +88,22 @@ Value mix_to_json(const Mix& m) {
         r.set("decay", m.reverb_decay);
         r.set("damping", m.reverb_damping);
         v.set("reverb", std::move(r));
+    }
+    if (!m.snapshots.empty()) {
+        Value snaps = Value::object();
+        for (const auto& [name, snap] : m.snapshots) {
+            Value o = Value::object();
+            for (std::size_t i = 0; i < kBusCount; ++i) {
+                const BusSnapshot& b = snap.buses[i];
+                Value bo = Value::object();
+                if (b.volume != 1.0f) bo.set("volume", b.volume);
+                if (b.lowpass > 0.0f) bo.set("lowpass", b.lowpass);
+                if (i != 0 && b.reverb_send >= 0.0f) bo.set("reverb_send", b.reverb_send);
+                if (!bo.as_object().empty()) o.set(lower(bus_name(static_cast<Bus>(i))), std::move(bo));
+            }
+            snaps.set(name, std::move(o));
+        }
+        v.set("snapshots", std::move(snaps));
     }
     return v;
 }
@@ -131,6 +150,28 @@ Result<Mix> mix_from_json(const Value& v) {
         m.reverb_damping = (*r)["damping"].as_float(m.reverb_damping);
         if (!finite_in(m.reverb_decay, 0.0f, 0.95f) || !finite_in(m.reverb_damping, 0.0f, 1.0f))
             return bad("reverb: decay 0..0.95, damping 0..1");
+    }
+    if (const Value* snaps = v.find("snapshots")) {
+        if (!snaps->is_object()) return bad("snapshots must be an object");
+        for (const auto& [name, o] : snaps->as_object()) {
+            if (name.empty()) return bad("a snapshot needs a name");
+            if (!o.is_object()) return bad("snapshots." + name + " must be an object of buses");
+            MixSnapshot snap;
+            for (const auto& [key, bo] : o.as_object()) {
+                const auto b = parse_bus(key);
+                if (!b) return bad("snapshots." + name + ": unknown bus \"" + key + "\"");
+                if (!bo.is_object()) return bad("snapshots." + name + "." + key + " must be an object");
+                BusSnapshot& bs = snap.buses[static_cast<std::size_t>(*b)];
+                bs.volume = bo["volume"].as_float(1.0f);
+                bs.lowpass = bo["lowpass"].as_float(0.0f);
+                bs.reverb_send = bo["reverb_send"].as_float(-1.0f);
+                if (!finite_in(bs.volume, 0.0f, 4.0f) || !finite_in(bs.lowpass, 0.0f, 48000.0f) ||
+                    (bo.find("reverb_send") && !finite_in(bs.reverb_send, 0.0f, 1.0f)))
+                    return bad("snapshots." + name + "." + key + ": volume 0..4, lowpass 0..48000 Hz, reverb_send 0..1");
+                if (*b == Bus::Master && bo.find("reverb_send")) return bad("snapshots." + name + ": master has no reverb send");
+            }
+            m.snapshots.emplace(name, snap);
+        }
     }
     return m;
 }

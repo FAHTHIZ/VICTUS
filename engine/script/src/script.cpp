@@ -309,6 +309,8 @@ void open_gamut_libs(lua_State* L) {
                                   {"set_reverb_decay", audio_set_reverb_decay}, {"reverb_decay", audio_reverb_decay},
                                   {"set_reverb_damping", audio_set_reverb_damping}, {"reverb_damping", audio_reverb_damping},
                                   {"set_ducking", audio_set_ducking}, {"ducking", audio_ducking},
+                                  {"define_snapshot", audio_define_snapshot}, {"start_snapshot", audio_start_snapshot},
+                                  {"stop_snapshot", audio_stop_snapshot}, {"snapshot_weight", audio_snapshot_weight},
                                   {"acoustics", audio_acoustics},
                                   {"microphone_start", audio_microphone_start},
                                   {"microphone_stop", audio_microphone_stop},

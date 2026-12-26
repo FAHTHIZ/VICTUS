@@ -259,6 +259,57 @@ int audio_ducking(lua_State* L) {
     return 1;
 }
 
+// audio.define_snapshot(name, { music = { volume =, lowpass =, reverb_send = }, ... }) (ADR-1238):
+// defines or replaces a mix snapshot; buses not listed are left unchanged by it.
+int audio_define_snapshot(lua_State* L) {
+    const char* name = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TTABLE);
+    audio::MixSnapshot snap;
+    lua_pushnil(L);
+    while (lua_next(L, 2) != 0) {
+        if (lua_type(L, -2) != LUA_TSTRING) luaL_error(L, "audio.define_snapshot: keys are bus names");
+        const audio::Bus b = check_bus(L, -2, audio::Bus::Master);
+        if (!lua_istable(L, -1)) luaL_error(L, "audio.define_snapshot: each bus takes a table { volume, lowpass, reverb_send }");
+        audio::BusSnapshot& bs = snap.buses[static_cast<std::size_t>(b)];
+        const auto number = [&](const char* key, float& out) {
+            lua_getfield(L, -1, key);
+            if (!lua_isnil(L, -1)) out = static_cast<float>(luaL_checknumber(L, -1));
+            lua_pop(L, 1);
+        };
+        number("volume", bs.volume);
+        number("lowpass", bs.lowpass);
+        number("reverb_send", bs.reverb_send);
+        lua_pop(L, 1);
+    }
+    if (auto* a = audio_of(L)) a->define_snapshot(name, snap);
+    return 0;
+}
+
+// audio.start_snapshot(name, fade = 0.5) -> boolean (false when it is not defined)
+int audio_start_snapshot(lua_State* L) {
+    const char* name = luaL_checkstring(L, 1);
+    const auto fade = static_cast<float>(luaL_optnumber(L, 2, 0.5));
+    auto* a = audio_of(L);
+    lua_pushboolean(L, a && a->start_snapshot(name, fade));
+    return 1;
+}
+
+// audio.stop_snapshot(name, fade = 0.5)
+int audio_stop_snapshot(lua_State* L) {
+    const char* name = luaL_checkstring(L, 1);
+    const auto fade = static_cast<float>(luaL_optnumber(L, 2, 0.5));
+    if (auto* a = audio_of(L)) a->stop_snapshot(name, fade);
+    return 0;
+}
+
+// audio.snapshot_weight(name) -> number in [0, 1] (0 when not active)
+int audio_snapshot_weight(lua_State* L) {
+    const char* name = luaL_checkstring(L, 1);
+    auto* a = audio_of(L);
+    lua_pushnumber(L, a ? a->snapshot_weight(name) : 0.0f);
+    return 1;
+}
+
 // audio.acoustics() -> { zone = entity|nil, zone_weight, underwater, decay, rays, occluded } or nil
 int audio_acoustics(lua_State* L) {
     auto* a = audio_of(L);

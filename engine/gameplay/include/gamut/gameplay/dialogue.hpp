@@ -24,7 +24,8 @@
 // replaced by its value. Choices: consecutive `* text -> section` lines, optionally guarded by
 // `[if cond]`, shown only until picked with `[once]` (ADR-1237), and followed by
 // `<<set ...>>`/`<<event ...>>` commands that run when picked. Lines indented deeper than a `*`
-// are its content (ADR-0481): lines, branches and further choices that play when it is picked, before its `-> section` (or the line after the group) takes over.
+// are its content (ADR-0481): lines, branches and further choices that play when it is picked,
+// before its `-> section` (or the line after the group) takes over.
 // Flow: `# section`, `-> section`, `-> END`, `<<if cond>>`/`<<elseif cond>>`/`<<else>>`/`<<endif>>`,
 // `<<set x = expr>>` (also `+=` `-=` `*=` `/=`), `<<event name>>`, `<<wait seconds>>`. `//` starts
 // a comment. Conditions are expressions over variables (numbers, booleans, strings): `! && ||

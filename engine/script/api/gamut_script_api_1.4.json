@@ -18,6 +18,7 @@
     "audio": {
       "acoustics": "function",
       "available": "function",
+      "define_snapshot": "function",
       "ducking": "function",
       "lowpass": "function",
       "microphone": "function",
@@ -35,6 +36,9 @@
       "set_reverb_decay": "function",
       "set_reverb_send": "function",
       "set_volume": "function",
+      "snapshot_weight": "function",
+      "start_snapshot": "function",
+      "stop_snapshot": "function",
       "volume": "function"
     },
     "bridge": {

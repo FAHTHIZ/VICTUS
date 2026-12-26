@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Audio: mix snapshots, named bus volume, low-pass and reverb-send changes that fade in and out on top of the mix and stack (pause menus, slow motion), saved in the project mix and driven from Luau with `audio.define_snapshot`, `audio.start_snapshot`, `audio.stop_snapshot` and `audio.snapshot_weight` (ADR-1238).
 - Dialogue: `* [once] text` choices are offered until they have been picked, for hub conversations; the state is a saved `$once.` variable keyed by the choice's `#id` or position (ADR-1237).
 - Navigation: NavLink `cost` makes a jump, drop or ladder cost more than its length, so agents walk to a cheaper crossing when there is one; scaled by each agent's `area_cost_scale` (ADR-1236).
 - Audio: voice ranking includes each decoded clip's measured level (its loudest 50 ms), so a quiet clip yields to a loud one at the same volume and priority and a silent clip goes virtual; `AudioEngine::clip_level` and `EngineOptions::rank_by_clip_level` (ADR-1235).

@@ -1609,6 +1609,26 @@ return { d.trigger, d.depth, d.attack, d.release, d.gain, audio.ducking("Sfx") =
     REQUIRE(off.ok());
     CHECK(off.value().as_bool());
     CHECK_FALSE((*a)->bus_ducking(audio::Bus::Music).enabled);
+    // Mix snapshots (ADR-1238): define, start at once, read the weight, stop.
+    auto snap = host->eval(R"lua(
+audio.define_snapshot("pause", { Music = { volume = 0.25, lowpass = 800 }, sfx = { reverb_send = 0.5 } })
+local missing = audio.start_snapshot("nope")
+local ok = audio.start_snapshot("pause", 0)
+local w = audio.snapshot_weight("pause")
+audio.stop_snapshot("pause", 0)
+return { missing, ok, w, audio.snapshot_weight("pause") }
+)lua", &s);
+    REQUIRE(snap.ok());
+    CHECK_FALSE(snap.value()[std::size_t{0}].as_bool());
+    CHECK(snap.value()[std::size_t{1}].as_bool());
+    CHECK(snap.value()[std::size_t{2}].as_number() == doctest::Approx(1.0));
+    CHECK(snap.value()[std::size_t{3}].as_number() == doctest::Approx(0.0));
+    const auto def = (*a)->snapshot("pause");
+    REQUIRE(def);
+    CHECK(def->buses[static_cast<std::size_t>(audio::Bus::Music)].volume == doctest::Approx(0.25f));
+    CHECK(def->buses[static_cast<std::size_t>(audio::Bus::Music)].lowpass == doctest::Approx(800.0f));
+    CHECK(def->buses[static_cast<std::size_t>(audio::Bus::Sfx)].reverb_send == doctest::Approx(0.5f));
+    REQUIRE_FALSE(host->eval("audio.define_snapshot('x', { Radio = {} })", &s).ok());
     auto bad = host->eval("audio.set_volume('Nope', 1)", &s);
     REQUIRE_FALSE(bad.ok());
     CHECK(bad.error().message.find("unknown audio bus") != std::string::npos);

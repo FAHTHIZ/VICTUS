@@ -194,6 +194,7 @@ struct AcousticState {
     std::array<float, kBusCount> send{};
     std::array<float, kBusCount> lowpass{}; // 0 = bypassed
     std::array<float, kBusCount> duck{1, 1, 1, 1, 1, 1}; // current ducking gain per bus (ADR-0281), 1 = none
+    std::array<float, kBusCount> snapshot_gain{1, 1, 1, 1, 1, 1}; // combined snapshot volume (ADR-1238)
     std::uint32_t rays{0};               // occlusion rays traced in the latest update
     std::uint32_t occluded{0};           // sources currently attenuated by occlusion
 };
@@ -213,6 +214,28 @@ struct DuckSettings {
     float lookahead{0.0f};
 };
 inline constexpr float kMaxDuckLookahead = 0.25f;
+
+// Mix snapshots (ADR-1238), like FMOD's blending snapshots and Wwise states: a named set of bus
+// changes that fades in and out on top of the mix (a pause menu muffling the world, a slow-motion
+// moment, an interior). Every active snapshot applies at its current weight, and they combine in
+// any order: volumes multiply (blended in decibels, so half way is half the dB change), the lowest
+// low-pass cutoff wins and the highest reverb send wins. The user's bus settings are left alone,
+// so bus_volume() and an options menu keep working while a snapshot plays.
+struct BusSnapshot {
+    float volume{1.0f};       // multiplies the bus volume, [0, 4]; 1 = no change
+    float lowpass{0.0f};      // Hz; 0 = no change, else the bus is filtered at least this much
+    float reverb_send{-1.0f}; // < 0 = no change, else the bus sends at least this much ([0, 1])
+    friend bool operator==(const BusSnapshot&, const BusSnapshot&) = default;
+};
+struct MixSnapshot {
+    std::array<BusSnapshot, kBusCount> buses{};
+    friend bool operator==(const MixSnapshot&, const MixSnapshot&) = default;
+};
+struct SnapshotState {
+    std::string name;
+    float weight{0}; // current, [0, 1]
+    float target{0}; // 1 while started, 0 while fading out
+};
 
 class AudioEngine {
 public:
@@ -278,6 +301,20 @@ public:
     // reverb sends, rules are scene effects: stop_all clears them and lifts any ducking in progress.
     void set_bus_ducking(Bus target, const DuckSettings& d);
     [[nodiscard]] DuckSettings bus_ducking(Bus target) const;
+
+    // ---- mix snapshots (ADR-1238) ----
+    // Defines or replaces a snapshot; an active one changes at once to the new values. Definitions
+    // survive stop_all (the project mix defines them, see mix.hpp); active snapshots do not.
+    void define_snapshot(std::string_view name, const MixSnapshot& snapshot);
+    void remove_snapshot(std::string_view name); // also stops it at once
+    [[nodiscard]] std::optional<MixSnapshot> snapshot(std::string_view name) const;
+    [[nodiscard]] std::vector<std::string> snapshot_names() const; // sorted
+    // Fades a defined snapshot in over `fade` seconds (0 = at once); restarting one that is fading
+    // out turns it back from where it is. False when no snapshot has that name.
+    bool start_snapshot(std::string_view name, float fade = 0.5f);
+    void stop_snapshot(std::string_view name, float fade = 0.5f);
+    [[nodiscard]] float snapshot_weight(std::string_view name) const; // 0 when not active
+    [[nodiscard]] std::vector<SnapshotState> active_snapshots() const; // in start order
 
     // Pulls mixed interleaved float frames (only without a device). Returns frames written.
     std::size_t render(float* out, std::size_t frames);
