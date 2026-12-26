@@ -659,6 +659,19 @@ int loc_plural(lua_State* L) { return loc_plural_of(L, gameui::PluralType::Cardi
 // categories, for ranks such as "{count}st" / "{count}nd" / "{count}rd" / "{count}th".
 int loc_ordinal(lua_State* L) { return loc_plural_of(L, gameui::PluralType::Ordinal); }
 
+// loc.select(key, choice, params?) -> string (ADR-1196): `key.<choice>`, then `key.other`, then
+// `key` (for grammatical gender: "pronoun.female", "pronoun.male", "pronoun.other").
+int loc_select(lua_State* L) {
+    const std::string_view key = luaL_checkstring(L, 1);
+    const std::string_view choice = luaL_checkstring(L, 2);
+    if (!lua_isnoneornil(L, 3)) luaL_checktype(L, 3, LUA_TTABLE);
+    const std::string* s = host_of(L).loc().find_select(key, choice);
+    const std::string_view pattern = s ? std::string_view(*s) : key;
+    const std::string out = loc_format(L, pattern, lua_isnoneornil(L, 3) ? 0 : 3);
+    lua_pushlstring(L, out.data(), out.size());
+    return 1;
+}
+
 // loc.plural_range(key, start, end, params?) -> string (ADR-1194): the plural form of `key` for the
 // range start..end in the current locale (CLDR plural ranges, then `key.other`, then `key`), with
 // `{start}` and `{end}` filled from the numbers unless `params` sets them.

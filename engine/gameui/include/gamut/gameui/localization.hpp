@@ -160,6 +160,10 @@ public:
     [[nodiscard]] const std::string* find_plural(std::string_view key, double count) const;
     // The same with the ordinal categories (ADR-0294): "place.one" = "{count}st" and so on.
     [[nodiscard]] const std::string* find_plural(std::string_view key, double count, PluralType type) const;
+    // A select message (ADR-1196), as ICU `select` for grammatical gender or any other choice:
+    // `key.<choice>` ("pronoun.female"), then `key.other`, then `key`, each in the current locale
+    // and then the fallback. Choices are game-defined words; nothing is built in.
+    [[nodiscard]] const std::string* find_select(std::string_view key, std::string_view choice) const;
     // The form of `key` for the range start..end ("{start}-{end} days", ADR-1194): the CLDR range
     // category (plural_range_category), then "other", then the plain key; "=N" forms are skipped.
     [[nodiscard]] const std::string* find_plural_range(std::string_view key, double start, double end) const;

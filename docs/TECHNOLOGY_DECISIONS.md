@@ -11789,3 +11789,26 @@ one place engine developers edit. Warning on every access: floods the log in per
 
 **Consequences:** Like methods, a script table field with the same name as a deprecated property
 also warns in the editor. Callbacks still cannot be deprecated.
+
+### ADR-1196: Select messages for gender
+
+**Status:** Accepted
+
+**Context:** Languages inflect for the gender of a person or noun ("elle est prête" / "il est
+prêt"), and there was no way to choose a form other than building keys in script, which
+`gamut check` then cannot see.
+
+**Decision:** `Localization::find_select(key, choice)` and Luau `loc.select(key, choice,
+params?)`, modelled on ICU `select`: the message is an object of forms like a plural message
+(`"invite": {"female": ..., "male": ..., "other": ...}`, flattened to `invite.female` and so on);
+the lookup tries `key.<choice>`, then `key.other`, then `key` in the current table and then in the
+fallback's. Choices are words the game defines (gender, a noun class, a platform); nothing is
+built in. `gamut check` collects the literal key from `loc.select` calls, so a missing message
+(neither `key` nor `key.other`) is reported. Script API 1.4.
+
+**Alternatives:** Inline ICU MessageFormat (`{gender, select, ...}`): Gamut tables keep one form
+per key so CSV, PO and XLIFF exchange keep working unchanged. A fixed gender list: games also
+select on things that are not gender.
+
+**Consequences:** A select inside a plural (gender and count together) needs nested keys picked
+in script. Keyed `UiText` has no select mode.

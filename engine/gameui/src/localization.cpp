@@ -540,6 +540,28 @@ const std::string* find_range_in(const StringTable& t, std::string_view locale, 
 
 } // namespace
 
+const std::string* Localization::find_select(std::string_view key, std::string_view choice) const {
+    // Each table on its own, as find_plural: the current locale's choice, other or plain key, then
+    // the fallback's.
+    const auto in = [&](const StringTable& t) -> const std::string* {
+        std::string probe;
+        for (const std::string_view suffix : {choice, std::string_view("other")}) {
+            if (suffix.empty()) continue;
+            probe.assign(key);
+            probe += '.';
+            probe += suffix;
+            if (const std::string* s = t.find(probe)) return s;
+        }
+        return t.find(key);
+    };
+    if (const StringTable* t = table(current_))
+        if (const std::string* s = in(*t)) return s;
+    if (current_ != fallback_)
+        if (const StringTable* t = table(fallback_))
+            if (const std::string* s = in(*t)) return s;
+    return nullptr;
+}
+
 const std::string* Localization::find_plural_range(std::string_view key, double start, double end) const {
     const std::string_view rules = current_ == kPseudoLocale ? std::string_view(fallback_) : std::string_view(current_);
     if (const StringTable* t = table(current_))

@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Localization: `loc.select(key, choice, params?)` picks `key.<choice>` then `key.other`, for grammatical gender and other choices (ADR-1196).
 - Scripting: Entity properties can be deprecated like methods: the Script Editor and `gamut check` warn where a script reads or assigns one, and the game logs once per VM on first use (ADR-1195).
 - Localization: plural ranges. `loc.plural_range(key, start, end)` picks the CLDR 49 range form (Russian 1-2 days is `few`, 1-5 `many`) and fills `{start}` and `{end}`; `loc.plural_range_category` and C++ `plural_range_category` report it (ADR-1194).
 - Scripting (API 1.4): `entity:set_face_weights` feeds captured face weights (ARKit names) to a character's FacePerformance layer and `entity:face_performance` reports it (ADR-1193).
