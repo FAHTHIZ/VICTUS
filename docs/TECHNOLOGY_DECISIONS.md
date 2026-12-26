@@ -12217,3 +12217,13 @@ stop inside the baker would free it sooner.
 
 **Consequences:** Keys copied in one window paste in another. The format is plain JSON, so it can be inspected or written by tools, and an older Studio ignores it.
 
+### ADR-1223: Vectors merge axis by axis
+
+**Status:** Accepted
+
+**Context:** `gamut merge` (ADR-0578) treated a vector field as one value. If one person moved an object along x and another along y, the merge reported a conflict even though the edits never touched the same number. In team scenes this is the most common false conflict.
+
+**Decision:** Arrays of two to four numbers with the same length in base, ours and theirs merge per component: each axis takes the side that changed it. If either side changed one axis to a different value than the other side, the whole vector is a conflict, as before, so a half-merged position never appears silently. Four-component arrays of unit length on all three sides are taken to be quaternions and stay whole, because mixing components of two rotations gives a rotation neither person made.
+
+**Consequences:** Moving, scaling or recolouring the same object on two branches merges cleanly when the edits are on different axes. Unit-length colours with four channels are treated like rotations and still conflict whole; that is rare and the old behaviour.
+

@@ -10,8 +10,11 @@
 //    override's `component` + `field`) merge element by element, so added, removed, reordered
 //    and edited entities are matched by identity rather than by position;
 //  - arrays of strings merge as sets (additions and removals from both sides);
-//  - every other value (numbers, vectors such as `position`, mixed arrays) is atomic: if both
-//    sides changed it to different values, that is a conflict.
+//  - vectors of two to four numbers (`position`, `scale`, colours) merge axis by axis, so moving
+//    an object along X on one side and along Z on the other is clean; unit quaternions
+//    (`rotation`) stay whole, since mixing two rotations' components makes a third;
+//  - every other value (numbers, longer number lists, mixed arrays) is atomic: if both sides
+//    changed it to different values, that is a conflict.
 // Arrays whose elements have a `parent` reference are re-ordered stably so parents come before
 // children (prefabs require the root first). An element whose parent was deleted on the other
 // side is kept and reported, because silently dropping someone's new object loses work.

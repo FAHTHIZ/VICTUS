@@ -114,7 +114,7 @@ TEST_CASE("merge: same field changed on both sides is a conflict with a readable
     const Value base = parse(kBase);
     Value ours = base, theirs = base;
     ours.as_object()[3].second.as_array()[1].as_object()[2].second.as_object()[0].second.as_object()[0].second = parse("[5, 0, 0]");
-    theirs.as_object()[3].second.as_array()[1].as_object()[2].second.as_object()[0].second.as_object()[0].second = parse("[0, 0, 9]");
+    theirs.as_object()[3].second.as_array()[1].as_object()[2].second.as_object()[0].second.as_object()[0].second = parse("[7, 0, 9]");
     MergeResult r = merge(base, ours, theirs);
     REQUIRE(r.conflicts.size() == 1);
     CHECK(r.conflicts[0].kind == MergeConflictKind::BothChanged);
@@ -122,16 +122,65 @@ TEST_CASE("merge: same field changed on both sides is a conflict with a readable
     CHECK(entity(r.merged, "aaaaaaaa-0000-0000-0000-000000000002")->operator[]("components")["Transform"]["position"] ==
           parse("[5, 0, 0]"));
     const std::string text = describe_conflicts(r.conflicts);
-    CHECK(text.find("both changed (ours [5,0,0], theirs [0,0,9]; kept ours)") != std::string::npos);
+    CHECK(text.find("both changed (ours [5,0,0], theirs [7,0,9]; kept ours)") != std::string::npos);
 
     MergeResult t = merge(base, ours, theirs, MergePrefer::Theirs);
     REQUIRE(t.conflicts.size() == 1);
     CHECK(t.conflicts[0].took_theirs);
     CHECK(entity(t.merged, "aaaaaaaa-0000-0000-0000-000000000002")->operator[]("components")["Transform"]["position"] ==
-          parse("[0, 0, 9]"));
+          parse("[7, 0, 9]"));
     const Value report = merge_report(t);
     CHECK(report["format"].as_string() == "gamut.merge_report");
     CHECK(report["conflicts"][0]["kept"].as_string() == "theirs");
+}
+
+TEST_CASE("merge: vectors merge axis by axis, rotations stay whole") {
+    const Value base = parse(R"({"format": "gamut.scene", "version": 1, "entities": [
+        {"uuid": "aaaaaaaa-0000-0000-0000-000000000001", "name": "Crate", "components": {"Transform": {
+         "position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]},
+         "MeshRenderer": {"base_color": [0.5, 0.5, 0.5, 1], "uv": [0, 0, 1, 1, 2]}}}]})");
+    auto edit = [&](const char* position, const char* rotation, const char* color, const char* uv) {
+        Value doc = base;
+        Value& comps = doc.as_object()[2].second.as_array()[0].as_object()[2].second;
+        Value& tf = comps.as_object()[0].second;
+        tf.set("position", parse(position));
+        tf.set("rotation", parse(rotation));
+        Value& mr = comps.as_object()[1].second;
+        mr.set("base_color", parse(color));
+        mr.set("uv", parse(uv));
+        return doc;
+    };
+    auto field = [](const Value& doc, const char* comp, const char* key) -> const Value& {
+        return doc["entities"][0]["components"][comp][key];
+    };
+
+    // Ours moves along X, tints red and yaws; theirs moves along Z, fades alpha and pitches.
+    const Value ours = edit("[4, 0, 0]", "[0, 0.7071068, 0, 0.7071068]", "[1, 0.5, 0.5, 1]", "[0, 0, 1, 1, 3]");
+    const Value theirs = edit("[0, 0, -2]", "[0.7071068, 0, 0, 0.7071068]", "[0.5, 0.5, 0.5, 0.25]", "[0, 0, 1, 1, 4]");
+    MergeResult r = merge(base, ours, theirs);
+    CHECK(field(r.merged, "Transform", "position") == parse("[4, 0, -2]"));
+    CHECK(field(r.merged, "MeshRenderer", "base_color") == parse("[1, 0.5, 0.5, 0.25]"));
+    // A quaternion is never mixed, and lists longer than four numbers stay atomic.
+    REQUIRE(r.conflicts.size() == 2);
+    CHECK(r.conflicts[0].path.ends_with("Transform.rotation"));
+    CHECK(r.conflicts[1].path.ends_with("MeshRenderer.uv"));
+    CHECK(field(r.merged, "Transform", "rotation") == parse("[0, 0.7071068, 0, 0.7071068]"));
+
+    // One axis changed differently on both sides conflicts on the whole vector, holding the
+    // preferred side as it was.
+    const Value a = edit("[4, 0, 1]", "[0, 0, 0, 1]", "[0.5, 0.5, 0.5, 1]", "[0, 0, 1, 1, 2]");
+    const Value b = edit("[6, 0, 0]", "[0, 0, 0, 1]", "[0.5, 0.5, 0.5, 1]", "[0, 0, 1, 1, 2]");
+    MergeResult c = merge(base, a, b);
+    REQUIRE(c.conflicts.size() == 1);
+    CHECK(c.conflicts[0].path.ends_with("Transform.position"));
+    CHECK(field(c.merged, "Transform", "position") == parse("[4, 0, 1]"));
+    CHECK(field(merge(base, a, b, MergePrefer::Theirs).merged, "Transform", "position") == parse("[6, 0, 0]"));
+
+    // Vectors that changed length, or have no common ancestor, are not merged by axis.
+    CHECK_FALSE(merge(base, edit("[1, 0]", "[0, 0, 0, 1]", "[0.5, 0.5, 0.5, 1]", "[0, 0, 1, 1, 2]"),
+                      edit("[0, 0, 3]", "[0, 0, 0, 1]", "[0.5, 0.5, 0.5, 1]", "[0, 0, 1, 1, 2]"))
+                    .clean());
+    CHECK_FALSE(merge(Value(), ours, theirs).clean());
 }
 
 TEST_CASE("merge: an entity edited on one side and deleted on the other is kept and reported") {

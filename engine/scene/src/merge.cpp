@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <format>
 #include <optional>
 #include <string_view>
@@ -372,6 +373,48 @@ Value merge_keyed(Ctx& ctx, const Value* b, const Value& o, const Value& t, cons
     return Value(std::move(result));
 }
 
+// A short list of plain numbers: a position, scale, size, colour or similar.
+bool small_vector(const Value& v) {
+    if (!v.is_array() || v.size() < 2 || v.size() > 4) return false;
+    return std::ranges::all_of(v.as_array(), [](const Value& e) { return e.is_number(); });
+}
+
+bool unit_length(const Value& v) {
+    double sq = 0.0;
+    for (const Value& e : v.as_array()) sq += e.as_number() * e.as_number();
+    return std::abs(sq - 1.0) < 1e-3;
+}
+
+// Merges two edits of one vector axis by axis: one person moving an object along X and another
+// along Z is not a conflict. Unit quaternions stay whole, because mixing the components of two
+// rotations gives a rotation neither person made (any 4-vector of length 1 on all three sides
+// counts as one, so a colour such as [0, 0, 0, 1] is also kept whole; that only costs a conflict).
+// Returns nothing when an axis was changed differently by both sides; the caller reports the
+// whole vector then.
+std::optional<Value> merge_vector(Ctx& ctx, const Value& b, const Value& o, const Value& t) {
+    if (!small_vector(b) || !small_vector(o) || !small_vector(t)) return std::nullopt;
+    if (b.size() != o.size() || b.size() != t.size()) return std::nullopt;
+    if (b.size() == 4 && unit_length(b) && unit_length(o) && unit_length(t)) return std::nullopt;
+    Array merged;
+    merged.reserve(b.size());
+    bool from_ours = false, from_theirs = false;
+    for (std::size_t i = 0; i < b.size(); ++i) {
+        const Value &bi = b[i], &oi = o[i], &ti = t[i];
+        if (oi == ti || bi == ti) {
+            from_ours = from_ours || !(oi == bi);
+            merged.push_back(oi);
+        } else if (bi == oi) {
+            from_theirs = true;
+            merged.push_back(ti);
+        } else {
+            return std::nullopt;
+        }
+    }
+    if (from_ours) ++ctx.out.stats.changes_from_ours;
+    if (from_theirs) ++ctx.out.stats.changes_from_theirs;
+    return Value(std::move(merged));
+}
+
 Value merge_value(Ctx& ctx, const Value* b, const Value& o, const Value& t, const std::string& path) {
     if (o == t) return o;
     if (b && *b == o) {
@@ -386,6 +429,9 @@ Value merge_value(Ctx& ctx, const Value* b, const Value& o, const Value& t, cons
     if (o.is_array() && t.is_array() && (!b || b->is_array())) {
         if (auto id = find_identity(b, o, t)) return merge_keyed(ctx, b, o, t, path, *id);
         if (b && unique_strings(b) && unique_strings(&o) && unique_strings(&t)) return merge_string_set(ctx, *b, o, t);
+        if (b) {
+            if (auto v = merge_vector(ctx, *b, o, t)) return std::move(*v);
+        }
     }
     return pick(ctx, b ? MergeConflictKind::BothChanged : MergeConflictKind::BothAdded, path, b, o, t);
 }
