@@ -50,6 +50,12 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [0.2.0-rc.3] - 2026-12-26
 
 - Tests: the two-worker expression evaluation check allows 2 ms on CI runners, like the single-thread check; the macOS release runner measured 1.43 ms, which failed the v0.2.0-rc.2 build twice.
+- Studio 3 (docs/STUDIO_REDESIGN.md section 5): workspaces focus the shared panels. Animate, Characters, Audio, Logic and UI scope the Hierarchy (a "Showing ..." pill with Show all; the scope turns off when nothing matches) and Audio, Logic and Art open Assets on their kind. The Animation panel, Graph Editor and Sequencer list what can be opened instead of an empty page.
+- Studio: Edit > Preferences > Coming from (Unity, Unreal Engine, Godot). Window menu tooltips and the command palette use that engine's names, so searching "Details", "Outliner" or "Content Browser" opens the Gamut panel.
+- Studio: Inspector input-action fields (`*_action`) are a dropdown of the project's input actions and flag names that are not defined; Sprite UV Region is two labelled corners.
+- Studio: component cards fold input actions into "Controls" and fine-tuning fields (Rigid Body damping, start velocities and continuous collision; Character Controller mass and push force; Audio Source streaming and rolloff; movement coyote time and jump buffer) into "Advanced" (Expert mode or a property filter shows them in place). Engine: `scene::FieldOptions::advanced` and `FieldInfo::advanced`.
+- Studio: Sprite Texture and Normal Map have a Pick list of the project's textures.
+- Fixed: the status bar fps used the fixed timestep instead of the measured frame time, so it read 60 fps while the Profiler showed a 1 fps software-rendered frame.
 
 ## [0.2.0-rc.2] - 2026-12-26
 

@@ -39,9 +39,16 @@ std::string Editor::check_blender() {
     return blender_status_;
 }
 
+void Editor::set_other_engine(OtherEngine e) {
+    if (e == other_engine_) return;
+    other_engine_ = e;
+    save_preferences();
+}
+
 void Editor::reset_preferences() {
     set_ui_scale(options_.default_ui_scale);
     set_experience(Experience::Creator);
+    set_other_engine(OtherEngine::None);
     set_redraw_mode(RedrawMode::WhenNeeded);
     set_code_editor_command({});
     blender_path_.clear();
@@ -95,6 +102,14 @@ void Editor::draw_preferences() {
         for (int i = 0; i < static_cast<int>(Experience::Count); ++i) {
             const auto e = static_cast<Experience>(i);
             if (ImGui::Selectable(experience_name(e), e == experience_)) set_experience(e);
+        }
+        ImGui::EndCombo();
+    }
+    row("Coming from", "Tooltips add what your engine calls each tool. The command search (Ctrl+Shift+P) understands Unity, Unreal and Godot words either way");
+    if (ImGui::BeginCombo("##coming_from", other_engine_ == OtherEngine::None ? "No other engine" : other_engine_name(other_engine_))) {
+        for (int i = 0; i < static_cast<int>(OtherEngine::Count); ++i) {
+            const auto oe = static_cast<OtherEngine>(i);
+            if (ImGui::Selectable(oe == OtherEngine::None ? "No other engine" : other_engine_name(oe), oe == other_engine_)) set_other_engine(oe);
         }
         ImGui::EndCombo();
     }

@@ -105,11 +105,47 @@ Workspaces are a superset of the earlier five layout presets (Default, Level Des
 
 The Inspector shows a header card (type icon, name, active toggle, prefab state), a property filter, and component cards. Each card has a coloured category stripe, its icon, a menu (reset, copy, paste, remove, help) and a two-column grid with labels on the left, as in Unity's Inspector, Godot's Inspector and Unreal's Details panel. In Guided mode cards start with the most common fields.
 
-## 5. Tutorials
+## 5. Studio 3: depth without more tabs
+
+Studio 2 gave every task a workspace. A review of the 0.2.0-rc.2 screenshots found that several workspaces were shells: Logic, Animate and UI opened on empty panels, every workspace showed the full Hierarchy (222 entities in the sample) and the unfiltered Assets panel, and the Inspector still showed raw strings where a picker belongs. Studio 3 keeps the shell and the panel count and makes each workspace useful on its own. The rule is unchanged: no new top-level tabs; a feature is reached from the workspace that needs it, the command palette, or a context menu.
+
+### 5.1 Workspaces focus the shared panels
+
+- Switching workspace scopes the Hierarchy with an ordinary search term (Animate and Characters: `t:animator`; Audio: `t:audio`; Logic: `t:script`; UI: `t:ui`). A pill above the tree says what is shown ("Showing animated objects (3)") and Show all clears it. When nothing in the scene matches, the scope turns itself off so a workspace never opens on an empty tree.
+- The Assets panel opens on the workspace's kind (Audio: sounds, Logic: scripts, Art: materials); the kind filter stays one click away.
+
+### 5.2 No empty dead ends
+
+Panels that need a selection or a file now list what can be opened instead of only saying "nothing selected": the Animation panel lists entities with an Animator, the Graph Editor lists visual scripts and material graphs next to its New buttons, and the Sequencer lists sequence assets. The shared widget is `kit::start_list`.
+
+### 5.3 Speak the user's previous engine
+
+Edit > Preferences > Coming from (Unity, Unreal Engine, Godot) adds that engine's names to Window menu tooltips ("Inspector (Details in Unreal)") and to the command palette: typing "Details", "Outliner", "Content Browser", "PackedScene" or "GameObject" finds the Gamut equivalent and opens it. The glossary (`editor/src/glossary.cpp`) has about 30 entries and is the single source for both. Shortcuts already follow the common Unity/Unreal conventions (W/E/R, F, End, Alt+P), so there is no separate keymap preset.
+
+### 5.4 Inspector: pickers, not strings
+
+- Fields named `*_action` (Player Movement, Character Controller and similar) are a dropdown of the project's input actions. A name that is not in Project Settings > Input stays shown, marked "not in Input", so nothing is lost silently.
+- Sprite UV Region is two labelled corners (UV Top Left, UV Bottom Right) instead of four unlabelled numbers.
+- Sprite Texture and Normal Map have a Pick button: a searchable list of the project's textures with None. Dropping from Assets still works.
+- Component cards show the everyday fields first. Input actions fold into "Controls (n)" and fine tuning marked `FieldOptions::advanced` (coyote time, jump buffer, head sway, step length and similar) into "Advanced (n)". Expert mode, or typing in the property filter, shows every field in place; a fold with a prefab override opens itself so the marker is seen.
+
+### 5.5 Honest numbers
+
+The status bar fps is measured from the wall clock rather than the host's fixed timestep, so it agrees with the Profiler; frames slower than 1 fps show as seconds per frame.
+
+### 5.6 Still to do
+
+- Texture thumbnails in asset slots; units in every field tooltip; `advanced` marked on more engine components (physics, rendering, audio).
+- One Add button per panel and amber only on the primary action (check marks and slider grabs are already neutral, ADR-1141; the viewport toolbar icons already have tooltips).
+- A larger preview for the Character Creator in the Characters workspace.
+- Studio coverage for World, Terrain, Traffic, Navigation, Motion Matching and Groom.
+- Usability sessions with Unity, Unreal and Godot users, and interactive use on Windows and macOS; none has been done yet.
+
+## 6. Tutorials
 
 The website gets long-form, multi-chapter tutorials that use the new Studio to build complete games: a 2D arcade shooter, a top-down adventure, a 2.5D hybrid platformer, a first-person game and a third-person game. Each chapter states which systems it uses so that, across all tutorials, every engine system is used at least once.
 
-## 6. Verification
+## 7. Verification
 
 - `gamut_editor_tests` (doctest under Xvfb) must stay green; new panels get tests that drive them through `Editor` methods.
 - Screenshots in `docs/images` and the website are captured from the real Studio under Xvfb with lavapipe.

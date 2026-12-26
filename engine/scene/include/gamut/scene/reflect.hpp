@@ -79,6 +79,7 @@ struct FieldOptions {
     const char* label{nullptr};   // inspector label (defaults to the serialized name)
     const char* tooltip{nullptr};
     const char* hint{nullptr};    // "bitmask16", "texture", "audio", "model", "degrees", "color_hdr"...
+    bool advanced{false};         // fine tuning: the Inspector folds it under "Advanced" (Studio 3)
 };
 
 struct FieldInfo {
@@ -86,6 +87,7 @@ struct FieldInfo {
     std::string label; // inspector label
     std::string tooltip;
     std::string hint;
+    bool advanced{false}; // FieldOptions::advanced
     FieldKind kind{FieldKind::Float};
     std::size_t offset{0};
     std::size_t size{0}; // bytes of the underlying value (Int/UInt/Enum)
@@ -191,6 +193,7 @@ private:
         f.name = std::move(name);
         if (o.tooltip) f.tooltip = o.tooltip;
         if (o.hint) f.hint = o.hint;
+        f.advanced = o.advanced;
         f.min = o.min;
         f.max = o.max;
         f.speed = o.speed;

@@ -328,6 +328,7 @@ void Editor::load_preferences() {
     for (int i = 0; i < static_cast<int>(Experience::Count); ++i)
         if (exp == experience_name(static_cast<Experience>(i))) experience_ = static_cast<Experience>(i);
     if (const std::string r = (*doc)["redraw"].as_string_or(""); !r.empty()) (void)parse_redraw_mode(r.c_str(), redraw_mode_);
+    if (const std::string oe = (*doc)["coming_from"].as_string_or(""); !oe.empty()) (void)parse_other_engine(oe, other_engine_);
     code_editor_command_ = (*doc)["code_editor"].as_string_or("");
     studio_script_editor_ = (*doc)["script_editor"].as_string_or("studio") != "external";
     load_renderdoc_ = (*doc)["renderdoc"].as_bool(false);
@@ -411,6 +412,7 @@ void Editor::save_preferences() const {
     doc.set("getting_started", std::move(guide));
     doc.set("experience", experience_name(experience_));
     doc.set("redraw", redraw_mode_name(redraw_mode_));
+    if (other_engine_ != OtherEngine::None) doc.set("coming_from", other_engine_name(other_engine_));
     if (!code_editor_command_.empty()) doc.set("code_editor", code_editor_command_);
     if (!studio_script_editor_) doc.set("script_editor", "external");
     if (load_renderdoc_) doc.set("renderdoc", true);

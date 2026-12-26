@@ -43,7 +43,7 @@ def shoot(editor: str, out: Path, spec: str) -> tuple[str, int]:
     name, template, extra = parse(spec)
     with tempfile.TemporaryDirectory() as work:
         env = dict(os.environ, XDG_RUNTIME_DIR=tempfile.mkdtemp())
-        cmd = ['xvfb-run', '-a', '-s', '-screen 0 1600x900x24', editor, '--new', str(Path(work) / 'p'),
+        cmd = ['xvfb-run', '-a', '-s', '-screen 0 1600x900x24', editor, '--new', str(Path(work) / 'SampleGame'),
                '--template', template, '--data-dir', str(Path(work) / 'data'), '--width', '1600',
                '--height', '900', '--frames', '40', '--screenshot', str(out / f'{name}.png'), *extra]
         with open(out / f'{name}.log', 'w') as log:
