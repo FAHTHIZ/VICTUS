@@ -109,9 +109,14 @@ bool query_editor(ai::EnvQuery& q) {
     field("Search around (self or a key)");
     changed |= ImGui::InputText("##qaround", &q.around);
     field("Points");
-    int gen = q.generator == ai::QueryGenerator::Grid ? 1 : 0;
-    static constexpr const char* kGen[] = {"Rings", "Grid"};
-    if (ImGui::Combo("##qgen", &gen, kGen, 2)) q.generator = gen ? ai::QueryGenerator::Grid : ai::QueryGenerator::Ring, changed = true;
+    int gen = static_cast<int>(q.generator);
+    static constexpr const char* kGen[] = {"Rings", "Grid", "Tagged entities"};
+    if (ImGui::Combo("##qgen", &gen, kGen, 3)) q.generator = static_cast<ai::QueryGenerator>(gen), changed = true;
+    if (q.generator == ai::QueryGenerator::Tagged) {
+        field("Tag (entities whose tags match)");
+        changed |= ImGui::InputText("##qtag", &q.tag);
+        if (q.tag.empty()) ImGui::TextColored(tk::kWarning, "Name a tag, for example Cover.");
+    }
     field("Radius");
     changed |= ImGui::DragFloat("##qrad", &q.radius, 0.1f, 0.0f, 1000.0f, "%.1f m");
     if (q.generator == ai::QueryGenerator::Ring) {
@@ -120,7 +125,7 @@ bool query_editor(ai::EnvQuery& q) {
         if (ImGui::SliderInt("##qrings", &rings, 1, 32)) q.rings = static_cast<std::uint32_t>(rings), changed = true;
         field("Points on the outer ring");
         if (ImGui::SliderInt("##qper", &per, 1, 256)) q.per_ring = static_cast<std::uint32_t>(per), changed = true;
-    } else {
+    } else if (q.generator == ai::QueryGenerator::Grid) {
         field("Spacing");
         changed |= ImGui::DragFloat("##qsp", &q.spacing, 0.05f, 0.1f, 1000.0f, "%.2f m");
     }
@@ -133,7 +138,7 @@ bool query_editor(ai::EnvQuery& q) {
         q.per_tick = static_cast<std::uint32_t>(std::clamp(per_tick, 0, static_cast<int>(ai::EnvQuery::kMaxCandidates))), changed = true;
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Spread the query over several ticks; the node stays Running until every point is tested");
     ImGui::SeparatorText("Tests");
-    static constexpr const char* kKinds[] = {"Distance", "Line of sight", "Reachable"};
+    static constexpr const char* kKinds[] = {"Distance", "Line of sight", "Reachable", "Angle"};
     static constexpr const char* kPrefer[] = {"Filter only", "Prefer near", "Prefer far"};
     int remove = -1;
     for (std::size_t k = 0; k < q.tests.size(); ++k) {
@@ -141,26 +146,34 @@ bool query_editor(ai::EnvQuery& q) {
         ImGui::PushID(static_cast<int>(k));
         int kind = static_cast<int>(t.kind);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 30);
-        if (ImGui::Combo("##kind", &kind, kKinds, 3)) {
+        if (ImGui::Combo("##kind", &kind, kKinds, 4)) {
             t.kind = static_cast<ai::QueryTestKind>(kind);
             if (t.kind == ai::QueryTestKind::Visible) t.prefer = ai::QueryPrefer::None;
+            if (t.kind == ai::QueryTestKind::Angle) t.min = std::min(t.min, 180.0f), t.max = std::min(t.max, 180.0f);
             changed = true;
         }
         ImGui::SameLine();
         if (ImGui::SmallButton("x")) remove = static_cast<int>(k);
         field(t.kind == ai::QueryTestKind::Reachable ? "Path from (self or a key)" : "Measured from (self or a key)");
         changed |= ImGui::InputText("##from", &t.from);
+        if (t.kind == ai::QueryTestKind::Angle) {
+            field("Angle toward (self or a key; 0 = straight at it)");
+            changed |= ImGui::InputText("##toward", &t.toward);
+        }
         if (t.kind == ai::QueryTestKind::Visible) {
             int want = t.want ? 0 : 1;
             static constexpr const char* kWant[] = {"Must be visible", "Must be hidden"};
             ImGui::SetNextItemWidth(-1);
             if (ImGui::Combo("##want", &want, kWant, 2)) t.want = want == 0, changed = true;
         } else {
+            const bool angle = t.kind == ai::QueryTestKind::Angle;
+            const float hi = angle ? 180.0f : 1e6f;
+            const char* unit = angle ? "%.0f deg" : "%.1f m";
             float mx = std::isfinite(t.max) ? t.max : 0.0f;
             field("Min / max (0 max = no limit)");
-            changed |= ImGui::DragFloat("##min", &t.min, 0.1f, 0.0f, 1e6f, "%.1f m");
+            changed |= ImGui::DragFloat("##min", &t.min, angle ? 1.0f : 0.1f, 0.0f, hi, unit);
             ImGui::SetNextItemWidth(-1);
-            if (ImGui::DragFloat("##max", &mx, 0.1f, 0.0f, 1e6f, "%.1f m"))
+            if (ImGui::DragFloat("##max", &mx, angle ? 1.0f : 0.1f, 0.0f, hi, unit))
                 t.max = mx > 0.0f ? std::max(mx, t.min) : std::numeric_limits<float>::infinity(), changed = true;
             int pref = static_cast<int>(t.prefer);
             ImGui::SetNextItemWidth(-1);
