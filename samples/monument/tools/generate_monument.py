@@ -201,7 +201,7 @@ def main():
     yaw = -22.0
     sc.mesh("Plinth", (0, 0.45, 0), (5.2, 1.3, 2.4), quat(yaw), primitive="cube", material=plinth)
     sc.mesh("Plinth Step", (0, -0.05, 0), (6.8, 0.6, 3.6), quat(yaw), primitive="cube", material=plinth)
-    sc.mesh("Gamut Sculpture", (0, 5.75, 0), rot=quat(yaw), mesh=mark_mesh, material=steel)
+    sc.mesh("Gamut Sculpture", (0, 4.98, 0), rot=quat(yaw), mesh=mark_mesh, material=steel)
     sc.add("Sculpture Probe", {"ReflectionProbe": {"size": [40, 20, 40], "intensity": 1, "resolution": 128},
                                "Transform": tf((0, 5, 6))})
 
