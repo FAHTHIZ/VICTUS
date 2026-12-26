@@ -2,7 +2,7 @@ name: Attribution history cleanup
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   workflow_dispatch:
 
 permissions:
@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Scan every reachable branch and tag, not just the newest push.
+          # Check every reachable branch and tag, including older history.
           if python3 tools/lint/check_commit_attribution.py --range=--all; then
             echo "No prohibited attribution trailers found."
             exit 0
@@ -36,6 +36,11 @@ jobs:
 
           stripper="$GITHUB_WORKSPACE/tools/lint/strip_ai_attribution.py"
           test -f "$stripper"
+
+          # Keep the pre-rewrite branch tips as force-with-lease expectations.
+          branch_refs="$RUNNER_TEMP/remote-branches.tsv"
+          git for-each-ref --format='%(refname) %(objectname)' refs/remotes/origin \
+            | grep -v 'refs/remotes/origin/HEAD ' > "$branch_refs"
 
           FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch --force \
             --index-filter 'git rm --cached --ignore-unmatch .github/history-cleanup.trigger' \
@@ -50,10 +55,17 @@ jobs:
           test ! -e .github/history-cleanup.trigger
           python3 tools/lint/check_commit_attribution.py --range=--all
 
-          # Refuse to overwrite any newer push that arrived during the rewrite.
-          git push --force-with-lease="refs/heads/main:$EXPECTED_HEAD" \
-            origin refs/heads/main:refs/heads/main
-          git push --force origin --tags
+          # Update every branch, protecting each ref against concurrent pushes.
+          while read -r remote_ref expected_sha; do
+            branch_name="${remote_ref#refs/remotes/origin/}"
+            rewritten_sha="$(git rev-parse "$remote_ref")"
+            if [[ "$rewritten_sha" != "$expected_sha" ]]; then
+              git push --force-with-lease="refs/heads/$branch_name:$expected_sha" \
+                origin "$rewritten_sha:refs/heads/$branch_name"
+            fi
+          done < "$branch_refs"
 
-          git fetch --force --tags origin
+          # Annotated release tags are rewritten by --tag-name-filter above.
+          git push --force origin --tags
+          git fetch --force --prune --tags origin
           python3 tools/lint/check_commit_attribution.py --range=--all
