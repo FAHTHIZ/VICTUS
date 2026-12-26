@@ -84,7 +84,7 @@ the version the change needs. To change the API:
 
 Removing a symbol is a major version: also document the port in the CHANGELOG.
 
-To retire a library function or Entity method, deprecate it first (ADR-1187): add an entry
+To retire a library function, Entity method or Entity property (`Entity.velocity`, ADR-1195), deprecate it first (ADR-1187): add an entry
 (symbol, the API version, the replacement and an optional note) to the list in
 `engine/script/src/api.cpp`. The symbol keeps working, the Studio Script Editor warns on every
 line that names it, and the running game logs one warning per VM with the script and line the

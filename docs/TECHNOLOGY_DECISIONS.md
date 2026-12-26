@@ -11767,3 +11767,25 @@ tables are not ICU messages.
 
 **Consequences:** No new string table format. Keyed `UiText` still picks a form only for its
 single `count`. Placeholder checks treat `{start}` and `{end}` like any placeholder.
+
+### ADR-1195: Deprecated Entity properties
+
+**Status:** Accepted
+
+**Context:** Deprecations (ADR-1187) wrapped library functions and Entity methods in a closure
+that logs on first call. Properties such as `entity.velocity` are read and written through the
+Entity `__index` and `__newindex` metamethods, so there was nothing to wrap, and the analyzer
+only looked at `lib.member` and `x:method`.
+
+**Decision:** An `"Entity.<property>"` entry in the deprecation list now works. The analyzer warns
+(and flags the diagnostic, so `gamut check` reports it, ADR-1192) on every `x.<property>` read or
+assignment whose receiver is not a library or Luau standard library. At run time `entity_index`
+and `entity_newindex` check the list after finding the property; the first use in a VM logs
+`script.luau:<line>: <message>`, remembered in a registry table. With an empty list this costs one
+`empty()` check per property access.
+
+**Alternatives:** A per-property flag in the binding table: the deprecation list in api.cpp is the
+one place engine developers edit. Warning on every access: floods the log in per-frame code.
+
+**Consequences:** Like methods, a script table field with the same name as a deprecated property
+also warns in the editor. Callbacks still cannot be deprecated.
