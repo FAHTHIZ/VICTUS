@@ -77,6 +77,10 @@ struct DialogueOption {
     // saved with the dialogue's variables.
     bool once{false};
     std::string once_key;
+    // `* [fallback] -> target` (ADR-1239): never shown; taken at once when no other choice of the
+    // group can be offered (all picked [once] or hidden by [if]), like Ink's text-less choices.
+    // It has no text and may have a condition, `[once]`, commands, content and a target.
+    bool fallback{false};
 };
 
 inline constexpr std::string_view kOnceVariablePrefix = "$once.";
@@ -245,6 +249,9 @@ private:
     void run(); // executes until something needs the player (line, choice, wait) or the end
     void apply_set(const DialogueInstruction& ins);
     void exec_commands(std::uint32_t begin, std::uint32_t end);
+    // Runs a picked or fallback option and moves to where it leads; false when that ends the
+    // conversation.
+    bool take(const DialogueOption& o);
     [[nodiscard]] DialogueValue eval(std::string_view expr, std::uint32_t line);
     [[nodiscard]] std::string interpolate(std::string_view text, std::uint32_t line);
     [[nodiscard]] std::string localized(const std::vector<DialogueTag>& tags, const std::string& text, std::uint32_t line);

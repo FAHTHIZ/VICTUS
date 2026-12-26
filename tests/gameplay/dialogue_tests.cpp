@@ -659,3 +659,63 @@ Guard: Very well.
     CHECK_FALSE(parse_dialogue("* [once if a Missing\n"));
     CHECK_FALSE(parse_dialogue("<<set $once.hub.1 = false>>\n")); // writers cannot reach the hidden state
 }
+
+TEST_CASE("dialogue: [fallback] choices are taken when nothing else can be offered (ADR-1239)") {
+    const auto d = compile(R"(# hub
+Guard: What now?
+* [once] Ask about the town -> hub
+* [once if has_pass] Show the pass -> hub
+* [fallback]
+    <<set bored = true>>
+    Guard: That's all I know.
+Guard: Move along.
+)");
+    DialogueRunner run(d);
+    REQUIRE(run.start());
+    run.advance();
+    REQUIRE(run.state() == DialogueState::Choice);
+    REQUIRE(run.choices().size() == 1); // the fallback is never shown
+    CHECK(run.choices()[0].text == "Ask about the town");
+    REQUIRE(run.choose(0));
+    run.advance(); // "What now?" again, and nothing is left to offer
+    CHECK(run.state() == DialogueState::Line);
+    CHECK(run.line().text == "That's all I know.");
+    CHECK(dialogue_truthy(run.variable("bored")));
+    run.advance();
+    CHECK(run.line().text == "Move along.");
+
+    // A fallback with a condition and a target; the first available one wins; one that is not
+    // available leaves the conversation to continue past the group.
+    const auto two = compile(R"(* [if false] Hidden
+* [fallback] [if rich] -> shop
+* [fallback] -> END
+: Never.
+# shop
+: Welcome.
+)");
+    DialogueRunner a(two);
+    a.set_variable("rich", true);
+    REQUIRE(a.start());
+    CHECK(a.line().text == "Welcome.");
+    DialogueRunner b(two);
+    b.start();
+    CHECK(b.state() == DialogueState::Ended);
+    const auto once = compile("* [fallback] [once]\n    : First time.\n: After.\n");
+    DialogueRunner c(once);
+    c.start();
+    CHECK(c.line().text == "First time.");
+    DialogueRunner c2(once);
+    c2.set_variables(c.variables());
+    c2.start();
+    CHECK(c2.line().text == "After.");
+
+    // Fallbacks have no text, so --assign-ids skips them.
+    auto ids = assign_dialogue_ids("* [if false] Hidden\n* [fallback] -> END\n", "f");
+    REQUIRE(ids);
+    REQUIRE(ids->added.size() == 1);
+    CHECK(ids->added[0].text == "Hidden");
+    CHECK_FALSE(parse_dialogue("* [fallback] Shown? -> END\n"));
+    CHECK_FALSE(parse_dialogue("* [fallback] #id=x -> END\n"));
+    CHECK_FALSE(parse_dialogue("* [fallback] [fallback] -> END\n"));
+    CHECK_FALSE(parse_dialogue("* -> END\n")); // a shown choice still needs text
+}

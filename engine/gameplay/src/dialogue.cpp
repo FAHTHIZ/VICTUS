@@ -551,7 +551,16 @@ struct Compiler {
         DialogueOption opt;
         opt.line = line;
         // `[once]` (ADR-1237) and `[if cond]` in either order, or together as `[once if cond]`.
-        while (s.starts_with("[once]") || s.starts_with("[once if ") || s.starts_with("[if ")) {
+        while (s.starts_with("[once]") || s.starts_with("[once if ") || s.starts_with("[if ") || s.starts_with("[fallback]")) {
+            if (s.starts_with("[fallback]")) { // ADR-1239
+                if (opt.fallback) {
+                    fail("a choice is [fallback] only once");
+                    return;
+                }
+                opt.fallback = true;
+                s = trim(s.substr(10));
+                continue;
+            }
             const bool once = s.starts_with("[once");
             if (once && opt.once) {
                 fail("a choice is [once] only once");
@@ -591,7 +600,16 @@ struct Compiler {
                 return;
             }
         }
-        if (s.empty()) {
+        if (opt.fallback) {
+            if (!s.empty()) {
+                fail("a [fallback] choice is never shown, so it has no text: '* [fallback] -> target'");
+                return;
+            }
+            if (!dialogue_tag(opt.tags, "id").empty()) {
+                fail("a [fallback] choice has no text to translate, so it takes no #id");
+                return;
+            }
+        } else if (s.empty()) {
             fail("a choice needs text");
             return;
         }
@@ -989,7 +1007,8 @@ std::vector<DialogueString> dialogue_strings(const Dialogue& d) {
     for (const auto& ins : d.program) {
         if (ins.op == Op::Line) add(ins.tags, ins.c, ins.a, ins.line, false);
         if (ins.op == Op::Choice)
-            for (const auto& o : ins.options) add(o.tags, o.text, {}, o.line, true);
+            for (const auto& o : ins.options)
+                if (!o.fallback) add(o.tags, o.text, {}, o.line, true);
     }
     return out;
 }
@@ -1064,7 +1083,7 @@ Result<DialogueIdAssignment> assign_dialogue_ids(std::string_view screenplay, st
             needs.push_back({ins.line, false, ins.c, ins.a, section_of(pc)});
         if (ins.op == DialogueInstruction::Op::Choice)
             for (const DialogueOption& o : ins.options)
-                if (dialogue_tag(o.tags, "id").empty()) needs.push_back({o.line, true, o.text, {}, section_of(pc)});
+                if (!o.fallback && dialogue_tag(o.tags, "id").empty()) needs.push_back({o.line, true, o.text, {}, section_of(pc)});
     }
     std::ranges::stable_sort(needs, {}, &Need::line);
     // Split into lines, keeping each line's ending.
@@ -1151,21 +1170,25 @@ void DialogueRunner::advance() {
 bool DialogueRunner::choose(std::size_t index) {
     if (state_ != DialogueState::Choice || index >= choices_.size() || !dialogue_) return false;
     const DialogueOption& o = dialogue_->program[pc_].options[choices_[index].option];
+    choices_.clear();
+    if (take(o)) run();
+    return true;
+}
+
+bool DialogueRunner::take(const DialogueOption& o) {
     if (o.once) vars_[o.once_key] = DialogueValue(true);
     exec_commands(o.commands_begin, o.commands_end);
-    choices_.clear();
     if (o.has_body) {
         pc_ = o.body_pc; // the content ends with a jump to the target or past the group
     } else if (o.target.empty()) {
         pc_ = o.after_pc;
     } else if (o.target_pc == kDialogueEnd) {
         state_ = DialogueState::Ended;
-        return true;
+        return false;
     } else {
         ++visits_[o.target];
         pc_ = o.target_pc;
     }
-    run();
     return true;
 }
 
@@ -1294,14 +1317,26 @@ void DialogueRunner::run() {
             return;
         case Op::Choice: {
             choices_.clear();
+            const auto available = [&](const DialogueOption& o) {
+                if (o.once && dialogue_truthy(variable(o.once_key))) return false; // already picked (ADR-1237)
+                return o.condition.empty() || dialogue_truthy(eval(o.condition, o.line));
+            };
             for (std::uint32_t i = 0; i < ins.options.size(); ++i) {
                 const DialogueOption& o = ins.options[i];
-                if (o.once && dialogue_truthy(variable(o.once_key))) continue; // already picked (ADR-1237)
-                if (!o.condition.empty() && !dialogue_truthy(eval(o.condition, o.line))) continue;
+                if (o.fallback || !available(o)) continue;
                 choices_.push_back({localized(o.tags, o.text, o.line), i});
             }
             if (choices_.empty()) {
-                pc_ = ins.options.empty() ? pc_ + 1 : ins.options.front().after_pc; // nothing to offer: past the group
+                // Nothing to offer: the first available [fallback] is taken (ADR-1239), else the
+                // conversation continues past the group.
+                const DialogueOption* fallback = nullptr;
+                for (const DialogueOption& o : ins.options)
+                    if (o.fallback && available(o)) {
+                        fallback = &o;
+                        break;
+                    }
+                if (!fallback) pc_ = ins.options.empty() ? pc_ + 1 : ins.options.front().after_pc;
+                else if (!take(*fallback)) return; // its target was END
                 break;
             }
             state_ = DialogueState::Choice;

@@ -50,6 +50,7 @@ Guard (frown): Watch your tongue.
 | `* text -> name` | A choice. Consecutive `*` lines form one choice group. Without `->` the conversation continues after the group. |
 | `* [if cond] text` | A choice offered only when `cond` is true. |
 | `* [once] text` | A choice offered until it has been picked once (ADR-1237); combine as `* [once if cond] text`. When every choice of a group is used up the conversation continues after it. |
+| `* [fallback] -> name` | Never shown; taken at once when no other choice of the group can be offered (ADR-1239). May have `[if]`, `[once]`, commands and content. |
 | lines indented under `* text` | The choice's content: lines, branches, jumps and further (more indented) choices that play when it is picked. Afterwards the conversation follows the choice's `-> name`, or continues after the whole group. |
 | `<<set x = expr>>` | Set a variable; also `+=`, `-=`, `*=`, `/=`. After a choice (same line or indented below) it runs when that choice is picked. |
 | `<<event name>>` | Fire a game event. |
@@ -108,6 +109,24 @@ Guard: What now?
   the same section renumbers it.
 - `[once]` and `[if cond]` can come in either order; a choice takes one condition (join two with
   `&&`).
+
+When every question has been asked, a `[fallback]` choice says what happens instead of showing an
+empty menu (ADR-1239), like Ink's choices without text:
+
+```text
+# hub
+Guard: What now?
+* [once] Ask about the town -> hub
+* [once] Ask about the king -> hub
+* [fallback]
+    Guard: That's all I know.
+Guard: Move along.
+```
+
+- A fallback has no text and no `#id`; `gamut strings --assign-ids` skips it. It can take `[if]`
+  and `[once]`, `<<set>>`/`<<event>>` lines, indented content and `-> name`.
+- The first fallback whose condition holds is taken; with none the conversation continues after
+  the group, as before.
 
  `true`/`false`, `"strings"`, variables, `! && || == != < <= > >= + - * / %`,
 parentheses and the functions `visited("section")`, `round`, `floor` and `abs`. A variable that was
