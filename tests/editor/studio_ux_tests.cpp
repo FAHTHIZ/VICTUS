@@ -7796,6 +7796,34 @@ TEST_CASE("studio: a copied component pastes onto every selected object in one u
     CHECK_FALSE(ed.paste_component_to_selection().ok());
 }
 
+TEST_CASE("studio: duplicating moved copies repeats the offset (ADR-1255)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "RepeatDup", "RepeatDup", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const auto x_of = [&](std::size_t i) { return s.world().get<scene::Transform>(s.find(ed.selection()[i]))->position.x; };
+    const scene::Entity post = ed.create_entity(editor::Primitive::Cube);
+    ed.select(post, false);
+    ed.duplicate_selected();
+    CHECK(x_of(0) == doctest::Approx(0.0f)); // a plain duplicate sits on the original
+    s.world().get<scene::Transform>(s.find(ed.selection()[0]))->position.x = 2.0f; // the user moves it
+    ed.duplicate_selected();
+    CHECK(x_of(0) == doctest::Approx(4.0f));
+    ed.duplicate_selected();
+    CHECK(x_of(0) == doctest::Approx(6.0f));
+    // Selecting something else breaks the chain: back to a plain duplicate.
+    ed.select(post, false);
+    ed.duplicate_selected();
+    CHECK(x_of(0) == doctest::Approx(0.0f));
+    // Undo removes one copy at a time.
+    const std::size_t before = s.roots().size();
+    ed.undo();
+    CHECK(s.roots().size() == before - 1);
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

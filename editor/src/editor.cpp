@@ -804,12 +804,31 @@ void Editor::duplicate_selected() {
     prune_selection();
     if (selection_.empty()) return;
     Scene& s = active_scene();
+    // Repeat duplicate (ADR-1255): when the selection is exactly the copies the last
+    // Duplicate made and each was moved by the same local offset, the new copies get that offset
+    // too, so Ctrl+D, move, Ctrl+D, Ctrl+D... lays out a row.
+    math::Vec3 step{};
+    bool repeat = selection_ == dup_copies_ && dup_sources_.size() == dup_copies_.size();
+    for (std::size_t i = 0; repeat && i < dup_copies_.size(); ++i) {
+        const Entity src = s.find(dup_sources_[i]), cp = s.find(dup_copies_[i]);
+        const auto* ts = src.is_null() ? nullptr : s.world().get<Transform>(src);
+        const auto* tc = cp.is_null() ? nullptr : s.world().get<Transform>(cp);
+        if (!ts || !tc || s.parent(src) != s.parent(cp)) { repeat = false; break; }
+        const math::Vec3 d = tc->position - ts->position;
+        if (i == 0) step = d;
+        else if (math::length(d - step) > 1e-4f) repeat = false;
+    }
+    repeat = repeat && math::length(step) > 1e-5f;
     std::vector<Uuid> created;
     for (const Uuid& u : selection_) {
         const Entity copy = s.duplicate(s.find(u));
-        if (!copy.is_null()) created.push_back(s.uuid(copy));
+        if (copy.is_null()) continue;
+        created.push_back(s.uuid(copy));
+        if (Transform* t = repeat ? s.world().get<Transform>(copy) : nullptr) t->position = t->position + step;
     }
     s.update_transforms();
+    dup_sources_ = selection_;
+    dup_copies_ = created;
     if (play_state_ == PlayState::Editing) {
         auto after = capture_subtrees(s, created);
         // The sibling after which the copies were inserted changes ordering: capture it too.

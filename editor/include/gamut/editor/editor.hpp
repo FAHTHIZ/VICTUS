@@ -976,6 +976,8 @@ public:
     // ---- editing (all undoable while editing; direct while playing) ----
     scene::Entity create_entity(Primitive kind, scene::Entity parent = scene::kNullEntity);
     void delete_selected();
+    // Ctrl+D. Repeat duplicate (ADR-1255): duplicating the copies the last Duplicate made, after
+    // moving them all by one local offset, offsets the new copies by it too (rows and stairs).
     void duplicate_selected();
     // Edit > Group (ADR-1210), Unity's Create Empty Parent: puts the selected objects under a new
     // empty "Group" at their average position, keeping where they are in the world, in one undo
@@ -3789,6 +3791,7 @@ private:
     std::filesystem::path last_capture_;
     std::vector<Uuid> selection_;
     std::vector<Uuid> selection_seen_;                                  // ADR-1253
+    std::vector<Uuid> dup_sources_, dup_copies_;                        // ADR-1255
     std::vector<std::vector<Uuid>> selection_back_, selection_forward_; // ADR-1253
     EditorCamera camera_;
     [[nodiscard]] std::string camera_bookmark_scene_key() const;

@@ -12519,3 +12519,9 @@ All of them work in world space through each object's parent, and are also in th
 **Decision:** `Editor::paste_component_to_selection()` captures every selected object (and its prefab instance root), loads the copied values into the component on each (adding it where missing), reverts all of them if any load fails, marks prefab overrides and records one undo step. The component card menu shows "Paste Values to All N Selected" when several objects are selected and the clicked one is among them.
 **Consequences:** It pastes whole components; field-by-field multi-edit stays the Inspector's multi-selection editing. Reset to Defaults still acts on one object.
 
+### ADR-1255: Repeat duplicate
+**Status:** Accepted
+**Context:** Laying out fence posts, pillars or stairs meant Ctrl+D then dragging every copy into place by hand. 3ds Max (Clone with array), SketchUp (Move-copy then "x5") and Unreal (Alt-drag then repeat) all remember the step.
+**Decision:** `Editor::duplicate_selected()` remembers the sources and copies of the last duplicate. When the selection is exactly those copies, each shares its source's parent, and all were moved by the same local position offset, the new copies are placed that offset further on. Anything else (a different selection, unequal offsets, no move) makes a plain duplicate on top of the original, as before.
+**Consequences:** Only position repeats; a rotation or scale change between copies is not carried forward. The memory lives for the session and needs no setting: a plain Ctrl+D never moves anything.
+
