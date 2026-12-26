@@ -3,6 +3,7 @@
 // from a terminal or CI. Shares the project, asset and player modules with the editor.
 #include "gamut/anatomy/anatomy.hpp"
 #include "gamut/anatomy/capture.hpp"
+#include "gamut/anatomy/live_face.hpp"
 #include "gamut/anatomy/mimic.hpp"
 #include "gamut/gameui/gameui.hpp"
 #include "gamut/gameui/localization.hpp"
@@ -132,6 +133,7 @@ constexpr const char* kUsage =
     "           [--connect HOST[:PORT]]                           ...as a headless multiplayer client\n"
     "  test <project> [--filter TEXT] [--file F,...] [--fps N] [--junit F.xml] [--json] [--list] [--stop-on-failure]  run tests/*.test.luau and *.vcapture\n"
     "  profile-watch HOST[:PORT] [--seconds N] [--out F.json]   print the live frame report of `run --profile-port`\n"
+    "  face-listen [--port P] [--seconds N] [--out TAKE.csv] [--smooth]  record Live Link Face (iPhone) over UDP (ADR-1162)\n"
     "  serve <project> [--port P] [--max-clients N] [--frames N]  host a multiplayer session (dedicated server)\n"
     "        [--password P] [--key FILE] [--insecure]              ...encrypted by default; prints its public key\n"
     "  debug-adapter                                              Debug Adapter Protocol server on stdio (script debugging)\n"
@@ -1489,6 +1491,73 @@ int cmd_profile_watch(const std::vector<std::string>& a) {
     }
     std::printf("%llu reports\n", static_cast<unsigned long long>((*client)->reports_received()));
     return (*client)->reports_received() > 0 ? 0 : 1;
+}
+
+int cmd_face_listen(const std::vector<std::string>& a) {
+    cli::Parser p("gamut face-listen", "Receive and record a Live Link Face stream (iPhone app, packet version 6; ADR-1162)");
+    p.option("port", "UDP port to listen on (the app's target port)", "11111")
+        .option("seconds", "stop after this long (0 = until Ctrl+C or --frames)", "0")
+        .option("frames", "stop after this many recorded frames (0 = no limit)", "0")
+        .option("subject", "record only this subject name (default: the first one heard)")
+        .option("out", "write the take as a Live Link Face CSV (gamut body --face reads it)")
+        .flag("smooth", "One Euro smoothing of every channel before recording (ADR-1163)")
+        .flag("quiet", "do not print a status line every second");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message);
+    const unsigned long port = std::strtoul(p.get("port").c_str(), nullptr, 10);
+    if (port > 65535) return error("bad --port '" + p.get("port") + "'");
+    std::string open_error;
+    auto rx = anatomy::capture::LiveFaceReceiver::open({.port = static_cast<std::uint16_t>(port)}, &open_error);
+    if (!rx) return error(open_error);
+    std::printf("listening for Live Link Face on UDP port %u\n", unsigned(rx->port()));
+    std::fflush(stdout);
+    anatomy::capture::LiveFaceRecorder rec;
+    rec.subject_filter = p.get("subject");
+    std::optional<anatomy::capture::LiveFaceSmoother> smoother;
+    if (p.has("smooth")) smoother.emplace();
+    const double seconds = p.get_number("seconds", 0);
+    const auto frame_limit = static_cast<std::size_t>(p.get_number("frames", 0));
+    const bool quiet = p.has("quiet");
+    const std::size_t jaw = [] {
+        const auto names = anatomy::expression_names();
+        return static_cast<std::size_t>(std::find(names.begin(), names.end(), "jawOpen") - names.begin());
+    }();
+    const auto start = std::chrono::steady_clock::now();
+    double next_status = 1.0;
+    std::vector<anatomy::capture::LiveFaceFrame> frames;
+    std::size_t untracked = 0;
+    float last_jaw = 0;
+    for (;;) {
+        frames.clear();
+        rx->poll(frames);
+        for (anatomy::capture::LiveFaceFrame& f : frames) {
+            if (!f.tracked) {
+                ++untracked;
+                continue;
+            }
+            if (smoother) smoother->apply(f);
+            if (rec.add(f) && jaw < f.weights.size()) last_jaw = f.weights[jaw];
+        }
+        const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        if (!quiet && now >= next_status) {
+            next_status = now + 1.0;
+            std::printf("%.0f s: %zu frames from '%s', %zu dropped, %zu without a face, %llu bad packets, jawOpen %.2f\n", now,
+                        rec.frames(), rec.subject().c_str(), rec.dropped(), untracked,
+                        static_cast<unsigned long long>(rx->rejected()), double(last_jaw));
+            if (rx->rejected() > 0 && !rx->last_error().empty()) std::printf("  last bad packet: %s\n", rx->last_error().c_str());
+            std::fflush(stdout);
+        }
+        if (seconds > 0 && now >= seconds) break;
+        if (frame_limit > 0 && rec.frames() >= frame_limit) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    if (const std::string out = p.get("out"); !out.empty()) {
+        if (rec.frames() == 0) return error("no face frames were received");
+        if (auto st = fs::write_text_atomic(out, rec.csv()); !st) return error(st.error().message);
+        std::printf("wrote %s\n", out.c_str());
+    }
+    std::printf("%zu frames recorded\n", rec.frames());
+    return rec.frames() > 0 ? 0 : 1;
 }
 
 int cmd_run(const std::vector<std::string>& all) {
@@ -3749,6 +3818,7 @@ int main(int argc, char** argv) {
     if (cmd == "import") return cmd_import(args);
     if (cmd == "run") return cmd_run(args);
     if (cmd == "profile-watch") return cmd_profile_watch(args);
+    if (cmd == "face-listen") return cmd_face_listen(args);
     if (cmd == "simulate") return cmd_simulate(args);
     if (cmd == "test") return cmd_test(args);
     if (cmd == "serve") return cmd_serve(args);

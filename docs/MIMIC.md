@@ -672,6 +672,17 @@ add_face(clip, rec.track());
 const std::string csv = rec.csv(); // Live Link Face CSV; parse_face reads it back
 ```
 
+From the command line, record a take and put it on a body:
+
+```
+gamut face-listen --seconds 30 --smooth --out take.csv
+gamut body hero.glb --model mimic --mocap walk.bvh --face take.csv
+```
+
+`face-listen` prints a status line every second (frames, subject, dropped frames, bad packets
+and the current `jawOpen`); `--subject` picks one phone when several stream to the same port,
+`--frames N` stops after N recorded frames.
+
 In the app, add the computer's address as a Live Link target and point it at the port. Only
 packet version 6 is read; other versions are reported in `last_error()` and dropped. Frames from a
 second phone are ignored unless `subject_filter` names it, and frames that arrive out of order are
