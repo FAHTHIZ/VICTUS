@@ -147,6 +147,7 @@ Editor::Editor(render::GpuContext& gpu, ui::UiContext& ui, platform::Platform* p
 
 Editor::~Editor() {
     finish_startup(); // a normal quit is a finished start
+    save_project_workspace(); // ADR-1211
     if (check_future_.valid()) check_future_.wait();
     if (export_future_.valid()) export_future_.wait();
     if (bundle_future_.valid()) bundle_future_.wait();
@@ -184,6 +185,28 @@ void Editor::notify(std::string message, bool error) {
     if (error) ++unread_notification_errors_;
     status_messages_.push_back(std::move(message));
     if (status_messages_.size() > 64) status_messages_.erase(status_messages_.begin());
+}
+
+void Editor::notify(std::string message, std::string action_label, std::function<void()> action, bool error) {
+    notify(std::move(message), error);
+    Notification& n = notifications_.back();
+    n.action_label = std::move(action_label);
+    n.action = std::move(action);
+}
+
+void Editor::notify_file(std::string message, const fs::Path& file) {
+    notify(std::move(message), "Show in Folder", [this, f = file.string()] {
+        if (auto st = show_in_file_manager(f); !st.ok()) notify(st.error().message, true);
+    });
+}
+
+bool Editor::run_notification_action(std::size_t from_newest) {
+    if (from_newest >= notifications_.size()) return false;
+    const Notification& n = notifications_[notifications_.size() - 1 - from_newest];
+    if (!n.action) return false;
+    const auto action = n.action; // the action may notify, which can drop this row
+    action();
+    return true;
 }
 
 void Editor::clear_notifications() noexcept {
@@ -279,6 +302,7 @@ Status Editor::open_project(const fs::Path& path) {
     load_breakpoints();
     load_play_settings(); // Play > Language and Time Scale (ADR-1059)
     load_extra_viewports(); // Viewport 2-4 and Quad View (ADR-1065)
+    (void)load_project_workspace(); // panels and docking of this project (ADR-1211)
     update_title();
     return {};
 }
@@ -296,6 +320,7 @@ Status Editor::create_project(const fs::Path& directory, std::string_view name, 
 
 void Editor::close_project() {
     if (debug_stopped()) return; // the stopped script still uses the project; Stop the game first
+    save_project_workspace(); // ADR-1211
     if (bake_future_.valid()) { // a bake of this project's scene is useless once it is closed
         bake_future_.wait();
         bake_future_ = {};
@@ -775,6 +800,55 @@ void Editor::duplicate_selected() {
         update_title();
     }
     selection_ = created;
+}
+
+Entity Editor::group_selected() {
+    prune_selection();
+    if (selection_.empty()) return kNullEntity;
+    Scene& s = active_scene();
+    const auto selected = [this, &s](Entity e) { return std::ranges::find(selection_, s.uuid(e)) != selection_.end(); };
+    std::vector<Entity> roots;
+    for (const Uuid& u : selection_) {
+        const Entity e = s.find(u);
+        if (e.is_null()) continue;
+        bool nested = false;
+        for (Entity p = s.parent(e); !p.is_null() && !nested; p = s.parent(p)) nested = selected(p);
+        if (!nested) roots.push_back(e);
+    }
+    if (roots.empty()) return kNullEntity;
+    Entity parent = s.parent(roots.front());
+    for (const Entity r : roots)
+        if (s.parent(r) != parent) parent = kNullEntity;
+    std::vector<Uuid> ids;
+    math::Vec3 centre{};
+    for (const Entity r : roots) {
+        ids.push_back(s.uuid(r));
+        centre = centre + s.world_matrix(r).transform_point({});
+    }
+    centre = centre * (1.0f / static_cast<float>(roots.size()));
+    auto before = capture(s, ids);
+    const Entity g = s.create("Group", parent);
+    const math::Mat4 parent_world = parent.is_null() ? math::Mat4{} : s.world_matrix(parent);
+    if (Transform* t = s.world().get<Transform>(g)) t->position = math::inverse(parent_world).transform_point(centre);
+    if (s.parent(roots.front()) == parent) (void)s.move_before(g, roots.front());
+    s.update_transforms();
+    for (const Entity r : roots) {
+        const math::Mat4 world = s.world_matrix(r);
+        if (!s.move_before(r, kNullEntity, g)) continue;
+        if (Transform* t = s.world().get<Transform>(r))
+            math::decompose(math::inverse(s.world_matrix(g)) * world, t->position, t->rotation, t->scale);
+    }
+    s.update_transforms();
+    const Uuid gid = s.uuid(g);
+    if (play_state_ == PlayState::Editing) {
+        before.insert(before.begin(), EntityState{gid, std::nullopt});
+        std::vector<Uuid> after_ids{gid};
+        after_ids.insert(after_ids.end(), ids.begin(), ids.end());
+        undo_.push({"Group", std::move(before), capture(s, after_ids)});
+        update_title();
+    }
+    selection_ = {gid};
+    return g;
 }
 
 bool Editor::reparent(Entity e, Entity new_parent, Entity before) {

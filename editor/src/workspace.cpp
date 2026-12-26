@@ -4,6 +4,11 @@
 #include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/project/project.hpp"
+
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -417,6 +422,56 @@ void Editor::save_workspace_if_changed() {
     if (mask == saved_panels_) return;
     saved_panels_ = mask;
     save_preferences();
+    save_project_workspace();
+}
+
+namespace {
+fs::Path workspace_file(const project::Project& p) { return p.root() / ".gamut" / "workspace.json"; }
+} // namespace
+
+void Editor::save_project_workspace() const {
+    if (!project_) return;
+    json::Value doc = json::Value::object();
+    doc.set("version", 1.0);
+    doc.set("layout", layout_name(layout_));
+    json::Value open = json::Value::array();
+    const std::uint64_t mask = open_panels();
+    for (int i = 0; i < static_cast<int>(Panel::Count); ++i)
+        if ((mask >> i) & 1u) open.push(json::Value(panel_title(static_cast<Panel>(i))));
+    doc.set("panels", std::move(open));
+    doc.set("ini", ui_.layout_snapshot());
+    const fs::Path file = workspace_file(*project_);
+    std::error_code ec;
+    std::filesystem::create_directories(file.parent_path(), ec);
+    if (auto st = fs::write_text_atomic(file, json::stringify(doc) + "\n"); !st.ok())
+        GAMUT_LOG_WARN("editor", "could not save the project workspace: {}", st.error().message);
+}
+
+bool Editor::load_project_workspace() {
+    if (!project_) return false;
+    auto text = fs::read_text(workspace_file(*project_));
+    if (!text) return false;
+    auto doc = json::parse(text.value());
+    if (!doc || !doc->is_object()) return false;
+    const json::Value& d = *doc;
+    const std::string layout = d["layout"].as_string_or("");
+    for (int i = 0; i < static_cast<int>(Layout::Count); ++i)
+        if (layout == layout_name(static_cast<Layout>(i))) layout_ = static_cast<Layout>(i);
+    const json::Value& open = d["panels"];
+    if (open.is_array()) {
+        std::uint64_t mask = 0;
+        for (std::size_t k = 0; k < open.size(); ++k)
+            for (int i = 0; i < static_cast<int>(Panel::Count); ++i)
+                if (open[k].as_string_or("") == panel_title(static_cast<Panel>(i))) mask |= std::uint64_t{1} << i;
+        set_open_panels(mask);
+        saved_panels_ = mask;
+    }
+    if (const std::string ini = d["ini"].as_string_or(""); !ini.empty()) {
+        ui_.load_layout(ini);
+        layout_built_ = true;
+        layout_rebuild_ = false;
+    }
+    return true;
 }
 
 bool Editor::save_custom_layout(std::string_view name) {

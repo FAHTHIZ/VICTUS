@@ -40,6 +40,7 @@ enum class ShortcutAction : std::uint8_t {
     ZoomReset,
     Help,
     FindInFiles,
+    GroupSelected,
     Count
 };
 

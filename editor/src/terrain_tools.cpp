@@ -719,7 +719,7 @@ void Editor::draw_terrain_tools() {
     ImGui::SetItemTooltip("16-bit or 8-bit greyscale PNG, or raw 16-bit little-endian (.r16/.raw); resampled to this terrain");
     ImGui::SameLine();
     if (ImGui::Button("Export Heightmap")) {
-        if (auto p = export_terrain_heightmap(t); p) notify("Exported " + p->string());
+        if (auto p = export_terrain_heightmap(t); p) notify_file("Exported " + p->string(), *p);
         else notify("heightmap export failed: " + p.error().message, true);
     }
     ImGui::SetItemTooltip("Writes a 16-bit greyscale PNG to exports/heightmaps in the project");

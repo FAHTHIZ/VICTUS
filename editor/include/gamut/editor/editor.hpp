@@ -960,6 +960,11 @@ public:
     scene::Entity create_entity(Primitive kind, scene::Entity parent = scene::kNullEntity);
     void delete_selected();
     void duplicate_selected();
+    // Edit > Group (ADR-1210), Unity's Create Empty Parent: puts the selected objects under a new
+    // empty "Group" at their average position, keeping where they are in the world, in one undo
+    // step, and selects the group. Selected descendants of selected objects move with them. The
+    // group goes where the first selected object was when they share a parent, else at the root.
+    scene::Entity group_selected();
     bool reparent(scene::Entity e, scene::Entity new_parent, scene::Entity before = scene::kNullEntity);
     void rename(scene::Entity e, std::string name);
     // Adds a model asset (glTF) as a new entity tree.
@@ -3003,6 +3008,13 @@ public:
 
     [[nodiscard]] const std::vector<std::string>& messages() const noexcept { return status_messages_; }
     void notify(std::string message, bool error = false);
+    // A notification with one button (ADR-1212), such as Show in Folder after an export: the
+    // button sits beside the message in the status bar while it is fresh and in the history.
+    void notify(std::string message, std::string action_label, std::function<void()> action, bool error = false);
+    // Shows `file` in the system file manager from the notification (the common action).
+    void notify_file(std::string message, const fs::Path& file);
+    // Runs the action of the notification `from_newest` rows back (0 = newest); false without one.
+    bool run_notification_action(std::size_t from_newest = 0);
     // Notification history (ADR-1148): the last 200 notify() messages with their time, newest
     // last, for the status bar's Notifications popup. Unread counts what arrived since the
     // popup was last opened (mark_notifications_read). A message that repeats the latest one
@@ -3013,6 +3025,8 @@ public:
         bool error{false};
         std::chrono::system_clock::time_point at{};
         std::uint32_t count{1};
+        std::string action_label; // empty: no button (ADR-1212)
+        std::function<void()> action;
     };
     [[nodiscard]] const std::deque<Notification>& notifications() const noexcept { return notifications_; }
     [[nodiscard]] std::size_t unread_notifications() const noexcept { return unread_notifications_; }
@@ -3182,6 +3196,11 @@ private:
     void draw_extra_viewport_menu();
     void apply_quad_view_dock();
     void load_extra_viewports();
+    // Per-project workspace (ADR-1211): open panels, the layout preset and dock positions in the
+    // project's .gamut/workspace.json, written when panels change and when the project closes,
+    // and restored when it opens (projects without one keep the Studio-wide workspace).
+    void save_project_workspace() const;
+    bool load_project_workspace();
     void save_extra_viewports() const;
     MaterialPreviewShape material_preview_shape_{MaterialPreviewShape::Sphere};
     MaterialPreviewLight material_preview_light_{MaterialPreviewLight::Studio};

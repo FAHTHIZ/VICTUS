@@ -137,7 +137,7 @@ void Editor::poll_bundle() {
     auto r = bundle_future_.get();
     if (r) {
         bundle_result_ = std::move(r).value();
-        notify("Saved a diagnostics bundle to " + bundle_result_->path.string());
+        notify_file("Saved a diagnostics bundle to " + bundle_result_->path.string(), bundle_result_->path);
     } else {
         bundle_error_ = r.error().message;
         notify("could not create the diagnostics bundle: " + bundle_error_, true);

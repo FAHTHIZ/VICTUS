@@ -9,6 +9,10 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: prefab mode saves the root's Transform; new instances start from it and placed instances keep their own (ADR-1213).
+- Studio: notifications can carry a button; exports, diagnostics bundles, profiler traces, memory snapshots and heightmap exports offer Show in Folder (ADR-1212).
+- Studio: every project remembers its own open panels, layout preset and docking in `.gamut/workspace.json` (ADR-1211).
+- Studio: Edit > Group (Ctrl+Shift+G) puts the selection under a new empty parent in one undo step; the Script Editor's Edit menu lists toggle comment, indent, outdent and move lines (ADR-1210).
 - Studio: triggers, decals, fog volumes and splines without a mesh get clickable viewport icons (ADR-1209).
 - Studio: the viewport grid can lie on the front or side plane; Auto stands it up in the Front, Back, Left and Right orthographic views (ADR-1208).
 - Studio: a short logo reveal (about 1.6 s) plays over the start screen when Studio is launched by hand. Any key or click skips to the fade; `--frames` and `--screenshot` runs never show it unless `--intro` is passed.

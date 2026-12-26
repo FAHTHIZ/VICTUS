@@ -58,7 +58,7 @@ Status Editor::open_prefab(const Uuid& asset) {
     auto stage = std::make_unique<Scene>();
     stage->name = "Prefab: " + path;
     copy_context(prefab_stage_ ? *prefab_stage_->scene : *scene_, *stage);
-    InstantiateOptions o; // at the prefab's own position: the root Transform is not part of the edit
+    InstantiateOptions o; // at the prefab's own position, so the root Transform can be edited and saved
     auto root = scene::instantiate(*stage, *prefab, asset, o);
     if (!root) return std::move(root).error();
     stage->update_transforms();
@@ -111,8 +111,25 @@ Status Editor::save_prefab() {
     if (!previous) return std::move(previous).error();
     // apply_instance clears the overrides it folds in; the stage keeps its undo history, which
     // still restores earlier states of the instance (saved again on the next Save).
+    // The root's Transform is part of the edit too: new instances start from it, while instances
+    // already placed in scenes keep their own placement (it is always an instance override).
+    json::Value root_transform;
+    {
+        const json::Value saved = scene_->save_subtree(root);
+        if (saved.is_array() && saved.size() > 0)
+            if (const json::Value* t = saved[0]["components"].find("Transform")) root_transform = *t;
+    }
     auto applied = apply_instance(*scene_, root, *previous, asset, prefab_loader());
     if (!applied) return std::move(applied).error();
+    if (!root_transform.is_null() && applied->entities.is_array() && applied->entities.size() > 0) {
+        json::Value first = applied->entities[0];
+        json::Value comps = first["components"];
+        if (comps.is_object()) {
+            comps.set("Transform", std::move(root_transform));
+            first.set("components", std::move(comps));
+            applied->entities.as_array()[0] = std::move(first);
+        }
+    }
     GAMUT_TRY_STATUS(write_prefab_asset(asset, *applied));
     undo_.mark_saved();
     update_title();

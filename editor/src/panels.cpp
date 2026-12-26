@@ -914,6 +914,8 @@ void Editor::draw_menu_bar() {
         ImGui::Separator();
         if (ImGui::MenuItem("Duplicate", shortcuts_.label(ShortcutAction::Duplicate).c_str(), false, !selection_.empty())) duplicate_selected();
         if (ImGui::MenuItem("Delete", shortcuts_.label(ShortcutAction::Delete).c_str(), false, !selection_.empty())) delete_selected();
+        if (ImGui::MenuItem("Group", shortcuts_.label(ShortcutAction::GroupSelected).c_str(), false, !selection_.empty())) group_selected();
+        kit::tooltip("Put the selected objects under a new empty parent, keeping where they are");
         if (ImGui::MenuItem("Frame Selected", shortcuts_.label(ShortcutAction::FrameSelected).c_str(), false, !selection_.empty())) frame_selected();
         if (ImGui::MenuItem("Drop to Floor", shortcuts_.label(ShortcutAction::DropToFloor).c_str(), false, editing && !selection_.empty())) drop_to_floor();
         if (piloting()) {
@@ -1848,6 +1850,7 @@ void Editor::draw_hierarchy_node(Entity e, int depth) {
         }
         if (ImGui::MenuItem("Duplicate", shortcuts_.label(ShortcutAction::Duplicate).c_str())) duplicate_selected();
         if (ImGui::MenuItem("Delete", shortcuts_.label(ShortcutAction::Delete).c_str())) delete_selected();
+        if (ImGui::MenuItem("Group", shortcuts_.label(ShortcutAction::GroupSelected).c_str())) group_selected();
         if (ImGui::MenuItem("Unparent", nullptr, false, !s.parent(e).is_null())) reparent(e, kNullEntity);
         ImGui::Separator();
         if (ImGui::MenuItem("Create Prefab", nullptr, false, play_state_ == PlayState::Editing)) {
@@ -3723,6 +3726,7 @@ void Editor::handle_shortcuts() {
     if (!material_keys && shortcut_pressed(ShortcutAction::Undo)) undo();
     if (!material_keys && shortcut_pressed(ShortcutAction::Redo)) redo();
     if (shortcut_pressed(ShortcutAction::Duplicate)) duplicate_selected();
+    if (shortcut_pressed(ShortcutAction::GroupSelected)) group_selected();
     const bool mouse_nav = ImGui::IsMouseDown(ImGuiMouseButton_Right);
     if (!mouse_nav && !assets_focused_ && shortcut_pressed(ShortcutAction::Delete)) delete_selected();
     if (!mouse_nav && shortcut_pressed(ShortcutAction::FrameSelected)) frame_selected();

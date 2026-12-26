@@ -104,7 +104,7 @@ Result<std::filesystem::path> Editor::save_memory_snapshot(std::size_t index) {
     auto path = dir / std::format("memory-{:%Y%m%d-%H%M%S}.json", now);
     for (int i = 2; std::filesystem::exists(path); ++i) path.replace_filename(std::format("memory-{:%Y%m%d-%H%M%S}-{}.json", now, i));
     if (auto st = fs::write_text_atomic(path, json::stringify(memory::to_json(memory_snapshots_[index]))); !st) return st.error();
-    notify("memory snapshot saved: " + path.string());
+    notify_file("Memory snapshot saved: " + path.string(), path);
     return path;
 }
 
@@ -149,7 +149,7 @@ void Editor::update_profiler() {
     for (int i = 2; std::filesystem::exists(path); ++i) path.replace_filename(std::format("trace-{:%Y%m%d-%H%M%S}-{}.json", now, i));
     if (auto st = profiler::write_chrome_trace(path, zones); st) {
         last_profile_trace_ = path;
-        notify("profiler trace saved: " + path.string() + " (open in ui.perfetto.dev or chrome://tracing)");
+        notify_file("Profiler trace saved: " + path.string() + " (open in ui.perfetto.dev or chrome://tracing)", path);
     } else {
         notify("could not save the profiler trace: " + st.error().message, true);
     }
