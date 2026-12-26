@@ -182,7 +182,8 @@ struct GameConsoleHooks {
 //   physics.gravity [x y z | y]   physics.gravity2d [x y | y]   stats
 [[nodiscard]] std::vector<std::string> register_game_commands(cvar::Registry& registry, GameConsoleHooks hooks);
 // The scene `query` names among `scenes` (see scene.load), or an error listing close matches.
-// Reads console `key=value` words into a params object (ADR-1062); empty `words` give null.
+// Reads console `key=value` words into a params object (ADR-1062); dotted keys nest and values
+// starting with '[' or '{' are JSON (ADR-1205); empty `words` give null.
 [[nodiscard]] Result<json::Value> parse_scene_params(std::span<const std::string> words);
 [[nodiscard]] Result<std::string> resolve_scene_name(std::span<const std::string> scenes, std::string_view query);
 

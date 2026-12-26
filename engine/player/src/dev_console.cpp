@@ -559,15 +559,21 @@ Result<json::Value> parse_scene_params(std::span<const std::string> words) {
         const auto eq = w.find('=');
         if (eq == std::string::npos || eq == 0)
             return Error{ErrorCode::InvalidArgument, std::format("scene params: '{}' is not key=value", w)};
-        std::string key = w.substr(0, eq);
+        const std::string key = w.substr(0, eq);
         const std::string text = w.substr(eq + 1);
-        for (auto& [k, v] : out)
-            if (k == key) return Error{ErrorCode::InvalidArgument, std::format("scene params: '{}' is given twice", key)};
         json::Value v;
         if (text == "true") v = true;
         else if (text == "false") v = false;
         else if (text == "null") v = nullptr;
-        else {
+        else if (text.starts_with('[') || text.starts_with('{')) {
+            // A JSON array or object (ADR-1205): spawn=[1,2,0] or "boss={\"hp\":3}".
+            json::ParseLimits limits;
+            limits.max_depth = 16;
+            auto parsed = json::parse(text, limits);
+            if (!parsed)
+                return Error{ErrorCode::InvalidArgument, std::format("scene params: '{}': {}", key, parsed.error().message)};
+            v = std::move(*parsed);
+        } else {
             char* end = nullptr;
             const double d = text.empty() ? 0.0 : std::strtod(text.c_str(), &end);
             if (!text.empty() && end && *end == '\0' && std::isfinite(d) && text.find_first_of("xXpP") == std::string::npos)
@@ -575,7 +581,32 @@ Result<json::Value> parse_scene_params(std::span<const std::string> words) {
             else
                 v = text;
         }
-        out.emplace_back(std::move(key), std::move(v));
+        // Dotted keys build nested objects (ADR-1205): spawn.x=3 spawn.y=1 gives {spawn: {x, y}}.
+        json::Object* obj = &out;
+        std::size_t from = 0;
+        for (;;) {
+            const std::size_t dot = key.find('.', from);
+            const std::string part = key.substr(from, dot == std::string::npos ? std::string::npos : dot - from);
+            if (part.empty())
+                return Error{ErrorCode::InvalidArgument, std::format("scene params: '{}' has an empty name part", key)};
+            json::Value* slot = nullptr;
+            for (auto& [k, existing] : *obj)
+                if (k == part) slot = &existing;
+            if (dot == std::string::npos) {
+                if (slot) return Error{ErrorCode::InvalidArgument, std::format("scene params: '{}' is given twice", key)};
+                obj->emplace_back(part, std::move(v));
+                break;
+            }
+            if (!slot) {
+                obj->emplace_back(part, json::Value{json::Object{}});
+                slot = &obj->back().second;
+            } else if (!slot->is_object()) {
+                return Error{ErrorCode::InvalidArgument,
+                             std::format("scene params: '{}' is a value and cannot also hold '{}'", key.substr(0, dot), key)};
+            }
+            obj = &slot->as_object();
+            from = dot + 1;
+        }
     }
     return json::Value{std::move(out)};
 }

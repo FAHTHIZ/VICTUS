@@ -11953,3 +11953,18 @@ stands the player on the first surface it hits: the triangles of a visible mesh 
 
 **Consequences:** Hidden and unpickable meshes are not ground; a mesh without a collider (a
 decoration) still counts, so the player can start on something it then falls through.
+
+### ADR-1205: Nested scene.load params in the console
+
+**Status:** Accepted
+
+**Context:** `scene.load <scene> key=value...` (ADR-1062) built a flat params object, so a
+game that reads `params.spawn.x` or a list of waypoints could not be tested from the console.
+
+**Decision:** Dotted keys build nested objects (`spawn.x=3 spawn.y=1` gives
+`{"spawn": {"x": 3, "y": 1}}`), and a value starting with `[` or `{` is parsed as JSON (at most
+16 levels deep; quotes inside it are escaped as `\"` on the console line). A key given twice,
+an empty name part (`a..b`) or a key that is both a value and an object is an error.
+
+**Consequences:** A key that used to contain a dot is now nested; scripts reading
+`params["a.b"]` must read `params.a.b`.
