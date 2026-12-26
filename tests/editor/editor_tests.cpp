@@ -2933,6 +2933,20 @@ TEST_CASE("editor: Previous Versions restores prefabs and gamut.project (ADR-046
     CHECK(h.ed->project()->settings().name == "Renamed Twice");
     CHECK_FALSE(h.ed->restore_file_version("gamut.project", 9).ok());
     CHECK_FALSE(h.ed->restore_file_version("textures/nope.png", 1).ok());
+    // Compare (ADR-1176): version 1 has the first new name, the saved file the second.
+    auto diff = h.ed->file_version_diff("gamut.project", 1);
+    REQUIRE(diff.ok());
+    CHECK(diff->added >= 1);
+    CHECK(diff->removed >= 1);
+    bool saw_old = false, saw_new = false;
+    for (const auto& l : diff->lines) {
+        if (l.kind == text_diff::Kind::Removed && l.text.find("Renamed Once") != std::string::npos) saw_old = true;
+        if (l.kind == text_diff::Kind::Added && l.text.find("Renamed Twice") != std::string::npos) saw_new = true;
+    }
+    CHECK(saw_old);
+    CHECK(saw_new);
+    CHECK_FALSE(h.ed->file_version_diff("gamut.project", 9).ok());
+    CHECK_FALSE(h.ed->file_version_diff("textures/nope.png", 1).ok());
 
     // A prefab saved twice: restoring version 1 updates its instance in the scene.
     const Entity lamp = h.ed->create_entity(editor::Primitive::Cube);

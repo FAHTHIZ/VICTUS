@@ -105,6 +105,17 @@ std::vector<SceneVersion> Editor::file_versions(std::string_view file) const {
     return out;
 }
 
+Result<text_diff::Diff> Editor::file_version_diff(std::string_view file, std::uint32_t generation) const {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project is open");
+    auto target = version_target(*project_, file);
+    if (!target) return std::move(target).error();
+    auto old_text = fs::read_text(fs::history_path(target->path, generation), 1ull << 28);
+    if (!old_text) return std::move(old_text).error();
+    auto now = fs::read_text(target->path, 1ull << 28);
+    if (!now) return std::move(now).error();
+    return text_diff::diff_lines(*old_text, *now);
+}
+
 std::vector<SceneVersion> Editor::scene_versions() const { return file_versions(scene_path_); }
 
 std::vector<VersionedFile> Editor::versioned_files() const {
@@ -232,7 +243,13 @@ void Editor::draw_scene_versions() {
         ImGui::TextColored(tok::kWarning, "%s", play_state_ != PlayState::Editing ? "Stop playing to restore a version."
                                                                                  : "Save or undo your changes first.");
     std::uint32_t restore = 0;
-    if (ImGui::BeginTable("##versions", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_ScrollY)) {
+    const bool comparing = versions_compare_ != 0 && versions_compare_file_ == file &&
+                           std::any_of(versions.begin(), versions.end(), [&](const SceneVersion& v) { return v.generation == versions_compare_; });
+    const float table_h = comparing ? std::min(ImGui::GetContentRegionAvail().y * 0.35f,
+                                               ImGui::GetFrameHeightWithSpacing() * (static_cast<float>(versions.size()) + 1.5f))
+                                    : 0.0f;
+    if (ImGui::BeginTable("##versions", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_ScrollY,
+                          ImVec2(0.0f, table_h))) {
         ImGui::TableSetupColumn("Version", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Saved", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Objects", ImGuiTableColumnFlags_WidthFixed);
@@ -252,12 +269,52 @@ void Editor::draw_scene_versions() {
             ImGui::BeginDisabled(!can_restore || !v.valid);
             if (ImGui::SmallButton("Restore")) restore = v.generation;
             ImGui::EndDisabled();
+            ImGui::SameLine();
+            const bool shown = comparing && versions_compare_ == v.generation;
+            if (ImGui::SmallButton(shown ? "Hide" : "Compare")) {
+                versions_compare_ = shown ? 0 : v.generation;
+                versions_compare_file_ = file;
+                versions_diff_.reset();
+            }
+            kit::tooltip("Show what changed between this version and the file as saved now");
             ImGui::PopID();
         }
         ImGui::EndTable();
     }
-    if (restore != 0)
+    if (versions_compare_ != 0 && versions_compare_file_ == file) {
+        if (!versions_diff_) versions_diff_ = file_version_diff(file, versions_compare_);
+        const Result<text_diff::Diff>& diff = *versions_diff_;
+        ImGui::Separator();
+        if (!diff) {
+            ImGui::TextColored(tok::kWarning, "%s", diff.error().message.c_str());
+        } else if (diff->lines.empty()) {
+            ImGui::TextColored(tok::kTextMuted, "Version %u is the same as the file as saved now.", versions_compare_);
+        } else {
+            ImGui::Text("Version %u -> saved now: %d line(s) added, %d removed%s%s", versions_compare_, diff->added, diff->removed,
+                        diff->approximate ? " (too large to align; the changed part is shown whole)" : "",
+                        diff->truncated ? " (first lines only)" : "");
+            if (file == scene_path_ && dirty()) ImGui::TextColored(tok::kTextMuted, "Unsaved changes in the open scene are not included.");
+            if (ImGui::BeginChild("##versiondiff", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar)) {
+                ImGuiListClipper clip;
+                clip.Begin(static_cast<int>(diff->lines.size()));
+                while (clip.Step())
+                    for (int i = clip.DisplayStart; i < clip.DisplayEnd; ++i) {
+                        const text_diff::Line& l = diff->lines[static_cast<std::size_t>(i)];
+                        switch (l.kind) {
+                        case text_diff::Kind::Hunk: ImGui::TextColored(tok::kTextMuted, "%s", l.text.c_str()); break;
+                        case text_diff::Kind::Added: ImGui::TextColored(tok::kSuccess, "+ %s", l.text.c_str()); break;
+                        case text_diff::Kind::Removed: ImGui::TextColored(tok::kDanger, "- %s", l.text.c_str()); break;
+                        case text_diff::Kind::Context: ImGui::Text("  %s", l.text.c_str()); break;
+                        }
+                    }
+            }
+            ImGui::EndChild();
+        }
+    }
+    if (restore != 0) {
         if (auto st = restore_file_version(file, restore); !st.ok()) notify(st.error().message, true);
+        versions_diff_.reset(); // the current file and the generations moved
+    }
     ImGui::End();
 }
 
