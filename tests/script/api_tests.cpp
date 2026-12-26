@@ -243,6 +243,7 @@ TEST_CASE("script api: deprecated symbols warn in analysis and once per VM at ru
     };
     CHECK(has("json.encode is deprecated since API 1.3; use json.write instead", 1));
     CHECK(has("Entity:attach is deprecated", 3));
+    CHECK(std::ranges::count_if(a.diagnostics, [](const script::ScriptDiagnostic& d) { return d.deprecated; }) == 2);
 
     auto sink = std::make_shared<log::RingSink>();
     log::logger().add_sink(sink);

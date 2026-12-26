@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- `gamut check` warns where a script names a deprecated script API function or Entity method, with the line and column, like the Script Editor (ADR-1192).
 - Studio: String Tables has a Dialogue Strings button that gives dialogue lines and choices without an `#id` one and adds the missing dialogue texts to the default language, as one undo step (ADR-1191).
 - Gameplay AI: environment queries can take their candidates from tagged entities (`"generator": "tagged", "tag": "Cover"`) and filter or score by an `angle` test, for example flanking points away from the line between an enemy and the AI (ADR-1190).
 - Studio: the Version Control panel's 5-second status refresh runs on a worker thread, and keeps the history, branch and stash lists unless a ref moved, so large repositories no longer stall the editor every few seconds (ADR-1189).

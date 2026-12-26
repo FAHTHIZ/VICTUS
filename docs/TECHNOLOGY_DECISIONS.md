@@ -11697,3 +11697,25 @@ and the table update spans every file anyway.
 
 **Consequences:** Ids still follow file, section and count (a moved line keeps its id). Speaker
 names are added as `speaker.<Name>` like the CLI default; there is no option to skip them.
+
+### ADR-1192: `gamut check` reports deprecated script API uses
+
+**Status:** Accepted
+
+**Context:** Deprecations (ADR-1187) warned in the Studio Script Editor and once per VM at run
+time, but CI runs `gamut check`, which only checked script syntax, so a project could keep
+calling a deprecated function until the major version that removes it.
+
+**Decision:** `ScriptDiagnostic` gets a `deprecated` flag that the analyzer sets on its
+deprecation warnings. `validate_project` runs `analyze_script` on each script (and the Luau of
+each `.vgraph`) that parsed, with the flattened live API built once, and turns the flagged
+diagnostics into `script` warnings `path:line:column: <message>`, with a fix telling the user to
+port to the replacement. The other analyzer warnings (unknown globals, unused locals) stay out of
+`gamut check`. Nothing runs while the deprecation list is empty, which keeps the check as fast as
+before.
+
+**Alternatives:** Matching the warning text: brittle if the wording changes. Reporting all
+analyzer warnings: too noisy for CI on existing projects.
+
+**Consequences:** Warnings do not fail `gamut check` (only errors do). Lines in a `.vgraph` refer
+to its generated Luau. Entity properties and callbacks are still not covered.
