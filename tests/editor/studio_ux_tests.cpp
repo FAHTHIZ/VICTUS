@@ -6373,7 +6373,7 @@ TEST_CASE("studio viewport icons: lights and cameras are drawn and clicked as ic
     CHECK_FALSE(h.ed->viewport_icons(size).empty());
 }
 
-TEST_CASE("studio background tasks: running jobs are listed with progress, shown and cancelled (ADR-1147)") {
+TEST_CASE("studio background tasks: running jobs are listed with progress, shown and cancelled (ADR-1147, ADR-1202)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
@@ -6413,9 +6413,20 @@ TEST_CASE("studio background tasks: running jobs are listed with progress, shown
 
     h.ed->show_background_task(K::Import);
     CHECK(h.ed->panel_open(editor::Panel::ImportQueue));
+    h.ed->clear_finished_background_tasks();
     CHECK(h.ed->cancel_background_task(K::Import).ok());
     CHECK_FALSE(q->progress().busy());
     CHECK_FALSE(has(K::Import));
+    // The cancelled import is kept as recently finished, with its last detail (ADR-1202).
+    REQUIRE(h.ed->finished_background_tasks().size() == 1);
+    CHECK(h.ed->finished_background_tasks().front().kind == K::Import);
+    CHECK(h.ed->finished_background_tasks().front().detail.find(" of ") != std::string::npos);
+    CHECK(h.ed->finished_background_tasks().front().seconds >= 0.0);
+    h.frames(2); // the status bar shows "Done: Importing assets"
+    (void)h.ed->background_tasks();
+    CHECK(h.ed->finished_background_tasks().size() == 1); // noted once, not every frame
+    h.ed->clear_finished_background_tasks();
+    CHECK(h.ed->finished_background_tasks().empty());
     q->set_paused(false);
     for (int k = 0; k < static_cast<int>(K::Count); ++k)
         CHECK(std::string(editor::Editor::background_task_name(static_cast<K>(k))).size() > 3);
