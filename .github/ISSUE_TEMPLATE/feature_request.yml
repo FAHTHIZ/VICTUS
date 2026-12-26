@@ -26,5 +26,5 @@ body:
     attributes:
       label: Before posting
       options:
-        - label: I checked ROADMAP.md and docs/KNOWN_LIMITATIONS.md for this item.
+        - label: I checked docs/KNOWN_LIMITATIONS.md and the open issues for this item.
           required: true

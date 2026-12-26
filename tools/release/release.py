@@ -30,7 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 EXECUTABLES = ["gamut", "gamut_editor", "gamut_player"]
-DOCS = ["README.md", "LICENSE", "CHANGELOG.md", "SECURITY.md"]
+DOCS = ["README.md", "LICENSE", "CHANGELOG.md", ".github/SECURITY.md"]
 GUIDES = ["GETTING_STARTED.md", "USER_GUIDE.md", "DIAGNOSTICS.md", "KNOWN_LIMITATIONS.md", "PLATFORM_SUPPORT.md", "WEB.md"]
 SAMPLES = ["arena", "dungeon_crawler", "platformer"]
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?$")
@@ -232,7 +232,7 @@ def package(build: Path, config: str, version: str, platform: str, out: Path, ex
 
     for doc in DOCS:
         if (root / doc).is_file():
-            shutil.copy2(root / doc, stage / doc)
+            shutil.copy2(root / doc, stage / Path(doc).name)
     (stage / "docs").mkdir()
     for g in GUIDES:
         if (root / "docs" / g).is_file():

@@ -1,8 +1,8 @@
 name: Studio screenshots
 # On demand only (Actions tab or `gh workflow run studio.yml`): builds the Studio in Release,
 # runs the Studio 2 tests and captures every workspace layout with `gamut_editor --screenshot`.
-# The PNGs are uploaded as an artifact, for reviewing UI changes and refreshing the website
-# images (tools/website/screenshots.py). It does not replace Gamut CI.
+# The PNGs are uploaded as an artifact, for reviewing UI changes and refreshing the
+# README images. It does not replace Gamut CI.
 on:
   workflow_dispatch:
     inputs:
@@ -60,7 +60,7 @@ jobs:
       - name: Screenshots
         env:
           LAYOUTS: ${{ inputs.layouts }}
-        run: python3 tools/website/ci_shots.py --editor build/bin/gamut_editor --out shots
+        run: python3 tools/screenshots/ci_shots.py --editor build/bin/gamut_editor --out shots
       - uses: actions/upload-artifact@v7
         if: always()
         with:

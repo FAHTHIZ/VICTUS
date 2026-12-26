@@ -5,7 +5,7 @@
 > `gamut_artifact_gpu_tests`, and anything we have not fixed is listed with its number.
 
 Status: audit and suite in place (2026-12-25); fixes D1-D5 merged; open items in "Remaining".
-The standard this work holds itself to is in [IMAGE_QUALITY_STANDARD.md](IMAGE_QUALITY_STANDARD.md).
+The standard this work holds itself to is in IMAGE_QUALITY_STANDARD.md.
 
 ## Running it
 

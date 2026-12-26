@@ -56,4 +56,4 @@ Each stage gets measured before the next one starts:
 Deforming geometry stays on the regular LOD path until there is a deformation-aware error and
 bounds scheme that has been tested. Existing mesh LODs remain a valid fallback throughout.
 
-Other named Gamut technologies are listed in the [technology registry](TECHNOLOGY_REGISTRY.md).
+Other named Gamut technologies are listed in the technology registry.

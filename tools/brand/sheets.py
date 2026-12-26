@@ -3,7 +3,7 @@
 """Build the README hero, the Studio splash and the game splash around the exact Gamut mark.
 
 The layouts follow the "Application examples" on the owner's logo sheet
-(docs/branding/GAMUT-LOGO-SHEET.png): Engine About Screen (mark, GAMUT, REAL-TIME 3D ENGINE),
+(assets/brand/source/GAMUT-LOGO-SHEET.png): Engine About Screen (mark, GAMUT, REAL-TIME 3D ENGINE),
 Studio Splash (mark over GAMUT STUDIO) and Game Splash (mark over MADE WITH GAMUT). The mark is
 the exact artwork cut from the sheet (tools/brand/identity_mark.py), never redrawn. Labels use
 the small stroke alphabet below, drawn as paths, so the SVGs need no fonts.

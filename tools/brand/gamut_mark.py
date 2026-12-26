@@ -3,7 +3,7 @@
 """Single source of truth for the Gamut identity mark and wordmark geometry.
 
 The mark itself is the owner's artwork, extracted pixel for pixel from
-docs/branding/GAMUT-LOGO-SHEET.png by tools/brand/identity_mark.py (it is never redrawn).
+assets/brand/source/GAMUT-LOGO-SHEET.png by tools/brand/identity_mark.py (it is never redrawn).
 This module composes that exact mark with the GAMUT wordmark into the lockups:
 
     python3 tools/brand/identity_mark.py       # cut the mark and its variants from the sheet

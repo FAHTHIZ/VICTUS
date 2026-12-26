@@ -7,10 +7,10 @@
 MIMIC Human (ADR-0610) is Gamut's high-fidelity digital-human base model. It sits beside the
 Gamut Anatomy mannequin generator (ADR-0600) and produces the same `anatomy::Body`, so skinning,
 poses, measurements, validation, face expressions, GLB export and the starter clips work on it
-unchanged. The plan, acceptance criteria and progress are in [MIMIC_ROADMAP.md](MIMIC_ROADMAP.md).
+unchanged. The plan, acceptance criteria and progress are in MIMIC_ROADMAP.md.
 
 MIMIC is the name Gamut's digital-human work has had from the start (see
-[TECHNOLOGY_REGISTRY.md](TECHNOLOGY_REGISTRY.md)). It doesn't stand for anything yet. Suggestions welcome.
+TECHNOLOGY_REGISTRY.md). It doesn't stand for anything yet. Suggestions welcome.
 
 ## What it is
 
@@ -98,7 +98,7 @@ never moves through it. +0.5 (the clamp) projects about 6 cm and adds about 7 cm
 flattens about 1.8 cm with a \((1-r^2)^2\) field. The `bust` slider drives it (+1 is about 5.4 cm) and
 so does the feminine side of `frame` (−1 reaches the clamp). The female presets (frame −0.6) stand
 4.0-4.6 cm in front of the sternum (ADR-0646), inside the published 4.3 ± 1.1 cm for young women
-([female_chest.jpg](images/mimic/foundation/female_chest.jpg)). Generation with a bust takes about 1.5 ms instead of 0.7 ms.
+(female_chest.jpg). Generation with a bust takes about 1.5 ms instead of 0.7 ms.
 
 The chest is refined to about 1 cm edges at load (ADR-0687), but the new positions are edge
 midpoints of MHR's 15-36 mm template facets, and the identity shapes are linear, so the refined
@@ -107,10 +107,10 @@ shrinking and an inflating Laplacian step, λ 0.5 and μ −0.53) runs over the 
 31 cm below the neck and 15 cm either side of the midline, faded at the edges (ADR-0724). Its band
 and weights are fixed on the template, so it is the same linear operator on every body and costs
 about 0.8 ms. Without it the old edges shaded as ridges and creases across the lower poles
-([chest_facets.jpg](images/mimic/chest_facets_2026-12-24.jpg)).
+(chest_facets.jpg).
 
 MIMIC is one body. The presets are saved slider positions (`leading_male` and `leading_female` also store a designed head
-identity and face shapes, ADR-0665, comparisons: [man](images/mimic/leading_male_clay_2026-12-24.jpg), [woman](images/mimic/leading_female_clay_2026-12-24.jpg)), and every slider reshapes the same mesh,
+identity and face shapes, ADR-0665, comparisons: man, woman), and every slider reshapes the same mesh,
 so detail is checked across slider settings rather than built per body. Surface landmarks
 (ADR-0645, `mimic_body_detail.cpp`) add what the scan average smooths away: the jugular notch,
 sternocleidomastoid, clavicles and the fossae above and below them, the spinal furrow, C7, erector
@@ -121,7 +121,7 @@ body's limb and torso lengths, displaced along the skin normal where the skin fa
 view and is weighted to its joints. Their strength follows soft-tissue depth against the mean body,
 so sliders that add fat soften them (gone at 1.25 times the mean depth). The jugular notch is about
 13 mm deep on the mean body and 8.5 mm on slim_female, and the heavy presets are unchanged
-([landmarks.jpg](images/mimic/foundation/landmarks.jpg)). The pass costs about 1.5 ms.
+(landmarks.jpg). The pass costs about 1.5 ms.
 
 The navel and the nipple-areola complexes (ADR-0646) sit on patches refined at load (three more
 levels around each site) and are sculpted as height fields: the navel as a funnel in a shallow dish
@@ -130,7 +130,7 @@ on the presets, deeper with soft tissue), the nipple as a flat-topped cylinder o
 (feminine 40 mm areola and 13 mm nipple, masculine 27 x 19 mm and 7 mm). The bust mound is centred on
 the nipple. Four Creator sliders, Areola, Nipple, Navel and Landmarks (`Params::detail`,
 `detail.NAME` in the text format), scale them; the masculine-feminine form follows the frame slider
-([micro_detail.jpg](images/mimic/foundation/micro_detail.jpg)). They are geometry only so far: no
+(micro_detail.jpg). They are geometry only so far: no
 areola pigment or Montgomery glands in the skin maps.
 
 ### Face shapes
@@ -441,7 +441,7 @@ mimic::compose_wrinkles(body, mimic::wrinkle_weights(w), normal, &color);
 
 Review: `mimic_look out.ppm wrinkles=1 expr=browInnerUp:1`.
 
-![Expressions without and with wrinkle maps](images/mimic/wrinkle_maps_2026-12-24.jpg)
+
 
 ## Hair
 
@@ -560,8 +560,8 @@ reversal, a jump and a head shake with jaw chatter under off, conservative and l
 body, the conservative profile peaks at 11-12 mm at stops and landings (the cap) and settles in about
 0.3 s, the face moves 1.3 mm, and a step costs 0.2-0.35 ms. Rows are scenes and columns are profiles:
 
-![Soft-tissue offsets at each scene's peak](images/mimic/tissue_scenes_heat.png)
-![Peak offset over time: grey off, blue conservative, orange lively](images/mimic/tissue_scenes_curves.png)
+
+
 
 Tissue does not sink into the rest of the body (ADR-0627). A profile names colliders, joint chains
 whose skinned skin is sampled each step, and each region lists the colliders it may touch:
@@ -813,7 +813,7 @@ The bake:
 `tools/anatomy/review/mimic_inspect.cpp` renders every inspection view and writes a report on
 geometry, topology, UVs, normals, weights, skeleton, symmetry and pose deformation;
 `tools/anatomy/review/check_glb.py` re-imports the export and runs the Khronos glTF validator. The
-results, images and open defect log are in [MIMIC_FOUNDATION](MIMIC_FOUNDATION.md).
+results, images and open defect log are in MIMIC_FOUNDATION.
 
 ### Against Meta's own runtime
 

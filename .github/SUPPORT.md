@@ -1,0 +1,24 @@
+# Getting help
+
+> Author's note: there is no support team. There is me, a CI runner that never sleeps, and these
+> docs. Between the three of us, most questions have an answer somewhere below.
+
+| You want to... | Go here |
+|---|---|
+| Build the engine and make a first game | Getting the engine, then Getting started |
+| Make a game without code | User guide and Four ways to build a game |
+| Script gameplay in Luau or graphs | Luau script reference and Script API |
+| Extend the engine or Studio | Plugins and Architecture |
+| Know what works today | Known limitations and Platform support |
+| Diagnose a crash | Diagnostics |
+| Ask a question or show what you made | [Discussions](https://github.com/FenXtD/gamut/discussions) |
+| Report a bug | [Bug report](https://github.com/FenXtD/gamut/issues/new?template=bug_report.yml) |
+| Suggest a feature | [Feature idea](https://github.com/FenXtD/gamut/issues/new?template=feature_request.yml) |
+| Report a vulnerability | Privately, as described in [SECURITY.md](SECURITY.md) |
+
+A good bug report has the commit (`gamut version` prints it), your OS and GPU, and the shortest
+steps that make it happen. "It broke" is a start; "it broke after step 3 on lavapipe" is a fix.
+
+Crash reports and diagnostics bundles stay on your machine unless you send them. They can contain
+file paths and project names, so read Diagnostics before you attach one to a
+public issue.
