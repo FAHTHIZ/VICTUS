@@ -11937,3 +11937,19 @@ path or touching the file; the first call of the next frame checks the file agai
 
 **Consequences:** An edit saved halfway through a frame shows up on the next frame instead of
 the next call; `data.*` still builds a fresh Luau table on every call.
+
+### ADR-1204: Play From Here lands on meshes
+
+**Status:** Accepted
+
+**Context:** Play From Here (audit E9, ADR-0586) dropped the player onto terrain under the
+camera target only, so in levels built from meshes (floors, platforms, rooftops) the player
+started at the target's height, often inside or above the geometry.
+
+**Decision:** The surface ray used by surface snapping (ADR-0960) becomes
+`Editor::raycast_surfaces(origin, direction, max_distance, skip)`. Play From Here casts it
+straight down from 50 m above the target over 100 m, skipping the player and its children, and
+stands the player on the first surface it hits: the triangles of a visible mesh or terrain.
+
+**Consequences:** Hidden and unpickable meshes are not ground; a mesh without a collider (a
+decoration) still counts, so the player can start on something it then falls through.

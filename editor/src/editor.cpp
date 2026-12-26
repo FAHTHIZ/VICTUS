@@ -1591,9 +1591,12 @@ bool Editor::play_from_here() {
     if (runtime::scene_view_mode(*scene_) == runtime::ViewMode::TwoD) {
         point = {camera_.cam2d.position.x, camera_.cam2d.position.y, 0.0f};
     } else {
-        if (terrains_) terrains_->update(*scene_);
-        // Stand on terrain under the target when there is some within 50 m above or below.
-        if (const auto hit = terrain::raycast(*scene_, point + math::Vec3{0, 50.0f, 0}, {0, -1, 0}, 100.0f)) point = hit->point;
+        // Stand on the highest surface (mesh or terrain, ADR-1204) under the target within 50 m
+        // above or below it; the player's own meshes are not ground.
+        const Entity player = find_play_spawn_player(*scene_);
+        if (const auto hit = raycast_surfaces(point + math::Vec3{0, 50.0f, 0}, {0, -1, 0}, 100.0f,
+                                              [player](Entity e) { return e == player; }))
+            point = hit->point;
     }
     play_spawn_ = point;
     play_spawn_applied_ = false;

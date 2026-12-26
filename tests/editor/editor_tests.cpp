@@ -5877,6 +5877,19 @@ TEST_CASE("editor: Play > Play From Here starts with the player at the camera ta
     h.frames(1);
     CHECK(ed.play_state() == editor::PlayState::Editing);
     CHECK(ed.edit_scene().world().get<Transform>(hero)->position.x == doctest::Approx(0.0f));
+
+    // A mesh under the target is ground too (ADR-1204): the player lands on the platform's top.
+    const Entity platform = ed.create_entity(editor::Primitive::Cube);
+    s.world().get<Transform>(platform)->position = {6.0f, 3.0f, -4.0f};
+    s.world().get<Transform>(platform)->scale = {2.0f, 0.2f, 2.0f};
+    s.update_transforms();
+    ed.camera().target = {6.0f, 2.0f, -4.0f};
+    REQUIRE(ed.play_from_here());
+    REQUIRE(ed.play_scene());
+    const math::Vec3 on_top = ed.play_scene()->world_matrix(ed.find_play_spawn_player(*ed.play_scene())).transform_point({});
+    CHECK(on_top.y == doctest::Approx(3.1f).epsilon(0.01));
+    ed.stop();
+    h.frames(1);
 }
 
 TEST_CASE("editor: failing project tests show in Problems until they pass (ADR-1057)") {

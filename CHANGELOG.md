@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: Play From Here stands the player on the mesh or terrain under the camera target, not on terrain only (ADR-1204).
 - Scripting: `curve.*` and `data.*` look at their file once per frame instead of on every call, so sampling a curve in a loop no longer hits the file system each time (ADR-1203).
 - Studio: Background Tasks keeps the last eight finished tasks with how long they ran, and the status bar shows `Done: <task>` for a few seconds after one ends (ADR-1202).
 - Find in Files and `gamut find`: searches without Match Case fold Latin-1, Latin Extended-A, Greek and Cyrillic letters, so `café` finds `CAFÉ` (ADR-1201).
