@@ -1,7 +1,7 @@
 # Robot Arena (Gamut sample)
 
-> Author's note: Five waves of robots that really want to meet you. A headless CTest plays the
-> whole fight on every build, and so far the robots have not won.
+Five waves of robots that really want to meet you. A headless CTest plays the whole fight on every
+build, and so far the robots have not won.
 
 A third-person 3D arena fight built only from engine features. Hostile robots walk out of the
 four corner gates in five growing waves (3, 4, 5, 6 and 7 robots) and chase you over the

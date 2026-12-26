@@ -1,8 +1,8 @@
 # Security policy
 
-> Author's note: Gamut loads files from strangers (models, scenes, saves, packs) and talks to the
-> network, so it is a real attack surface even before 1.0. If you find a way to make it do
-> something it shouldn't, thank you, and please tell me quietly first.
+Gamut loads files from strangers (models, scenes, saves, packs) and talks to the network, so it is a
+real attack surface even before 1.0. If you find a way to make it do something it shouldn't, thank
+you, and please tell me quietly first.
 
 Gamut is early-stage software. Don't assume production security guarantees yet.
 

@@ -1,8 +1,8 @@
 # 1. Set up your machine
 
-> Author's note: There's no installer yet, so the first hour is you and a C++ compiler getting to
-> know each other. It's a one-time cost. Put the kettle on while CMake downloads half the internet
-> (a pinned, checksummed half, I promise).
+There's no installer yet, so the first hour is you and a C++ compiler getting to know each other.
+It's a one-time cost. Put the kettle on while CMake downloads half the internet (a pinned,
+checksummed half, I promise).
 
 By the end of this chapter you'll have the three Gamut programs built, a project made from a
 template, and the Studio open on it.

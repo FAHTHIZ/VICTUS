@@ -1,8 +1,7 @@
 # Animation controllers (`.vanim`)
 
-> Author's note: Animation controllers are the part of an engine where everything is a state machine
-> and every state machine eventually grows a state called Fall_Recover_Final_v2. This page tries to
-> keep yours tidy.
+Animation controllers are the part of an engine where everything is a state machine and every state
+machine eventually grows a state called Fall_Recover_Final_v2. This page tries to keep yours tidy.
 
 An animation controller is a state machine that decides which clips an `Animator` plays and how they blend. States play one clip or a blend space of clips; transitions move between states when parameter conditions hold, with a cross-fade. Scripts set the parameters (`speed`, `grounded`, `jump`, ...) and the controller does the rest. Decision record: ADR-0068 in [TECHNOLOGY_DECISIONS.md](TECHNOLOGY_DECISIONS.md).
 

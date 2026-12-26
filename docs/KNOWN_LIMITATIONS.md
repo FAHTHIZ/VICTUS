@@ -1,8 +1,7 @@
 # Subsystem maturity and known limitations
 
-> Author's note: This is the most important page in the repository. Every subsystem gets a maturity
-> label and its real limits. If a feature list somewhere else sounds better than this page, believe
-> this page.
+This is the most important page in the repository. Every subsystem gets a maturity label and its
+real limits. If a feature list somewhere else sounds better than this page, believe this page.
 
 Current baseline: 2026-11-22, code revision `203dbfd` (ADR-0203/0204). This page classifies subsystem maturity; it is not a claim that the engine is production-ready. Open work is in the roadmap, and actual platform execution is in [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md).
 

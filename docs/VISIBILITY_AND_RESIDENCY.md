@@ -1,7 +1,7 @@
 # Visibility and world residency
 
-> Author's note: How Gamut avoids drawing, simulating and keeping in memory things the player can't
-> see, with phones in mind from the start.
+How Gamut avoids drawing, simulating and keeping in memory things the player can't see, with phones
+in mind from the start.
 
 How Gamut avoids rendering, simulating and keeping in memory world content the player does not need right now, with phones as a first-class target. This is the audit asked for in issue #5: what exists on `main`, how the parts connect, what was missing, and what was changed. Each decision is recorded in [TECHNOLOGY_DECISIONS.md](TECHNOLOGY_DECISIONS.md); the limits that remain are in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 

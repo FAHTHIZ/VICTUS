@@ -1,9 +1,9 @@
 # 7. Feel and polish
 
-> Author's note: Two games can have the same mechanics, where one feels like wet cardboard and the
-> other feels like a slot machine that loves you. The difference is about forty small things: a
-> puff of dust on landing, a beat of slow motion on a kill, the music ducking when someone talks.
-> This chapter is those forty things. They're cheap and they're the best hours you'll spend.
+Two games can have the same mechanics, where one feels like wet cardboard and the other feels like a
+slot machine that loves you. The difference is about forty small things: a puff of dust on landing,
+a beat of slow motion on a kill, the music ducking when someone talks. This chapter is those forty
+things. They're cheap and they're the best hours you'll spend.
 
 ## Particles: make things go puff
 

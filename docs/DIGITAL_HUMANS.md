@@ -1,8 +1,8 @@
 # Digital Humans and Character Fidelity
 
-> Author's note: Believable humans are the hardest thing a real-time engine can attempt, and this
-> page is the long-term plan for getting there. It is ambitious on purpose. The status lines tell
-> you how far along each part is.
+Believable humans are the hardest thing a real-time engine can attempt, and this page is the
+long-term plan for getting there. It is ambitious on purpose. The status lines tell you how far
+along each part is.
 
 Status: active, and one of the largest pieces of work in the engine. The framework is called **Gamut MIMIC**.
 

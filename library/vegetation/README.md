@@ -1,7 +1,7 @@
 # Gamut Vegetation Library
 
-> Author's note: Three blockout meshes and three foliage cards. Modest, I know. They exist to test
-> the pipeline, not to win art awards.
+Three blockout meshes and three foliage cards. Modest, I know. They exist to test the pipeline, not
+to win art awards.
 
 **Status: starter source assets committed; runtime integration is not yet complete.**
 

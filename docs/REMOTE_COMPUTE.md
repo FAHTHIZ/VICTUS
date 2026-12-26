@@ -1,8 +1,7 @@
 # Remote compute (ADR-0508)
 
-> Author's note: Some jobs, like texture upscaling and batch renders, want a bigger GPU than most
-> of us have lying around. This page covers sending them to a free remote one. The engine never
-> requires it.
+Some jobs, like texture upscaling and batch renders, want a bigger GPU than most of us have lying
+around. This page covers sending them to a free remote one. The engine never requires it.
 
 `gamut::compute` (engine/compute) runs expensive, self-contained jobs on whatever compute is available: this
 machine, or a remote GPU provider. Kaggle (2× Tesla T4) is the first remote provider; Google Colab is designed

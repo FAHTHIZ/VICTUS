@@ -1,7 +1,7 @@
 # Release process
 
-> Author's note: The first tag is a release candidate, 0.2.0-rc.1. The process is written and
-> tested so that cutting one stays boring. Boring is the goal.
+The first tag is a release candidate, 0.2.0-rc.1. The process is written and tested so that cutting
+one stays boring. Boring is the goal.
 
 How Gamut versions are numbered, what a release contains, and the exact steps to cut one. Tooling: `tools/release/release.py` (tested by `ctest -R gamut_release_tools`) and `.github/workflows/release.yml`. Related: [CHANGELOG.md](../CHANGELOG.md), SECURITY.md, [DIAGNOSTICS.md](DIAGNOSTICS.md).
 

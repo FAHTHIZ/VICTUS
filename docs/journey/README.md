@@ -1,9 +1,9 @@
 # The Gamut journey
 
-> Author's note: This is the path I wish someone had handed me the first time I opened a game engine.
-> Start at chapter one and walk. By the end you will have built a no-code platformer, a scripted 3D
-> game, an online arena and an exported build a friend can run. After that it's up to you how
-> ridiculous it gets. Bring snacks.
+This is the path I wish someone had handed me the first time I opened a game engine. Start at
+chapter one and walk. By the end you will have built a no-code platformer, a scripted 3D game, an
+online arena and an exported build a friend can run. After that it's up to you how ridiculous it
+gets. Bring snacks.
 
 The [Getting started](../GETTING_STARTED.md) page gets Gamut running. The [User guide](../USER_GUIDE.md)
 and the [Luau reference](../SCRIPT_REFERENCE.md) list everything Gamut can do. The journey sits

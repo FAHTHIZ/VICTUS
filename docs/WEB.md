@@ -1,7 +1,7 @@
 # Web export (WebAssembly + WebGL 2)
 
-> Author's note: Send someone a link and they play your game. That is the idea. It works in headless
-> Chromium today, and nowhere else has been tried yet.
+Send someone a link and they play your game. That is the idea. It works in headless Chromium today,
+and nowhere else has been tried yet.
 
 Gamut games can be exported as a folder that runs in a web browser (ADR-0902). Players open a link; nothing is installed.
 

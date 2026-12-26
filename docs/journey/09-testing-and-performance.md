@@ -1,9 +1,9 @@
 # 9. Testing and performance
 
-> Author's note: Nobody makes a game because they love writing tests. But the second time a
-> "tiny tweak" to jump height breaks the level you finished last month, you'll come back here. The
-> nice part is that Gamut's tests play your game the way a player does, with buttons, so they read
-> like a speedrun more than a spreadsheet.
+Nobody makes a game because they love writing tests. But the second time a "tiny tweak" to jump
+height breaks the level you finished last month, you'll come back here. The nice part is that
+Gamut's tests play your game the way a player does, with buttons, so they read like a speedrun more
+than a spreadsheet.
 
 ## Playtests as code
 

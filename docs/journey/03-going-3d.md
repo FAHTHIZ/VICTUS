@@ -1,8 +1,8 @@
 # 3. Into the third dimension
 
-> Author's note: Everything you learned in chapter 2 still works here. The Behaviours don't care
-> whether the world is flat. The only real difference in 3D is that the camera now has opinions,
-> and lighting becomes a hobby you'll lose whole evenings to.
+Everything you learned in chapter 2 still works here. The Behaviours don't care whether the world is
+flat. The only real difference in 3D is that the camera now has opinions, and lighting becomes a
+hobby you'll lose whole evenings to.
 
 You'll make three small games in this chapter. First a third-person obstacle course, then a
 first-person explorer, then a horror hallway with a jump scare in it. None of

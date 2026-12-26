@@ -1,9 +1,8 @@
 # 2. Your first game, no code
 
-> Author's note: A lot of engines sell "no code" and then hand you a node graph the size of a
-> subway map. Here no code means no code. You click an object, press a button that says what it
-> should be, and it becomes that. Programmers, don't skip this one. Every Behaviour in this chapter
-> saves you a script later.
+A lot of engines sell "no code" and then hand you a node graph the size of a subway map. Here no
+code means no code. You click an object, press a button that says what it should be, and it becomes
+that. Programmers, don't skip this one. Every Behaviour in this chapter saves you a script later.
 
 You'll build a short 2D platformer from an empty scene: a floor, a player who runs and double
 jumps, coins, a patrolling enemy you can stomp, spikes, a moving platform with a switch, a locked
