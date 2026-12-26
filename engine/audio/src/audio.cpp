@@ -364,6 +364,9 @@ struct AudioEngine::Impl {
     // Decoded size of each clip opened without streaming (memory profiler, ADR-0565): frames x
     // channels x bytes per sample of the resource manager's decoded format.
     std::unordered_map<std::string, std::uint64_t> decoded_bytes;
+    // ADR-1235: loudest 50 ms of each decoded clip relative to a full-scale sine, measured once
+    // when it is first opened. Voice ranking multiplies it in; streamed clips are not measured.
+    std::unordered_map<std::string, float> clip_levels;
     std::uint32_t load_errors{0};
     std::uint64_t frame{0};
 
@@ -402,6 +405,42 @@ struct AudioEngine::Impl {
 
     float audibility(const ma_sound* s, Bus b, const ma_vec3f& listener, bool binaural = false) const {
         return ma_sound_get_volume(s) * bus_gain(b) * distance_gain(s, listener, binaural);
+    }
+
+    // The clip's own level for ranking (ADR-1235): 1 for streamed or unmeasured clips.
+    float clip_level(const std::string& clip) const {
+        if (!options.rank_by_clip_level) return 1.0f;
+        const auto it = clip_levels.find(clip);
+        return it == clip_levels.end() ? 1.0f : it->second;
+    }
+
+    // Loudest 50 ms window of a decoded, not yet started sound, as RMS x sqrt(2) (a full-scale
+    // sine reads 1), clamped to [0, 1]. Reads the sound's own data buffer and rewinds it.
+    static float measure_level(ma_sound* s) {
+        ma_data_source* ds = ma_sound_get_data_source(s);
+        ma_format fmt = ma_format_unknown;
+        ma_uint32 ch = 0, rate = 0;
+        if (!ds || ma_data_source_get_data_format(ds, &fmt, &ch, &rate, nullptr, 0) != MA_SUCCESS || ch == 0 || rate == 0)
+            return 1.0f;
+        const ma_uint64 window = std::max<ma_uint64>(1, rate / 20);
+        std::vector<std::uint8_t> raw(static_cast<std::size_t>(window * ch * ma_get_bytes_per_sample(fmt)));
+        std::vector<float> pcm(static_cast<std::size_t>(window * ch));
+        double loudest = 0.0;
+        for (;;) {
+            ma_uint64 got = 0;
+            const ma_result r = ma_data_source_read_pcm_frames(ds, raw.data(), window, &got);
+            if (got == 0) break;
+            const ma_uint64 n = got * ch;
+            if (fmt == ma_format_f32) std::memcpy(pcm.data(), raw.data(), static_cast<std::size_t>(n * sizeof(float)));
+            else ma_pcm_convert(pcm.data(), ma_format_f32, raw.data(), fmt, n, ma_dither_mode_none);
+            double sum = 0.0;
+            for (ma_uint64 i = 0; i < n; ++i) sum += static_cast<double>(pcm[i]) * pcm[i];
+            // A short tail is judged over a full window, so a click cannot outrank a whole clip.
+            loudest = std::max(loudest, sum / static_cast<double>(window * ch));
+            if (r != MA_SUCCESS || got < window) break;
+        }
+        ma_data_source_seek_to_pcm_frame(ds, 0);
+        return static_cast<float>(std::min(1.0, std::sqrt(2.0 * loudest)));
     }
 
     // Where a virtual voice's playhead is now, or nullopt once a non-looping clip has ended.
@@ -464,11 +503,11 @@ struct AudioEngine::Impl {
         c.reserve(voices.size() + one_shots.size());
         for (auto& [e, v] : voices) {
             if (!live(v)) continue;
-            c.push_back({v.priority, audibility(v.sound.get(), v.bus, listener, v.binaural), e.bits(), &v, nullptr});
+            c.push_back({v.priority, audibility(v.sound.get(), v.bus, listener, v.binaural) * clip_level(v.clip), e.bits(), &v, nullptr});
         }
         for (auto& o : one_shots) {
             if (o.dying || !sounding(o.sound.get()) || ma_sound_at_end(o.sound.get())) continue;
-            c.push_back({o.priority, audibility(o.sound.get(), o.bus, listener, o.binaural), o.order, nullptr, &o});
+            c.push_back({o.priority, audibility(o.sound.get(), o.bus, listener, o.binaural) * clip_level(o.clip), o.order, nullptr, &o});
         }
         std::sort(c.begin(), c.end(), [](const Candidate& a, const Candidate& b) {
             if (a.priority != b.priority) return a.priority > b.priority;
@@ -650,6 +689,7 @@ struct AudioEngine::Impl {
                 ma_sound_get_length_in_pcm_frames(sound.get(), &frames) == MA_SUCCESS)
                 decoded_bytes.emplace(std::string(clip), frames * ch * ma_get_bytes_per_sample(fmt));
         }
+        if (!stream && !clip_levels.contains(std::string(clip))) clip_levels.emplace(std::string(clip), measure_level(sound.get()));
         return sound;
     }
 
@@ -1365,6 +1405,7 @@ std::size_t AudioEngine::reload_clip(std::string_view clip) {
     }
     impl_->failed.erase(key);
     impl_->decoded_bytes.erase(key);
+    impl_->clip_levels.erase(key);
     // Release every voice of the clip first: decoded data is shared and reference-counted, so
     // it is only read again once nothing holds it.
     struct Restart {
@@ -1502,6 +1543,12 @@ AudioStats AudioEngine::stats() const {
         st.decoded_bytes += c.bytes;
     }
     return st;
+}
+
+std::optional<float> AudioEngine::clip_level(std::string_view clip) const {
+    const auto it = impl_->clip_levels.find(std::string(clip));
+    if (it == impl_->clip_levels.end()) return std::nullopt;
+    return it->second;
 }
 
 std::vector<ClipMemory> AudioEngine::clip_memory() const {

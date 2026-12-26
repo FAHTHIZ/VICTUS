@@ -6,6 +6,7 @@
 #include "gamut/core/jobs.hpp"
 #include "gamut/scene/reflect.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -776,6 +777,88 @@ TEST_CASE("audio: ducking look-ahead holds the trigger back until the ducking ha
     auto a = make_engine(dir);
     a->set_bus_ducking(audio::Bus::Music, {.enabled = true, .trigger = audio::Bus::Voice, .lookahead = 5.0f});
     CHECK(a->bus_ducking(audio::Bus::Music).lookahead == audio::kMaxDuckLookahead);
+    std::error_code ec;
+    sfs::remove_all(dir, ec);
+}
+
+TEST_CASE("audio: voice ranking hears how loud each clip is (ADR-1235)") {
+    const auto dir = temp_dir("clip_level");
+    write_tone(dir / "loud.wav", 1.0f, 0.8f);
+    write_tone(dir / "quiet.wav", 1.0f, 0.05f);
+    {
+        // Mostly silence with one 0.2 s burst: the loudest window decides, not the average.
+        const std::size_t frames = 48000;
+        std::vector<float> pcm(frames, 0.0f);
+        for (std::size_t i = 24000; i < 33600; ++i)
+            pcm[i] = 0.5f * std::sin(2.0f * std::numbers::pi_v<float> * 440.0f * static_cast<float>(i) / 48000.0f);
+        REQUIRE(audio::write_wav(dir / "burst.wav", pcm.data(), frames, 1, 48000).ok());
+        std::vector<float> zero(frames, 0.0f);
+        REQUIRE(audio::write_wav(dir / "silent.wav", zero.data(), frames, 1, 48000).ok());
+    }
+    auto a = make_budget_engine(dir, 1);
+    scene::Scene s;
+    auto& w = s.world();
+    const auto quiet = add_source(s, "quiet.wav", false);
+    w.get<audio::AudioSourceComponent>(quiet)->loop = true;
+    a->update(s);
+    CHECK_FALSE(a->is_virtual(quiet));
+    // Measuring read the clip through the voice's own sound and rewound it: it still plays.
+    CHECK(a->is_playing(quiet));
+    CHECK(mix(*a, 4800).rms() > 0.02f);
+    REQUIRE(a->clip_level("quiet.wav"));
+    CHECK(*a->clip_level("quiet.wav") == doctest::Approx(0.05f).epsilon(0.02));
+    CHECK_FALSE(a->clip_level("loud.wav"));
+
+    // Same priority and volume, one voice: the loud clip takes it even though it started later.
+    const auto loud = add_source(s, "loud.wav", false);
+    w.get<audio::AudioSourceComponent>(loud)->loop = true;
+    a->update(s);
+    CHECK(*a->clip_level("loud.wav") == doctest::Approx(0.8f).epsilon(0.02));
+    CHECK_FALSE(a->is_virtual(loud));
+    CHECK(a->is_virtual(quiet));
+    // Turning the loud one down below the quiet clip's level hands the voice back.
+    w.get<audio::AudioSourceComponent>(loud)->volume = 0.05f;
+    a->update(s);
+    CHECK(a->is_virtual(loud));
+    CHECK_FALSE(a->is_virtual(quiet));
+
+    const auto burst = add_source(s, "burst.wav", false);
+    const auto silent = add_source(s, "silent.wav", false);
+    w.get<audio::AudioSourceComponent>(burst)->priority = 10;
+    w.get<audio::AudioSourceComponent>(silent)->priority = 10;
+    a->update(s);
+    CHECK(*a->clip_level("burst.wav") == doctest::Approx(0.5f).epsilon(0.02));
+    CHECK(*a->clip_level("silent.wav") == 0.0f);
+    CHECK(a->is_virtual(silent));
+    CHECK(a->is_virtual(burst));
+
+    // Opting out ranks by volume alone again: the later-entity tie-break order then decides.
+    audio::EngineOptions o;
+    o.assets_root = dir;
+    o.null_device = true;
+    o.max_voices = 1;
+    o.rank_by_clip_level = false;
+    auto plain = audio::AudioEngine::create(o);
+    REQUIRE(plain.ok());
+    scene::Scene s2;
+    const auto q2 = add_source(s2, "quiet.wav", false);
+    const auto l2 = add_source(s2, "loud.wav", false);
+    (*plain)->update(s2);
+    CHECK_FALSE((*plain)->is_virtual(q2));
+    CHECK((*plain)->is_virtual(l2));
+
+    // Cost: measuring a 10 s stereo clip once on first open.
+    {
+        const std::size_t frames = 480000;
+        std::vector<float> pcm(frames * 2);
+        for (std::size_t i = 0; i < pcm.size(); ++i) pcm[i] = 0.3f * std::sin(static_cast<float>(i) * 0.01f);
+        REQUIRE(audio::write_wav(dir / "long.wav", pcm.data(), frames, 2, 48000).ok());
+        const auto t0 = std::chrono::steady_clock::now();
+        REQUIRE(a->preload("long.wav").ok());
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        REQUIRE(a->clip_level("long.wav"));
+        MESSAGE("10 s stereo clip: decode + level ", ms, " ms, level ", *a->clip_level("long.wav"));
+    }
     std::error_code ec;
     sfs::remove_all(dir, ec);
 }

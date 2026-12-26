@@ -15,10 +15,10 @@
 //   opens): sounds still advance and `render()` pulls mixed frames, which is how tests and servers
 //   run audio deterministically.
 // - Voice management: entity sources and one-shots share a budget of `max_voices` real voices,
-//   ranked by priority, then audibility (volume x bus gain x distance attenuation). Entity sources
-//   that lose, or that are inaudible (below -60 dB), become virtual: silent and not mixed, but
-//   their playhead keeps advancing, so they resume in place with a short fade-in when they win
-//   again. One-shots that lose are faded out (stolen). Every stop caused by the voice manager or
+//   ranked by priority, then audibility (volume x bus gain x distance attenuation x the clip's
+//   measured level, ADR-1235). Entity sources that lose, or that are inaudible (below -60 dB),
+//   become virtual: silent and not mixed, but their playhead keeps advancing, so they resume in
+//   place with a short fade-in when they win again. One-shots that lose are faded out (stolen). Every stop caused by the voice manager or
 //   an instance limit fades over a few milliseconds instead of cutting (no clicks).
 // - Acoustics (ADR-0096): sources with `occlusion` are traced against scene geometry (the segment
 //   query physics installs, see gameplay/queries.hpp) from the listener; each surface between
@@ -127,6 +127,10 @@ struct EngineOptions {
     std::uint32_t channels{2};
     std::uint32_t max_one_shots{64}; // oldest one-shot is faded out when exceeded
     std::uint32_t max_voices{96};    // real (mixed) voices; the rest are virtual or stolen
+    // ADR-1235: rank voices by their clip's measured level too (loudest 50 ms of a decoded clip,
+    // 1 = full-scale sine), so a quiet clip yields to a loud one at the same volume and priority
+    // and a silent one goes virtual. Streamed clips count as 1.
+    bool rank_by_clip_level{true};
     std::uint32_t max_occlusion_rays{64}; // per update, shared round-robin across occluded sources
     float occlusion_smoothing{0.08f};     // seconds (time constant) for occlusion changes
     float zone_smoothing{0.25f};          // seconds for reverb zone / underwater transitions
@@ -281,6 +285,9 @@ public:
     [[nodiscard]] AudioStats stats() const;
     // Decoded clips currently held, largest first (memory profiler, ADR-0565).
     [[nodiscard]] std::vector<ClipMemory> clip_memory() const;
+    // ADR-1235: the level measured for a decoded clip once it has been opened (loudest 50 ms as
+    // RMS x sqrt 2, so a full-scale sine is 1); nullopt for streamed or never-opened clips.
+    [[nodiscard]] std::optional<float> clip_level(std::string_view clip) const;
     [[nodiscard]] AcousticState acoustics() const;
     // Occlusion of an entity source, or nullopt when it has no live voice or occlusion is off.
     [[nodiscard]] std::optional<OcclusionState> occlusion(Entity e) const;
