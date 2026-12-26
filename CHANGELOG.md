@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: the Version Control panel's 5-second status refresh runs on a worker thread, and keeps the history, branch and stash lists unless a ref moved, so large repositories no longer stall the editor every few seconds (ADR-1189).
 - Scripting: the debugger sets table entries. Right-click a local, upvalue or table entry in the Script Debugger's Variables tab to give it a new value from a Luau expression; `gamut debug-adapter` accepts setVariable on table entries too (ADR-1188).
 - Scripting: deprecation warnings. A deprecated library function or Entity method keeps working, but the Script Editor warns where a script names it and the game logs one warning per VM with the script line on its first call (ADR-1187).
 - Core: sampled allocation call stacks. With gamut_alloc_tracking linked, `memory::set_allocation_sampling(bytes)` records the call stack of one allocation per that many bytes per thread, `allocation_sites()` lists them largest first with demangled names, and `add_allocation_sites` puts them in a memory snapshot (ADR-1186).

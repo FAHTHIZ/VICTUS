@@ -11628,3 +11628,27 @@ while the game is stopped.
 **Consequences:** Raw sets bypass proxies built on `__newindex`. Read-only tables (shared
 libraries, Entity method tables) are refused, and entries keyed by tables, functions or
 userdata cannot be named.
+
+### ADR-1189: Background status refresh in Version Control
+
+**Status:** Accepted
+
+**Context:** While the Version Control panel was shown, every 5 s it ran `git status` on the UI
+thread and then cleared every cache, so the next frame also re-ran `git log`, the branch and
+stash lists and any open blame there. On large repositories that was a visible hitch every
+few seconds.
+
+**Decision:** The periodic refresh runs `vcs_status`, the merge check and a ref fingerprint
+(`git rev-parse HEAD` plus `git for-each-ref`) in a `std::async` job, polled each frame like
+pull and push. When it lands, work-tree caches (structural and line diffs, blame, conflict
+blocks) are cleared as before, but history, branches, stashes and commit diffs are kept unless
+the fingerprint or branch changed. The first status and the refresh after an action stay
+synchronous so an action's result shows in the same frame. A result for a project that has
+since closed is dropped.
+
+**Alternatives:** A file watcher on `.git`: platform-specific and noisy during git's own writes.
+Moving every git call to workers: each panel section would need loading states; the periodic
+refresh was the one that ran without the user asking.
+
+**Consequences:** The status shown can be up to one refresh old. Commit, history, diffs, blame
+and stash operations still run on the UI thread when used.

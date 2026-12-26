@@ -5411,6 +5411,17 @@ TEST_CASE("editor: Version Control panel starts git, summarises scene changes, c
     REQUIRE(ed.vcs_commit("New project").ok());
     CHECK(ed.vcs()->files.empty());
 
+    // The periodic refresh reads the status on a worker thread (ADR-1189).
+    REQUIRE(fs::write_text_atomic(root / "notes.txt", "hello\n").ok());
+    ed.begin_vcs_background_refresh();
+    CHECK(ed.vcs_refreshing());
+    REQUIRE(ed.vcs_background_refresh_finished(30000));
+    CHECK_FALSE(ed.vcs_refreshing());
+    CHECK(std::ranges::any_of(ed.vcs()->files, [](const project::VcsFile& f) { return f.path.ends_with("notes.txt"); }));
+    sfs::remove(root / "notes.txt");
+    REQUIRE(ed.vcs_refresh().ok());
+    CHECK(ed.vcs()->files.empty());
+
     // An unsaved edit: commit saves first; the diff names the new entity.
     const std::string scene_file = ed.vcs_scene_path();
     REQUIRE_FALSE(scene_file.empty());
