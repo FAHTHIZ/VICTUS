@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Simulation level of detail (ADR-0165, GAP-09). Entities with a SimulationLod component are put
+// Simulation level of detail (ADR-0165). Entities with a SimulationLod component are put
 // into one of four tiers by their distance to the nearest significance source (entities with
 // SimulationLodSource, otherwise the primary camera). A tier has a tick interval: tier 0 updates
 // every frame, farther tiers every 2nd, 4th, 8th frame by default. Systems that honour LOD (AI

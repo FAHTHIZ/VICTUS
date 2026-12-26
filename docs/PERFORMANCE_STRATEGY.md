@@ -55,7 +55,7 @@ Fixed-frame runs use a fixed script seed (`kFixedRunSeed`, overridable with `--s
 
 The gate runs only where a GPU is required (`GAMUT_REQUIRE_GPU=1`, i.e. the Linux CI lanes on Mesa lavapipe) and reports skipped elsewhere. To update budgets after an intended change, run `ctest --preset dev -R perf_budgets`, read `build/dev/test_output/perf_budgets/measured.json` and edit `budgets.json` in the same commit, explaining why. Frame-time budgets per real device class are not established yet.
 
-## Iteration times (GAP-40)
+## Iteration times
 
 Unity 6.6 makes Fast Enter Play Mode the default, and 6.7 adds a Fast Build Profile. Iteration speed is now something competitors advertise. Gamut measures only the shared cooked cache (ADR-0180). The engine has no timers for the numbers below, so until it does they are measured as wall-clock time from outside the process.
 
@@ -106,4 +106,4 @@ Peak memory of the exported 3D template, run by the desktop player from an ASTC-
 - Peak resident set: 760 MB. The 2D template reaches 208 MB.
 - Peak heap: 337 MB. Of that, 239 MB is lavapipe's own allocations (shader compilation), so the engine's heap at peak is about 100 MB.
 - Most of the rest of the resident set is lavapipe device memory, which a phone GPU would hold in its own allocation.
-- These figures do not predict phone memory use. GPU memory has to be read on a device (GAP-02, GAP-03).
+- These figures do not predict phone memory use. GPU memory has to be read on a device.

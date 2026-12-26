@@ -147,7 +147,7 @@ TEST_CASE("studio tokens: visual language v3 keeps hints, field outlines and amb
     CHECK(ui::contrast_ratio(c[ImGuiCol_Text], c[ImGuiCol_HeaderActive]) >= 7.0f);
 }
 
-TEST_CASE("studio: the high contrast theme keeps every text pair at 7:1 (audit U7, ADR-1066)") {
+TEST_CASE("studio: the high contrast theme keeps every text pair at 7:1 (ADR-1066)") {
     ImGuiStyle st{};
     ui::apply_gamut_theme(st);
     const ImGuiStyle dark = st;
@@ -5170,7 +5170,7 @@ TEST_CASE("studio prefab mode: open a prefab on its own, save it, and go back to
     CHECK_FALSE(ed.editing_prefab());
 }
 
-TEST_CASE("studio: editor-only hide and lock change the viewport, not the scene (audit E2)") {
+TEST_CASE("studio: editor-only hide and lock change the viewport, not the scene") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
@@ -5237,7 +5237,7 @@ TEST_CASE("studio: editor-only hide and lock change the viewport, not the scene 
     CHECK_FALSE(ed.is_editor_hidden(cube));
 }
 
-TEST_CASE("studio: Preferences window changes and remembers every Studio setting (audit S2)") {
+TEST_CASE("studio: Preferences window changes and remembers every Studio setting") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
@@ -5294,7 +5294,7 @@ TEST_CASE("studio: Preferences window changes and remembers every Studio setting
     CHECK(text.value().find("autosave_seconds") == std::string::npos);
 }
 
-TEST_CASE("studio: grid size, spacing and snap steps are settings that persist (ADR-0563, audit E5)") {
+TEST_CASE("studio: grid size, spacing and snap steps are settings that persist (ADR-0563)") {
     using G = editor::Editor::GridSettings;
     // Clamping: spacing in [0.01, 100], at most kMaxGridCells cells per side, NaN falls back.
     G g = editor::Editor::clamp_grid(G{true, 0.0f, 1e9f, true});
@@ -5392,7 +5392,7 @@ TEST_CASE("studio: grid size, spacing and snap steps are settings that persist (
     CHECK(h.ed->gizmo_settings().steps.translate == doctest::Approx(0.5f));
 }
 
-TEST_CASE("studio: Hierarchy search finds objects by component type (audit E6)") {
+TEST_CASE("studio: Hierarchy search finds objects by component type") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
@@ -5436,7 +5436,7 @@ TEST_CASE("studio: Hierarchy search finds objects by component type (audit E6)")
     ed.set_hierarchy_filter("");
 }
 
-TEST_CASE("studio: game view sizes letterbox or render a fixed resolution (audit E8)") {
+TEST_CASE("studio: game view sizes letterbox or render a fixed resolution") {
     using editor::fit_game_view, editor::kGameViewSizes;
     // Pure fitting: no GPU needed.
     const auto free = fit_game_view(kGameViewSizes[0], 800, 600);
@@ -5557,7 +5557,7 @@ TEST_CASE("studio: device simulator renders device pixels, turns and passes safe
     CHECK(text.value().find("device_frame") != std::string::npos);
 }
 
-TEST_CASE("studio: Console command line runs commands and changes console variables (audit C6)") {
+TEST_CASE("studio: Console command line runs commands and changes console variables") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
@@ -6165,7 +6165,7 @@ TEST_CASE("studio controller graph: copy, paste and duplicate states (ADR-0985)"
     h.frames(1);
 }
 
-TEST_CASE("studio animation: Clip Keys adds bone key layers that a re-import bakes (ADR-1070, audit A1)") {
+TEST_CASE("studio animation: Clip Keys adds bone key layers that a re-import bakes (ADR-1070)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
@@ -6274,7 +6274,7 @@ TEST_CASE("studio animation: the Retargeting section maps a clip source's bones 
     CHECK(s.world().get<animation::AnimatorComponent>(robot)->clip_source.is_nil());
 }
 
-TEST_CASE("studio workspace: the Window menu lists every panel exactly once (audit U3)") {
+TEST_CASE("studio workspace: the Window menu lists every panel exactly once") {
     std::vector<int> seen(static_cast<std::size_t>(editor::Panel::Count), 0);
     for (const auto& g : editor::Editor::window_menu_groups())
         for (const editor::Panel p : g.panels) ++seen[static_cast<std::size_t>(p)];

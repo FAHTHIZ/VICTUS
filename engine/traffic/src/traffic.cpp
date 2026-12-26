@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Traffic (ADR-0167, GAP-22). See traffic.hpp for the model and file format.
+// Traffic (ADR-0167). See traffic.hpp for the model and file format.
 #include "gamut/traffic/traffic.hpp"
 
 #include "gamut/core/fs.hpp"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Heightmap import and export (Studio gap audit T1): 16-bit and 8-bit grayscale PNG and raw
+// Heightmap import and export: 16-bit and 8-bit grayscale PNG and raw
 // little-endian 16-bit (.r16/.raw), the formats World Machine, Gaea, Houdini, Unity and Unreal
 // exchange. Untrusted input: sizes are checked before decoding and every decoder error is reported.
 #include "gamut/terrain/terrain.hpp"

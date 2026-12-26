@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Studio shortcut map (ADR-0582, audit E3): chord text, defaults, conflicts and preferences JSON.
+// Studio shortcut map (ADR-0582): chord text, defaults, conflicts and preferences JSON.
 #include "doctest.h"
 #include "gamut/editor/shortcuts.hpp"
 

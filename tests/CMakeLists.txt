@@ -728,7 +728,7 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME gamut_release_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release_tests.py)
         set_tests_properties(gamut_release_tools PROPERTIES LABELS "tools")
     endif()
-    # Documentation drift (GAP-42): module map, ADR numbering, ADR citations in CHANGELOG.md.
+    # Documentation drift: module map, ADR numbering, ADR citations in CHANGELOG.md.
     if(EXISTS ${PROJECT_SOURCE_DIR}/tools/lint/check_docs.py AND EXISTS ${PROJECT_SOURCE_DIR}/docs)
         add_test(NAME gamut_docs_lint COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/lint/check_docs.py ${PROJECT_SOURCE_DIR})
         set_tests_properties(gamut_docs_lint PROPERTIES LABELS "tools")

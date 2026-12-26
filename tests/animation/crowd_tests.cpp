@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Crowd animation (ADR-0200, GAP-10): baked skin palettes match per-frame pose evaluation,
+// Crowd animation (ADR-0200): baked skin palettes match per-frame pose evaluation,
 // frame lookup wraps and clamps, bad inputs are refused, agents advance and serialize.
 #include "gamut/animation/crowd.hpp"
 #include "gamut/core/json.hpp"

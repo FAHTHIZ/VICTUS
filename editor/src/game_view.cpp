@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Game view sizes (audit E8, ADR-0511): while playing, the viewport can letterbox to an aspect
+// Game view sizes (ADR-0511): while playing, the viewport can letterbox to an aspect
 // ratio or render a fixed resolution scaled to fit, so a phone-portrait or 4K layout can be
 // checked without exporting. Edit mode always fills the panel. Device sizes (ADR-1155) add an
 // orientation, the device frame over the image and simulated safe insets for the game UI.

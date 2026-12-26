@@ -3,7 +3,7 @@
 // and the Material Editor window, which edits one material file with live viewport feedback.
 // Material files are project assets, not scene data: their edits are saved to disk directly and are
 // not part of scene undo (like prefab files). The Material Editor keeps its own undo history of
-// saved states instead (audit E13, ADR-0514).
+// saved states instead (ADR-0514).
 #include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 

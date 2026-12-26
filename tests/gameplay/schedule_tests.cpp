@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Simulation schedule (ADR-0165, GAP-09): system ordering constraints, cycle reporting, per-system
+// Simulation schedule (ADR-0165): system ordering constraints, cycle reporting, per-system
 // intervals with exact accumulated time, and simulation LOD tiers with hysteresis, staggering and
 // conserved per-entity time.
 #include "gamut/core/jobs.hpp"

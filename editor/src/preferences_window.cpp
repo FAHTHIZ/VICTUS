@@ -1,4 +1,4 @@
-// Edit > Preferences (audit S2, ADR-0510): every per-user Studio setting in one window. Each change
+// Edit > Preferences (ADR-0510): every per-user Studio setting in one window. Each change
 // is saved to studio_preferences.json right away through the same setters the menus use.
 #include "gamut/assets/blend_import.hpp"
 #include "gamut/editor/editor.hpp"

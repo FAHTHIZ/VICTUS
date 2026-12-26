@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// One-click GPU capture in Studio (ADR-0979, audit D8): a RenderDoc bar at the top of the Frame
+// One-click GPU capture in Studio (ADR-0979): a RenderDoc bar at the top of the Frame
 // Debugger, Window > Capture GPU Frame, and the `gpu_capture` console command. RenderDoc is
 // connected by main.cpp before the GPU device exists; this file only drives it.
 #include "gamut/editor/editor.hpp"

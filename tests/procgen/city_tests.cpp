@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Procedural city (ADR-0202, GAP-20): layout, meshes, scene build, traffic and pedestrians.
+// Procedural city (ADR-0202): layout, meshes, scene build, traffic and pedestrians.
 #include "gamut/procgen/city.hpp"
 
 #include "gamut/animation/crowd.hpp"

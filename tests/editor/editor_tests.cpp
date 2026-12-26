@@ -1501,7 +1501,7 @@ TEST_CASE("editor: materials are created from a selection, edited, assigned with
     h.frames(2);
 }
 
-TEST_CASE("editor: Material Editor previews the material on a shape under a lighting preset (audit R5, ADR-1060)") {
+TEST_CASE("editor: Material Editor previews the material on a shape under a lighting preset (ADR-1060)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
@@ -1566,7 +1566,7 @@ TEST_CASE("editor: Material Editor previews the material on a shape under a ligh
     ed.set_material_preview(Shape::Sphere, Light::Studio);
 }
 
-TEST_CASE("editor: Material Editor edits have their own undo and redo (audit E13)") {
+TEST_CASE("editor: Material Editor edits have their own undo and redo") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
@@ -4582,7 +4582,7 @@ TEST_CASE("editor: effect preview scrubs deterministically to any time (ADR-0485
     CHECK(json::stringify(s.save(), false) == saved_before);
 }
 
-TEST_CASE("editor: Play > Step Frame and Time Scale (audit E9)") {
+TEST_CASE("editor: Play > Step Frame and Time Scale") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
@@ -4635,7 +4635,7 @@ TEST_CASE("editor: Play > Step Frame and Time Scale (audit E9)") {
     h.frames(1);
 }
 
-TEST_CASE("editor: Play > Language and pseudo-localization (ADR-0561, audit S4)") {
+TEST_CASE("editor: Play > Language and pseudo-localization (ADR-0561)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
@@ -4779,7 +4779,7 @@ TEST_CASE("editor: String Tables export one language as PO / XLIFF and import it
     CHECK(checked);
 }
 
-TEST_CASE("editor: String Tables window edits translations with undo (ADR-0562, audit S3)") {
+TEST_CASE("editor: String Tables window edits translations with undo (ADR-0562)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
@@ -4875,7 +4875,7 @@ TEST_CASE("editor: String Tables window edits translations with undo (ADR-0562, 
     h.frames(1);
 }
 
-TEST_CASE("editor: copy, paste and reset component values (audit E4)") {
+TEST_CASE("editor: copy, paste and reset component values") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
@@ -4947,7 +4947,7 @@ TEST_CASE("editor: copy, paste and reset component values (audit E4)") {
     h.frames(2);
 }
 
-TEST_CASE("editor: terrain heightmap import and export round trip with undo (audit T1)") {
+TEST_CASE("editor: terrain heightmap import and export round trip with undo") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
@@ -5373,7 +5373,7 @@ TEST_CASE("editor: Gameplay panel edits game rules, tags and attributes in undo 
     CHECK(std::string_view(editor::panel_title(editor::Panel::Gameplay)) == "Gameplay");
 }
 
-TEST_CASE("editor: Version Control panel starts git, summarises scene changes, commits, pulls and discards (ADR-0580, audit V1)") {
+TEST_CASE("editor: Version Control panel starts git, summarises scene changes, commits, pulls and discards (ADR-0580)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     if (!process::find_executable("git")) {
         MESSAGE("git not on PATH; skipped");
@@ -5652,7 +5652,7 @@ TEST_CASE("editor: Version Control pushes, switches and creates branches, shows 
     h.frames(1);
 }
 
-TEST_CASE("editor: Frame Debugger lists the viewport's render passes and captures a pass's colour target (ADR-0581, audit D2)") {
+TEST_CASE("editor: Frame Debugger lists the viewport's render passes and captures a pass's colour target (ADR-0581)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
@@ -5755,7 +5755,7 @@ TEST_CASE("editor: Frame Debugger lists each pass's draws and steps through them
     CHECK(ed.frame_draws().draws.empty());
 }
 
-TEST_CASE("editor: keyboard shortcuts can be rebound, recorded, conflict-checked and persist (ADR-0582, audit E3)") {
+TEST_CASE("editor: keyboard shortcuts can be rebound, recorded, conflict-checked and persist (ADR-0582)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
@@ -5831,7 +5831,7 @@ TEST_CASE("editor: keyboard shortcuts can be rebound, recorded, conflict-checked
     CHECK(ed.shortcuts().label(editor::ShortcutAction::GizmoScale) == "R");
 }
 
-TEST_CASE("editor: Play > Play From Here starts with the player at the camera target (audit E9)") {
+TEST_CASE("editor: Play > Play From Here starts with the player at the camera target") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
@@ -5928,7 +5928,7 @@ TEST_CASE("editor: failing project tests show in Problems until they pass (ADR-1
     CHECK(ed.test_problems().empty());
 }
 
-TEST_CASE("editor: Test Runner runs gamut test --json and streams results (ADR-0850, audit D4/C7)") {
+TEST_CASE("editor: Test Runner runs gamut test --json and streams results (ADR-0850)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());

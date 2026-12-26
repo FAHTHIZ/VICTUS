@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Traffic (ADR-0167, GAP-22): road networks, lane graphs, signals and IDM agents.
+// Traffic (ADR-0167): road networks, lane graphs, signals and IDM agents.
 #include "gamut/traffic/traffic.hpp"
 
 #include "gamut/gameplay/framework.hpp"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Material Editor preview (audit R5, ADR-1060): the open material on a sphere, cube, plane or
+// Material Editor preview (ADR-1060): the open material on a sphere, cube, plane or
 // cylinder under a studio, daylight or night lighting preset, in a private scene and view, like
 // the material preview of Unity's Inspector or Unreal's Material Editor viewport. Drag turns the
 // camera. It re-renders only when the material is saved (every committed edit) or the shape,

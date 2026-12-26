@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Version Control panel (ADR-0580, audit V1): the project's git status in Studio. Changed files
+// Version Control panel (ADR-0580): the project's git status in Studio. Changed files
 // with their status, a structural summary of what changed in a scene or asset since the last
 // commit (entities added, removed and edited, by name; scene::diff_documents), commit of the
 // checked files, a fast-forward-only pull in the background, discard with confirmation, and
 // one-click set-up of git and of the Gamut scene merge driver (ADR-0578). It runs the `git`
-// program; credentials stay with git. File Locks (ADR-0608, audit V4) lists, takes and releases
+// program; credentials stay with git. File Locks (ADR-0608) lists, takes and releases
 // Git LFS locks so two people do not edit the same texture or model; the server calls run in the
 // background and changed files locked by someone else are marked.
 #include "gamut/editor/editor.hpp"

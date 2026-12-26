@@ -1,4 +1,4 @@
-// Prefab mode (ADR-0577, Studio gap audit E1): a prefab opened on its own. The scene being
+// Prefab mode (ADR-0577): a prefab opened on its own. The scene being
 // edited is set aside with its undo history, selection and camera; the stage scene holds one
 // instance of the prefab plus copies of the scene's camera, sun and environment for context.
 // Save writes the instance back with apply_instance, so nested prefabs and variants keep their

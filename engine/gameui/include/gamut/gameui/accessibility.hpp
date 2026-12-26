@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Game accessibility kit (ADR-0609, audit U6): player-facing options that every game built on the
+// Game accessibility kit (ADR-0609): player-facing options that every game built on the
 // in-game UI gets without extra work.
 //
 // - Text scale: every UiText and text field draws `text_scale` times larger (0.5..3).

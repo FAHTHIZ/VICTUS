@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// String Tables window (ADR-0562, audit S3): every key of every assets/localization/*.vstrings
+// String Tables window (ADR-0562): every key of every assets/localization/*.vstrings
 // side by side, with missing translations marked. Edits rewrite the files at once through
 // gameui::set_table_string (layout kept), so hot reload carries them into Play, and each edit is
 // one step of the window's own undo history.

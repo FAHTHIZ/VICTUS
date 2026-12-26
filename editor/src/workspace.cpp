@@ -715,7 +715,7 @@ std::string Editor::panel_hint_for_user(Panel p) const {
 }
 
 std::span<const Editor::WindowMenuGroup> Editor::window_menu_groups() {
-    // Every panel is here, so any panel is two clicks away (Window, then the panel; audit U3).
+    // Every panel is here, so any panel is two clicks away (Window, then the panel).
     static const WindowMenuGroup groups[] = {
         {"Panels", {Panel::Viewport, Panel::Hierarchy, Panel::Inspector, Panel::Assets, Panel::Console, Panel::Problems, Panel::FindInFiles}},
         {"Content", {Panel::Place, Panel::AssetStore, Panel::ImportQueue, Panel::AssetAudit, Panel::ReferenceViewer}},

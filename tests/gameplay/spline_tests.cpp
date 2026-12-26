@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Splines and spline followers (ADR-0596, audit T5).
+// Splines and spline followers (ADR-0596).
 #include "gamut/gameplay/gameplay.hpp"
 #include "gamut/gameplay/spline.hpp"
 #include "gamut/scene/reflect.hpp"

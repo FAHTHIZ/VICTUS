@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Extra viewports and Quad View (audit E7, ADR-1065): up to three more views of the open scene
+// Extra viewports and Quad View (ADR-1065): up to three more views of the open scene
 // next to the main Viewport, each with its own camera (perspective or one of the six
 // orthographic sides), like Unreal's four-pane layout, Unity's several Scene views or Godot's
 // 2/3/4-viewport split. Each view has a private SceneView (its own temporal history and
