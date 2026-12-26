@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: File > Open Recent lists the project's last ten scenes, and opening a scene with unsaved edits now asks to save them first (ADR-1214).
 - Studio: prefab mode saves the root's Transform; new instances start from it and placed instances keep their own (ADR-1213).
 - Studio: notifications can carry a button; exports, diagnostics bundles, profiler traces, memory snapshots and heightmap exports offer Show in Folder (ADR-1212).
 - Studio: every project remembers its own open panels, layout preset and docking in `.gamut/workspace.json` (ADR-1211).

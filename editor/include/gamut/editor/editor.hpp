@@ -745,6 +745,13 @@ public:
     bool capture_from(const gameplay::InputSource& input);
 
     // ---- scenes ----
+    // Scenes opened or saved in this project, newest first, at most 10 (ADR-1214); kept in the
+    // project's .gamut/workspace.json for File > Open Recent and the command search.
+    [[nodiscard]] const std::vector<std::string>& recent_scenes() const noexcept { return recent_scenes_; }
+    // Opens a scene from the menus: with unsaved scene edits it asks Save / Don't Save / Cancel
+    // first (true when it is waiting for that answer).
+    bool request_open_scene(std::string path);
+    [[nodiscard]] bool open_scene_pending() const noexcept { return pending_action_ == Pending::OpenScene; }
     [[nodiscard]] Status open_scene(std::string_view relative_path);
     [[nodiscard]] Status save_scene();
     [[nodiscard]] Status save_scene_as(std::string_view relative_path);
@@ -3201,6 +3208,9 @@ private:
     // and restored when it opens (projects without one keep the Studio-wide workspace).
     void save_project_workspace() const;
     bool load_project_workspace();
+    void note_recent_scene(const std::string& path);
+    std::vector<std::string> recent_scenes_;
+    bool recent_scenes_dirty_{false};
     void save_extra_viewports() const;
     MaterialPreviewShape material_preview_shape_{MaterialPreviewShape::Sphere};
     MaterialPreviewLight material_preview_light_{MaterialPreviewLight::Studio};
@@ -3695,9 +3705,10 @@ private:
     void draw_launcher_learn();
 
     // modals
-    enum class Pending : std::uint8_t { None, Quit, CloseProject, OpenRecent };
+    enum class Pending : std::uint8_t { None, Quit, CloseProject, OpenRecent, OpenScene };
     Pending pending_action_{Pending::None};
     fs::Path pending_path_;
+    std::string pending_scene_; // Pending::OpenScene
     bool quit_confirmed_{false};
     bool show_save_as_{false};
     std::string save_as_path_;

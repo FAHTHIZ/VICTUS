@@ -148,6 +148,10 @@ Editor::Editor(render::GpuContext& gpu, ui::UiContext& ui, platform::Platform* p
 Editor::~Editor() {
     finish_startup(); // a normal quit is a finished start
     save_project_workspace(); // ADR-1211
+    if (pending_action_ == Pending::OpenScene) pending_action_ = Pending::None; // its scene goes with the project
+    pending_scene_.clear();
+    recent_scenes_.clear();
+    recent_scenes_dirty_ = false;
     if (check_future_.valid()) check_future_.wait();
     if (export_future_.valid()) export_future_.wait();
     if (bundle_future_.valid()) bundle_future_.wait();
@@ -573,8 +577,19 @@ Status Editor::open_scene(std::string_view rel) {
     auto s = std::make_unique<Scene>();
     GAMUT_TRY_STATUS(s->load_file(*path));
     set_scene(std::move(s), std::string(rel));
+    note_recent_scene(scene_path_);
     check_recovery();
     return {};
+}
+
+bool Editor::request_open_scene(std::string path) {
+    if (dirty() && play_state_ == PlayState::Editing) {
+        pending_scene_ = std::move(path);
+        pending_action_ = Pending::OpenScene;
+        return true;
+    }
+    if (auto st = open_scene(path); !st.ok()) notify(st.error().message, true);
+    return false;
 }
 
 Status Editor::save_scene() {
@@ -596,6 +611,7 @@ Status Editor::save_scene() {
     autosave_written_ = false;
     update_title();
     notify("Saved " + scene_path_);
+    note_recent_scene(scene_path_);
     complete_guide_step(GuideStep::Save);
     if (!safe_mode_) check_project();
     return {};

@@ -6973,3 +6973,41 @@ TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)"
     h.frames(2);
     CHECK(h.ed->panel_open(editor::Panel::Console));
 }
+
+TEST_CASE("studio: File > Open Recent lists this project's scenes and asks before dropping edits (ADR-1214)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Recent", "Recent", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    const std::string first = ed.scene_path();
+    REQUIRE_FALSE(first.empty());
+    REQUIRE(ed.save_scene_as("scenes/second").ok());
+    REQUIRE(ed.recent_scenes().size() >= 1);
+    CHECK(ed.recent_scenes().front() == "scenes/second.vscene");
+
+    // Opening the first scene again moves it to the top without a duplicate.
+    CHECK_FALSE(ed.request_open_scene(first));
+    CHECK(ed.scene_path() == first);
+    REQUIRE(ed.recent_scenes().size() == 2);
+    CHECK(ed.recent_scenes()[0] == first);
+    CHECK(ed.recent_scenes()[1] == "scenes/second.vscene");
+
+    // With unsaved edits the menus ask first instead of dropping them.
+    (void)ed.create_entity(editor::Primitive::Cube);
+    REQUIRE(ed.dirty());
+    CHECK(ed.request_open_scene("scenes/second.vscene"));
+    CHECK(ed.open_scene_pending());
+    CHECK(ed.scene_path() == first);
+    h.frames(2); // the Unsaved Changes prompt draws
+
+    // The list belongs to the project and survives closing and reopening it.
+    ed.undo();
+    h.frames(1);
+    ed.close_project();
+    REQUIRE(ed.open_project(h.dir / "Recent").ok());
+    h.frames(2);
+    REQUIRE(ed.recent_scenes().size() == 2);
+    CHECK(ed.recent_scenes()[1] == "scenes/second.vscene");
+}
