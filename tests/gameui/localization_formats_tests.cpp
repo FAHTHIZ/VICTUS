@@ -400,3 +400,26 @@ TEST_CASE("localization: rename_table_key moves a key, its plural forms and its 
     REQUIRE(blank);
     CHECK(blank->empty());
 }
+
+TEST_CASE("strings xliff: inline codes that stand for placeholders are kept (ADR-1173)") {
+    auto v12 = parse_strings_xliff(
+        R"(<xliff version="1.2"><file source-language="en" target-language="de"><body>
+        <trans-unit id="a"><source>x</source><target><x id="1" equiv-text="{count}"/> Münzen</target></trans-unit>
+        <trans-unit id="b"><source>x</source><target>Hallo <ph id="1">{name}</ph><ph id="2">&lt;br/&gt;</ph>!</target></trans-unit>
+        <trans-unit id="c"><source>x</source><target><bpt id="1">&lt;b&gt;</bpt>fett<ept id="1">&lt;/b&gt;</ept> <x id="2"/>%s</target></trans-unit>
+        <trans-unit id="d"><source>x</source><target><ph id="1">{a}{b}</ph>.</target></trans-unit>
+        </body></file></xliff>)");
+    REQUIRE(v12);
+    CHECK(value(*v12, "a") == "{count} Münzen");
+    CHECK(value(*v12, "b") == "Hallo {name}!");          // the <br/> code is dropped
+    CHECK(value(*v12, "c") == "fett %s");                // markup and a bare <x/> are dropped
+    CHECK(value(*v12, "d") == ".");                      // not one placeholder
+    auto v20 = parse_strings_xliff(
+        R"(<xliff version="2.0" srcLang="en" trgLang="fr"><file id="f">
+        <unit id="a"><segment><source>x</source><target><ph id="1" equiv="{count}" disp="{count}"/> pièces</target></segment></unit>
+        <unit id="b"><segment><source>x</source><target><ph id="1" disp="{who}"/> <pc id="2">gagne</pc></target></segment></unit>
+        </file></xliff>)");
+    REQUIRE(v20);
+    CHECK(value(*v20, "a") == "{count} pièces");
+    CHECK(value(*v20, "b") == "{who} gagne");
+}

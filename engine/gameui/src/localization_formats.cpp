@@ -629,8 +629,26 @@ private:
     }
 };
 
+// A Gamut placeholder ("{count}") kept by an inline code element (ADR-1173): tools turn
+// placeholders into <ph>{count}</ph>, <x equiv-text="{count}"/> (1.2) or <ph equiv="{count}"
+// disp="{count}"/> (2.0). Returns the placeholder, or nothing for other markup (<b>, %s).
+std::optional<std::string> inline_placeholder(const XmlNode& c) {
+    auto placeholder = [](std::string_view v) {
+        if (v.size() < 3 || v.front() != '{' || v.back() != '}') return false;
+        return v.substr(1, v.size() - 2).find_first_of("{}") == std::string_view::npos;
+    };
+    for (const char* a : {"equiv-text", "equiv", "disp"})
+        if (const std::string* v = c.attr(a); v && placeholder(*v)) return *v;
+    std::string code; // 1.2 <ph>/<it>/<bpt>/<ept> hold the native code as text
+    for (long o : c.order)
+        if (o < 0) code += c.chunks[static_cast<std::size_t>(-o - 1)];
+    if (placeholder(code)) return code;
+    return std::nullopt;
+}
+
 // Text of an XLIFF <source>/<target>: character data plus the text of inline elements (<g>,
-// <mrk>, <pc>, <ph> native code is skipped: it is markup, not translatable text).
+// <mrk>, <pc>). Inline codes (<ph>, <x>, ...) are markup, not translatable text, and are
+// dropped unless they stand for a Gamut placeholder.
 void inline_text(const XmlNode& n, std::string& out) {
     for (long o : n.order) {
         if (o < 0) {
@@ -639,8 +657,11 @@ void inline_text(const XmlNode& n, std::string& out) {
         }
         const XmlNode& c = *n.children[static_cast<std::size_t>(o)];
         if (c.name == "ph" || c.name == "x" || c.name == "bx" || c.name == "ex" || c.name == "bpt" || c.name == "ept" ||
-            c.name == "it" || c.name == "sc" || c.name == "ec" || c.name == "sub")
+            c.name == "it" || c.name == "sc" || c.name == "ec" || c.name == "sub") {
+            if (c.name != "sub")
+                if (auto ph = inline_placeholder(c)) out += *ph;
             continue;
+        }
         inline_text(c, out);
     }
 }
