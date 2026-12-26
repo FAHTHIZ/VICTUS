@@ -6047,7 +6047,6 @@ TEST_CASE("studio debugging: one-click RenderDoc capture from the Frame Debugger
     h.ed->set_gpu_capture(nullptr);
 }
 
-#if !defined(_WIN32)
 TEST_CASE("studio controller graph: copy, paste and duplicate states (ADR-0985)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
