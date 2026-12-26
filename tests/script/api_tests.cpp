@@ -227,6 +227,34 @@ TEST_CASE("script api: Luau definitions declare every global, member and Entity 
     CHECK_FALSE(script::luau_definitions(json::Value::object()).ok());
 }
 
+TEST_CASE("script api: deprecated Entity properties warn in analysis and once per VM when read or written (ADR-1195)") {
+    script::detail::ScopedApiDeprecations scoped({{"Entity.name", "1.4", "Entity:get_name", ""}});
+    auto doc = script::describe_api();
+    REQUIRE(doc);
+    auto api = script::api_symbols(*doc);
+    REQUIRE(api);
+    const auto a = script::analyze_script("local function f(e)\n  e.name = 'x'\n  return e.name, string.len('a'), json.name\nend\nreturn f\n", *api);
+    const auto count = std::ranges::count_if(a.diagnostics, [](const script::ScriptDiagnostic& d) { return d.deprecated; });
+    CHECK(count == 2); // lines 2 and 3; not the library member json.name
+    CHECK(std::ranges::any_of(a.diagnostics, [](const script::ScriptDiagnostic& d) {
+        return d.deprecated && d.line == 2 && d.message.find("Entity.name is deprecated since API 1.4; use Entity:get_name instead") != std::string::npos;
+    }));
+
+    auto sink = std::make_shared<log::RingSink>();
+    log::logger().add_sink(sink);
+    scene::Scene s;
+    (void)s.create("Hero");
+    auto host = script::ScriptHost::create({});
+    REQUIRE(host);
+    auto r = (*host)->eval("local h = scene.find('Hero')\nh.name = 'Hero2'\nreturn h.name .. h.name", &s);
+    log::logger().remove_sink(sink);
+    REQUIRE(r);
+    CHECK(r->as_string() == "Hero2Hero2");
+    const auto records = sink->snapshot();
+    CHECK(std::ranges::count_if(records, [](const log::Record& x) { return x.message.find("Entity.name is deprecated") != std::string::npos; }) == 1);
+    CHECK(std::ranges::any_of(records, [](const log::Record& x) { return x.message.find(":2: Entity.name is deprecated") != std::string::npos; }));
+}
+
 TEST_CASE("script api: deprecated symbols warn in analysis and once per VM at run time") {
     CHECK(script::deprecation_message({"scene.find", "1.3", "scene.get", "faster"}) ==
           "scene.find is deprecated since API 1.3; use scene.get instead (faster)");

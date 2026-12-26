@@ -462,6 +462,38 @@ std::vector<EntityProperty> entity_properties() {
     return out;
 }
 
+namespace {
+// Entity properties are not functions, so they cannot be wrapped like deprecated methods: the
+// first read or write in a VM logs instead (ADR-1195). The registry remembers which have warned.
+void warn_if_deprecated_property(lua_State* L, const char* key) {
+    const auto& list = api_deprecations();
+    if (list.empty()) return;
+    const std::string symbol = std::string("Entity.") + key;
+    for (const ApiDeprecation& d : list) {
+        if (d.symbol != symbol) continue;
+        lua_getfield(L, LUA_REGISTRYINDEX, "gamut.deprecated_properties");
+        if (lua_isnil(L, -1)) {
+            lua_pop(L, 1);
+            lua_newtable(L);
+            lua_pushvalue(L, -1);
+            lua_setfield(L, LUA_REGISTRYINDEX, "gamut.deprecated_properties");
+        }
+        lua_getfield(L, -1, key);
+        const bool warned = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 1);
+        if (!warned) {
+            lua_pushboolean(L, 1);
+            lua_setfield(L, -2, key);
+            luaL_where(L, 1);
+            GAMUT_LOG_WARN("script", "{}{}", lua_tostring(L, -1), deprecation_message(d));
+            lua_pop(L, 1);
+        }
+        lua_pop(L, 1);
+        return;
+    }
+}
+} // namespace
+
 int entity_index(lua_State* L) {
     const Entity e = check_entity(L, 1);
     const char* key = luaL_checkstring(L, 2);
@@ -479,6 +511,7 @@ int entity_index(lua_State* L) {
     if (!alive) luaL_error(L, "entity was destroyed (reading '%s')", key);
     const auto* p = find_property(key);
     if (!p) luaL_error(L, "Entity has no member '%s'", key);
+    warn_if_deprecated_property(L, key);
     p->get(L, s, e);
     return 1;
 }
@@ -490,6 +523,7 @@ int entity_newindex(lua_State* L) {
     const char* key = luaL_checkstring(L, 2);
     const auto* p = find_property(key);
     if (!p || !p->set) luaL_error(L, "Entity member '%s' is read-only or unknown", key);
+    warn_if_deprecated_property(L, key);
     p->set(L, s, e, 3);
     return 0;
 }

@@ -200,6 +200,10 @@ public:
         if (node->op == ':')
             if (const ApiDeprecation* d = deprecated(std::string("Entity:") + node->index.value)) warn(node->indexLocation, deprecation_message(*d), true);
         auto* g = node->expr->as<Luau::AstExprGlobal>();
+        // x.old_property, read or assigned (ADR-1195): as for methods the receiver's type is
+        // unknown, so any field of that name warns unless it is a library member.
+        if (node->op == '.' && !(g && (api_.libraries.contains(g->name.value) || find_std_lib(g->name.value))))
+            if (const ApiDeprecation* d = deprecated(std::string("Entity.") + node->index.value)) warn(node->indexLocation, deprecation_message(*d), true);
         if (!g) return true;
         const std::string lib = g->name.value;
         if (assigned_globals.contains(lib)) return true; // the script replaced or extended it
