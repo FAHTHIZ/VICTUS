@@ -5,6 +5,7 @@
 #pragma once
 #include "gamut/core/cvar.hpp"
 #include "gamut/core/text_search.hpp"
+#include "gamut/core/text_diff.hpp"
 #include "gamut/core/profiler.hpp"
 #include "gamut/render/render_graph.hpp"
 #include "gamut/editor/shortcuts.hpp"
@@ -2826,6 +2827,9 @@ public:
     [[nodiscard]] std::vector<VersionedFile> versioned_files() const;
     [[nodiscard]] std::vector<SceneVersion> file_versions(std::string_view file) const;
     [[nodiscard]] Status restore_file_version(std::string_view file, std::uint32_t generation);
+    // Line changes from saved version `generation` of `file` to the file as saved now (ADR-1176),
+    // for Previous Versions' Compare. Unsaved edits in the open scene are not included.
+    [[nodiscard]] Result<text_diff::Diff> file_version_diff(std::string_view file, std::uint32_t generation) const;
     // Opens Previous Versions on `file` (empty: the open scene).
     void open_file_versions(std::string file) {
         versions_file_ = std::move(file);
@@ -3644,6 +3648,9 @@ private:
     bool show_trash_{false};
     bool show_scene_versions_{false};
     std::string versions_file_; // the file Previous Versions shows (empty: the open scene)
+    std::string versions_compare_file_; // Compare in Previous Versions (ADR-1176): file and version shown
+    std::uint32_t versions_compare_{0};
+    std::optional<Result<text_diff::Diff>> versions_diff_; // cached for the pair above
     void draw_scene_versions();
     bool confirm_empty_trash_{false};
     Uuid asset_focus_;

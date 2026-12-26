@@ -41,6 +41,7 @@ gamut_add_module(core
         src/process.cpp
         src/profiler.cpp
         src/text_search.cpp
+        src/text_diff.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/build_info.cpp
     DEPS Threads::Threads ${CMAKE_DL_LIBS}
     PRIVATE_DEPS gamut_zstd gamut_monocypher)
