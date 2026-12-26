@@ -2120,6 +2120,10 @@ public:
     // ADR-1182: rename a local branch, and stash changes away / apply / pop / drop them (stash and
     // apply are refused with unsaved scene edits or during Play; the open scene reopens).
     Status vcs_rename_branch(std::string_view from, std::string_view to);
+    // ADR-1184: remote branches without a local one, and checking one out as a tracking branch
+    // (refused like vcs_switch_branch; the open scene reopens).
+    [[nodiscard]] const std::vector<std::string>& vcs_remote_only_branches();
+    Status vcs_checkout_remote_branch(std::string_view remote_branch);
     // ADR-1183: files a commit changed (or that differ from `base`) and one file's line changes;
     // cached until the next refresh.
     [[nodiscard]] Result<std::vector<project::VcsCommitFile>> vcs_commit_files(std::string_view commit, std::string_view base = {});
@@ -3445,6 +3449,7 @@ private:
     std::vector<project::VcsBranch> vcs_branches_;
     bool vcs_branches_loaded_{false};
     std::vector<project::VcsStash> vcs_stashes_;
+    std::vector<std::string> vcs_remote_branches_;
     bool vcs_stashes_loaded_{false};
     std::map<std::string, std::vector<project::VcsCommitFile>> vcs_commit_files_;
     std::map<std::string, project::LineDiff> vcs_commit_diffs_;
