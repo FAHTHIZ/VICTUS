@@ -501,3 +501,62 @@ TEST_CASE("dialogue: old screenplays keep their meaning and bad nesting is an er
     CHECK(strings[0].id == "a");
     CHECK(strings[1].id == "n");
 }
+
+TEST_CASE("dialogue: assign_dialogue_ids tags lines and choices without an id (ADR-1175)") {
+    const std::string src = "// The gate\r\n"
+                            "Narrator: It is night.\r\n"
+                            "# halt\n"
+                            "Guard (angry): Halt! // shouted\n"
+                            "Guard: Who goes there? #id=gate.halt.1\n"
+                            "* I'm a traveller. -> friendly\n"
+                            "* [if has_pass] Show room #2. -> pass  <<set showed = true>>\n"
+                            "* Leave. #voice=vo/leave.ogg\n"
+                            "  Guard: Off you go.\n"
+                            "-> END\n"
+                            "# friendly\n"
+                            "Guard: Welcome, {player}. See https://example.com\n"
+                            "-> END\n"
+                            "# pass\n"
+                            "<<wait 1>>\n"
+                            "-> END";
+    auto r = assign_dialogue_ids(src, "gate");
+    if (!r) MESSAGE(r.error().message);
+    REQUIRE(r);
+    std::vector<std::string> ids;
+    for (const auto& a : r->added) ids.push_back(a.id);
+    CHECK(ids == std::vector<std::string>{"gate.start.1", "gate.halt.2", "gate.halt.3", "gate.halt.4", "gate.halt.5",
+                                          "gate.halt.6", "gate.friendly.1"});
+    CHECK(r->text.find("Narrator: It is night. #id=gate.start.1\r\n") != std::string::npos);
+    CHECK(r->text.find("Guard (angry): Halt! #id=gate.halt.2 // shouted\n") != std::string::npos);
+    CHECK(r->text.find("Guard: Who goes there? #id=gate.halt.1\n") != std::string::npos); // kept, and skipped
+    CHECK(r->text.find("* I'm a traveller. #id=gate.halt.3 -> friendly\n") != std::string::npos);
+    CHECK(r->text.find("* [if has_pass] Show room #2. #id=gate.halt.4 -> pass  <<set showed = true>>\n") != std::string::npos);
+    CHECK(r->text.find("* Leave. #voice=vo/leave.ogg #id=gate.halt.5\n") != std::string::npos);
+    CHECK(r->text.find("  Guard: Off you go. #id=gate.halt.6\n") != std::string::npos);
+    CHECK(r->text.find("See https://example.com #id=gate.friendly.1\n-> END") != std::string::npos);
+    CHECK(r->text.ends_with("<<wait 1>>\n-> END"));
+    CHECK(r->added[0].speaker == "Narrator");
+    CHECK(r->added[3].text == "Show room #2.");
+    CHECK(r->added[3].choice);
+    auto d = parse_dialogue(r->text);
+    REQUIRE(d);
+    CHECK(dialogue_strings(*d).size() == 8);
+
+    // Running it again changes nothing.
+    auto again = assign_dialogue_ids(r->text, "gate");
+    REQUIRE(again);
+    CHECK(again->added.empty());
+    CHECK(again->text == r->text);
+
+    // A used id that a new one would nest under or over is skipped.
+    auto nested = assign_dialogue_ids("# a\nX: one #id=p.a.1.x\nX: two\n", "p");
+    REQUIRE(nested);
+    REQUIRE(nested->added.size() == 1);
+    CHECK(nested->added[0].id == "p.a.2");
+
+    CHECK_FALSE(assign_dialogue_ids("<<if x>>\n", "p"));    // does not parse
+    CHECK_FALSE(assign_dialogue_ids("X: hi\n", "2bad"));   // not a prefix
+    CHECK(dialogue_id_prefix("Gate Night-2") == "gate_night_2");
+    CHECK(dialogue_id_prefix("01 intro") == "dlg_01_intro");
+    CHECK(dialogue_id_prefix("***") == "dlg");
+}

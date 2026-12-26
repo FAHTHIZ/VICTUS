@@ -3,6 +3,7 @@
 #include "gamut/gameplay/dialogue.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
@@ -897,6 +898,126 @@ std::vector<DialogueString> dialogue_strings(const Dialogue& d) {
         if (ins.op == Op::Line) add(ins.tags, ins.c, ins.a, ins.line, false);
         if (ins.op == Op::Choice)
             for (const auto& o : ins.options) add(o.tags, o.text, {}, o.line, true);
+    }
+    return out;
+}
+
+std::string dialogue_id_prefix(std::string_view stem) {
+    std::string out;
+    for (const char c : stem) {
+        const auto u = static_cast<unsigned char>(c);
+        if (std::isalnum(u)) out += static_cast<char>(std::tolower(u));
+        else if (!out.empty() && out.back() != '_') out += '_';
+    }
+    while (!out.empty() && out.back() == '_') out.pop_back();
+    if (out.empty() || !is_ident_start(out.front())) out.insert(0, "dlg_");
+    if (out == "dlg_") out = "dlg";
+    return out;
+}
+
+namespace {
+
+// Where `#id=` goes in one source line: before a `//` comment, and for a choice before its
+// `-> target` and trailing `<<commands>>`.
+std::size_t id_insert_point(std::string_view raw, bool choice) {
+    std::string_view code = strip_comment(raw);
+    while (!code.empty() && (code.back() == ' ' || code.back() == '\t' || code.back() == '\r')) code.remove_suffix(1);
+    if (!choice) return code.size();
+    for (;;) { // trailing <<commands>>
+        if (!code.ends_with(">>")) break;
+        const std::size_t open = code.rfind("<<");
+        if (open == std::string_view::npos) break;
+        code = code.substr(0, open);
+        while (!code.empty() && (code.back() == ' ' || code.back() == '\t')) code.remove_suffix(1);
+    }
+    if (const std::size_t arrow = code.rfind("->"); arrow != std::string_view::npos) {
+        std::size_t at = arrow;
+        while (at > 0 && (code[at - 1] == ' ' || code[at - 1] == '\t')) --at;
+        return at;
+    }
+    return code.size();
+}
+
+} // namespace
+
+Result<DialogueIdAssignment> assign_dialogue_ids(std::string_view screenplay, std::string_view prefix) {
+    if (!valid_name(prefix)) return make_error(ErrorCode::InvalidArgument, std::format("'{}' is not an id prefix", prefix));
+    auto d = parse_dialogue(screenplay);
+    if (!d) return std::move(d).error();
+    std::set<std::string, std::less<>> used;
+    for (const DialogueString& s : dialogue_strings(*d)) used.insert(s.id);
+    // A new key must not be a dotted prefix of a used one or the other way round: string tables nest.
+    auto clashes = [&](const std::string& id) {
+        for (const std::string& u : used)
+            if (u == id || (u.size() > id.size() && u.starts_with(id) && u[id.size()] == '.') ||
+                (id.size() > u.size() && id.starts_with(u) && id[u.size()] == '.'))
+                return true;
+        return false;
+    };
+    struct Need {
+        std::uint32_t line;
+        bool choice;
+        std::string text, speaker, section;
+    };
+    std::vector<Need> needs;
+    auto section_of = [&](std::size_t pc) {
+        const DialogueSection* best = nullptr;
+        for (const DialogueSection& sec : d->sections)
+            if (sec.start <= pc && (!best || sec.start >= best->start)) best = &sec;
+        return best ? best->name : std::string();
+    };
+    for (std::size_t pc = 0; pc < d->program.size(); ++pc) {
+        const DialogueInstruction& ins = d->program[pc];
+        if (ins.op == DialogueInstruction::Op::Line && dialogue_tag(ins.tags, "id").empty())
+            needs.push_back({ins.line, false, ins.c, ins.a, section_of(pc)});
+        if (ins.op == DialogueInstruction::Op::Choice)
+            for (const DialogueOption& o : ins.options)
+                if (dialogue_tag(o.tags, "id").empty()) needs.push_back({o.line, true, o.text, {}, section_of(pc)});
+    }
+    std::ranges::stable_sort(needs, {}, &Need::line);
+    // Split into lines, keeping each line's ending.
+    std::vector<std::string> lines;
+    for (std::size_t i = 0; i < screenplay.size();) {
+        const std::size_t nl = screenplay.find('\n', i);
+        const std::size_t end = nl == std::string_view::npos ? screenplay.size() : nl + 1;
+        lines.emplace_back(screenplay.substr(i, end - i));
+        i = end;
+    }
+    DialogueIdAssignment out;
+    std::map<std::string, int, std::less<>> next;
+    std::uint32_t last_line = 0;
+    for (const Need& n : needs) {
+        if (n.line == 0 || n.line > lines.size()) return make_error(ErrorCode::ParseError, std::format("line {} is out of range", n.line));
+        if (n.line == last_line) continue; // one statement per source line
+        last_line = n.line;
+        const std::string base = n.section.empty() ? std::string(prefix) : std::format("{}.{}", prefix, n.section);
+        std::string id;
+        for (int& k = next[base];;) {
+            id = std::format("{}.{}", base, ++k);
+            if (!clashes(id)) break;
+        }
+        used.insert(id);
+        std::string& l = lines[n.line - 1];
+        std::string_view body = l;
+        std::string ending;
+        while (!body.empty() && (body.back() == '\n' || body.back() == '\r')) {
+            ending.insert(ending.begin(), body.back());
+            body.remove_suffix(1);
+        }
+        const std::size_t at = id_insert_point(body, n.choice);
+        std::string rest(body.substr(at));
+        l = std::string(body.substr(0, at)) + " #id=" + id + rest + ending;
+        out.added.push_back({id, n.text, n.speaker, n.line, n.choice});
+    }
+    for (const std::string& l : lines) out.text += l;
+    // The edit must only have added ids: same strings, each new id on its line.
+    auto check = parse_dialogue(out.text);
+    if (!check) return make_error(ErrorCode::ParseError, std::format("adding ids broke the screenplay: {}", check.error().message));
+    const std::vector<DialogueString> after = dialogue_strings(*check);
+    for (const DialogueString& a : out.added) {
+        const auto it = std::ranges::find(after, a.id, &DialogueString::id);
+        if (it == after.end() || it->text != a.text || it->line != a.line)
+            return make_error(ErrorCode::ParseError, std::format("line {}: could not add #id={} without changing the line", a.line, a.id));
     }
     return out;
 }

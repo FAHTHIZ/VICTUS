@@ -149,6 +149,20 @@ struct DialogueTableUpdate {
 // entries (nested or dotted) are never changed. An empty `table_json` starts a new table.
 [[nodiscard]] Result<DialogueTableUpdate> add_dialogue_strings(std::string_view table_json, const std::vector<DialogueString>& strings,
                                                                bool speakers = true);
+// Automatic ids (`gamut strings --assign-ids`, ADR-1175). Gives every line and choice without an
+// `#id` one, written into the screenplay text: `<prefix>.<section>.<n>` (n counts up from 1 per
+// section, skipping ids already used and ids that would nest under or over one; lines before
+// the first `#` heading are in the implicit `start` section). The id
+// goes at the end of a line (before a `//` comment) and before a choice's `->` or commands, and
+// nothing else in the file changes. `prefix` is usually the file name (dialogue_id_prefix). Fails
+// when the screenplay does not parse.
+struct DialogueIdAssignment {
+    std::string text;                 // the screenplay with the new tags
+    std::vector<DialogueString> added; // the new ids with their text, in file order
+};
+[[nodiscard]] Result<DialogueIdAssignment> assign_dialogue_ids(std::string_view screenplay, std::string_view prefix);
+// A key prefix from a file stem: lower case, runs of other characters as '_' ("Gate Night" -> "gate_night").
+[[nodiscard]] std::string dialogue_id_prefix(std::string_view stem);
 [[nodiscard]] std::string dialogue_to_string(const DialogueValue& v);
 
 // What the runner is waiting on.

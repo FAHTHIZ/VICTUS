@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- `gamut strings --assign-ids` gives every dialogue line and choice without an `#id` one (`<file>.<section>.<n>`), and with `--write` adds only the tags to the `.vdlg` files and the lines to the default string table (ADR-1175).
 - `gamut check` warns about translations whose `{name}` placeholders differ from the default language's text, such as a misspelt `{nmae}` that players would see as typed or a dropped `{count}`, naming the first five per language (ADR-1174).
 - Localization: XLIFF import keeps placeholders that translation tools turned into inline codes (`<ph>{count}</ph>`, `<x equiv-text="{count}"/>`, XLIFF 2.0 `<ph equiv="{count}"/>`) instead of dropping them; other inline markup is still dropped (ADR-1173).
 - Studio: String Tables can rename a key, or a whole plural message from one of its form rows, in every language at once with its translator note, as one undo step (ADR-1172).

@@ -2348,7 +2348,9 @@ int cmd_strings(const std::vector<std::string>& a) {
                   "are never changed. Exit 3 when keys are missing (without --write), 1 on errors");
     p.positional("project", "project folder", true)
         .flag("write", "add the missing keys to assets/localization/<default_locale>.vstrings")
-        .flag("no-speakers", "do not add speaker.<Name> keys");
+        .flag("no-speakers", "do not add speaker.<Name> keys")
+        .flag("assign-ids", "give every line and choice without an #id one (<file>.<section>.<n>); with --write the "
+                            ".vdlg files are rewritten, adding only the tags");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
     auto proj = project::Project::open(p.get("project"));
@@ -2362,9 +2364,27 @@ int cmd_strings(const std::vector<std::string>& a) {
     std::sort(files.begin(), files.end());
     std::vector<gameplay::DialogueString> strings;
     bool failed = false;
+    std::size_t ids_assigned = 0;
     for (const fs::Path& f : files) {
         const std::string rel = std::filesystem::relative(f, assets, ec).generic_string();
         auto text = fs::read_text(f);
+        if (text && p.has("assign-ids")) { // ADR-1175
+            auto assigned = gameplay::assign_dialogue_ids(*text, gameplay::dialogue_id_prefix(f.stem().string()));
+            if (!assigned) {
+                std::fprintf(stderr, "gamut: %s: %s\n", rel.c_str(), assigned.error().message.c_str());
+                failed = true;
+                continue;
+            }
+            for (const gameplay::DialogueString& s : assigned->added)
+                std::printf("%s %s:%u #id=%s\n", p.has("write") ? "tagged:" : "untagged:", rel.c_str(), s.line, s.id.c_str());
+            ids_assigned += assigned->added.size();
+            if (!assigned->added.empty()) {
+                if (p.has("write")) {
+                    if (auto st = fs::write_text_atomic(f, assigned->text); !st) return error(st.error().message);
+                }
+                *text = std::move(assigned->text); // list the table keys as they will be
+            }
+        }
         auto d = text ? gameplay::parse_dialogue(*text) : Result<gameplay::Dialogue>(std::move(text).error());
         if (!d) {
             std::fprintf(stderr, "gamut: %s: %s\n", rel.c_str(), d.error().message.c_str());
@@ -2389,8 +2409,10 @@ int cmd_strings(const std::vector<std::string>& a) {
     for (const std::string& k : update->added) std::printf("%s %s\n", p.has("write") ? "added:" : "missing:", k.c_str());
     std::printf("%zu dialogue file(s), %zu id(s), %zu %s\n", files.size(), strings.size(), update->added.size(),
                 p.has("write") ? "added" : "missing");
+    if (p.has("assign-ids"))
+        std::printf("%zu line(s) and choice(s) %s\n", ids_assigned, p.has("write") ? "tagged with an #id" : "have no #id");
     if (!update->conflicts.empty()) return 1;
-    if (update->added.empty()) return 0;
+    if (update->added.empty()) return ids_assigned && !p.has("write") ? 3 : 0;
     if (!p.has("write")) return 3;
     std::filesystem::create_directories(table.parent_path(), ec);
     if (auto st = fs::write_text_atomic(table, update->text); !st) return error(st.error().message);
