@@ -332,6 +332,45 @@ TEST_CASE("script: loc.ordinal picks ordinal forms and loc.ordinal_category repo
     CHECK_FALSE(host->eval("return loc.ordinal('race.place')").ok());
 }
 
+TEST_CASE("localization: CLDR plural ranges (ADR-1194)") {
+    using gameui::PluralCategory;
+    const auto range = [](const char* l, double a, double b) { return gameui::plural_range_category(l, a, b); };
+    CHECK(range("en", 1, 2) == PluralCategory::Other);
+    CHECK(range("ru", 1, 2) == PluralCategory::Few);
+    CHECK(range("ru", 1, 5) == PluralCategory::Many);
+    CHECK(range("ru-RU", 2, 21) == PluralCategory::One);
+    CHECK(range("fr", 0, 1) == PluralCategory::One);
+    CHECK(range("ar", 1, 2) == PluralCategory::Other); // not the end's "two"
+    CHECK(range("af", 0.5, 1) == PluralCategory::Other); // CLDR: other-one is other
+    CHECK(range("de", 0.5, 1) == PluralCategory::One);  // not listed: the end's category
+    CHECK(range("zz", 1, 1) == PluralCategory::One);    // unknown language: English rule, end category
+
+    gameui::Localization loc("en");
+    auto ru = gameui::StringTable::parse(R"j({"strings":{"days":{"one":"{start}-{end} den'","few":"{start}-{end} dnya","many":"{start}-{end} dney","other":"{start}-{end} dnya*"}}})j");
+    REQUIRE(ru.ok());
+    loc.add("ru", std::move(*ru));
+    REQUIRE(loc.set_locale("ru"));
+    REQUIRE(loc.find_plural_range("days", 1, 5));
+    CHECK(*loc.find_plural_range("days", 1, 5) == "{start}-{end} dney");
+    CHECK(*loc.find_plural_range("days", 1, 3) == "{start}-{end} dnya");
+    CHECK(loc.find_plural_range("nothing", 1, 3) == nullptr);
+}
+
+TEST_CASE("script: loc.plural_range fills start and end (ADR-1194)") {
+    LocDir d;
+    d.write("localization/en.vstrings", R"j({"strings":{"trip":{"days":{"one":"{start}-{end} day","other":"{start}-{end} days in {city}"}}}})j");
+    d.write("localization/ru.vstrings", R"j({"strings":{"trip":{"days":{"few":"{start}-{end} dnya","many":"{start}-{end} dney","other":"?"}}}})j");
+    auto host = host_for(d);
+    CHECK(eval_str(*host, "return loc.plural_range('trip.days', 1, 3, {city = 'Dhaka'})") == "1-3 days in Dhaka");
+    CHECK(eval_str(*host, "return loc.plural_range('trip.days', 1, 3, {start = 'one'})") == "one-3 days in {city}");
+    CHECK(eval_str(*host, "return loc.plural_range_category(1, 2, 'ru')") == "few");
+    REQUIRE(eval_str(*host, "return tostring(loc.set_locale('ru'))") == "true");
+    CHECK(eval_str(*host, "return loc.plural_range('trip.days', 2, 4)") == "2-4 dnya");
+    CHECK(eval_str(*host, "return loc.plural_range('trip.days', 1, 5)") == "1-5 dney");
+    CHECK(eval_str(*host, "return loc.plural_range_category(1, 5)") == "many");
+    CHECK_FALSE(host->eval("return loc.plural_range('trip.days', 1)").ok());
+}
+
 TEST_CASE("localization: keyed UiText picks plural forms for its count (ADR-0296)") {
     gameui::Localization loc("en");
     auto en = gameui::StringTable::parse(R"j({"strings":{"coins":{"=0":"No coins","one":"{count} coin","other":"{count} coins"},

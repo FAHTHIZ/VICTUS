@@ -35,4 +35,9 @@ enum class PluralType : std::uint8_t { Cardinal, Ordinal };
 [[nodiscard]] PluralCategory ordinal_category(std::string_view locale, double n) noexcept;
 [[nodiscard]] PluralCategory plural_category(std::string_view locale, double n, PluralType type) noexcept;
 
+// The category of the range "start-end" ("1-3 days", ADR-1194): CLDR plural ranges combine the
+// categories of both ends (in Russian 1-2 is "few", 1-5 "many"; in English every range with an
+// end above 1 is "other"). Languages CLDR has no range data for use the end's category.
+[[nodiscard]] PluralCategory plural_range_category(std::string_view locale, double start, double end) noexcept;
+
 } // namespace gamut::gameui

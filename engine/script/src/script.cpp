@@ -327,6 +327,7 @@ void open_gamut_libs(lua_State* L) {
     const luaL_Reg loc_fns[] = {{"text", loc_text},           {"has", loc_has},         {"locale", loc_locale},
                                 {"set_locale", loc_set_locale}, {"locales", loc_locales}, {"name", loc_name},
                                 {"plural", loc_plural},         {"plural_category", loc_plural_category},
+                                {"plural_range", loc_plural_range}, {"plural_range_category", loc_plural_range_category},
                                 {"ordinal", loc_ordinal},       {"ordinal_category", loc_ordinal_category},
                                 {nullptr, nullptr}};
     register_lib(L, "loc", loc_fns);
@@ -1211,7 +1212,7 @@ std::vector<std::string> scene_references(std::string_view source) {
 
 std::vector<std::string> localization_references(std::string_view source) {
     std::vector<std::string> out;
-    for (const std::string_view call : {"loc.text", "loc.plural", "loc.ordinal"}) literal_first_args(source, call, false, out);
+    for (const std::string_view call : {"loc.text", "loc.plural", "loc.ordinal", "loc.plural_range"}) literal_first_args(source, call, false, out);
     literal_first_args(source, ":set_text_key", true, out);
     return out;
 }

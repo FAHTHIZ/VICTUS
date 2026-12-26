@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Localization: plural ranges. `loc.plural_range(key, start, end)` picks the CLDR 49 range form (Russian 1-2 days is `few`, 1-5 `many`) and fills `{start}` and `{end}`; `loc.plural_range_category` and C++ `plural_range_category` report it (ADR-1194).
 - Scripting (API 1.4): `entity:set_face_weights` feeds captured face weights (ARKit names) to a character's FacePerformance layer and `entity:face_performance` reports it (ADR-1193).
 - `gamut check` warns where a script names a deprecated script API function or Entity method, with the line and column, like the Script Editor (ADR-1192).
 - Studio: String Tables has a Dialogue Strings button that gives dialogue lines and choices without an `#id` one and adds the missing dialogue texts to the default language, as one undo step (ADR-1191).

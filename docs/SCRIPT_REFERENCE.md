@@ -412,6 +412,8 @@ String tables are `assets/localization/*.vstrings`.
 - `loc.plural_category(count, locale?) -> string`: CLDR category (`"one"`, `"few"`, `"other"`, ...).
 - `loc.ordinal(key, count, params?) -> string`: ordinal forms for ranks (1st, 2nd).
 - `loc.ordinal_category(count, locale?) -> string`
+- `loc.plural_range(key, start, end, params?) -> string`: the form of `key` for the range start..end (CLDR plural ranges: in Russian 1-2 is `few`, 1-5 `many`), then `key.other`, then `key`; `{start}` and `{end}` are filled unless `params` sets them (ADR-1194).
+- `loc.plural_range_category(start, end, locale?) -> string`
 - `loc.locale() -> string`
 - `loc.set_locale(code) -> boolean`: for the rest of the session; false when there is no table.
 - `loc.locales() -> {string}`

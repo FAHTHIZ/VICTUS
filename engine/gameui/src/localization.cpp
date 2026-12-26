@@ -525,7 +525,30 @@ const std::string* find_plural_in(const StringTable& t, std::string_view locale,
     return t.find(key);
 }
 
+// A range has no exact forms ("=N"): its CLDR range category, then "other", then the key (ADR-1194).
+const std::string* find_range_in(const StringTable& t, std::string_view locale, std::string_view key, double start, double end) {
+    std::string probe(key);
+    probe += '.';
+    const std::size_t base = probe.size();
+    for (const std::string_view suffix : {plural_category_name(plural_range_category(locale, start, end)), std::string_view("other")}) {
+        probe.resize(base);
+        probe += suffix;
+        if (const std::string* s = t.find(probe)) return s;
+    }
+    return t.find(key);
+}
+
 } // namespace
+
+const std::string* Localization::find_plural_range(std::string_view key, double start, double end) const {
+    const std::string_view rules = current_ == kPseudoLocale ? std::string_view(fallback_) : std::string_view(current_);
+    if (const StringTable* t = table(current_))
+        if (const std::string* s = find_range_in(*t, rules, key, start, end)) return s;
+    if (current_ != fallback_)
+        if (const StringTable* t = table(fallback_))
+            if (const std::string* s = find_range_in(*t, fallback_, key, start, end)) return s;
+    return nullptr;
+}
 
 const std::string* Localization::find_plural(std::string_view key, double count) const {
     return find_plural(key, count, PluralType::Cardinal);

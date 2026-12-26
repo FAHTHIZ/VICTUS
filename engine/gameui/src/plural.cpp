@@ -414,4 +414,83 @@ PluralCategory plural_category(std::string_view locale, double n, PluralType typ
     return type == PluralType::Ordinal ? ordinal_category(locale, n) : plural_category(locale, n);
 }
 
+namespace {
+
+// CLDR 49 plural ranges (ADR-1194): per language a 6x6 table, start category by end category in
+// the order zero one two few many other; a digit is the range's category, '-' means CLDR lists
+// nothing (then the end category is used).
+struct RangeRule {
+    std::string_view lang;
+    std::string_view table;
+};
+
+constexpr std::array kRanges{
+    RangeRule{"af", "-----------5-------------------5---5"}, RangeRule{"ak", "-------5---5-------------------1---5"},
+    RangeRule{"am", "-------1---5-----------------------5"}, RangeRule{"an", "-----------5-------------------5---5"},
+    RangeRule{"ar", "-00345--5345---345---345---345-55345"}, RangeRule{"as", "-------1---5-----------------------5"},
+    RangeRule{"az", "-----------5-------------------1---5"}, RangeRule{"be", "-------1-345-------1-345-1-345-1-345"},
+    RangeRule{"bg", "-----------5-------------------5---5"}, RangeRule{"bn", "-------1---5-----------------------5"},
+    RangeRule{"bs", "-------1-3-5-------1-3-5-------1-3-5"}, RangeRule{"ca", "-----------5-------------------5---5"},
+    RangeRule{"cs", "---------345---------345-1-345-1-345"}, RangeRule{"cy", "-12345--2345---345----45-----5-12345"},
+    RangeRule{"da", "-------1---5-------------------1---5"}, RangeRule{"de", "-----------5-------------------1---5"},
+    RangeRule{"el", "-----------5-------------------1---5"}, RangeRule{"en", "-----------5-------------------5---5"},
+    RangeRule{"es", "-----------5-------------------5---5"}, RangeRule{"et", "-----------5-------------------5---5"},
+    RangeRule{"eu", "-----------5-------------------5---5"}, RangeRule{"fa", "-------5---5-------------------1---5"},
+    RangeRule{"fi", "-----------5-------------------5---5"}, RangeRule{"fil", "-------1---5-------------------1---5"},
+    RangeRule{"fr", "-------1---5-----------------------5"}, RangeRule{"ga", "--------2345---345---345----45-12345"},
+    RangeRule{"gl", "-----------5-------------------1---5"}, RangeRule{"gsw", "-----------5-------------------1---5"},
+    RangeRule{"gu", "-------1---5-----------------------5"}, RangeRule{"he", "--------5--5-----5-------------55--5"},
+    RangeRule{"hi", "-------1---5-----------------------5"}, RangeRule{"hr", "-------1-3-5-------1-3-5-------1-3-5"},
+    RangeRule{"hu", "-----------5-------------------1---5"}, RangeRule{"hy", "-------1---5-----------------------5"},
+    RangeRule{"ia", "-----------5-------------------5---5"}, RangeRule{"id", "-----------------------------------5"},
+    RangeRule{"io", "-----------5-------------------5---5"}, RangeRule{"is", "-------1---5-------------------1---5"},
+    RangeRule{"it", "-----------5-------------------1---5"}, RangeRule{"ja", "-----------------------------------5"},
+    RangeRule{"ka", "-----------1-------------------5---5"}, RangeRule{"kk", "-----------5-------------------1---5"},
+    RangeRule{"km", "-----------------------------------5"}, RangeRule{"kn", "-------1---5-----------------------5"},
+    RangeRule{"ko", "-----------------------------------5"}, RangeRule{"ky", "-----------5-------------------1---5"},
+    RangeRule{"lij", "-----------5-------------------1---5"}, RangeRule{"lo", "-----------------------------------5"},
+    RangeRule{"lt", "-------1-345-------1-345-1-345-1-345"}, RangeRule{"lv", "51---551---5------------------51---5"},
+    RangeRule{"mk", "-------5---5-------------------5---5"}, RangeRule{"ml", "-----------5-------------------1---5"},
+    RangeRule{"mn", "-----------5-------------------1---5"}, RangeRule{"mr", "-------1---5-----------------------5"},
+    RangeRule{"ms", "-----------------------------------5"}, RangeRule{"my", "-----------------------------------5"},
+    RangeRule{"nb", "-----------5-------------------5---5"}, RangeRule{"ne", "-----------5-------------------1---5"},
+    RangeRule{"nl", "-----------5-------------------1---5"}, RangeRule{"no", "-----------5-------------------5---5"},
+    RangeRule{"or", "-------5---5-------------------1---5"}, RangeRule{"pa", "-------1---5-------------------1---5"},
+    RangeRule{"pcm", "-----------5-------------------5---5"}, RangeRule{"pl", "---------345---------345-1-345-1-345"},
+    RangeRule{"ps", "-------1---5-----------------------5"}, RangeRule{"pt", "-------1---5-----------------------5"},
+    RangeRule{"ro", "---------3-5-------3-3-5---------3-5"}, RangeRule{"ru", "-------1-345-------1-345-1-345-1-345"},
+    RangeRule{"sc", "-----------5-------------------1---5"}, RangeRule{"scn", "-----------5-------------------1---5"},
+    RangeRule{"sd", "-------5---5-------------------1---5"}, RangeRule{"si", "-------1---5-------------------5---5"},
+    RangeRule{"sk", "---------345---------345-1-345-1-345"}, RangeRule{"sl", "-------323-5-323-5-323-5-------323-5"},
+    RangeRule{"sq", "-----------5-------------------1---5"}, RangeRule{"sr", "-------1-3-5-------1-3-5-------1-3-5"},
+    RangeRule{"sv", "-----------5-------------------5---5"}, RangeRule{"sw", "-----------5-------------------1---5"},
+    RangeRule{"ta", "-----------5-------------------1---5"}, RangeRule{"te", "-----------5-------------------1---5"},
+    RangeRule{"tg", "-------5---5-------------------1---5"}, RangeRule{"th", "-----------------------------------5"},
+    RangeRule{"tk", "-----------5-------------------1---5"}, RangeRule{"tr", "-----------5-------------------1---5"},
+    RangeRule{"ug", "-----------5-------------------1---5"}, RangeRule{"uk", "-------1-345-------1-345-1-345-1-345"},
+    RangeRule{"ur", "-----------5-------------------5---5"}, RangeRule{"uz", "-----------5-------------------1---5"},
+    RangeRule{"vi", "-----------5-------------------5---5"}, RangeRule{"yue", "-----------------------------------5"},
+    RangeRule{"zh", "-----------------------------------5"}, RangeRule{"zu", "-------1---5-----------------------5"},
+};
+
+PluralCategory range_of(PluralCategory start, PluralCategory end, std::string_view lang) noexcept {
+    if (lang == "iw") lang = "he";
+    else if (lang == "tl") lang = "fil";
+    else if (lang == "nn") lang = "nb";
+    else if (lang == "sh") lang = "sr";
+    for (const RangeRule& r : kRanges)
+        if (r.lang == lang) {
+            const char c = r.table[static_cast<std::size_t>(start) * 6 + static_cast<std::size_t>(end)];
+            return c == '-' ? end : static_cast<PluralCategory>(c - '0');
+        }
+    return end;
+}
+
+} // namespace
+
+PluralCategory plural_range_category(std::string_view locale, double start, double end) noexcept {
+    const Language l = language_of(locale);
+    return range_of(plural_category(locale, start), plural_category(locale, end), l.view());
+}
+
 } // namespace gamut::gameui

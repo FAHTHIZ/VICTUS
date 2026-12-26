@@ -863,6 +863,8 @@ int loc_locale(lua_State* L);
 int loc_set_locale(lua_State* L);
 int loc_locales(lua_State* L);
 int loc_name(lua_State* L);
+int loc_plural_range(lua_State* L);
+int loc_plural_range_category(lua_State* L);
 int loc_plural(lua_State* L);
 int loc_plural_category(lua_State* L);
 int loc_ordinal(lua_State* L);

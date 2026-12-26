@@ -659,6 +659,51 @@ int loc_plural(lua_State* L) { return loc_plural_of(L, gameui::PluralType::Cardi
 // categories, for ranks such as "{count}st" / "{count}nd" / "{count}rd" / "{count}th".
 int loc_ordinal(lua_State* L) { return loc_plural_of(L, gameui::PluralType::Ordinal); }
 
+// loc.plural_range(key, start, end, params?) -> string (ADR-1194): the plural form of `key` for the
+// range start..end in the current locale (CLDR plural ranges, then `key.other`, then `key`), with
+// `{start}` and `{end}` filled from the numbers unless `params` sets them.
+int loc_plural_range(lua_State* L) {
+    const std::string_view key = luaL_checkstring(L, 1);
+    const double start = luaL_checknumber(L, 2);
+    const double end = luaL_checknumber(L, 3);
+    const bool has_params = !lua_isnoneornil(L, 4);
+    if (has_params) luaL_checktype(L, 4, LUA_TTABLE);
+    lua_createtable(L, 0, 4); // the params with start and end added
+    const int params = lua_gettop(L);
+    if (has_params) {
+        lua_pushnil(L);
+        while (lua_next(L, 4) != 0) {
+            lua_pushvalue(L, -2);
+            lua_insert(L, -2);
+            lua_settable(L, params);
+        }
+    }
+    for (const auto& [name, index] : {std::pair{"start", 2}, std::pair{"end", 3}}) {
+        lua_getfield(L, params, name);
+        const bool set = !lua_isnil(L, -1);
+        lua_pop(L, 1);
+        if (!set) {
+            lua_pushvalue(L, index);
+            lua_setfield(L, params, name);
+        }
+    }
+    const std::string* s = host_of(L).loc().find_plural_range(key, start, end);
+    const std::string_view pattern = s ? std::string_view(*s) : key;
+    const std::string out = loc_format(L, pattern, params);
+    lua_pushlstring(L, out.data(), out.size());
+    return 1;
+}
+
+// loc.plural_range_category(start, end, locale?) -> category name (ADR-1194).
+int loc_plural_range_category(lua_State* L) {
+    const double start = luaL_checknumber(L, 1);
+    const double end = luaL_checknumber(L, 2);
+    const std::string locale = lua_isnoneornil(L, 3) ? host_of(L).loc().locale() : std::string(luaL_checkstring(L, 3));
+    const std::string_view name = gameui::plural_category_name(gameui::plural_range_category(locale, start, end));
+    lua_pushlstring(L, name.data(), name.size());
+    return 1;
+}
+
 // loc.plural_category(count, locale?) -> "zero" | "one" | "two" | "few" | "many" | "other": the
 // CLDR cardinal category of `count` in `locale` (default: the current locale).
 static int loc_category_of(lua_State* L, gameui::PluralType type) {
