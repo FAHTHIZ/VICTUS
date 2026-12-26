@@ -166,7 +166,14 @@ TEST_CASE("groom mimic (ADR-1128): MIMIC brows, lashes and beard become strand l
         CHECK(bind_layer(l, f.layers[i].surface.surface).ok());
     }
     MESSAGE("face groom built in " << ms << " ms");
-    CHECK(ms < 5000 * kTimeScale);
+    // MSVC Debug builds (no inlining, checked iterators) measured 7.2 s on the shared Windows
+    // runner (run 51840691010), so they get three times the budget.
+#if defined(_MSC_VER) && !defined(__clang__) && !defined(NDEBUG)
+    constexpr double kMsvcDebugScale = 3.0;
+#else
+    constexpr double kMsvcDebugScale = 1.0;
+#endif
+    CHECK(ms < 5000 * kTimeScale * kMsvcDebugScale);
 }
 
 TEST_CASE("groom mimic (ADR-1130): a MIMIC scalp and face groom round-trips through .vgroom") {

@@ -10,6 +10,19 @@
 #include <cmath>
 #include <vector>
 
+// Sanitizer builds run this code several times slower, so timing budgets scale with them.
+#if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
+constexpr double kNavTimeScale = 4.0;
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer)
+constexpr double kNavTimeScale = 4.0;
+#else
+constexpr double kNavTimeScale = 1.0;
+#endif
+#else
+constexpr double kNavTimeScale = 1.0;
+#endif
+
 using namespace gamut;
 using namespace gamut::navigation;
 using physics::Collider2DComponent;
@@ -372,7 +385,9 @@ TEST_CASE("nav2d avoidance: 400 agents crossing stay apart within a frame budget
     for (Entity e : right) arrived += c.nav.nav2d().agent_state(e).reached ? 1 : 0;
     MESSAGE("arrived " << arrived << " of 400; infeasible last frame " << st.avoidance_infeasible);
     CHECK(arrived >= 390); // measured: 400 of 400 (dense formations swapping through each other)
-    CHECK(total_ms / frames < 25.0); // generous for Debug and sanitizer CI runners
+    // Generous for Debug runners; ASan/UBSan measured 30.5 ms (run 51840691010), so sanitizer
+    // builds get four times the budget.
+    CHECK(total_ms / frames < 25.0 * kNavTimeScale);
 }
 
 TEST_CASE("nav2d avoidance: arrived agents step aside unless yield_when_arrived is off") {
