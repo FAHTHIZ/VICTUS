@@ -629,8 +629,13 @@ gamut body hero.glb --model mimic --mocap take.bvh --mocap-feet
 It prints how many contacts it pinned, the largest slide before and after, and how far it lowered
 the hips.
 
-The ankle is what is pinned: a heel lifting at toe-off pulls the foot off its pin through the
-blend, and the toes are not pinned separately.
+The balls of the feet are pinned too (ADR-1164, `ContactOptions::toes`, on by default):
+`detect_toe_contacts` finds the spans where each `Toe` joint is planted, with the same thresholds
+measured against its own lowest height, and while one is planted the ankle is aimed where the
+ball stays on its pin. A flat foot is held either way; at heel-off the ankle's contact ends but the
+ball's goes on, so the foot pivots about the ball instead of sliding or, with the ankle pinned
+through the blend, pushing the ball into the floor. A second line reports the toe contacts and
+their slide.
 
 For `root_motion` states, split the travel off the hips with
 `capture::extract_root_motion(body, clip)` (ADR-1161). It puts a trajectory on the floor under the
@@ -879,7 +884,7 @@ and animation export.
 - `mouthClose` is approximated by MHR's lips-toward shape.
 - Pose correctives (ADR-0621) run on the CPU (`mimic::skin_corrected`) and ship as one morph target per pose preset in the GLB; arbitrary animation in the engine does not apply them yet (needs a runtime deformer, interface request 6).
 - Scalp hair (ADR-0622) is alpha-masked cards in four styles: no strand rendering or hair dynamics, no curly, coily, braided or up styles, no helmet LOD. Hair is grown after the body, does not follow expressions or correctives, and must be regrown when the identity changes.
-- Captured motion (ADR-0623) is read from BVH or FBX (ADR-1140; FBX is sampled at the file's frame rate, so tangent detail between frames is lost), retargeted per joint with no IK, so feet can slide on very different proportions unless contact cleanup pins them (ADR-1142; ankle only, no toe pin); root motion extraction (ADR-1161) keeps the hips' raw heading at the first and last frames and uses one smoothing width for travel and heading; twist joints stay at rest; face files' and live packets' head and eye rotations are ignored (eyes turn through the eye-look shapes); the live face receiver (ADR-1162) reads Live Link Face packet version 6 only, over plain UDP with no discovery or authentication; pose correctives do not apply to captured clips in the engine yet.
+- Captured motion (ADR-0623) is read from BVH or FBX (ADR-1140; FBX is sampled at the file's frame rate, so tangent detail between frames is lost), retargeted per joint with no IK, so feet can slide on very different proportions unless contact cleanup pins them (ADR-1142; ankles and the balls of the feet, ADR-1164; contacts from joint height and speed only); root motion extraction (ADR-1161) keeps the hips' raw heading at the first and last frames and uses one smoothing width for travel and heading; twist joints stay at rest; face files' and live packets' head and eye rotations are ignored (eyes turn through the eye-look shapes); the live face receiver (ADR-1162) reads Live Link Face packet version 6 only, over plain UDP with no discovery or authentication; pose correctives do not apply to captured clips in the engine yet.
 - Four baked LODs (ADR-0620), not MetaHuman's eight; the importer ignores them and builds its own.
 - The bust is a sculpted profile, not MHR scan data, faceted at MHR's 1.5 cm chest edges. Its shape controls are size, per-side size
   (`girth_side`), ptosis (ADR-0657) and cleavage (ADR-0680); there is no firmness control, and it keeps its standing form in every pose, with no volume preservation under pose (pose correctives, ADR-0621, restore volume but are not bust-specific).

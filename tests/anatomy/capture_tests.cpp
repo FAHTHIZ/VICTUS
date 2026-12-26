@@ -790,6 +790,128 @@ TEST_CASE("Capture: a clip with no planted feet, or no joints, is left as it is"
     CHECK(capture::detect_foot_contacts(b, face_only).empty());
 }
 
+// ---- Toe pins (ADR-1164) ---------------------------------------------------------------------
+
+namespace {
+
+// Turns thigh and shin (world rotations wu, wk) so the ankle at pf reaches `target`, keeping the
+// knee in its bend plane: a test-side copy of the textbook two-bone solve.
+void leg_ik(Vec3 pu, Vec3 pk, Vec3 pf, Vec3 target, Quat& wu, Quat& wk) {
+    const float a = math::length(pk - pu), bl = math::length(pf - pk);
+    const float c = std::clamp(math::length(target - pu), std::abs(a - bl) + 1e-4f, a + bl - 1e-4f);
+    const auto ang = [](Vec3 x, Vec3 y) {
+        return std::acos(std::clamp(math::dot(math::normalize(x), math::normalize(y)), -1.0f, 1.0f));
+    };
+    const Vec3 ac = pf - pu, ab = pk - pu, at = target - pu;
+    const float ac_ab_1 = std::acos(std::clamp((bl * bl - a * a - c * c) / (-2.0f * a * c), -1.0f, 1.0f));
+    const float ba_bc_1 = std::acos(std::clamp((c * c - a * a - bl * bl) / (-2.0f * a * bl), -1.0f, 1.0f));
+    Vec3 bend = math::cross(ac, ab);
+    if (math::length(bend) < 1e-7f) bend = math::cross(ac, Vec3{0, 0, 1});
+    bend = math::normalize(bend);
+    const Quat r0 = Quat::axis_angle(bend, ac_ab_1 - ang(ac, ab));
+    const Quat r1 = Quat::axis_angle(bend, ba_bc_1 - ang(pu - pk, pf - pk));
+    Quat r2{};
+    const Vec3 aim = math::cross(ac, at);
+    if (math::length(aim) > 1e-9f) r2 = Quat::axis_angle(math::normalize(aim), ang(ac, at));
+    wk = math::normalize(r2 * r0 * r1 * wk);
+    wu = math::normalize(r2 * r0 * wu);
+}
+
+// Two seconds at 30 fps of the body at rest swaying 3 cm sideways (a capture whose feet slide);
+// from frame 25 the left heel rolls up 40 degrees about the ball of the foot, as at heel-off.
+// The roll is clean (the ball does not move relative to the body); only the sway slides it.
+capture::Clip heel_off_clip(const Body& b) {
+    capture::Clip c;
+    const std::size_t J = b.joints.size(), F = 60;
+    const std::size_t hips = std::size_t(joint(b, "Hips")), u = std::size_t(joint(b, "UpperLeg.L")),
+                      k = std::size_t(joint(b, "LowerLeg.L")), ft = std::size_t(joint(b, "Foot.L")),
+                      toe = std::size_t(joint(b, "Toe.L"));
+    for (std::size_t f = 0; f < F; ++f) {
+        const float t = float(f) / 30.0f;
+        c.times.push_back(t);
+        c.root_translation.push_back(b.joints[hips].translation + Vec3{0.03f * std::sin(3.1416f * t), 0, 0});
+        for (std::size_t j = 0; j < J; ++j) c.rotations.push_back(b.joints[j].rotation);
+        if (f < 25) continue;
+        const float x = std::clamp(float(f - 25) / 15.0f, 0.0f, 1.0f);
+        const Quat roll = Quat::axis_angle({1, 0, 0}, 0.698f * x * x * (3 - 2 * x));
+        const Pose p = capture::pose_at(b, c, f);
+        const std::vector<Quat> wr = world_rotations(b, p);
+        const Vec3 ball = p.world_position[toe];
+        const Vec3 ankle = ball + roll.rotate(p.world_position[ft] - ball);
+        Quat wu = wr[u], wk = wr[k];
+        leg_ik(p.world_position[u], p.world_position[k], p.world_position[ft], ankle, wu, wk);
+        const Quat foot = math::normalize(roll * wr[ft]);
+        c.rotations[f * J + u] = math::normalize(wr[std::size_t(b.joints[u].parent)].conjugate() * wu);
+        c.rotations[f * J + k] = math::normalize(wu.conjugate() * wk);
+        c.rotations[f * J + ft] = math::normalize(wk.conjugate() * foot);
+    }
+    return c;
+}
+
+} // namespace
+
+TEST_CASE("Capture: toe pins hold the ball of the foot through heel-off") {
+    const Body b = mimic::generate();
+    const std::size_t ft = std::size_t(joint(b, "Foot.L")), toe = std::size_t(joint(b, "Toe.L"));
+    const capture::Clip raw = heel_off_clip(b);
+    // The clip does what it says: the heel rises well clear, the ball stays at its height.
+    const Pose p0 = capture::pose_at(b, raw, 0), p59 = capture::pose_at(b, raw, 59);
+    REQUIRE(p59.world_position[ft].y - p0.world_position[ft].y > 0.07f);
+    REQUIRE(std::abs(p59.world_position[toe].y - p0.world_position[toe].y) < 0.003f);
+
+    const std::vector<capture::FootContact> ankles = capture::detect_foot_contacts(b, raw);
+    const std::vector<capture::FootContact> balls = capture::detect_toe_contacts(b, raw);
+    const auto left = [](const std::vector<capture::FootContact>& cs) {
+        std::vector<capture::FootContact> l;
+        for (const auto& c : cs) if (c.foot == 0) l.push_back(c);
+        return l;
+    };
+    REQUIRE(left(ankles).size() == 1);
+    CHECK(left(ankles)[0].last < 40); // the heel-off ends the ankle's contact ...
+    REQUIRE(left(balls).size() == 1);
+    CHECK(left(balls)[0].last == 59); // ... while the ball stays planted
+
+    // Ball slide and depth over the frames the ball is planted.
+    const auto ball_error = [&](const capture::Clip& c, float& slide, float& sink) {
+        slide = sink = 0;
+        const Vec3 start = capture::pose_at(b, c, 0).world_position[toe];
+        for (std::size_t f = 0; f < c.frames(); ++f) {
+            const Vec3 q = capture::pose_at(b, c, f).world_position[toe];
+            slide = std::max(slide, std::sqrt((q.x - start.x) * (q.x - start.x) + (q.z - start.z) * (q.z - start.z)));
+            sink = std::max(sink, start.y - q.y);
+        }
+    };
+    capture::Clip ankle_only = raw;
+    capture::ContactOptions o;
+    o.toes = false;
+    capture::fix_foot_contacts(b, ankle_only, o);
+    capture::Clip pinned = raw;
+    const capture::ContactReport rep = capture::fix_foot_contacts(b, pinned);
+    float slide_raw, sink_raw, slide_ankle, sink_ankle, slide_toe, sink_toe;
+    ball_error(raw, slide_raw, sink_raw);
+    ball_error(ankle_only, slide_ankle, sink_ankle);
+    ball_error(pinned, slide_toe, sink_toe);
+    MESSAGE("ball slide raw " << slide_raw * 1000 << " mm, ankle pins " << slide_ankle * 1000 << " mm (sinks "
+                              << sink_ankle * 1000 << " mm), toe pins " << slide_toe * 1000 << " mm (sinks "
+                              << sink_toe * 1000 << " mm); report toe slide " << rep.toe_slide_before * 1000 << " -> "
+                              << rep.toe_slide_after * 1000 << " mm, miss " << rep.reach_miss * 1000 << " mm");
+    CHECK(rep.toe_contacts == 2);
+    CHECK(slide_raw > 0.02f);
+    CHECK(slide_ankle > 0.01f);  // ankle pins alone let the ball slide (or push it into the floor)
+    CHECK(slide_toe < 0.002f);
+    CHECK(sink_toe < 0.002f);
+    CHECK(rep.toe_slide_after < 0.002f);
+    CHECK(rep.reach_miss < 0.001f);
+    // The heel still lifts, and the foot keeps its animated world rotation.
+    const Pose e = capture::pose_at(b, pinned, 59);
+    CHECK(e.world_position[ft].y - capture::pose_at(b, pinned, 0).world_position[ft].y > 0.07f);
+    float turn = 0;
+    for (std::size_t f = 0; f < raw.frames(); ++f)
+        turn = std::max(turn, quat_diff(world_rotations(b, capture::pose_at(b, pinned, f))[ft],
+                                        world_rotations(b, capture::pose_at(b, raw, f))[ft]));
+    CHECK(turn < 1e-4f);
+}
+
 // ---- Root motion (ADR-1161) -----------------------------------------------------------------
 
 namespace {

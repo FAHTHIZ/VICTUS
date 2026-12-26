@@ -1104,6 +1104,9 @@ int cmd_body(const std::vector<std::string>& a) {
                 std::fprintf(stderr, "feet: %zu contacts pinned, slide %.1f -> %.1f mm, hips lowered up to %.1f mm\n",
                              cr.contacts, double(cr.slide_before) * 1000.0, double(cr.slide_after) * 1000.0,
                              double(cr.hips_drop) * 1000.0);
+                if (cr.toe_contacts > 0) // ADR-1164
+                    std::fprintf(stderr, "toes: %zu contacts pinned, slide %.1f -> %.1f mm\n", cr.toe_contacts,
+                                 double(cr.toe_slide_before) * 1000.0, double(cr.toe_slide_after) * 1000.0);
             }
             if (p.has("mocap-root")) { // ADR-1161, after the feet so the pins see the final pose
                 const anatomy::capture::RootMotionReport rr = anatomy::capture::extract_root_motion(body, clip);
