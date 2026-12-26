@@ -11364,3 +11364,28 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 **Alternatives:** `git diff --no-index` (needs git and a process per click); a per-entity summary (more useful for scenes, but needs a scene diff the merge tool does not expose yet, and the line diff covers prefabs and settings too); comparing against the unsaved scene in memory (the scene would have to be serialised on every click).
 
 **Consequences:** `gamut_core_tests` `text_diff: equal, added, removed and changed lines*` checks equal texts and line endings, all-added and all-removed texts, two separate hunks with their headers and line numbers, nearby changes in one hunk, and an insertion aligned inside JSON; `text_diff: limits*` checks `max_lines` and the approximate fallback. `gamut_editor_tests` `editor: Previous Versions restores prefabs and gamut.project*` diffs a `gamut.project` generation against the saved file and refuses a missing version and a non-versioned file; that suite needs a GPU and was compiled here but not run. Limits: JSON lines rather than entities, no comparison between two old versions, unsaved edits not included.
+
+### ADR-1177: Studio keymap presets and keymap files
+
+**Status:** Accepted
+
+**Context:** Studio shortcuts could be rebound one by one (ADR-0582), but a user moving from
+Blender, Unity, Unreal or Godot had to re-record each chord, and a team had no way to share a
+keymap. `studio_preferences.json` stores only the changed bindings, mixed with other settings.
+
+**Decision:** `keymap_presets()` / `keymap_preset(id)` give the defaults plus a small table of
+per-preset changes (Blender G / R / S, Shift+D, X, Numpad . and F3; Unity Ctrl+Alt+P, X and Ctrl+K;
+Unreal Alt+P, Ctrl+W, Ctrl+` and Ctrl+H; Godot F5). A test keeps every preset free of clashes.
+`keymap_to_text` writes `{"format": "gamut.keymap", "version": 1, "name", "bindings"}` with every
+action, so a file stays complete if our defaults change. `keymap_from_text` reads that format or
+the `shortcuts` object of `studio_preferences.json`; actions it does not list keep their defaults,
+and unknown actions, bad chords and non-lists are skipped and named back to the user. A newer
+version is refused. Keymaps sits under the shortcut table with a preset combo, a path field
+(default `keymap.json` next to the preferences) and Export / Import buttons.
+
+**Alternatives:** Reading Blender / Unity / Unreal keymap files directly: their formats are large
+and mostly bind commands Studio does not have. Writing only the changes (like the preferences):
+a shared file would then depend on the receiver's defaults.
+
+**Consequences:** Presets cover only the 20 global commands; panel keys stay fixed. There is no
+file dialog, so the path is typed. Keypad Decimal now shows as `Keypad.`.

@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: Edit > Preferences > Keyboard Shortcuts has Blender, Unity, Unreal and Godot keymap presets and Export / Import of a `gamut.keymap` JSON file listing every action; import also reads `studio_preferences.json` and names the entries it skips (ADR-1177).
 - Studio: File > Previous Versions has a Compare button per version that shows the lines added and removed since that save, for scenes, prefabs and `gamut.project`; `text_diff::diff_lines` in core does the in-memory diff (ADR-1176).
 - `gamut strings --assign-ids` gives every dialogue line and choice without an `#id` one (`<file>.<section>.<n>`), and with `--write` adds only the tags to the `.vdlg` files and the lines to the default string table (ADR-1175).
 - `gamut check` warns about translations whose `{name}` placeholders differ from the default language's text, such as a misspelt `{nmae}` that players would see as typed or a dropped `{count}`, naming the first five per language (ADR-1174).

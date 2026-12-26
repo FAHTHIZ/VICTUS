@@ -1888,6 +1888,12 @@ public:
     void begin_shortcut_capture(ShortcutAction action, std::size_t slot);
     void cancel_shortcut_capture() noexcept { shortcut_capture_.reset(); }
     [[nodiscard]] bool shortcut_capturing() const noexcept { return shortcut_capture_.has_value(); }
+    // Keymaps (ADR-1177): presets (Blender, Unity, Unreal, Godot) replace every binding; keymap
+    // files hold every action, so a team can share one. Import returns the entries it skipped.
+    bool apply_keymap_preset(std::string_view id);
+    Status export_keymap(const fs::Path& path, std::string_view name) const;
+    Result<std::vector<std::string>> import_keymap(const fs::Path& path);
+    [[nodiscard]] fs::Path default_keymap_file() const;
     // Ragdolls (Inspector card): one undoable step each. make_ragdoll returns the body parts
     // configured (0 when no humanoid skeleton is found under `root`).
     [[nodiscard]] bool can_make_ragdoll(scene::Entity root) const;
@@ -3607,6 +3613,9 @@ private:
     int shortcut_recorded_frame_{-1}; // the key that was just recorded does not also run its command
     [[nodiscard]] bool shortcuts_blocked() const;
     std::string shortcut_filter_;
+    std::string keymap_path_;
+    std::string keymap_message_;
+    bool keymap_message_error_{false};
     void draw_shortcut_preferences();
     void poll_shortcut_capture();
     cvar::Registry cvars_;

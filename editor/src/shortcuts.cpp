@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <format>
 
 namespace gamut::editor {
 
@@ -40,7 +41,7 @@ struct Alias {
 constexpr Alias kAliases[] = {
     {"Equal", "="}, {"Minus", "-"}, {"KeypadAdd", "Keypad+"}, {"KeypadSubtract", "Keypad-"}, {"Comma", ","}, {"Period", "."},
     {"Slash", "/"}, {"Semicolon", ";"}, {"Apostrophe", "'"}, {"LeftBracket", "["}, {"RightBracket", "]"},
-    {"Backslash", "\\"}, {"GraveAccent", "`"},
+    {"Backslash", "\\"}, {"GraveAccent", "`"}, {"KeypadDecimal", "Keypad."},
 };
 
 bool iequals(std::string_view a, std::string_view b) {
@@ -191,6 +192,117 @@ void ShortcutMap::from_json(const json::Value& v) {
         }
         if (ok) bindings_[static_cast<std::size_t>(*a)] = std::move(b);
     }
+}
+
+namespace {
+
+struct PresetBinding {
+    const char* preset;
+    const char* id;
+    const char* primary;
+    const char* secondary;
+};
+constexpr KeymapPreset kPresets[] = {
+    {"gamut", "Gamut", "The Studio defaults (Unity and Unreal conventions)"},
+    {"blender", "Blender", "G / R / S transform, Shift+D duplicate, X delete, Numpad . frames, F3 search"},
+    {"unity", "Unity", "Ctrl+P play, Ctrl+Alt+P step, X toggles global / local, Ctrl+K search"},
+    {"unreal", "Unreal Engine", "Alt+P play, Ctrl+W duplicate, Ctrl+` toggles world / local, Ctrl+H shows all"},
+    {"godot", "Godot", "F5 play, Ctrl+D duplicate, W / E / R transform, F frames"},
+};
+// Only what differs from the defaults (kShortcuts).
+constexpr PresetBinding kPresetBindings[] = {
+    {"blender", "command_palette", "F3", "Ctrl+Shift+P"},
+    {"blender", "redo", "Ctrl+Shift+Z", "Ctrl+Y"},
+    {"blender", "duplicate", "Shift+D", ""},
+    {"blender", "delete", "X", "Delete"},
+    {"blender", "frame_selected", "KeypadDecimal", "F"},
+    {"blender", "gizmo.move", "G", ""},
+    {"blender", "gizmo.rotate", "R", ""},
+    {"blender", "gizmo.scale", "S", ""},
+    {"blender", "play", "Ctrl+P", "Alt+P"},
+    {"unity", "step_frame", "Ctrl+Alt+P", "F6"},
+    {"unity", "gizmo.space", "X", "T"},
+    {"unity", "command_palette", "Ctrl+K", "Ctrl+Shift+P"},
+    {"unreal", "play", "Alt+P", "Ctrl+P"},
+    {"unreal", "duplicate", "Ctrl+W", "Ctrl+D"},
+    {"unreal", "gizmo.space", "Ctrl+`", "T"},
+    {"unreal", "show_all_hidden", "Ctrl+H", "Alt+H"},
+    {"godot", "play", "F5", "Ctrl+P"},
+};
+
+} // namespace
+
+std::span<const KeymapPreset> keymap_presets() noexcept { return kPresets; }
+
+std::optional<ShortcutMap> keymap_preset(std::string_view id) {
+    if (std::none_of(std::begin(kPresets), std::end(kPresets), [&](const KeymapPreset& p) { return id == p.id; })) return std::nullopt;
+    ShortcutMap m;
+    for (const PresetBinding& b : kPresetBindings) {
+        if (id != b.preset) continue;
+        const auto a = shortcut_by_id(b.id);
+        if (!a) continue;
+        m.set(*a, 0, chord_or_empty(b.primary));
+        m.set(*a, 1, chord_or_empty(b.secondary));
+    }
+    return m;
+}
+
+std::string keymap_to_text(const ShortcutMap& map, std::string_view name) {
+    json::Value bindings = json::Value::object();
+    for (const ShortcutInfo& s : kShortcuts) {
+        json::Value pair = json::Value::array();
+        for (const KeyChord& c : map.bindings(s.action)) pair.push(format_chord(c));
+        bindings.set(s.id, std::move(pair));
+    }
+    json::Value root = json::Value::object();
+    root.set("format", "gamut.keymap");
+    root.set("version", 1);
+    root.set("name", std::string(name));
+    root.set("bindings", std::move(bindings));
+    return json::stringify(root) + "\n";
+}
+
+Result<KeymapImport> keymap_from_text(std::string_view text) {
+    auto doc = json::parse(text);
+    if (!doc) return std::move(doc).error();
+    if (!doc->is_object()) return make_error(ErrorCode::ParseError, "a keymap must be a JSON object");
+    const json::Value* bindings = nullptr;
+    KeymapImport out;
+    if (const json::Value* f = doc->find("format")) {
+        if (f->as_string_or("") != "gamut.keymap")
+            return make_error(ErrorCode::ParseError, std::format("'{}' is not a Gamut keymap", f->as_string_or("?")));
+        if (const json::Value* v = doc->find("version"); v && v->as_number(0) > 1)
+            return make_error(ErrorCode::VersionMismatch, "the keymap was written by a newer Gamut");
+        bindings = doc->find("bindings");
+        if (const json::Value* n = doc->find("name")) out.name = n->as_string_or("");
+    } else if (const json::Value* prefs = doc->find("shortcuts")) {
+        bindings = prefs; // studio_preferences.json
+    }
+    if (!bindings || !bindings->is_object())
+        return make_error(ErrorCode::ParseError, "no \"bindings\" object (or \"shortcuts\" in studio_preferences.json)");
+    json::Value accepted = json::Value::object();
+    for (const auto& [id, value] : bindings->as_object()) {
+        if (!shortcut_by_id(id)) {
+            out.skipped.push_back(std::format("unknown command '{}'", id));
+            continue;
+        }
+        if (!value.is_array() || value.size() > 2) {
+            out.skipped.push_back(std::format("'{}': expected a list of up to two shortcuts", id));
+            continue;
+        }
+        bool ok = true;
+        for (std::size_t i = 0; i < value.size(); ++i) {
+            const std::string chord = value[i].as_string_or("");
+            if (!value[i].is_string() || (!chord.empty() && !parse_chord(chord))) {
+                out.skipped.push_back(std::format("'{}': cannot read '{}'", id, value[i].is_string() ? chord : std::string("?")));
+                ok = false;
+                break;
+            }
+        }
+        if (ok) accepted.set(id, value);
+    }
+    out.map.from_json(accepted);
+    return out;
 }
 
 } // namespace gamut::editor

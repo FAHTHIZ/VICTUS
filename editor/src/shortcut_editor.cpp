@@ -79,6 +79,32 @@ void Editor::reset_shortcuts() {
     save_preferences();
 }
 
+bool Editor::apply_keymap_preset(std::string_view id) {
+    auto m = keymap_preset(id);
+    if (!m) return false;
+    shortcuts_ = std::move(*m);
+    shortcut_capture_.reset();
+    save_preferences();
+    return true;
+}
+
+fs::Path Editor::default_keymap_file() const { return preferences_file().parent_path() / "keymap.json"; }
+
+Status Editor::export_keymap(const fs::Path& path, std::string_view name) const {
+    return fs::write_text_atomic(path, keymap_to_text(shortcuts_, name));
+}
+
+Result<std::vector<std::string>> Editor::import_keymap(const fs::Path& path) {
+    auto text = fs::read_text(path, 1u << 20);
+    if (!text) return std::move(text).error();
+    auto parsed = keymap_from_text(*text);
+    if (!parsed) return std::move(parsed).error();
+    shortcuts_ = std::move(parsed->map);
+    shortcut_capture_.reset();
+    save_preferences();
+    return std::move(parsed->skipped);
+}
+
 void Editor::begin_shortcut_capture(ShortcutAction action, std::size_t slot) {
     if (action >= ShortcutAction::Count || slot > 1) return;
     shortcut_capture_ = std::pair{action, slot};
@@ -168,6 +194,53 @@ void Editor::draw_shortcut_preferences() {
         ImGui::EndTable();
     }
     ImGui::TextColored(tk::kTextMuted, "Camera bookmarks (Ctrl+0..9, Ctrl+Shift+0..9) and panel-specific keys are fixed.");
+
+    ImGui::Spacing();
+    kit::heading("Keymaps");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+    if (ImGui::BeginCombo("Preset", "Apply a preset...")) {
+        for (const KeymapPreset& p : keymap_presets()) {
+            if (ImGui::Selectable(p.name)) {
+                apply_keymap_preset(p.id);
+                keymap_message_ = std::format("{} keymap applied", p.name);
+                keymap_message_error_ = false;
+            }
+            kit::tooltip(p.description);
+        }
+        ImGui::EndCombo();
+    }
+    kit::tooltip("Replaces every shortcut with the preset's (your changes are lost unless exported)");
+    if (keymap_path_.empty()) keymap_path_ = default_keymap_file().string();
+    ImGui::SetNextItemWidth(-ImGui::GetFontSize() * 10.0f);
+    ImGui::InputText("##keymappath", &keymap_path_);
+    kit::tooltip("Keymap file (JSON). Import also reads studio_preferences.json.");
+    ImGui::SameLine();
+    if (ImGui::Button("Export")) {
+        const fs::Path path(keymap_path_);
+        if (auto st = export_keymap(path, path.stem().string()); st.ok()) {
+            keymap_message_ = std::format("Exported {} shortcuts to {}", static_cast<int>(ShortcutAction::Count), keymap_path_);
+            keymap_message_error_ = false;
+        } else {
+            keymap_message_ = std::format("Export failed: {}", st.error().message);
+            keymap_message_error_ = true;
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Import")) {
+        if (auto r = import_keymap(fs::Path(keymap_path_)); r) {
+            keymap_message_ = r->empty() ? std::string("Keymap imported") : std::format("Keymap imported; skipped {}:", r->size());
+            for (const std::string& s : *r) keymap_message_ += "\n  " + s;
+            keymap_message_error_ = !r->empty();
+        } else {
+            keymap_message_ = std::format("Import failed: {}", r.error().message);
+            keymap_message_error_ = true;
+        }
+    }
+    if (!keymap_message_.empty()) {
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextColored(keymap_message_error_ ? tk::kWarning : tk::kSuccess, "%s", keymap_message_.c_str());
+        ImGui::PopTextWrapPos();
+    }
 }
 
 } // namespace gamut::editor
