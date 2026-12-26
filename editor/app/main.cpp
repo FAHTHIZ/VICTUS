@@ -104,6 +104,7 @@ int main(int argc, char** argv) {
         .option("record", "write every frame as raw RGBA8 to this file or fifo (fixed 60 fps clock)")
         .option("record-every", "with --record: keep one frame in N (2 = 30 fps)", "1")
         .flag("play", "enter play mode after opening")
+        .flag("intro", "play the logo reveal on the start screen even in --frames runs")
         .flag("renderdoc", "load RenderDoc for GPU frame capture (same as the preference; ADR-0979)")
         .flag("safe-mode", "open projects in safe mode: no startup scene, editor scripts, asset import, thumbnails, "
                            "automatic check, autosave restore or play mode");
@@ -200,6 +201,7 @@ int main(int argc, char** argv) {
         else if (page == "learn")
             ed.set_launcher_page(editor::LauncherPage::Learn);
     }
+    if (g_interactive || args.has("intro")) ed.play_intro();
     // On the launcher, --template picks the New Project card (handy for screenshots and docs).
     if (!args.has("new") && args.has("template")) {
         const std::string t = args.get("template");
