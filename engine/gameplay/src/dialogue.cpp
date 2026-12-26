@@ -54,12 +54,39 @@ using Op = DialogueInstruction::Op;
 
 // ---------------------------------------------------------------- expressions
 
-struct Eval {
+// Expressions are compiled once into a small tree (ADR-1197) and the tree is evaluated. Both
+// sides of `&&` and `||` are always evaluated, as before, so resolvers see the same calls.
+enum class ExprOp : std::uint8_t { Const, Var, Not, Neg, Or, And, Eq, Ne, Le, Ge, Lt, Gt, Add, Sub, Mul, Div, Mod, Visited, Round, Floor, Abs };
+
+} // namespace
+
+struct DialogueExpr {
+    ExprOp op{ExprOp::Const};
+    DialogueValue value; // Const
+    std::string name;    // Var
+    std::unique_ptr<DialogueExpr> a, b;
+};
+
+namespace {
+
+using ExprPtr = std::unique_ptr<DialogueExpr>;
+
+ExprPtr leaf(DialogueValue v) {
+    auto n = std::make_unique<DialogueExpr>();
+    n->value = std::move(v);
+    return n;
+}
+ExprPtr node(ExprOp op, ExprPtr a, ExprPtr b = {}) {
+    auto n = std::make_unique<DialogueExpr>();
+    n->op = op;
+    n->a = std::move(a);
+    n->b = std::move(b);
+    return n;
+}
+
+struct ExprCompiler {
     std::string_view src;
     std::size_t pos{0};
-    const Vars& vars;
-    const DialogueResolver& resolve;
-    const std::function<bool(std::string_view)>& visited;
     std::string error;
 
     void skip() {
@@ -77,117 +104,71 @@ struct Eval {
         if (error.empty()) error = std::move(msg);
     }
 
-    DialogueValue expr() { return or_expr(); }
-    DialogueValue or_expr() {
-        DialogueValue l = and_expr();
-        while (error.empty() && eat("||")) {
-            DialogueValue r = and_expr();
-            l = DialogueValue(dialogue_truthy(l) || dialogue_truthy(r));
-        }
+    ExprPtr expr() { return or_expr(); }
+    ExprPtr or_expr() {
+        ExprPtr l = and_expr();
+        while (error.empty() && eat("||")) l = node(ExprOp::Or, std::move(l), and_expr());
         return l;
     }
-    DialogueValue and_expr() {
-        DialogueValue l = eq_expr();
-        while (error.empty() && eat("&&")) {
-            DialogueValue r = eq_expr();
-            l = DialogueValue(dialogue_truthy(l) && dialogue_truthy(r));
-        }
+    ExprPtr and_expr() {
+        ExprPtr l = eq_expr();
+        while (error.empty() && eat("&&")) l = node(ExprOp::And, std::move(l), eq_expr());
         return l;
     }
-    static int compare(const DialogueValue& a, const DialogueValue& b) {
-        if (a.is_string() || b.is_string()) {
-            const std::string x = dialogue_to_string(a), y = dialogue_to_string(b);
-            return x < y ? -1 : (x > y ? 1 : 0);
-        }
-        const double x = num(a), y = num(b);
-        return x < y ? -1 : (x > y ? 1 : 0);
-    }
-    static double num(const DialogueValue& v) {
-        if (v.is_number()) return v.as_number();
-        if (v.is_bool()) return v.as_bool() ? 1.0 : 0.0;
-        if (v.is_string()) {
-            double d = 0;
-            const std::string& s = v.as_string();
-            std::from_chars(s.data(), s.data() + s.size(), d);
-            return d;
-        }
-        return 0.0;
-    }
-    static bool equal(const DialogueValue& a, const DialogueValue& b) {
-        if (a.is_null() && b.is_null()) return true;
-        if (a.is_null()) return !dialogue_truthy(b);
-        if (b.is_null()) return !dialogue_truthy(a);
-        if (a.is_string() && b.is_string()) return a.as_string() == b.as_string();
-        if (a.is_string() || b.is_string()) return false;
-        return num(a) == num(b);
-    }
-    DialogueValue eq_expr() {
-        DialogueValue l = cmp_expr();
+    ExprPtr eq_expr() {
+        ExprPtr l = cmp_expr();
         while (error.empty()) {
-            if (eat("==")) l = DialogueValue(equal(l, cmp_expr()));
-            else if (eat("!=")) l = DialogueValue(!equal(l, cmp_expr()));
+            if (eat("==")) l = node(ExprOp::Eq, std::move(l), cmp_expr());
+            else if (eat("!=")) l = node(ExprOp::Ne, std::move(l), cmp_expr());
             else break;
         }
         return l;
     }
-    DialogueValue cmp_expr() {
-        DialogueValue l = add_expr();
+    ExprPtr cmp_expr() {
+        ExprPtr l = add_expr();
         while (error.empty()) {
-            if (eat("<=")) l = DialogueValue(compare(l, add_expr()) <= 0);
-            else if (eat(">=")) l = DialogueValue(compare(l, add_expr()) >= 0);
-            else if (eat("<")) l = DialogueValue(compare(l, add_expr()) < 0);
-            else if (eat(">")) l = DialogueValue(compare(l, add_expr()) > 0);
+            if (eat("<=")) l = node(ExprOp::Le, std::move(l), add_expr());
+            else if (eat(">=")) l = node(ExprOp::Ge, std::move(l), add_expr());
+            else if (eat("<")) l = node(ExprOp::Lt, std::move(l), add_expr());
+            else if (eat(">")) l = node(ExprOp::Gt, std::move(l), add_expr());
             else break;
         }
         return l;
     }
-    DialogueValue add_expr() {
-        DialogueValue l = mul_expr();
+    ExprPtr add_expr() {
+        ExprPtr l = mul_expr();
         while (error.empty()) {
-            if (eat("+")) {
-                DialogueValue r = mul_expr();
-                if (l.is_string() || r.is_string()) l = DialogueValue(dialogue_to_string(l) + dialogue_to_string(r));
-                else l = DialogueValue(num(l) + num(r));
-            } else if (eat("-")) {
-                l = DialogueValue(num(l) - num(mul_expr()));
-            } else {
-                break;
-            }
+            if (eat("+")) l = node(ExprOp::Add, std::move(l), mul_expr());
+            else if (eat("-")) l = node(ExprOp::Sub, std::move(l), mul_expr());
+            else break;
         }
         return l;
     }
-    DialogueValue mul_expr() {
-        DialogueValue l = unary();
+    ExprPtr mul_expr() {
+        ExprPtr l = unary();
         while (error.empty()) {
-            if (eat("*")) {
-                l = DialogueValue(num(l) * num(unary()));
-            } else if (eat("/")) {
-                const double r = num(unary());
-                l = DialogueValue(r == 0.0 ? 0.0 : num(l) / r);
-            } else if (eat("%")) {
-                const double r = num(unary());
-                l = DialogueValue(r == 0.0 ? 0.0 : std::fmod(num(l), r));
-            } else {
-                break;
-            }
+            if (eat("*")) l = node(ExprOp::Mul, std::move(l), unary());
+            else if (eat("/")) l = node(ExprOp::Div, std::move(l), unary());
+            else if (eat("%")) l = node(ExprOp::Mod, std::move(l), unary());
+            else break;
         }
         return l;
     }
-    DialogueValue unary() {
-        if (eat("!")) return DialogueValue(!dialogue_truthy(unary()));
-        if (eat("-")) return DialogueValue(-num(unary()));
+    ExprPtr unary() {
+        if (eat("!")) return node(ExprOp::Not, unary());
+        if (eat("-")) return node(ExprOp::Neg, unary());
         return primary();
     }
-    DialogueValue primary() {
+    ExprPtr primary() {
         skip();
         if (pos >= src.size()) {
             fail("expected a value");
-            return {};
+            return leaf({});
         }
         const char c = src[pos];
         if (c == '(') {
             ++pos;
-            DialogueValue v = expr();
+            ExprPtr v = expr();
             if (!eat(")")) fail("missing ')'");
             return v;
         }
@@ -200,49 +181,138 @@ struct Eval {
             }
             if (pos >= src.size()) {
                 fail("unterminated string");
-                return {};
+                return leaf({});
             }
             ++pos;
-            return DialogueValue(std::move(out));
+            return leaf(DialogueValue(std::move(out)));
         }
         if ((c >= '0' && c <= '9') || c == '.') {
             double d = 0;
             const auto r = std::from_chars(src.data() + pos, src.data() + src.size(), d);
             if (r.ec != std::errc{}) {
                 fail("bad number");
-                return {};
+                return leaf({});
             }
             pos = static_cast<std::size_t>(r.ptr - src.data());
-            return DialogueValue(d);
+            return leaf(DialogueValue(d));
         }
         if (is_ident_start(c)) {
             const std::size_t b = pos;
             while (pos < src.size() && is_ident(src[pos])) ++pos;
             const std::string_view name = src.substr(b, pos - b);
-            if (name == "true") return DialogueValue(true);
-            if (name == "false") return DialogueValue(false);
-            if (name == "null") return {};
+            if (name == "true") return leaf(DialogueValue(true));
+            if (name == "false") return leaf(DialogueValue(false));
+            if (name == "null") return leaf({});
             skip();
             if (pos < src.size() && src[pos] == '(') {
                 ++pos;
-                DialogueValue arg = expr();
+                ExprPtr arg = expr();
                 if (!eat(")")) fail("missing ')'");
-                if (name == "visited") return DialogueValue(visited ? visited(dialogue_to_string(arg)) : false);
-                if (name == "not") return DialogueValue(!dialogue_truthy(arg));
-                if (name == "round") return DialogueValue(std::round(num(arg)));
-                if (name == "floor") return DialogueValue(std::floor(num(arg)));
-                if (name == "abs") return DialogueValue(std::fabs(num(arg)));
+                if (name == "visited") return node(ExprOp::Visited, std::move(arg));
+                if (name == "not") return node(ExprOp::Not, std::move(arg));
+                if (name == "round") return node(ExprOp::Round, std::move(arg));
+                if (name == "floor") return node(ExprOp::Floor, std::move(arg));
+                if (name == "abs") return node(ExprOp::Abs, std::move(arg));
                 fail("unknown function '" + std::string(name) + "'");
-                return {};
+                return leaf({});
             }
-            if (auto it = vars.find(name); it != vars.end()) return it->second;
-            if (resolve) {
-                if (auto v = resolve(name)) return *v;
-            }
-            return {};
+            auto n = std::make_unique<DialogueExpr>();
+            n->op = ExprOp::Var;
+            n->name = std::string(name);
+            return n;
         }
         fail(std::string("unexpected '") + c + "'");
-        return {};
+        return leaf({});
+    }
+};
+
+Result<std::shared_ptr<const DialogueExpr>> compile_expression(std::string_view expr) {
+    ExprCompiler c{expr, 0, {}};
+    ExprPtr root = c.expr();
+    c.skip();
+    if (c.error.empty() && c.pos < expr.size()) c.fail("unexpected '" + std::string(expr.substr(c.pos)) + "'");
+    if (!c.error.empty()) return make_error(ErrorCode::ParseError, c.error);
+    return std::shared_ptr<const DialogueExpr>(std::move(root));
+}
+
+double num(const DialogueValue& v) {
+    if (v.is_number()) return v.as_number();
+    if (v.is_bool()) return v.as_bool() ? 1.0 : 0.0;
+    if (v.is_string()) {
+        double d = 0;
+        const std::string& s = v.as_string();
+        std::from_chars(s.data(), s.data() + s.size(), d);
+        return d;
+    }
+    return 0.0;
+}
+int compare(const DialogueValue& a, const DialogueValue& b) {
+    if (a.is_string() || b.is_string()) {
+        const std::string x = dialogue_to_string(a), y = dialogue_to_string(b);
+        return x < y ? -1 : (x > y ? 1 : 0);
+    }
+    const double x = num(a), y = num(b);
+    return x < y ? -1 : (x > y ? 1 : 0);
+}
+bool equal(const DialogueValue& a, const DialogueValue& b) {
+    if (a.is_null() && b.is_null()) return true;
+    if (a.is_null()) return !dialogue_truthy(b);
+    if (b.is_null()) return !dialogue_truthy(a);
+    if (a.is_string() && b.is_string()) return a.as_string() == b.as_string();
+    if (a.is_string() || b.is_string()) return false;
+    return num(a) == num(b);
+}
+
+struct Runner {
+    const Vars& vars;
+    const DialogueResolver& resolve;
+    const std::function<bool(std::string_view)>& visited;
+
+    DialogueValue run(const DialogueExpr& n) const {
+        switch (n.op) {
+        case ExprOp::Const: return n.value;
+        case ExprOp::Var:
+            if (auto it = vars.find(n.name); it != vars.end()) return it->second;
+            if (resolve)
+                if (auto v = resolve(n.name)) return *v;
+            return {};
+        case ExprOp::Not: return DialogueValue(!dialogue_truthy(run(*n.a)));
+        case ExprOp::Neg: return DialogueValue(-num(run(*n.a)));
+        case ExprOp::Visited: {
+            const DialogueValue arg = run(*n.a);
+            return DialogueValue(visited ? visited(dialogue_to_string(arg)) : false);
+        }
+        case ExprOp::Round: return DialogueValue(std::round(num(run(*n.a))));
+        case ExprOp::Floor: return DialogueValue(std::floor(num(run(*n.a))));
+        case ExprOp::Abs: return DialogueValue(std::fabs(num(run(*n.a))));
+        default: break;
+        }
+        const DialogueValue l = run(*n.a);
+        const DialogueValue r = run(*n.b);
+        switch (n.op) {
+        case ExprOp::Or: return DialogueValue(dialogue_truthy(l) || dialogue_truthy(r));
+        case ExprOp::And: return DialogueValue(dialogue_truthy(l) && dialogue_truthy(r));
+        case ExprOp::Eq: return DialogueValue(equal(l, r));
+        case ExprOp::Ne: return DialogueValue(!equal(l, r));
+        case ExprOp::Le: return DialogueValue(compare(l, r) <= 0);
+        case ExprOp::Ge: return DialogueValue(compare(l, r) >= 0);
+        case ExprOp::Lt: return DialogueValue(compare(l, r) < 0);
+        case ExprOp::Gt: return DialogueValue(compare(l, r) > 0);
+        case ExprOp::Add:
+            if (l.is_string() || r.is_string()) return DialogueValue(dialogue_to_string(l) + dialogue_to_string(r));
+            return DialogueValue(num(l) + num(r));
+        case ExprOp::Sub: return DialogueValue(num(l) - num(r));
+        case ExprOp::Mul: return DialogueValue(num(l) * num(r));
+        case ExprOp::Div: {
+            const double d = num(r);
+            return DialogueValue(d == 0.0 ? 0.0 : num(l) / d);
+        }
+        case ExprOp::Mod: {
+            const double d = num(r);
+            return DialogueValue(d == 0.0 ? 0.0 : std::fmod(num(l), d));
+        }
+        default: return {};
+        }
     }
 };
 
@@ -806,12 +876,9 @@ std::string dialogue_to_string(const DialogueValue& v) {
 
 Result<DialogueValue> evaluate_dialogue_expression(std::string_view expr, const Vars& vars, const DialogueResolver& resolve,
                                                    const std::function<bool(std::string_view)>& visited) {
-    Eval ev{expr, 0, vars, resolve, visited, {}};
-    DialogueValue v = ev.expr();
-    ev.skip();
-    if (ev.error.empty() && ev.pos < expr.size()) ev.fail("unexpected '" + std::string(expr.substr(ev.pos)) + "'");
-    if (!ev.error.empty()) return make_error(ErrorCode::ParseError, ev.error);
-    return v;
+    auto compiled = compile_expression(expr);
+    if (!compiled) return std::move(compiled).error();
+    return Runner{vars, resolve, visited}.run(**compiled);
 }
 
 std::string_view dialogue_tag(const std::vector<DialogueTag>& tags, std::string_view key) noexcept {
@@ -1103,12 +1170,23 @@ bool DialogueRunner::visited(std::string_view section) const {
 }
 
 DialogueValue DialogueRunner::eval(std::string_view expr, std::uint32_t line) {
-    auto r = evaluate_dialogue_expression(expr, vars_, resolve_, [this](std::string_view s) { return visited(s); });
-    if (!r) {
-        errors_.push_back({line, r.error().message});
+    // Each distinct expression text is compiled once per runner (ADR-1197); failures are cached
+    // too, so a broken condition reports its error on every evaluation without re-parsing.
+    if (!expr_cache_) expr_cache_ = std::make_shared<DialogueExprCache>();
+    auto it = expr_cache_->compiled.find(expr);
+    if (it == expr_cache_->compiled.end()) {
+        auto c = compile_expression(expr);
+        DialogueExprCache::Entry e;
+        if (c) e.expr = std::move(*c);
+        else e.error = c.error().message;
+        it = expr_cache_->compiled.emplace(std::string(expr), std::move(e)).first;
+    }
+    if (!it->second.expr) {
+        errors_.push_back({line, it->second.error});
         return DialogueValue(false);
     }
-    return std::move(r.value());
+    const std::function<bool(std::string_view)> seen = [this](std::string_view s) { return visited(s); };
+    return Runner{vars_, resolve_, seen}.run(*it->second.expr);
 }
 
 std::string DialogueRunner::interpolate(std::string_view text, std::uint32_t line) {
@@ -1153,7 +1231,7 @@ void DialogueRunner::apply_set(const DialogueInstruction& ins) {
         if (ins.b == "+=" && (cur.is_string() || v.is_string())) {
             v = DialogueValue(dialogue_to_string(cur) + dialogue_to_string(v));
         } else {
-            const double c = Eval::num(cur), r = Eval::num(v);
+            const double c = num(cur), r = num(v);
             if (ins.b == "+=") v = DialogueValue(c + r);
             else if (ins.b == "-=") v = DialogueValue(c - r);
             else if (ins.b == "*=") v = DialogueValue(c * r);

@@ -184,6 +184,15 @@ struct DialogueChoiceView {
 // Plays a Dialogue. Call start(), then read state(): on Line show line() and call advance(); on
 // Choice show choices() and call choose(i); on Waiting call update(dt) until it moves on.
 // Events fired since the last call are returned by take_events().
+struct DialogueExpr; // a compiled expression (dialogue.cpp, ADR-1197)
+struct DialogueExprCache {
+    struct Entry {
+        std::shared_ptr<const DialogueExpr> expr; // null when it does not compile
+        std::string error;
+    };
+    std::map<std::string, Entry, std::less<>> compiled;
+};
+
 class DialogueRunner {
 public:
     DialogueRunner() = default;
@@ -244,6 +253,7 @@ private:
     std::vector<DialogueChoiceView> choices_;
     std::vector<std::string> events_;
     std::vector<DialogueDiagnostic> errors_;
+    std::shared_ptr<DialogueExprCache> expr_cache_; // shared by copies; compiled trees never change
 };
 
 } // namespace gamut::gameplay

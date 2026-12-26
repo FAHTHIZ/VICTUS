@@ -560,3 +560,37 @@ TEST_CASE("dialogue: assign_dialogue_ids tags lines and choices without an id (A
     CHECK(dialogue_id_prefix("01 intro") == "dlg_01_intro");
     CHECK(dialogue_id_prefix("***") == "dlg");
 }
+
+TEST_CASE("dialogue runner compiles each expression once and re-evaluates it with current values (ADR-1197)") {
+    DialogueRunner r(compile(R"(# start
+<<set n = 0>>
+-> loop
+
+# loop
+<<set n += 1>>
+Count {n * 2}
+<<if n < 3>>
+-> loop
+<<endif>>
+)"));
+    int lookups = 0;
+    r.set_resolver([&](std::string_view name) -> std::optional<DialogueValue> {
+        if (name == "n") ++lookups; // never asked: n is a dialogue variable
+        return std::nullopt;
+    });
+    REQUIRE(r.start());
+    for (const char* want : {"Count 2", "Count 4", "Count 6"}) {
+        REQUIRE(r.state() == DialogueState::Line);
+        CHECK(r.line().text == want);
+        r.advance();
+    }
+    CHECK(r.state() == DialogueState::Ended);
+    CHECK(lookups == 0);
+    CHECK(r.errors().empty());
+
+    // A copy shares the compiled expressions and keeps its own variables.
+    DialogueRunner copy = r;
+    copy.set_variable("n", DialogueValue(10.0));
+    CHECK(dialogue_to_string(r.variable("n")) == "3");
+    CHECK(dialogue_to_string(copy.variable("n")) == "10");
+}
