@@ -13,7 +13,7 @@ permissions:
 # up behind each other. Superseded branch and PR runs are still cancelled.
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
   # Compiler cache (Linux/macOS lanes; Windows uses the Visual Studio generator, which ccache
   # does not wrap). Keys include the commit, restore-keys fall back to the newest cache of the
@@ -31,7 +31,6 @@ env:
     mesa-vulkan-drivers libvulkan1 libgles2 xvfb ccache
 jobs:
   shaders:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -40,7 +39,6 @@ jobs:
         run: python3 tools/shaders/compile_shaders.py --check
 
   vegetation-assets:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -49,7 +47,6 @@ jobs:
         run: python3 tools/library/check_vegetation.py
 
   character-pipeline:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -63,7 +60,6 @@ jobs:
           python tools/characters/test_pipeline.py
 
   dependencies:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -80,7 +76,6 @@ jobs:
           path: gamut-sbom.cdx.json
 
   modules:
-    if: false
     # docs/MODULES.md: the module manifest matches the CMake graph, and a sparse checkout of one
     # module (tools/components/get_gamut.py) configures, builds and passes its tests alone.
     runs-on: ubuntu-latest
@@ -113,7 +108,6 @@ jobs:
           "$RUNNER_TEMP/embed/embed_game"
 
   clang-tidy:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -132,7 +126,6 @@ jobs:
         run: python3 tools/lint/run_clang_tidy.py -p build -j $(nproc) --require-complete
 
   build-and-test:
-    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -261,7 +254,6 @@ jobs:
           if-no-files-found: ignore
 
   sdl-preview:
-    if: false
     # GPU pass timings (ADR-0500) need SDL 3.6 timestamp queries; release builds stay on the
     # stable pin. This lane builds the GPU suite against the pinned 3.6 preview so API breaks
     # surface before 3.6.0, and requires real per-pass timings on lavapipe. On the virtual Apple
@@ -315,7 +307,6 @@ jobs:
           python3 -c "import json; g = json.load(open('profile.json'))['gpu']; assert g['frames'] > 0 and g['passes'], g; print({p['name']: round(p['mean_ms'], 3) for p in g['passes']})"
 
   headless:
-    if: false
     # GAMUT_WITH_GRAPHICS=OFF must build the headless core (TECHNOLOGY_DECISIONS) on a machine
     # with no X11, Wayland or audio headers: only a compiler and Ninja are installed here.
     runs-on: ubuntu-latest
@@ -343,7 +334,6 @@ jobs:
         run: ctest --test-dir build --output-on-failure --parallel 2
 
   sanitizers:
-    if: false
     strategy:
       fail-fast: false
       matrix:
