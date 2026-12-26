@@ -471,6 +471,31 @@ bool field_edit(const scene::FieldInfo& f, void* comp, assets::AssetDatabase* db
     case scene::FieldKind::Color: changed = color_edit(label, f.ref<math::Color>(comp)); break;
     case scene::FieldKind::String: {
         auto& str = f.ref<std::string>(comp);
+        // Input-action fields (`*_action`, Studio 3): pick from the project's actions instead of
+        // typing a name that must match Project Settings > Input exactly. A name that is not in
+        // the map stays shown (and flagged) so nothing is lost; "Custom..." keeps free typing.
+        if (std::string_view(f.name).ends_with("_action") && g_layer_settings && !g_layer_settings->input.actions.empty()) {
+            const auto& acts = g_layer_settings->input.actions;
+            const bool known = str.empty() || std::any_of(acts.begin(), acts.end(), [&](const auto& a) { return a.name == str; });
+            const std::string preview = str.empty() ? std::string("(none)") : known ? str : str + "  (not in Input)";
+            if (ImGui::BeginCombo(kit::prop(label), preview.c_str())) {
+                if (ImGui::Selectable("(none)", str.empty()) && !str.empty()) {
+                    str.clear();
+                    changed = true;
+                }
+                for (const auto& a : acts)
+                    if (ImGui::Selectable(a.name.c_str(), a.name == str) && a.name != str) {
+                        str = a.name;
+                        changed = true;
+                    }
+                ImGui::Separator();
+                ImGui::TextDisabled("Add or rebind actions in Project Settings > Input");
+                ImGui::EndCombo();
+            }
+            if (!known && ImGui::IsItemHovered())
+                ImGui::SetTooltip("No input action is called \"%s\". Pick one, or add it under Project Settings > Input", str.c_str());
+            break;
+        }
         changed = ImGui::InputText(kit::prop(label), &str);
         // Asset-path fields accept a drop from the asset table when the kind matches the hint.
         const assets::AssetKind want = f.hint == "audio"           ? assets::AssetKind::Audio
@@ -569,6 +594,54 @@ void asset_row(const char* label, assets::AssetDatabase* db, const Uuid& id, con
     }
 }
 
+// A "Pick" button after an asset row that opens a searchable list of assets of one kind, like
+// Unity's object picker; "None" clears the slot. Drag and drop onto the row still works
+// (Studio 3: picking no longer requires the Assets panel to be open).
+bool asset_picker(const char* id, assets::AssetDatabase* db, Uuid& slot, assets::AssetKind kind) {
+    if (!db) return false;
+    bool changed = false;
+    ImGui::SameLine();
+    ImGui::PushID(id);
+    if (ImGui::SmallButton("Pick")) ImGui::OpenPopup("##pick");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Choose from the project's assets (or drop one from Assets onto the row)");
+    if (ImGui::BeginPopup("##pick")) {
+        static std::string filter;
+        if (ImGui::IsWindowAppearing()) {
+            filter.clear();
+            ImGui::SetKeyboardFocusHere();
+        }
+        ImGui::SetNextItemWidth(260.0f);
+        ImGui::InputTextWithHint("##filter", "Search", &filter);
+        if (ImGui::Selectable("None", slot.is_nil())) {
+            changed = !slot.is_nil();
+            slot = {};
+        }
+        std::vector<assets::AssetRecord> recs = db->records();
+        std::erase_if(recs, [&](const assets::AssetRecord& r) { 
+            if (r.kind != kind) return true;
+            const auto lower = [](std::string v) {
+                for (char& c : v) c = char(std::tolower(static_cast<unsigned char>(c)));
+                return v;
+            };
+            return !filter.empty() && lower(r.path).find(lower(filter)) == std::string::npos;
+        });
+        std::sort(recs.begin(), recs.end(), [](const auto& a, const auto& b) { return a.path < b.path; });
+        if (ImGui::BeginChild("##list", ImVec2(260.0f, std::min(320.0f, 24.0f * float(recs.size() + 1))))) {
+            for (const auto& r : recs)
+                if (ImGui::Selectable(r.path.c_str(), r.uuid == slot) && r.uuid != slot) {
+                    slot = r.uuid;
+                    changed = true;
+                    ImGui::CloseCurrentPopup();
+                }
+            if (recs.empty()) ImGui::TextDisabled("No matching assets");
+        }
+        ImGui::EndChild();
+        ImGui::EndPopup();
+    }
+    ImGui::PopID();
+    return changed;
+}
+
 } // namespace
 
 kit::Icon studio_entity_icon(scene::Scene& s, scene::Entity e, ImVec4& tint) { return entity_icon(s, e, tint); }
@@ -588,7 +661,15 @@ void Editor::frame(float dt) {
     update_startup();
     update_profiler();
     if (play_state_ == PlayState::Editing && !stopped) update_autosave(dt);
-    if (dt > 0) fps_ = fps_ <= 0 ? 1.0f / dt : fps_ * 0.95f + 0.05f / dt;
+    {
+        // Measured frame time. Gaps over 0.5 s are idle waits (redraw-when-needed, ADR-0503),
+        // not slow frames, and keep the last value instead of dragging it towards 0.
+        const auto now = std::chrono::steady_clock::now();
+        const float wall = fps_last_.time_since_epoch().count() == 0 ? dt : std::chrono::duration<float>(now - fps_last_).count();
+        fps_last_ = now;
+        const bool idle_gap = wall > 0.5f && !play_scene_;
+        if (wall > 0 && !idle_gap) fps_ = fps_ <= 0 ? 1.0f / wall : fps_ * 0.9f + 0.1f / wall;
+    }
     view_->renderer().set_frame_time(dt); // auto exposure adapts in real time
     if (status_time_ > 0) status_time_ -= dt;
     if (input_ && capturing_binding()) {
@@ -1322,7 +1403,8 @@ void Editor::draw_status_bar() {
         const ConsoleCounts cc = console_counts();
         const std::string errs = std::format("{}", cc.errors);
         const std::string warns = std::format("{}", cc.warnings);
-        const std::string perf = std::format("{:.0f} fps", static_cast<double>(fps_));
+        const std::string perf = fps_ > 0 && fps_ < 1.0f ? std::format("{:.1f} s/frame", 1.0 / static_cast<double>(fps_))
+                                                         : std::format("{:.0f} fps", static_cast<double>(fps_));
         // Failing project tests count as errors (ADR-1057).
         const std::size_t problem_errors = (problems_ ? problems_->errors() : 0) + test_problems_.size();
         const std::size_t problem_count = (problems_ ? problems_->diagnostics.size() : 0) + test_problems_.size();
@@ -1686,7 +1768,7 @@ void Editor::viewport_input(math::Vec2 size, bool hovered) {
 void Editor::draw_hierarchy_node(Entity e, int depth) {
     Scene& s = active_scene();
     const Uuid id = s.uuid(e);
-    const bool filtering = !hierarchy_filter_.empty();
+    const bool filtering = !hierarchy_filter_.empty() || !hierarchy_scope_.empty();
     if (filtering && !hierarchy_keep_.contains(id)) return;
     const std::vector<Entity> kids = s.children(e);
     const Name* n = s.world().get<Name>(e);
@@ -1954,9 +2036,33 @@ void Editor::draw_hierarchy() {
             hierarchy_scroll_ = true;
         }
     }
+    // Workspace focus chip (Studio 3).
+    if (!hierarchy_scope_.empty()) {
+        bool any = false;
+        hierarchy_keep_.clear();
+        hierarchy_matches_ = 0;
+        const std::string user = std::move(hierarchy_filter_);
+        hierarchy_filter_.clear();
+        for (const Entity e : s.roots()) collect_hierarchy_matches(e, hierarchy_keep_, any);
+        hierarchy_filter_ = user;
+        if (!any) {
+            hierarchy_scope_.clear(); // nothing to focus on in this scene: show the whole tree
+        } else {
+            ImGui::Dummy(ImVec2(0, tk::kSpace1));
+            kit::pill(std::format("Showing {} ({})", hierarchy_scope_label_, hierarchy_matches_), ui::Tone::Info);
+            // Same line when it fits, else under the pill (a narrow Hierarchy clipped it).
+            const ImGuiStyle& st = ImGui::GetStyle();
+            const float need = ImGui::CalcTextSize("Show all").x + st.FramePadding.x * 2.0f + st.ItemSpacing.x;
+            ImGui::SameLine();
+            if (ImGui::GetContentRegionAvail().x < need) ImGui::NewLine();
+            if (ImGui::SmallButton("Show all")) hierarchy_scope_.clear();
+            kit::tooltip("This workspace shows only what it works on. Show all brings back every object in the scene");
+        }
+    }
+    const bool filtering = !hierarchy_filter_.empty() || !hierarchy_scope_.empty();
     hierarchy_keep_.clear();
     hierarchy_matches_ = 0;
-    if (!hierarchy_filter_.empty()) {
+    if (filtering) {
         bool any = false;
         for (const Entity e : s.roots()) collect_hierarchy_matches(e, hierarchy_keep_, any);
     }
@@ -1970,7 +2076,7 @@ void Editor::draw_hierarchy() {
                              "viewport to place models and sprites.",
                              "Add a Cube"))
             create_entity(Primitive::Cube);
-    } else if (!hierarchy_filter_.empty() && hierarchy_matches_ == 0) {
+    } else if (filtering && hierarchy_matches_ == 0) {
         ImGui::Dummy(ImVec2(0, tk::kSpace3));
         ImGui::PushTextWrapPos(0);
         ImGui::TextColored(tk::kTextMuted, "Nothing in this scene matches \"%s\".", hierarchy_filter_.c_str());
@@ -1980,9 +2086,9 @@ void Editor::draw_hierarchy() {
     ImGui::PushStyleColor(ImGuiCol_Header, tk::kAccentSubtle);
     // Search results open their own copy of the tree, so clearing the search brings back
     // exactly what was open before.
-    if (!hierarchy_filter_.empty()) ImGui::PushID("##search_results");
+    if (filtering) ImGui::PushID("##search_results");
     for (const Entity e : roots) draw_hierarchy_node(e);
-    if (!hierarchy_filter_.empty()) ImGui::PopID();
+    if (filtering) ImGui::PopID();
     ImGui::PopStyleColor();
     // Empty space: drop to unparent, click to deselect.
     ImGui::Dummy(ImVec2(ImGui::GetContentRegionAvail().x, std::max(40.0f, ImGui::GetContentRegionAvail().y)));
@@ -2249,13 +2355,7 @@ bool Editor::inspect_components(Entity e) {
             }
             ImGui::EndDragDropTarget();
         }
-        if (!sp->texture_asset.is_nil()) {
-            ImGui::SameLine();
-            if (ImGui::SmallButton("Clear")) {
-                sp->texture_asset = {};
-                changed = true;
-            }
-        }
+        changed |= asset_picker("tex", db_.get(), sp->texture_asset, assets::AssetKind::Texture);
         asset_row("Normal Map", db_.get(), sp->normal_map_asset, "Tangent-space normal map (green up) shaded by 2D lights");
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kAssetPayload)) {
@@ -2268,15 +2368,7 @@ bool Editor::inspect_components(Entity e) {
             }
             ImGui::EndDragDropTarget();
         }
-        if (!sp->normal_map_asset.is_nil()) {
-            ImGui::SameLine();
-            ImGui::PushID("normal_map");
-            if (ImGui::SmallButton("Clear")) {
-                sp->normal_map_asset = {};
-                changed = true;
-            }
-            ImGui::PopID();
-        }
+        changed |= asset_picker("normal_map", db_.get(), sp->normal_map_asset, assets::AssetKind::Texture);
         changed |= vec2_edit("Size", sp->size);
         changed |= vec2_edit("Pivot", sp->pivot, 0.01f);
         changed |= color_edit("Tint", sp->tint);
@@ -2304,12 +2396,20 @@ bool Editor::inspect_components(Entity e) {
         if (w.has<animation::SpriteAnimatorComponent>(e)) {
             ImGui::TextDisabled("UV region set by the Sprite Animator");
         } else {
-            float uv[4] = {sp->uv.x, sp->uv.y, sp->uv.z, sp->uv.w};
-            if (ImGui::DragFloat4(kit::prop("UV Region"), uv, 0.001f, 0.0f, 1.0f, kit::fit_float_format(uv, 4))) {
-                sp->uv = {uv[0], uv[1], uv[2], uv[3]};
+            // Two labelled corners instead of four bare numbers (Studio 3).
+            float uv0[2] = {sp->uv.x, sp->uv.y}, uv1[2] = {sp->uv.z, sp->uv.w};
+            if (kit::axis_drag("UV Top Left", uv0, 2, 0.001f, 0.0f, 1.0f)) {
+                sp->uv.x = uv0[0];
+                sp->uv.y = uv0[1];
                 changed = true;
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Part of the texture drawn: u0, v0 (top), u1, v1 (bottom)");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Top-left corner of the part of the texture drawn (0..1)");
+            if (kit::axis_drag("UV Bottom Right", uv1, 2, 0.001f, 0.0f, 1.0f)) {
+                sp->uv.z = uv1[0];
+                sp->uv.w = uv1[1];
+                changed = true;
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Bottom-right corner of the part of the texture drawn (0..1); 1, 1 is the whole texture");
         }
     }
     if (auto* r = w.get<gameplay::RotatorComponent>(e); r && removable(ecs::component_id<gameplay::RotatorComponent>(), "Rotator", remove_rot)) {
@@ -2432,15 +2532,18 @@ bool Editor::inspect_components(Entity e) {
         component_card_menu(e, schema->name);
         if (comp_open) {
             const std::vector<std::string> overridden = prefab_overridden_fields(s, e, schema->name);
-            for (const auto& f : schema->fields) {
-                if (!name_match && !shown(kit::humanize(f.label.empty() ? f.name : f.label))) continue;
+            // Studio 3: the everyday fields first; input actions fold into "Controls" and fine
+            // tuning (FieldOptions::advanced) into "Advanced". Expert, or a property filter, shows
+            // every field in place.
+            const auto draw_field = [&](const scene::FieldInfo& f) {
+                if (!name_match && !shown(kit::humanize(f.label.empty() ? f.name : f.label))) return;
                 changed |= field_edit(f, comp, db_.get(), &s);
                 // Overridden prefab fields (ADR-0297): an accent bar at the left edge and a
                 // right-click "Revert to prefab".
                 const bool whole = std::find(overridden.begin(), overridden.end(), std::string()) != overridden.end();
                 // An array field is marked when any of its elements is overridden (ADR-0482).
                 const auto mine = [&](const std::string& o) { return o == f.name || (o.starts_with(f.name + "[") && o.ends_with("]")); };
-                if (!whole && std::none_of(overridden.begin(), overridden.end(), mine)) continue;
+                if (!whole && std::none_of(overridden.begin(), overridden.end(), mine)) return;
                 const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
                 const float x = ImGui::GetWindowPos().x + 2.0f;
                 ImGui::GetWindowDrawList()->AddRectFilled({x, lo.y}, {x + 3.0f, hi.y}, ImGui::GetColorU32(ui::tokens::kInfo));
@@ -2453,7 +2556,36 @@ bool Editor::inspect_components(Entity e) {
                     ImGui::EndDisabled();
                     ImGui::EndPopup();
                 }
+            };
+            const auto is_control = [](const scene::FieldInfo& f) {
+                return f.kind == scene::FieldKind::String && std::string_view(f.name).ends_with("_action");
+            };
+            const bool flat = experience_ == Experience::Expert || !inspector_filter_.empty();
+            std::size_t n_controls = 0, n_advanced = 0;
+            for (const auto& f : schema->fields) {
+                if (!flat && is_control(f)) ++n_controls;
+                else if (!flat && f.advanced) ++n_advanced;
+                else draw_field(f);
             }
+            const auto fold = [&](const char* title, std::size_t n, const char* tip, auto pick) {
+                if (n == 0) return;
+                // A fold with a prefab-overridden field opens, so the override marker is seen.
+                for (const auto& f : schema->fields)
+                    if (pick(f) && std::any_of(overridden.begin(), overridden.end(), [&](const std::string& o) {
+                            return o.empty() || o == f.name || o.starts_with(f.name + "[");
+                        }))
+                        ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+                const std::string head = std::format("{} ({})###fold_{}", title, n, title);
+                const bool open = ImGui::TreeNodeEx(head.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth);
+                kit::tooltip(tip);
+                if (!open) return;
+                for (const auto& f : schema->fields)
+                    if (pick(f)) draw_field(f);
+                ImGui::TreePop();
+            };
+            fold("Controls", n_controls, "Which input actions drive this component (Project Settings > Input)", is_control);
+            fold("Advanced", n_advanced, "Fine tuning; the defaults suit most games",
+                 [&](const scene::FieldInfo& f) { return f.advanced && !is_control(f); });
             // Behaviour tree fields get a shortcut into the Behaviour Tree Editor.
             for (const auto& f : schema->fields) {
                 if (f.kind != scene::FieldKind::String || f.hint != "behavior_tree" || !db_) continue;

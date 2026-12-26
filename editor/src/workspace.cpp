@@ -476,6 +476,42 @@ void Editor::apply_layout(Layout l) noexcept {
         b = true;
     for (int i = kCoreCount; i < static_cast<int>(Panel::Count); ++i)
         set_panel_open(static_cast<Panel>(i), false);
+    // Studio 3 workspace focus: the Hierarchy shows what this workspace works on.
+    switch (l) {
+    case Layout::Animation:
+        set_hierarchy_scope("t:animator", "animated objects");
+        break;
+    case Layout::Characters:
+        set_hierarchy_scope("t:animator", "characters");
+        break;
+    case Layout::Audio:
+        set_hierarchy_scope("t:audio", "sounds and listeners");
+        break;
+    case Layout::Interface: // every UI element type is Ui*; ancestors (the canvas) stay visible
+        set_hierarchy_scope("t:ui", "UI elements");
+        break;
+    case Layout::Scripting:
+        set_hierarchy_scope("t:script", "scripted objects");
+        break;
+    default:
+        set_hierarchy_scope({}, {});
+        break;
+    }
+    // ...and Assets opens on the kind of file it uses; "All types" is one click away.
+    switch (l) {
+    case Layout::Audio:
+        set_asset_kind_filter(assets::AssetKind::Audio);
+        break;
+    case Layout::Scripting:
+        set_asset_kind_filter(assets::AssetKind::Script);
+        break;
+    case Layout::Art:
+        set_asset_kind_filter(assets::AssetKind::Material);
+        break;
+    default:
+        set_asset_kind_filter(std::nullopt);
+        break;
+    }
     // Beginners keep their checklist until they finish or hide it.
     if (l == Layout::Default && !guide_dismissed_ && guide_done_count() < static_cast<std::size_t>(GuideStep::Count))
         show_getting_started_ = true;
@@ -646,7 +682,10 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         // Studio 2 workspaces (ADR-0450): the workspace's main tool on the right (Art,
         // Characters, Audio) or in the middle (Interface), the usual panels around it.
         ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, nullptr, &center);
-        ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, l == Layout::Interface ? 0.24f : 0.30f, nullptr, &center);
+        // Characters gets a wider column: the Character Creator's sliders and Measure card were
+        // cramped at 30 % and its tab title was truncated among the other tool tabs (Studio 3).
+        ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right,
+                                                    l == Layout::Interface ? 0.24f : l == Layout::Characters ? 0.36f : 0.30f, nullptr, &center);
         ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.28f, nullptr, &center);
         ImGuiID left_bottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.5f, nullptr, &left);
         dock(Panel::Hierarchy, left);
@@ -655,6 +694,9 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                                 : l == Layout::Characters ? Panel::CharacterCreator
                                 : l == Layout::Audio      ? Panel::AudioMixer
                                                           : Panel::Inspector;
+        ImGuiID right_bottom = 0;
+        if (l == Layout::Characters) // the Inspector goes under the creator, not beside it
+            right_bottom = ImGui::DockBuilderSplitNode(right, ImGuiDir_Down, 0.38f, nullptr, &right);
         dock(main_tool, right);
         dock_all({Panel::Inspector, Panel::MaterialEditor, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face, Panel::AudioMixer,
                   Panel::TerrainTools, Panel::TilePalette, Panel::InputActions, Panel::AiDebugger, Panel::Navigation, Panel::Physics, Panel::Gameplay},
@@ -664,10 +706,18 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                  bottom);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::VersionControl}, right);
         dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor, Panel::CurveEditor}, center);
+        if (right_bottom) dock(Panel::Inspector, right_bottom); // last dock wins
         break;
     }
     }
     ImGui::DockBuilderFinish(dockspace_id);
+}
+
+std::string Editor::panel_hint_for_user(Panel p) const {
+    std::string out = panel_hint(p);
+    if (const char* other = glossary_term(panel_title(p), other_engine_); other && std::string_view(other) != panel_title(p))
+        out += std::format(" (called {} in {})", other, other_engine_name(other_engine_));
+    return out;
 }
 
 std::span<const Editor::WindowMenuGroup> Editor::window_menu_groups() {
@@ -695,7 +745,7 @@ void Editor::draw_window_menu() {
         // Picking a panel always shows it (opens it if closed, else brings it to the front);
         // panels close with the x on their tab.
         if (ImGui::MenuItem(panel_title(p), shortcut, open)) show_panel(p);
-        kit::tooltip(panel_hint(p));
+        kit::tooltip(panel_hint_for_user(p).c_str());
     };
     bool first = true;
     for (const WindowMenuGroup& g : window_menu_groups()) {

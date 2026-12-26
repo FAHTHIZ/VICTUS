@@ -8,6 +8,7 @@
 #include "gamut/core/text_diff.hpp"
 #include "gamut/core/profiler.hpp"
 #include "gamut/render/render_graph.hpp"
+#include "gamut/editor/glossary.hpp"
 #include "gamut/editor/shortcuts.hpp"
 #include "gamut/core/memory_snapshot.hpp"
 #include "gamut/groom/component.hpp"
@@ -1618,6 +1619,14 @@ public:
     // Opens the Hierarchy's "Add" menu once the workspace has settled (a few frames).
     void open_add_menu() noexcept { hierarchy_open_add_ = 4; }
     [[nodiscard]] const std::string& hierarchy_filter() const noexcept { return hierarchy_filter_; }
+    // Workspace focus (Studio 3): a type term the workspace adds to the Hierarchy search
+    // ("t:audio" in Audio, "t:animator" in Animate and Characters) so 200 level pieces do not
+    // bury the few objects the workspace is about. Shown as a chip with "Show all"; empty = off.
+    // Cleared when the scene has nothing that matches, so a workspace never shows an empty tree.
+    void set_hierarchy_scope(std::string term, std::string label);
+    [[nodiscard]] const std::string& hierarchy_scope() const noexcept { return hierarchy_scope_; }
+    // Search text plus the workspace scope: what hierarchy_entity_matches() tests.
+    [[nodiscard]] std::string hierarchy_query() const;
     // Rows the Hierarchy drew last frame and, while filtering, how many entities matched.
     [[nodiscard]] std::size_t hierarchy_rows() const noexcept { return hierarchy_rows_; }
     [[nodiscard]] std::size_t hierarchy_matches() const noexcept { return hierarchy_matches_; }
@@ -2298,6 +2307,12 @@ public:
     // Experience level (ADR-0451); saved with the preferences.
     [[nodiscard]] Experience experience() const noexcept { return experience_; }
     void set_experience(Experience e);
+    // The engine the user knows (Preferences > "Coming from"). Tooltips add its word for each
+    // tool ("called Details in Unreal"); the command search finds every engine's words anyway.
+    void set_other_engine(OtherEngine e);
+    [[nodiscard]] OtherEngine other_engine() const noexcept { return other_engine_; }
+    // panel_hint() plus the other engine's name for the panel, for tooltips.
+    [[nodiscard]] std::string panel_hint_for_user(Panel p) const;
     // Inspector property filter (ADR-0450): empty shows everything.
     void set_inspector_filter(std::string text) { inspector_filter_ = std::move(text); }
     [[nodiscard]] const std::string& inspector_filter() const noexcept { return inspector_filter_; }
@@ -3027,6 +3042,7 @@ private:
     bool edit_schema_fields(scene::Entity e, const scene::ComponentSchema& schema, bool (*keep)(std::string_view) = nullptr);
     PanelEdit environment_edit_, audio_edit_, world_edit_;
     Experience experience_{Experience::Creator};
+    OtherEngine other_engine_{OtherEngine::None};
     std::string inspector_filter_;
     std::string place_filter_;
     int place_category_{0};
@@ -3052,6 +3068,7 @@ private:
     // Entities to draw while filtering: matches plus their ancestors.
     void collect_hierarchy_matches(scene::Entity e, std::unordered_set<Uuid, UuidHash>& keep, bool& any);
     std::string hierarchy_filter_, add_component_filter_;
+    std::string hierarchy_scope_, hierarchy_scope_label_;
     bool draw_add_component(scene::Entity e);       // the Inspector button and its picker
     void draw_roles(scene::Entity e);               // the Inspector "Make it a..." buttons
     std::optional<Role> pending_role_;
@@ -4319,6 +4336,10 @@ private:
     std::string status_line_;
     double status_time_{0};
     float fps_{0};
+    // Wall-clock time of the previous frame (Studio 3): the status bar's fps is measured, not
+    // derived from the `dt` the host passes in (fixed 1/60 s in --screenshot runs, where the
+    // Profiler then showed 1 fps next to a status bar claiming 60).
+    std::chrono::steady_clock::time_point fps_last_{};
     runtime::SceneViewStats last_view_stats_;
 };
 
