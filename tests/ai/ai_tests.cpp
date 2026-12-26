@@ -822,6 +822,56 @@ TEST_CASE("ai: a sliced query node stays Running until every candidate is tested
     CHECK(bb.vec3("cover"));
 }
 
+TEST_CASE("ai: the debugger draws queries run from scripts for a second (ADR-1168)") {
+    auto world = physics::PhysicsWorld::create({});
+    REQUIRE(world.ok());
+    Scene s;
+    AiSystem ai;
+    gameplay::Simulation sim;
+    physics::add_physics_systems(sim, *world.value());
+    add_ai_systems(sim, ai);
+    const Entity scout = actor(s, {0, 0, 0}, "Scout"); // no behaviour tree
+    box(s, {0, 1.5f, 4}, {3, 3, 0.5f});
+    sim.tick(s, 1.0f / 60.0f);
+    std::vector<DebugLine> lines;
+    ai.debug_lines(s, lines);
+    const auto violet = [&] {
+        return std::count_if(lines.begin(), lines.end(), [](const DebugLine& l) { return l.color.b == 1.0f && l.color.r > 0.7f && l.color.g < 0.5f; });
+    };
+    CHECK(violet() == 0);
+    EnvQuery q;
+    q.radius = 4;
+    q.tests = {QueryTest{.kind = QueryTestKind::Distance, .from = "spot", .prefer = QueryPrefer::Near}};
+    const QueryResult r = ai.query(s, scout, q, [](std::string_view k) -> std::optional<math::Vec3> {
+        if (k == "spot") return math::Vec3{3, 0, 0};
+        return std::nullopt;
+    });
+    REQUIRE_FALSE(r.items.empty());
+    lines.clear();
+    ai.debug_lines(s, lines);
+    CHECK(violet() > 4);
+    const math::Vec3 best = r.items.front().position;
+    CHECK(std::any_of(lines.begin(), lines.end(), [&](const DebugLine& l) {
+        return math::length(l.a) < 1e-4f && math::length(l.b - best) < 1e-4f; // joined to the scout
+    }));
+    // Still shown half a second later, gone after more than a second.
+    for (int i = 0; i < 30; ++i) sim.tick(s, 1.0f / 60.0f);
+    lines.clear();
+    ai.debug_lines(s, lines);
+    CHECK(violet() > 4);
+    for (int i = 0; i < 40; ++i) sim.tick(s, 1.0f / 60.0f);
+    lines.clear();
+    ai.debug_lines(s, lines);
+    CHECK(violet() == 0);
+    // A destroyed entity's query is dropped.
+    (void)ai.query(s, scout, q, [](std::string_view) { return std::optional<math::Vec3>(math::Vec3{1, 0, 0}); });
+    s.destroy(scout);
+    sim.tick(s, 1.0f / 60.0f);
+    lines.clear();
+    ai.debug_lines(s, lines);
+    CHECK(violet() == 0);
+}
+
 // ---- utility AI (ADR-0494) ----------------------------------------------------------------------
 
 TEST_CASE("ai: utility response curves and the compensated product") {
