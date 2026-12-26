@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: Select Parent (`[`), Select Children (`]`), Select Whole Hierarchy and Reset Transform (Alt+R, one undo step) in the Edit menu, command search and rebindable shortcuts (ADR-1249).
 - Studio: the Hierarchy right-click menu now offers Cut, Copy, Paste, Rename Selected, Select Similar and Hide Unselected with their shortcut labels; a test covers pasting a prefab part (unlinked) and a whole instance (stays linked) (ADR-1247).
 - Studio: Edit > Transform adds Move to View (Ctrl+Alt+F), Align With View (Ctrl+Alt+Shift+F), Align X/Y/Z Min/Center/Max and Distribute X/Y/Z for the selection, each as one undo step (ADR-1248).
 - Studio: copy, cut and paste scene objects (Ctrl+C / Ctrl+X / Ctrl+V) through the system clipboard, between scenes and Studio windows; pasted objects get new ids, keep their world placement and keep references among themselves (ADR-1247).

@@ -129,6 +129,10 @@ std::vector<EditorCommand> Editor::commands() {
     add("Edit: Paste", shortcuts_.label(ShortcutAction::Paste), play_state_ == PlayState::Editing, [this] { (void)paste_entities(); });
     add("Edit: Move to View", shortcuts_.label(ShortcutAction::MoveToView), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)move_selected_to_view(); });
     add("Edit: Align With View", shortcuts_.label(ShortcutAction::AlignWithView), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)align_selected_with_view(); });
+    add("Edit: Select Parent", shortcuts_.label(ShortcutAction::SelectParent), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)select_parent(); });
+    add("Edit: Select Children", shortcuts_.label(ShortcutAction::SelectChildren), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)select_children(); });
+    add("Edit: Select Whole Hierarchy", "", !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)select_children(true); });
+    add("Edit: Reset Transform", shortcuts_.label(ShortcutAction::ResetTransform), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)reset_selected_transform(); });
     for (int a = 0; a < 3; ++a) {
         const std::string ax(1, static_cast<char>('X' + a));
         const bool many = selection_.size() >= 2 && play_state_ == PlayState::Editing;

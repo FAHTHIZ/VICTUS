@@ -180,4 +180,18 @@ std::size_t Editor::distribute_selected(int axis) {
     return n;
 }
 
+std::size_t Editor::reset_selected_transform() {
+    Scene& s = active_scene();
+    const std::size_t n = transform_roots(s, selected_roots(), "Reset Transform", [&](std::vector<Entity>& rs) {
+        for (const Entity r : rs)
+            if (Transform* t = s.world().get<Transform>(r)) {
+                t->position = {};
+                t->rotation = math::Quat{};
+                t->scale = {1, 1, 1};
+            }
+    }, undo_, play_state_ == PlayState::Editing);
+    update_title();
+    return n;
+}
+
 } // namespace gamut::editor

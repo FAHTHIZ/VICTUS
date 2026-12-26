@@ -1734,6 +1734,14 @@ public:
     std::size_t align_selected_with_view();
     std::size_t align_selected(int axis, AlignEdge edge);
     std::size_t distribute_selected(int axis);
+    // Hierarchy walking and reset (ADR-1249). Select Parent ([) replaces each selected object with
+    // its parent (top-level objects stay); Select Children (]) replaces each with its direct
+    // children, or every descendant when `whole_hierarchy` (Edit menu), keeping childless ones.
+    // Reset Transform (Alt+R) sets the top-level selected objects' local position to 0, rotation to
+    // identity and scale to 1 as one undo step. Each returns the selection size / objects reset.
+    std::size_t select_parent();
+    std::size_t select_children(bool whole_hierarchy = false);
+    std::size_t reset_selected_transform();
     std::size_t select_all();
     // Entity clipboard (ADR-1247): Ctrl+C / Ctrl+X / Ctrl+V. Copy puts the top-level selected
     // subtrees (with world placement) on the system clipboard as "gamut.entities" JSON and in

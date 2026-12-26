@@ -12482,3 +12482,10 @@ stop inside the baker would free it sooner.
 All of them work in world space through each object's parent, and are also in the command search. `Editor::selected_roots` is the shared "top-level selection" helper.
 
 **Consequences:** The test aligns min, max and centre against a scaled neighbour, undoes all three, distributes 0/3/10 to 0/5/10, aligns a child of an offset parent (local Y −5), moves two objects to the view with their offset, and aims a scaled cube along the camera. Align and Distribute move objects only (no rotation or scale), use axis-aligned world bounds (a rotated object's box grows), and do not snap. There is no Distribute by gap, and Align With View does not set a Camera component's field of view. The shortcut list now has 32 global commands.
+
+### ADR-1249: Select Parent / Children and Reset Transform
+**Status:** Accepted
+**Context:** Walking a deep hierarchy meant clicking rows in the Hierarchy panel, and putting an object back at its parent's origin meant typing three fields. Blender (`[` / `]` with Shift for the whole hierarchy, Alt+G/R/S), Unity (Transform > Reset) and Unreal (Select > Children / All Descendants) all ship these.
+**Decision:** `Editor::select_parent()` replaces each selected object with its parent (top-level objects stay, duplicates merge); `select_children(whole_hierarchy)` replaces each with its direct children or every descendant, keeping childless objects selected so a repeated `]` never empties the selection. `reset_selected_transform()` sets local position 0, identity rotation and scale 1 on the top-level selected objects (children follow) as one undo step. Default keys `[`, `]` and Alt+R are rebindable; Select Whole Hierarchy is a menu and command-search item only, because ImGui chords match modifiers exactly.
+**Consequences:** Selection walking does not push undo steps (selection is not undoable elsewhere either). Reset is local, not world: a child resets onto its parent's origin. There are no separate reset-position/rotation/scale commands yet.
+

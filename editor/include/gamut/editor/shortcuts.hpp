@@ -51,6 +51,9 @@ enum class ShortcutAction : std::uint8_t {
     Paste,
     MoveToView, // ADR-1248
     AlignWithView,
+    SelectParent, // ADR-1249
+    SelectChildren,
+    ResetTransform,
     Count
 };
 

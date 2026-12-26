@@ -7567,6 +7567,63 @@ TEST_CASE("studio: Move to View, Align With View, Align and Distribute move the 
     CHECK(s.world().get<scene::Transform>(b)->scale.x == doctest::Approx(2.0f));
 }
 
+TEST_CASE("studio: Select Parent / Children walk the hierarchy and Reset Transform is one undo step (ADR-1249)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Walk", "Walk", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const scene::Entity root = ed.create_entity(editor::Primitive::Empty);
+    const scene::Entity c1 = ed.create_entity(editor::Primitive::Cube, root);
+    const scene::Entity c2 = ed.create_entity(editor::Primitive::Cube, root);
+    const scene::Entity g = ed.create_entity(editor::Primitive::Cube, c1);
+    const scene::Entity lone = ed.create_entity(editor::Primitive::Cube);
+    const auto selected = [&](scene::Entity e) { return ed.is_selected(e); };
+
+    // Both children step up to one shared parent; a top-level object stays.
+    ed.select(c1, false);
+    ed.select(c2, true);
+    ed.select(lone, true);
+    CHECK(ed.select_parent() == 2);
+    CHECK(selected(root));
+    CHECK(selected(lone));
+    CHECK_FALSE(selected(c1));
+    // Down one level: direct children only; a childless object stays selected.
+    CHECK(ed.select_children() == 3);
+    CHECK(selected(c1));
+    CHECK(selected(c2));
+    CHECK(selected(lone));
+    CHECK_FALSE(selected(g));
+    CHECK_FALSE(selected(root));
+    // Whole hierarchy picks up the grandchild too.
+    ed.select(root, false);
+    CHECK(ed.select_children(true) == 3);
+    CHECK(selected(g));
+    CHECK_FALSE(selected(root));
+
+    // Reset Transform: local identity for the top-level selection, one undo step, undoable.
+    auto* t = s.world().get<scene::Transform>(c1);
+    t->position = {1, 2, 3};
+    t->rotation = math::Quat::axis_angle({0, 1, 0}, 1.0f);
+    t->scale = {2, 2, 2};
+    s.world().get<scene::Transform>(g)->position = {4, 0, 0};
+    const Uuid c1_id = s.uuid(c1);
+    ed.select(c1, false);
+    ed.select(g, true); // nested under c1: not reset itself
+    const std::size_t depth = ed.undo_stack().size();
+    CHECK(ed.reset_selected_transform() == 1);
+    CHECK(ed.undo_stack().size() == depth + 1);
+    t = s.world().get<scene::Transform>(c1);
+    CHECK(t->position.x == doctest::Approx(0.0f));
+    CHECK(t->rotation.w == doctest::Approx(1.0f));
+    CHECK(t->scale.y == doctest::Approx(1.0f));
+    CHECK(s.world().get<scene::Transform>(g)->position.x == doctest::Approx(4.0f));
+    ed.undo();
+    CHECK(s.world().get<scene::Transform>(s.find(c1_id))->position.x == doctest::Approx(1.0f));
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

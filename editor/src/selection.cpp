@@ -328,5 +328,50 @@ std::size_t Editor::select_similar() {
     return selection_.size();
 }
 
+std::size_t Editor::select_parent() {
+    prune_selection();
+    if (selection_.empty()) return 0;
+    Scene& s = active_scene();
+    std::vector<Uuid> next;
+    std::unordered_set<Uuid, UuidHash> have;
+    for (const Uuid& u : selection_) {
+        const Entity e = s.find(u);
+        const Entity p = e.is_null() ? kNullEntity : s.parent(e);
+        const Uuid pick = p.is_null() ? u : s.uuid(p);
+        if (have.insert(pick).second) next.push_back(pick);
+    }
+    selection_ = std::move(next);
+    return selection_.size();
+}
+
+std::size_t Editor::select_children(bool whole_hierarchy) {
+    prune_selection();
+    if (selection_.empty()) return 0;
+    Scene& s = active_scene();
+    std::vector<Uuid> next;
+    std::unordered_set<Uuid, UuidHash> have;
+    const auto add = [&](Entity e) {
+        if (have.insert(s.uuid(e)).second) next.push_back(s.uuid(e));
+    };
+    for (const Uuid& u : selection_) {
+        const Entity e = s.find(u);
+        if (e.is_null()) continue;
+        const auto& kids = s.children(e);
+        if (kids.empty()) {
+            add(e);
+            continue;
+        }
+        if (!whole_hierarchy) {
+            for (const Entity c : kids) add(c);
+            continue;
+        }
+        std::vector<Entity> all;
+        dfs(s, e, all);
+        for (std::size_t i = 1; i < all.size(); ++i) add(all[i]); // [0] is e itself
+    }
+    selection_ = std::move(next);
+    return selection_.size();
+}
+
 } // namespace gamut::editor
 

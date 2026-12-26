@@ -944,7 +944,16 @@ void Editor::draw_menu_bar() {
         if (ImGui::MenuItem("Select Similar", shortcuts_.label(ShortcutAction::SelectSimilar).c_str(), false, editing && !selection_.empty()))
             (void)select_similar();
         kit::tooltip("Add every object that uses the same prefab, mesh, sprite or light type as the selected one");
+        if (ImGui::MenuItem("Select Parent", shortcuts_.label(ShortcutAction::SelectParent).c_str(), false, editing && !selection_.empty()))
+            (void)select_parent();
+        if (ImGui::MenuItem("Select Children", shortcuts_.label(ShortcutAction::SelectChildren).c_str(), false, editing && !selection_.empty()))
+            (void)select_children();
+        if (ImGui::MenuItem("Select Whole Hierarchy", nullptr, false, editing && !selection_.empty())) (void)select_children(true);
+        kit::tooltip("Select every object under the selected ones");
         if (ImGui::BeginMenu("Transform", editing && !selection_.empty())) {
+            if (ImGui::MenuItem("Reset Transform", shortcuts_.label(ShortcutAction::ResetTransform).c_str()))
+                (void)reset_selected_transform();
+            kit::tooltip("Local position 0, no rotation, scale 1");
             if (ImGui::MenuItem("Move to View", shortcuts_.label(ShortcutAction::MoveToView).c_str())) (void)move_selected_to_view();
             kit::tooltip("Bring the selection to the point the viewport camera orbits");
             if (ImGui::MenuItem("Align With View", shortcuts_.label(ShortcutAction::AlignWithView).c_str())) (void)align_selected_with_view();
@@ -3858,6 +3867,9 @@ void Editor::handle_shortcuts() {
         if (shortcut_pressed(ShortcutAction::Paste)) (void)paste_entities();
         if (!selection_.empty() && shortcut_pressed(ShortcutAction::MoveToView)) (void)move_selected_to_view();
         if (!selection_.empty() && shortcut_pressed(ShortcutAction::AlignWithView)) (void)align_selected_with_view();
+        if (!selection_.empty() && shortcut_pressed(ShortcutAction::SelectParent)) (void)select_parent();
+        if (!selection_.empty() && shortcut_pressed(ShortcutAction::SelectChildren)) (void)select_children();
+        if (!selection_.empty() && shortcut_pressed(ShortcutAction::ResetTransform)) (void)reset_selected_transform();
     }
     if (!mouse_nav) camera_bookmark_shortcuts();
     if (!mouse_nav && editing) selection_set_shortcuts();
