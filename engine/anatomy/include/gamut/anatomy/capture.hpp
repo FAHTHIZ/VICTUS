@@ -158,6 +158,7 @@ struct ContactOptions {
     std::uint32_t min_frames{3};    // shorter contacts are ignored
     float blend_seconds{0.10f};     // ease into and out of each pin
     bool adjust_hips{true};         // lower the hips where a pin is out of the leg's reach
+    bool toes{true};                // also pin the balls of the feet (Toe.L/R) while they are planted
 };
 
 struct FootContact {
@@ -169,19 +170,29 @@ struct FootContact {
 // Planted spans of both feet, ordered by foot then frame. Empty when the body has no legs.
 [[nodiscard]] std::vector<FootContact> detect_foot_contacts(const Body& body, const Clip& clip,
                                                             const ContactOptions& options = {});
+// The same for the balls of the feet (ADR-1164): the Toe.L/R joints, measured against their own
+// lowest height in the clip; `pin` is the ball's position. A heel lifting off ends the ankle's
+// contact while the ball's goes on. Empty when the body has no toe joints under its feet.
+[[nodiscard]] std::vector<FootContact> detect_toe_contacts(const Body& body, const Clip& clip,
+                                                           const ContactOptions& options = {});
 
 struct ContactReport {
     std::size_t contacts{0};
     float slide_before{0};  // largest horizontal ankle travel inside one contact, metres
     float slide_after{0};
     float hips_drop{0};     // largest hips lowering applied, metres
-    float reach_miss{0};    // largest distance left between a fully pinned ankle and its pin
+    float reach_miss{0};    // largest distance left between a fully pinned ankle and its target
+    std::size_t toe_contacts{0};
+    float toe_slide_before{0}; // the same as slide_* for the balls of the feet
+    float toe_slide_after{0};
 };
 
 // Detects contacts and pins them: each ankle eases onto its pin over `blend_seconds`, the hips
 // drop where a pin needs a longer leg, and thigh and shin turn (keeping the knee in its bend
-// plane) so the ankle reaches the target while the foot keeps its animated world rotation. Only
-// the hips height and the UpperLeg, LowerLeg and Foot rotations change. Returns what it did.
+// plane) so the ankle reaches the target while the foot keeps its animated world rotation. With
+// `toes`, a planted ball of the foot takes over the target: the ankle goes where the ball stays on
+// its pin, so heel-off pivots about the ball (a flat foot is held either way). Only the hips
+// height and the UpperLeg, LowerLeg and Foot rotations change. Returns what it did.
 ContactReport fix_foot_contacts(const Body& body, Clip& clip, const ContactOptions& options = {});
 
 // ---- Root motion (ADR-1161) ------------------------------------------------------------------

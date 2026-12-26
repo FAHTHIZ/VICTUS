@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// MIMIC Capture foot contacts (ADR-1142): planted feet found in a clip and pinned with two-bone
-// leg IK. See capture.hpp. Original Gamut code; the analytic two-bone solve is the textbook
+// MIMIC Capture foot contacts (ADR-1142, toe pins ADR-1164): planted feet found in a clip and
+// pinned with two-bone leg IK. See capture.hpp. Original Gamut code; the analytic two-bone solve is the textbook
 // law-of-cosines construction.
 #include "gamut/anatomy/capture.hpp"
 
@@ -16,6 +16,7 @@ namespace {
 
 struct Leg {
     int upper{-1}, lower{-1}, foot{-1};
+    int toe{-1}; // ball of the foot (ADR-1164); -1 when the body has no toe joint under the foot
 };
 
 int joint_index(const Body& body, std::string_view name) {
@@ -36,6 +37,8 @@ bool find_legs(const Body& body, std::array<Leg, 2>& legs, int& hips) {
         // The solve assumes the chain is direct: thigh -> shin -> foot.
         if (body.joints[std::size_t(l.lower)].parent != l.upper || body.joints[std::size_t(l.foot)].parent != l.lower)
             return false;
+        l.toe = joint_index(body, std::string("Toe.") + sides[s]);
+        if (l.toe >= 0 && body.joints[std::size_t(l.toe)].parent != l.foot) l.toe = -1;
     }
     return hips >= 0 && body.joints[std::size_t(hips)].parent < 0;
 }
@@ -102,13 +105,16 @@ void two_bone(Vec3 pu, Vec3 pk, Vec3 pf, Vec3 target, Vec3 pole, Quat& wu, Quat&
     wu = math::normalize(r2 * r0 * wu);
 }
 
-// Largest horizontal distance of the ankle from its contact's first frame, over every contact.
-float max_slide(const Body& body, const Clip& clip, const std::array<Leg, 2>& legs, const std::vector<FootContact>& cs) {
+// Largest horizontal distance of the ankle (or the ball, for toe contacts) from its contact's
+// first frame, over every contact.
+float max_slide(const Body& body, const Clip& clip, const std::array<Leg, 2>& legs, const std::vector<FootContact>& cs,
+                bool toes = false) {
     std::vector<Quat> wr;
     std::vector<Vec3> wp;
     float worst = 0;
     for (const FootContact& c : cs) {
-        const int fj = legs[std::size_t(c.foot)].foot;
+        const int fj = toes ? legs[std::size_t(c.foot)].toe : legs[std::size_t(c.foot)].foot;
+        if (fj < 0) continue;
         world_pose(body, clip, c.first, wr, wp);
         const Vec3 start = wp[std::size_t(fj)];
         for (std::size_t f = c.first + 1; f <= c.last; ++f) {
@@ -121,23 +127,27 @@ float max_slide(const Body& body, const Clip& clip, const std::array<Leg, 2>& le
 
 } // namespace
 
-std::vector<FootContact> detect_foot_contacts(const Body& body, const Clip& clip, const ContactOptions& options) {
+namespace {
+
+// Planted spans of the ankles (toes = false) or the balls of the feet (toes = true).
+std::vector<FootContact> detect(const Body& body, const Clip& clip, const ContactOptions& options, bool toes) {
     std::vector<FootContact> out;
     std::array<Leg, 2> legs;
     int hips = -1;
     if (!find_legs(body, legs, hips) || !clip_has_joints(body, clip)) return out;
+    if (toes && (legs[0].toe < 0 || legs[1].toe < 0)) return out;
     const std::size_t F = clip.frames();
-    std::array<std::vector<Vec3>, 2> ankle;
-    for (auto& a : ankle) a.resize(F);
+    std::array<std::vector<Vec3>, 2> point;
+    for (auto& a : point) a.resize(F);
     std::vector<Quat> wr;
     std::vector<Vec3> wp;
     for (std::size_t f = 0; f < F; ++f) {
         world_pose(body, clip, f, wr, wp);
-        for (std::size_t s = 0; s < 2; ++s) ankle[s][f] = wp[std::size_t(legs[s].foot)];
+        for (std::size_t s = 0; s < 2; ++s) point[s][f] = wp[std::size_t(toes ? legs[s].toe : legs[s].foot)];
     }
     const float release = std::max(1.0f, options.release);
     for (int s = 0; s < 2; ++s) {
-        const std::vector<Vec3>& p = ankle[std::size_t(s)];
+        const std::vector<Vec3>& p = point[std::size_t(s)];
         float ground = p[0].y;
         for (const Vec3& v : p) ground = std::min(ground, v.y);
         bool planted = false;
@@ -170,25 +180,10 @@ std::vector<FootContact> detect_foot_contacts(const Body& body, const Clip& clip
     return out;
 }
 
-ContactReport fix_foot_contacts(const Body& body, Clip& clip, const ContactOptions& options) {
-    ContactReport rep;
-    std::array<Leg, 2> legs;
-    int hips = -1;
-    if (!find_legs(body, legs, hips) || !clip_has_joints(body, clip)) return rep;
-    const std::vector<FootContact> contacts = detect_foot_contacts(body, clip, options);
-    rep.contacts = contacts.size();
-    if (contacts.empty()) return rep;
-    rep.slide_before = max_slide(body, clip, legs, contacts);
-
-    const std::size_t F = clip.frames();
-    const std::size_t J = body.joints.size();
-    const float duration = clip.times.back() - clip.times.front();
-    const float frame_dt = F > 1 && duration > 0 ? duration / float(F - 1) : 1.0f / 30.0f;
-    const float blend = std::max(0.0f, options.blend_seconds) / frame_dt; // in frames
-
-    // Per foot and frame: pin weight and the pin itself (the strongest contact nearby wins).
-    std::array<std::vector<float>, 2> weight;
-    std::array<std::vector<Vec3>, 2> pin;
+// Per foot and frame: pin weight (eased over `blend` frames either side of each contact) and the
+// pin itself (the strongest contact nearby wins).
+void pin_weights(const std::vector<FootContact>& contacts, std::size_t F, float blend,
+                 std::array<std::vector<float>, 2>& weight, std::array<std::vector<Vec3>, 2>& pin) {
     for (std::size_t s = 0; s < 2; ++s) {
         weight[s].assign(F, 0.0f);
         pin[s].assign(F, Vec3{});
@@ -207,6 +202,47 @@ ContactReport fix_foot_contacts(const Body& body, Clip& clip, const ContactOptio
             }
         }
     }
+}
+
+} // namespace
+
+std::vector<FootContact> detect_foot_contacts(const Body& body, const Clip& clip, const ContactOptions& options) {
+    return detect(body, clip, options, false);
+}
+
+std::vector<FootContact> detect_toe_contacts(const Body& body, const Clip& clip, const ContactOptions& options) {
+    return detect(body, clip, options, true);
+}
+
+ContactReport fix_foot_contacts(const Body& body, Clip& clip, const ContactOptions& options) {
+    ContactReport rep;
+    std::array<Leg, 2> legs;
+    int hips = -1;
+    if (!find_legs(body, legs, hips) || !clip_has_joints(body, clip)) return rep;
+    const std::vector<FootContact> contacts = detect_foot_contacts(body, clip, options);
+    rep.contacts = contacts.size();
+    if (contacts.empty()) return rep;
+    rep.slide_before = max_slide(body, clip, legs, contacts);
+
+    const std::size_t F = clip.frames();
+    const std::size_t J = body.joints.size();
+    const float duration = clip.times.back() - clip.times.front();
+    const float frame_dt = F > 1 && duration > 0 ? duration / float(F - 1) : 1.0f / 30.0f;
+    const float blend = std::max(0.0f, options.blend_seconds) / frame_dt; // in frames
+
+    std::array<std::vector<float>, 2> weight, toe_weight;
+    std::array<std::vector<Vec3>, 2> pin, toe_pin;
+    pin_weights(contacts, F, blend, weight, pin);
+    const std::array<std::vector<float>, 2> ankle_weight = weight; // weight[] also gains the toes' below
+    // Balls of the feet (ADR-1164): while one is planted the ankle is aimed so that it stays on its
+    // pin, so a heel lifting off pivots the foot about the ball instead of dragging it.
+    std::vector<FootContact> toe_contacts;
+    if (options.toes) toe_contacts = detect_toe_contacts(body, clip, options);
+    rep.toe_contacts = toe_contacts.size();
+    rep.toe_slide_before = max_slide(body, clip, legs, toe_contacts, true);
+    pin_weights(toe_contacts, F, blend, toe_weight, toe_pin);
+    for (std::size_t s = 0; s < 2; ++s)
+        for (std::size_t f = 0; f < F; ++f) weight[s][f] = std::max(weight[s][f], toe_weight[s][f]);
 
     // Leg reach on this body (rest lengths; the solve keeps bone lengths).
     std::array<float, 2> reach{};
@@ -225,7 +261,15 @@ ContactReport fix_foot_contacts(const Body& body, Clip& clip, const ContactOptio
         for (std::size_t s = 0; s < 2; ++s) {
             const Vec3 anim = wp[std::size_t(legs[s].foot)];
             const float w = weight[s][f];
-            target[s][f] = anim + (pin[s][f] - anim) * w;
+            Vec3 t = anim + (pin[s][f] - anim) * ankle_weight[s][f];
+            const float tw = toe_weight[s][f];
+            if (tw > 0) {
+                // The foot keeps its animated world rotation, so the ball lands on its pin when the
+                // ankle sits at the pin minus the foot's toe offset.
+                const Vec3 from_ball = toe_pin[s][f] - wr[std::size_t(legs[s].foot)].rotate(body.joints[std::size_t(legs[s].toe)].translation);
+                t = t + (from_ball - t) * tw;
+            }
+            target[s][f] = t;
             if (!options.adjust_hips || w <= 0) continue;
             const Vec3 d = target[s][f] - wp[std::size_t(legs[s].upper)];
             const float h2 = d.x * d.x + d.z * d.z;
@@ -283,10 +327,11 @@ ContactReport fix_foot_contacts(const Body& body, Clip& clip, const ContactOptio
             world_pose(body, clip, f, wr, wp);
             for (std::size_t s = 0; s < 2; ++s)
                 if (weight[s][f] >= 1)
-                    rep.reach_miss = std::max(rep.reach_miss, math::length(wp[std::size_t(legs[s].foot)] - pin[s][f]));
+                    rep.reach_miss = std::max(rep.reach_miss, math::length(wp[std::size_t(legs[s].foot)] - target[s][f]));
         }
     }
     rep.slide_after = max_slide(body, clip, legs, contacts);
+    rep.toe_slide_after = max_slide(body, clip, legs, toe_contacts, true);
     return rep;
 }
 
