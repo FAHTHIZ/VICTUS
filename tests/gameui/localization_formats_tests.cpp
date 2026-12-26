@@ -5,6 +5,7 @@
 #include "doctest.h"
 
 #include <string>
+#include <vector>
 
 using namespace gamut;
 using namespace gamut::gameui;
@@ -158,4 +159,32 @@ TEST_CASE("strings exchange: format from file name and import into a table (ADR-
     REQUIRE(t);
     CHECK(*t->find("menu.start") == "Démarrer");
     CHECK(t->find("menu.quit") == nullptr); // untranslated entries never create strings
+}
+
+TEST_CASE("localization: unused_message_keys finds keys no source mentions (ADR-1169)") {
+    const StringTable en = table(R"({"strings": {
+        "menu": {"start": "Start", "quit": "Quit", "credits": "Credits"},
+        "coins": {"one": "{count} coin", "other": "{count} coins"},
+        "item": {"sword": "Sword", "shield": "Shield"},
+        "gate": {"bye": "Bye"},
+        "hud": {"saved": "Saved", "title": "Title"},
+        "old": {"banner": "Gone"}}})");
+    const std::vector<std::string> keys = en.message_keys();
+    const std::string_view luau = R"lua(
+        self.entity:set_text_key("menu.start")
+        print(loc.plural('coins', 3), loc.text("item." .. id)) -- it's a prefix
+        local s = "unterminated
+    )lua";
+    const std::string_view scene = R"({"UiText": {"key": "hud.title", "text": "Title"}})";
+    const std::string_view dialogue = "Guard: Don't come back. #id=gate.bye\n";
+    const std::vector<std::string_view> sources{luau, scene, dialogue};
+    const std::vector<std::string> used{"hud.saved"};
+    const auto unused = unused_message_keys(keys, sources, used);
+    CHECK(unused == std::vector<std::string>{"menu.credits", "menu.quit", "old.banner"});
+    // With nothing to look at, every key is unused; an empty table has none.
+    CHECK(unused_message_keys(keys, {}).size() == keys.size());
+    CHECK(unused_message_keys({}, sources).empty());
+    // A prefix only counts with a trailing '.' or '_', and must be shorter than the key.
+    const std::vector<std::string_view> partial{R"("menu")", R"("old.banner.")"};
+    CHECK(unused_message_keys(keys, partial).size() == keys.size());
 }

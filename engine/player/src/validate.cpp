@@ -25,6 +25,7 @@
 #include "gamut/world/world.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <format>
 #include <set>
@@ -660,6 +661,38 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
                          std::format("{}: {} of {} keys in {} are not translated ({}); {} text is shown for them", file,
                                      missing.size(), wanted.size(), def_file, list, base),
                          std::format("Translate the missing keys in {}.", file));
+            }
+            // Unused keys (ADR-1169): in the default table but not mentioned by any scene, prefab,
+            // script, graph, dialogue or other text asset, as a quoted string, a quoted prefix such as
+            // "item." or a screenplay #id. A key built entirely at run time cannot be seen.
+            std::vector<std::string> texts;
+            static constexpr std::string_view kSkip[] = {".vstrings", ".po", ".pot", ".xlf", ".xliff", ".csv", ".meta"};
+            static constexpr std::string_view kBinary[] = {".png", ".jpg", ".jpeg", ".ktx2", ".wav", ".ogg", ".mp3", ".flac", ".glb",
+                                                           ".fbx", ".obj", ".bin", ".ttf", ".otf", ".vpak", ".hdr", ".exr", ".webp"};
+            std::error_code wec;
+            for (auto it = std::filesystem::recursive_directory_iterator(assets, std::filesystem::directory_options::skip_permission_denied, wec);
+                 !wec && it != std::filesystem::recursive_directory_iterator(); it.increment(wec)) {
+                if (!it->is_regular_file(wec)) continue;
+                std::string ext = it->path().extension().string();
+                std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (std::find(std::begin(kSkip), std::end(kSkip), ext) != std::end(kSkip) ||
+                    std::find(std::begin(kBinary), std::end(kBinary), ext) != std::end(kBinary))
+                    continue;
+                if (auto text = fs::read_text(it->path(), 8u * 1024u * 1024u)) texts.push_back(std::move(*text));
+            }
+            const std::vector<std::string_view> views(texts.begin(), texts.end());
+            std::vector<std::string> named;
+            for (const KeyUse& u : key_uses) named.push_back(u.key);
+            const std::vector<std::string> unused = gameui::unused_message_keys(wanted, views, named);
+            if (!unused.empty()) {
+                std::string list;
+                for (std::size_t i = 0; i < unused.size() && i < 5; ++i) list += (i ? ", " : "") + unused[i];
+                if (unused.size() > 5) list += std::format(" and {} more", unused.size() - 5);
+                sink.add(Severity::Warning, Category::Localization, def_file,
+                         std::format("{}: {} of {} keys are not used by any scene, script or dialogue ({})", def_file,
+                                     unused.size(), wanted.size(), list),
+                         "Remove the keys you no longer need. Keys a script builds at run time are not seen: write the "
+                         "prefix as its own string (\"item.\" .. id) so the check finds them.");
             }
         }
     }

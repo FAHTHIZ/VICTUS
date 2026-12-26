@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <span>
+#include <cctype>
+#include <unordered_set>
 #include <cmath>
 #include <format>
 
@@ -407,6 +409,44 @@ void bind_localization(scene::Scene& scene, std::shared_ptr<Localization> loc) {
 Localization* localization_of(scene::Scene& scene) {
     auto* b = scene.world().resource<LocalizationBinding>();
     return b ? b->loc.get() : nullptr;
+}
+
+std::vector<std::string> unused_message_keys(std::span<const std::string> keys, std::span<const std::string_view> sources,
+                                             std::span<const std::string> used) {
+    // Every quoted literal in the sources (Luau and JSON escapes are rare in keys, so a backslash
+    // simply ends nothing), plus `#id=` line ids.
+    std::unordered_set<std::string_view> literals;
+    std::vector<std::string_view> prefixes;
+    for (const std::string_view src : sources) {
+        for (std::size_t i = 0; i < src.size(); ++i) {
+            const char q = src[i];
+            if (q == '#' && src.compare(i, 4, "#id=") == 0) {
+                std::size_t j = i + 4;
+                while (j < src.size() && !std::isspace(static_cast<unsigned char>(src[j]))) ++j;
+                if (j > i + 4) literals.insert(src.substr(i + 4, j - i - 4));
+                i = j - 1;
+                continue;
+            }
+            if (q != '"' && q != '\'') continue;
+            std::size_t j = i + 1;
+            while (j < src.size() && src[j] != q && src[j] != '\n') j += src[j] == '\\' ? 2 : 1;
+            if (j >= src.size() || src[j] != q) continue; // unterminated: not a string
+            const std::string_view lit = src.substr(i + 1, j - i - 1);
+            if (!lit.empty() && lit.size() <= 256) {
+                literals.insert(lit);
+                if (lit.back() == '.' || lit.back() == '_') prefixes.push_back(lit);
+            }
+            i = j;
+        }
+    }
+    const std::unordered_set<std::string_view> named(used.begin(), used.end());
+    std::vector<std::string> out;
+    for (const std::string& k : keys) {
+        if (named.contains(k) || literals.contains(k)) continue;
+        const bool by_prefix = std::any_of(prefixes.begin(), prefixes.end(), [&](std::string_view p) { return k.size() > p.size() && k.starts_with(p); });
+        if (!by_prefix) out.push_back(k);
+    }
+    return out;
 }
 
 } // namespace gamut::gameui
