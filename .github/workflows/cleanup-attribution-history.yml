@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: attribution-history-cleanup
+  group: attribution-history-cleanup-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
