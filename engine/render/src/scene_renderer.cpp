@@ -3253,46 +3253,61 @@ void SceneRenderer::box(const Aabb& bx, Color color) {
     for (int i = 0; i < 24; i += 2) line(v[e[i]], v[e[i + 1]], color);
 }
 
-void SceneRenderer::grid(float half, float spacing, Color color, Vec3 center) {
+void SceneRenderer::grid(float half, float spacing, Color color, Vec3 center, GridPlane plane) {
     if (spacing <= 0) return;
     // Lines are emitted as short segments: long lines that cross the camera plane are clipped
     // into degenerate, screen-filling primitives by some rasterizers (observed on llvmpipe).
     // ADR-0900: minor lines are faint, every tenth line is a major line, the lines through the
-    // world origin are tinted like the gizmo axes (X red, Z blue), and every segment fades out
-    // over the outer 60 % of the radius so the grid never ends in a hard edge or covers the
-    // horizon with a lattice.
+    // world origin are tinted like the gizmo axes (X red, Y green, Z blue), and every segment
+    // fades out over the outer 60 % of the radius so the grid never ends in a hard edge or covers
+    // the horizon with a lattice. ADR-1208: the same lattice on the front or side plane, laid out
+    // in plane coordinates (u, v) and mapped to world space.
     const int cells = static_cast<int>(std::floor(2.0f * half / spacing + 1e-4f));
-    const float cx = center.x, cz = center.z;
+    const Color red{0.85f, 0.25f, 0.25f, 0.9f * color.a}, green{0.35f, 0.75f, 0.3f, 0.9f * color.a},
+        blue{0.25f, 0.45f, 0.9f, 0.9f * color.a};
+    float cu = center.x, cv = center.z;
+    Color u_axis = red, v_axis = blue; // the lines running along u and along v through the origin
+    switch (plane) {
+    case GridPlane::XZ: break;
+    case GridPlane::XY: cv = center.y; v_axis = green; break;
+    case GridPlane::YZ: cu = center.z; cv = center.y; u_axis = blue; v_axis = green; break;
+    }
+    const auto world = [plane](float u, float v) {
+        switch (plane) {
+        case GridPlane::XY: return Vec3{u, v, 0};
+        case GridPlane::YZ: return Vec3{0, v, u};
+        case GridPlane::XZ: break;
+        }
+        return Vec3{u, 0, v};
+    };
     const float fade_start = 0.4f * half;
     const float fade_len = std::max(half - fade_start, 1e-4f);
-    const auto faded = [&](Color c, float px, float pz) {
-        const float d = std::sqrt((px - cx) * (px - cx) + (pz - cz) * (pz - cz));
+    const auto faded = [&](Color c, float pu, float pv) {
+        const float d = std::sqrt((pu - cu) * (pu - cu) + (pv - cv) * (pv - cv));
         float t = std::clamp((d - fade_start) / fade_len, 0.0f, 1.0f);
         t = t * t * (3.0f - 2.0f * t);
         c.a *= 1.0f - t;
         return c;
     };
-    const auto line_color = [&](float world) {
-        const long long idx = std::llround(world / spacing);
-        if (std::fabs(world) < 0.5f * spacing) return Color{-1, 0, 0, 0}; // axis: caller picks
+    const auto line_color = [&](float w) {
+        const long long idx = std::llround(w / spacing);
+        if (std::fabs(w) < 0.5f * spacing) return Color{-1, 0, 0, 0}; // axis: caller picks
         Color c = color;
         c.a *= (idx % 10 == 0) ? 0.9f : 0.4f;
         return c;
     };
-    const Color x_axis{0.85f, 0.25f, 0.25f, 0.9f * color.a}; // runs along X (z = 0)
-    const Color z_axis{0.25f, 0.45f, 0.9f, 0.9f * color.a};  // runs along Z (x = 0)
     for (int i = 0; i <= cells; ++i) {
         const float o = -half + static_cast<float>(i) * spacing;
-        Color cv = line_color(cx + o); // line of constant x, running along Z
-        if (cv.r < 0) cv = z_axis;
-        Color ch = line_color(cz + o); // line of constant z, running along X
-        if (ch.r < 0) ch = x_axis;
+        Color c_u = line_color(cu + o); // line of constant u, running along v
+        if (c_u.r < 0) c_u = v_axis;
+        Color c_v = line_color(cv + o); // line of constant v, running along u
+        if (c_v.r < 0) c_v = u_axis;
         for (int j = 0; j < cells; ++j) {
             const float a0 = -half + static_cast<float>(j) * spacing, a1 = a0 + spacing, am = 0.5f * (a0 + a1);
-            const Color v = faded(cv, cx + o, cz + am);
-            if (v.a > 0.004f) line({cx + o, 0, cz + a0}, {cx + o, 0, cz + a1}, v);
-            const Color h = faded(ch, cx + am, cz + o);
-            if (h.a > 0.004f) line({cx + a0, 0, cz + o}, {cx + a1, 0, cz + o}, h);
+            const Color p = faded(c_u, cu + o, cv + am);
+            if (p.a > 0.004f) line(world(cu + o, cv + a0), world(cu + o, cv + a1), p);
+            const Color q = faded(c_v, cu + am, cv + o);
+            if (q.a > 0.004f) line(world(cu + a0, cv + o), world(cu + a1, cv + o), q);
         }
     }
 }

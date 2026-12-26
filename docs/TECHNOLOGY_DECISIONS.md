@@ -11997,3 +11997,22 @@ calls `Editor::rename_asset_label(from, to)`: every asset with `from` gets `to` 
 
 **Consequences:** Each asset's `.meta` is rewritten one at a time (not one undo step); saved
 searches that name the old label are not rewritten.
+
+### ADR-1208: Grid on the front and side planes
+
+**Status:** Accepted
+
+**Context:** The viewport grid lay on the ground plane only (ADR-0563, ADR-0900). In the Front,
+Back, Left and Right orthographic views it is seen edge-on as a single line, so those views had no
+grid to line objects up against, and there was no way to show a wall-aligned grid in perspective.
+
+**Decision:** `SceneRenderer::grid` takes a `GridPlane` (XZ ground, XY front at z = 0, YZ side at
+x = 0) and draws the same lattice (major lines, axis tints in the gizmo colours, distance fade) in
+that plane. The Studio grid setting gains Plane: Auto (default), Ground, Front or Side. Auto keeps
+the ground grid except in the Front/Back views (XY) and Left/Right views (YZ), as in Blender and
+Unreal. Follow camera rounds the two in-plane components of the orbit target. The choice is saved
+with the other grid preferences as `grid.plane`.
+
+**Consequences:** Only one plane is drawn at a time, always through the world origin (no custom
+plane offset or local-space grid), and snapping is still the gizmo's Move step, not a snap to the
+displayed plane.

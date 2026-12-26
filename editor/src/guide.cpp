@@ -29,6 +29,18 @@ using namespace scene;
 
 namespace {
 
+// Preference keys for the grid plane (ADR-1208).
+const char* grid_plane_key(Editor::GridSettings::Plane p) noexcept {
+    using P = Editor::GridSettings::Plane;
+    switch (p) {
+    case P::Ground: return "ground";
+    case P::Front: return "front";
+    case P::Side: return "side";
+    case P::Auto: break;
+    }
+    return "auto";
+}
+
 constexpr HelpTopic kTopics[] = {
     {"Start here", "What is on the screen",
      "The Studio is split into panels. You can drag any panel by its tab to move it, and Window > Reset Layout puts "
@@ -356,6 +368,11 @@ void Editor::load_preferences() {
         gs.spacing = g["spacing"].as_float(gs.spacing);
         gs.half_size = g["size"].as_float(gs.half_size);
         gs.follow_camera = g["follow_camera"].as_bool(gs.follow_camera);
+        const std::string plane = g["plane"].as_string_or("auto");
+        for (int i = 0; i < 4; ++i) {
+            const auto p = static_cast<GridSettings::Plane>(i);
+            if (plane == grid_plane_key(p)) gs.plane = p;
+        }
         grid_ = clamp_grid(gs);
     }
     if (const json::Value& sn = (*doc)["snap"]; sn.is_object()) {
@@ -432,6 +449,7 @@ void Editor::save_preferences() const {
         g.set("spacing", static_cast<double>(grid_.spacing));
         g.set("size", static_cast<double>(grid_.half_size));
         g.set("follow_camera", grid_.follow_camera);
+        g.set("plane", std::string(grid_plane_key(grid_.plane)));
         doc.set("grid", std::move(g));
         json::Value sn = json::Value::object();
         sn.set("enabled", gizmo_.snap);
