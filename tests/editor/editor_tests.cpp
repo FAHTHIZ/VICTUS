@@ -4817,6 +4817,20 @@ TEST_CASE("editor: String Tables window edits translations with undo (ADR-0562, 
     CHECK(read(loc_dir / "fr.vstrings").find("Quitter") != std::string::npos);
     CHECK(read(loc_dir / "en.vstrings").find("Quit") != std::string::npos);
 
+    // Renaming moves the key in every table, with its note, as one step (ADR-1171, ADR-1172).
+    REQUIRE(ed.set_string_note("menu.start", std::string("Title screen button")).ok());
+    REQUIRE(ed.rename_string_key("menu.start", "title.play").ok());
+    CHECK(ed.string_table_keys() == std::vector<std::string>{"menu.quit", "title.play"});
+    CHECK(read(loc_dir / "fr.vstrings").find("title") != std::string::npos);
+    REQUIRE(ed.string_table_columns()[0].table.note("title.play"));
+    CHECK(*ed.string_table_columns()[0].table.note("title.play") == "Title screen button");
+    CHECK_FALSE(ed.rename_string_key("title.play", "menu.quit").ok()); // taken
+    CHECK_FALSE(ed.rename_string_key("nope", "x").ok());
+    REQUIRE(ed.string_tables_undo());
+    CHECK(ed.string_table_keys() == std::vector<std::string>{"menu.quit", "menu.start"});
+    REQUIRE(ed.string_tables_undo()); // the note
+    CHECK_FALSE(ed.string_table_columns()[0].table.note("menu.start"));
+
     // Undoing the language creation deletes the file again.
     while (ed.string_tables_can_undo() && std::filesystem::exists(loc_dir / "fr.vstrings")) (void)ed.string_tables_undo();
     CHECK_FALSE(std::filesystem::exists(loc_dir / "fr.vstrings"));

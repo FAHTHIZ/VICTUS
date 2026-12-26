@@ -323,6 +323,52 @@ Result<std::string> set_table_note(std::string_view table_json, std::string_view
     return json::stringify(root) + "\n";
 }
 
+Result<std::string> rename_table_key(std::string_view table_json, std::string_view from, std::string_view to) {
+    if (to.empty() || to.size() > 256 || to.back() == '.' || to.front() == '.')
+        return make_error(ErrorCode::InvalidArgument, std::format("'{}' is not a valid key", to));
+    if (from == to) return make_error(ErrorCode::InvalidArgument, std::format("'{}' already has that name", from));
+    const bool blank = table_json.find_first_not_of(" \t\r\n") == std::string_view::npos;
+    auto table = blank ? StringTable::parse("{\"strings\": {}}") : StringTable::parse(table_json);
+    if (!table) return std::move(table).error();
+    const std::string f(from);
+    std::vector<std::pair<std::string, std::string>> forms; // old key suffix ("" or ".one"), value
+    for (const std::string& k : table->keys()) {
+        if (k == f) forms.emplace_back(std::string(), *table->find(k));
+        else if (k.size() > f.size() + 1 && k.starts_with(f) && k[f.size()] == '.' &&
+                 is_plural_suffix(std::string_view(k).substr(f.size() + 1)))
+            forms.emplace_back(k.substr(f.size()), *table->find(k));
+    }
+    // Only a note on `from` itself moves, not the one a plural form borrows from its message.
+    const std::string* note = table->note(from);
+    if (note) {
+        const std::size_t dot = from.rfind('.');
+        if (dot != std::string_view::npos && dot > 0 && is_plural_suffix(from.substr(dot + 1)) &&
+            note == table->note(from.substr(0, dot)))
+            note = nullptr;
+    }
+    if (forms.empty() && !note) return std::string(table_json);
+    if (!forms.empty() && (table->find(to) || table->has_message(to)))
+        return make_error(ErrorCode::AlreadyExists, std::format("'{}' is already a key", to));
+    std::vector<std::pair<std::string, std::optional<std::string>>> edits;
+    for (const auto& [suffix, v] : forms) edits.emplace_back(f + suffix, std::nullopt);
+    for (const auto& [suffix, v] : forms) edits.emplace_back(std::string(to) + suffix, v);
+    std::string doc(table_json);
+    if (!edits.empty()) {
+        auto next = set_table_strings(doc, edits);
+        if (!next) return std::move(next).error();
+        doc = std::move(*next);
+    }
+    if (note) {
+        const std::string text = *note;
+        auto cleared = set_table_note(doc, from, std::nullopt);
+        if (!cleared) return std::move(cleared).error();
+        auto moved = set_table_note(*cleared, to, text);
+        if (!moved) return std::move(moved).error();
+        doc = std::move(*moved);
+    }
+    return doc;
+}
+
 std::string new_table_document(std::string_view name) {
     json::Value root = json::Value::object();
     if (!name.empty()) root.set("name", json::Value(std::string(name)));

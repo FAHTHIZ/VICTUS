@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: String Tables can rename a key, or a whole plural message from one of its form rows, in every language at once with its translator note, as one undo step (ADR-1172).
 - Localization: translator notes. A string table can hold `"notes": {"key": "text"}` (a plural message's note covers all its forms); notes go out as a `note` CSV column, PO `#.` comments and XLIFF `<note>` elements and are read back from them, and the Studio String Tables window shows them on hover and edits them from the key's right-click menu (ADR-1171).
 - Localization: gettext PO plural entries (`msgid_plural` with `msgstr[0]`, `msgstr[1]`, ...) import as plural keys instead of being refused (ADR-1170). The file's `Plural-Forms` formula is evaluated to find which CLDR category (`one`, `few`, `many`, ...) each form is for, so Russian, Polish, Arabic and other files from Poedit, Weblate or Crowdin come in with the right forms.
 - Localization: `gamut check` and the Problems panel warn about string keys in the default locale that no scene, prefab, script, graph or dialogue mentions, naming the first five (ADR-1169). Quoted prefixes such as `"item."` keep keys built at run time.
