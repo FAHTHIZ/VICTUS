@@ -1,14 +1,14 @@
 {
   "gamut_material": 1,
   "base_color": [
-    0.8,
-    0.81,
-    0.83,
+    0.62,
+    0.63,
+    0.65,
     1
   ],
   "base_color_texture": null,
   "metallic": 1.0,
-  "roughness": 0.3,
+  "roughness": 0.26,
   "metallic_roughness_texture": null,
   "normal_texture": null,
   "normal_scale": 1.0,
