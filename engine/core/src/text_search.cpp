@@ -23,6 +23,65 @@ bool word_char(char c) noexcept {
 
 char lower(char c) noexcept { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
 
+// Decodes one UTF-8 code point at `pos` (advancing it); a malformed byte decodes as itself so
+// any byte string still matches byte for byte.
+char32_t decode(std::string_view s, std::size_t& pos) noexcept {
+    const auto b0 = static_cast<unsigned char>(s[pos]);
+    const auto cont = [&](std::size_t i) { return i < s.size() && (static_cast<unsigned char>(s[i]) & 0xC0) == 0x80; };
+    std::size_t n = b0 >= 0xF0 && b0 < 0xF8 ? 4 : b0 >= 0xE0 ? 3 : b0 >= 0xC2 && b0 < 0xE0 ? 2 : 1;
+    if (b0 >= 0xF8) n = 1;
+    for (std::size_t i = 1; i < n; ++i)
+        if (!cont(pos + i)) n = 1;
+    if (n == 1) {
+        ++pos;
+        return b0 < 0x80 ? char32_t(b0) : char32_t(0xDC00 + b0); // lone surrogate range: never a real letter
+    }
+    char32_t cp = b0 & (0xFF >> (n + 1));
+    for (std::size_t i = 1; i < n; ++i) cp = (cp << 6) | (static_cast<unsigned char>(s[pos + i]) & 0x3F);
+    pos += n;
+    return cp;
+}
+
+// Simple case folding (ADR-1201) for ASCII, Latin-1, Latin Extended-A, Greek and Cyrillic: the
+// scripts game text and identifiers mostly use. Other letters compare exactly.
+char32_t fold(char32_t c) noexcept {
+    if (c < 0x80) return c >= 'A' && c <= 'Z' ? c + 32 : c;
+    if (c >= 0xC0 && c <= 0xDE && c != 0xD7) return c + 32; // À-Þ (not ×)
+    if (c == 0x178) return 0xFF;                            // Ÿ
+    if (c >= 0x100 && c <= 0x17F) {
+        if (c == 0x130 || c == 0x131 || c == 0x138 || c == 0x149 || c == 0x17F) return c; // İ ı ĸ ŉ ſ
+        const bool odd_upper = (c >= 0x139 && c <= 0x148) || (c >= 0x179 && c <= 0x17E);
+        if (odd_upper) return (c & 1) ? c + 1 : c;
+        return (c & 1) ? c : c + 1;
+    }
+    if (c >= 0x391 && c <= 0x3AB && c != 0x3A2) return c + 32; // Α-Ϋ
+    if (c == 0x3C2) return 0x3C3;                              // final sigma
+    if (c == 0x386) return 0x3AC;
+    if (c >= 0x388 && c <= 0x38A) return c + 37;
+    if (c == 0x38C) return 0x3CC;
+    if (c == 0x38E || c == 0x38F) return c + 63;
+    if (c >= 0x410 && c <= 0x42F) return c + 32; // А-Я
+    if (c >= 0x400 && c <= 0x40F) return c + 80; // Ѐ-Џ
+    return c;
+}
+
+// Folded code points of `text`, for a case-insensitive needle.
+std::u32string folded(std::string_view text) {
+    std::u32string out;
+    for (std::size_t i = 0; i < text.size();) out.push_back(fold(decode(text, i)));
+    return out;
+}
+
+// Bytes of `line` from `pos` that match the folded needle, or 0.
+std::size_t folded_match(std::string_view line, std::size_t pos, const std::u32string& needle) noexcept {
+    std::size_t i = pos;
+    for (const char32_t want : needle) {
+        if (i >= line.size()) return 0;
+        if (fold(decode(line, i)) != want) return 0;
+    }
+    return i - pos;
+}
+
 bool at_word_edges(std::string_view line, std::size_t pos, std::size_t len) noexcept {
     if (pos > 0 && word_char(line[pos - 1]) && word_char(line[pos])) return false;
     const std::size_t end = pos + len;
@@ -33,6 +92,7 @@ bool at_word_edges(std::string_view line, std::size_t pos, std::size_t len) noex
 struct Matcher {
     std::optional<std::regex> re;
     std::string needle;
+    std::u32string folded_needle; // when !match_case (ADR-1201)
     bool match_case{false};
     bool whole_word{false};
 
@@ -51,10 +111,22 @@ struct Matcher {
             }
             return true;
         }
+        if (!match_case) {
+            for (std::size_t pos = 0; pos < line.size();) {
+                const std::size_t n = folded_match(line, pos, folded_needle);
+                if (n > 0 && (!whole_word || at_word_edges(line, pos, n))) {
+                    if (!fn(pos, n, nullptr)) return false;
+                    pos += n;
+                } else {
+                    decode(line, pos); // next character, not next byte
+                }
+            }
+            return true;
+        }
         const std::size_t n = needle.size();
         for (std::size_t pos = 0; pos + n <= line.size();) {
             bool hit = true;
-            for (std::size_t i = 0; i < n && hit; ++i) hit = (match_case ? line[pos + i] : lower(line[pos + i])) == needle[i];
+            for (std::size_t i = 0; i < n && hit; ++i) hit = line[pos + i] == needle[i];
             if (hit && (!whole_word || at_word_edges(line, pos, n))) {
                 if (!fn(pos, n, nullptr)) return false;
                 pos += n;
@@ -82,8 +154,7 @@ Result<Matcher> compile(const Options& o) {
         }
     } else {
         m.needle = o.query;
-        if (!o.match_case)
-            for (char& c : m.needle) c = lower(c);
+        if (!o.match_case) m.folded_needle = folded(o.query);
     }
     return m;
 }

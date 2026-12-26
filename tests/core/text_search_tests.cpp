@@ -164,3 +164,28 @@ TEST_CASE("text search: replace in text and in files") {
     CHECK(r->files == std::vector<std::string>{"a.luau"});
     CHECK(f.get("a.luau") == "gem\n");
 }
+
+TEST_CASE("text search: case folding beyond ASCII (ADR-1201)") {
+    // Latin-1, Latin Extended-A, Greek and Cyrillic letters match their other case.
+    const std::string text = "title = \"CAFÉ Ünder\"\nname = \"Łódź\"\ngreeting = \"ΣΟΦΙΑ\"\nhero = \"ПРИВЕТ мир\"\n";
+    auto m = ts::find_in_text(text, query("café"));
+    REQUIRE(m.value().size() == 1);
+    CHECK(m.value()[0].column == 10);
+    CHECK(m.value()[0].length == 5); // bytes: É is two
+    CHECK(ts::find_in_text(text, query("ünder")).value().size() == 1);
+    CHECK(ts::find_in_text(text, query("ŁÓDŹ")).value().size() == 1);
+    CHECK(ts::find_in_text(text, query("σοφια")).value().size() == 1);
+    CHECK(ts::find_in_text(text, query("привет")).value().size() == 1);
+    CHECK(ts::find_in_text(text, query("МИР")).value().size() == 1);
+    // Match Case still compares exactly; whole words treat these letters as word characters.
+    auto exact = query("café");
+    exact.match_case = true;
+    CHECK(ts::find_in_text(text, exact).value().empty());
+    auto word = query("caf");
+    word.whole_word = true;
+    CHECK(ts::find_in_text(text, word).value().empty());
+    // Matches advance by characters, so a needle never starts inside a multi-byte letter.
+    CHECK(ts::find_in_text("éé", query("É")).value().size() == 2);
+    // Invalid UTF-8 still matches byte for byte.
+    CHECK(ts::find_in_text(std::string("a\xff" "b"), query(std::string("\xff" "B"))).value().size() == 1);
+}
