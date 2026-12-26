@@ -9,6 +9,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Capture: root motion for captured clips (ADR-1161). `capture::extract_root_motion(body, clip)` splits a floor trajectory off the hips: their path projected to the ground and their heading, each smoothed with a Gaussian (0.3 s by default) whose ends stay under the hips, so the pelvis keeps its sway and twist and every joint's world pose is unchanged (within 0.001 mm in the tests). The GLB export writes the trajectory on the character's root node, the parent of `Hips`, so a `.vanim` state with `"root_motion": true` moves the character along the clean path instead of wobbling with the pelvis. On a test walk with 50 mm of side sway and 8 degree pelvis twist the trajectory keeps 12 mm and 1.9 degrees. `bake_root_motion` folds it back; `gamut body --mocap take.bvh --mocap-root` does it from the command line (after `--mocap-feet` if both are given). Engine: `MotionClip::trajectory`, `trajectory_yaw`, `capture::root_world`.
+
 ## [0.2.0-rc.3] - 2026-12-26
 
 - Tests: the two-worker expression evaluation check allows 2 ms on CI runners, like the single-thread check; the macOS release runner measured 1.43 ms, which failed the v0.2.0-rc.2 build twice.

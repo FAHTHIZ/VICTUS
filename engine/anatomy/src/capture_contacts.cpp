@@ -55,9 +55,8 @@ void world_pose(const Body& body, const Clip& clip, std::size_t f, std::vector<Q
         const Joint& bj = body.joints[j];
         const Quat r = clip.rotations[f * J + j];
         if (bj.parent < 0) {
-            wr[j] = r;
-            // MotionClip allows an empty root track when the root stays at its rest translation.
-            wp[j] = clip.root_translation.empty() ? bj.translation : clip.root_translation[f];
+            // root_world applies the trajectory (ADR-1161) and the implicit rest root translation.
+            root_world(body, clip, f, wr[j], wp[j]);
         } else {
             const std::size_t p = std::size_t(bj.parent);
             wr[j] = math::normalize(wr[p] * r);

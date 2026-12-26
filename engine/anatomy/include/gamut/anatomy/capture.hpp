@@ -135,6 +135,7 @@ struct RetargetReport {
 void add_face(Clip& clip, const FaceTrack& face, float offset_seconds = 0);
 
 // The clip's pose at `frame` (world positions included), ready for skin().
+// With a trajectory (ADR-1161) the root joint's rotation and translation include it.
 [[nodiscard]] Pose pose_at(const Body& body, const Clip& clip, std::size_t frame);
 
 // Weights of expression_names() at `frame` (zeros without face channels).
@@ -182,5 +183,41 @@ struct ContactReport {
 // plane) so the ankle reaches the target while the foot keeps its animated world rotation. Only
 // the hips height and the UpperLeg, LowerLeg and Foot rotations change. Returns what it did.
 ContactReport fix_foot_contacts(const Body& body, Clip& clip, const ContactOptions& options = {});
+
+// ---- Root motion (ADR-1161) ------------------------------------------------------------------
+
+// Captured clips move the hips: a walk carries the travel, the side-to-side sway and the turns of
+// the pelvis on one joint, so a `root_motion` state that takes its travel from the hips makes the
+// whole character wobble. extract_root_motion() splits that motion in two: a trajectory on the
+// floor (the hips projected to y = 0, smoothed) with a smoothed heading, and the hips relative to
+// it. The world pose of every joint is unchanged; only where the motion lives moves.
+struct RootMotionOptions {
+    float smooth_seconds{0.30f}; // standard deviation of the Gaussian smoothing travel and heading
+    bool heading{true};          // the trajectory turns with the hips (off: it only translates)
+};
+
+struct RootMotionReport {
+    bool extracted{false};
+    float distance{0};    // floor distance the trajectory covers, metres
+    float travel{0};      // straight-line distance from its first to its last frame, metres
+    float turn{0};        // heading change from first to last frame, radians (unwrapped)
+    float sway{0};        // largest horizontal distance of the hips from the trajectory, metres
+    std::string warning;  // why nothing was extracted, or a non-fatal problem
+};
+
+// Computes the trajectory and re-expresses the root joint relative to it. A clip that already
+// has a trajectory is baked first, so running it again with other options replaces it. Needs
+// joint rotations and a root joint; frames where the hips face straight up or down keep the
+// previous heading.
+RootMotionReport extract_root_motion(const Body& body, Clip& clip, const RootMotionOptions& options = {});
+
+// Folds the trajectory back into the root joint and clears it (the inverse of
+// extract_root_motion: world poses stay the same).
+void bake_root_motion(const Body& body, Clip& clip);
+
+// World placement of the root joint at `frame`: its rotation and position with the trajectory
+// applied (the root joint's own values when the clip has none).
+void root_world(const Body& body, const Clip& clip, std::size_t frame, math::Quat& rotation,
+                math::Vec3& position);
 
 } // namespace gamut::anatomy::capture

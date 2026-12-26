@@ -670,6 +670,13 @@ Pose pose_at(const Body& body, const Clip& clip, std::size_t frame) {
         if (bj.parent < 0 && clip.root_translation.size() == clip.times.size() && !clip.times.empty())
             P.translation[j] = clip.root_translation[f];
         if (bj.parent < 0) {
+            // A Pose has no node above the root joint, so the trajectory (ADR-1161) is folded
+            // into the root's own rotation and translation.
+            if (clip.has_trajectory()) {
+                const Quat yaw = Quat::axis_angle({0, 1, 0}, clip.trajectory_yaw[f]);
+                P.rotation[j] = math::normalize(yaw * P.rotation[j]);
+                P.translation[j] = clip.trajectory[f] + yaw.rotate(P.translation[j]);
+            }
             wr[j] = P.rotation[j];
             P.world_position[j] = P.translation[j];
         } else {

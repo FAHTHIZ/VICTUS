@@ -538,6 +538,7 @@ int cmd_body(const std::vector<std::string>& a) {
         .flag("in-place", "remove the capture's horizontal root travel")
         .flag("no-ground", "keep the capture's vertical root height as recorded")
         .flag("mocap-feet", "pin planted feet in the capture with leg IK, so they stop sliding (ADR-1142)")
+        .flag("mocap-root", "split a floor trajectory with heading off the capture's hips, for root_motion states (ADR-1161)")
         .flag("list", "print the presets, poses, expressions and sliders, then exit")
         .flag("no-clips", "do not copy the starter clip library")
         .flag("no-poses", "do not add the Pose_* clips");
@@ -614,6 +615,9 @@ int cmd_body(const std::vector<std::string>& a) {
     }
     // Before the output check, so `body --mocap-feet` alone names the missing option.
     if (p.has("mocap-feet") && !p.has("mocap")) return error("--mocap-feet needs --mocap");
+    if (p.has("mocap-root") && !p.has("mocap")) return error("--mocap-root needs --mocap");
+    if (p.has("mocap-root") && p.has("in-place"))
+        return error("--mocap-root and --in-place exclude each other: --in-place removes the travel --mocap-root extracts");
     if (!p.has("out") && !p.has("measure") && !p.has("groom")) return error("--out, --measure or --groom is required\n" + p.help());
     anatomy::BodyParams params;
     if (p.has("preset") && !mimic_model) {
@@ -1098,6 +1102,14 @@ int cmd_body(const std::vector<std::string>& a) {
                 std::fprintf(stderr, "feet: %zu contacts pinned, slide %.1f -> %.1f mm, hips lowered up to %.1f mm\n",
                              cr.contacts, double(cr.slide_before) * 1000.0, double(cr.slide_after) * 1000.0,
                              double(cr.hips_drop) * 1000.0);
+            }
+            if (p.has("mocap-root")) { // ADR-1161, after the feet so the pins see the final pose
+                const anatomy::capture::RootMotionReport rr = anatomy::capture::extract_root_motion(body, clip);
+                if (!rr.warning.empty()) std::fprintf(stderr, "warning: root motion: %s\n", rr.warning.c_str());
+                if (rr.extracted)
+                    std::fprintf(stderr, "root: trajectory %.2f m (%.2f m start to end), turn %.0f deg, hips sway up to %.1f mm\n",
+                                 double(rr.distance), double(rr.travel), double(rr.turn) * 57.29578,
+                                 double(rr.sway) * 1000.0);
             }
         }
         if (p.has("face")) {
