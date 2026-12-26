@@ -738,3 +738,78 @@ TEST_CASE("vcs: pick conflict sides and blame against a real git (ADR-1151)") {
     REQUIRE(vcs_commit(dir, "Merge tuning"));
     CHECK(*fs::read_text(dir / "a.luau") == "local a = 3\nlocal b = 1\nreturn a -- m\n");
 }
+
+TEST_CASE("vcs: rename branches and stash changes against a real git (ADR-1182)") {
+    if (!process::find_executable("git")) {
+        MESSAGE("git not on PATH; skipped");
+        return;
+    }
+    const sfs::path dir = fresh("stash");
+    REQUIRE(vcs_init(dir, "/usr/bin/gamut"));
+    git_ok(dir, {"config", "user.name", "Gamut Test"});
+    git_ok(dir, {"config", "user.email", "test@example.invalid"});
+    git_ok(dir, {"config", "commit.gpgsign", "false"});
+    git_ok(dir, {"config", "core.autocrlf", "false"});
+    REQUIRE(fs::write_text_atomic(dir / "game.luau", "local speed = 4\nreturn speed\n"));
+    REQUIRE(vcs_commit(dir, "First"));
+    const std::string main_branch = vcs_status(dir)->branch;
+
+    // Rename the current branch and another one.
+    REQUIRE(vcs_create_branch(dir, "feature/hud"));
+    REQUIRE(vcs_rename_branch(dir, "feature/hud", "feature/ui"));
+    CHECK(vcs_status(dir)->branch == "feature/ui");
+    CHECK(vcs_rename_branch(dir, "feature/ui", main_branch).error().code == ErrorCode::AlreadyExists);
+    CHECK(vcs_rename_branch(dir, "nope", "x").error().code == ErrorCode::NotFound);
+    CHECK_FALSE(vcs_rename_branch(dir, "feature/ui", "bad..name"));
+    REQUIRE(vcs_switch_branch(dir, main_branch));
+    REQUIRE(vcs_rename_branch(dir, "feature/ui", "feature/menu"));
+    auto branches = vcs_branches(dir);
+    REQUIRE(branches);
+    CHECK(std::any_of(branches->begin(), branches->end(), [](const VcsBranch& b) { return b.name == "feature/menu"; }));
+
+    // Nothing to stash yet.
+    CHECK_FALSE(vcs_stash(dir, "empty"));
+    CHECK(vcs_stashes(dir)->empty());
+
+    // Stash a tracked edit and an untracked file: the work tree goes back to the commit.
+    REQUIRE(fs::write_text_atomic(dir / "game.luau", "local speed = 9\nreturn speed\n"));
+    REQUIRE(fs::write_text_atomic(dir / "notes.txt", "try 9\n"));
+    REQUIRE(vcs_stash(dir, "faster"));
+    CHECK(*fs::read_text(dir / "game.luau") == "local speed = 4\nreturn speed\n");
+    CHECK_FALSE(sfs::exists(dir / "notes.txt"));
+    auto list = vcs_stashes(dir);
+    REQUIRE(list);
+    REQUIRE(list->size() == 1);
+    CHECK((*list)[0].index == 0);
+    CHECK((*list)[0].message.find("faster") != std::string::npos);
+    CHECK((*list)[0].branch == main_branch);
+    CHECK_FALSE((*list)[0].when.empty());
+
+    // Apply keeps it, refuses over uncommitted changes, pop drops it.
+    REQUIRE(vcs_stash_apply(dir, 0, false));
+    CHECK(*fs::read_text(dir / "game.luau") == "local speed = 9\nreturn speed\n");
+    CHECK(sfs::exists(dir / "notes.txt"));
+    CHECK(vcs_stashes(dir)->size() == 1);
+    CHECK_FALSE(vcs_stash_apply(dir, 0, true)); // game.luau is changed now
+    git_ok(dir, {"checkout", "--", "game.luau"});
+    sfs::remove(dir / "notes.txt");
+    CHECK_FALSE(vcs_stash_apply(dir, 3, true)); // no such stash
+    auto popped = vcs_stash_apply(dir, 0, true);
+    REQUIRE(popped);
+    CHECK(popped->conflicts.empty());
+    CHECK(vcs_stashes(dir)->empty());
+
+    // A stash that conflicts with a later commit reports the file and stays.
+    REQUIRE(vcs_stash(dir, "speed 9", false));
+    REQUIRE(fs::write_text_atomic(dir / "game.luau", "local speed = 6\nreturn speed\n"));
+    REQUIRE(vcs_commit(dir, "Six"));
+    auto clash = vcs_stash_apply(dir, 0, true);
+    REQUIRE(clash);
+    CHECK(clash->conflicts == std::vector<std::string>{"game.luau"});
+    CHECK(vcs_stashes(dir)->size() == 1);
+    git_ok(dir, {"checkout", "HEAD", "--", "game.luau"});
+    REQUIRE(vcs_stash_drop(dir, 0));
+    CHECK(vcs_stashes(dir)->empty());
+    CHECK_FALSE(vcs_stash_drop(dir, 0));
+    sfs::remove_all(dir);
+}

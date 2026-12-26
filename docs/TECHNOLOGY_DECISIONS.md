@@ -11469,3 +11469,28 @@ text where CLDR distinguishes more than gettext.
 
 **Consequences:** Romanian, European Portuguese, Welsh and languages missing from the table write
 separate entries. Fractional forms collapse onto the integer form gettext uses.
+
+### ADR-1182: Rename branches and stash in the Version Control panel
+
+**Status:** Accepted
+
+**Context:** The panel switches, creates, merges and deletes branches (ADR-1050, ADR-1100), but a
+mistyped branch name needed the command line, and switching branch or pulling with work in
+progress meant committing half-done changes, because both refuse uncommitted tracked files.
+
+**Decision:** `vcs_rename_branch` runs `git branch -m` (the current branch too; the upstream
+setting follows, the remote is untouched) after checking the new name is valid and free.
+`vcs_stashes` reads `git stash list` (index, message, branch, relative date); `vcs_stash` runs
+`git stash push` (with `--include-untracked` by default) and refuses an empty stash or a merge in
+progress; `vcs_stash_apply` applies or pops one stash, refused over uncommitted tracked changes
+so a conflict never mixes with unsaved work, and reports conflicted files (git keeps the stash
+then); `vcs_stash_drop` removes one. In Studio the branch list's right-click menu starts with a
+rename field, and a Stashes section has a message field, "New files too", Stash Changes and
+Pop / Apply / Drop per stash. Stash and apply are refused with unsaved scene edits or in Play,
+and the open scene reopens afterwards (shared with branch switching).
+
+**Alternatives:** Auto-stashing on branch switch: surprising when the stash later conflicts, and
+it hides work in a place newcomers do not look.
+
+**Consequences:** No preview of a stash's changes before applying, no partial stash of selected
+files, and git runs on the UI thread as for the other panel commands.

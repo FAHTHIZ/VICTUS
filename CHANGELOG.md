@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: the Version Control panel renames branches (right-click in the branch list) and has a Stashes section to put changes aside and apply, pop or drop them; `vcs_rename_branch`, `vcs_stash`, `vcs_stashes`, `vcs_stash_apply` and `vcs_stash_drop` in the project library (ADR-1182).
 - Localization: PO export writes plural messages as gettext `msgid_plural` entries with a `Plural-Forms` header (about 60 languages, each formula checked against CLDR), so Poedit, Weblate and Crowdin show them as one plural message (ADR-1181).
 - Studio: recording a shortcut that another command already uses asks Move Here (take it from the other command) or Keep Both (ADR-1180).
 - Studio: Getting Started, Help topics and the first-game lesson name the user's current keys (a rebound Save shows its new chord) instead of the defaults; Help > Help Topics shows its current key (ADR-1179).

@@ -2117,6 +2117,13 @@ public:
     [[nodiscard]] bool vcs_merging() const noexcept { return vcs_merging_; }
     [[nodiscard]] const std::vector<std::string>& vcs_merge_conflicts() const noexcept { return vcs_merge_conflicts_; }
     Status vcs_delete_branch(std::string_view name, bool force = false);
+    // ADR-1182: rename a local branch, and stash changes away / apply / pop / drop them (stash and
+    // apply are refused with unsaved scene edits or during Play; the open scene reopens).
+    Status vcs_rename_branch(std::string_view from, std::string_view to);
+    [[nodiscard]] const std::vector<project::VcsStash>& vcs_stashes();
+    Status vcs_stash(std::string_view message, bool include_untracked = true);
+    Result<project::VcsStashApply> vcs_stash_apply(std::size_t index, bool pop);
+    Status vcs_stash_drop(std::size_t index);
     [[nodiscard]] const std::vector<project::VcsBranch>& vcs_branches();
     // Newest commits first; `repo_path` empty for the whole project. Cached until the next refresh.
     [[nodiscard]] Result<std::vector<project::VcsCommit>> vcs_history(std::string_view repo_path = {});
@@ -3433,6 +3440,11 @@ private:
     std::future<Result<project::VcsPushResult>> vcs_push_job_;
     std::vector<project::VcsBranch> vcs_branches_;
     bool vcs_branches_loaded_{false};
+    std::vector<project::VcsStash> vcs_stashes_;
+    bool vcs_stashes_loaded_{false};
+    std::string vcs_rename_buf_, vcs_stash_message_;
+    bool vcs_stash_untracked_{true};
+    void vcs_reopen_scene(std::string_view where);
     std::map<std::string, std::vector<project::VcsCommit>> vcs_history_; // per path ("" = project), cleared on refresh
     std::map<std::string, project::LineDiff> vcs_line_diffs_;
     std::map<std::string, std::vector<project::BlameLine>> vcs_blames_; // ADR-1151, cleared on refresh
