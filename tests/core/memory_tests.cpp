@@ -95,3 +95,23 @@ TEST_CASE("allocation sites: sampling stays off until set and stack capture work
     CHECK(n == 0);
 #endif
 }
+
+TEST_CASE("process memory: resident and peak bytes from the OS (ADR-1200)") {
+    const ProcessMemory before = process_memory();
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
+    CHECK(before.resident_bytes > 0);
+#endif
+    CHECK(before.peak_resident_bytes >= before.resident_bytes);
+    // Touching 64 MB raises the peak by most of it.
+    {
+        std::vector<std::uint8_t> big(64u << 20);
+        for (std::size_t i = 0; i < big.size(); i += 4096) big[i] = static_cast<std::uint8_t>(i);
+        const ProcessMemory during = process_memory();
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
+        CHECK(during.peak_resident_bytes >= before.resident_bytes + (32u << 20));
+#endif
+        CHECK(during.peak_resident_bytes >= during.resident_bytes);
+    }
+    CHECK(format_megabytes(0) == "0.0 MB");
+    CHECK(format_megabytes(123'456'789) == "123.5 MB");
+}

@@ -11873,3 +11873,20 @@ Unread counts still count every call. Only consecutive repeats are grouped, so t
 different messages is kept.
 
 **Consequences:** Interleaved repeats (A, B, A, B) still take one row each.
+
+### ADR-1200: Process memory in the game's `stats` command
+
+**Status:** Accepted
+
+**Context:** The developer console's `stats` command (ADR-1054) reported frame rate, frame
+count, entities and quality, but nothing about memory. The allocation counters (ADR-0565) are
+zero unless the executable links `gamut_alloc_tracking`, which shipped games do not.
+
+**Decision:** `memory::process_memory()` asks the operating system for the process's resident
+bytes and their peak: `/proc/self/status` (VmRSS, VmHWM) on Linux, `GetProcessMemoryInfo` on
+Windows, `task_info` and `getrusage` on macOS, and the WebAssembly heap size on the Web.
+`stats` appends `memory <resident> (peak <peak>)` in megabytes (10^6 bytes, as task managers
+show).
+
+**Consequences:** The figure is the whole process (driver, audio and third-party allocations
+included), not a per-system breakdown; GPU memory and GPU timings are still not reported.

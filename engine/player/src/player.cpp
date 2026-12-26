@@ -880,8 +880,10 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         hooks.set_gravity_2d = [w = physics_world->get()](math::Vec2 g) { w->set_gravity_2d(g); };
         hooks.stats = [&scene, &report] {
             const auto& g = gameplay::graphics_settings(scene);
-            return std::format("{:.0f} fps, frame {}, {} entities, quality {} at {:.0f}% scale", g.fps, report.frames,
-                               scene.world().alive_count(), g.quality, g.render_scale * 100.0f);
+            const memory::ProcessMemory mem = memory::process_memory(); // ADR-1200
+            return std::format("{:.0f} fps, frame {}, {} entities, quality {} at {:.0f}% scale, memory {} (peak {})", g.fps,
+                               report.frames, scene.world().alive_count(), g.quality, g.render_scale * 100.0f,
+                               memory::format_megabytes(mem.resident_bytes), memory::format_megabytes(mem.peak_resident_bytes));
         };
         for (auto& n : player::register_game_commands(cvars, std::move(hooks))) cvar_scope.names.push_back(std::move(n));
     }

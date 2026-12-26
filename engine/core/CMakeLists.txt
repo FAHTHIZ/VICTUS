@@ -39,6 +39,7 @@ gamut_add_module(core
         src/memory.cpp
         src/alloc_sites.cpp
         src/memory_snapshot.cpp
+        src/process_memory.cpp
         src/process.cpp
         src/profiler.cpp
         src/text_search.cpp
@@ -47,7 +48,7 @@ gamut_add_module(core
     DEPS Threads::Threads ${CMAKE_DL_LIBS}
     PRIVATE_DEPS gamut_zstd gamut_monocypher)
 if(WIN32)
-    target_link_libraries(gamut_core PRIVATE bcrypt) # BCryptGenRandom (os_random.cpp)
+    target_link_libraries(gamut_core PRIVATE bcrypt psapi) # BCryptGenRandom (os_random.cpp), GetProcessMemoryInfo
 endif()
 
 # Opt-in global operator new/delete tracking, linked only into executables that want it.
