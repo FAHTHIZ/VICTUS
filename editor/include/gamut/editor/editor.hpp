@@ -1690,7 +1690,7 @@ public:
     bool step_frame();
     [[nodiscard]] bool can_step_frame() const noexcept;
     // Play > Play From Here (audit E9): starts Play with the player standing where the editor
-    // camera looks (its orbit target, dropped onto terrain below it; 2D: the view centre). The
+    // camera looks (its orbit target, dropped onto the mesh or terrain below it, ADR-1204; 2D: the view centre). The
     // player is the entity with a CharacterController (3D) or CharacterController2D (2D) whose
     // name contains "player", else the first one, else an entity named "Player". Only the play
     // copy moves; the authored scene is unchanged. Returns false, and starts nothing, when not
@@ -2951,6 +2951,11 @@ public:
     };
     // Nearest triangle of an unselected visible mesh, or terrain, under `pixel`.
     [[nodiscard]] std::optional<SurfaceSnapHit> surface_snap_target(math::Vec2 pixel, math::Vec2 viewport_size);
+    // Nearest triangle of a visible mesh, or terrain, along a world ray (direction normalised)
+    // within `max_distance` of `origin`, in the active scene; entities for which `skip` returns
+    // true (and their children) are ignored. Shared by surface snapping and Play From Here.
+    [[nodiscard]] std::optional<SurfaceSnapHit> raycast_surfaces(math::Vec3 origin, math::Vec3 direction, float max_distance,
+                                                                 const std::function<bool(scene::Entity)>& skip = {});
     // Where the last drag snapped (drawn as a marker), or nullopt.
     [[nodiscard]] std::optional<math::Vec3> vertex_snap_point() const noexcept { return vertex_snap_point_; }
     // Spline control points of the selected entity in the viewport (spline_edit.cpp, ADR-0598).

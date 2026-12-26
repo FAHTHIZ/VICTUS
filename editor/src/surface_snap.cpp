@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <unordered_set>
 
@@ -55,14 +56,22 @@ std::optional<Editor::SurfaceSnapHit> Editor::surface_snap_target(math::Vec2 pix
     if (gizmo_targets_.empty())
         for (const Uuid& id : selection())
             if (const Entity e = s.find(id); !e.is_null()) moving.insert(e.bits());
+    return raycast_surfaces(ray.origin, ray.direction, 1e5f, [&](Entity e) { return moving.contains(e.bits()); });
+}
+
+std::optional<Editor::SurfaceSnapHit> Editor::raycast_surfaces(math::Vec3 origin, math::Vec3 direction, float max_distance,
+                                                               const std::function<bool(Entity)>& skip) {
+    Scene& s = active_scene();
+    const gizmo::View::Ray ray{origin, direction};
     const auto moves = [&](Entity e) {
+        if (!skip) return false;
         for (Entity p = e; !p.is_null(); p = s.parent(p))
-            if (moving.contains(p.bits())) return true;
+            if (skip(p)) return true;
         return false;
     };
 
     std::optional<SurfaceSnapHit> best;
-    float best_t = std::numeric_limits<float>::max();
+    float best_t = max_distance;
     s.world().each<MeshRendererComponent, WorldTransform>([&](Entity e, const MeshRendererComponent& mr, const WorldTransform& wt) {
         if (!mr.visible || moves(e) || is_editor_unpickable(e) || is_editor_hidden(e)) return;
         bool has_mesh = false;
@@ -112,7 +121,7 @@ std::optional<Editor::SurfaceSnapHit> Editor::surface_snap_target(math::Vec2 pix
         }
     });
     if (terrains_) terrains_->update(s);
-    if (const auto hit = terrain::raycast(s, ray.origin, ray.direction, std::min(best_t, 1e5f)); hit && !moves(hit->entity))
+    if (const auto hit = terrain::raycast(s, ray.origin, ray.direction, best_t); hit && !moves(hit->entity))
         best = SurfaceSnapHit{hit->point, hit->normal, hit->entity};
     return best;
 }
