@@ -115,9 +115,6 @@ def main():
     if (out / "assets").exists():
         shutil.rmtree(out / "assets")
     shutil.copytree(template / "assets", out / "assets")
-    for f in ("gamut.d.luau",):
-        if (template / f).exists():
-            shutil.copy2(template / f, out / f)
     metal_meta = json.loads((template / "assets/materials/starter/metal.vmat.meta").read_text())
     STARTER["metal"] = metal_meta["uuid"]
     crate_meta = json.loads((template / "assets/materials/starter/crate.vmat.meta").read_text())
