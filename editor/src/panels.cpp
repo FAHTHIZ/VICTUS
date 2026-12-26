@@ -930,10 +930,16 @@ void Editor::draw_menu_bar() {
         if (ImGui::MenuItem("Duplicate", shortcuts_.label(ShortcutAction::Duplicate).c_str(), false, !selection_.empty())) duplicate_selected();
         if (ImGui::MenuItem("Delete", shortcuts_.label(ShortcutAction::Delete).c_str(), false, !selection_.empty())) delete_selected();
         if (ImGui::MenuItem("Group", shortcuts_.label(ShortcutAction::GroupSelected).c_str(), false, !selection_.empty())) group_selected();
+        kit::tooltip("Put the selected objects under a new empty parent, keeping where they are");
         if (ImGui::MenuItem("Rename Selected...", shortcuts_.label(ShortcutAction::RenameSelected).c_str(), false, editing && !selection_.empty()))
             rename_popup_ = true;
         kit::tooltip("Rename every selected object at once: find and replace, {name}, and numbers with # (Crate_## gives Crate_01...)");
-        kit::tooltip("Put the selected objects under a new empty parent, keeping where they are");
+        ImGui::Separator();
+        if (ImGui::MenuItem("Select All", shortcuts_.label(ShortcutAction::SelectAll).c_str(), false, editing)) (void)select_all();
+        if (ImGui::MenuItem("Invert Selection", shortcuts_.label(ShortcutAction::InvertSelection).c_str(), false, editing)) (void)invert_selection();
+        if (ImGui::MenuItem("Select Similar", shortcuts_.label(ShortcutAction::SelectSimilar).c_str(), false, editing && !selection_.empty()))
+            (void)select_similar();
+        kit::tooltip("Add every object that uses the same prefab, mesh, sprite or light type as the selected one");
         if (ImGui::MenuItem("Frame Selected", shortcuts_.label(ShortcutAction::FrameSelected).c_str(), false, !selection_.empty())) frame_selected();
         if (ImGui::MenuItem("Drop to Floor", shortcuts_.label(ShortcutAction::DropToFloor).c_str(), false, editing && !selection_.empty())) drop_to_floor();
         if (piloting()) {
@@ -2042,6 +2048,7 @@ void Editor::draw_hierarchy() {
         ImGui::End();
         return;
     }
+    hierarchy_focused_ = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
     Scene& s = active_scene();
     namespace tk = ui::tokens;
     bool auto_open = false; // open_add_menu(): after the workspace settles
@@ -3801,6 +3808,12 @@ void Editor::handle_shortcuts() {
     if (!mouse_nav && editing && shortcut_pressed(ShortcutAction::ShowAllHidden)) show_all_editor_hidden();
     if (!mouse_nav && editing && shortcut_pressed(ShortcutAction::HideSelected)) toggle_hide_selected();
     if (!mouse_nav && editing && !selection_.empty() && shortcut_pressed(ShortcutAction::HideUnselected)) (void)hide_unselected();
+    // Panels with their own Ctrl+A (curves, sequencer, assets, text) keep it: only here or the viewport.
+    if (!mouse_nav && editing && (viewport_focused_ || hierarchy_focused_)) {
+        if (shortcut_pressed(ShortcutAction::SelectAll)) (void)select_all();
+        if (shortcut_pressed(ShortcutAction::InvertSelection)) (void)invert_selection();
+        if (!selection_.empty() && shortcut_pressed(ShortcutAction::SelectSimilar)) (void)select_similar();
+    }
     if (!mouse_nav) camera_bookmark_shortcuts();
     if (!mouse_nav && editing) selection_set_shortcuts();
     gizmo_shortcuts();

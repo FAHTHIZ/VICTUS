@@ -1718,6 +1718,14 @@ public:
     [[nodiscard]] std::vector<int> selection_set_slots() const;
     // Selects from the primary selection to `to` in hierarchy order (Shift+click); `to` becomes primary.
     void select_range(scene::Entity to);
+    // ADR-1246. Select All (Ctrl+A) selects every entity that can be picked (not hidden or locked
+    // in Studio; a prefab instance counts as one object); Invert (Ctrl+I) selects the pickable
+    // entities that are not selected. Select Similar (Shift+G, as in Blender; Unreal's "Select All
+    // With Same Mesh") adds every pickable entity sharing the primary's prefab, mesh asset and
+    // index (or primitive), sprite texture or light type. Each returns the new selection size.
+    std::size_t select_all();
+    std::size_t invert_selection();
+    std::size_t select_similar();
     // Selects pickable entities whose bounds centre projects inside the viewport-pixel rectangle
     // a..b (prefab parts select their instance). Returns how many were added.
     std::size_t box_select(math::Vec2 a, math::Vec2 b, math::Vec2 viewport_size, bool additive = false);
@@ -3766,6 +3774,7 @@ private:
     rhi::TextureHandle viewport_tex_;
     std::uint32_t viewport_w_{0}, viewport_h_{0}, forced_w_{0}, forced_h_{0};
     bool viewport_focused_{false};
+    bool hierarchy_focused_{false}; // Ctrl+A / Ctrl+I select entities only from here or the viewport
     bool game_text_input_{false}; // platform text input started for a game text field in play mode
     math::Vec2 drag_origin_;
     bool lmb_dragged_{false};

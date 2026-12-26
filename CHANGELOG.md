@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: Select All (Ctrl+A), Invert Selection (Ctrl+I) and Select Similar (Shift+G: same prefab, mesh, sprite or light type) skip hidden and locked objects and treat prefab instances as one (ADR-1246). The Group menu tooltip shows on Group again.
 - Studio: Shift+H (View > Hide Unselected) isolates the selection by hiding everything else in Studio only; Alt+H shows all again (ADR-1245).
 - Studio: right-click a model or prefab in Assets > Replace Selected With This swaps every selected object for it in place (parent, Hierarchy order, position, rotation and scale) as one undo step (ADR-1244).
 - Studio: selection sets: Alt+Shift+1..9 stores the selection and Alt+1..9 selects it again, per scene (Edit > Selection Sets; ADR-1243).

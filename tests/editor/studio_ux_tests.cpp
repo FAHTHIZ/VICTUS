@@ -7330,6 +7330,66 @@ TEST_CASE("studio: Hide Unselected isolates the selection in Studio only (ADR-12
     (void)s;
 }
 
+TEST_CASE("studio: Select All, Invert Selection and Select Similar respect hidden, locked and prefabs (ADR-1246)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "SelAll", "SelAll", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    for (const scene::Entity e : s.roots()) ed.set_editor_hidden(e, true); // template camera and sun
+    const scene::Entity lamp = ed.create_entity(editor::Primitive::Cube);
+    ed.rename(ed.create_entity(editor::Primitive::PointLight, lamp), "Bulb");
+    const auto prefab = ed.create_prefab(lamp);
+    REQUIRE(prefab);
+    const scene::Entity lamp2 = ed.instantiate_prefab(*prefab);
+    const scene::Entity cube = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity cube_child = ed.create_entity(editor::Primitive::Cube, cube);
+    const scene::Entity sphere = ed.create_entity(editor::Primitive::Sphere);
+    const scene::Entity hidden_cube = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity locked_cube = ed.create_entity(editor::Primitive::Cube);
+    ed.set_editor_hidden(hidden_cube, true);
+    ed.set_editor_locked(locked_cube, true);
+    const auto id = [&](scene::Entity e) { return s.uuid(e); };
+    const auto has = [&](scene::Entity e) { return std::ranges::find(ed.selection(), id(e)) != ed.selection().end(); };
+
+    // Prefab instances select as one object; hidden and locked ones are left out.
+    CHECK(ed.select_all() == 5);
+    CHECK(has(lamp));
+    CHECK(has(lamp2));
+    CHECK(has(cube));
+    CHECK(has(cube_child));
+    CHECK(has(sphere));
+    CHECK_FALSE(has(hidden_cube));
+    CHECK_FALSE(has(locked_cube));
+
+    ed.select(sphere, false);
+    CHECK(ed.invert_selection() == 4);
+    CHECK_FALSE(has(sphere));
+    CHECK(has(cube));
+
+    ed.select(cube, false); // a cube primitive: every pickable cube (the lamps are cubes too)
+    CHECK(ed.select_similar() == 4);
+    CHECK(ed.selection().front() == id(cube)); // the primary stays primary
+    CHECK(has(cube_child));
+    CHECK(has(lamp));
+    CHECK_FALSE(has(sphere));
+    CHECK_FALSE(has(hidden_cube));
+    CHECK_FALSE(has(locked_cube));
+
+    ed.select(lamp2, false); // a prefab instance: every instance of that prefab
+    CHECK(ed.select_similar() == 2);
+    CHECK(has(lamp));
+
+    // Nothing is a scene edit.
+    CHECK_FALSE(ed.undo_stack().next_undo() == nullptr);
+    const std::size_t depth = ed.undo_stack().size();
+    (void)ed.select_all();
+    (void)ed.invert_selection();
+    CHECK(ed.undo_stack().size() == depth);
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

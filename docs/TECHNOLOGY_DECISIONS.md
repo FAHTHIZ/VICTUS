@@ -12446,3 +12446,13 @@ stop inside the baker would free it sooner.
 **Decision:** `Editor::hide_unselected` (Shift+H, rebindable as `hide_unselected`; View menu and command search) adds to the Studio-only hidden set (scene_visibility.json) the topmost subtrees that hold no selected entity. Ancestors of the selection stay visible because hiding is inherited, and the selection and its ancestors are shown if they were hidden. Alt+H restores everything as before. Like H, it is not a scene edit: no undo step, no dirty flag, and nothing changes in the game.
 
 **Consequences:** The test isolates a lamp inside a room: its bulb and the room stay visible, the room's other child and an unrelated root are hidden, a second Shift+H changes nothing, and Alt+H shows all. Isolation does not remember what was hidden before it, so Alt+H also shows objects hidden by hand earlier. Hidden lights and other non-drawable effects still affect the viewport as with H. The shortcut list now has 24 global commands.
+
+### ADR-1246: Select All, Invert Selection and Select Similar
+
+**Status:** Accepted
+
+**Context:** Studio had box select, Shift-click ranges and Hierarchy search, but no Select All for scene objects, no inverse and no way to pick every copy of a mesh or prefab. Every mainstream editor has all three (Unreal's Select All With Same Mesh / Same Class, Blender's Select Similar and Select Grouped, Unity's Select All).
+
+**Decision:** `Editor::select_all` (Ctrl+A), `invert_selection` (Ctrl+I) and `select_similar` (Shift+G), each a rebindable shortcut, an Edit menu item and a command search entry. They work on pickable entities in Hierarchy order: anything hidden or locked in Studio (and its children) is left out, and a prefab instance counts as one object (its parts are not added on their own, as in box select). Select Similar adds what matches the primary's first kind: the same prefab, the same mesh asset and mesh index (or built-in primitive), the same sprite texture, or the same light type. The primary stays first. Ctrl+A and Ctrl+I act only when the viewport or the Hierarchy has focus, so the curve editor, sequencer, Assets panel and text fields keep their own Ctrl+A. Selection is not a scene edit, so none of them is an undo step.
+
+**Consequences:** The test covers prefab instances, hidden and locked objects, inversion, cube-primitive similarity (prefab instances whose root is a cube count) and prefab similarity. Select Similar does not match on material, tag, component set or script, and offers no menu of criteria as Blender's does. The shortcut list now has 27 global commands; Shift+E was avoided because users bind it to transform tools.

@@ -43,6 +43,9 @@ enum class ShortcutAction : std::uint8_t {
     GroupSelected,
     RenameSelected, // ADR-1242
     HideUnselected, // ADR-1245
+    SelectAll,      // ADR-1246
+    InvertSelection,
+    SelectSimilar,
     Count
 };
 

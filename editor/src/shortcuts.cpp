@@ -33,6 +33,9 @@ constexpr ShortcutInfo kShortcuts[] = {
     {ShortcutAction::GroupSelected, "group_selected", "Group under a new parent", "Edit", "Ctrl+Shift+G", ""},
     {ShortcutAction::RenameSelected, "rename_selected", "Rename selected (batch)", "Edit", "Ctrl+F2", ""},
     {ShortcutAction::HideUnselected, "hide_unselected", "Hide unselected (isolate)", "View", "Shift+H", ""},
+    {ShortcutAction::SelectAll, "select_all", "Select all", "Edit", "Ctrl+A", ""},
+    {ShortcutAction::InvertSelection, "invert_selection", "Invert selection", "Edit", "Ctrl+I", ""},
+    {ShortcutAction::SelectSimilar, "select_similar", "Select similar (same mesh, prefab or sprite)", "Edit", "Shift+G", ""},
 };
 static_assert(std::size(kShortcuts) == static_cast<std::size_t>(ShortcutAction::Count));
 

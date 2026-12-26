@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <format>
+#include <functional>
 #include <unordered_set>
 
 namespace gamut::editor {
@@ -256,4 +257,76 @@ std::size_t Editor::rename_selected(const BatchRename& r) {
     return changes.size();
 }
 
+// ---- select all / invert / similar (ADR-1246) ----------------------------------------------------
+
+namespace {
+// Pickable entities in Hierarchy order; prefab parts are left to their instance root.
+std::vector<Entity> pickable_entities(Scene& s, const std::function<bool(Entity)>& unpickable) {
+    std::vector<Entity> out;
+    const auto walk = [&](const auto& self, Entity e) -> void {
+        if (unpickable(e)) return; // hidden or locked hides its children too
+        out.push_back(e);
+        if (s.world().has<PrefabInstance>(e)) return;
+        for (const Entity c : s.children(e)) self(self, c);
+    };
+    for (const Entity r : s.roots()) walk(walk, r);
+    return out;
+}
+} // namespace
+
+std::size_t Editor::select_all() {
+    Scene& s = active_scene();
+    selection_.clear();
+    for (const Entity e : pickable_entities(s, [this](Entity e) { return is_editor_unpickable(e); }))
+        selection_.push_back(s.uuid(e));
+    return selection_.size();
+}
+
+std::size_t Editor::invert_selection() {
+    prune_selection();
+    Scene& s = active_scene();
+    const std::unordered_set<Uuid, UuidHash> was(selection_.begin(), selection_.end());
+    selection_.clear();
+    for (const Entity e : pickable_entities(s, [this](Entity e) { return is_editor_unpickable(e); }))
+        if (!was.contains(s.uuid(e))) selection_.push_back(s.uuid(e));
+    return selection_.size();
+}
+
+std::size_t Editor::select_similar() {
+    prune_selection();
+    if (selection_.empty()) return 0;
+    Scene& s = active_scene();
+    const Entity ref = s.find(selection_.front());
+    auto& w = s.world();
+    // The first kind the primary has decides what "similar" means.
+    std::function<bool(Entity)> same;
+    if (const auto* pi = w.get<PrefabInstance>(ref)) {
+        const Uuid prefab = pi->prefab;
+        same = [&w, prefab](Entity e) { const auto* p = w.get<PrefabInstance>(e); return p && p->prefab == prefab; };
+    } else if (const auto* mr = w.get<MeshRendererComponent>(ref)) {
+        const Uuid mesh = mr->mesh_asset;
+        const std::uint32_t index = mr->mesh_index;
+        const std::string prim = mr->primitive;
+        same = [&w, mesh, index, prim](Entity e) {
+            const auto* m = w.get<MeshRendererComponent>(e);
+            if (!m || m->mesh_asset != mesh) return false;
+            return mesh.is_nil() ? m->primitive == prim : m->mesh_index == index;
+        };
+    } else if (const auto* sp = w.get<SpriteComponent>(ref)) {
+        const Uuid tex = sp->texture_asset;
+        same = [&w, tex](Entity e) { const auto* p = w.get<SpriteComponent>(e); return p && p->texture_asset == tex; };
+    } else if (const auto* l = w.get<LightComponent>(ref)) {
+        const auto type = l->type;
+        same = [&w, type](Entity e) { const auto* p = w.get<LightComponent>(e); return p && p->type == type; };
+    } else {
+        notify("Select Similar matches prefabs, meshes, sprites and lights; the selected object has none");
+        return selection_.size();
+    }
+    std::unordered_set<Uuid, UuidHash> have(selection_.begin(), selection_.end());
+    for (const Entity e : pickable_entities(s, [this](Entity e) { return is_editor_unpickable(e); }))
+        if (same(e) && have.insert(s.uuid(e)).second) selection_.push_back(s.uuid(e));
+    return selection_.size();
+}
+
 } // namespace gamut::editor
+
