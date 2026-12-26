@@ -103,6 +103,14 @@ The mark has no colour of its own. Studio's amber accent (`kAccent`, `#F7A33A`, 
 `engine/ui/include/gamut/ui/style.hpp`) belongs to the editor's interface, not to the logo; don't
 tint the mark with it.
 
+## Motion
+
+Studio opens with a short reveal (`Editor::draw_intro` in `editor/src/launcher.cpp`): the mark
+fades in while it grows from 92 % to full size and rises a few pixels, the letter-spaced wordmark
+follows 0.3 s later, and after a short hold the card fades into the start screen. The whole thing
+lasts 1.6 s and any key or click jumps to the fade. If you animate the mark anywhere else, keep to
+the same rules: fades and small, eased moves only. No spinning, no light sweeps, no sound.
+
 ## Don't
 
 - Recolour the mark, add gradients, glows, shadows or bevels, or use the chrome render as the logo.
