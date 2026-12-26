@@ -126,6 +126,8 @@ Edit > Preferences > Coming from (Unity, Unreal Engine, Godot) adds that engine'
 
 - Fields named `*_action` (Player Movement, Character Controller and similar) are a dropdown of the project's input actions. A name that is not in Project Settings > Input stays shown, marked "not in Input", so nothing is lost silently.
 - Sprite UV Region is two labelled corners (UV Top Left, UV Bottom Right) instead of four unlabelled numbers.
+- Sprite Texture and Normal Map have a Pick button: a searchable list of the project's textures with None. Dropping from Assets still works.
+- Component cards show the everyday fields first. Input actions fold into "Controls (n)" and fine tuning marked `FieldOptions::advanced` (coyote time, jump buffer, head sway, step length and similar) into "Advanced (n)". Expert mode, or typing in the property filter, shows every field in place; a fold with a prefab override opens itself so the marker is seen.
 
 ### 5.5 Honest numbers
 
@@ -133,8 +135,8 @@ The status bar fps is measured from the wall clock rather than the host's fixed 
 
 ### 5.6 Still to do
 
-- Texture fields as thumbnail slots; units in field tooltips; advanced fields collapsed by default.
-- Labels on the viewport toolbar icons, one Add button per panel, amber only on the primary action.
+- Texture thumbnails in asset slots; units in every field tooltip; `advanced` marked on more engine components (physics, rendering, audio).
+- One Add button per panel and amber only on the primary action (check marks and slider grabs are already neutral, ADR-1141; the viewport toolbar icons already have tooltips).
 - A larger preview for the Character Creator in the Characters workspace.
 - Studio coverage for World, Terrain, Traffic, Navigation, Motion Matching and Groom.
 - Usability sessions with Unity, Unreal and Godot users, and interactive use on Windows and macOS; none has been done yet.

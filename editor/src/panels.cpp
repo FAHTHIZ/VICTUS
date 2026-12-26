@@ -2532,15 +2532,18 @@ bool Editor::inspect_components(Entity e) {
         component_card_menu(e, schema->name);
         if (comp_open) {
             const std::vector<std::string> overridden = prefab_overridden_fields(s, e, schema->name);
-            for (const auto& f : schema->fields) {
-                if (!name_match && !shown(kit::humanize(f.label.empty() ? f.name : f.label))) continue;
+            // Studio 3: the everyday fields first; input actions fold into "Controls" and fine
+            // tuning (FieldOptions::advanced) into "Advanced". Expert, or a property filter, shows
+            // every field in place.
+            const auto draw_field = [&](const scene::FieldInfo& f) {
+                if (!name_match && !shown(kit::humanize(f.label.empty() ? f.name : f.label))) return;
                 changed |= field_edit(f, comp, db_.get(), &s);
                 // Overridden prefab fields (ADR-0297): an accent bar at the left edge and a
                 // right-click "Revert to prefab".
                 const bool whole = std::find(overridden.begin(), overridden.end(), std::string()) != overridden.end();
                 // An array field is marked when any of its elements is overridden (ADR-0482).
                 const auto mine = [&](const std::string& o) { return o == f.name || (o.starts_with(f.name + "[") && o.ends_with("]")); };
-                if (!whole && std::none_of(overridden.begin(), overridden.end(), mine)) continue;
+                if (!whole && std::none_of(overridden.begin(), overridden.end(), mine)) return;
                 const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
                 const float x = ImGui::GetWindowPos().x + 2.0f;
                 ImGui::GetWindowDrawList()->AddRectFilled({x, lo.y}, {x + 3.0f, hi.y}, ImGui::GetColorU32(ui::tokens::kInfo));
@@ -2553,7 +2556,36 @@ bool Editor::inspect_components(Entity e) {
                     ImGui::EndDisabled();
                     ImGui::EndPopup();
                 }
+            };
+            const auto is_control = [](const scene::FieldInfo& f) {
+                return f.kind == scene::FieldKind::String && std::string_view(f.name).ends_with("_action");
+            };
+            const bool flat = experience_ == Experience::Expert || !inspector_filter_.empty();
+            std::size_t n_controls = 0, n_advanced = 0;
+            for (const auto& f : schema->fields) {
+                if (!flat && is_control(f)) ++n_controls;
+                else if (!flat && f.advanced) ++n_advanced;
+                else draw_field(f);
             }
+            const auto fold = [&](const char* title, std::size_t n, const char* tip, auto pick) {
+                if (n == 0) return;
+                // A fold with a prefab-overridden field opens, so the override marker is seen.
+                for (const auto& f : schema->fields)
+                    if (pick(f) && std::any_of(overridden.begin(), overridden.end(), [&](const std::string& o) {
+                            return o.empty() || o == f.name || o.starts_with(f.name + "[");
+                        }))
+                        ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+                const std::string head = std::format("{} ({})###fold_{}", title, n, title);
+                const bool open = ImGui::TreeNodeEx(head.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth);
+                kit::tooltip(tip);
+                if (!open) return;
+                for (const auto& f : schema->fields)
+                    if (pick(f)) draw_field(f);
+                ImGui::TreePop();
+            };
+            fold("Controls", n_controls, "Which input actions drive this component (Project Settings > Input)", is_control);
+            fold("Advanced", n_advanced, "Fine tuning; the defaults suit most games",
+                 [&](const scene::FieldInfo& f) { return f.advanced && !is_control(f); });
             // Behaviour tree fields get a shortcut into the Behaviour Tree Editor.
             for (const auto& f : schema->fields) {
                 if (f.kind != scene::FieldKind::String || f.hint != "behavior_tree" || !db_) continue;
