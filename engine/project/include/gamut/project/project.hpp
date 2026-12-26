@@ -86,7 +86,7 @@ struct ProjectSettings {
     // size needs, and the budget drops top levels of in-use textures before going over.
     bool texture_streaming{false};
     // rendering.preview_textures (ADR-0501): "off" (the default) samples the cooked textures in
-    // Studio and `gamut run`; "desktop" or "android" samples what an export for that target
+    // Studio and `gamut run`; "desktop" samples what an export for that target
     // ships (assets::ShippedTextures: block-compressed 3D-surface textures, dropped variants),
     // so editor visuals and GPU memory match the exported game. Exported games ignore it.
     std::string preview_textures{"off"};

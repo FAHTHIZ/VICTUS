@@ -49,9 +49,6 @@ gamut_add_module(core
 if(WIN32)
     target_link_libraries(gamut_core PRIVATE bcrypt) # BCryptGenRandom (os_random.cpp)
 endif()
-if(ANDROID)
-    target_link_libraries(gamut_core PUBLIC log)
-endif()
 
 # Opt-in global operator new/delete tracking, linked only into executables that want it.
 add_library(gamut_alloc_tracking OBJECT src/alloc_tracking.cpp)

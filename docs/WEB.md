@@ -56,7 +56,7 @@ The output is `build/web/bin/web/gamut_web.{html,js,wasm}`. Copy that `web` fold
 ## How it works
 
 - `apps/web/main.cpp` runs the normal player (`player::run`) on `/game/game.vpak`. `apps/web/shell.html` downloads the pack with a progress bar and writes it into Emscripten's in-memory file system before `main` starts.
-- Rendering uses the OpenGL ES 3.0 back end (ADR-0144) on WebGL 2. Shaders are the same GLSL ES 3.00 that back end generates on Android.
+- Rendering uses the OpenGL ES 3.0 back end (ADR-0144) on WebGL 2. Shaders are the GLSL ES 3.00 that back end generates.
 - There are no threads. The job system runs jobs inline, packs and navigation build on one thread, and the frame loop yields to the browser with `emscripten_sleep(0)` (ASYNCIFY) every frame.
 - `fs::user_data_dir()` is `/persist/gamut`, an IDBFS mount that the page loads before `main` and writes back to IndexedDB every 3 s, so saves survive a reload.
 - The texture profile is `web`: levels above 2048 px are dropped, ASTC variants are removed, and large model textures are compressed to BC7. Where the browser has no `EXT_texture_compression_bptc` (most phones), the back end decodes BC7 on the CPU at load.

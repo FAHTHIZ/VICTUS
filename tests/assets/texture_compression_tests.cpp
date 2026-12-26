@@ -227,13 +227,18 @@ TEST_CASE("texture compression: import settings drive the cooker and the cache k
     CHECK(cooked->compressed[0].codec == TextureCodec::ASTC6x6);
 }
 
-TEST_CASE("texture export profiles: android keeps ASTC, caps size and strips large RGBA8 levels") {
+TEST_CASE("texture export profiles: an ASTC profile keeps ASTC, caps size and strips large RGBA8 levels") {
     CHECK(texture_export_profile("all")->target == "all");
     CHECK(texture_export_profile("")->target == "all");
     CHECK(texture_export_profile("desktop")->drop_mobile_codecs);
     CHECK_FALSE(texture_export_profile("ps9").ok());
-    const auto android = texture_export_profile("android");
-    REQUIRE(android.ok());
+    CHECK_FALSE(texture_export_profile("android").ok()); // mobile targets were removed
+    TextureExportProfile astc;
+    astc.target = "astc";
+    astc.drop_desktop_codecs = true;
+    astc.rgba8_max_size = 64;
+    astc.compress_codecs = {TextureCodec::ASTC4x4};
+    const auto* android = &astc;
 
     // 256x128 with a tiny cap so the size limit is exercised on a small image.
     CookedTexture t = cook_texture(test_image(256, 128), "albedo", true, true, 4096);

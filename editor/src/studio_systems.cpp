@@ -105,7 +105,6 @@ constexpr SystemInfo kSystems[] = {
     {"Platform & Tools", "Asset Store", "library", "Free models, materials, skies and sounds with licences", Maturity::Usable, {nullptr}, Panel::AssetStore, "Asset Store"},
     {"Platform & Tools", "Profiler", "core", "Frame timing, slowest systems and memory", Maturity::Usable, {nullptr}, Panel::Profiler, "Profiler"},
     {"Platform & Tools", "Frame Debugger", "render", "Render passes of a frame and what each one drew", Maturity::Usable, {nullptr}, Panel::FrameDebugger, "Frame Debugger"},
-    {"Platform & Tools", "Android Device", "player", "One click from Studio to a phone: export, build the APK, install, start and read the game's log", Maturity::Experimental, {nullptr}, Panel::AndroidDevice, "Android Device"},
     {"Platform & Tools", "Script Editor", "script", "Edit Luau scripts and shaders in Studio: every syntax error and API typo while typing, autocomplete, breakpoints, hot reload on save", Maturity::Usable, {nullptr}, Panel::ScriptEditor, "Script Editor"},
     {"Platform & Tools", "Reference Viewer", "assets", "A graph of the files that use an asset and the assets it uses, a few steps each way", Maturity::Usable, {nullptr}, Panel::ReferenceViewer, "Reference Viewer"},
     {"Platform & Tools", "Asset Audit", "assets", "Export size per asset and kind, largest first, and the assets no scene reaches", Maturity::Usable, {nullptr}, Panel::AssetAudit, "Asset Audit"},

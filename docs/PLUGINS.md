@@ -65,8 +65,7 @@ Each plugin lives in `plugins/<name>/`, and its manifest is `<name>.vplugin`. Th
   "libraries": {
     "linux": "bin/terrain_tools.so",
     "windows": "bin/terrain_tools.dll",
-    "macos": "bin/terrain_tools.dylib",
-    "android": "bin/libterrain_tools.so"
+    "macos": "bin/terrain_tools.dylib"
   },
   "dependencies": { "core_utils": ">=1.1" },
   "targets": ["player", "editor"],
@@ -246,4 +245,3 @@ static int init(void* user) {
 - No custom components, renderer hooks, asset importers or physics callbacks through the C ABI
   yet; plugins change transforms, create and destroy entities, log, and serve functions.
 - `gamut export` copies libraries for the host platform only and does not sign them.
-- Android: the library must be packaged into the APK by the app build; this path is untested.

@@ -59,23 +59,6 @@ A signed game refuses to start if someone swaps `game.vpak` for a pack your key 
 That protects the content, not the executable, so for store releases also code-sign the
 executable with your platform's tools.
 
-## Android
-
-The Studio route is File > Run on Android Device.... Pick the phone (with USB debugging on) and
-press Build and Run. By hand:
-
-```bash
-$B/gamut export MyGame --out out/mygame --name mygame --pack-only --target android
-gradle -p platforms/android assembleDebug -Pgamut.game=$PWD/out/mygame \
-    -Pgamut.applicationId=com.example.mygame -Pgamut.appName="My Game"
-adb install -r platforms/android/app/build/outputs/apk/debug/app-debug.apk
-```
-
-`--target android` ships ASTC textures capped at 1024 px, so packs come out 5 to 8 times smaller.
-You need JDK 17+, Gradle 9.6+, Android SDK platform 36 and NDK r29. To be straight with you: the
-APK builds in CI every day but hasn't been tried on a real phone yet. If you do, please report how
-it went. [Android](../ANDROID.md) has the release signing steps.
-
 Touch input is there: `input.touch_count()` and `input.touch(i)` give normalised finger positions.
 Put on-screen buttons on a UiCanvas, and test at the phone preview sizes in the UI Editor.
 

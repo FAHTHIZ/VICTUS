@@ -43,7 +43,7 @@ struct PlayerOptions {
     fs::Path video;
     std::uint32_t video_fps{60};
     bool fullscreen{false};
-    // Shipped-texture preview (ADR-0501): "off", "desktop" or "android" loads textures as an
+    // Shipped-texture preview (ADR-0501): "off" or "desktop" loads textures as an
     // export for that target ships them; empty = the project's rendering.preview_textures.
     // Ignored by exported games (their textures are already shipped).
     std::string preview_textures;

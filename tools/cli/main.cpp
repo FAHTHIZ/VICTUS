@@ -1597,7 +1597,7 @@ int cmd_run(const std::vector<std::string>& all) {
         .option("reactive", "TAA reactive mask for particles, water and rain: on or off", "on")
         .option("msaa", "MSAA of the opaque pass without TAA: off, 2, 4, 8 or auto (the tier's choice)", "auto")
         .flag("fullscreen", "run fullscreen")
-        .option("preview-textures", "load textures as an export ships them: off, desktop or android (default: project rendering.preview_textures)")
+        .option("preview-textures", "load textures as an export ships them: off or desktop (default: project rendering.preview_textures)")
         .flag("sync-assets", "load textures and models on first use instead of in the background")
         .flag("no-hot-reload", "do not reload scripts, textures, models and audio when their files change")
         .flag("no-console", "turn off the in-game developer console (backquote key)")
@@ -1669,8 +1669,8 @@ int cmd_run(const std::vector<std::string>& all) {
         o.locale = std::string(gameui::kPseudoLocale);
     }
     o.preview_textures = p.get("preview-textures");
-    if (!o.preview_textures.empty() && o.preview_textures != "off" && o.preview_textures != "desktop" && o.preview_textures != "android")
-        return error("--preview-textures must be off, desktop or android");
+    if (!o.preview_textures.empty() && o.preview_textures != "off" && o.preview_textures != "desktop")
+        return error("--preview-textures must be off or desktop");
     if (const std::string hdr = p.get("hdr"); hdr == "compact") o.compact_hdr = true;
     else if (hdr == "full") o.compact_hdr = false;
     else if (hdr != "auto") return error("--hdr must be compact, full or auto");
@@ -2738,12 +2738,12 @@ int cmd_export(const std::vector<std::string>& a) {
         .option("out", "output folder (created; must be empty or a previous export)", "")
         .option("name", "executable name (default: project name)", "")
         .option("player", "player executable to ship (default: gamut_player next to gamut); with --target web, the folder holding gamut_web.html/.js/.wasm (default: web/ next to gamut)", "")
-        .option("target", "auto (desktop, or all with --pack-only), all (cooked cache as is), desktop (no ASTC), android (ASTC, 1024 px cap), web (a folder for a web server: index.html + WebAssembly player)", "auto")
+        .option("target", "auto (desktop, or all with --pack-only), all (cooked cache as is), desktop (no ASTC), web (a folder for a web server: index.html + WebAssembly player)", "auto")
         .flag("pack-only", "write game/game.vpak and the manifest without copying the player")
         .option("bundle", "packaging: auto (a macOS .app on macOS, else a folder), app (macOS .app bundle), appimage (Linux, needs appimagetool) or none", "auto")
         .option("sign-key", "Ed25519 key file (`gamut pack keygen`) to sign game.vpak with; the player then requires it", "")
         .flag("no-compress", "store every entry raw (faster export, larger pack)")
-        .flag("no-texture-compression", "ship 3D textures uncompressed (default: BC7 for desktop, ASTC for android; cached)")
+        .flag("no-texture-compression", "ship 3D textures uncompressed (default: BC7; cached)")
         .option("compression-level", "zstd level 1..19 (decoding speed does not depend on it)", "12")
         .option("preset", "use a saved export preset from <project>/export_presets.json (Studio: Export Game > Preset); --out still overrides its folder", "")
         .flag("list-presets", "print the project's export presets and exit");

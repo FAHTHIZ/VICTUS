@@ -104,8 +104,6 @@ const char* window_id(Panel p) noexcept {
         return "Test Runner";
     case Panel::ScriptEditor:
         return "Script Editor";
-    case Panel::AndroidDevice:
-        return "Android Device";
     case Panel::FindInFiles:
         return "Find in Files";
     case Panel::AssetAudit:
@@ -192,8 +190,6 @@ const char* panel_hint(Panel p) noexcept {
         return "Every render pass of the last frame, the textures it reads and writes, and what a pass drew";
     case Panel::VersionControl:
         return "Changed files, what changed in each scene, commit and pull (git), and scene merging";
-    case Panel::AndroidDevice:
-        return "Build, install and start the game on a phone over USB, and read its log while it runs";
     case Panel::ScriptEditor:
         return "Edit scripts and shaders inside Studio: errors while you type, autocomplete for the engine API, breakpoints and hot reload on save";
     case Panel::DataTableEditor:
@@ -371,8 +367,6 @@ bool* Editor::panel_flag(Panel p) noexcept {
         return &show_test_runner_;
     case Panel::ScriptEditor:
         return &show_script_editor_;
-    case Panel::AndroidDevice:
-        return &show_android_device_;
     case Panel::FindInFiles:
         return &show_find_in_files_;
     case Panel::AssetAudit:
@@ -616,7 +610,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
         dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor, Panel::CurveEditor}, center);
         dock_all({Panel::Animation, Panel::Sequencer, Panel::Profiler, Panel::FrameDebugger, Panel::Network, Panel::AiDebugger, Panel::ScriptDebugger,
-                  Panel::AudioMixer, Panel::Systems, Panel::AndroidDevice},
+                  Panel::AudioMixer, Panel::Systems},
                  left_bottom);
         break;
     }
@@ -632,7 +626,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
             right);
         dock_all({Panel::Animation, Panel::Assets, Panel::Console, Panel::Problems, Panel::FindInFiles, Panel::ImportQueue, Panel::AssetAudit, Panel::ReferenceViewer}, bottom);
         dock_all({Panel::Sequencer, Panel::Profiler, Panel::FrameDebugger, Panel::Network, Panel::AiDebugger, Panel::ScriptDebugger, Panel::AudioMixer,
-                  Panel::World, Panel::Systems, Panel::AndroidDevice},
+                  Panel::World, Panel::Systems},
                  bottom_right);
         dock(Panel::Place, left);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
@@ -731,7 +725,7 @@ std::span<const Editor::WindowMenuGroup> Editor::window_menu_groups() {
           Panel::TilePalette, Panel::TerrainTools, Panel::InputActions, Panel::Gameplay, Panel::StringTables, Panel::Plugins,
           Panel::ProjectSettings, Panel::History, Panel::VersionControl}},
         {"Debug",
-         {Panel::Systems, Panel::TestRunner, Panel::Profiler, Panel::FrameDebugger, Panel::ScriptDebugger, Panel::AndroidDevice,
+         {Panel::Systems, Panel::TestRunner, Panel::Profiler, Panel::FrameDebugger, Panel::ScriptDebugger,
           Panel::Network, Panel::AiDebugger, Panel::Navigation, Panel::Physics}},
         {"Learn", {Panel::GettingStarted, Panel::Help}},
     };

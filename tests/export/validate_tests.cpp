@@ -399,9 +399,9 @@ TEST_CASE("validate: localization keys must be in the default locale, other loca
     REQUIRE(fs::write_text_atomic(assets / "localization" / "en.vstrings", R"({"strings": {
         "menu": {"start": "Start", "quit": "Quit"},
         "coins": {"one": "{count} coin", "other": "{count} coins"},
-        "hud": {"saved": "Saved"}
+        "hud": {"paused": "Paused"}
     }})").ok());
-    // French has the plural (as "other" only: still translated), misses menu.quit and hud.saved.
+    // French has the plural (as "other" only: still translated), misses menu.quit and hud.paused.
     REQUIRE(fs::write_text_atomic(assets / "localization" / "fr.vstrings",
                                   R"({"strings": {"menu": {"start": "Jouer"}, "coins": {"other": "{count} pièces"}}})")
                 .ok());
@@ -450,7 +450,7 @@ TEST_CASE("validate: localization keys must be in the default locale, other loca
     REQUIRE(bye);
     CHECK(bye->severity == player::Severity::Warning);
     CHECK(bye->category == player::Category::Localization);
-    const auto* fr = find(*r, "localization/fr.vstrings: 2 of 4 keys in localization/en.vstrings are not translated (hud.saved, menu.quit)");
+    const auto* fr = find(*r, "localization/fr.vstrings: 2 of 4 keys in localization/en.vstrings are not translated (hud.paused, menu.quit)");
     REQUIRE(fr);
     CHECK(fr->severity == player::Severity::Warning);
     const auto* de = find(*r, "localization/de.vstrings");
@@ -458,7 +458,7 @@ TEST_CASE("validate: localization keys must be in the default locale, other loca
     CHECK(de->severity == player::Severity::Error);
     CHECK(de->category == player::Category::Localization);
     // ADR-1169: keys nothing mentions (menu.start is used by the script and a UiText, coins by loc.plural).
-    const auto* unused = find(*r, "localization/en.vstrings: 2 of 4 keys are not used by any scene, script or dialogue (hud.saved, menu.quit)");
+    const auto* unused = find(*r, "localization/en.vstrings: 2 of 4 keys are not used by any scene, script or dialogue (hud.paused, menu.quit)");
     REQUIRE(unused);
     CHECK(unused->severity == player::Severity::Warning);
     CHECK(unused->category == player::Category::Localization);

@@ -24,7 +24,7 @@ engine source, so if a snippet doesn't run, that's a bug in the page and we'd li
 | Polish | [7. Feel and polish](07-feel-and-polish.md) | Particles, cameras, post effects, audio mixing, menus, a HUD and translations | An afternoon |
 | Online | [8. Multiplayer](08-multiplayer.md) | A networked arena you host and join, tested under a bad connection | 1 to 2 hours |
 | Quality | [9. Testing and performance](09-testing-and-performance.md) | Automated playtests, recorded regressions and a profile of your game | 1 hour |
-| Ship | [10. Shipping](10-shipping.md) | A signed desktop build, an Android APK, a web build and CI | 1 hour |
+| Ship | [10. Shipping](10-shipping.md) | A signed desktop build, a web build and CI | 1 hour |
 | Summit | [11. Recipes for big games](11-recipes-for-big-games.md) | Blueprints for horror, open-world driving, action RPG, roguelike and co-op shooters | As long as you like |
 
 You can skip around. If you already write code, read chapter 2 quickly anyway. The Behaviours it

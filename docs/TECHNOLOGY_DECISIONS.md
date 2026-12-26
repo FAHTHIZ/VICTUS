@@ -11835,3 +11835,25 @@ carry their own `{expr}`. Bytecode: a tree is enough at these sizes.
 **Consequences:** One difference: an expression that does not compile no longer calls the
 resolver for the names before the error. The cache grows with the distinct expression texts a
 runner sees, which a screenplay bounds.
+
+### ADR-1198: Remove Android support
+
+**Status:** Accepted
+
+**Context:** The Android port (ADR-0048, ADR-0980 and related) shipped an APK build in CI that
+had never run on a phone. The engine's renderer, editor-first workflow and asset sizes target
+desktop GPUs, and keeping the NDK, Gradle and SDL Java glue building cost CI time and review
+effort on every change without giving users a working mobile game.
+
+**Decision:** Android is no longer a target. `platforms/android`, `apps/android`,
+`tools/android`, Studio's Run on Android Device window, the `android` export target and
+`rendering.preview_textures = "android"`, and the Android CI job are removed. The Web player
+stays. Low-level `__ANDROID__` guards in the platform layer are left in place where they are
+harmless and may be removed as files are touched.
+
+**Alternatives:** Keeping the port unmaintained: it would rot silently while documentation still
+promised it.
+
+**Consequences:** Projects with `"preview_textures": "android"` fail validation and must switch
+to `off` or `desktop`; export presets with target `android` are reported invalid. ASTC encoding
+stays in the cooker (it is part of the `all` cache), but no shipped target selects it.

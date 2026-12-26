@@ -849,7 +849,6 @@ void Editor::draw_workspace(float) {
     draw_script_debugger();
     draw_script_editor(); // also during Play and while stopped at a breakpoint
     poll_gpu_captures(); // report files RenderDoc wrote (ADR-0979)
-    draw_android_device(); // also advances a running device build (ADR-0980)
     draw_status_bar();
     if (focus_panel_ >= 0) {
         // The window exists from the frame after it opens; try until it does (a few frames at most).
@@ -897,9 +896,6 @@ void Editor::draw_menu_bar() {
         ImGui::Separator();
         if (ImGui::MenuItem("Export Game...", nullptr, false, editing && project_.has_value() && !exporting()))
             open_export_dialog();
-        if (ImGui::MenuItem("Run on Android Device...", nullptr, false, project_.has_value()))
-            show_panel(Panel::AndroidDevice);
-        kit::tooltip("Build the game for a phone connected over USB, install it, start it and read its log (ADR-0980)");
         ImGui::Separator();
         if (ImGui::MenuItem("Close Project")) {
             if (dirty() || modified_script_count() > 0) pending_action_ = Pending::CloseProject;
@@ -1076,7 +1072,7 @@ void Editor::draw_menu_bar() {
         }
         if (ImGui::BeginMenu("Texture Preview", project_.has_value())) { // ADR-0501
             static constexpr std::pair<const char*, const char*> kModes[] = {
-                {"Cooked (Editor)", "off"}, {"As Shipped: Desktop", "desktop"}, {"As Shipped: Android", "android"}};
+                {"Cooked (Editor)", "off"}, {"As Shipped: Desktop", "desktop"}};
             for (const auto& [label, mode] : kModes)
                 if (ImGui::MenuItem(label, nullptr, texture_preview_ == mode) && texture_preview_ != mode)
                     if (auto st = set_texture_preview(mode); !st.ok()) notify("texture preview: " + st.error().message, true);
@@ -1388,7 +1384,7 @@ void Editor::draw_status_bar() {
         }
         sep();
         ImGui::TextColored(tk::kTextMuted, "%zu entities", active_scene().size());
-        // Imports, checks, bakes, exports, tests, VCS and Android jobs (ADR-1147).
+        // Imports, checks, bakes, exports, tests, and VCS jobs (ADR-1147).
         if (const std::vector<BackgroundTask> tasks = background_tasks(); !tasks.empty()) {
             sep();
             draw_background_tasks_button(tasks);

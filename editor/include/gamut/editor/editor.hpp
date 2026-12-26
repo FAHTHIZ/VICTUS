@@ -50,7 +50,6 @@
 #include "gamut/editor/bt_document.hpp"
 #include "gamut/editor/code_editor.hpp"
 #include "gamut/platform/gpu_capture.hpp"
-#include "gamut/editor/android_run.hpp"
 #include "gamut/assets/references.hpp"
 #include "gamut/editor/gizmo.hpp"
 #include "gamut/editor/spline_edit.hpp"
@@ -112,7 +111,6 @@ struct EditorOptions {
     float autosave_seconds{30.0f}; // unsaved scene edits are autosaved this often; 0 disables
     fs::Path samples_dir;          // sample projects for the launcher's Samples page; empty = none
     fs::Path player_executable;    // what Export Game ships; empty = gamut_player next to the editor
-    fs::Path android_project;      // platforms/android for Run on Android Device; empty = searched beside bin/ (ADR-0980)
     fs::Path diagnostics_dir;      // crash reports and session logs; empty = crash::default_directory()
     bool previous_session_crashed{false}; // show "closed unexpectedly last time" (crash::Session)
     // Studio preferences (interface size, Getting Started progress). Empty: studio_preferences.json
@@ -157,7 +155,7 @@ struct DeviceInsets {
 struct DeviceProfile {
     const char* name;
     std::uint32_t width, height; // portrait pixels
-    float pixel_ratio;           // pixels per point (iOS) or dp (Android)
+    float pixel_ratio;           // pixels per point (iOS)
     DeviceInsets portrait, landscape;
     float corner_radius;         // pixels
     CutoutShape cutout;
@@ -333,7 +331,6 @@ enum class Panel : std::uint8_t {
     FrameDebugger,  // ADR-0581
     TestRunner,     // ADR-0850
     ScriptEditor,   // ADR-0978
-    AndroidDevice,  // ADR-0980
     FindInFiles,    // ADR-1144
     AssetAudit,     // ADR-1145
     ReferenceViewer, // ADR-1152
@@ -684,8 +681,8 @@ public:
     [[nodiscard]] bool quality_auto() const noexcept { return quality_auto_; }
     [[nodiscard]] std::string quality_label() const;
     [[nodiscard]] render::QualityTier auto_quality_tier() const;
-    // Shipped-texture preview (rendering.preview_textures, ADR-0501): "off", "desktop" or
-    // "android". Anything else than off makes the viewport, thumbnails and play mode sample the
+    // Shipped-texture preview (rendering.preview_textures, ADR-0501): "off" or
+    // "desktop". Anything else than off makes the viewport, thumbnails and play mode sample the
     // textures an export for that target ships (assets::ShippedTextures), so visuals and GPU
     // texture memory match the exported game. Saved in the project; textures reload.
     [[nodiscard]] const std::string& texture_preview() const noexcept { return texture_preview_; }
@@ -2376,8 +2373,8 @@ public:
     // Export for web browsers (a folder for any web host) instead of this computer (ADR-0902).
     void set_export_web(bool web) noexcept { export_target_ = web ? "web" : "desktop"; }
     [[nodiscard]] bool export_web() const noexcept { return export_target_ == "web"; }
-    // Export target (ADR-0965): "desktop" (this OS), "web" or "android" (a pack for the Android
-    // Gradle project, docs/ANDROID.md). Unknown names are ignored.
+    // Export target (ADR-0965): "desktop" (this OS), or "web". Unknown names are
+    // ignored.
     void set_export_target(std::string_view target);
     [[nodiscard]] const std::string& export_target() const noexcept { return export_target_; }
     // Export settings beyond the folder and name (the dialog's Advanced section).
@@ -2617,41 +2614,12 @@ public:
     // (1-based, 0 = keep). NotFound outside the project, InvalidArgument for binary files.
     Status edit_in_studio(std::string_view file, int line = 0, int column = 0);
 
-    // ---- Run on Android Device (ADR-0980) ------------------------------------------------------
-    // Export (Android pack) -> Gradle assembleDebug -> adb install -> am start -> the game's
-    // logcat in the Android Device window (engine warnings and errors also reach the Console).
-    // Every step is a child process polled once per frame, so Studio stays responsive.
-    enum class AndroidPhase : std::uint8_t { Idle, Exporting, Building, Installing, Starting, Attaching, Running, Failed };
-    [[nodiscard]] static const char* android_phase_name(AndroidPhase phase) noexcept;
-    [[nodiscard]] android::Tools android_tools() const;
-    // adb devices -l (waits up to 5 s for adb). Picks the first ready device when none is chosen.
-    Status refresh_android_devices();
-    [[nodiscard]] const std::vector<android::Device>& android_devices() const;
-    [[nodiscard]] const std::string& android_device() const;
-    void set_android_device(std::string serial);
-    // Application id and launcher name; saved in <project>/.gamut/android_run.json.
-    [[nodiscard]] std::string android_application_id() const;
-    Status set_android_application_id(std::string id);
-    // rebuild false: install and start the APK from the last build (no export, no Gradle).
-    Status run_on_android(bool rebuild = true);
-    // Stops the pipeline or the log; `stop_app` also force-stops the game on the phone.
-    void stop_android_run(bool stop_app = true);
-    [[nodiscard]] AndroidPhase android_phase() const;
-    [[nodiscard]] bool android_busy() const;
-    [[nodiscard]] const std::string& android_error() const;
-    [[nodiscard]] const std::vector<std::string>& android_output() const; // tool output of the steps
-    [[nodiscard]] const std::vector<android::LogLine>& android_log() const;
-    void clear_android_log();
-    // adb and gradle paths that win over the search (Preferences; saved).
-    void set_android_tool_overrides(std::string adb, std::string gradle);
     // Blender executable for .blend import (ADR-1157; Preferences, saved as "blender"). Empty:
     // GAMUT_BLENDER, PATH, then the usual install folders. check_blender() runs the search and
     // returns what it found ("Blender 4.2.1 at ...") or why it failed.
     void set_blender_path(std::string path);
     [[nodiscard]] const std::string& blender_path() const noexcept { return blender_path_; }
     std::string check_blender();
-    // Advances the pipeline; Studio calls it every frame (tests may call it directly).
-    void poll_android_run();
 
     // ---- GPU frame capture through RenderDoc (ADR-0979) -------------------------------------
     // main.cpp connects RenderDoc before the GPU device exists and hands it over; tests pass a
@@ -2736,10 +2704,10 @@ public:
     void set_show_viewport_icons(bool on) noexcept { show_icons_ = on; }
     // Background Tasks (ADR-1147): every job Studio runs off the main thread or in a child
     // process (imports, the project check, the lighting bake, exports, diagnostics bundles,
-    // tests, VCS pull and push, the Android pipeline), for the status bar's task button and
+    // tests, VCS pull and push), for the status bar's task button and
     // popup. Built from the jobs' own state, so nothing has to register.
     enum class BackgroundTaskKind : std::uint8_t {
-        Import, ProjectCheck, LightingBake, Export, DiagnosticsBundle, Tests, VcsPull, VcsPush, Android, Count
+        Import, ProjectCheck, LightingBake, Export, DiagnosticsBundle, Tests, VcsPull, VcsPush, Count
     };
     struct BackgroundTask {
         BackgroundTaskKind kind{BackgroundTaskKind::Import};
@@ -2752,7 +2720,7 @@ public:
     [[nodiscard]] static const char* background_task_name(BackgroundTaskKind kind) noexcept;
     // Running tasks, in BackgroundTaskKind order. Also notes when each one started.
     [[nodiscard]] std::vector<BackgroundTask> background_tasks();
-    // Stops imports (cancel_all), tests and the Android pipeline; the others cannot be stopped.
+    // Stops imports (cancel_all) and tests; the others cannot be stopped.
     Status cancel_background_task(BackgroundTaskKind kind);
     // Opens the panel or dialog that shows the task.
     void show_background_task(BackgroundTaskKind kind);
@@ -3456,13 +3424,7 @@ private:
     std::uint32_t gpu_capture_wait_{0}; // frames left to wait for a requested capture
     void poll_gpu_captures();
     void draw_gpu_capture_bar();
-    bool show_android_device_{false};
-    struct AndroidRunState;
-    AndroidRunState& android_state() const;
-    mutable std::shared_ptr<AndroidRunState> android_;
-    std::string android_adb_override_, android_gradle_override_;
     std::string blender_path_, blender_status_;
-    void draw_android_device();
     void draw_frame_debugger();
     void draw_frame_debug_draws(const std::vector<const rhi::DrawRecord*>& draws);
     std::string frame_debug_pass_, frame_debug_resource_, frame_debug_filter_;
@@ -3863,7 +3825,7 @@ private:
     bool export_run_request_{false}, export_close_request_{false};
     double export_started_at_{0};
     bool show_export_{false};
-    std::string export_target_{"desktop"}; // ADR-0902 web, ADR-0965 android
+    std::string export_target_{"desktop"}; // ADR-0902 web
     ExportSettings export_settings_;
     std::vector<player::ExportPreset> export_presets_;
     std::string export_preset_;        // the preset the dialog was filled from, "" = none

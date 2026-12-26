@@ -18,15 +18,6 @@ Result<TextureExportProfile> texture_export_profile(std::string_view target) {
         p.compress_codecs = {TextureCodec::BC7};
         return p;
     }
-    if (p.target == "android") {
-        // Phones render at 720p-1440p (and below with dynamic resolution): 1024 px is the
-        // largest level a phone screen resolves on a character or prop.
-        p.max_size = 1024;
-        p.drop_desktop_codecs = true;
-        p.rgba8_max_size = 64;
-        p.compress_codecs = {TextureCodec::ASTC4x4};
-        return p;
-    }
     if (p.target == "web") {
         // ADR-0902: browsers on desktops sample BC7 through EXT_texture_compression_bptc; the
         // GLES back end decodes it on the CPU where the extension is missing (most phones).
@@ -37,7 +28,7 @@ Result<TextureExportProfile> texture_export_profile(std::string_view target) {
         p.compress_codecs = {TextureCodec::BC7};
         return p;
     }
-    return make_error(ErrorCode::InvalidArgument, std::format("unknown export target '{}' (all, desktop, android, web)", target));
+    return make_error(ErrorCode::InvalidArgument, std::format("unknown export target '{}' (all, desktop, web)", target));
 }
 
 Status apply_texture_profile(CookedTexture& t, const TextureExportProfile& p, TextureProfileStats* stats, bool compressible) {

@@ -54,15 +54,6 @@ gamut_add_notice("Basis Universal v2_50 transcoder (Apache-2.0)" "${basisu_SOURC
 gamut_add_notice("xatlas f700c779 (MIT)" "${xatlas_SOURCE_DIR}/LICENSE")
 gamut_add_notice("V-HACD 4.1.0 (BSD-3-Clause)" "${vhacd_SOURCE_DIR}/LICENSE")
 gamut_add_notice("NVIDIA FLIP d3ab02a (BSD-3-Clause)" "${PROJECT_SOURCE_DIR}/third_party/flip/LICENSE")
-if(ANDROID)
-    # Android apps also ship SDL's Java glue (compiled into classes.dex, zlib like the rest of SDL,
-    # covered above) and the NDK's libc++_shared.so.
-    file(APPEND ${_notices_txt} "\n------------------------------------------------------------\n"
-        "LLVM libc++ / libc++abi (Android NDK, libc++_shared.so)\n"
-        "------------------------------------------------------------\n"
-        "Licensed under the Apache License v2.0 with LLVM Exceptions (https://llvm.org/LICENSE.txt).\n"
-        "The LLVM Exceptions waive attribution requirements for compiled forms; listed for completeness.\n")
-endif()
 gamut_add_notice("stb (stb_image, stb_image_write, stb_truetype; MIT or public domain)" "${PROJECT_SOURCE_DIR}/third_party/stb/LICENSE")
 file(APPEND ${_notices_txt} "\nstb_vorbis (bundled with miniaudio, MIT or public domain): Copyright (c) 2017 Sean Barrett.\n")
 gamut_add_notice("cgltf 1.15 (MIT)" "${PROJECT_SOURCE_DIR}/third_party/cgltf/LICENSE")

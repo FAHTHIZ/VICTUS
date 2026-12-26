@@ -303,7 +303,6 @@ gamut_add_test(gamut_editor_tests
         editor/studio3_tests.cpp
         editor/asset_store_tests.cpp
         editor/code_editor_tests.cpp
-        editor/android_run_tests.cpp
         editor/shortcut_tests.cpp
         editor/viewport_tests.cpp
     DEPS GAMUT::EditorCore GAMUT::Platform gamut_stb
@@ -325,7 +324,7 @@ endif()
 # crashed inside the driver; the split also keeps a margin below that limit.
 add_test(NAME gamut_editor_tests COMMAND gamut_editor_tests "-sf=*editor_tests.cpp")
 add_test(NAME gamut_studio_tests COMMAND gamut_editor_tests "-sf=*studio_ux_tests.cpp,*studio2_tests.cpp,*studio3_tests.cpp")
-add_test(NAME gamut_editor_tools_tests COMMAND gamut_editor_tests "-sf=*gizmo_tests.cpp,*asset_store_tests.cpp,*code_editor_tests.cpp,*android_run_tests.cpp,*shortcut_tests.cpp,*viewport_tests.cpp")
+add_test(NAME gamut_editor_tools_tests COMMAND gamut_editor_tests "-sf=*gizmo_tests.cpp,*asset_store_tests.cpp,*code_editor_tests.cpp,*shortcut_tests.cpp,*viewport_tests.cpp")
 set_tests_properties(gamut_editor_tests gamut_studio_tests gamut_editor_tools_tests PROPERTIES LABELS "editor;gpu")
 endif()
 endif()

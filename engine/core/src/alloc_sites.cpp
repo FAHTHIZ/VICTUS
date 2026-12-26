@@ -108,7 +108,7 @@ GAMUT_NOINLINE std::size_t capture_stack(void** frames, std::size_t max, std::si
     const int got = backtrace(buf, want);
     if (got <= static_cast<int>(skip)) return 0;
     const std::size_t n = std::min(max, static_cast<std::size_t>(got) - skip);
-    std::memcpy(frames, buf + skip, n * sizeof(void*));
+    std::copy_n(buf + skip, n, frames);
     return n;
 #elif defined(GAMUT_SITES_UNWIND)
     UnwindState s{frames, max, 0, skip};

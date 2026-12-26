@@ -24,12 +24,12 @@ inline constexpr std::string_view kExportPresetsFile = "export_presets.json";
 
 struct ExportPreset {
     std::string name;
-    // "desktop" (this OS's player), "web" (browser folder), "android" (pack for the Gradle
-    // project, ADR-0149) or "all" (pack with the cooked cache as is).
+    // "desktop" (this OS's player), "web" (browser folder) or "all" (pack with the cooked
+    // cache as is, ADR-0149).
     std::string target{"desktop"};
     std::string output;            // folder; relative = from the project folder
     std::string executable_name;   // empty = from the project name
-    bool pack_only{false};         // always true for "android" and "all"
+    bool pack_only{false};         // always true for "all"
     std::string bundle{"auto"};    // auto, app, appimage or none (desktop only)
     bool compress{true};
     int compression_level{12};     // 1..19

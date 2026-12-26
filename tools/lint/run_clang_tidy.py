@@ -35,7 +35,6 @@ SKIP = ("/generated/", "/third_party/", "_deps/")
 # The first file's command is used; include paths of the others are added (SDL is a private
 # dependency of the platform module, so no single host file sees both it and the player headers).
 HOST_PROXIES = {
-    "apps/android/main.cpp": ["apps/player/main.cpp", "engine/platform/src/platform.cpp"],  # Gradle/NDK build only
     "apps/web/main.cpp": ["apps/player/main.cpp", "engine/platform/src/platform.cpp"],  # Emscripten build only
     # MIMIC fitting tools built by hand, same includes as the anatomy module.
     "tools/anatomy/fit/landmark_rays.cpp": ["engine/anatomy/src/mimic.cpp"],
