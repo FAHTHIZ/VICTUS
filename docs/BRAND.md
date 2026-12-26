@@ -40,6 +40,15 @@ python3 tools/brand/sheets.py --png       # README hero, Studio splash, game spl
 python3 tools/brand/embed_icon.py         # default window icon compiled into the player
 ```
 
+## Mascot
+
+Hexo is Gamut's mascot: a small robot whose head is the mark's amber hexagon, with cyan eyes and
+a cyan hex core (the accent colour of the Foundry showcase). Use it for community material, docs
+illustrations, stickers and empty states; the mark stays the logo. Files in
+[`assets/brand/mascot/`](../assets/brand/mascot/) at 1024, 512, 256 and 128 px, transparent.
+
+<p align="center"><img src="../assets/brand/mascot/hexo-256.png" width="160" alt="Hexo, the Gamut mascot"></p>
+
 ## Identity files
 
 These are the files listed on the sheet, in [`assets/brand/identity/`](../assets/brand/identity/):

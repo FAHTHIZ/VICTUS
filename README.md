@@ -57,6 +57,8 @@ each platform, faster presets and single-module builds.
 
 ## Community and contributing
 
+<img src="assets/brand/mascot/hexo-256.png" width="120" align="right" alt="Hexo, the Gamut mascot">
+
 Gamut is built in the open. Questions, bug reports and ideas are welcome in
 [Issues](https://github.com/FenXtD/gamut/issues) and
 [Discussions](https://github.com/FenXtD/gamut/discussions).
