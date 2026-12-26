@@ -76,6 +76,9 @@ Result<EnvQuery> query_from_json(const json::Value& v, std::string_view path) {
     if (!per_ring) return std::move(per_ring).error();
     q.per_ring = static_cast<std::uint32_t>(*per_ring);
     if (const json::Value* p = v.find("project")) q.project = p->as_bool(true);
+    auto per_tick = number_field(v, "per_tick", static_cast<float>(q.per_tick), 0.0f, static_cast<float>(EnvQuery::kMaxCandidates), path);
+    if (!per_tick) return std::move(per_tick).error();
+    q.per_tick = static_cast<std::uint32_t>(*per_tick);
 
     if (const json::Value* tests = v.find("tests")) {
         if (!tests->is_array()) return make_error(ErrorCode::ParseError, std::format("{}: \"tests\" must be an array", path));
@@ -129,6 +132,7 @@ void query_to_json(const EnvQuery& q, json::Value& o) {
     if (q.spacing != def.spacing) o.set("spacing", q.spacing);
     if (q.eye_height != def.eye_height) o.set("eye_height", q.eye_height);
     if (q.project != def.project) o.set("project", q.project);
+    if (q.per_tick != def.per_tick) o.set("per_tick", q.per_tick);
     json::Value tests = json::Value::array();
     const QueryTest tdef;
     for (const QueryTest& t : q.tests) {
@@ -195,36 +199,45 @@ std::vector<math::Vec3> query_candidates(const EnvQuery& q, math::Vec3 c) {
     return out;
 }
 
-QueryResult run_query(const EnvQuery& q, const QueryWorld& world) {
-    QueryResult res;
-    auto resolve = [&](const std::string& key) -> std::optional<math::Vec3> {
-        if (key == "self") return world.self;
-        return world.resolve ? world.resolve(key) : std::nullopt;
-    };
-    const auto center = resolve(q.around);
+namespace {
+std::optional<math::Vec3> resolve_key(const QueryWorld& world, const std::string& key) {
+    if (key == "self") return world.self;
+    return world.resolve ? world.resolve(key) : std::nullopt;
+}
+} // namespace
+
+bool query_begin(const EnvQuery& q, const QueryWorld& world, QueryProgress& run) {
+    run = {};
+    run.started = true;
+    const auto center = resolve_key(world, q.around);
     if (!center) {
-        res.error = std::format("\"{}\" is not set", q.around);
-        return res;
+        run.result.error = std::format("\"{}\" is not set", q.around);
+        run.finished = true;
+        return false;
     }
-    std::vector<std::optional<math::Vec3>> from(q.tests.size());
+    run.from.resize(q.tests.size());
     for (std::size_t t = 0; t < q.tests.size(); ++t) {
-        from[t] = resolve(q.tests[t].from);
-        if (!from[t]) {
-            res.error = std::format("\"{}\" is not set", q.tests[t].from);
-            return res;
+        const auto f = resolve_key(world, q.tests[t].from);
+        if (!f) {
+            run.result.error = std::format("\"{}\" is not set", q.tests[t].from);
+            run.finished = true;
+            return false;
         }
+        run.from[t] = *f;
     }
-    struct Cand {
-        math::Vec3 p;
-        std::vector<float> raw; // per test: distance or path length
-        float score{0};
-        std::uint32_t order{0};
-    };
-    std::vector<Cand> cands;
-    const auto points = query_candidates(q, *center);
-    res.generated = static_cast<std::uint32_t>(points.size());
-    for (std::uint32_t i = 0; i < points.size(); ++i) {
-        math::Vec3 p = points[i];
+    run.points = query_candidates(q, *center);
+    run.result.generated = static_cast<std::uint32_t>(run.points.size());
+    return true;
+}
+
+bool query_step(const EnvQuery& q, const QueryWorld& world, QueryProgress& run, std::uint32_t budget) {
+    if (!run.started) query_begin(q, world, run);
+    if (run.finished) return true;
+    QueryResult& res = run.result;
+    auto& cands = run.survivors;
+    const std::size_t end = budget == 0 ? run.points.size() : std::min<std::size_t>(run.points.size(), std::size_t(run.next) + budget);
+    for (; run.next < end; ++run.next) {
+        math::Vec3 p = run.points[run.next];
         if (q.project && world.project) {
             const auto snapped = world.project(p);
             if (!snapped) {
@@ -234,17 +247,17 @@ QueryResult run_query(const EnvQuery& q, const QueryWorld& world) {
             }
             p = *snapped;
             // Two candidates that snap to the same spot count once.
-            const bool dup = std::any_of(cands.begin(), cands.end(), [&](const Cand& c) { return math::length(c.p - p) < 0.05f; });
+            const bool dup = std::any_of(cands.begin(), cands.end(), [&](const QueryProgress::Survivor& c) { return math::length(c.p - p) < 0.05f; });
             if (dup) {
                 ++res.filtered;
                 continue;
             }
         }
-        Cand c{p, std::vector<float>(q.tests.size(), 0.0f), 0.0f, i};
+        QueryProgress::Survivor c{p, std::vector<float>(q.tests.size(), 0.0f), 0.0f};
         bool ok = true;
-        for (std::size_t t = 0; t < q.tests.size() && ok; ++t) {
+        for (std::size_t t = 0; t < q.tests.size() && t < run.from.size() && ok; ++t) {
             const QueryTest& test = q.tests[t];
-            const math::Vec3 f = *from[t];
+            const math::Vec3 f = run.from[t];
             switch (test.kind) {
             case QueryTestKind::Distance: {
                 const float d = math::length(p - f);
@@ -277,22 +290,31 @@ QueryResult run_query(const EnvQuery& q, const QueryWorld& world) {
         }
         cands.push_back(std::move(c));
     }
+    if (run.next < run.points.size()) return false;
     // Normalise each scoring test over the survivors so weights compare like with like.
     for (std::size_t t = 0; t < q.tests.size(); ++t) {
         const QueryTest& test = q.tests[t];
         if (test.prefer == QueryPrefer::None || test.weight == 0.0f || cands.empty()) continue;
         float lo = cands.front().raw[t], hi = lo;
-        for (const Cand& c : cands) lo = std::min(lo, c.raw[t]), hi = std::max(hi, c.raw[t]);
+        for (const auto& c : cands) lo = std::min(lo, c.raw[t]), hi = std::max(hi, c.raw[t]);
         const float span = hi - lo;
-        for (Cand& c : cands) {
+        for (auto& c : cands) {
             const float n = span > 1e-6f ? (c.raw[t] - lo) / span : 1.0f;
             c.score += test.weight * (test.prefer == QueryPrefer::Far ? n : 1.0f - n);
         }
     }
-    std::stable_sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.score > b.score; });
+    std::stable_sort(cands.begin(), cands.end(), [](const auto& x, const auto& y) { return x.score > y.score; });
     res.items.reserve(cands.size());
-    for (const Cand& c : cands) res.items.push_back({c.p, c.score});
-    return res;
+    for (const auto& c : cands) res.items.push_back({c.p, c.score});
+    cands.clear();
+    run.finished = true;
+    return true;
+}
+
+QueryResult run_query(const EnvQuery& q, const QueryWorld& world) {
+    QueryProgress run;
+    if (query_begin(q, world, run)) query_step(q, world, run, 0);
+    return std::move(run.result);
 }
 
 } // namespace gamut::ai

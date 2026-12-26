@@ -685,6 +685,143 @@ TEST_CASE("ai: the query node finds cover behind a physics wall") {
     CHECK_FALSE(lines.empty()); // every candidate is drawn as rejected
 }
 
+TEST_CASE("ai: time-sliced environment queries match one-tick runs (ADR-1167)") {
+    QueryWorld w;
+    w.self = {0, 0, 0};
+    w.resolve = [](std::string_view k) -> std::optional<math::Vec3> {
+        if (k == "enemy") return math::Vec3{10, 0, 0};
+        return std::nullopt;
+    };
+    int rays = 0;
+    w.line_clear = [&](math::Vec3 a, math::Vec3 b) { ++rays; return (a.x - 2) * (b.x - 2) > 0; };
+    w.project = [](math::Vec3 p) -> std::optional<math::Vec3> {
+        if (p.z > 3.5f) return std::nullopt;
+        return math::Vec3{std::round(p.x * 2) / 2, 0, std::round(p.z * 2) / 2};
+    };
+    EnvQuery q;
+    q.radius = 4;
+    q.rings = 3;
+    q.per_ring = 16;
+    q.tests = {QueryTest{.kind = QueryTestKind::Visible, .from = "enemy", .want = false},
+               QueryTest{.kind = QueryTestKind::Distance, .from = "enemy", .prefer = QueryPrefer::Far}};
+    const QueryResult whole = run_query(q, w);
+    REQUIRE_FALSE(whole.items.empty());
+    for (std::uint32_t budget : {1u, 5u, 7u, 64u}) {
+        CAPTURE(budget);
+        QueryProgress run;
+        int calls = 0;
+        rays = 0;
+        while (!query_step(q, w, run, budget)) {
+            ++calls;
+            CHECK(rays <= static_cast<int>(budget)); // each call does at most `budget` tests
+            rays = 0;
+            REQUIRE(calls < 1000);
+        }
+        ++calls;
+        CHECK(calls == static_cast<int>((whole.generated + budget - 1) / budget));
+        CHECK(run.finished);
+        CHECK(run.result.generated == whole.generated);
+        CHECK(run.result.filtered == whole.filtered);
+        CHECK(run.result.rejected.size() == whole.rejected.size());
+        REQUIRE(run.result.items.size() == whole.items.size());
+        for (std::size_t i = 0; i < whole.items.size(); ++i) {
+            CHECK(math::length(run.result.items[i].position - whole.items[i].position) < 1e-6f);
+            CHECK(run.result.items[i].score == doctest::Approx(whole.items[i].score));
+        }
+        CHECK(query_step(q, w, run, budget)); // a finished run stays finished
+    }
+    // A missing key finishes the run at once with the error.
+    q.tests[0].from = "ghost";
+    QueryProgress bad;
+    CHECK(query_step(q, w, bad, 3));
+    CHECK(bad.result.error.find("ghost") != std::string::npos);
+
+    // per_tick parses, is limited and round-trips; 0 is the default and left out.
+    auto parse = [](std::string_view extra) {
+        return BehaviorTree::parse(std::string(R"({"root": {"type": "query", "key": "p")") + std::string(extra) + "}}", "t");
+    };
+    CHECK_FALSE(parse(R"(, "per_tick": -1)").ok());
+    CHECK_FALSE(parse(R"(, "per_tick": 5000)").ok());
+    auto t = parse(R"(, "per_tick": 12)");
+    REQUIRE(t.ok());
+    CHECK((*t)->nodes()[0].query.per_tick == 12);
+    auto j = tree_to_json((*t)->nodes(), (*t)->defaults());
+    REQUIRE(j.ok());
+    auto again = BehaviorTree::parse(json::stringify(*j), "again");
+    REQUIRE(again.ok());
+    CHECK((*again)->nodes()[0].query.per_tick == 12);
+    auto zero = parse("");
+    REQUIRE(zero.ok());
+    auto jz = tree_to_json((*zero)->nodes(), (*zero)->defaults());
+    REQUIRE(jz.ok());
+    CHECK((*jz)["root"].find("per_tick") == nullptr);
+}
+
+TEST_CASE("ai: a sliced query node stays Running until every candidate is tested (ADR-1167)") {
+    auto world = physics::PhysicsWorld::create({});
+    REQUIRE(world.ok());
+    Scene s;
+    AiSystem ai;
+    gameplay::Simulation sim;
+    physics::add_physics_systems(sim, *world.value());
+    add_ai_systems(sim, ai);
+    const Entity soldier = actor(s, {0, 0, 0}, "Soldier");
+    const Entity enemy = actor(s, {0, 0, 10}, "Enemy");
+    box(s, {0, 1.5f, 4}, {3, 3, 0.5f});
+    // 1 + 6 + 12 = 19 candidates (navmesh-free scene, so nothing is projected away), 5 per tick.
+    const char* json = R"({"root": {"type": "sequence", "children": [
+        {"type": "query", "key": "cover", "radius": 6, "rings": 2, "per_ring": 12, "per_tick": 5, "tests": [
+          {"test": "visible", "from": "enemy", "want": false},
+          {"test": "distance", "prefer": "near"}]},
+        {"type": "set", "key": "found", "value": true}]}})";
+    sim.tick(s, 1.0f / 60.0f);
+    ai.set_tree(s, soldier, tree(json));
+    ai.blackboard(s, soldier)->set("enemy", enemy);
+    Blackboard& bb = *ai.blackboard(s, soldier);
+    for (int i = 0; i < 3; ++i) {
+        sim.tick(s, 1.0f / 60.0f);
+        CHECK(ai.debug(s, soldier)->last_root == NodeStatus::Running);
+        CHECK_FALSE(bb.has("cover"));
+    }
+    sim.tick(s, 1.0f / 60.0f); // fourth tick tests the last 4
+    REQUIRE(bb.boolean("found"));
+    const auto sliced = bb.vec3("cover");
+    REQUIRE(sliced);
+
+    // The same tree without slicing picks the same point in one tick.
+    bb.erase("found");
+    bb.erase("cover");
+    std::string one(json);
+    one.replace(one.find(R"("per_tick": 5, )"), std::string_view(R"("per_tick": 5, )").size(), "");
+    ai.set_tree(s, soldier, tree(one));
+    sim.tick(s, 1.0f / 60.0f);
+    REQUIRE(bb.boolean("found"));
+    REQUIRE(bb.vec3("cover"));
+    CHECK(math::length(*bb.vec3("cover") - *sliced) < 1e-4f);
+
+    // A sliced query that is pre-empted starts over the next time it runs.
+    bb.erase("found");
+    bb.erase("cover");
+    bb.set("go", true);
+    ai.set_tree(s, soldier, tree(R"({"root": {"type": "selector", "reactive": true, "children": [
+        {"type": "guard", "key": "go", "op": "==", "value": false, "child": {"type": "succeed"}},
+        {"type": "query", "key": "cover", "radius": 6, "rings": 2, "per_ring": 12, "per_tick": 5}]}})"));
+    sim.tick(s, 1.0f / 60.0f);
+    sim.tick(s, 1.0f / 60.0f);
+    CHECK(ai.debug(s, soldier)->last_root == NodeStatus::Running);
+    bb.set("go", false); // the guard branch wins and aborts the query
+    sim.tick(s, 1.0f / 60.0f);
+    CHECK(ai.debug(s, soldier)->last_root == NodeStatus::Success);
+    bb.set("go", true);
+    for (int i = 0; i < 3; ++i) {
+        sim.tick(s, 1.0f / 60.0f);
+        CHECK(ai.debug(s, soldier)->last_root == NodeStatus::Running); // a fresh run needs all 4 ticks
+    }
+    sim.tick(s, 1.0f / 60.0f);
+    CHECK(ai.debug(s, soldier)->last_root == NodeStatus::Success);
+    CHECK(bb.vec3("cover"));
+}
+
 // ---- utility AI (ADR-0494) ----------------------------------------------------------------------
 
 TEST_CASE("ai: utility response curves and the compensated product") {

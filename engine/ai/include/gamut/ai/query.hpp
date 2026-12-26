@@ -54,6 +54,10 @@ struct EnvQuery {
     float spacing{2.0f};        // Grid
     float eye_height{1.6f};     // Visible: rays go from `from` + eye height to candidate + eye height
     bool project{true};         // snap candidates to the navmesh (dropped when no navmesh point is near)
+    // Time slicing (ADR-1167): candidates tested per tick by a query node, 0 = all in one tick.
+    // A sliced query keeps the node Running until it has tested them all; the positions of
+    // `around` and every test's `from` are taken when it starts.
+    std::uint32_t per_tick{0};
     std::vector<QueryTest> tests;
     friend bool operator==(const EnvQuery&, const EnvQuery&) = default;
 
@@ -100,5 +104,27 @@ struct QueryResult {
 // Candidate points before projection and tests (exposed for debug drawing and tests).
 [[nodiscard]] std::vector<math::Vec3> query_candidates(const EnvQuery& q, math::Vec3 center);
 [[nodiscard]] QueryResult run_query(const EnvQuery& q, const QueryWorld& world);
+
+// A query run over several calls (ADR-1167). query_begin resolves `around` and the tests' `from`
+// positions and generates the candidates (false with result.error on a missing key; the run is
+// then finished). query_step tests up to `budget` more candidates (0 = all that are left; it calls
+// query_begin first when the run has not started) and returns true once the run is finished, with
+// `result` complete. The world is passed on every call, so its callbacks need not outlive one.
+// The same query and budget 0 give exactly run_query's result.
+struct QueryProgress {
+    struct Survivor {
+        math::Vec3 p;
+        std::vector<float> raw; // per test: distance or path length
+        float score{0};
+    };
+    std::vector<math::Vec3> points; // candidates
+    std::vector<math::Vec3> from;   // per test, resolved at the start
+    std::vector<Survivor> survivors;
+    std::uint32_t next{0};          // candidates tested so far
+    bool started{false}, finished{false};
+    QueryResult result;
+};
+bool query_begin(const EnvQuery& q, const QueryWorld& world, QueryProgress& run);
+bool query_step(const EnvQuery& q, const QueryWorld& world, QueryProgress& run, std::uint32_t budget);
 
 } // namespace gamut::ai
