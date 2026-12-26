@@ -5,6 +5,9 @@
 #pragma once
 
 #include "gamut/core/json.hpp"
+#include "gamut/core/result.hpp"
+
+#include <span>
 
 #include <array>
 #include <cstdint>
@@ -91,5 +94,25 @@ public:
 private:
     std::array<std::array<KeyChord, 2>, static_cast<std::size_t>(ShortcutAction::Count)> bindings_;
 };
+
+// Keymap files and presets (ADR-1177). A keymap file lists every action:
+// {"format": "gamut.keymap", "version": 1, "name": "...", "bindings": {"undo": ["Ctrl+Z", ""], ...}}.
+struct KeymapPreset {
+    const char* id;          // "gamut", "blender", "unity", "unreal", "godot"
+    const char* name;        // "Blender"
+    const char* description;
+};
+[[nodiscard]] std::span<const KeymapPreset> keymap_presets() noexcept;
+// The defaults with the preset's changes; nullopt for an unknown id.
+[[nodiscard]] std::optional<ShortcutMap> keymap_preset(std::string_view id);
+[[nodiscard]] std::string keymap_to_text(const ShortcutMap& map, std::string_view name);
+struct KeymapImport {
+    ShortcutMap map;
+    std::string name;
+    std::vector<std::string> skipped; // "unknown command 'x'", "'undo': cannot read 'Ctrl+'"
+};
+// Reads a keymap file, or the "shortcuts" object of studio_preferences.json. Actions the file
+// does not list keep their defaults; unknown actions and unreadable chords are skipped and named.
+[[nodiscard]] Result<KeymapImport> keymap_from_text(std::string_view text);
 
 } // namespace gamut::editor

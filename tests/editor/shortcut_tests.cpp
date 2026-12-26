@@ -80,3 +80,55 @@ TEST_CASE("shortcuts: rebinding, conflicts and preferences round trip (ADR-0582)
     back.reset_all();
     CHECK(back.to_json().size() == 0);
 }
+
+TEST_CASE("shortcuts: keymap presets, export and import (ADR-1177)") {
+    REQUIRE(keymap_presets().size() >= 5);
+    for (const KeymapPreset& p : keymap_presets()) {
+        auto m = keymap_preset(p.id);
+        REQUIRE(m);
+        CHECK_MESSAGE(m->conflicts().empty(), p.id); // presets never bind one chord twice
+    }
+    CHECK_FALSE(keymap_preset("emacs"));
+    const ShortcutMap gamut_defaults = *keymap_preset("gamut");
+    for (int i = 0; i < static_cast<int>(ShortcutAction::Count); ++i) CHECK(gamut_defaults.is_default(static_cast<ShortcutAction>(i)));
+    const ShortcutMap blender = *keymap_preset("blender");
+    CHECK(blender.label(ShortcutAction::GizmoMove) == "G");
+    CHECK(format_chord(blender.bindings(ShortcutAction::Duplicate)[0]) == "Shift+D");
+    CHECK(format_chord(blender.bindings(ShortcutAction::FrameSelected)[0]) == "Keypad.");
+    CHECK(parse_chord("Keypad.")->key == "KeypadDecimal");
+    CHECK(format_chord(keymap_preset("unreal")->bindings(ShortcutAction::GizmoSpace)[0]) == "Ctrl+`");
+
+    // Export lists every action; importing it gives the same map back.
+    const std::string text = keymap_to_text(blender, "My Blender");
+    CHECK(text.find("\"format\": \"gamut.keymap\"") != std::string::npos);
+    CHECK(text.find("\"find_in_files\"") != std::string::npos); // defaults are written too
+    auto back = keymap_from_text(text);
+    REQUIRE(back);
+    CHECK(back->name == "My Blender");
+    CHECK(back->skipped.empty());
+    for (int i = 0; i < static_cast<int>(ShortcutAction::Count); ++i) {
+        const auto a = static_cast<ShortcutAction>(i);
+        CHECK(back->map.bindings(a) == blender.bindings(a));
+    }
+
+    // Partial files keep the defaults; bad entries are skipped by name.
+    auto partial = keymap_from_text(R"({"format": "gamut.keymap", "version": 1, "bindings": {
+        "save": ["Ctrl+Alt+S"], "nope": ["X"], "undo": ["Ctrl+"], "redo": "Ctrl+Y", "delete": [1]}})");
+    REQUIRE(partial);
+    CHECK(partial->map.label(ShortcutAction::Save) == "Ctrl+Alt+S");
+    CHECK(partial->map.is_default(ShortcutAction::Undo));
+    CHECK(partial->map.is_default(ShortcutAction::Redo));
+    CHECK(partial->map.is_default(ShortcutAction::Delete));
+    REQUIRE(partial->skipped.size() == 4);
+    CHECK(partial->skipped[0] == "unknown command 'nope'");
+    CHECK(partial->skipped[1] == "'undo': cannot read 'Ctrl+'");
+
+    // studio_preferences.json itself can be imported.
+    auto prefs = keymap_from_text(R"({"theme": "dark", "shortcuts": {"help": ["F12", ""]}})");
+    REQUIRE(prefs);
+    CHECK(prefs->map.label(ShortcutAction::Help) == "F12");
+    CHECK_FALSE(keymap_from_text("[]"));
+    CHECK_FALSE(keymap_from_text(R"({"format": "vscode.keybindings"})"));
+    CHECK_FALSE(keymap_from_text(R"({"format": "gamut.keymap", "version": 2, "bindings": {}})"));
+    CHECK_FALSE(keymap_from_text(R"({"format": "gamut.keymap", "version": 1})"));
+}
