@@ -9,6 +9,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: the project check and lighting bakes can be cancelled from the background tasks list (ADR-1217).
+- Studio: closing a project now forgets its recent scenes and any pending Open Scene prompt (follow-up to ADR-1214).
 - Studio: renaming an asset label updates the saved searches that use it (ADR-1216).
 - Studio: the game view's size menu has Add Device... for devices of your own, with their size, pixel ratio, corners and safe-area insets (ADR-1215).
 - Studio: File > Open Recent lists the project's last ten scenes, and opening a scene with unsaved edits now asks to save them first (ADR-1214).

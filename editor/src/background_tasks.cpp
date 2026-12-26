@@ -98,14 +98,20 @@ std::vector<Editor::BackgroundTask> Editor::background_tasks() {
         }
         note(K::Import, busy, std::move(detail), fraction, true);
     }
-    note(K::ProjectCheck, checking_project(), "scenes, scripts and assets");
-    note(K::LightingBake, baking_lighting(), bake_scene_);
+    note(K::ProjectCheck, checking_project(), "scenes, scripts and assets", -1.0f, true);
+    note(K::LightingBake, baking_lighting(), bake_scene_, -1.0f, true);
     note(K::Export, exporting(), std::format("{} to {}", export_target_, export_output_));
     note(K::DiagnosticsBundle, creating_bundle(), bundle_output_);
     note(K::Tests, tests_running(), test_status_, -1.0f, true);
     note(K::VcsPull, vcs_pulling());
     note(K::VcsPush, vcs_pushing());
     return out;
+}
+
+void Editor::reap_abandoned_tasks() {
+    const auto ready = [](auto& f) { return f.wait_for(std::chrono::seconds(0)) == std::future_status::ready; };
+    std::erase_if(abandoned_checks_, ready);
+    std::erase_if(abandoned_bakes_, ready);
 }
 
 Status Editor::cancel_background_task(BackgroundTaskKind kind) {
@@ -117,6 +123,19 @@ Status Editor::cancel_background_task(BackgroundTaskKind kind) {
     case BackgroundTaskKind::Tests:
         if (!tests_running()) return make_error(ErrorCode::NotFound, "no test run is running");
         stop_tests();
+        return {};
+    case BackgroundTaskKind::ProjectCheck:
+        if (!check_future_.valid()) return make_error(ErrorCode::NotFound, "no project check is running");
+        abandoned_checks_.push_back(std::move(check_future_)); // read-only: let it finish unseen
+        check_future_ = {};
+        check_again_ = false;
+        notify("Project check cancelled; the Problems panel keeps the previous results");
+        return {};
+    case BackgroundTaskKind::LightingBake:
+        if (!bake_future_.valid()) return make_error(ErrorCode::NotFound, "lighting is not baking");
+        abandoned_bakes_.push_back(std::move(bake_future_)); // its result is never written
+        bake_future_ = {};
+        notify("Bake Lighting cancelled; the scene keeps its previous lighting");
         return {};
     default:
         return make_error(ErrorCode::Unsupported, std::format("{} cannot be cancelled", background_task_name(kind)));

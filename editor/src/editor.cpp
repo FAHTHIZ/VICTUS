@@ -148,14 +148,11 @@ Editor::Editor(render::GpuContext& gpu, ui::UiContext& ui, platform::Platform* p
 Editor::~Editor() {
     finish_startup(); // a normal quit is a finished start
     save_project_workspace(); // ADR-1211
-    if (pending_action_ == Pending::OpenScene) pending_action_ = Pending::None; // its scene goes with the project
-    pending_scene_.clear();
-    recent_scenes_.clear();
-    recent_scenes_dirty_ = false;
     if (check_future_.valid()) check_future_.wait();
     if (export_future_.valid()) export_future_.wait();
     if (bundle_future_.valid()) bundle_future_.wait();
     if (bake_future_.valid()) bake_future_.wait(); // the bake uses workers()
+    for (auto& f : abandoned_bakes_) f.wait();     // cancelled bakes too (ADR-1217)
     stop_editor_clients();
     if (play_server_) play_server_->shutdown(sim_.time().time); // tell joined players we are gone
     play_server_.reset();
@@ -325,6 +322,10 @@ Status Editor::create_project(const fs::Path& directory, std::string_view name, 
 void Editor::close_project() {
     if (debug_stopped()) return; // the stopped script still uses the project; Stop the game first
     save_project_workspace(); // ADR-1211
+    if (pending_action_ == Pending::OpenScene) pending_action_ = Pending::None; // its scene goes with the project
+    pending_scene_.clear();
+    recent_scenes_.clear();
+    recent_scenes_dirty_ = false;
     if (bake_future_.valid()) { // a bake of this project's scene is useless once it is closed
         bake_future_.wait();
         bake_future_ = {};

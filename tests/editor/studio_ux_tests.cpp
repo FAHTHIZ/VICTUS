@@ -2637,6 +2637,15 @@ TEST_CASE("studio bake lighting: Assets > Bake Lighting bakes off the UI thread 
     CHECK(env_path == expected);
     h.frames(2); // renders with the lightmap
 
+    // Cancelling a bake (ADR-1217) drops it: the lightmap on disk is not rewritten.
+    const auto written = sfs::last_write_time(h.dir / "Lit" / expected);
+    REQUIRE(h.ed->start_lighting_bake(fast).ok());
+    CHECK(h.ed->cancel_background_task(editor::Editor::BackgroundTaskKind::LightingBake).ok());
+    CHECK_FALSE(h.ed->baking_lighting());
+    CHECK_FALSE(h.ed->cancel_background_task(editor::Editor::BackgroundTaskKind::LightingBake).ok());
+    h.frames(2);
+    CHECK(sfs::last_write_time(h.dir / "Lit" / expected) == written);
+
     // Undo takes the scene back to realtime-only lighting (the file stays on disk).
     h.ed->undo();
     env_path.clear();
@@ -6478,6 +6487,16 @@ TEST_CASE("studio background tasks: running jobs are listed with progress, shown
     CHECK_FALSE(has(K::Import));
     CHECK_FALSE(h.ed->cancel_background_task(K::Import).ok()); // nothing to cancel
     CHECK(h.ed->cancel_background_task(K::VcsPull).error().code == ErrorCode::Unsupported);
+    // The project check can be cancelled; the Problems panel keeps what it had (ADR-1217).
+    h.ed->check_project();
+    REQUIRE(h.ed->checking_project());
+    CHECK(h.ed->cancel_background_task(K::ProjectCheck).ok());
+    CHECK_FALSE(h.ed->checking_project());
+    CHECK_FALSE(h.ed->cancel_background_task(K::ProjectCheck).ok());
+    h.ed->check_project(); // a new check can start while the cancelled one finishes unseen
+    h.ed->wait_for_project_check();
+    CHECK_FALSE(h.ed->checking_project());
+    h.ed->clear_finished_background_tasks();
 
     const sfs::path tex = h.ed->project()->root() / "assets" / "textures";
     sfs::create_directories(tex);

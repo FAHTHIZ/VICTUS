@@ -12149,3 +12149,20 @@ the old label, the same way it rewrites the current search: the new name replace
 appears once when the search already had it.
 
 **Consequences:** None beyond one more small file write per rename.
+
+### ADR-1217: Cancel the project check and lighting bakes
+
+**Status:** Accepted
+
+**Context:** The background tasks list (ADR-1147) could stop imports and tests only. A lighting
+bake of a large scene or a project check started by a save could not be stopped, and a second
+bake was refused until the first was done.
+
+**Decision:** Both get a Cancel button. Neither writes anything until Studio collects its result
+on the UI thread (the check only reads, and the bake's lightmap is written when it is picked
+up), so cancelling hands the running work to a list of abandoned tasks whose results are dropped
+when they finish. A new check or bake can start straight away. Studio waits for abandoned bakes
+before it shuts its worker threads down.
+
+**Consequences:** A cancelled bake keeps the CPU busy until it reaches its end; a cooperative
+stop inside the baker would free it sooner.

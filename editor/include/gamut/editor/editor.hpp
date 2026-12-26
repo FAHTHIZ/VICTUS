@@ -2789,7 +2789,8 @@ public:
     };
     [[nodiscard]] const std::deque<FinishedBackgroundTask>& finished_background_tasks() const noexcept { return finished_tasks_; }
     void clear_finished_background_tasks() noexcept { finished_tasks_.clear(); }
-    // Stops imports (cancel_all) and tests; the others cannot be stopped.
+    // Stops imports (cancel_all), tests, the project check and a lighting bake (ADR-1217: the
+    // check and the bake are dropped, nothing is written); the others cannot be stopped.
     Status cancel_background_task(BackgroundTaskKind kind);
     // Opens the panel or dialog that shows the task.
     void show_background_task(BackgroundTaskKind kind);
@@ -3925,6 +3926,10 @@ private:
     void poll_project_check();
     // Bake Lighting
     std::future<Result<runtime::SceneLightmapBake>> bake_future_;
+    // Cancelled checks and bakes (ADR-1217) finish on their thread; their results are dropped.
+    std::vector<std::future<Result<player::ValidationReport>>> abandoned_checks_;
+    std::vector<std::future<Result<runtime::SceneLightmapBake>>> abandoned_bakes_;
+    void reap_abandoned_tasks();
     std::optional<runtime::SceneLightmapBake> last_bake_;
     std::string bake_target_, bake_error_, bake_scene_;
     fs::Path bake_target_path_;
