@@ -9,6 +9,7 @@
 #include "widgets.hpp"
 
 #include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
 #include "gamut/ui/style.hpp"
 
 #include <imgui.h>
@@ -86,6 +87,34 @@ std::pair<float, float> group_time_range(const std::vector<CurveKey>& keys, cons
 }
 
 float snap_to(float v, float step) { return step > 0 ? std::round(v / step) * step : v; }
+
+// System clipboard form of copied keys (ADR-1222): a one-channel curve in the .vcurve format,
+// tagged so ordinary text is never taken for keys. Another Studio window pastes it.
+std::string curve_clip_text(const std::vector<CurveKey>& keys) {
+    Curve c;
+    CurveChannel ch;
+    ch.keys = keys;
+    c.channels.push_back(std::move(ch));
+    auto body = json::parse(gameplay::write_curve(c));
+    if (!body.ok()) return {};
+    json::Value doc = json::Value::object();
+    doc.set("gamut_curve_keys", json::Value(1.0));
+    doc.set("curve", std::move(*body));
+    return json::stringify(doc, false);
+}
+
+std::optional<std::vector<CurveKey>> curve_clip_keys(std::string_view text) {
+    if (text.find("gamut_curve_keys") == std::string_view::npos) return std::nullopt;
+    auto doc = json::parse(text);
+    if (!doc.ok() || !doc->is_object()) return std::nullopt;
+    const json::Value* tag = doc->find("gamut_curve_keys");
+    const json::Value* body = doc->find("curve");
+    if (!tag || tag->as_int() != 1 || !body) return std::nullopt;
+    auto c = gameplay::parse_curve(json::stringify(*body, false), "clipboard");
+    if (!c.ok() || c->channels.empty() || c->channels.front().keys.empty()) return std::nullopt;
+    if (c->channels.front().keys.size() > gameplay::kMaxCurveKeys) return std::nullopt;
+    return c->channels.front().keys;
+}
 
 std::vector<CurveKey> preset_keys(Editor::CurvePreset p) {
     using P = Editor::CurvePreset;
@@ -366,11 +395,18 @@ std::size_t Editor::curve_copy_keys() {
         k.time -= list[sel.front()].time;
         cv_clip_.push_back(k);
     }
+    if (ImGui::GetCurrentContext())
+        if (const std::string text = curve_clip_text(cv_clip_); !text.empty()) ImGui::SetClipboardText(text.c_str());
     return cv_clip_.size();
 }
 
 Result<std::vector<std::size_t>> Editor::curve_paste_keys(std::size_t channel, float time) {
     if (!cv_curve_ || channel >= cv_curve_->channels.size()) return make_error(ErrorCode::InvalidArgument, "no such channel");
+    // Keys copied in another Studio window arrive through the system clipboard; other text there
+    // leaves the keys copied here as they are.
+    if (ImGui::GetCurrentContext())
+        if (const char* sys = ImGui::GetClipboardText(); sys && *sys)
+            if (auto keys = curve_clip_keys(sys)) cv_clip_ = std::move(*keys);
     if (cv_clip_.empty()) return make_error(ErrorCode::InvalidArgument, "no keys have been copied");
     if (!std::isfinite(time)) return make_error(ErrorCode::InvalidArgument, "the paste time must be finite");
     std::vector<CurveKey> pasted = cv_clip_;
@@ -480,8 +516,8 @@ void Editor::draw_curve_editor() {
         }
         if (ctrl && ImGui::IsKeyPressed(ImGuiKey_C))
             if (const std::size_t n = curve_copy_keys()) notify(std::format("Copied {} key{}", n, n == 1 ? "" : "s"));
-        if (ctrl && ImGui::IsKeyPressed(ImGuiKey_V) && !cv_clip_.empty())
-            if (auto r = curve_paste_keys(cv_channel_, cv_hover_t_.value_or(cv_probe_)); !r) notify(r.error().message, true);
+        if (ctrl && ImGui::IsKeyPressed(ImGuiKey_V))
+            if (auto r = curve_paste_keys(cv_channel_, cv_hover_t_.value_or(cv_probe_)); !r && !cv_clip_.empty()) notify(r.error().message, true);
         if (ImGui::IsKeyPressed(ImGuiKey_F)) cv_frame_ = true;
     }
 
