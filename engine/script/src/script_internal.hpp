@@ -301,14 +301,19 @@ struct ScriptHost::Impl {
     struct DataTableEntry {
         std::filesystem::file_time_type mtime{};
         std::shared_ptr<const gameplay::DataTable> table;
+        std::uint64_t checked{0}; // asset_epoch when the file was last looked at (ADR-1203)
     };
     std::unordered_map<std::string, DataTableEntry> data_tables;
     // Curve assets behind `curve.*` (ADR-1158), cached the same way.
     struct CurveEntry {
         std::filesystem::file_time_type mtime{};
         std::shared_ptr<const gameplay::Curve> curve;
+        std::uint64_t checked{0};
     };
     std::unordered_map<std::string, CurveEntry> curves;
+    // Data tables and curves look at their file at most once per epoch (ADR-1203): update() and
+    // eval() start a new one, so a loop sampling a curve every call does not stat the file each time.
+    std::uint64_t asset_epoch{1};
     gameui::Localization& loc() {
         if (!localization) {
             localization = options.assets_root.empty()

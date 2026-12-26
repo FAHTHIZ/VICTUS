@@ -83,4 +83,9 @@ TEST_CASE("script: curve API errors name the file and reload edits") {
     d.write("curves/live.vcurve", R"({"channels": [{"keys": [{"t": 0, "v": 7}]}]})");
     std::filesystem::last_write_time(d.path / "curves/live.vcurve", std::filesystem::file_time_type::clock::now() + std::chrono::seconds(5));
     CHECK(eval_str(*host, "return tostring(curve.eval('curves/live', 0))") == "7");
+    // Many calls in one frame look at the file once (ADR-1203) and still return the curve.
+    CHECK(eval_str(*host, "local s = 0 for i = 1, 20000 do s += curve.eval('curves/live', 0) end return tostring(s)") == "140000");
+    // A curve deleted after it was read this frame is gone on the next one.
+    std::filesystem::remove(d.path / "curves/live.vcurve");
+    CHECK(eval_error(*host, "return curve.eval('curves/live', 0)").find("curves/live.vcurve") != std::string::npos);
 }

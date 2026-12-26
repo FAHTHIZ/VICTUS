@@ -11922,3 +11922,18 @@ running tasks, then "Recently finished" with Show buttons and Clear.
 **Consequences:** Whether a task succeeded is not recorded here (the Notifications history and
 the Console have the result); the list is kept for the session only; a task that starts and ends
 between two frames is never seen.
+
+### ADR-1203: Curve and data table file checks once per frame
+
+**Status:** Accepted
+
+**Context:** `curve.*` (ADR-1158) and `data.*` (ADR-1153) resolved the path and read the file's
+modification time on every call so edits showed up while the game ran. A script sampling a curve
+for every particle or enemy paid a file system call each time.
+
+**Decision:** The script host keeps an epoch that `update()` and `eval()` advance. A cached
+curve or table that was already checked in the current epoch is returned without resolving the
+path or touching the file; the first call of the next frame checks the file again.
+
+**Consequences:** An edit saved halfway through a frame shows up on the next frame instead of
+the next call; `data.*` still builds a fresh Luau table on every call.

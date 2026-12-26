@@ -604,6 +604,7 @@ void ScriptHost::update(scene::Scene& scene, const gameplay::FrameTime& time, co
     h.time = time;
     h.input = input;
     h.default_input = input;
+    ++h.asset_epoch; // curve.* and data.* re-check their files this frame (ADR-1203)
     if (h.options.watch_files && now_seconds() >= h.next_watch) {
         reload_changed();
         h.next_watch = now_seconds() + h.options.watch_interval_seconds;
@@ -1043,6 +1044,7 @@ Result<std::vector<PropertyInfo>> ScriptHost::describe(std::string_view script_p
 
 Result<json::Value> ScriptHost::eval(std::string_view source, scene::Scene* scene, std::string_view chunk_name) {
     Impl& h = *impl_;
+    ++h.asset_epoch;
     lua_State* L = h.L;
     const int top = lua_gettop(L);
     scene::Scene* prev = h.scene;

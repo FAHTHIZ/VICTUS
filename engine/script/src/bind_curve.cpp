@@ -21,6 +21,9 @@ const gameplay::Curve& curve_arg(lua_State* L) {
     auto& h = host_of(L);
     const std::string path = curve_path(luaL_checkstring(L, 1));
     std::string error;
+    // Already looked at this frame (ADR-1203): no path resolution or file time check.
+    if (auto it = h.curves.find(path); it != h.curves.end() && it->second.curve && it->second.checked == h.asset_epoch)
+        return *it->second.curve;
     {
         auto file = fs::resolve_under(h.options.assets_root, path);
         if (!file) {
@@ -41,7 +44,11 @@ const gameplay::Curve& curve_arg(lua_State* L) {
                     h.curves.erase(path);
                 }
             }
-            if (error.empty()) return *h.curves[path].curve;
+            if (error.empty()) {
+                auto& kept = h.curves[path];
+                kept.checked = h.asset_epoch;
+                return *kept.curve;
+            }
         }
     }
     // luaL_error is declared noreturn (l_noret) for every compiler, so nothing may follow it:
