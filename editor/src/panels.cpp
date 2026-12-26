@@ -1865,8 +1865,30 @@ void Editor::draw_hierarchy_node(Entity e, int depth) {
         ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth |
         ImGuiTreeNodeFlags_AllowOverlap; // the eye and lock toggles sit on the row
     if (depth == 0) flags |= ImGuiTreeNodeFlags_DefaultOpen;
+    const bool force_open = !kids.empty() && (filtering || hierarchy_reveal_.contains(id));
+    // ADR-1256: a row scrolled out of view only reserves its height (the measured height of a
+    // real row) and walks its children if open, so scenes with thousands of objects stay fast.
+    const bool scroll_target = hierarchy_scroll_ && !selection_.empty() && selection_.back() == id;
+    if (hierarchy_row_h_ > 0.0f && !scroll_target &&
+        !ImGui::IsRectVisible(ImVec2(std::max(1.0f, ImGui::GetContentRegionAvail().x), hierarchy_row_h_))) {
+        ImGui::PushID(static_cast<int>(e.index));
+        const ImGuiID nid = ImGui::GetID("##node");
+        ImGuiStorage* st = ImGui::GetStateStorage();
+        if (force_open) st->SetInt(nid, 1); // as SetNextItemOpen(true) would
+        const bool open = !kids.empty() && st->GetInt(nid, depth == 0 ? 1 : 0) != 0;
+        ImGui::Dummy(ImVec2(1.0f, hierarchy_row_h_));
+        if (open) {
+            ImGui::TreePush("##node");
+            for (const Entity c : kids)
+                if (!s.find(id).is_null()) draw_hierarchy_node(c, depth + 1);
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+        return;
+    }
+    ++hierarchy_rows_drawn_;
     if (kids.empty()) flags |= ImGuiTreeNodeFlags_Leaf;
-    else if (filtering || hierarchy_reveal_.contains(id)) ImGui::SetNextItemOpen(true);
+    else if (force_open) ImGui::SetNextItemOpen(true);
     const bool dim = filtering && !hierarchy_entity_matches(e);
     if (is_selected(e)) flags |= ImGuiTreeNodeFlags_Selected;
     ImGui::PushID(static_cast<int>(e.index));
@@ -1886,6 +1908,7 @@ void Editor::draw_hierarchy_node(Entity e, int depth) {
                                              : prefab_root ? ui::tokens::kInfo
                                                            : ui::with_alpha(ui::tokens::kInfo, 0.78f));
     const bool open = ImGui::TreeNodeEx("##node", flags, "%*s%s", pad, "", n ? n->value.c_str() : "Entity");
+    hierarchy_row_h_ = ImGui::GetItemRectSize().y;
     if (tinted) ImGui::PopStyleColor();
     if (n) kit::mark_anchor(("entity." + n->value).c_str()); // demo pointer target (ADR-0490)
     if (hierarchy_scroll_ && !selection_.empty() && selection_.back() == id) {
@@ -2166,6 +2189,7 @@ void Editor::draw_hierarchy() {
         for (const Entity e : s.roots()) collect_hierarchy_matches(e, hierarchy_keep_, any);
     }
     hierarchy_rows_ = 0;
+    hierarchy_rows_drawn_ = 0;
     ImGui::Dummy(ImVec2(0, tk::kSpace1));
     ImGui::BeginChild("##tree");
     const std::vector<Entity> roots = s.roots();

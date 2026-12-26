@@ -1681,6 +1681,9 @@ public:
     std::size_t select_hierarchy_matches(bool additive = false);
     // Rows the Hierarchy drew last frame and, while filtering, how many entities matched.
     [[nodiscard]] std::size_t hierarchy_rows() const noexcept { return hierarchy_rows_; }
+    // Rows the last Hierarchy frame built in full (ADR-1256). Rows scrolled out of view only
+    // reserve their height and keep their open state, so huge scenes stay responsive.
+    [[nodiscard]] std::size_t hierarchy_rows_drawn() const noexcept { return hierarchy_rows_drawn_; }
     [[nodiscard]] std::size_t hierarchy_matches() const noexcept { return hierarchy_matches_; }
     [[nodiscard]] bool is_selected(scene::Entity e) const;
     // Pilot (Unreal's "Pilot actor"): the viewport looks through `e` (3D, editing); flying the camera
@@ -3278,6 +3281,8 @@ private:
     bool hierarchy_scroll_{false};
     int hierarchy_open_add_{0}, add_component_open_{0};
     std::size_t hierarchy_rows_{0}, hierarchy_matches_{0};
+    std::size_t hierarchy_rows_drawn_{0}; // ADR-1256: rows built in full (the rest are scrolled away)
+    float hierarchy_row_h_{0};            // measured row height, 0 until the first row is drawn
     void draw_inspector();
     void draw_assets();
     void draw_console();

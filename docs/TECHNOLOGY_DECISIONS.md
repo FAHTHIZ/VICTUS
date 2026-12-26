@@ -12525,3 +12525,9 @@ All of them work in world space through each object's parent, and are also in th
 **Decision:** `Editor::duplicate_selected()` remembers the sources and copies of the last duplicate. When the selection is exactly those copies, each shares its source's parent, and all were moved by the same local position offset, the new copies are placed that offset further on. Anything else (a different selection, unequal offsets, no move) makes a plain duplicate on top of the original, as before.
 **Consequences:** Only position repeats; a rotation or scale change between copies is not carried forward. The memory lives for the session and needs no setting: a plain Ctrl+D never moves anything.
 
+### ADR-1256: Build only the Hierarchy rows in view
+**Status:** Accepted
+**Context:** The Hierarchy built every expanded row each frame: tree node, type icon, eye and lock toggles, drag-and-drop source and target, context menu and tooltips. Cost grew with the scene, not with what fits on screen, so a level with thousands of objects slowed the whole Studio. A flat ImGuiListClipper does not fit a tree with open and closed branches.
+**Decision:** `draw_hierarchy_node` measures a real row's height. When a later row's rectangle is not visible (`ImGui::IsRectVisible`) it reserves that height with a Dummy, reads the branch's open state from ImGui storage under the same ID the tree node uses (applying search or reveal forced-open), and if open walks its children with `TreePush`/`TreePop` so their IDs and indentation match. The row that the selection scrolls to is always built. `hierarchy_rows_drawn()` reports how many rows were built in full.
+**Consequences:** Off-screen rows still cost a tree walk (a few lookups each), so the work is linear in expanded rows but tiny per row; collapsed branches are skipped entirely, as before. The test checks under 200 built rows for a 2000-object scene; no frame-time figure is claimed.
+

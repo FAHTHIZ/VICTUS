@@ -7824,6 +7824,30 @@ TEST_CASE("studio: duplicating moved copies repeats the offset (ADR-1255)") {
     CHECK(s.roots().size() == before - 1);
 }
 
+TEST_CASE("studio hierarchy: rows scrolled out of view are not built (ADR-1256)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "BigTree", "BigTree", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const scene::Entity folder = s.create("Folder");
+    scene::Entity last;
+    for (int i = 0; i < 2000; ++i) last = s.create("Crate " + std::to_string(i), i % 2 ? folder : scene::kNullEntity);
+    h.frames(2);
+    const std::size_t rows = ed.hierarchy_rows();
+    CHECK(rows >= 1000); // top-level rows (and the open folder's) are all counted
+    CHECK(ed.hierarchy_rows_drawn() > 0);
+    CHECK(ed.hierarchy_rows_drawn() < 200); // only what fits in the panel is built
+    // Selecting the last object scrolls to it: it is built, and the rest stay cheap.
+    ed.select(last, false);
+    h.frames(3);
+    CHECK(ed.hierarchy_rows() == rows);
+    CHECK(ed.hierarchy_rows_drawn() < 200);
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
