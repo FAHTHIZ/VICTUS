@@ -83,6 +83,8 @@ struct Geometry {
         float radius{0.5f};
         bool bidirectional{true};
         std::uint64_t hash{0};
+        float cost{1.0f};                    // ADR-1236: travel cost multiplier, >= 1
+        unsigned char area{RC_WALKABLE_AREA}; // its Detour area id once the costs are numbered
     };
     std::vector<Link> links;
     // NavArea volumes (ADR-1229): footprint outlines (x, y, z triples; y unused) in the order they
@@ -405,7 +407,7 @@ std::uint64_t geometry_signature(Scene& scene, const NavMeshSurfaceComponent& s)
     });
     scene.world().each<NavLinkComponent>([&](Entity e, NavLinkComponent& l) {
         hs.value(e.bits());
-        hs.value(l.start), hs.value(l.end), hs.value(l.radius), hs.value(l.bidirectional), hs.value(l.enabled);
+        hs.value(l.start), hs.value(l.end), hs.value(l.radius), hs.value(l.bidirectional), hs.value(l.enabled), hs.value(l.cost);
         const math::Mat4 m = scene.world_matrix(e);
         hs.bytes(&m, sizeof(m));
     });
@@ -463,7 +465,8 @@ std::vector<math::Vec2> hull_xz(std::vector<math::Vec2> pts) {
 // above 1 get one Detour area id per distinct cost (ids 1 to 62, cheapest first; more than 62
 // distinct costs share ids, each group taking its highest cost); unwalkable ones mark
 // RC_NULL_AREA. Volumes are marked cheapest first and unwalkable last, so where they overlap the
-// higher cost wins and a cut-out wins over every cost.
+// higher cost wins and a cut-out wins over every cost. NavLinks with a cost above 1 (ADR-1236)
+// take ids from the same numbering.
 void gather_areas(Scene& scene, Geometry& geo) {
     struct Raw {
         Geometry::Area area;
@@ -501,6 +504,8 @@ void gather_areas(Scene& scene, Geometry& geo) {
     std::vector<float> costs;
     for (const Raw& r : raw)
         if (r.walkable) costs.push_back(r.cost);
+    for (const Geometry::Link& l : geo.links) // NavLink costs share the area ids (ADR-1236)
+        if (l.cost > 1.0f) costs.push_back(l.cost);
     std::sort(costs.begin(), costs.end());
     costs.erase(std::unique(costs.begin(), costs.end()), costs.end());
     constexpr std::size_t kIds = 62;
@@ -524,6 +529,13 @@ void gather_areas(Scene& scene, Geometry& geo) {
         ha.bytes(r.area.verts.data(), r.area.verts.size() * sizeof(float));
         r.area.hash = ha.h;
         geo.areas.push_back(std::move(r.area));
+    }
+    for (Geometry::Link& l : geo.links) {
+        if (l.cost <= 1.0f) continue;
+        l.area = id_of(l.cost);
+        Hasher hl;
+        hl.value(l.hash), hl.value(l.area), hl.value(geo.area_costs[l.area]);
+        l.hash = hl.h;
     }
 }
 
@@ -588,7 +600,7 @@ struct LinkParams {
             verts.insert(verts.end(), {l.a[0], l.a[1], l.a[2], l.b[0], l.b[1], l.b[2]});
             rads.push_back(l.radius);
             flags.push_back(kWalkFlag);
-            areas.push_back(RC_WALKABLE_AREA);
+            areas.push_back(l.area);
             dirs.push_back(l.bidirectional ? DT_OFFMESH_CON_BIDIR : 0);
             ids.push_back(static_cast<unsigned int>(i));
         }
@@ -936,7 +948,8 @@ NavigationSystem::BuildJob NavigationSystem::gather(Scene& scene) {
         if (!l.enabled) return;
         const math::Mat4 m = scene.world_matrix(e);
         const math::Vec3 a = m.transform_point(l.start), b = m.transform_point(l.end);
-        Geometry::Link link{{a.x, a.y, a.z}, {b.x, b.y, b.z}, std::max(l.radius, 0.05f), l.bidirectional, 0};
+        Geometry::Link link{{a.x, a.y, a.z}, {b.x, b.y, b.z}, std::max(l.radius, 0.05f), l.bidirectional, 0,
+                            std::isfinite(l.cost) ? std::max(l.cost, 1.0f) : 1.0f};
         Hasher hl;
         hl.bytes(link.a, sizeof link.a), hl.bytes(link.b, sizeof link.b), hl.value(link.radius), hl.value(link.bidirectional);
         link.hash = hl.h;
@@ -1767,6 +1780,8 @@ void register_components() {
             .field(&NavLinkComponent::radius, "radius", {.min = 0.05f, .max = 10, .speed = 0.01f, .tooltip = "How far from each end the navmesh may be (m)"})
             .field(&NavLinkComponent::bidirectional, "bidirectional", {.tooltip = "Off: agents only go from start to end, as for a drop"})
             .field(&NavLinkComponent::enabled, "enabled", {.tooltip = "Off: agents path as if the link were not there"})
+            .field(&NavLinkComponent::cost, "cost", {.min = 1, .max = 1000, .speed = 0.05f,
+                                                     .tooltip = "Crossing costs this many times its length; agents walk around when that is cheaper"})
             .commit();
         scene::Schema<NavAreaComponent>("NavArea", "Navigation")
             .field(&NavAreaComponent::size, "size", {.min = 0, .max = 10000, .speed = 0.05f, .tooltip = "Box size (local to the entity, m)"})

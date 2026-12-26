@@ -69,6 +69,10 @@ struct NavLinkComponent {
     float radius{0.5f};          // how far from each end the navmesh may be
     bool bidirectional{true};    // false: only from start to end (a drop)
     bool enabled{true};
+    // ADR-1236: crossing costs `cost` times its length, like Unity's NavMesh Link cost modifier and
+    // a Recast area cost on an off-mesh connection, so agents take a longer walk instead of a
+    // jump or a ladder when that is cheaper. Shares NavArea's area ids and agents' area_cost_scale.
+    float cost{1.0f};
     friend bool operator==(const NavLinkComponent&, const NavLinkComponent&) = default;
 };
 

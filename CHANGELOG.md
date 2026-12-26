@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Navigation: NavLink `cost` makes a jump, drop or ladder cost more than its length, so agents walk to a cheaper crossing when there is one; scaled by each agent's `area_cost_scale` (ADR-1236).
 - Audio: voice ranking includes each decoded clip's measured level (its loudest 50 ms), so a quiet clip yields to a loud one at the same volume and priority and a silent clip goes virtual; `AudioEngine::clip_level` and `EngineOptions::rank_by_clip_level` (ADR-1235).
 - Audio: ducking look-ahead holds back sounds on the trigger bus (up to 0.25 s) so music is already turned down when a dialogue line starts; in the project mix, Luau and the Audio Mixer (ADR-1234).
 - Environment queries: a `facing` test keeps or scores points by their angle from where an entity faces (behind a guard, in front of the player) (ADR-1233).

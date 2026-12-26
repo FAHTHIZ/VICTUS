@@ -997,3 +997,48 @@ TEST_CASE("navigation: agents weigh NavArea costs by their own area_cost_scale (
     CHECK(nav.agent_state(brute).reached);
     CHECK(brute_in_mud);
 }
+
+TEST_CASE("navigation: NavLink costs send agents to a cheaper crossing (ADR-1236)") {
+    for (const float tile : {0.0f, 3.0f}) {
+        CAPTURE(tile);
+        Scene s;
+        const Entity jump = gap_level(s); // straight across at z = 0
+        const Entity bridge = s.create("Bridge");
+        NavLinkComponent b;
+        b.start = {-1.6f, 0, 3};
+        b.end = {1.6f, 0, 3};
+        s.world().add<NavLinkComponent>(bridge, b);
+        if (tile > 0) s.world().add<NavMeshSurfaceComponent>(s.create("Navigation")).tile_size = tile;
+        NavigationSystem nav;
+        const auto crosses_at = [&](float z) {
+            std::vector<math::Vec3> path;
+            bool partial = true;
+            REQUIRE(nav.ensure_built(s).ok());
+            REQUIRE(nav.find_path({-6, 0, 0}, {6, 0, 0}, path, &partial));
+            CHECK_FALSE(partial);
+            return std::any_of(path.begin(), path.end(), [&](const math::Vec3& p) { return horizontal(p, {-1.6f, 0, z}) < 0.3f; });
+        };
+        CHECK(crosses_at(0.0f)); // equal costs: the direct jump
+        s.world().get<NavLinkComponent>(jump)->cost = 10.0f; // 3.2 m x 10 > the 6 m detour
+        CHECK(crosses_at(3.0f));
+        CHECK_FALSE(crosses_at(0.0f));
+        // An agent that ignores costs still jumps.
+        std::vector<math::Vec3> path;
+        REQUIRE(nav.find_path({-6, 0, 0}, {6, 0, 0}, path, nullptr, 0.0f));
+        CHECK(std::any_of(path.begin(), path.end(), [](const math::Vec3& p) { return horizontal(p, {-1.6f, 0, 0}) < 0.3f; }));
+        // A cheap jump again.
+        s.world().get<NavLinkComponent>(jump)->cost = 1.0f;
+        CHECK(crosses_at(0.0f));
+    }
+    register_components();
+    Scene s;
+    const Entity e = s.create("Ladder");
+    NavLinkComponent l;
+    l.cost = 4.5f;
+    s.world().add<NavLinkComponent>(e, l);
+    Scene t;
+    REQUIRE(t.load(s.save()).ok());
+    const auto* back = t.world().get<NavLinkComponent>(t.find_by_name("Ladder"));
+    REQUIRE(back);
+    CHECK(back->cost == 4.5f);
+}
