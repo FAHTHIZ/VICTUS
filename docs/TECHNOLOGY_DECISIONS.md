@@ -11890,3 +11890,19 @@ show).
 
 **Consequences:** The figure is the whole process (driver, audio and third-party allocations
 included), not a per-system breakdown; GPU memory and GPU timings are still not reported.
+
+### ADR-1201: Case folding beyond ASCII in Find in Files
+
+**Status:** Accepted
+
+**Context:** Find in Files (ADR-1144) lowered ASCII letters only, so a search for `café` missed
+`CAFÉ` and a Russian or Greek string table could not be searched without Match Case.
+
+**Decision:** Plain (non-regex) searches without Match Case decode UTF-8 and compare simple
+case-folded code points for ASCII, Latin-1, Latin Extended-A, Greek (with final sigma) and
+Cyrillic. Matches advance one character at a time, so they never start inside a multi-byte
+letter; their column and length stay in bytes. Malformed bytes compare as themselves.
+
+**Consequences:** Other scripts (Armenian, Georgian, Latin Extended-B and beyond) compare
+exactly, there is no full folding (`ß` does not match `ss`), and regular expressions still use
+`std::regex::icase`, which folds ASCII only.
