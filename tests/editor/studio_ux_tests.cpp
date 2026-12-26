@@ -7457,6 +7457,27 @@ TEST_CASE("studio: copy, cut and paste objects keep world placement and get new 
     ed.undo(); // cut
     CHECK_FALSE(s.find(lamp_id).is_null());
 
+    // A part copied out of a prefab instance pastes as an ordinary object; a whole instance stays linked.
+    const auto prefab = ed.create_prefab(s.find(lamp_id));
+    REQUIRE(prefab);
+    const scene::Entity part = s.children(s.find(lamp_id)).front();
+    REQUIRE(s.world().has<scene::PrefabPart>(part));
+    ed.select(part, false);
+    const std::string part_text = ed.copy_selected_text();
+    ed.select(floor, false);
+    REQUIRE(ed.paste_entities(part_text) == 1);
+    const scene::Entity loose = s.find(ed.selection()[0]);
+    CHECK_FALSE(s.world().has<scene::PrefabPart>(loose));
+    CHECK(scene::instance_root(s, loose).is_null());
+    ed.select(s.find(lamp_id), false);
+    const std::string inst_text = ed.copy_selected_text();
+    ed.select(floor, false);
+    REQUIRE(ed.paste_entities(inst_text) == 1);
+    const scene::Entity linked = s.find(ed.selection()[0]);
+    REQUIRE(s.world().has<scene::PrefabInstance>(linked));
+    CHECK(s.world().get<scene::PrefabInstance>(linked)->prefab == *prefab);
+    CHECK(s.world().has<scene::PrefabPart>(s.children(linked).front()));
+
     // Not a clipboard: nothing happens.
     CHECK(ed.paste_entities("{\"format\":\"something.else\"}") == 0);
     CHECK(ed.paste_entities("not json") == 0);

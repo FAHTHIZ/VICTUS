@@ -1918,10 +1918,21 @@ void Editor::draw_hierarchy_node(Entity e, int depth) {
             draw_create_entity_items(e);
             ImGui::EndMenu();
         }
+        const bool editing_now = play_state_ == PlayState::Editing;
+        if (ImGui::MenuItem("Cut", shortcuts_.label(ShortcutAction::Cut).c_str(), false, editing_now)) (void)cut_selected();
+        if (ImGui::MenuItem("Copy", shortcuts_.label(ShortcutAction::Copy).c_str())) (void)copy_selected();
+        if (ImGui::MenuItem("Paste", shortcuts_.label(ShortcutAction::Paste).c_str(), false, editing_now && can_paste_entities()))
+            (void)paste_entities();
         if (ImGui::MenuItem("Duplicate", shortcuts_.label(ShortcutAction::Duplicate).c_str())) duplicate_selected();
         if (ImGui::MenuItem("Delete", shortcuts_.label(ShortcutAction::Delete).c_str())) delete_selected();
+        if (ImGui::MenuItem("Rename Selected...", shortcuts_.label(ShortcutAction::RenameSelected).c_str(), false, editing_now))
+            rename_popup_ = true;
         if (ImGui::MenuItem("Group", shortcuts_.label(ShortcutAction::GroupSelected).c_str())) group_selected();
         if (ImGui::MenuItem("Unparent", nullptr, false, !s.parent(e).is_null())) reparent(e, kNullEntity);
+        if (ImGui::MenuItem("Select Similar", shortcuts_.label(ShortcutAction::SelectSimilar).c_str(), false, editing_now))
+            (void)select_similar();
+        if (ImGui::MenuItem("Hide Unselected", shortcuts_.label(ShortcutAction::HideUnselected).c_str(), false, editing_now))
+            (void)hide_unselected();
         ImGui::Separator();
         if (ImGui::MenuItem("Create Prefab", nullptr, false, play_state_ == PlayState::Editing)) {
             if (auto r = create_prefab(e); !r) notify("Create prefab failed: " + r.error().message, true);
