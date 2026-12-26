@@ -63,7 +63,9 @@ struct SheetImport {
 //   lacks it), msgstr = translation (empty = untranslated). An empty target writes a .pot template.
 //   Import: msgctxt is the key (an entry without one is an error), empty msgstr and "#, fuzzy"
 //   entries are not imported (counted in `skipped`) and "#~" obsolete entries are ignored.
-//   Gamut writes each plural form as its own key ("coins.one", "coins.other"). Plural entries
+//   Plural messages ("coins.one", "coins.other") are written as one msgid_plural entry with a
+//   Plural-Forms header when the target language's gettext formula agrees with CLDR for 0..1000
+//   (ADR-1181); otherwise, and in .pot templates, each form is its own key. Plural entries
 //   from other tools (msgctxt = key, msgid_plural, msgstr[0..5]; ADR-1170) import as those keys:
 //   the header's Plural-Forms formula is evaluated for the counts 0..1000 and each msgstr[i]
 //   takes the CLDR category (plural.hpp) most of its counts have in the target language. A form

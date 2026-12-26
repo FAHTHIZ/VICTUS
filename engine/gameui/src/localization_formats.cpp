@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <format>
 #include <memory>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -674,6 +675,69 @@ const XmlNode* child(const XmlNode& n, std::string_view name) {
 
 } // namespace
 
+// Plural-Forms for writing gettext plural entries (ADR-1181), from the gettext manual's table.
+// Each is checked against CLDR before use (po_plural_forms_for), so a mismatch only means
+// separate entries are written.
+struct GettextPlural {
+    const char* languages; // space separated
+    const char* forms;
+};
+constexpr GettextPlural kGettextPlurals[] = {
+    {"ja zh ko vi th id ms lo km my", "nplurals=1; plural=0;"},
+    {"en de nl sv da nb nn no fi et it es ca gl eu el bg hu tr af sw eo fy lb sq az ka kk ky mn ta te ml ur mr ne",
+     "nplurals=2; plural=(n != 1);"},
+    {"fr pt hi bn gu kn pa si", "nplurals=2; plural=(n > 1);"},
+    {"ru uk be sr hr bs", "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);"},
+    {"pl", "nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);"},
+    {"cs sk", "nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;"},
+    {"lt", "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);"},
+    {"ar", "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);"},
+};
+
+struct PoPlurals {
+    std::string forms;                                  // the Plural-Forms header value
+    std::vector<std::vector<PluralCategory>> map;       // msgstr[i] -> categories
+};
+
+// The Plural-Forms of `locale` when the table has one whose index agrees with CLDR for every
+// count 0..1000; nullopt otherwise.
+std::optional<PoPlurals> po_plural_forms_for(std::string_view locale) {
+    std::string lang;
+    for (char c : locale) {
+        if (c == '-' || c == '_') break;
+        lang += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    if (lang.empty()) return std::nullopt;
+    for (const GettextPlural& g : kGettextPlurals) {
+        std::string_view langs = g.languages;
+        bool found = false;
+        while (!langs.empty() && !found) {
+            const std::size_t sp = langs.find(' ');
+            found = langs.substr(0, sp) == lang;
+            langs = sp == std::string_view::npos ? std::string_view{} : langs.substr(sp + 1);
+        }
+        if (!found) continue;
+        const std::string_view forms = g.forms;
+        const std::size_t eq = forms.find('='), semi = forms.find(';');
+        std::size_t n = 0;
+        for (std::size_t i = eq + 1; i < semi; ++i) n = n * 10 + static_cast<std::size_t>(forms[i] - '0');
+        auto map = po_plural_map(forms, locale, n, 0);
+        if (!map) return std::nullopt;
+        std::string_view expr = forms.substr(forms.find('=', semi) + 1);
+        expr = expr.substr(0, expr.rfind(';'));
+        auto e = PluralExpr::parse(expr);
+        if (!e) return std::nullopt;
+        for (std::int64_t k = 0; k <= 1000; ++k) {
+            const std::int64_t idx = e->eval(k);
+            if (idx < 0 || static_cast<std::size_t>(idx) >= n) return std::nullopt;
+            const auto& cats = (*map)[static_cast<std::size_t>(idx)];
+            if (std::find(cats.begin(), cats.end(), plural_category(locale, static_cast<double>(k))) == cats.end()) return std::nullopt;
+        }
+        return PoPlurals{std::string(forms), std::move(*map)};
+    }
+    return std::nullopt;
+}
+
 std::string write_strings_po(const StringsSheet& sheet, std::string_view source_locale, std::string_view target_locale) {
     const std::size_t src = column_of(sheet, source_locale);
     const std::size_t dst = target_locale.empty() ? sheet.locales.size() : column_of(sheet, target_locale);
@@ -684,13 +748,88 @@ std::string write_strings_po(const StringsSheet& sheet, std::string_view source_
     std::string header = "Project-Id-Version: Gamut string tables\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\n"
                          "Content-Transfer-Encoding: 8bit\n";
     header += std::format("Language: {}\nX-Source-Language: {}\nX-Generator: Gamut\n", target_locale, source_locale);
+    // Plural messages ("coins.one", "coins.other") as one gettext plural entry (ADR-1181) when the
+    // target language has a Plural-Forms that agrees with CLDR.
+    const std::optional<PoPlurals> plurals = target_locale.empty() ? std::nullopt : po_plural_forms_for(target_locale);
+    if (plurals) header += std::format("Plural-Forms: {}\n", plurals->forms);
+    // base key -> rows "<base>.<category>"; a group needs "other" and one more category.
+    std::unordered_map<std::string, std::vector<std::pair<PluralCategory, std::size_t>>> groups;
+    if (plurals) {
+        for (std::size_t r = 0; r < sheet.keys.size(); ++r) {
+            const std::string_view k = sheet.keys[r];
+            const std::size_t dot = k.rfind('.');
+            if (dot == std::string_view::npos || dot == 0) continue;
+            if (const auto c = parse_plural_category(k.substr(dot + 1))) groups[std::string(k.substr(0, dot))].emplace_back(*c, r);
+        }
+        std::erase_if(groups, [&](const auto& g) {
+            const auto& rows = g.second;
+            if (rows.size() < 2 || std::none_of(rows.begin(), rows.end(), [](const auto& x) { return x.first == PluralCategory::Other; }))
+                return true;
+            // Every translated category must land on a form, and categories sharing a form must agree.
+            std::vector<const std::string*> form_text(plurals->map.size(), nullptr);
+            for (const auto& [cat, row] : rows) {
+                const std::optional<std::string>* t = cell(sheet, row, dst);
+                if (!t || !*t) continue;
+                std::size_t form = plurals->map.size();
+                for (std::size_t i = 0; i < plurals->map.size(); ++i)
+                    if (std::find(plurals->map[i].begin(), plurals->map[i].end(), cat) != plurals->map[i].end()) form = i;
+                if (form == plurals->map.size()) return true;
+                if (form_text[form] && *form_text[form] != **t) return true;
+                form_text[form] = &**t;
+            }
+            return false;
+        });
+    }
     for (std::size_t at = 0; at < header.size();) {
         const std::size_t nl = header.find('\n', at);
         po_quoted(out, std::string_view(header).substr(at, nl + 1 - at));
         out += '\n';
         at = nl + 1;
     }
+    std::unordered_set<std::size_t> grouped_rows;
+    for (const auto& [base, rows] : groups)
+        for (const auto& x : rows) grouped_rows.insert(x.second);
+    std::unordered_set<std::string> written_groups;
     for (std::size_t r = 0; r < sheet.keys.size(); ++r) {
+        if (grouped_rows.contains(r)) {
+            const std::string_view k = sheet.keys[r];
+            const std::string base(k.substr(0, k.rfind('.')));
+            if (!written_groups.insert(base).second) continue;
+            const auto& rows = groups.at(base);
+            const auto text_of = [&](PluralCategory c, std::size_t col) -> std::string_view {
+                for (const auto& [cat, row] : rows)
+                    if (cat == c)
+                        if (const std::optional<std::string>* v = cell(sheet, row, col); v && *v) return **v;
+                return {};
+            };
+            out += '\n';
+            for (const auto& [cat, row] : rows) {
+                if (std::string_view note = sheet_note(sheet, row); !note.empty()) {
+                    for (; !note.empty();) {
+                        const std::size_t nl = note.find('\n');
+                        std::string_view l = note.substr(0, nl);
+                        if (!l.empty() && l.back() == '\r') l.remove_suffix(1);
+                        out += l.empty() ? std::string("#.\n") : std::format("#. {}\n", l);
+                        note = nl == std::string_view::npos ? std::string_view{} : note.substr(nl + 1);
+                    }
+                    break;
+                }
+            }
+            const std::string_view src_other = text_of(PluralCategory::Other, src);
+            std::string_view src_one = text_of(PluralCategory::One, src);
+            if (src_one.empty()) src_one = src_other;
+            if (src_other.empty()) out += std::format("#. No {} text; the key is shown as the source.\n", source_locale);
+            po_field(out, "msgctxt", base);
+            po_field(out, "msgid", src_one.empty() ? std::string_view(base) : src_one);
+            po_field(out, "msgid_plural", src_other.empty() ? std::string_view(base) : src_other);
+            for (std::size_t i = 0; i < plurals->map.size(); ++i) {
+                std::string_view v;
+                for (PluralCategory c : plurals->map[i])
+                    if (v.empty()) v = text_of(c, dst);
+                po_field(out, std::format("msgstr[{}]", i), v);
+            }
+            continue;
+        }
         const std::optional<std::string>* s = cell(sheet, r, src);
         const std::optional<std::string>* t = cell(sheet, r, dst);
         out += '\n';
