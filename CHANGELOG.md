@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: asset labels are renamed (or merged) on every asset from the right-click menu of the Assets panel's labels list (ADR-1207).
 - Studio: Preferences > Interface > Code text size sets the Script Editor, Console and log text from 80 % to 160 % of the interface text (ADR-1206).
 - Player: the console's `scene.load` params nest with dotted keys (`spawn.x=3`) and take JSON arrays and objects (`path=[1,2,0]`) (ADR-1205).
 - Studio: Play From Here stands the player on the mesh or terrain under the camera target, not on terrain only (ADR-1204).

@@ -11983,3 +11983,18 @@ follows, on top of the interface size and the display scale.
 
 **Consequences:** It is one setting for every monospace panel; there is still no choice of code
 font and no ligatures.
+
+### ADR-1207: Rename asset labels in one step
+
+**Status:** Accepted
+
+**Context:** Asset labels (ADR-0591) could only be renamed by adding the new label to every asset
+and removing the old one, one selection at a time.
+
+**Decision:** Right-clicking a label in the Assets panel's labels menu opens Rename, which
+calls `Editor::rename_asset_label(from, to)`: every asset with `from` gets `to` instead
+(normalised; an asset that already has `to` keeps one copy, so renaming merges labels), and
+`l:from` terms in the current Assets search follow.
+
+**Consequences:** Each asset's `.meta` is rewritten one at a time (not one undo step); saved
+searches that name the old label are not rewritten.
