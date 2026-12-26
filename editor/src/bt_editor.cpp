@@ -138,7 +138,7 @@ bool query_editor(ai::EnvQuery& q) {
         q.per_tick = static_cast<std::uint32_t>(std::clamp(per_tick, 0, static_cast<int>(ai::EnvQuery::kMaxCandidates))), changed = true;
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Spread the query over several ticks; the node stays Running until every point is tested");
     ImGui::SeparatorText("Tests");
-    static constexpr const char* kKinds[] = {"Distance", "Line of sight", "Reachable", "Angle"};
+    static constexpr const char* kKinds[] = {"Distance", "Line of sight", "Reachable", "Angle", "Facing"};
     static constexpr const char* kPrefer[] = {"Filter only", "Prefer near", "Prefer far"};
     int remove = -1;
     for (std::size_t k = 0; k < q.tests.size(); ++k) {
@@ -146,15 +146,18 @@ bool query_editor(ai::EnvQuery& q) {
         ImGui::PushID(static_cast<int>(k));
         int kind = static_cast<int>(t.kind);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 30);
-        if (ImGui::Combo("##kind", &kind, kKinds, 4)) {
+        if (ImGui::Combo("##kind", &kind, kKinds, 5)) {
             t.kind = static_cast<ai::QueryTestKind>(kind);
             if (t.kind == ai::QueryTestKind::Visible) t.prefer = ai::QueryPrefer::None;
-            if (t.kind == ai::QueryTestKind::Angle) t.min = std::min(t.min, 180.0f), t.max = std::min(t.max, 180.0f);
+            if (t.kind == ai::QueryTestKind::Angle || t.kind == ai::QueryTestKind::Facing)
+                t.min = std::min(t.min, 180.0f), t.max = std::min(t.max, 180.0f);
             changed = true;
         }
         ImGui::SameLine();
         if (ImGui::SmallButton("x")) remove = static_cast<int>(k);
-        field(t.kind == ai::QueryTestKind::Reachable ? "Path from (self or a key)" : "Measured from (self or a key)");
+        field(t.kind == ai::QueryTestKind::Reachable ? "Path from (self or a key)"
+              : t.kind == ai::QueryTestKind::Facing  ? "Facing of (self or an entity key; 0 = in front, 180 = behind)"
+                                                     : "Measured from (self or a key)");
         changed |= ImGui::InputText("##from", &t.from);
         if (t.kind == ai::QueryTestKind::Angle) {
             field("Angle toward (self or a key; 0 = straight at it)");
@@ -166,7 +169,7 @@ bool query_editor(ai::EnvQuery& q) {
             ImGui::SetNextItemWidth(-1);
             if (ImGui::Combo("##want", &want, kWant, 2)) t.want = want == 0, changed = true;
         } else {
-            const bool angle = t.kind == ai::QueryTestKind::Angle;
+            const bool angle = t.kind == ai::QueryTestKind::Angle || t.kind == ai::QueryTestKind::Facing;
             const float hi = angle ? 180.0f : 1e6f;
             const char* unit = angle ? "%.0f deg" : "%.1f m";
             float mx = std::isfinite(t.max) ? t.max : 0.0f;
@@ -243,16 +246,20 @@ bool utility_editor(ai::Node& n) {
             }
             if (drop >= 0) c.points.erase(c.points.begin() + drop), moved = true;
             if (c.points.size() < ai::kMaxCurvePoints && ImGui::SmallButton("Add point")) {
-                // Halfway along the widest gap, on the line, so the curve does not change.
+                // Halfway along the widest gap, on the curve, so the response barely changes (a
+                // smooth curve's tangents shift a little around the new point).
                 std::size_t at = 1;
                 for (std::size_t p = 1; p < c.points.size(); ++p)
                     if (c.points[p][0] - c.points[p - 1][0] > c.points[at][0] - c.points[at - 1][0]) at = p;
                 const auto& a = c.points[at - 1];
                 const auto& b = c.points[at];
-                c.points.insert(c.points.begin() + static_cast<std::ptrdiff_t>(at), {(a[0] + b[0]) * 0.5f, (a[1] + b[1]) * 0.5f});
+                const float mx = (a[0] + b[0]) * 0.5f;
+                const float my = static_cast<float>(ai::curve_points_value(c.points, c.smooth, mx));
+                c.points.insert(c.points.begin() + static_cast<std::ptrdiff_t>(at), {mx, my});
                 moved = true;
             }
             if (moved) ai::tidy_curve_points(c.points), changed = true;
+            changed |= ImGui::Checkbox("Smooth (no overshoot)", &c.smooth); // ADR-1232
         }
         if (c.curve == ai::ResponseCurve::Power) {
             field("Exponent");

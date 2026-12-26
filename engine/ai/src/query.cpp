@@ -35,6 +35,7 @@ std::string_view kind_name(QueryTestKind k) {
     case QueryTestKind::Visible: return "visible";
     case QueryTestKind::Reachable: return "reachable";
     case QueryTestKind::Angle: return "angle";
+    case QueryTestKind::Facing: return "facing";
     }
     return "?";
 }
@@ -98,12 +99,13 @@ Result<EnvQuery> query_from_json(const json::Value& v, std::string_view path) {
             else if (kind == "visible") test.kind = QueryTestKind::Visible;
             else if (kind == "reachable") test.kind = QueryTestKind::Reachable;
             else if (kind == "angle") test.kind = QueryTestKind::Angle;
-            else return make_error(ErrorCode::ParseError, std::format("{}: unknown test \"{}\" (distance, visible, reachable or angle)", tp, kind));
+            else if (kind == "facing") test.kind = QueryTestKind::Facing;
+            else return make_error(ErrorCode::ParseError, std::format("{}: unknown test \"{}\" (distance, visible, reachable, angle or facing)", tp, kind));
             auto from = key_field(t, "from", tp);
             if (!from) return std::move(from).error();
             test.from = std::move(*from);
-            const bool angle = test.kind == QueryTestKind::Angle;
-            if (angle) {
+            const bool angle = test.kind == QueryTestKind::Angle || test.kind == QueryTestKind::Facing;
+            if (test.kind == QueryTestKind::Angle) {
                 auto toward = key_field(t, "toward", tp);
                 if (!toward) return std::move(toward).error();
                 test.toward = std::move(*toward);
@@ -173,6 +175,7 @@ std::string query_summary(const EnvQuery& q) {
         case QueryTestKind::Visible: s += t.want ? std::format(", seen by {}", t.from) : std::format(", hidden from {}", t.from); break;
         case QueryTestKind::Reachable: s += ", reachable"; break;
         case QueryTestKind::Angle: s += std::format(", angle at {} from {}", t.from, t.toward); break;
+        case QueryTestKind::Facing: s += std::format(", {:g}-{:g} deg from where {} faces", t.min, std::isfinite(t.max) ? t.max : 180.0f, t.from); break;
         case QueryTestKind::Distance:
             s += std::format(", {} {}", t.prefer == QueryPrefer::Far ? "far from" : t.prefer == QueryPrefer::Near ? "near" : "distance to", t.from);
             break;
@@ -258,6 +261,15 @@ bool query_begin(const EnvQuery& q, const QueryWorld& world, QueryProgress& run)
             }
             run.toward[t] = *to;
         }
+        if (q.tests[t].kind == QueryTestKind::Facing && world.facing) {
+            const auto dir = world.facing(q.tests[t].from);
+            if (!dir) {
+                run.result.error = std::format("\"{}\" has no facing (the facing test needs self or an entity)", q.tests[t].from);
+                run.finished = true;
+                return false;
+            }
+            run.toward[t] = math::Vec3{dir->x, 0, dir->z};
+        }
     }
     std::vector<math::Vec3> pool;
     if (q.generator == QueryGenerator::Tagged && world.tagged) pool = world.tagged(q.tag);
@@ -312,6 +324,20 @@ bool query_step(const EnvQuery& q, const QueryWorld& world, QueryProgress& run, 
                 // `toward` on top of `from` has no direction and counts as 0 degrees.
                 const math::Vec3 a{p.x - f.x, 0, p.z - f.z};
                 const math::Vec3 b{run.toward[t].x - f.x, 0, run.toward[t].z - f.z};
+                const float la = math::length(a), lb = math::length(b);
+                float deg = 0.0f;
+                if (la > 1e-4f && lb > 1e-4f)
+                    deg = std::acos(std::clamp(math::dot(a, b) / (la * lb), -1.0f, 1.0f)) * 180.0f / std::numbers::pi_v<float>;
+                ok = deg >= test.min && deg <= test.max;
+                c.raw[t] = deg;
+                break;
+            }
+            case QueryTestKind::Facing: {
+                // Ground-plane angle between `from`'s facing and the candidate; no facing (an
+                // unset callback, or one pointing straight up) or a candidate on top of `from`
+                // counts as 0 degrees.
+                const math::Vec3 a{p.x - f.x, 0, p.z - f.z};
+                const math::Vec3 b = run.toward[t];
                 const float la = math::length(a), lb = math::length(b);
                 float deg = 0.0f;
                 if (la > 1e-4f && lb > 1e-4f)

@@ -12306,3 +12306,23 @@ stop inside the baker would free it sooner.
 **Decision:** `NavAgent::area_cost_scale` scales the extra cost of every area for that agent: an area of cost c costs 1 + (c - 1) * scale. Each distinct scale gets one of Detour's 16 crowd query filters, kept across rebuilds; a seventeenth distinct scale shares the closest filter. `find_path` takes the same scale for one-off queries. Agents with scale 0 keep the crowd's visibility shortcuts, since they ignore costs anyway. Unwalkable areas stay closed for everyone.
 
 **Consequences:** One float per agent covers the common cases (indifferent, normal, extra careful) without named area types. An agent cannot treat two areas of the same cost differently (no area masks or per-type overrides), and more than 16 distinct scales in one scene are rounded to the nearest one.
+
+### ADR-1232: Smooth monotone response curves for utility considerations
+
+**Status:** Accepted. Extends ADR-1166.
+
+**Context:** Custom `points` curves (ADR-1166) are straight lines, so a bell or an ease-in needs many points and still has kinks, which show up as sudden changes in how fast a score moves. ADR-1166 turned down cubic interpolation because ordinary splines overshoot between steep points, and clamping the overshoot flattens peaks.
+
+**Decision:** A `smooth` flag on points curves (JSON `"smooth": true`, a checkbox in the Behaviour Tree Editor) joins the points with a cubic Hermite curve whose tangents follow Steffen's method (M. Steffen, "A simple method for monotonic interpolation in one dimension", Astronomy and Astrophysics 239, 1990). Each tangent blends the two neighbouring slopes and is limited so the curve between two points stays inside their y range and is monotone there; it is zero at peaks, valleys and plateaus, so those stay exactly where they are drawn. End points and points next to a jump use the one usable slope. Two points give the same straight line, jumps still jump, and the curve is flat outside the points as before. `curve_points_value` evaluates either form, and the editor's Add point places the new point on the current curve.
+
+**Consequences:** Designers get smooth bells and eases from three to five points without overshoot or clamping. The curve is only C1 (slopes match at points, curvature does not), and adding a point to a smooth curve shifts the neighbouring tangents slightly, so the response near it can change by a little. Old trees load unchanged (`smooth` defaults to off and is only written when on).
+
+### ADR-1233: Facing test in environment queries
+
+**Status:** Accepted. Extends ADR-1190.
+
+**Context:** ADR-1190 added an angle test between two positions and left out a test against an entity's facing because the query world could not see it. "Get behind the guard" and "stay in front of the player" therefore needed a second blackboard key placed ahead of the entity by a script. Unreal's EQS has a dot-product test against an actor's rotation for this.
+
+**Decision:** `QueryWorld::facing` returns the ground-plane facing (+Z, the axis perception's sight cone and navigation's turning use) of `self` or a blackboard entity. A `facing` test measures the angle in degrees, 0 to 180, between that facing and the direction from the entity to each candidate. It filters with min/max like the angle test and can prefer near (in front) or far (behind). The facing is read once when a query starts, like the other positions. A key that holds a position has no facing and the query reports an error; without a facing callback (a bare `QueryWorld`) the test passes at 0 degrees, like other tests without their world function. The Behaviour Tree Editor offers it next to Angle.
+
+**Consequences:** Flanking, ambush and "stay in view" queries need no helper keys. Height is ignored, so a guard looking down a slope counts as facing level, and a sliced query (ADR-1167) does not see the entity turn while it runs. Script queries that pass an entity or vector straight in as `from` hand over only a position, so a facing test there needs `self` or a blackboard key.

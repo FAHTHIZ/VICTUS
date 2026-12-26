@@ -136,6 +136,18 @@ static QueryWorld query_world(Scene& s, Entity e, const Blackboard* bb, std::fun
             if (!t->is_null() && s.world().alive(*t)) return world_position(s, *t);
         return std::nullopt;
     };
+    // Facing (ADR-1233): +Z of self or a blackboard entity, flattened to the ground plane.
+    w.facing = [&s, e, bb](std::string_view key) -> std::optional<math::Vec3> {
+        Entity who = e;
+        if (key != "self") {
+            const Value* v = bb ? bb->find(key) : nullptr;
+            const Entity* t = v ? std::get_if<Entity>(v) : nullptr;
+            if (!t || t->is_null() || !s.world().alive(*t)) return std::nullopt;
+            who = *t;
+        }
+        const math::Vec3 f = s.world_matrix(who).transform_vector({0, 0, 1});
+        return math::Vec3{f.x, 0, f.z};
+    };
     w.tagged = [&s](std::string_view tag) {
         std::vector<math::Vec3> out;
         for (const Entity t : gameplay::find_tagged(s, tag)) out.push_back(world_position(s, t));

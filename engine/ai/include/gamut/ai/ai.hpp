@@ -114,7 +114,8 @@ enum class ResponseCurve : std::uint8_t {
     Power,    // y = x^exponent
     Logistic, // y = 1 / (1 + e^(-steepness * (x - midpoint)))
     Step,     // y = 1 when x >= midpoint, else 0
-    Points,   // straight lines through `points` (ADR-1166), flat before the first and after the last
+    Points,   // lines through `points` (ADR-1166), or monotone cubic when `smooth` (ADR-1232); flat
+              // before the first and after the last
 };
 inline constexpr std::size_t kMaxCurvePoints = 16;
 [[nodiscard]] std::string_view response_curve_name(ResponseCurve c) noexcept;
@@ -134,12 +135,19 @@ struct Consideration {
     // Points: (x, y) in normalised 0..1 units, sorted by x, 2..kMaxCurvePoints of them (fewer
     // than two respond like Linear). Equal x values make a jump.
     std::vector<std::array<float, 2>> points;
+    // Points: join them with a smooth monotone cubic (Steffen 1990) instead of straight lines
+    // (ADR-1232). It passes through every point and never overshoots between two of them, so
+    // peaks and plateaus stay where they are drawn.
+    bool smooth{false};
     friend bool operator==(const Consideration&, const Consideration&) = default;
 };
 
 // Sorts `points` by x (stable, so equal x keep their order), clamps them to 0..1, drops non-finite
 // ones and keeps at most kMaxCurvePoints.
 void tidy_curve_points(std::vector<std::array<float, 2>>& points);
+// The points curve at normalised x (0..1), before `invert`; straight lines or, with `smooth`,
+// a monotone cubic. Fewer than two points give x.
+[[nodiscard]] double curve_points_value(const std::vector<std::array<float, 2>>& points, bool smooth, double x) noexcept;
 // Response of one consideration to a raw input (before normalisation), in 0..1.
 [[nodiscard]] float consideration_response(const Consideration& c, double input) noexcept;
 // weight * product of the responses, each compensated for the number of considerations.

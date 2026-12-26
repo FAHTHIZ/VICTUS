@@ -16,7 +16,10 @@
 // holding a position or an entity. The "angle" test (ADR-1190) measures, at `from`, the angle in
 // degrees between the candidate and `toward` (0 = straight toward it, 180 = directly behind),
 // in the ground plane: { "test": "angle", "from": "target", "toward": "self", "min": 60 } keeps
-// flanking points away from the line between them. Filters drop a candidate; scoring tests add
+// flanking points away from the line between them. The "facing" test (ADR-1233) measures the
+// ground-plane angle between the way `from` (self or an entity key) faces (+Z) and the candidate:
+// { "test": "facing", "from": "target", "min": 120 } keeps points behind the target.
+// Filters drop a candidate; scoring tests add
 // weight * normalised score (0..1 over the surviving candidates), and the highest total wins, ties
 // going to the earlier candidate so results are deterministic.
 #pragma once
@@ -35,7 +38,7 @@
 namespace gamut::ai {
 
 enum class QueryGenerator : std::uint8_t { Ring, Grid, Tagged };
-enum class QueryTestKind : std::uint8_t { Distance, Visible, Reachable, Angle };
+enum class QueryTestKind : std::uint8_t { Distance, Visible, Reachable, Angle, Facing };
 enum class QueryPrefer : std::uint8_t { None, Near, Far };
 
 struct QueryTest {
@@ -89,6 +92,9 @@ struct QueryWorld {
     std::function<std::optional<math::Vec3>(math::Vec3)> project;
     // Walking distance along a complete path, or nullopt when there is none.
     std::function<std::optional<float>(math::Vec3 from, math::Vec3 to)> path_length;
+    // Ground-plane facing (+Z) of "self" or an entity key, for the Facing test; nullopt when the
+    // key holds a position or is not set. Unset: Facing tests pass with 0 degrees.
+    std::function<std::optional<math::Vec3>(std::string_view)> facing;
     // Positions of entities whose tags match the query (Tagged generator); none when unset.
     std::function<std::vector<math::Vec3>(std::string_view tag)> tagged;
 };
@@ -129,7 +135,7 @@ struct QueryProgress {
     };
     std::vector<math::Vec3> points; // candidates
     std::vector<math::Vec3> from;   // per test, resolved at the start
-    std::vector<math::Vec3> toward; // per test (Angle), resolved at the start
+    std::vector<math::Vec3> toward; // per test: Angle position, Facing direction, resolved at the start
     std::vector<Survivor> survivors;
     std::uint32_t next{0};          // candidates tested so far
     bool started{false}, finished{false};

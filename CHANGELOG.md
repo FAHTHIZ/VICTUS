@@ -9,6 +9,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Environment queries: a `facing` test keeps or scores points by their angle from where an entity faces (behind a guard, in front of the player) (ADR-1233).
+- Utility AI: points response curves can be `smooth` (a monotone cubic that passes through every point and never overshoots), with a checkbox in the Behaviour Tree Editor (ADR-1232).
 - Navigation: `NavAgent.area_cost_scale` makes an agent ignore (0), follow (1) or exaggerate NavArea costs; `find_path` takes the same scale (ADR-1231).
 - 2D navigation: `NavArea2D` boxes give grid cells a travel cost or block them; paths and 2D agents go round expensive ground, and shortcuts never cut back through it (ADR-1230).
 - Navigation: `NavArea` boxes give parts of the 3D navmesh a travel cost (agents walk around mud, prefer roads) or cut them out when not walkable; paths, crowd agents and tiled re-cooks respect them (ADR-1229).

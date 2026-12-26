@@ -1037,7 +1037,7 @@ TEST_CASE("ai: utility trees round-trip through tree_to_json and reject bad cons
             {"key": "hunger", "curve": "power", "exponent": 3, "min": 0, "max": 10},
             {"key": "enemy", "input": "distance", "curve": "logistic", "steepness": 8, "midpoint": 0.4,
              "min": 2, "max": 20, "invert": true},
-            {"key": "ammo", "curve": "points", "points": [[0.6, 1], [0, 0], [0.2, 0.9]], "max": 30}]}},
+            {"key": "ammo", "curve": "points", "points": [[0.6, 1], [0, 0], [0.2, 0.9]], "smooth": true, "max": 30}]}},
         {"type": "succeed"}]}})");
     REQUIRE(t->nodes().size() == 3);
     CHECK(t->nodes()[0].type == NodeType::Utility);
@@ -1048,6 +1048,7 @@ TEST_CASE("ai: utility trees round-trip through tree_to_json and reject bad cons
     CHECK(w.considerations[2].curve == ResponseCurve::Points);
     REQUIRE(w.considerations[2].points.size() == 3);
     CHECK(w.considerations[2].points[0][0] == 0.0f); // sorted on load
+    CHECK(w.considerations[2].smooth);
     CHECK(w.considerations[2].points[2][0] == doctest::Approx(0.6f));
     CHECK(w.considerations[0].curve == ResponseCurve::Power);
     CHECK(w.considerations[1].input == ConsiderationInput::Distance);
@@ -1134,4 +1135,108 @@ TEST_CASE("ai: the tagged generator reads TagsComponent entities (ADR-1190)") {
     const QueryResult r = ai.query(s, self, *parsed);
     REQUIRE(r.items.size() == 1);
     CHECK(r.items[0].position.x == doctest::Approx(3));
+}
+
+TEST_CASE("ai: smooth points curves pass through every point and never overshoot (ADR-1232)") {
+    Consideration c;
+    c.curve = ResponseCurve::Points;
+    c.smooth = true;
+    // A bell: rises to a peak at 0.5, a plateau from 0.7 to 0.8, then falls.
+    c.points = {{0.0f, 0.0f}, {0.2f, 0.3f}, {0.5f, 1.0f}, {0.7f, 0.6f}, {0.8f, 0.6f}, {1.0f, 0.0f}};
+    for (const auto& p : c.points) CHECK(consideration_response(c, p[0]) == doctest::Approx(p[1]).epsilon(1e-5));
+    // Between two points the curve stays inside their y range (no overshoot past the peak or below the plateau).
+    for (std::size_t i = 1; i < c.points.size(); ++i) {
+        const float lo = std::min(c.points[i - 1][1], c.points[i][1]), hi = std::max(c.points[i - 1][1], c.points[i][1]);
+        float prev = c.points[i - 1][1];
+        const bool rising = c.points[i][1] >= c.points[i - 1][1];
+        for (int k = 1; k <= 50; ++k) {
+            const double x = c.points[i - 1][0] + (c.points[i][0] - c.points[i - 1][0]) * (k / 50.0);
+            const float y = consideration_response(c, x);
+            CHECK(y >= lo - 1e-5f);
+            CHECK(y <= hi + 1e-5f);
+            CHECK((rising ? y >= prev - 1e-5f : y <= prev + 1e-5f)); // monotone on each segment
+            prev = y;
+        }
+    }
+    CHECK(consideration_response(c, 0.75) == doctest::Approx(0.6f)); // the plateau stays flat
+    // Smooth: no kink at a middle point (left and right slopes agree), unlike the straight lines.
+    const double e = 1e-4;
+    const double left = (curve_points_value(c.points, true, 0.2) - curve_points_value(c.points, true, 0.2 - e)) / e;
+    const double right = (curve_points_value(c.points, true, 0.2 + e) - curve_points_value(c.points, true, 0.2)) / e;
+    CHECK(left == doctest::Approx(right).epsilon(0.01));
+    const double lline = (curve_points_value(c.points, false, 0.2) - curve_points_value(c.points, false, 0.2 - e)) / e;
+    const double rline = (curve_points_value(c.points, false, 0.2 + e) - curve_points_value(c.points, false, 0.2)) / e;
+    CHECK(std::fabs(lline - rline) > 0.5);
+    // Two points: the same straight line. A jump (equal x) still jumps. Flat outside the points.
+    c.points = {{0.2f, 0.1f}, {0.6f, 0.9f}};
+    CHECK(consideration_response(c, 0.4) == doctest::Approx(0.5f));
+    c.points = {{0.0f, 0.0f}, {0.5f, 1.0f}, {0.5f, 0.2f}, {1.0f, 0.4f}};
+    CHECK(consideration_response(c, 0.5) == doctest::Approx(1.0f));
+    CHECK(consideration_response(c, 0.5001) == doctest::Approx(0.2f).epsilon(0.01));
+    for (int k = 0; k <= 100; ++k) {
+        const float y = consideration_response(c, k / 100.0);
+        CHECK(y >= 0.0f);
+        CHECK(y <= 1.0f);
+    }
+    c.points = {{0.3f, 0.2f}, {0.6f, 0.7f}, {0.9f, 0.4f}};
+    CHECK(consideration_response(c, 0.1) == doctest::Approx(0.2f));
+    CHECK(consideration_response(c, 1.0) == doctest::Approx(0.4f));
+    c.invert = true;
+    CHECK(consideration_response(c, 0.6) == doctest::Approx(0.3f));
+}
+
+TEST_CASE("ai: the facing test keeps points in front of or behind an entity (ADR-1233)") {
+    auto parsed = query_from_json(json::parse(R"({"generator": "ring", "radius": 6, "rings": 1, "per_ring": 8, "project": false,
+        "tests": [{"test": "facing", "from": "guard", "min": 120, "prefer": "far"}]})").value());
+    REQUIRE(parsed);
+    CHECK(parsed->tests[0].kind == QueryTestKind::Facing);
+    json::Value back = json::Value::object();
+    query_to_json(*parsed, back);
+    auto again = query_from_json(back);
+    REQUIRE(again);
+    CHECK(*again == *parsed);
+    CHECK(query_summary(*parsed).find("faces") != std::string::npos);
+    CHECK_FALSE(query_from_json(json::parse(R"({"tests": [{"test": "facing", "max": 190}]})").value()));
+
+    // The guard stands at the origin facing +X; points behind it (x < 0) pass.
+    QueryWorld w;
+    w.self = {0, 0, 0};
+    w.resolve = [](std::string_view k) -> std::optional<math::Vec3> {
+        if (k == "guard" || k == "self") return math::Vec3{0, 0, 0};
+        if (k == "spot") return math::Vec3{1, 0, 1};
+        return std::nullopt;
+    };
+    w.facing = [](std::string_view k) -> std::optional<math::Vec3> {
+        if (k == "guard") return math::Vec3{1, 0.5f, 0}; // height is ignored
+        return std::nullopt;
+    };
+    EnvQuery q = *parsed;
+    QueryResult r = run_query(q, w);
+    CHECK(r.error.empty());
+    REQUIRE(r.items.size() == 3); // 135, 180 and 225 (= 135) degrees of the eight on the ring
+    for (const QueryItem& it : r.items) CHECK(it.position.x < -3.0f);
+    CHECK(r.items.front().position.x == doctest::Approx(-6)); // straight behind scores best (far)
+    // A key that holds a position has no facing.
+    q.tests[0].from = "spot";
+    CHECK(run_query(q, w).error.find("facing") != std::string::npos);
+    // Without a facing callback the test passes at 0 degrees.
+    QueryWorld plain = w;
+    plain.facing = nullptr;
+    q.tests[0].from = "guard";
+    q.tests[0].min = 0;
+    q.tests[0].max = 10;
+    CHECK(run_query(q, plain).items.size() == 9);
+
+    // Through the AI system: an entity's +Z, turned by its rotation.
+    Scene s;
+    AiSystem ai;
+    const Entity self = s.create("Self");
+    s.world().get<Transform>(self)->rotation = math::Quat::axis_angle({0, 1, 0}, std::numbers::pi_v<float> * 0.5f); // +Z -> +X
+    auto front = query_from_json(json::parse(R"({"generator": "ring", "radius": 6, "rings": 1, "per_ring": 8, "project": false,
+        "tests": [{"test": "facing", "max": 30}]})").value());
+    REQUIRE(front);
+    const QueryResult f = ai.query(s, self, *front);
+    REQUIRE(f.items.size() == 2); // the ring's centre (on top of self: 0 degrees) and the point ahead
+    CHECK(f.items[1].position.x == doctest::Approx(6).epsilon(0.01));
+    CHECK(std::fabs(f.items[1].position.z) < 0.01f);
 }

@@ -195,6 +195,7 @@ Status parse_utility(const json::Value& v, Node& n, const std::string& path) {
                 k.points.push_back({static_cast<float>(xy[0].as_number()), static_cast<float>(xy[1].as_number())});
             }
             tidy_curve_points(k.points);
+            k.smooth = c["smooth"].as_bool(false);
         }
         k.min = finite_or(c.find("min"), 0.0f);
         k.max = finite_or(c.find("max"), 1.0f);
@@ -346,6 +347,53 @@ std::string_view consideration_input_name(ConsiderationInput i) noexcept {
     return i == ConsiderationInput::Distance ? "distance" : "value";
 }
 
+namespace {
+
+// Slope of the segment from point i to i + 1 (0 for a jump, where the x values are equal).
+double secant(const std::vector<std::array<float, 2>>& p, std::size_t i) noexcept {
+    const double h = static_cast<double>(p[i + 1][0]) - p[i][0];
+    return h > 1e-9 ? (static_cast<double>(p[i + 1][1]) - p[i][1]) / h : 0.0;
+}
+
+// Tangent at point i (Steffen, "A simple method for monotonic interpolation in one dimension",
+// A&A 239, 1990): the harmonic-style blend of the two neighbouring secants, limited so the cubic
+// on either side stays between its two points. At the ends and next to a jump the one usable
+// secant is used, which keeps that segment within its points as well.
+double steffen_tangent(const std::vector<std::array<float, 2>>& p, std::size_t i) noexcept {
+    const std::size_t n = p.size();
+    const bool left = i > 0 && static_cast<double>(p[i][0]) - p[i - 1][0] > 1e-9;
+    const bool right = i + 1 < n && static_cast<double>(p[i + 1][0]) - p[i][0] > 1e-9;
+    if (!left && !right) return 0.0;
+    if (!left) return secant(p, i);
+    if (!right) return secant(p, i - 1);
+    const double h0 = static_cast<double>(p[i][0]) - p[i - 1][0], h1 = static_cast<double>(p[i + 1][0]) - p[i][0];
+    const double s0 = secant(p, i - 1), s1 = secant(p, i);
+    if (s0 * s1 <= 0.0) return 0.0; // a peak, a valley or a flat side: level out
+    const double blend = (s0 * h1 + s1 * h0) / (h0 + h1);
+    const double sign = s0 > 0 ? 1.0 : -1.0;
+    return sign * std::min({std::fabs(s0), std::fabs(s1), 0.5 * std::fabs(blend)}) * 2.0;
+}
+
+} // namespace
+
+double curve_points_value(const std::vector<std::array<float, 2>>& p, bool smooth, double x) noexcept {
+    if (p.size() < 2) return x;
+    if (x <= p.front()[0]) return p.front()[1];
+    for (std::size_t i = 1; i < p.size(); ++i) {
+        if (x > p[i][0]) continue;
+        const double x0 = p[i - 1][0], x1 = p[i][0], y0 = p[i - 1][1], y1 = p[i][1];
+        const double h = x1 - x0;
+        if (!(h > 1e-9)) return y1;
+        const double t = (x - x0) / h;
+        if (!smooth) return y0 + (y1 - y0) * t;
+        // Cubic Hermite with Steffen tangents.
+        const double m0 = steffen_tangent(p, i - 1) * h, m1 = steffen_tangent(p, i) * h;
+        const double t2 = t * t, t3 = t2 * t;
+        return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * m1;
+    }
+    return p.back()[1];
+}
+
 float consideration_response(const Consideration& c, double input) noexcept {
     const double span = static_cast<double>(c.max) - static_cast<double>(c.min);
     double x = span != 0.0 ? (input - c.min) / span : 0.0;
@@ -356,23 +404,7 @@ float consideration_response(const Consideration& c, double input) noexcept {
     case ResponseCurve::Power: y = std::pow(x, static_cast<double>(std::max(c.exponent, 0.0f))); break;
     case ResponseCurve::Logistic: y = 1.0 / (1.0 + std::exp(-static_cast<double>(c.steepness) * (x - c.midpoint))); break;
     case ResponseCurve::Step: y = x + 1e-6 >= c.midpoint ? 1.0 : 0.0; break;
-    case ResponseCurve::Points: {
-        const auto& p = c.points;
-        if (p.size() < 2) break; // too few points: linear
-        if (x <= p.front()[0]) {
-            y = p.front()[1];
-            break;
-        }
-        y = p.back()[1];
-        for (std::size_t i = 1; i < p.size(); ++i) {
-            if (x > p[i][0]) continue;
-            const double x0 = p[i - 1][0], x1 = p[i][0];
-            const double t = x1 > x0 ? (x - x0) / (x1 - x0) : 1.0;
-            y = p[i - 1][1] + (static_cast<double>(p[i][1]) - p[i - 1][1]) * t;
-            break;
-        }
-        break;
-    }
+    case ResponseCurve::Points: y = curve_points_value(c.points, c.smooth, x); break;
     }
     if (c.invert) y = 1.0 - y;
     return static_cast<float>(std::isfinite(y) ? std::clamp(y, 0.0, 1.0) : 0.0);
@@ -476,6 +508,7 @@ Result<json::Value> node_to_json(const std::vector<Node>& nodes, std::uint32_t i
                         pts.push(std::move(pair));
                     }
                     c.set("points", std::move(pts));
+                    if (k.smooth) c.set("smooth", true);
                 }
                 if (k.invert) c.set("invert", true);
                 list.push(std::move(c));
