@@ -1,7 +1,7 @@
 # Template previews
 
-> Author's note: These are the pictures on the New Project cards. They are real frames from the
-> templates, so if a card looks wrong, the template probably is.
+These are the pictures on the New Project cards. They are real frames from the templates, so if a
+card looks wrong, the template probably is.
 
 The pictures on the Studio's New Project cards. Each one is a frame of the template running in the
 engine, captured on Mesa lavapipe with:

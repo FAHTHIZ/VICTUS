@@ -1,7 +1,7 @@
 # Platform support matrix
 
-> Author's note: A table of what has been built and what has actually run, per platform. Those are
-> different columns on purpose.
+A table of what has been built and what has actually run, per platform. Those are different columns
+on purpose.
 
 What has actually been executed on each platform, as of 2026-11-22 (rows checked against `.github/workflows/ci.yml` at `d160c0c`). "CI" means the GitHub-hosted runners in `.github/workflows/ci.yml`; none of them has a physical GPU. "Local" means the maintainer's Ubuntu 26.04 machine (GCC 15.2, Mesa lavapipe software Vulkan). No physical Apple device has been used. The intended target order and requirements are in PLATFORM_STRATEGY.md. To add a physical-GPU row, run `tools/hardware/run_validation.sh` on the machine and attach its results ([HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md)).
 

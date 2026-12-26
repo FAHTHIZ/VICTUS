@@ -1,9 +1,8 @@
 # 6. Worlds and content
 
-> Author's note: Grey boxes are honest. They tell you whether the game is fun before you spend a
-> weekend on rocks. Once it is fun, this chapter turns the grey boxes into a place. Fair warning: the
-> terrain brushes are the most relaxing part of the engine, and an hour will vanish without you
-> noticing.
+Grey boxes are honest. They tell you whether the game is fun before you spend a weekend on rocks.
+Once it is fun, this chapter turns the grey boxes into a place. Fair warning: the terrain brushes
+are the most relaxing part of the engine, and an hour will vanish without you noticing.
 
 You'll take an outdoor level from flat ground to a sculpted, textured, lit and streamed world, using
 only free content you're allowed to ship.

@@ -1,9 +1,9 @@
 # Contributing to Gamut
 
-> Author's note: thank you for even opening this file. Gamut is mostly built by one person right
-> now, so every bug report, typo fix and "why does this work like that?" genuinely helps. The rules
-> below look strict. They exist because a game engine that silently breaks your save files is worse
-> than no engine at all.
+Thank you for even opening this file. Gamut is mostly built by one person right now, so every bug
+report, typo fix and "why does this work like that?" genuinely helps. The rules below look strict.
+They exist because a game engine that silently breaks your save files is worse than no engine at
+all.
 
 Before you change anything, skim the [architecture](docs/ARCHITECTURE.md)
 and the decision records ([TECHNOLOGY_DECISIONS.md](docs/TECHNOLOGY_DECISIONS.md)) for the area you

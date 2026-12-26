@@ -1,7 +1,7 @@
 # Gamut MIMIC Groom
 
-> Author's note: Hair is famously hard. This page covers strand hair from guides to rendering, and
-> it is honest about which parts still look like a haystack.
+Hair is famously hard. This page covers strand hair from guides to rendering, and it is honest about
+which parts still look like a haystack.
 
 Strand hair for every region from one system (ADR-0367). Part of [Gamut MIMIC](DIGITAL_HUMANS.md).
 

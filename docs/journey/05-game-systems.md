@@ -1,9 +1,9 @@
 # 5. Game systems
 
-> Author's note: This is the chapter where a toy becomes a game. Stats, items, people who talk back,
-> enemies who think, and progress that survives a crash. Every system here is a component plus a
-> few calls, so you can bolt them on one at a time. You can also bolt all of them on at once at
-> 2am, which I don't recommend but completely understand.
+This is the chapter where a toy becomes a game. Stats, items, people who talk back, enemies who
+think, and progress that survives a crash. Every system here is a component plus a few calls, so you
+can bolt them on one at a time. You can also bolt all of them on at once at 2am, which I don't
+recommend but completely understand.
 
 Use the `3d` template for this chapter. It already has a scripted Mannequin player, a navmesh
 companion and a behaviour-tree sentry to poke at.

@@ -1,8 +1,8 @@
 # 4. Your first scripts
 
-> Author's note: Gamut scripts are Luau, the typed Lua dialect Roblox built and open-sourced. It's
-> small, fast and forgiving, and it reloads while the game runs. Save the file and the change is
-> live before you've taken your hand off the mouse. Fair warning: that feedback loop is addictive.
+Gamut scripts are Luau, the typed Lua dialect Roblox built and open-sourced. It's small, fast and
+forgiving, and it reloads while the game runs. Save the file and the change is live before you've
+taken your hand off the mouse. Fair warning: that feedback loop is addictive.
 
 This chapter teaches the scripting model by building on the platformer from chapter 2. You'll add
 a combo meter that rewards fast coin chains, a dash ability with a cooldown, and a boss that gets

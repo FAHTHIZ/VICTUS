@@ -1,8 +1,7 @@
 # Luau script reference
 
-> Author's note: Every function a Luau script can call, with arguments and results. A lint check
-> fails the build if this page and the engine disagree, so it is about as up to date as
-> documentation gets.
+Every function a Luau script can call, with arguments and results. A lint check fails the build if
+this page and the engine disagree, so it is about as up to date as documentation gets.
 
 Every global, library function, `Entity` and `Bridge` member and engine callback that Gamut adds to Luau, with its arguments and results. This page covers script API **1.3** (`gamut script-api` prints the API of your build, version included). Versioning rules, autocomplete in VS Code and the frozen snapshots are in [Script API versioning](SCRIPT_API.md); worked examples are in the [User guide](USER_GUIDE.md#scripting).
 

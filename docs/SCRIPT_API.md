@@ -1,7 +1,7 @@
 # Script API versioning
 
-> Author's note: Your scripts should not break because the engine updated. This page explains how
-> the Luau API is versioned and frozen so they don't.
+Your scripts should not break because the engine updated. This page explains how the Luau API is
+versioned and frozen so they don't.
 
 Gamut game scripts (Luau; every function, member and callback with its arguments is listed in the
 [Luau script reference](SCRIPT_REFERENCE.md)) are written against a **script API version** `MAJOR.MINOR`, separate from the engine

@@ -1,7 +1,7 @@
 # Gamut Architecture
 
-> Author's note: If you are about to add a module or move code between layers, read this first. The
-> dependency rules look fussy, but they are why a physics change cannot break the Asset Store.
+If you are about to add a module or move code between layers, read this first. The dependency rules
+look fussy, but they are why a physics change cannot break the Asset Store.
 
 ## Product boundary
 Gamut is a general-purpose engine for complete 2D/3D games, real-time rendering, simulation, visualization and dedicated server workloads. It owns its engine architecture and creator workflow. Specialist libraries may be integrated behind Gamut interfaces after technical, maintenance, platform and license review. Another complete engine must never provide the core runtime.

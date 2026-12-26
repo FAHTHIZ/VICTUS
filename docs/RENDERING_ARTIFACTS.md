@@ -1,8 +1,8 @@
 # Rendering artifacts: audit, measurements and fixes
 
-> Author's note: This page is about the things players complain about: ghost trails, shimmering
-> fences, the last shot bleeding into a camera cut. Everything here is measured by
-> `gamut_artifact_gpu_tests`, and anything we have not fixed is listed with its number.
+This page is about the things players complain about: ghost trails, shimmering fences, the last shot
+bleeding into a camera cut. Everything here is measured by `gamut_artifact_gpu_tests`, and anything
+we have not fixed is listed with its number.
 
 Status: audit and suite in place (2026-12-25); fixes D1-D5 merged; open items in "Remaining".
 The standard this work holds itself to is in IMAGE_QUALITY_STANDARD.md.

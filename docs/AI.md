@@ -1,8 +1,7 @@
 # Gameplay AI
 
-> Author's note: Gameplay AI here means the old-fashioned kind: navmeshes, behaviour trees and
-> enemies that can hear you knock over a bin. No language models were harmed in the making of these
-> robots.
+Gameplay AI here means the old-fashioned kind: navmeshes, behaviour trees and enemies that can hear
+you knock over a bin. No language models were harmed in the making of these robots.
 
 `engine/ai` (`GAMUT::Ai`, `gamut/ai/ai.hpp`) provides behaviour trees, a per-entity blackboard
 and perception. The player, the CLI `simulate`/`run` commands, editor play sessions and in-editor

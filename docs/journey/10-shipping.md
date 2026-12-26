@@ -1,8 +1,8 @@
 # 10. Shipping
 
-> Author's note: A game nobody can run is a very elaborate screenshot. This chapter gets yours out of
-> the Studio and onto other people's machines: desktop, phone and browser. It also sets up a robot
-> that rebuilds it every time you push. Shipping is a skill too, and the first time is the hardest.
+A game nobody can run is a very elaborate screenshot. This chapter gets yours out of the Studio and
+onto other people's machines: desktop, phone and browser. It also sets up a robot that rebuilds it
+every time you push. Shipping is a skill too, and the first time is the hardest.
 
 ## Before you export
 

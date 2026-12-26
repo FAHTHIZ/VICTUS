@@ -1,9 +1,9 @@
 # 8. Multiplayer
 
-> Author's note: Networking has a reputation, and it earned it. Gamut takes the worst parts off your
-> plate: the server owns the game, your own character is predicted so it feels instant, and the
-> same scripts run offline unchanged. You still have to think about who decides what. That part is
-> the whole job, and no engine can do it for you.
+Networking has a reputation, and it earned it. Gamut takes the worst parts off your plate: the
+server owns the game, your own character is predicted so it feels instant, and the same scripts run
+offline unchanged. You still have to think about who decides what. That part is the whole job, and
+no engine can do it for you.
 
 You'll run the multiplayer template, learn the three questions every networked script asks, and
 then turn the coin arena into a game of tag with lag-compensated freeze shots.

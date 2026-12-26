@@ -1,7 +1,7 @@
 # Blender tools
 
-> Author's note: Gamut reads `.blend` files by asking your Blender to export them. This folder
-> has the other direction: a button in Blender that drops the model into your project.
+Gamut reads `.blend` files by asking your Blender to export them. This folder has the other
+direction: a button in Blender that drops the model into your project.
 
 ## Importing .blend files
 

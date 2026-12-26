@@ -1,9 +1,9 @@
 # 11. Recipes for big games
 
-> Author's note: Nobody ships a huge game in one go. Big games are lots of small systems that don't
-> get in each other's way. Each recipe below tells you which template to start from, which pieces
-> from earlier chapters to put together, and the one or two scripts that hold it all up. Take what
-> you need, ignore the rest, and send us a video when it gets out of hand.
+Nobody ships a huge game in one go. Big games are lots of small systems that don't get in each
+other's way. Each recipe below tells you which template to start from, which pieces from earlier
+chapters to put together, and the one or two scripts that hold it all up. Take what you need, ignore
+the rest, and send us a video when it gets out of hand.
 
 Every recipe lists its pieces first. The chapter that explains each piece is in brackets, so you
 can jump back when a name doesn't ring a bell.

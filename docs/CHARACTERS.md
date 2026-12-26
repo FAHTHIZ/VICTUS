@@ -1,7 +1,7 @@
 # Gamut Characters: the starter mannequins and the character pipeline
 
-> Author's note: Mannequin M is the crash-test dummy of the engine: every humanoid feature gets
-> tried on him first. He has never complained.
+Mannequin M is the crash-test dummy of the engine: every humanoid feature gets tried on him first.
+He has never complained.
 
 The 3D and multiplayer templates ship one starter character, **Mannequin M** (`mannequin_m`).
 It carries the 60-joint skeleton layout, the clip library, the animation controller and the

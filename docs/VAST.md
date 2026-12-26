@@ -1,8 +1,8 @@
 # Gamut VAST: virtualised geometry
 
-> Author's note: yes, it is an acronym, and yes, I picked the words after the letters. VAST stands
-> for Virtualized Adaptive Surface Technology. If you need it to mean "Very Annoying Seam
-> Testing" during a debugging session, nobody will stop you.
+Yes, it is an acronym, and yes, I picked the words after the letters. VAST stands for Virtualized
+Adaptive Surface Technology. If you need it to mean "Very Annoying Seam Testing" during a debugging
+session, nobody will stop you.
 
 VAST is the name for Gamut's virtualised geometry: meshes split into clusters, arranged in a
 hierarchy, with each view picking the level of detail it needs cluster by cluster instead of mesh by

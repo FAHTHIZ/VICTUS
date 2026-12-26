@@ -1,7 +1,7 @@
 # Dungeon Crawler (Gamut sample)
 
-> Author's note: Every floor is generated fresh, so you can't memorise the maze. A headless CTest
-> clears the whole dungeon anyway, on every build.
+Every floor is generated fresh, so you can't memorise the maze. A headless CTest clears the whole
+dungeon anyway, on every build.
 
 A top-down 2D maze game built only from engine features, to show that Gamut is not limited to
 one genre. Every floor is generated at run time: walk the maze, collect every gem to open the

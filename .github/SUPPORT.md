@@ -1,7 +1,7 @@
 # Getting help
 
-> Author's note: there is no support team. There is me, a CI runner that never sleeps, and these
-> docs. Between the three of us, most questions have an answer somewhere below.
+There is no support team. There is me, a CI runner that never sleeps, and these docs. Between the
+three of us, most questions have an answer somewhere below.
 
 | You want to... | Go here |
 |---|---|
