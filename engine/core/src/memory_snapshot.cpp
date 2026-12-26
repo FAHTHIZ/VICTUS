@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/core/memory_snapshot.hpp"
+#include "gamut/core/memory.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -7,6 +8,11 @@
 #include <map>
 
 namespace gamut::memory {
+
+void add_allocation_sites(MemorySnapshot& snapshot, std::size_t max_sites) {
+    for (const memory::AllocationSite& site : memory::allocation_sites(max_sites))
+        snapshot.add("Heap allocation sites (sampled)", memory::allocation_site_name(site), site.bytes);
+}
 
 void MemorySnapshot::add(std::string_view category, std::string_view item, std::uint64_t bytes) {
     auto it = std::find_if(categories.begin(), categories.end(), [&](const MemoryCategory& c) { return c.name == category; });

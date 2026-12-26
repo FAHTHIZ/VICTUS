@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Core: sampled allocation call stacks. With gamut_alloc_tracking linked, `memory::set_allocation_sampling(bytes)` records the call stack of one allocation per that many bytes per thread, `allocation_sites()` lists them largest first with demangled names, and `add_allocation_sites` puts them in a memory snapshot (ADR-1186).
 - Studio: each stash in Version Control has Show, listing its changed and new files and the line changes of one before you apply it (ADR-1185).
 - Studio: the Version Control branch list shows branches only the remote has; choosing one checks it out as a local tracking branch; `vcs_remote_only_branches` and `vcs_checkout_remote_branch` in the project library (ADR-1184).
 - Studio: Version Control History has Changes per commit (its files and their line changes) and Set Base to compare any two commits; `vcs_commit_files` and `vcs_commit_diff` in the project library (ADR-1183).

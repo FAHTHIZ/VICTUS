@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
+#include "gamut/core/memory.hpp"
 #include "gamut/core/memory_snapshot.hpp"
 
 using namespace gamut;
@@ -98,4 +99,19 @@ TEST_CASE("memory snapshot: JSON round trip and validation") {
     CHECK(format_bytes(512) == "512 B");
     CHECK(format_bytes(1536) == "1.5 KiB");
     CHECK(format_bytes(-3.0 * 1024 * 1024) == "-3.0 MiB");
+}
+
+TEST_CASE("memory snapshot: sampled allocation sites category") {
+    gamut::memory::reset_allocation_sites();
+    gamut::memory::MemorySnapshot empty;
+    gamut::memory::add_allocation_sites(empty);
+    CHECK(empty.find("Heap allocation sites (sampled)") == nullptr);
+    void* f[1] = {reinterpret_cast<void*>(0x1234)};
+    gamut::memory::detail::record_allocation_sample(f, 1, 4096);
+    gamut::memory::MemorySnapshot snap;
+    gamut::memory::add_allocation_sites(snap);
+    const auto* cat = snap.find("Heap allocation sites (sampled)");
+    REQUIRE(cat != nullptr);
+    CHECK(cat->bytes == 4096);
+    gamut::memory::reset_allocation_sites();
 }

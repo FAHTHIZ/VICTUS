@@ -57,6 +57,10 @@ struct MemoryDelta {
 // are complete or it appears in both.
 [[nodiscard]] std::vector<MemoryDelta> diff(const MemorySnapshot& before, const MemorySnapshot& after);
 
+// Adds the largest sampled allocation sites (ADR-1186) as the "Heap allocation sites (sampled)"
+// category, named by allocation_site_name. Nothing when sampling never recorded a site.
+void add_allocation_sites(MemorySnapshot& snapshot, std::size_t max_sites = 64);
+
 // {"format":"gamut.memory_snapshot","version":1,...}
 [[nodiscard]] json::Value to_json(const MemorySnapshot& snapshot);
 [[nodiscard]] Result<MemorySnapshot> snapshot_from_json(const json::Value& value);

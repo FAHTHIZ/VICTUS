@@ -48,3 +48,50 @@ TEST_CASE("pool: stable addresses, reuse and live count") {
     CHECK(reused == freed);
     CHECK(reused->v == 99);
 }
+
+namespace {
+#if defined(_MSC_VER)
+__declspec(noinline)
+#else
+[[gnu::noinline]]
+#endif
+std::size_t capture_here(void** frames, std::size_t max) { return capture_stack(frames, max); }
+} // namespace
+
+TEST_CASE("allocation sites: capture, merge and order by sampled bytes") {
+    reset_allocation_sites();
+    CHECK(allocation_sites().empty());
+    void* a[2] = {reinterpret_cast<void*>(0x1000), reinterpret_cast<void*>(0x2000)};
+    void* b[3] = {reinterpret_cast<void*>(0x3000), reinterpret_cast<void*>(0x2000), reinterpret_cast<void*>(0x4000)};
+    detail::record_allocation_sample(a, 2, 100);
+    detail::record_allocation_sample(b, 3, 150);
+    detail::record_allocation_sample(a, 2, 100);
+    auto sites = allocation_sites();
+    REQUIRE(sites.size() == 2);
+    CHECK(sites[0].bytes == 200);
+    CHECK(sites[0].samples == 2);
+    CHECK(sites[0].frames.size() == 2);
+    CHECK(sites[1].bytes == 150);
+    CHECK(allocation_sites(1).size() == 1);
+    CHECK(!allocation_site_name(sites[0]).empty());
+    reset_allocation_sites();
+    CHECK(allocation_sites().empty());
+}
+
+TEST_CASE("allocation sites: sampling stays off until set and stack capture works") {
+    CHECK(allocation_sampling() == 0);
+    reset_allocation_sites();
+    detail::maybe_sample_allocation(1 << 20);
+    CHECK(allocation_sites().empty());
+    set_allocation_sampling(4096);
+    CHECK(allocation_sampling() == 4096);
+    set_allocation_sampling(0);
+    void* frames[16];
+    const std::size_t n = capture_here(frames, 16);
+#if !defined(__EMSCRIPTEN__)
+    CHECK(n > 0);
+    if (n) CHECK(!describe_frame(frames[0]).empty());
+#else
+    CHECK(n == 0);
+#endif
+}
