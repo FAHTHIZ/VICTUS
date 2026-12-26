@@ -9,6 +9,10 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+## [0.2.0-rc.3] - 2026-12-26
+
+- Tests: the two-worker expression evaluation check allows 2 ms on CI runners, like the single-thread check; the macOS release runner measured 1.43 ms, which failed the v0.2.0-rc.2 build twice.
+
 ## [0.2.0-rc.2] - 2026-12-26
 
 - Build: glslang's generated parser compiles at `-O1` in optimised GCC and Clang builds (53 s to 11 s; run-time shader compiles unchanged at 0.57 s for every built-in shader).
