@@ -7175,6 +7175,56 @@ TEST_CASE("studio: batch rename numbers and rewrites the selection in one undo s
     CHECK(s.world().get<scene::Name>(s.find(ib))->value == "Prop_02");
 }
 
+TEST_CASE("studio: selection sets store and recall the selection per scene (ADR-1243)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "SelSets", "SelSets", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const scene::Entity a = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity b = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity c = ed.create_entity(editor::Primitive::Sphere);
+    const Uuid ia = s.uuid(a), ib = s.uuid(b), ic = s.uuid(c);
+    CHECK(ed.selection_set_slots().empty());
+    CHECK(ed.recall_selection_set(2) == 0);
+    ed.select(b, false);
+    ed.select(a, true);
+    REQUIRE(ed.store_selection_set(2));
+    ed.select(c, false);
+    REQUIRE(ed.store_selection_set(5));
+    CHECK(ed.selection_set_slots() == std::vector<int>{2, 5});
+    CHECK(sfs::exists(h.dir / "SelSets" / ".gamut" / "selection_sets.json"));
+
+    CHECK(ed.recall_selection_set(2) == 2);
+    REQUIRE(ed.selection().size() == 2);
+    CHECK(ed.selection()[0] == ib); // primary first, as stored
+    CHECK(ed.selection()[1] == ia);
+    CHECK(ed.recall_selection_set(5, true) == 1);
+    CHECK(ed.selection().size() == 3);
+    CHECK(ed.recall_selection_set(2, true) == 2); // already selected: no duplicates
+    CHECK(ed.selection().size() == 3);
+
+    // Deleted objects are skipped, not resurrected.
+    ed.select(s.find(ia), false);
+    ed.delete_selected();
+    CHECK(ed.recall_selection_set(2) == 1);
+    REQUIRE(ed.selection().size() == 1);
+    CHECK(ed.selection()[0] == ib);
+    ed.undo();
+    CHECK(ed.recall_selection_set(2) == 2);
+
+    // Storing an empty selection clears the slot; out-of-range slots are refused.
+    ed.clear_selection();
+    REQUIRE(ed.store_selection_set(5));
+    CHECK(ed.selection_set_slots() == std::vector<int>{2});
+    CHECK_FALSE(ed.store_selection_set(0));
+    CHECK_FALSE(ed.store_selection_set(10));
+    CHECK(ed.recall_selection_set(10) == 0);
+    (void)ic;
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

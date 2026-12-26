@@ -959,6 +959,21 @@ void Editor::draw_menu_bar() {
             }
             ImGui::EndMenu();
         }
+        if (ImGui::BeginMenu("Selection Sets", project_.has_value() && editing)) {
+            const std::vector<int> used = selection_set_slots();
+            for (int i = 1; i <= 9; ++i) {
+                const bool set = std::find(used.begin(), used.end(), i) != used.end();
+                const std::string go = "Select Set " + std::to_string(i), keys = "Alt+" + std::to_string(i);
+                if (ImGui::MenuItem(go.c_str(), keys.c_str(), false, set)) (void)recall_selection_set(i);
+            }
+            ImGui::Separator();
+            for (int i = 1; i <= 9; ++i) {
+                const std::string st = "Store Set " + std::to_string(i), keys = "Alt+Shift+" + std::to_string(i);
+                if (ImGui::MenuItem(st.c_str(), keys.c_str())) (void)store_selection_set(i);
+            }
+            ImGui::EndMenu();
+        }
+        kit::tooltip("Store the selection in a numbered set and select it again later (kept per scene, on this computer)");
         ImGui::Separator();
         if (ImGui::MenuItem("Find in Files...", shortcuts_.label(ShortcutAction::FindInFiles).c_str(), false, project_.has_value()))
             open_find_in_files();
@@ -3784,6 +3799,7 @@ void Editor::handle_shortcuts() {
     if (!mouse_nav && editing && shortcut_pressed(ShortcutAction::ShowAllHidden)) show_all_editor_hidden();
     if (!mouse_nav && editing && shortcut_pressed(ShortcutAction::HideSelected)) toggle_hide_selected();
     if (!mouse_nav) camera_bookmark_shortcuts();
+    if (!mouse_nav && editing) selection_set_shortcuts();
     gizmo_shortcuts();
 }
 

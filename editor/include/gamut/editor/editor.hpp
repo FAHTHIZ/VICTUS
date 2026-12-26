@@ -1702,6 +1702,12 @@ public:
     void toggle_hide_selected();
     void unlock_all_editor_locked();
     [[nodiscard]] std::vector<int> camera_bookmark_slots() const;
+    // Selection sets (ADR-1243): slots 1..9 per scene in .gamut/selection_sets.json, by UUID.
+    // Alt+Shift+N stores (an empty selection clears the slot), Alt+N selects; recall returns how many
+    // stored objects still exist (missing ones are skipped) and `additive` adds to the selection.
+    bool store_selection_set(int slot);
+    std::size_t recall_selection_set(int slot, bool additive = false);
+    [[nodiscard]] std::vector<int> selection_set_slots() const;
     // Selects from the primary selection to `to` in hierarchy order (Shift+click); `to` becomes primary.
     void select_range(scene::Entity to);
     // Selects pickable entities whose bounds centre projects inside the viewport-pixel rectangle
@@ -3716,6 +3722,7 @@ private:
     EditorCamera camera_;
     [[nodiscard]] std::string camera_bookmark_scene_key() const;
     void camera_bookmark_shortcuts();
+    void selection_set_shortcuts();
     void sync_scene_visibility();
     void save_scene_visibility();
     [[nodiscard]] bool is_editor_unpickable(scene::Entity e);

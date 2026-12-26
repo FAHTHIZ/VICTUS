@@ -111,13 +111,17 @@ std::vector<EditorCommand> Editor::commands() {
     add("Edit: Group Selected", shortcuts_.label(ShortcutAction::GroupSelected), !selection_.empty(), [this] { (void)group_selected(); });
     add("Edit: Delete Selected", shortcuts_.label(ShortcutAction::Delete), !selection_.empty(), [this] { delete_selected(); });
     add("Edit: Frame Selected", shortcuts_.label(ShortcutAction::FrameSelected), !selection_.empty(), [this] { frame_selected(); });
-add("Edit: Rename Selected...", shortcuts_.label(ShortcutAction::RenameSelected), !selection_.empty() && play_state_ == PlayState::Editing, [this] { rename_popup_ = true; });
+    add("Edit: Rename Selected...", shortcuts_.label(ShortcutAction::RenameSelected), !selection_.empty() && play_state_ == PlayState::Editing, [this] { rename_popup_ = true; });
         add("Edit: Drop to Floor", shortcuts_.label(ShortcutAction::DropToFloor), !selection_.empty() && play_state_ == PlayState::Editing, [this] { drop_to_floor(); });
     for (int i = 1; i <= 9; ++i) {
         add("View: Go to Camera Bookmark " + std::to_string(i), "Ctrl+" + std::to_string(i), project_.has_value(),
             [this, i] { (void)recall_camera_bookmark(i); });
         add("View: Store Camera Bookmark " + std::to_string(i), "Ctrl+Shift+" + std::to_string(i), project_.has_value(),
             [this, i] { (void)store_camera_bookmark(i); });
+        add("Edit: Select Selection Set " + std::to_string(i), "Alt+" + std::to_string(i),
+            project_.has_value() && play_state_ == PlayState::Editing, [this, i] { (void)recall_selection_set(i); });
+        add("Edit: Store Selection Set " + std::to_string(i), "Alt+Shift+" + std::to_string(i),
+            project_.has_value() && play_state_ == PlayState::Editing, [this, i] { (void)store_selection_set(i); });
     }
     add("Edit: Clear Selection", {}, !selection_.empty(), [this] { clear_selection(); });
     add("Edit: Input Actions...", {}, project_.has_value(), [this] { show_input_actions_ = true; });

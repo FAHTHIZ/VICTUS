@@ -60,6 +60,7 @@ add_library(gamut_editor_core STATIC
     src/problems.cpp
     src/script_debugger.cpp
     src/camera_bookmarks.cpp
+    src/selection_sets.cpp
     src/play_settings.cpp
     src/theme.cpp
     src/extra_viewports.cpp
