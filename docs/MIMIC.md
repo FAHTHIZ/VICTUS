@@ -651,6 +651,33 @@ It prints the trajectory's length, its start-to-end distance and turn, and the l
 left relative to it. `--in-place` (which removes the travel) and `--mocap-root` exclude each other.
 `bake_root_motion` folds the trajectory back into the hips.
 
+### Live face capture
+
+Live Link Face on an iPhone streams one UDP packet per tracked frame (port 11111 by default).
+`capture::LiveFaceReceiver` listens for them and `capture::LiveFaceRecorder` turns them into the
+same `FaceTrack` a CSV file gives (ADR-1162), so a live take plays on a clip through `add_face`:
+
+```cpp
+using namespace gamut::anatomy::capture;
+std::string error;
+auto rx = LiveFaceReceiver::open({.port = kLiveLinkFacePort}, &error);
+LiveFaceRecorder rec;
+std::vector<LiveFaceFrame> frames;
+// each frame of the app loop:
+frames.clear();
+rx->poll(frames);
+for (const LiveFaceFrame& f : frames) rec.add(f); // f.weights is in expression_names() order
+// when the take ends:
+add_face(clip, rec.track());
+const std::string csv = rec.csv(); // Live Link Face CSV; parse_face reads it back
+```
+
+In the app, add the computer's address as a Live Link target and point it at the port. Only
+packet version 6 is read; other versions are reported in `last_error()` and dropped. Frames from a
+second phone are ignored unless `subject_filter` names it, and frames that arrive out of order are
+dropped. The head and eye rotations (`rotations`, 9 values) are recorded and written to the CSV
+but not applied to the head or eye joints yet.
+
 ## LODs
 
 `mimic::build_lods(body)` (ADR-0620) adds four levels to `body.lods`: index lists over the same
@@ -834,7 +861,7 @@ and animation export.
 - `mouthClose` is approximated by MHR's lips-toward shape.
 - Pose correctives (ADR-0621) run on the CPU (`mimic::skin_corrected`) and ship as one morph target per pose preset in the GLB; arbitrary animation in the engine does not apply them yet (needs a runtime deformer, interface request 6).
 - Scalp hair (ADR-0622) is alpha-masked cards in four styles: no strand rendering or hair dynamics, no curly, coily, braided or up styles, no helmet LOD. Hair is grown after the body, does not follow expressions or correctives, and must be regrown when the identity changes.
-- Captured motion (ADR-0623) is read from BVH or FBX (ADR-1140; FBX is sampled at the file's frame rate, so tangent detail between frames is lost), retargeted per joint with no IK, so feet can slide on very different proportions unless contact cleanup pins them (ADR-1142; ankle only, no toe pin); root motion extraction (ADR-1161) keeps the hips' raw heading at the first and last frames and uses one smoothing width for travel and heading; twist joints stay at rest; face files' head and eye rotation columns are ignored (eyes turn through the eye-look shapes); pose correctives do not apply to captured clips in the engine yet.
+- Captured motion (ADR-0623) is read from BVH or FBX (ADR-1140; FBX is sampled at the file's frame rate, so tangent detail between frames is lost), retargeted per joint with no IK, so feet can slide on very different proportions unless contact cleanup pins them (ADR-1142; ankle only, no toe pin); root motion extraction (ADR-1161) keeps the hips' raw heading at the first and last frames and uses one smoothing width for travel and heading; twist joints stay at rest; face files' and live packets' head and eye rotations are ignored (eyes turn through the eye-look shapes); the live face receiver (ADR-1162) reads Live Link Face packet version 6 only, over plain UDP with no discovery or authentication; pose correctives do not apply to captured clips in the engine yet.
 - Four baked LODs (ADR-0620), not MetaHuman's eight; the importer ignores them and builds its own.
 - The bust is a sculpted profile, not MHR scan data, faceted at MHR's 1.5 cm chest edges. Its shape controls are size, per-side size
   (`girth_side`), ptosis (ADR-0657) and cleavage (ADR-0680); there is no firmness control, and it keeps its standing form in every pose, with no volume preservation under pose (pose correctives, ADR-0621, restore volume but are not bust-specific).
