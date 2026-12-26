@@ -373,6 +373,16 @@ struct MotionClip {
     std::vector<math::Quat> rotations;        // times.size() * joint count, local (empty = no joints)
     std::vector<math::Vec3> root_translation; // times.size() (empty = the root stays)
     std::vector<float> face_weights;          // times.size() * expression_names().size() (empty = none)
+    // Ground-level character root (ADR-1161): where the character stands on the floor (y = 0)
+    // and which way it faces (radians about +Y), the parent of the root joint. write_glb puts it
+    // on the character's root node, so `root_motion` states take clean travel from it. Both
+    // empty = no trajectory (the root joint carries all the motion); otherwise times.size().
+    std::vector<math::Vec3> trajectory;
+    std::vector<float> trajectory_yaw;
+
+    [[nodiscard]] bool has_trajectory() const noexcept {
+        return !times.empty() && trajectory.size() == times.size() && trajectory_yaw.size() == times.size();
+    }
 
     [[nodiscard]] std::size_t frames() const noexcept { return times.size(); }
 };

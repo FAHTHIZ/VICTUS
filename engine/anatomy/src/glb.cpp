@@ -571,7 +571,8 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         const bool joints = clip.rotations.size() == F * J;
         const bool moves_root = clip.root_translation.size() == F;
         const bool face = clip.face_weights.size() == F * E && target_count > 0;
-        if (!joints && !moves_root && !face) continue;
+        const bool trajectory = clip.has_trajectory();
+        if (!joints && !moves_root && !face && !trajectory) continue;
         const int tv = w.view(clip.times.data(), F * 4);
         const int ti = w.accessor(tv, 5126, F, "SCALAR");
         w.accessors.as_array().back().set("min", vec({double(clip.times.front())}));
@@ -622,6 +623,27 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
                 }
                 channel(sampler(buf.data(), buf.size() * 4, F, "VEC3"), 2 + j, "translation");
             }
+        }
+        if (trajectory) {
+            // ADR-1161: the floor trajectory moves and turns the character root (node 0), the
+            // parent of the root joint, so `root_motion` takes clean travel from it.
+            buf.resize(F * 3);
+            for (std::size_t f = 0; f < F; ++f) {
+                buf[f * 3 + 0] = clip.trajectory[f].x;
+                buf[f * 3 + 1] = clip.trajectory[f].y;
+                buf[f * 3 + 2] = clip.trajectory[f].z;
+            }
+            channel(sampler(buf.data(), buf.size() * 4, F, "VEC3"), 0, "translation");
+            buf.resize(F * 4);
+            for (std::size_t f = 0; f < F; ++f) {
+                // A continuous heading gives continuous keys (no hemisphere flips between frames).
+                const float half = 0.5f * clip.trajectory_yaw[f];
+                buf[f * 4 + 0] = 0;
+                buf[f * 4 + 1] = std::sin(half);
+                buf[f * 4 + 2] = 0;
+                buf[f * 4 + 3] = std::cos(half);
+            }
+            channel(sampler(buf.data(), buf.size() * 4, F, "VEC4"), 0, "rotation");
         }
         if (face) {
             const std::size_t T = std::size_t(target_count);

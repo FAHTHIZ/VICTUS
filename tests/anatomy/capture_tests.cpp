@@ -789,3 +789,174 @@ TEST_CASE("Capture: a clip with no planted feet, or no joints, is left as it is"
     CHECK(capture::fix_foot_contacts(b, face_only).contacts == 0);
     CHECK(capture::detect_foot_contacts(b, face_only).empty());
 }
+
+// ---- Root motion (ADR-1161) -----------------------------------------------------------------
+
+namespace {
+
+// Two seconds at 30 fps of a walk-like root: forward at 1.2 m/s with 5 cm of side sway once a
+// second and the pelvis twisting 8 degrees either way; the hips turn by `turn(t)` radians and the
+// travel follows the heading.
+capture::Clip walk_clip(const Body& b, float (*turn)(float)) {
+    capture::Clip c;
+    const std::size_t J = b.joints.size();
+    const std::size_t F = 60;
+    const std::size_t hips = std::size_t(joint(b, "Hips"));
+    const Vec3 rest = b.joints[hips].translation;
+    Vec3 ground{rest.x, 0, rest.z};
+    for (std::size_t f = 0; f < F; ++f) {
+        const float t = float(f) / 30.0f;
+        c.times.push_back(t);
+        const float heading = turn(t);
+        if (f > 0) ground = ground + Quat::axis_angle({0, 1, 0}, heading).rotate({0, 0, 1.2f / 30.0f});
+        const Vec3 sway_local{0.05f * std::sin(6.2832f * t), rest.y, 0};
+        c.root_translation.push_back(ground + Quat::axis_angle({0, 1, 0}, heading).rotate(sway_local));
+        const float twist = 0.14f * std::sin(6.2832f * t);
+        for (std::size_t j = 0; j < J; ++j) c.rotations.push_back(b.joints[j].rotation);
+        c.rotations[f * J + hips] = math::normalize(Quat::axis_angle({0, 1, 0}, heading + twist) * b.joints[hips].rotation);
+    }
+    return c;
+}
+
+float straight(float) { return 0.0f; }
+float quarter(float t) { return 0.7854f * t; }      // 90 degrees over 2 s
+float three_quarters(float t) { return 2.3562f * t; } // 270 degrees over 2 s
+
+float max_world_change(const Body& b, const capture::Clip& x, const capture::Clip& y) {
+    float worst = 0;
+    for (std::size_t f = 0; f < x.frames(); ++f) {
+        const Pose px = capture::pose_at(b, x, f), py = capture::pose_at(b, y, f);
+        const std::vector<Quat> rx = world_rotations(b, px), ry = world_rotations(b, py);
+        for (std::size_t j = 0; j < b.joints.size(); ++j) {
+            worst = std::max(worst, math::length(px.world_position[j] - py.world_position[j]));
+            worst = std::max(worst, quat_diff(rx[j], ry[j]));
+        }
+    }
+    return worst;
+}
+
+} // namespace
+
+TEST_CASE("Capture: root motion splits a walk into a smooth floor trajectory and the hips' sway") {
+    const Body b = mimic::generate();
+    capture::Clip clip = walk_clip(b, straight);
+    const capture::Clip before = clip;
+    const capture::RootMotionReport rep = capture::extract_root_motion(b, clip);
+    MESSAGE("distance " << rep.distance << " m, travel " << rep.travel << " m, sway " << rep.sway * 1000 << " mm");
+    REQUIRE(rep.extracted);
+    CHECK(rep.warning.empty());
+    REQUIRE(clip.has_trajectory());
+    // Every joint stays where it was.
+    const float moved = max_world_change(b, clip, before);
+    MESSAGE("largest world change " << moved);
+    CHECK(moved < 1e-4f);
+    // On the floor, with the ends kept exactly and the sway mostly left on the hips.
+    float side = 0, yaw = 0;
+    for (std::size_t f = 0; f < clip.frames(); ++f) {
+        CHECK(clip.trajectory[f].y == 0.0f);
+        side = std::max(side, std::abs(clip.trajectory[f].x - clip.trajectory[0].x));
+        yaw = std::max(yaw, std::abs(clip.trajectory_yaw[f]));
+    }
+    MESSAGE("trajectory side sway " << side * 1000 << " mm, heading wobble " << yaw * 57.3f << " deg");
+    CHECK(side < 0.015f); // the hips sway 50 mm
+    CHECK(yaw < 0.05f);   // the pelvis twists 0.14 rad
+    // The ends stay under the hips, and steady forward travel comes out exactly.
+    CHECK(clip.trajectory.front().x == doctest::Approx(before.root_translation.front().x));
+    CHECK(clip.trajectory.back().x == doctest::Approx(before.root_translation.back().x));
+    for (std::size_t f = 0; f < clip.frames(); ++f)
+        CHECK(clip.trajectory[f].z == doctest::Approx(before.root_translation[f].z).epsilon(0.001));
+    CHECK(rep.travel == doctest::Approx(1.2 * 59.0 / 30.0).epsilon(0.01));
+    CHECK(rep.distance >= rep.travel);
+    CHECK(rep.distance < rep.travel * 1.01f);
+    CHECK(rep.sway > 0.03f);
+    CHECK(rep.sway < 0.06f);
+    // Smooth: no frame-to-frame jump in speed.
+    for (std::size_t f = 2; f < clip.frames(); ++f) {
+        const float v1 = math::length(clip.trajectory[f] - clip.trajectory[f - 1]);
+        const float v0 = math::length(clip.trajectory[f - 1] - clip.trajectory[f - 2]);
+        CHECK(std::abs(v1 - v0) < 0.004f);
+    }
+}
+
+TEST_CASE("Capture: root motion follows turns past half a revolution") {
+    const Body b = mimic::generate();
+    for (float (*turn)(float) : {quarter, three_quarters}) {
+        capture::Clip clip = walk_clip(b, turn);
+        const capture::Clip before = clip;
+        const capture::RootMotionReport rep = capture::extract_root_motion(b, clip);
+        REQUIRE(rep.extracted);
+        // The last frame keeps the hips' own heading, pelvis twist included.
+        const float expected = turn(clip.times.back()) + 0.14f * std::sin(6.2832f * clip.times.back());
+        MESSAGE("turn " << rep.turn * 57.3f << " deg, expected " << expected * 57.3f);
+        CHECK(rep.turn == doctest::Approx(expected).epsilon(0.005));
+        CHECK(max_world_change(b, clip, before) < 1e-4f);
+        // Headings are continuous, so keys never jump by a turn.
+        for (std::size_t f = 1; f < clip.frames(); ++f)
+            CHECK(std::abs(clip.trajectory_yaw[f] - clip.trajectory_yaw[f - 1]) < 0.1f);
+        // The runtime reads yaw as 2 atan2(q.y, q.w) of the root node (animator.cpp yaw_of);
+        // the exported key gives that heading back.
+        const float half = 0.5f * clip.trajectory_yaw.back();
+        CHECK(2.0f * std::atan2(std::sin(half), std::cos(half)) == doctest::Approx(clip.trajectory_yaw.back()));
+    }
+}
+
+TEST_CASE("Capture: root motion bakes back, re-extracts, and can leave the heading alone") {
+    const Body b = mimic::generate();
+    capture::Clip clip = walk_clip(b, quarter);
+    const capture::Clip before = clip;
+    REQUIRE(capture::extract_root_motion(b, clip).extracted);
+    capture::Clip baked = clip;
+    capture::bake_root_motion(b, baked);
+    CHECK_FALSE(baked.has_trajectory());
+    CHECK(baked.trajectory.empty());
+    float worst = 0;
+    for (std::size_t f = 0; f < before.frames(); ++f)
+        worst = std::max(worst, math::length(baked.root_translation[f] - before.root_translation[f]));
+    CHECK(worst < 1e-5f);
+    CHECK(max_world_change(b, baked, before) < 1e-4f);
+    // Running it again replaces the trajectory rather than stacking a second one.
+    capture::RootMotionOptions o;
+    o.heading = false;
+    const capture::RootMotionReport rep = capture::extract_root_motion(b, clip, o);
+    REQUIRE(rep.extracted);
+    CHECK(rep.turn == 0.0f);
+    for (const float y : clip.trajectory_yaw) CHECK(y == 0.0f);
+    CHECK(max_world_change(b, clip, before) < 1e-4f);
+    // Nothing to extract from a face-only clip.
+    capture::Clip face_only;
+    face_only.times = {0.0f, 0.5f};
+    const capture::RootMotionReport none = capture::extract_root_motion(b, face_only);
+    CHECK_FALSE(none.extracted);
+    CHECK_FALSE(none.warning.empty());
+    CHECK_FALSE(face_only.has_trajectory());
+}
+
+TEST_CASE("Capture: contact cleanup and GLB export work on a clip with a trajectory") {
+    const Body b = mimic::generate();
+    // Feet pinned with and without a trajectory end up in the same places.
+    capture::Clip plain = rest_clip(b, sway, 20, 34);
+    capture::Clip split = plain;
+    REQUIRE(capture::extract_root_motion(b, split).extracted);
+    const capture::ContactReport a = capture::fix_foot_contacts(b, plain);
+    const capture::ContactReport c = capture::fix_foot_contacts(b, split);
+    CHECK(c.contacts == a.contacts);
+    CHECK(c.slide_before == doctest::Approx(a.slide_before).epsilon(0.01));
+    CHECK(c.slide_after < 0.001f);
+    CHECK(max_world_change(b, plain, split) < 1e-3f);
+    // The trajectory is written on the character root (node 0) as translation and rotation.
+    capture::Clip walk = walk_clip(b, quarter);
+    walk.name = "Walk_Turn";
+    REQUIRE(capture::extract_root_motion(b, walk).extracted);
+    const std::vector<std::uint8_t> glb = write_glb(b, "Hero", {}, {0.6f, 0.6f, 0.6f}, false, {}, false, {},
+                                                    std::span<const capture::Clip>(&walk, 1));
+    const json::Value doc = glb_json(glb);
+    const json::Value* anim = nullptr;
+    for (const json::Value& a2 : doc["animations"].as_array())
+        if (a2["name"].as_string() == "Walk_Turn") anim = &a2;
+    REQUIRE(anim != nullptr);
+    int root_channels = 0;
+    for (const json::Value& ch : (*anim)["channels"].as_array())
+        if (ch["target"]["node"].as_number() == 0) ++root_channels;
+    CHECK(root_channels == 2);
+    CHECK(doc["nodes"][0]["name"].as_string() == "Hero");
+}

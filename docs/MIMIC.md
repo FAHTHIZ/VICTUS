@@ -632,6 +632,25 @@ the hips.
 The ankle is what is pinned: a heel lifting at toe-off pulls the foot off its pin through the
 blend, and the toes are not pinned separately.
 
+For `root_motion` states, split the travel off the hips with
+`capture::extract_root_motion(body, clip)` (ADR-1161). It puts a trajectory on the floor under the
+hips (their path at y = 0 and their heading, smoothed over 0.3 s, with the first and last frames
+exactly under the hips) and leaves the sway and pelvis twist on the hips, so the world pose of every
+joint is unchanged. The GLB writes the trajectory on the character's root node, the parent of
+`Hips`, which is the root node a controller uses when it names none:
+
+```
+gamut body hero.glb --model mimic --mocap take.bvh --mocap-feet --mocap-root
+```
+
+```json
+{ "states": [ { "name": "walk", "clip": "Capture_1", "root_motion": true } ] }
+```
+
+It prints the trajectory's length, its start-to-end distance and turn, and the largest hips sway
+left relative to it. `--in-place` (which removes the travel) and `--mocap-root` exclude each other.
+`bake_root_motion` folds the trajectory back into the hips.
+
 ## LODs
 
 `mimic::build_lods(body)` (ADR-0620) adds four levels to `body.lods`: index lists over the same
@@ -815,7 +834,7 @@ and animation export.
 - `mouthClose` is approximated by MHR's lips-toward shape.
 - Pose correctives (ADR-0621) run on the CPU (`mimic::skin_corrected`) and ship as one morph target per pose preset in the GLB; arbitrary animation in the engine does not apply them yet (needs a runtime deformer, interface request 6).
 - Scalp hair (ADR-0622) is alpha-masked cards in four styles: no strand rendering or hair dynamics, no curly, coily, braided or up styles, no helmet LOD. Hair is grown after the body, does not follow expressions or correctives, and must be regrown when the identity changes.
-- Captured motion (ADR-0623) is read from BVH or FBX (ADR-1140; FBX is sampled at the file's frame rate, so tangent detail between frames is lost), retargeted per joint with no IK, so feet can slide on very different proportions unless contact cleanup pins them (ADR-1142; ankle only, no toe pin); twist joints stay at rest; face files' head and eye rotation columns are ignored (eyes turn through the eye-look shapes); pose correctives do not apply to captured clips in the engine yet.
+- Captured motion (ADR-0623) is read from BVH or FBX (ADR-1140; FBX is sampled at the file's frame rate, so tangent detail between frames is lost), retargeted per joint with no IK, so feet can slide on very different proportions unless contact cleanup pins them (ADR-1142; ankle only, no toe pin); root motion extraction (ADR-1161) keeps the hips' raw heading at the first and last frames and uses one smoothing width for travel and heading; twist joints stay at rest; face files' head and eye rotation columns are ignored (eyes turn through the eye-look shapes); pose correctives do not apply to captured clips in the engine yet.
 - Four baked LODs (ADR-0620), not MetaHuman's eight; the importer ignores them and builds its own.
 - The bust is a sculpted profile, not MHR scan data, faceted at MHR's 1.5 cm chest edges. Its shape controls are size, per-side size
   (`girth_side`), ptosis (ADR-0657) and cleavage (ADR-0680); there is no firmness control, and it keeps its standing form in every pose, with no volume preservation under pose (pose correctives, ADR-0621, restore volume but are not bust-specific).
