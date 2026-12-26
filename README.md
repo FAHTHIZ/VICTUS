@@ -51,6 +51,16 @@ git clone https://github.com/FenXtD/gamut.git && cd gamut
 cmake --preset release && cmake --build --preset release
 ```
 
+Then make a project and open it:
+
+```bash
+B=build/release/bin
+$B/gamut new MyGame --template 3d   # `gamut templates` lists the others
+$B/gamut run MyGame                 # play it in a window
+$B/gamut_editor MyGame              # open it in Gamut Studio
+$B/gamut export MyGame --out dist   # a player build for this platform
+```
+
 CMake fetches every dependency from pinned, hash-verified archives. See
 [Getting started](docs/GETTING_STARTED.md) and [Building](docs/BUILDING.md) for the toolchain on
 each platform, faster presets and single-module builds.
@@ -72,6 +82,7 @@ first level to a shipped game, and keep the [User guide](docs/USER_GUIDE.md) and
 [script reference](docs/SCRIPT_REFERENCE.md) at hand. The script reference is also available from
 inside Gamut Studio.
 
-Playable demos live in [`samples/`](samples/), including the [Monument](samples/monument/)
-pictured above ([in-game frame](docs/images/monument.jpg)) and the [Foundry](samples/showcase/) showcase, and `gamut new --template` creates a project from any of the built-in templates
-(`gamut templates` lists them).
+Playable demos live in [`samples/`](samples/). The [Monument](samples/monument/) is the scene
+pictured above ([in-game frame](docs/images/monument.jpg)); the [Foundry](samples/showcase/) shows a
+character walking through a lit hangar. `gamut new --template` creates a project from any of the
+built-in templates (`gamut templates` lists them).
