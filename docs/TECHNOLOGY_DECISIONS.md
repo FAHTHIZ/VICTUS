@@ -12207,3 +12207,13 @@ stop inside the baker would free it sooner.
 
 **Consequences:** Layout-placed elements count for nothing in a group resize; their layout decides their size. A group with zero width or height keeps that side's offsets instead of dividing by zero.
 
+### ADR-1222: Curve keys on the system clipboard
+
+**Status:** Accepted
+
+**Context:** Curve key copy and paste (ADR-1218) kept the keys inside one Studio, so keys could not move to a curve in a second Studio window or another project.
+
+**Decision:** Copying also writes the keys to the system clipboard as a one-channel curve in the `.vcurve` format, inside an object tagged `gamut_curve_keys` (version 1), the same pattern the Sequencer uses (ADR-0990). Paste reads the system clipboard first and takes the keys when the text is a valid tagged curve; anything else on the clipboard leaves the keys copied in this Studio as they are.
+
+**Consequences:** Keys copied in one window paste in another. The format is plain JSON, so it can be inspected or written by tools, and an older Studio ignores it.
+

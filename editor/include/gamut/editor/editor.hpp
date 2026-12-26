@@ -1405,6 +1405,13 @@ public:
     [[nodiscard]] std::optional<gameui::Rect> ui_element_rect(scene::Entity element);
     // Applies an anchor preset without moving the element (one undo step).
     bool apply_ui_anchor_preset(scene::Entity element, UiAnchorPreset preset);
+    // The same for several elements as one undo step (ADR-1221); layout-placed ones are skipped.
+    bool apply_ui_anchor_preset(std::span<const scene::Entity> elements, UiAnchorPreset preset);
+    // Combined canvas-space bounds of the elements that can move (not layout-placed, no listed
+    // ancestor), and a resize of that box: every element keeps its share of the group (ADR-1221).
+    // One undo step; false when nothing can move.
+    [[nodiscard]] std::optional<gameui::Rect> ui_elements_bounds(std::span<const scene::Entity> elements);
+    bool resize_ui_elements(std::span<const scene::Entity> elements, const gameui::Rect& bounds);
     // Selected elements of the edited canvas in selection order (the canvas itself excluded).
     [[nodiscard]] std::vector<scene::Entity> ui_editor_selection();
     // Moves elements by dx, dy canvas units as one undo step. Elements placed by a parent's
@@ -3935,7 +3942,10 @@ private:
     struct UiDragItem {
         Uuid uuid;
         gameui::Rect start{}; // local rect, canvas units
+        gameui::Rect abs{};   // canvas-space rect at the start (group resize)
     };
+    bool ui_drag_resize_group_{false}; // handles of several selected elements' combined bounds
+    gameui::Rect ui_drag_bounds_{};    // those bounds when the drag began, canvas units
     std::vector<UiDragItem> ui_drag_group_; // move mode: every selected movable element
     bool ui_marquee_{false};
     bool ui_marquee_additive_{false};

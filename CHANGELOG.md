@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Curve Editor: copied keys go through the system clipboard, so they paste into a curve open in another Studio window (ADR-1222).
 - UI Editor: with several elements selected, handles on their combined box resize them together (each keeps its share), and Anchors pins them all at once, each as one undo step (ADR-1221).
 - Sequencer: pasted keys go to the track with the same type, target and property, so copying between sequences whose tracks are in another order no longer puts keys on the wrong object (ADR-1220).
 - Data Table Editor: Shift-click selects a range of cells (or click a row number or column header), Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste it as tab-separated text that spreadsheets read and write, one value fills a range, and Delete clears it (ADR-1219).

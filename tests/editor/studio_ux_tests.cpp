@@ -3641,6 +3641,38 @@ TEST_CASE("studio UI editor: add elements, preview sizes, drag to move and resiz
         CHECK(std::ranges::find(picked, pb) != picked.end());
         CHECK(std::ranges::find(picked, pc) != picked.end());
         CHECK(std::ranges::find(picked, child) == picked.end());
+
+        // Several elements resize as one box and take anchors together (ADR-1221).
+        const std::array<scene::Entity, 2> pair{pb, pc};
+        const auto gb = h.ed->ui_elements_bounds(pair);
+        REQUIRE(gb);
+        const auto rb0 = *h.ed->ui_element_rect(pb), rc0 = *h.ed->ui_element_rect(pc);
+        const std::size_t u3 = h.ed->undo_stack().position();
+        REQUIRE(h.ed->resize_ui_elements(pair, {gb->x, gb->y, gb->w * 2, gb->h}));
+        CHECK(h.ed->undo_stack().position() == u3 + 1);
+        CHECK(h.ed->ui_element_rect(pb)->w == doctest::Approx(rb0.w * 2));
+        CHECK(h.ed->ui_element_rect(pc)->x == doctest::Approx(rc0.x + (rc0.x - std::min(rb0.x, rc0.x))));
+        CHECK(h.ed->ui_element_rect(pc)->h == doctest::Approx(rc0.h));
+        h.ed->undo();
+        CHECK(h.ed->ui_element_rect(pb)->w == doctest::Approx(rb0.w));
+        CHECK_FALSE(h.ed->resize_ui_elements(only_text, {0, 0, 10, 10}));
+        h.frames(2);
+        // The group's box has its own handles: dragging the bottom-right one widens both.
+        const auto qb = h.ed->ui_editor_element_screen(pb), qc = h.ed->ui_editor_element_screen(pc);
+        REQUIRE(qb);
+        REQUIRE(qc);
+        const float gx1 = std::max(qb->x + qb->z, qc->x + qc->z), gy1 = std::max(qb->y + qb->w, qc->y + qc->w);
+        drag(gx1, gy1, 50.0f * z, 0.0f);
+        CHECK(h.ed->ui_element_rect(pb)->w == doctest::Approx(rb0.w * (gb->w + 50) / gb->w).epsilon(0.05));
+        CHECK(h.ed->ui_element_rect(pc)->w == doctest::Approx(rc0.w * (gb->w + 50) / gb->w).epsilon(0.05));
+        CHECK(h.ed->undo_stack().position() == u3 + 1); // one step (the resize above was undone)
+        h.ed->undo();
+        CHECK(h.ed->ui_element_rect(pc)->w == doctest::Approx(rc0.w));
+        REQUIRE(h.ed->apply_ui_anchor_preset(std::span<const scene::Entity>(pair), editor::UiAnchorPreset::TopLeft));
+        CHECK(w.get<gameui::UiRectComponent>(pb)->anchor_max.x == 0.0f);
+        CHECK(w.get<gameui::UiRectComponent>(pc)->anchor_max.x == 0.0f);
+        CHECK(h.ed->ui_element_rect(pc)->x == doctest::Approx(rc0.x));
+        h.frames(2);
     }
 
     // Every kind can be added and the window draws with it; Play makes the editor view-only.
@@ -6980,6 +7012,25 @@ TEST_CASE("studio curve editor: several keys are selected, moved, deleted and pa
     REQUIRE(h.ed->undo_curve());
     CHECK(keys().size() == 5);
     REQUIRE(h.ed->redo_curve());
+
+    // The system clipboard carries keys between Studio windows (ADR-1222); other text there
+    // leaves the keys copied here.
+    const std::string two = ImGui::GetClipboardText();
+    CHECK(two.find("gamut_curve_keys") != std::string::npos);
+    h.ed->curve_select_keys({5});
+    REQUIRE(h.ed->curve_copy_keys() == 1);
+    ImGui::SetClipboardText(two.c_str()); // "from another window"
+    auto from_other = h.ed->curve_paste_keys(0, 3.0f);
+    REQUIRE(from_other);
+    CHECK(from_other->size() == 2);
+    CHECK(keys().back().time == doctest::Approx(3.25f));
+    REQUIRE(h.ed->undo_curve());
+    ImGui::SetClipboardText("hello");
+    from_other = h.ed->curve_paste_keys(0, 3.0f);
+    REQUIRE(from_other);
+    CHECK(from_other->size() == 2); // the two keys taken from the clipboard above are kept
+    REQUIRE(h.ed->undo_curve());
+    CHECK(keys().size() == 6);
 
     // Deleting the selection is one undo step.
     REQUIRE(h.ed->curve_remove_keys(0, {0, 1, 2}).ok());

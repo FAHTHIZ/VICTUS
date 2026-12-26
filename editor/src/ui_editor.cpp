@@ -340,6 +340,34 @@ bool Editor::apply_ui_anchor_preset(Entity e, UiAnchorPreset preset) {
     return true;
 }
 
+bool Editor::apply_ui_anchor_preset(std::span<const Entity> elements, UiAnchorPreset preset) {
+    if (!scene_ || play_state_ != PlayState::Editing) return false;
+    Scene& s = active_scene();
+    std::vector<Uuid> ids;
+    for (Entity e : elements)
+        if (!e.is_null() && s.world().has<gameui::UiRectComponent>(e) && !gameui::placed_by_layout(s, e) && parent_size_for(s, e, ui_rects_))
+            if (std::ranges::find(ids, s.uuid(e)) == ids.end()) ids.push_back(s.uuid(e));
+    if (ids.empty()) return false;
+    auto before = capture(s, ids);
+    math::Vec2 amin, amax, pivot;
+    ui_anchor_preset_values(preset, amin, amax, pivot);
+    bool changed = false;
+    for (const Uuid& id : ids) {
+        const Entity e = s.find(id);
+        auto* r = s.world().get<gameui::UiRectComponent>(e);
+        const auto psize = parent_size_for(s, e, ui_rects_);
+        const gameui::UiRectComponent old = *r;
+        gameui::set_anchors(*r, *psize, amin, amax, pivot);
+        changed |= !same_rect(old, *r);
+    }
+    if (!changed) return true;
+    gameui::layout(s);
+    record_edit(ids.size() == 1 ? std::string("Anchor: ") + ui_anchor_preset_label(preset)
+                                : std::format("Anchor {} UI elements: {}", ids.size(), ui_anchor_preset_label(preset)),
+                std::move(before));
+    return true;
+}
+
 const char* ui_align_label(UiAlign align) noexcept {
     switch (align) {
     case UiAlign::Left: return "Align Left Edges";
@@ -413,6 +441,61 @@ std::vector<UiArrangeItem> arrange_items(Editor& ed, Scene& s, std::span<const E
 }
 
 } // namespace
+
+namespace {
+// `r` placed in `to` the way it sat in `from` (a zero-size side keeps its offset).
+Rect map_rect(const Rect& r, const Rect& from, const Rect& to) {
+    const float sx = from.w > 1e-6f ? to.w / from.w : 1.0f, sy = from.h > 1e-6f ? to.h / from.h : 1.0f;
+    return {to.x + (r.x - from.x) * sx, to.y + (r.y - from.y) * sy, r.w * sx, r.h * sy};
+}
+
+std::optional<Rect> movable_bounds(const std::vector<UiArrangeItem>& items) {
+    std::optional<Rect> out;
+    for (const auto& i : items) {
+        if (!i.movable) continue;
+        if (!out) {
+            out = i.abs;
+            continue;
+        }
+        const float x0 = std::min(out->x, i.abs.x), y0 = std::min(out->y, i.abs.y);
+        const float x1 = std::max(out->x + out->w, i.abs.x + i.abs.w), y1 = std::max(out->y + out->h, i.abs.y + i.abs.h);
+        out = Rect{x0, y0, x1 - x0, y1 - y0};
+    }
+    return out;
+}
+} // namespace
+
+std::optional<Rect> Editor::ui_elements_bounds(std::span<const Entity> elements) {
+    if (!scene_) return std::nullopt;
+    return movable_bounds(arrange_items(*this, active_scene(), elements));
+}
+
+bool Editor::resize_ui_elements(std::span<const Entity> elements, const Rect& bounds) {
+    if (!scene_ || play_state_ != PlayState::Editing) return false;
+    if (!std::isfinite(bounds.x) || !std::isfinite(bounds.y) || !(bounds.w >= 0.0f) || !(bounds.h >= 0.0f)) return false;
+    Scene& s = active_scene();
+    const auto items = arrange_items(*this, s, elements);
+    const auto from = movable_bounds(items);
+    if (!from) return false;
+    std::vector<Uuid> ids;
+    for (const auto& i : items)
+        if (i.movable) ids.push_back(s.uuid(i.e));
+    auto before = capture(s, ids);
+    for (const auto& i : items) {
+        if (!i.movable) continue;
+        const auto psize = parent_size_for(s, i.e, ui_rects_);
+        if (!psize) continue;
+        const Rect a = map_rect(i.abs, *from, bounds);
+        gameui::set_local_rect(*s.world().get<gameui::UiRectComponent>(i.e), *psize,
+                               {i.local.x + (a.x - i.abs.x), i.local.y + (a.y - i.abs.y), a.w, a.h});
+    }
+    gameui::layout(s);
+    auto now = capture(s, ids);
+    bool changed = false;
+    for (std::size_t k = 0; !changed && k < now.size(); ++k) changed = now[k].snapshot != before[k].snapshot;
+    if (changed) record_edit(ids.size() == 1 ? "Resize UI element" : std::format("Resize {} UI elements", ids.size()), std::move(before));
+    return true;
+}
 
 bool Editor::move_ui_elements(std::span<const Entity> elements, float dx, float dy) {
     if (!scene_ || play_state_ != PlayState::Editing) return false;
@@ -718,11 +801,12 @@ void Editor::draw_ui_editor() {
         ImGui::EndPopup();
     }
     ImGui::SameLine();
-    const bool can_anchor = editing && !sel.is_null() && !sel_by_layout;
+    const bool can_anchor = editing && ((!sel.is_null() && !sel_by_layout) || sels.size() > 1);
     if (kit::icon_text_button("Anchors", kit::Icon::Layout, false, can_anchor)) ImGui::OpenPopup("##uianchors");
     if (!sel.is_null() && sel_by_layout) kit::tooltip("This element is placed by its parent's Layout");
     if (ImGui::BeginPopup("##uianchors")) {
-        ImGui::TextDisabled("Pin to the parent (keeps the element where it is)");
+        ImGui::TextDisabled(sels.size() > 1 ? "Pin each selected element to its parent (they stay where they are)"
+                                            : "Pin to the parent (keeps the element where it is)");
         const auto* rc = sel.is_null() ? nullptr : w.get<gameui::UiRectComponent>(sel);
         ImDrawList* pdl = ImGui::GetWindowDrawList();
         for (int i = 0; i < 16; ++i) {
@@ -735,8 +819,9 @@ void Editor::draw_ui_editor() {
             ImGui::PushID(i);
             const ImVec2 a = ImGui::GetCursorScreenPos();
             const ImVec2 box(52.0f, 40.0f);
-            if (ImGui::InvisibleButton("##preset", box) && rc) {
-                apply_ui_anchor_preset(sel, preset);
+            if (ImGui::InvisibleButton("##preset", box) && (rc || sels.size() > 1)) {
+                if (sels.size() > 1) apply_ui_anchor_preset(std::span<const Entity>(sels), preset);
+                else apply_ui_anchor_preset(sel, preset);
                 ImGui::CloseCurrentPopup();
             }
             const bool hot = ImGui::IsItemHovered();
@@ -871,10 +956,38 @@ void Editor::draw_ui_editor() {
         if (const auto v = screen_of(hover))
             dl->AddRect(ImVec2(v->x, v->y), ImVec2(v->x + v->z, v->y + v->w), u32(tk::kAccent, 0.7f), 0.0f, 1.5f);
 
-    // Selected element: outline, parent frame, anchor markers and resize handles.
+    // Selected element: outline, parent frame, anchor markers and resize handles. With several
+    // selected, the handles go on their combined box and resize the group (ADR-1221).
     std::array<ImVec2, 9> handles{};
     std::optional<math::Vec4> sel_screen;
-    if (!sel.is_null()) sel_screen = screen_of(s.uuid(sel));
+    std::optional<math::Vec4> group_screen;
+    if (sels.size() > 1) {
+        bool any = false;
+        float gx0 = 0, gy0 = 0, gx1 = 0, gy1 = 0;
+        for (const auto& i : arrange_items(*this, s, sels)) {
+            if (!i.movable) continue;
+            const auto v = screen_of(s.uuid(i.e));
+            if (!v) continue;
+            if (!any) gx0 = v->x, gy0 = v->y, gx1 = v->x + v->z, gy1 = v->y + v->w;
+            gx0 = std::min(gx0, v->x), gy0 = std::min(gy0, v->y), gx1 = std::max(gx1, v->x + v->z), gy1 = std::max(gy1, v->y + v->w);
+            any = true;
+        }
+        if (any) group_screen = math::Vec4{gx0, gy0, gx1 - gx0, gy1 - gy0};
+    }
+    if (group_screen) {
+        const math::Vec4 v = *group_screen;
+        dl->AddRect(ImVec2(v.x - 2, v.y - 2), ImVec2(v.x + v.z + 2, v.y + v.w + 2), u32(tk::kAccent, 0.6f), 0.0f, 1.0f);
+        const float cx = v.x + v.z * 0.5f, cy = v.y + v.w * 0.5f, x1 = v.x + v.z, y1 = v.y + v.w;
+        handles = {ImVec2(0, 0),  ImVec2(cx, v.y), ImVec2(x1, v.y), ImVec2(x1, cy),
+                   ImVec2(x1, y1), ImVec2(cx, y1), ImVec2(v.x, y1), ImVec2(v.x, cy), ImVec2(v.x, v.y)};
+        if (editing)
+            for (int i = 1; i <= 8; ++i) {
+                const ImVec2 h = handles[static_cast<std::size_t>(i)];
+                dl->AddRectFilled(ImVec2(h.x - 4, h.y - 4), ImVec2(h.x + 4, h.y + 4), u32(tk::kText));
+                dl->AddRect(ImVec2(h.x - 4, h.y - 4), ImVec2(h.x + 4, h.y + 4), u32(tk::kAccent));
+            }
+    }
+    if (!sel.is_null() && !group_screen) sel_screen = screen_of(s.uuid(sel));
     if (sel_screen) {
         const math::Vec4 v = *sel_screen;
         const Entity parent = gameui::parent_element(s, sel);
@@ -907,7 +1020,7 @@ void Editor::draw_ui_editor() {
 
     // ---- input ----
     const auto handle_at = [&](ImVec2 p) {
-        if (!sel_screen || !editing) return -1;
+        if ((!sel_screen && !group_screen) || !editing) return -1;
         for (int i = 1; i <= 8; ++i) {
             const ImVec2 h = handles[static_cast<std::size_t>(i)];
             if (std::abs(p.x - h.x) <= 6.0f && std::abs(p.y - h.y) <= 6.0f) return i;
@@ -935,6 +1048,30 @@ void Editor::draw_ui_editor() {
             ui_marquee_from_ = {mouse.x, mouse.y};
         }
     }
+    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !click_handled && group_screen && editing) {
+        if (const int h = handle_at(mouse); h > 0) { // a handle of the group's box: resize them all
+            const auto items = arrange_items(*this, s, sels);
+            const auto bounds = movable_bounds(items);
+            ui_drag_group_.clear();
+            std::vector<Uuid> ids;
+            for (const auto& i : items)
+                if (i.movable) ui_drag_group_.push_back({s.uuid(i.e), i.local, i.abs}), ids.push_back(s.uuid(i.e));
+            if (bounds && !ui_drag_group_.empty()) {
+                click_handled = true;
+                ui_drag_mode_ = h;
+                ui_drag_live_ = false;
+                ui_drag_resize_group_ = true;
+                ui_drag_bounds_ = *bounds;
+                ui_drag_target_ = ui_drag_group_.front().uuid;
+                ui_drag_start_ = ui_drag_group_.front().start;
+                float scale = 1.0f;
+                for (const auto& r : ui_rects_)
+                    if (r.uuid == ui_drag_target_) scale = r.scale;
+                ui_drag_scale_ = scale > 0.0f ? scale : 1.0f;
+                ui_drag_before_ = capture(s, ids);
+            }
+        }
+    }
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !click_handled && sels.size() > 1 && !hover.is_nil() && is_sel(hover)) {
         // Pressing one of several selected elements moves them all.
         click_handled = true;
@@ -950,6 +1087,7 @@ void Editor::draw_ui_editor() {
             for (const auto& g : ui_drag_group_) ids.push_back(g.uuid);
             if (!ui_drag_group_.empty()) {
                 ui_drag_mode_ = 0;
+                ui_drag_resize_group_ = false;
                 ui_drag_live_ = false;
                 ui_drag_target_ = ui_drag_group_.front().uuid;
                 ui_drag_start_ = ui_drag_group_.front().start;
@@ -996,6 +1134,7 @@ void Editor::draw_ui_editor() {
                 ui_drag_scale_ = scale;
                 ui_drag_before_ = capture(s, {tid});
                 ui_drag_group_ = {{tid, *start}};
+                ui_drag_resize_group_ = false;
             }
         }
     }
@@ -1008,10 +1147,34 @@ void Editor::draw_ui_editor() {
             if (ui_drag_live_) (void)apply_states(s, ui_drag_before_);
             ui_drag_mode_ = -1;
             ui_drag_group_.clear();
+            ui_drag_resize_group_ = false;
         } else if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             if (io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] >= 9.0f) ui_drag_live_ = true;
             const bool by_layout = gameui::placed_by_layout(s, e);
-            if (ui_drag_live_ && !(by_layout && ui_drag_mode_ == 0)) {
+            if (ui_drag_live_ && ui_drag_resize_group_) {
+                const ImVec2 d = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f);
+                const float k = 1.0f / (z * ui_drag_scale_);
+                const bool snap = ui_snap_ && !io.KeyAlt;
+                const auto sn = [&](float v) { return snap ? snap_to(v, ui_grid_) : v; };
+                const int m = ui_drag_mode_;
+                const bool north = m == 8 || m == 1 || m == 2, south = m == 4 || m == 5 || m == 6;
+                const bool west = m == 6 || m == 7 || m == 8, east = m == 2 || m == 3 || m == 4;
+                const Rect b = ui_drag_bounds_;
+                float x0 = b.x, y0 = b.y, x1 = b.x + b.w, y1 = b.y + b.h;
+                if (west) x0 = std::min(sn(x0 + d.x * k), x1);
+                if (east) x1 = std::max(sn(x1 + d.x * k), x0);
+                if (north) y0 = std::min(sn(y0 + d.y * k), y1);
+                if (south) y1 = std::max(sn(y1 + d.y * k), y0);
+                const Rect to{x0, y0, x1 - x0, y1 - y0};
+                for (const auto& g : ui_drag_group_) {
+                    const Entity ge = s.find(g.uuid);
+                    auto* grc = ge.is_null() ? nullptr : w.get<gameui::UiRectComponent>(ge);
+                    const auto gp = grc ? parent_size_for(s, ge, ui_rects_) : std::nullopt;
+                    if (!gp) continue;
+                    const Rect a = map_rect(g.abs, b, to);
+                    gameui::set_local_rect(*grc, *gp, {g.start.x + (a.x - g.abs.x), g.start.y + (a.y - g.abs.y), a.w, a.h});
+                }
+            } else if (ui_drag_live_ && !(by_layout && ui_drag_mode_ == 0)) {
                 const ImVec2 d = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f);
                 const float k = 1.0f / (z * ui_drag_scale_);
                 const float dx = d.x * k, dy = d.y * k;
@@ -1063,7 +1226,7 @@ void Editor::draw_ui_editor() {
                 auto now = capture(s, ids);
                 bool changed = now.size() != ui_drag_before_.size();
                 for (std::size_t k = 0; !changed && k < now.size(); ++k) changed = now[k].snapshot != ui_drag_before_[k].snapshot;
-                const std::string label = ui_drag_mode_ != 0 ? "Resize UI element"
+                const std::string label = ui_drag_mode_ != 0 ? (ids.size() > 1 ? std::format("Resize {} UI elements", ids.size()) : "Resize UI element")
                                           : ids.size() > 1 ? std::format("Move {} UI elements", ids.size())
                                                            : "Move UI element";
                 if (changed) record_edit(label, std::move(ui_drag_before_));
@@ -1071,6 +1234,7 @@ void Editor::draw_ui_editor() {
             ui_drag_before_.clear();
             ui_drag_group_.clear();
             ui_drag_mode_ = -1;
+            ui_drag_resize_group_ = false;
         }
     }
     // Box select: elements the box touches join the selection.
