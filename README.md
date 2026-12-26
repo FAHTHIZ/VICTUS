@@ -3,8 +3,8 @@
 <p align="center">
   <a href="https://github.com/FenXtD/gamut">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/brand/png/gamut-logo-dark.png">
-      <img src="assets/brand/png/gamut-logo-light.png" width="400" alt="Gamut Engine logo">
+      <source media="(prefers-color-scheme: dark)" srcset="assets/brand/gamut-logo-dark.svg">
+      <img src="assets/brand/gamut-logo-light.svg" width="400" alt="Gamut Engine logo">
     </picture>
   </a>
 </p>
@@ -56,8 +56,6 @@ CMake fetches every dependency from pinned, hash-verified archives. See
 each platform, faster presets and single-module builds.
 
 ## Community and contributing
-
-<img src="assets/brand/mascot/hexo-256.png" width="120" align="right" alt="Hexo, the Gamut mascot">
 
 Gamut is built in the open. Questions, bug reports and ideas are welcome in
 [Issues](https://github.com/FenXtD/gamut/issues) and
