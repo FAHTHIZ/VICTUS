@@ -12227,3 +12227,13 @@ stop inside the baker would free it sooner.
 
 **Consequences:** Moving, scaling or recolouring the same object on two branches merges cleanly when the edits are on different axes. Unit-length colours with four channels are treated like rotations and still conflict whole; that is rare and the old behaviour.
 
+### ADR-1224: Parallel frame comparison
+
+**Status:** Accepted
+
+**Context:** `gamut compare` (ADR-0102) scored one frame after another on one thread. A golden check of a few hundred 1080p frames took minutes, and the work is embarrassingly parallel: every frame, and every temporal step between two frames, depends only on its own inputs.
+
+**Decision:** `compare_sequences` scores frames on worker threads (one per hardware thread by default, `CompareOptions::threads` / `--threads` to change it), and inside each frame SSIM runs beside FLIP. Each worker writes its frame's result into its own slot and the sequence totals are folded afterwards in frame order, so every number, the worst frame and the error messages are the same for any thread count. Plain threads are used rather than the engine job system so the comparison has no global state and can be called from tests and tools that never start one.
+
+**Consequences:** Eight 1080p frames took 12.5 s on one thread and 6.1 s on a two-core machine; wider machines scale further until memory bandwidth limits it. Peak memory grows with the number of frames in flight (a few float maps per 1080p frame each). A single image still runs FLIP itself on one thread.
+

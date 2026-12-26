@@ -4,8 +4,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <atomic>
 #include <format>
+#include <future>
 #include <limits>
+#include <optional>
+#include <thread>
 
 namespace gamut_flip {
 std::vector<float> ldr_error_map(const float* reference, const float* test, int width, int height, float ppd);
@@ -134,6 +138,9 @@ Result<ImageComparison> compare_images(const Image& reference, const Image& test
     const int w = static_cast<int>(r.width), h = static_cast<int>(r.height);
 
     const float ppd = options.pixels_per_degree > 0 ? options.pixels_per_degree : gamut_flip::pixels_per_degree(0.7f, 3840.0f, 0.7f);
+    // SSIM only reads the inputs, so it can run beside FLIP on another thread.
+    std::future<std::vector<float>> ssim_job;
+    if (options.threads != 1) ssim_job = std::async(std::launch::async, [&] { return ssim_map(reference, test); });
     const auto ref_lin = linear_rgb(reference), test_lin = linear_rgb(test);
     std::vector<float> flip = gamut_flip::ldr_error_map(ref_lin.data(), test_lin.data(), w, h, ppd);
     // Identical inputs must score exactly zero. Optimised builds may evaluate the reference and
@@ -143,7 +150,7 @@ Result<ImageComparison> compare_images(const Image& reference, const Image& test
     if (reference.pixels == test.pixels) std::fill(flip.begin(), flip.end(), 0.0f);
     for (float& e : flip)
         if (e < 1e-6f) e = 0.0f;
-    const auto ssim = ssim_map(reference, test);
+    const auto ssim = ssim_job.valid() ? ssim_job.get() : ssim_map(reference, test);
 
     double flip_sum = 0, sq = 0;
     std::size_t visible = 0;
@@ -226,12 +233,52 @@ Result<SequenceComparison> compare_sequences(std::span<const Image> reference, s
     if (reference.empty() || reference.size() != test.size())
         return make_error(ErrorCode::InvalidArgument,
                           std::format("sequences need the same, nonzero number of frames (reference {}, test {})", reference.size(), test.size()));
+    // Each frame (and the temporal step into it from the previous frame) is independent, so the
+    // frames are scored on worker threads and then folded in order: the result does not depend on
+    // the thread count.
+    const std::size_t count = reference.size();
+    struct FrameResult {
+        std::optional<Result<ImageComparison>> cmp;
+        double temporal{0};
+        std::string temporal_error;
+    };
+    std::vector<FrameResult> results(count);
+    const auto score = [&](std::size_t f) {
+        CompareOptions one = options;
+        one.threads = options.threads == 1 ? 1u : 2u; // the frame loop already fills the cores; keep SSIM beside FLIP
+        results[f].cmp = compare_images(reference[f], test[f], one);
+        if (f == 0) return;
+        if (reference[f].pixels.size() != reference[f - 1].pixels.size() || test[f].pixels.size() != test[f - 1].pixels.size() ||
+            reference[f].pixels.size() != test[f].pixels.size()) {
+            results[f].temporal_error = std::format("frame {} has a different size from frame {}", f, f - 1);
+            return;
+        }
+        const auto ref_y = linear_luma(reference[f]), test_y = linear_luma(test[f]);
+        const auto prev_ref = linear_luma(reference[f - 1]), prev_test = linear_luma(test[f - 1]);
+        double sum = 0;
+        for (std::size_t i = 0; i < ref_y.size(); ++i) sum += std::abs((test_y[i] - prev_test[i]) - (ref_y[i] - prev_ref[i]));
+        results[f].temporal = sum / double(ref_y.size());
+    };
+    const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
+    const std::size_t workers = std::min<std::size_t>(count, options.threads == 0 ? hw : options.threads);
+    if (workers <= 1) {
+        for (std::size_t f = 0; f < count; ++f) score(f);
+    } else {
+        std::atomic<std::size_t> next{0};
+        std::vector<std::jthread> pool;
+        pool.reserve(workers);
+        for (std::size_t t = 0; t < workers; ++t)
+            pool.emplace_back([&] {
+                for (std::size_t f = next.fetch_add(1); f < count; f = next.fetch_add(1)) score(f);
+            });
+    }
+
     SequenceComparison s;
     s.ssim_worst_tile = 1;
-    std::vector<float> prev_ref, prev_test;
-    for (std::size_t f = 0; f < reference.size(); ++f) {
-        auto c = compare_images(reference[f], test[f], options);
+    for (std::size_t f = 0; f < count; ++f) {
+        auto& c = *results[f].cmp;
         if (!c) return make_error(c.error().code, std::format("frame {}: {}", f, c.error().message));
+        if (!results[f].temporal_error.empty()) return make_error(ErrorCode::InvalidArgument, results[f].temporal_error);
         s.flip_mean += c->flip_mean;
         if (c->flip_mean > s.flip_worst_frame || f == 0) {
             s.flip_worst_frame = c->flip_mean;
@@ -239,21 +286,10 @@ Result<SequenceComparison> compare_sequences(std::span<const Image> reference, s
         }
         s.flip_worst_tile = std::max(s.flip_worst_tile, c->flip_worst_tile);
         s.ssim_worst_tile = std::min(s.ssim_worst_tile, c->ssim_worst_tile);
-        auto ref_y = linear_luma(reference[f]), test_y = linear_luma(test[f]);
-        if (f > 0) {
-            if (prev_ref.size() != ref_y.size())
-                return make_error(ErrorCode::InvalidArgument, std::format("frame {} has a different size from frame {}", f, f - 1));
-            double sum = 0;
-            for (std::size_t i = 0; i < ref_y.size(); ++i)
-                sum += std::abs((test_y[i] - prev_test[i]) - (ref_y[i] - prev_ref[i]));
-            const double t = sum / double(ref_y.size());
-            if (t > s.temporal_error) {
-                s.temporal_error = t;
-                s.temporal_worst_frame = f;
-            }
+        if (f > 0 && results[f].temporal > s.temporal_error) {
+            s.temporal_error = results[f].temporal;
+            s.temporal_worst_frame = f;
         }
-        prev_ref = std::move(ref_y);
-        prev_test = std::move(test_y);
         s.frames.push_back(std::move(*c));
     }
     s.flip_mean /= double(s.frames.size());

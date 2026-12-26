@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include <string>
 
 using namespace gamut;
 using namespace gamut::render;
@@ -158,4 +159,39 @@ TEST_CASE("comparison rejects mismatched inputs") {
     std::vector<Image> one{scene(32, 32)}, two{scene(32, 32), scene(32, 32)};
     CHECK_FALSE(compare_sequences(one, two).ok());
     CHECK(pixels_per_degree(0.7f, 3840.0f, 0.7f) == doctest::Approx(67.02).epsilon(0.01));
+}
+
+TEST_CASE("sequence results do not depend on the thread count") {
+    std::vector<Image> ref, test;
+    for (int f = 0; f < 7; ++f) {
+        ref.push_back(scene(96, 64, 0.3f * float(f)));
+        test.push_back(noisy(ref.back(), 3 + f, std::uint32_t(f + 1)));
+    }
+    CompareOptions one;
+    one.threads = 1;
+    one.keep_maps = true;
+    CompareOptions many = one;
+    many.threads = 4;
+    auto a = compare_sequences(ref, test, one);
+    auto b = compare_sequences(ref, test, many);
+    REQUIRE(a.ok());
+    REQUIRE(b.ok());
+    CHECK(a->flip_mean == b->flip_mean);
+    CHECK(a->worst_frame == b->worst_frame);
+    CHECK(a->flip_worst_tile == b->flip_worst_tile);
+    CHECK(a->ssim_worst_tile == b->ssim_worst_tile);
+    CHECK(a->temporal_error == b->temporal_error);
+    CHECK(a->temporal_worst_frame == b->temporal_worst_frame);
+    REQUIRE(a->frames.size() == b->frames.size());
+    for (std::size_t f = 0; f < a->frames.size(); ++f) {
+        CHECK(a->frames[f].ssim == b->frames[f].ssim);
+        CHECK(a->frames[f].flip_p95 == b->frames[f].flip_p95);
+        CHECK(a->frames[f].flip_map == b->frames[f].flip_map);
+    }
+
+    // A frame of the wrong size is still reported by number with many threads.
+    test[4] = scene(95, 64);
+    auto bad = compare_sequences(ref, test, many);
+    REQUIRE_FALSE(bad.ok());
+    CHECK(bad.error().message.find("frame 4") != std::string::npos);
 }

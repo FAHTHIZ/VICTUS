@@ -28,6 +28,9 @@ struct CompareOptions {
     std::uint32_t tile{64};     // pooling tile size in pixels (clamped to the image)
     float visible_flip{0.1f};   // a pixel whose FLIP error exceeds this counts as a visible difference
     bool keep_maps{false};      // keep the per-pixel FLIP map (for heatmaps)
+    // Worker threads: 0 = one per hardware thread, 1 = run on the calling thread only. Frames are
+    // scored in parallel and SSIM runs beside FLIP; results are identical for any thread count.
+    std::uint32_t threads{0};
 };
 
 struct ImageComparison {

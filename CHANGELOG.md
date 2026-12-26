@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- `gamut compare` scores frames in parallel (about twice as fast on two cores, more on wider machines) with identical results; `--threads` sets the count (ADR-1224).
 - `gamut merge`: vectors merge axis by axis, so moving an object along x on one branch and along y on another no longer conflicts; rotations still merge whole (ADR-1223).
 - Curve Editor: copied keys go through the system clipboard, so they paste into a curve open in another Studio window (ADR-1222).
 - UI Editor: with several elements selected, handles on their combined box resize them together (each keeps its share), and Anchors pins them all at once, each as one undo step (ADR-1221).

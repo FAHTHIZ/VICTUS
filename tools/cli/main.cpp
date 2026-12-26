@@ -2645,6 +2645,7 @@ int cmd_compare(const std::vector<std::string>& a) {
         .option("json", "write all metrics as JSON to this file")
         .option("ppd", "viewing condition in pixels per degree (default: FLIP's 67, 0.7 m from a 4K 0.7 m monitor)", "0")
         .option("tile", "pooling tile size in pixels", "64")
+        .option("threads", "worker threads (0 = all cores, 1 = single-threaded); results do not depend on it", "0")
         .option("max-flip", "fail (exit 4) if a frame's mean FLIP is above this")
         .option("max-tile-flip", "fail if any tile's mean FLIP is above this")
         .option("min-ssim", "fail if a frame's SSIM is below this")
@@ -2668,6 +2669,7 @@ int cmd_compare(const std::vector<std::string>& a) {
     co.pixels_per_degree = static_cast<float>(p.get_number("ppd", 0));
     co.tile = static_cast<std::uint32_t>(std::max(8.0, p.get_number("tile", 64)));
     co.keep_maps = p.has("heatmap");
+    co.threads = static_cast<std::uint32_t>(std::clamp(p.get_number("threads", 0), 0.0, 256.0));
     auto r = render::compare_sequences(ri, ti, co);
     if (!r) return error(r.error().message);
     for (std::size_t i = 0; i < r->frames.size(); ++i) {
