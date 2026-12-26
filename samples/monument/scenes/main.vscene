@@ -1,0 +1,1459 @@
+{
+  "format": "gamut.scene",
+  "version": 1,
+  "name": "Monument",
+  "entities": [
+    {
+      "uuid": "2faca5dc-af8f-579f-a212-4b9f2dddb205",
+      "name": "Main Camera",
+      "components": {
+        "Camera": {
+          "projection": "perspective",
+          "fov_y": 42,
+          "ortho_height": 10,
+          "near": 0.1,
+          "far": 900,
+          "primary": true
+        },
+        "Transform": {
+          "position": [
+            -3.2,
+            1.35,
+            19.5
+          ],
+          "rotation": [
+            0.056518,
+            -0.0783329,
+            0.0044481,
+            0.995314
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "d6acb2b8-cfff-5156-80c5-ba623e85d39e",
+      "name": "Sun",
+      "components": {
+        "Light": {
+          "type": "directional",
+          "color": [
+            1.0,
+            0.72,
+            0.46,
+            1
+          ],
+          "intensity": 5.5,
+          "range": 10.0,
+          "shadows": true
+        },
+        "Transform": {
+          "position": [
+            0,
+            30,
+            0
+          ],
+          "rotation": [
+            0.010601,
+            0.9829709,
+            0.0601211,
+            -0.1733243
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "c1887633-af58-588b-93a2-ad209a74c3f4",
+      "name": "Sky Fill",
+      "components": {
+        "Light": {
+          "type": "directional",
+          "color": [
+            0.45,
+            0.58,
+            0.85,
+            1
+          ],
+          "intensity": 0.35,
+          "range": 10.0,
+          "shadows": false
+        },
+        "Transform": {
+          "position": [
+            0,
+            30,
+            0
+          ],
+          "rotation": [
+            -0.4161977,
+            0.1573787,
+            0.0733869,
+            0.8925389
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "d830c222-2af3-52ed-bd33-06e83d7a0356",
+      "name": "Environment",
+      "components": {
+        "Environment": {
+          "sky_zenith": [
+            0.16,
+            0.27,
+            0.52,
+            1
+          ],
+          "sky_horizon": [
+            0.98,
+            0.66,
+            0.42,
+            1
+          ],
+          "ground": [
+            0.12,
+            0.1,
+            0.09,
+            1
+          ],
+          "ambient_intensity": 0.55,
+          "draw_sky": true,
+          "clear_color": [
+            0.02,
+            0.02,
+            0.025,
+            1
+          ],
+          "physical_sky": true,
+          "atmosphere_density": 1.3,
+          "atmosphere_haze": 0.6,
+          "atmosphere_intensity": 1.0,
+          "atmosphere_tints_sun": true,
+          "clouds": true,
+          "cloud_coverage": 0.48,
+          "cloud_density": 0.6,
+          "cloud_bottom": 1600,
+          "cloud_thickness": 1800,
+          "cloud_size": 1.2,
+          "cloud_detail": 0.6,
+          "cloud_sun": 1.2,
+          "cloud_ambient": 0.7,
+          "cloud_anisotropy": 0.65,
+          "cloud_shadows": true,
+          "cloud_distance": 30000,
+          "tonemapper": "agx",
+          "exposure": 1.0,
+          "exposure_compensation": 0.2,
+          "auto_exposure": false,
+          "saturation": 1.05,
+          "contrast": 1.05,
+          "vignette": 0.22,
+          "bloom_intensity": 0.05,
+          "bloom_threshold": 1.0,
+          "film_grain": 0.02,
+          "chromatic_aberration": 0.0,
+          "ao_intensity": 1.0,
+          "ao_radius": 0.8,
+          "shadow_distance": 120,
+          "fog": "exponential",
+          "fog_density": 0.0035,
+          "fog_color": [
+            0.92,
+            0.66,
+            0.5,
+            1
+          ],
+          "fog_from_sky": true,
+          "volumetric_fog": true,
+          "volumetric_density": 0.012,
+          "volumetric_height": 0.0,
+          "volumetric_falloff": 0.12,
+          "volumetric_anisotropy": 0.75,
+          "volumetric_distance": 120,
+          "volumetric_sun": 1.4,
+          "volumetric_noise": 0.35,
+          "volumetric_noise_scale": 0.08,
+          "volumetric_temporal": true
+        }
+      }
+    },
+    {
+      "uuid": "0a68c3d9-6927-55d4-9f7d-e6d2f9b4daa6",
+      "name": "Plinth",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "cube",
+          "material": "684ae3e9-11fe-5524-a64c-8ead9f22a36e"
+        },
+        "Transform": {
+          "position": [
+            0,
+            0.35,
+            0
+          ],
+          "rotation": [
+            0.0,
+            -0.190809,
+            0.0,
+            0.9816272
+          ],
+          "scale": [
+            3.6,
+            1.1,
+            1.8
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "bf32a9a6-483d-56e8-99f9-0540fb2f3dc0",
+      "name": "Plinth Step",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "cube",
+          "material": "684ae3e9-11fe-5524-a64c-8ead9f22a36e"
+        },
+        "Transform": {
+          "position": [
+            0,
+            -0.05,
+            0
+          ],
+          "rotation": [
+            0.0,
+            -0.190809,
+            0.0,
+            0.9816272
+          ],
+          "scale": [
+            4.6,
+            0.5,
+            2.6
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "7ecde712-34ac-57bc-81c4-c56460ed1793",
+      "name": "Gamut Sculpture",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "mesh": "699854b7-6432-5cb9-a14d-0f8b2c72e199",
+          "mesh_index": 0,
+          "material": "4cdd6efe-a13c-5b71-9009-cf2025d7f7bc"
+        },
+        "Transform": {
+          "position": [
+            0,
+            5.55,
+            0
+          ],
+          "rotation": [
+            0.0,
+            -0.190809,
+            0.0,
+            0.9816272
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "51210a35-b9b7-5cf9-a99a-24c2e1c546b6",
+      "name": "Sculpture Probe",
+      "components": {
+        "ReflectionProbe": {
+          "size": [
+            40,
+            20,
+            40
+          ],
+          "intensity": 1,
+          "resolution": 128
+        },
+        "Transform": {
+          "position": [
+            0,
+            5,
+            6
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "bbca756d-c276-5e81-874d-dfae28dd0bbb",
+      "name": "Lake",
+      "components": {
+        "Water": {
+          "size": [
+            260,
+            260
+          ],
+          "shallow_color": [
+            0.55,
+            0.62,
+            0.6,
+            1
+          ],
+          "deep_color": [
+            0.02,
+            0.05,
+            0.07,
+            1
+          ],
+          "clarity": 2.5,
+          "wave_height": 0.03,
+          "wavelength": 3.0,
+          "wave_direction": 40,
+          "steepness": 0.2,
+          "wave_speed": 0.6,
+          "foam": 0.15,
+          "refraction": 0.02,
+          "roughness": 0.03,
+          "resolution": 256
+        },
+        "Transform": {
+          "position": [
+            0,
+            0.0,
+            -30
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "8407c1e7-c200-5f69-90b5-66d5e6cc886a",
+      "name": "Lakebed",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": false,
+          "visible": true,
+          "primitive": "plane",
+          "material": "8aa97b1d-ca7c-5af2-8f54-98423f1b5df9"
+        },
+        "Transform": {
+          "position": [
+            0,
+            -1.2,
+            -30
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            300,
+            1,
+            300
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "33b821d7-8c93-5ede-9e5c-37fe20ef0375",
+      "name": "Jetty",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "cube",
+          "material": "d3648650-a121-5be8-81f7-7c0408de7878"
+        },
+        "Transform": {
+          "position": [
+            -2.2,
+            0.12,
+            16.5
+          ],
+          "rotation": [
+            0.0,
+            -0.0261769,
+            0.0,
+            0.9996573
+          ],
+          "scale": [
+            2.6,
+            0.3,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "c8b36861-0e70-5481-ae21-c36cc6bf3dd5",
+      "name": "Jetty",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "cube",
+          "material": "d3648650-a121-5be8-81f7-7c0408de7878"
+        },
+        "Transform": {
+          "position": [
+            -2.2,
+            0.12,
+            14.45
+          ],
+          "rotation": [
+            0.0,
+            -0.0261769,
+            0.0,
+            0.9996573
+          ],
+          "scale": [
+            2.6,
+            0.3,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "89954460-1593-50ad-89cf-797668be7471",
+      "name": "Jetty",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "cube",
+          "material": "d3648650-a121-5be8-81f7-7c0408de7878"
+        },
+        "Transform": {
+          "position": [
+            -2.2,
+            0.12,
+            12.4
+          ],
+          "rotation": [
+            0.0,
+            -0.0261769,
+            0.0,
+            0.9996573
+          ],
+          "scale": [
+            2.6,
+            0.3,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "c7d5ef75-ba89-512f-bb57-7edf2ea563cf",
+      "name": "Jetty",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "cube",
+          "material": "d3648650-a121-5be8-81f7-7c0408de7878"
+        },
+        "Transform": {
+          "position": [
+            -2.2,
+            0.12,
+            10.35
+          ],
+          "rotation": [
+            0.0,
+            -0.0261769,
+            0.0,
+            0.9996573
+          ],
+          "scale": [
+            2.6,
+            0.3,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "0fb8b710-4e84-59c1-8af7-467884002377",
+      "name": "Jetty",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "cube",
+          "material": "d3648650-a121-5be8-81f7-7c0408de7878"
+        },
+        "Transform": {
+          "position": [
+            -2.2,
+            0.12,
+            8.3
+          ],
+          "rotation": [
+            0.0,
+            -0.0261769,
+            0.0,
+            0.9996573
+          ],
+          "scale": [
+            2.6,
+            0.3,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "e940cbe9-b9a4-5867-8fab-355c11c2a51d",
+      "name": "Jetty",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "cube",
+          "material": "d3648650-a121-5be8-81f7-7c0408de7878"
+        },
+        "Transform": {
+          "position": [
+            -2.2,
+            0.12,
+            6.25
+          ],
+          "rotation": [
+            0.0,
+            -0.0261769,
+            0.0,
+            0.9996573
+          ],
+          "scale": [
+            2.6,
+            0.3,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "40a227a4-92aa-57cf-9ed0-b9b2ca99dff2",
+      "name": "Jetty",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "cube",
+          "material": "d3648650-a121-5be8-81f7-7c0408de7878"
+        },
+        "Transform": {
+          "position": [
+            -2.2,
+            0.12,
+            4.2
+          ],
+          "rotation": [
+            0.0,
+            -0.0261769,
+            0.0,
+            0.9996573
+          ],
+          "scale": [
+            2.6,
+            0.3,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "3c465005-78f0-599d-80bf-21f686ee6a9e",
+      "name": "Jetty Shore",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "cube",
+          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+        },
+        "Transform": {
+          "position": [
+            -2.0,
+            0.05,
+            23
+          ],
+          "rotation": [
+            0.0,
+            -0.0261769,
+            0.0,
+            0.9996573
+          ],
+          "scale": [
+            16,
+            0.6,
+            6
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "8367f16e-fcc3-583f-bbf1-c661b78b2a7f",
+      "name": "Ridge",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "sphere",
+          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+        },
+        "Transform": {
+          "position": [
+            -117.9985,
+            -16.3647,
+            -163.0836
+          ],
+          "rotation": [
+            0.0,
+            0.6499429,
+            0.0,
+            0.7599831
+          ],
+          "scale": [
+            77.5172,
+            43.0651,
+            55.9846
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "dbcd5a2e-4e15-5ae9-9c94-dee454313e2e",
+      "name": "Ridge",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "sphere",
+          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+        },
+        "Transform": {
+          "position": [
+            -93.1973,
+            -9.924,
+            -163.7934
+          ],
+          "rotation": [
+            0.0,
+            0.5325644,
+            0.0,
+            -0.8463895
+          ],
+          "scale": [
+            47.0085,
+            26.1158,
+            33.9506
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "bde21f14-dabd-5ae0-88e8-689ef218881c",
+      "name": "Ridge",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "sphere",
+          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+        },
+        "Transform": {
+          "position": [
+            -55.2469,
+            -12.4134,
+            -175.962
+          ],
+          "rotation": [
+            0.0,
+            0.7673511,
+            0.0,
+            0.6412272
+          ],
+          "scale": [
+            58.8001,
+            32.6667,
+            42.4667
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "363bcc0a-79f3-507b-b3ee-b7fc2c77d67d",
+      "name": "Ridge",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "sphere",
+          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+        },
+        "Transform": {
+          "position": [
+            -33.9221,
+            -14.098,
+            -176.6477
+          ],
+          "rotation": [
+            0.0,
+            0.98591,
+            0.0,
+            -0.1672768
+          ],
+          "scale": [
+            66.7801,
+            37.1001,
+            48.2301
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "a3e84c8d-d5c1-5762-a351-f2ded8604f5f",
+      "name": "Ridge",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "sphere",
+          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+        },
+        "Transform": {
+          "position": [
+            7.928,
+            -15.0814,
+            -166.2201
+          ],
+          "rotation": [
+            0.0,
+            0.0346758,
+            0.0,
+            -0.9993986
+          ],
+          "scale": [
+            71.4383,
+            39.6879,
+            51.5943
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "c09e287f-83e1-5392-8b21-b4db7e64f2fa",
+      "name": "Ridge",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "sphere",
+          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+        },
+        "Transform": {
+          "position": [
+            25.4449,
+            -15.0008,
+            -185.1936
+          ],
+          "rotation": [
+            0.0,
+            0.1376098,
+            0.0,
+            0.9904865
+          ],
+          "scale": [
+            71.0566,
+            39.4759,
+            51.3186
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "89c10e49-5769-5950-93c3-3af8fe56d2d0",
+      "name": "Ridge",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "sphere",
+          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+        },
+        "Transform": {
+          "position": [
+            52.5709,
+            -13.7775,
+            -174.5533
+          ],
+          "rotation": [
+            0.0,
+            0.2572981,
+            0.0,
+            -0.9663321
+          ],
+          "scale": [
+            65.2618,
+            36.2565,
+            47.1335
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "81a6eb0a-47d7-528e-8145-3f3b70d85705",
+      "name": "Ridge",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "sphere",
+          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+        },
+        "Transform": {
+          "position": [
+            92.0676,
+            -14.0339,
+            -174.5765
+          ],
+          "rotation": [
+            0.0,
+            0.7015648,
+            0.0,
+            0.7126056
+          ],
+          "scale": [
+            66.4762,
+            36.9312,
+            48.0106
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "28b9b480-c045-5e6a-a59d-fc9fb9383ca1",
+      "name": "Ridge",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "primitive": "sphere",
+          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+        },
+        "Transform": {
+          "position": [
+            112.1887,
+            -15.6654,
+            -184.2279
+          ],
+          "rotation": [
+            0.0,
+            0.5893262,
+            0.0,
+            0.8078952
+          ],
+          "scale": [
+            74.2045,
+            41.2247,
+            53.5921
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "178a0c9b-1300-573a-9eea-b8a5cedc559d",
+      "name": "Lake Rock",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "mesh": "1b22adf5-d2c6-5989-ae39-9d052b00512a",
+          "mesh_index": 0
+        },
+        "Transform": {
+          "position": [
+            24.8689,
+            -0.4,
+            -59.8133
+          ],
+          "rotation": [
+            0.0,
+            0.4664329,
+            0.0,
+            0.8845566
+          ],
+          "scale": [
+            7.1502,
+            5.7202,
+            7.1502
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "7e2f6933-0186-57a8-99af-c7f0921ecd9a",
+      "name": "Lake Rock",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "mesh": "6372acd0-6fd9-5024-b443-47df66576f19",
+          "mesh_index": 0
+        },
+        "Transform": {
+          "position": [
+            -22.4224,
+            -0.4,
+            -15.9834
+          ],
+          "rotation": [
+            0.0,
+            0.4619492,
+            0.0,
+            -0.8869064
+          ],
+          "scale": [
+            5.549,
+            4.4392,
+            5.549
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "aa0e5dc6-2b8b-51a4-9f61-628d435d5938",
+      "name": "Lake Rock",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "mesh": "8a37e213-d808-5999-8889-edf12eef010d",
+          "mesh_index": 0
+        },
+        "Transform": {
+          "position": [
+            31.3532,
+            -0.4,
+            -22.9115
+          ],
+          "rotation": [
+            0.0,
+            0.9916579,
+            0.0,
+            -0.1288975
+          ],
+          "scale": [
+            3.4575,
+            2.766,
+            3.4575
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "fad0e59a-a882-5bcf-8119-4646eb74910d",
+      "name": "Lake Rock",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "mesh": "1b22adf5-d2c6-5989-ae39-9d052b00512a",
+          "mesh_index": 0
+        },
+        "Transform": {
+          "position": [
+            -28.1865,
+            -0.4,
+            -16.433
+          ],
+          "rotation": [
+            0.0,
+            0.9528039,
+            0.0,
+            -0.3035863
+          ],
+          "scale": [
+            4.8063,
+            3.8451,
+            4.8063
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "ac8df8bf-e719-573f-b208-cae620c57636",
+      "name": "Lake Rock",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "mesh": "6372acd0-6fd9-5024-b443-47df66576f19",
+          "mesh_index": 0
+        },
+        "Transform": {
+          "position": [
+            17.422,
+            -0.4,
+            -40.6184
+          ],
+          "rotation": [
+            0.0,
+            0.4545495,
+            0.0,
+            0.8907215
+          ],
+          "scale": [
+            4.6152,
+            3.6921,
+            4.6152
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "1dbb0ea8-d8ae-5e36-bd40-baf3f5d72e51",
+      "name": "Lake Rock",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "mesh": "8a37e213-d808-5999-8889-edf12eef010d",
+          "mesh_index": 0
+        },
+        "Transform": {
+          "position": [
+            -35.5921,
+            -0.4,
+            -41.0277
+          ],
+          "rotation": [
+            0.0,
+            0.960301,
+            0.0,
+            -0.278966
+          ],
+          "scale": [
+            7.8937,
+            6.315,
+            7.8937
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "b1c58a87-a3b6-5694-8850-02cdbd8eff7c",
+      "name": "Shore Rock",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "mesh": "6372acd0-6fd9-5024-b443-47df66576f19",
+          "mesh_index": 0
+        },
+        "Transform": {
+          "position": [
+            -7.5,
+            0.0,
+            19.5
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            1.6,
+            1.6,
+            1.6
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "6aefa934-bb33-5550-a09b-13ed748c930d",
+      "name": "Shore Rock",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "mesh": "1b22adf5-d2c6-5989-ae39-9d052b00512a",
+          "mesh_index": 0
+        },
+        "Transform": {
+          "position": [
+            3.5,
+            0.0,
+            21
+          ],
+          "rotation": [
+            0.0,
+            0.3420201,
+            0.0,
+            0.9396926
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "65142384-d7b2-5532-acba-c5fc0fc9e590",
+      "name": "Shore Rock",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "mesh": "6372acd0-6fd9-5024-b443-47df66576f19",
+          "mesh_index": 0
+        },
+        "Transform": {
+          "position": [
+            -9.5,
+            0.0,
+            15.5
+          ],
+          "rotation": [
+            0.0,
+            0.6427876,
+            0.0,
+            0.7660444
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "037a902b-5eea-58f5-ae29-221282b041ae",
+      "name": "Shore Rock",
+      "components": {
+        "MeshRenderer": {
+          "base_color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "cast_shadows": true,
+          "visible": true,
+          "mesh": "1b22adf5-d2c6-5989-ae39-9d052b00512a",
+          "mesh_index": 0
+        },
+        "Transform": {
+          "position": [
+            5.5,
+            0.0,
+            17.5
+          ],
+          "rotation": [
+            0.0,
+            0.8660254,
+            0.0,
+            0.5
+          ],
+          "scale": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        }
+      }
+    }
+  ]
+}
