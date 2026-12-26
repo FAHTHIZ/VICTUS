@@ -9,6 +9,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- UI Editor: with several elements selected, handles on their combined box resize them together (each keeps its share), and Anchors pins them all at once, each as one undo step (ADR-1221).
+- Sequencer: pasted keys go to the track with the same type, target and property, so copying between sequences whose tracks are in another order no longer puts keys on the wrong object (ADR-1220).
 - Data Table Editor: Shift-click selects a range of cells (or click a row number or column header), Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste it as tab-separated text that spreadsheets read and write, one value fills a range, and Delete clears it (ADR-1219).
 - Curve Editor: select several keys (Shift-click, box drag, Ctrl+A), move them together as one undo step, delete them, copy and paste them with Ctrl+C / Ctrl+V, and snap dragged keys to the grid (ADR-1218).
 - Studio: the project check and lighting bakes can be cancelled from the background tasks list (ADR-1217).

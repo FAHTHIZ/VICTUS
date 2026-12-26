@@ -12187,3 +12187,23 @@ stop inside the baker would free it sooner.
 
 **Consequences:** Pasted cells are checked like typed ones: invalid values are kept and shown in red, and saving waits until they are fixed. Formulas stay out of scope; cells are values, and computed numbers belong in scripts.
 
+### ADR-1220: Sequencer paste matches tracks by what they animate
+
+**Status:** Accepted
+
+**Context:** The key clipboard (ADR-0480, ADR-0990) pasted each copied track onto the track at the same index if its type matched. Between two sequences, or after tracks were reordered, the door's keys could land on the lamp.
+
+**Decision:** When several tracks are pasted, each copied track goes to an unused track of the same type with the same target and, for property tracks, the same component and property. If more than one track matches, the one at the copied index wins. If none matches, the track at the copied index is still used when its type is compatible, so pasting into a sequence with unnamed targets works as before. A single copied track still pastes onto the selected track when it is compatible.
+
+**Consequences:** Reordered tracks keep their keys. A copied track whose target has no track in the destination (and whose index holds an incompatible track) is skipped, as before.
+
+### ADR-1221: Resizing and anchoring several UI elements together
+
+**Status:** Accepted
+
+**Context:** The UI Editor could move, align, distribute and match the size of a selection (ADR-0272), but its resize handles and anchor presets worked on one element. Scaling a row of buttons, or pinning a whole HUD corner to the top left, meant doing each element by hand.
+
+**Decision:** With two or more elements selected, the canvas draws one box around the ones that can move (not placed by a layout, and not inside another selected element) with eight handles. Dragging a handle maps every element from the old box to the new one, so each keeps its place and share of the group; grid snapping (Alt to skip) applies to the box edges. Escape restores the start, and releasing records one undo step. The Anchors popup applies the chosen preset to every selected element, each staying where it is. `resize_ui_elements`, `ui_elements_bounds` and a span overload of `apply_ui_anchor_preset` do the same without a mouse.
+
+**Consequences:** Layout-placed elements count for nothing in a group resize; their layout decides their size. A group with zero width or height keeps that side's offsets instead of dividing by zero.
+
