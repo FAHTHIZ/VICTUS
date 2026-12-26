@@ -649,6 +649,28 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
             for (const std::string& locale : locales) {
                 if (locale == base) continue;
                 const gameui::StringTable* t = loc->table(locale);
+                // Placeholders (ADR-1174): a translation without the source's {name} loses that
+                // value, and one the source does not have is shown to players as typed.
+                if (const auto bad = gameui::placeholder_mismatches(*def, *t); !bad.empty()) {
+                    auto names = [](const std::vector<std::string>& v) {
+                        std::string s;
+                        for (const std::string& n : v) s += (s.empty() ? "{" : ", {") + n + "}";
+                        return s;
+                    };
+                    std::string list;
+                    for (std::size_t i = 0; i < bad.size() && i < 5; ++i) {
+                        list += (i ? "; " : "") + bad[i].key;
+                        if (!bad[i].missing.empty()) list += " lacks " + names(bad[i].missing);
+                        if (!bad[i].extra.empty()) list += std::string(bad[i].missing.empty() ? "" : " and") + " adds " + names(bad[i].extra);
+                    }
+                    if (bad.size() > 5) list += std::format("; and {} more", bad.size() - 5);
+                    const std::string file = "localization/" + locale + ".vstrings";
+                    sink.add(Severity::Warning, Category::Localization, file,
+                             std::format("{}: {} {} different placeholders from {} ({})", file, bad.size(),
+                                         bad.size() == 1 ? "translation has" : "translations have", def_file, list),
+                             "Use the same {name} placeholders as the source text; an unknown one is shown to players as typed, "
+                             "and write {{ and }} for literal braces.");
+                }
                 std::vector<std::string> missing;
                 for (const std::string& k : wanted)
                     if (!t->has_message(k)) missing.push_back(k);

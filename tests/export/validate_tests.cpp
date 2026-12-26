@@ -463,6 +463,29 @@ TEST_CASE("validate: localization keys must be in the default locale, other loca
     CHECK(unused->category == player::Category::Localization);
 }
 
+TEST_CASE("validate: translations with different placeholders are reported (ADR-1174)") {
+    TempDir tmp("gamut_validate_loc_ph");
+    const fs::Path dir = tmp.path / "game";
+    auto created = project::Project::create(dir, "Loc", "3d");
+    REQUIRE(created.ok());
+    const fs::Path assets = dir / "assets";
+    REQUIRE(fs::write_text_atomic(assets / "localization" / "en.vstrings",
+                                  R"({"strings": {"hi": "Hi {name}", "coins": {"one": "a coin", "other": "{count} coins"}}})")
+                .ok());
+    REQUIRE(fs::write_text_atomic(assets / "localization" / "fr.vstrings",
+                                  R"({"strings": {"hi": "Salut {nom}", "coins": {"one": "{count} pièce", "other": "{count} pièces"}}})")
+                .ok());
+    auto r = player::validate_project(*created);
+    REQUIRE(r.ok());
+    for (const auto& d : r->diagnostics) MESSAGE(d.line());
+    const auto* ph = find(*r, "localization/fr.vstrings: 1 translation has different placeholders from localization/en.vstrings "
+                              "(hi lacks {name} and adds {nom})");
+    REQUIRE(ph);
+    CHECK(ph->severity == player::Severity::Warning);
+    CHECK(ph->category == player::Category::Localization);
+    CHECK_FALSE(find(*r, "coins lacks"));
+}
+
 TEST_CASE("validate: localization_references lists literal keys; message_keys groups plural forms") {
     const auto refs = script::localization_references(R"lua(
         loc.text("a.b") loc.text( 'c', { n = 1 }) loc.plural("coins", n) loc.ordinal("place", 2)

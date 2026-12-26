@@ -423,3 +423,24 @@ TEST_CASE("strings xliff: inline codes that stand for placeholders are kept (ADR
     CHECK(value(*v20, "a") == "{count} pièces");
     CHECK(value(*v20, "b") == "{who} gagne");
 }
+
+TEST_CASE("localization: placeholder_mismatches compares {name} placeholders with the source (ADR-1174)") {
+    CHECK(text_placeholders("Hi {name}, {count} new {{not}} {name}") == std::vector<std::string>{"count", "name"});
+    CHECK(text_placeholders("{{}} and { open").empty());
+    CHECK(text_placeholders("{}") == std::vector<std::string>{""});
+    const StringTable en = table(R"({"strings": {"hi": "Hi {name}", "ok": "OK {a}{b}", "same": "{x}", "only": "{y}",
+        "coins": {"one": "a coin", "other": "{count} coins"}, "lives": {"one": "{count} life", "other": "{count} lives"}}})");
+    const StringTable de = table(R"({"strings": {"hi": "Hallo {nmae}", "ok": "OK {b}", "same": "{x} {x}",
+        "coins": {"one": "{count} Münze", "other": "{count} Münzen"}, "lives": {"one": "ein Leben", "other": "Leben"}, "extra": "{z}"}})");
+    const auto bad = placeholder_mismatches(en, de);
+    REQUIRE(bad.size() == 3);
+    CHECK(bad[0].key == "hi");
+    CHECK(bad[0].missing == std::vector<std::string>{"name"});
+    CHECK(bad[0].extra == std::vector<std::string>{"nmae"});
+    CHECK(bad[1].key == "lives"); // no form of the translation has {count}
+    CHECK(bad[1].missing == std::vector<std::string>{"count"});
+    CHECK(bad[1].extra.empty());
+    CHECK(bad[2].key == "ok");
+    CHECK(bad[2].missing == std::vector<std::string>{"a"});
+    CHECK(placeholder_mismatches(en, en).empty());
+}

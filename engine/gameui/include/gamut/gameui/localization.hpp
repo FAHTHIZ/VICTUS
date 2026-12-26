@@ -110,6 +110,19 @@ private:
 // A new, empty table document with display `name` (may be empty).
 [[nodiscard]] std::string new_table_document(std::string_view name);
 
+// Placeholder checks (ADR-1174), for `gamut check`. text_placeholders gives the `{name}`
+// placeholders format_text would fill in `pattern`, sorted and unique ("{{" and "}}" are literal
+// braces, and a '{' with no closing '}' is text).
+[[nodiscard]] std::vector<std::string> text_placeholders(std::string_view pattern);
+struct PlaceholderMismatch {
+    std::string key;                  // message key ("coins" for a plural message)
+    std::vector<std::string> missing; // in the source text but in no form of the translation
+    std::vector<std::string> extra;   // in the translation but not the source: shown as typed
+};
+// Messages both tables define whose placeholders differ, in key order. A plural message is
+// compared as the union of its forms' placeholders, so a form may spell a number out ("one").
+[[nodiscard]] std::vector<PlaceholderMismatch> placeholder_mismatches(const StringTable& source, const StringTable& translation);
+
 // Unused string keys (ADR-1169), for `gamut check`. Returns the `keys` (message keys, as
 // StringTable::message_keys gives them) that no source in `sources` mentions, in their order.
 // A source mentions a key when it holds the key as a quoted string ("menu.start" or 'menu.start',

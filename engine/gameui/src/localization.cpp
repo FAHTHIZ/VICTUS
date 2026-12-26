@@ -9,6 +9,7 @@
 #include <unordered_set>
 #include <cmath>
 #include <format>
+#include <iterator>
 
 namespace gamut::gameui {
 
@@ -321,6 +322,61 @@ Result<std::string> set_table_note(std::string_view table_json, std::string_view
         if (notes.empty()) root.as_object().erase(member(root.as_object(), "notes"));
     }
     return json::stringify(root) + "\n";
+}
+
+std::vector<std::string> text_placeholders(std::string_view pattern) {
+    std::vector<std::string> out;
+    for (std::size_t i = 0; i < pattern.size(); ++i) {
+        const char c = pattern[i];
+        if ((c == '{' || c == '}') && i + 1 < pattern.size() && pattern[i + 1] == c) {
+            ++i;
+            continue;
+        }
+        if (c != '{') continue;
+        const std::size_t close = pattern.find('}', i + 1);
+        if (close == std::string_view::npos) break;
+        out.emplace_back(pattern.substr(i + 1, close - i - 1));
+        i = close;
+    }
+    std::ranges::sort(out);
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+namespace {
+
+// The placeholders of every form of `message` in `t`: the key itself and its plural forms.
+std::vector<std::string> message_placeholders(const StringTable& t, const std::vector<std::string>& keys, std::string_view message) {
+    std::vector<std::string> out;
+    auto add = [&](const std::string& k) {
+        for (std::string& p : text_placeholders(*t.find(k))) out.push_back(std::move(p));
+    };
+    const auto first = std::ranges::lower_bound(keys, message);
+    for (auto it = first; it != keys.end() && it->starts_with(message); ++it) {
+        if (it->size() == message.size()) add(*it);
+        else if ((*it)[message.size()] == '.' && is_plural_suffix(std::string_view(*it).substr(message.size() + 1))) add(*it);
+    }
+    std::ranges::sort(out);
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+} // namespace
+
+std::vector<PlaceholderMismatch> placeholder_mismatches(const StringTable& source, const StringTable& translation) {
+    std::vector<PlaceholderMismatch> out;
+    const std::vector<std::string> skeys = source.keys(), tkeys = translation.keys();
+    for (const std::string& m : source.message_keys()) {
+        if (!translation.has_message(m)) continue;
+        const std::vector<std::string> a = message_placeholders(source, skeys, m);
+        const std::vector<std::string> b = message_placeholders(translation, tkeys, m);
+        if (a == b) continue;
+        PlaceholderMismatch mm{m, {}, {}};
+        std::ranges::set_difference(a, b, std::back_inserter(mm.missing));
+        std::ranges::set_difference(b, a, std::back_inserter(mm.extra));
+        out.push_back(std::move(mm));
+    }
+    return out;
 }
 
 Result<std::string> rename_table_key(std::string_view table_json, std::string_view from, std::string_view to) {

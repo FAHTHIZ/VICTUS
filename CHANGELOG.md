@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- `gamut check` warns about translations whose `{name}` placeholders differ from the default language's text, such as a misspelt `{nmae}` that players would see as typed or a dropped `{count}`, naming the first five per language (ADR-1174).
 - Localization: XLIFF import keeps placeholders that translation tools turned into inline codes (`<ph>{count}</ph>`, `<x equiv-text="{count}"/>`, XLIFF 2.0 `<ph equiv="{count}"/>`) instead of dropping them; other inline markup is still dropped (ADR-1173).
 - Studio: String Tables can rename a key, or a whole plural message from one of its form rows, in every language at once with its translator note, as one undo step (ADR-1172).
 - Localization: translator notes. A string table can hold `"notes": {"key": "text"}` (a plural message's note covers all its forms); notes go out as a `note` CSV column, PO `#.` comments and XLIFF `<note>` elements and are read back from them, and the Studio String Tables window shows them on hover and edits them from the key's right-click menu (ADR-1171).
