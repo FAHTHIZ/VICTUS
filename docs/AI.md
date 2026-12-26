@@ -173,7 +173,8 @@ Unreal's StateTree. Each child may carry a `utility` block:
 | `key` | Blackboard key the input comes from |
 | `input` | `value` (a number or bool; default) or `distance` (metres from the entity to the position or entity in `key`) |
 | `min`, `max` | Input mapped to 0 and 1 (clamped); `max < min` counts down |
-| `curve` | `linear`, `power` (`exponent`), `logistic` (`steepness`, `midpoint`) or `step` (`midpoint`) |
+| `curve` | `linear`, `power` (`exponent`), `logistic` (`steepness`, `midpoint`), `step` (`midpoint`) or `points` (`points`) |
+| `points` | For `points` curves: 2 to 16 `[x, y]` pairs in 0..1 (x is the normalised input, y the score), joined by straight lines and flat before the first and after the last; sorted by x on load, and two points at the same x make a jump (ADR-1166) |
 | `invert` | Use 1 - y, so high inputs give low scores |
 
 A child's score is `weight` (default 1) times the product of its considerations. Each factor is
@@ -181,6 +182,17 @@ compensated by (1 - 1/n) of its shortfall, so options with more considerations a
 for the count alone. A missing input (no key, a destroyed entity) makes the score 0, and children
 that score 0 are never run; children without considerations score their weight, which makes a
 cheap always-available fallback.
+
+A `points` curve draws any shape the built-in ones cannot, such as ammo that matters most when
+almost empty and not at all above half:
+
+```json
+{"key": "ammo", "max": 30, "curve": "points", "points": [[0, 1], [0.2, 0.9], [0.5, 0], [1, 0]]}
+```
+
+In the Behaviour Tree Editor pick "Points (custom)": each point has an x/y field and a remove
+button, Add point splits the widest gap without changing the curve, and the plot under the
+consideration shows the result.
 
 Each tick (or every `seconds` while a child runs) the children are re-scored. The running child's
 score is multiplied by `1 + momentum` when ranking, so near-equal options do not flip every tick.

@@ -186,7 +186,7 @@ bool utility_editor(ai::Node& n) {
     field("Weight");
     changed |= ImGui::DragFloat("##uw", &n.utility_weight, 0.01f, 0.0f, 100.0f, "%.2f");
     static constexpr const char* kInputs[] = {"Blackboard number", "Distance to a key"};
-    static constexpr const char* kCurves[] = {"Linear", "Power", "Logistic (S-curve)", "Step"};
+    static constexpr const char* kCurves[] = {"Linear", "Power", "Logistic (S-curve)", "Step", "Points (custom)"};
     int remove = -1;
     for (std::size_t k = 0; k < n.considerations.size(); ++k) {
         ai::Consideration& c = n.considerations[k];
@@ -206,7 +206,36 @@ bool utility_editor(ai::Node& n) {
         changed |= ImGui::DragFloat("##max", &c.max, 0.1f);
         int curve = static_cast<int>(c.curve);
         field("Curve");
-        if (ImGui::Combo("##curve", &curve, kCurves, 4)) c.curve = static_cast<ai::ResponseCurve>(curve), changed = true;
+        if (ImGui::Combo("##curve", &curve, kCurves, 5)) {
+            c.curve = static_cast<ai::ResponseCurve>(curve);
+            if (c.curve == ai::ResponseCurve::Points && c.points.size() < 2) c.points = {{0.0f, 0.0f}, {0.5f, 0.8f}, {1.0f, 1.0f}};
+            changed = true;
+        }
+        if (c.curve == ai::ResponseCurve::Points) { // ADR-1166
+            field("Points (input 0..1, score 0..1)");
+            int drop = -1;
+            bool moved = false;
+            for (std::size_t p = 0; p < c.points.size(); ++p) {
+                ImGui::PushID(static_cast<int>(p));
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 30);
+                moved |= ImGui::DragFloat2("##pt", c.points[p].data(), 0.005f, 0.0f, 1.0f, "%.2f");
+                ImGui::SameLine();
+                if (c.points.size() > 2 && ImGui::SmallButton("x")) drop = static_cast<int>(p);
+                ImGui::PopID();
+            }
+            if (drop >= 0) c.points.erase(c.points.begin() + drop), moved = true;
+            if (c.points.size() < ai::kMaxCurvePoints && ImGui::SmallButton("Add point")) {
+                // Halfway along the widest gap, on the line, so the curve does not change.
+                std::size_t at = 1;
+                for (std::size_t p = 1; p < c.points.size(); ++p)
+                    if (c.points[p][0] - c.points[p - 1][0] > c.points[at][0] - c.points[at - 1][0]) at = p;
+                const auto& a = c.points[at - 1];
+                const auto& b = c.points[at];
+                c.points.insert(c.points.begin() + static_cast<std::ptrdiff_t>(at), {(a[0] + b[0]) * 0.5f, (a[1] + b[1]) * 0.5f});
+                moved = true;
+            }
+            if (moved) ai::tidy_curve_points(c.points), changed = true;
+        }
         if (c.curve == ai::ResponseCurve::Power) {
             field("Exponent");
             changed |= ImGui::DragFloat("##exp", &c.exponent, 0.05f, 0.0f, 16.0f, "%.2f");
