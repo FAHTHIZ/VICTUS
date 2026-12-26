@@ -444,3 +444,61 @@ TEST_CASE("localization: placeholder_mismatches compares {name} placeholders wit
     CHECK(bad[2].missing == std::vector<std::string>{"a"});
     CHECK(placeholder_mismatches(en, en).empty());
 }
+
+TEST_CASE("localization: PO export writes plural messages as gettext plural entries (ADR-1181)") {
+    StringsSheet sheet;
+    sheet.locales = {"en", "ru"};
+    sheet.keys = {"coins.few", "coins.many", "coins.one", "coins.other", "menu.other", "menu.start"};
+    sheet.cells = {{std::nullopt, std::string("{count} монеты")},
+                   {std::nullopt, std::string("{count} монет")},
+                   {std::string("{count} coin"), std::string("{count} монета")},
+                   {std::string("{count} coins"), std::string("{count} монет")},
+                   {std::string("Other"), std::string("Другое")},
+                   {std::string("Start"), std::nullopt}};
+    sheet.notes = {"", "", "Shown in the shop", "", "", ""};
+    const std::string po = write_strings_po(sheet, "en", "ru");
+    CHECK(po.find("Plural-Forms: nplurals=3;") != std::string::npos);
+    CHECK(po.find("#. Shown in the shop\nmsgctxt \"coins\"\nmsgid \"{count} coin\"\nmsgid_plural \"{count} coins\"\n"
+                  "msgstr[0] \"{count} монета\"\nmsgstr[1] \"{count} монеты\"\nmsgstr[2] \"{count} монет\"\n") != std::string::npos);
+    CHECK(po.find("msgctxt \"coins.one\"") == std::string::npos);
+    CHECK(po.find("msgctxt \"menu.other\"") != std::string::npos); // one category is not a plural message
+    // Reading it back gives the same keys and texts.
+    auto back = parse_strings_po(po);
+    REQUIRE(back);
+    CHECK(value(*back, "coins.one") == "{count} монета");
+    CHECK(value(*back, "coins.few") == "{count} монеты");
+    CHECK(value(*back, "coins.many") == "{count} монет");
+    CHECK(value(*back, "coins.other") == "{count} монет");
+    CHECK(value(*back, "menu.other") == "Другое");
+    CHECK(back->notes.size() == back->keys.size());
+
+    // A Russian "other" (fractions) that differs from "many" cannot share msgstr[2]: separate entries.
+    StringsSheet frac = sheet;
+    frac.cells[3][1] = std::string("{count} монеты (дробь)");
+    const std::string po2 = write_strings_po(frac, "en", "ru");
+    CHECK(po2.find("msgid_plural") == std::string::npos);
+    CHECK(po2.find("msgctxt \"coins.other\"") != std::string::npos);
+
+    // Japanese: one form, filled from "other".
+    StringsSheet ja;
+    ja.locales = {"en", "ja"};
+    ja.keys = {"coins.one", "coins.other"};
+    ja.cells = {{std::string("{count} coin"), std::nullopt}, {std::string("{count} coins"), std::string("コイン{count}枚")}};
+    const std::string po3 = write_strings_po(ja, "en", "ja");
+    CHECK(po3.find("Plural-Forms: nplurals=1; plural=0;") != std::string::npos);
+    CHECK(po3.find("msgid_plural \"{count} coins\"\nmsgstr[0] \"コイン{count}枚\"\n") != std::string::npos);
+    auto ja_back = parse_strings_po(po3);
+    REQUIRE(ja_back);
+    CHECK(value(*ja_back, "coins.other") == "コイン{count}枚");
+
+    // Untranslated plural entries and templates.
+    StringsSheet empty = sheet;
+    for (auto& row : empty.cells) row[1].reset();
+    const std::string po4 = write_strings_po(empty, "en", "ru");
+    CHECK(po4.find("msgstr[0] \"\"\nmsgstr[1] \"\"\nmsgstr[2] \"\"\n") != std::string::npos);
+    CHECK(write_strings_po(sheet, "en", "").find("msgid_plural") == std::string::npos); // .pot keeps separate keys
+    // A language without a table entry keeps separate entries.
+    StringsSheet cy = ja;
+    cy.locales = {"en", "cy"};
+    CHECK(write_strings_po(cy, "en", "cy").find("msgid_plural") == std::string::npos);
+}

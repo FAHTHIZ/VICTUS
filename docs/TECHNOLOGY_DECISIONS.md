@@ -11445,3 +11445,27 @@ Keep Both leaves the existing behaviour. The prompt disappears if the binding ch
 apply in the same context. Moving silently: hides that another command lost its key.
 
 **Consequences:** Clashes kept on purpose, or arriving from an imported keymap, still run both.
+
+### ADR-1181: PO export writes gettext plural entries
+
+**Status:** Accepted
+
+**Context:** ADR-1170 imports `msgid_plural` entries, but export still wrote "coins.one",
+"coins.few", "coins.other" as separate entries, so translation tools showed them as unrelated
+strings without their plural UI, and translators had to know CLDR category names.
+
+**Decision:** `write_strings_po` groups keys `<base>.<category>` that include "other" and at
+least one more category into one entry: msgctxt = base, msgid = the source "one" (else "other"),
+msgid_plural = the source "other", and msgstr[i] for each gettext form. The header gains the
+target language's `Plural-Forms` from a table of gettext's standard formulas; each formula is used
+only if, for every count 0..1000, the form it picks holds that count's CLDR category (the same
+`po_plural_map` import uses), so export and import agree. A group stays separate entries when a
+translated category maps to no form, or two categories sharing a form have different text (a
+Russian "other" for fractions that differs from "many"). Templates (`.pot`) keep separate keys.
+
+**Alternatives:** Deriving a C formula from CLDR rules: CLDR rules use operands (v, f, t) gettext
+lacks, and the hand-checked standard formulas are what tools expect. Always grouping: would lose
+text where CLDR distinguishes more than gettext.
+
+**Consequences:** Romanian, European Portuguese, Welsh and languages missing from the table write
+separate entries. Fractional forms collapse onto the integer form gettext uses.

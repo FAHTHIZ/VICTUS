@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Localization: PO export writes plural messages as gettext `msgid_plural` entries with a `Plural-Forms` header (about 60 languages, each formula checked against CLDR), so Poedit, Weblate and Crowdin show them as one plural message (ADR-1181).
 - Studio: recording a shortcut that another command already uses asks Move Here (take it from the other command) or Keep Both (ADR-1180).
 - Studio: Getting Started, Help topics and the first-game lesson name the user's current keys (a rebound Save shows its new chord) instead of the defaults; Help > Help Topics shows its current key (ADR-1179).
 - Studio: the Help window's keyboard shortcut list shows the keys each user has bound instead of the defaults, and lists Find in Files and camera bookmarks (ADR-1178).
