@@ -471,6 +471,31 @@ bool field_edit(const scene::FieldInfo& f, void* comp, assets::AssetDatabase* db
     case scene::FieldKind::Color: changed = color_edit(label, f.ref<math::Color>(comp)); break;
     case scene::FieldKind::String: {
         auto& str = f.ref<std::string>(comp);
+        // Input-action fields (`*_action`, Studio 3): pick from the project's actions instead of
+        // typing a name that must match Project Settings > Input exactly. A name that is not in
+        // the map stays shown (and flagged) so nothing is lost; "Custom..." keeps free typing.
+        if (std::string_view(f.name).ends_with("_action") && g_layer_settings && !g_layer_settings->input.actions.empty()) {
+            const auto& acts = g_layer_settings->input.actions;
+            const bool known = str.empty() || std::any_of(acts.begin(), acts.end(), [&](const auto& a) { return a.name == str; });
+            const std::string preview = str.empty() ? std::string("(none)") : known ? str : str + "  (not in Input)";
+            if (ImGui::BeginCombo(kit::prop(label), preview.c_str())) {
+                if (ImGui::Selectable("(none)", str.empty()) && !str.empty()) {
+                    str.clear();
+                    changed = true;
+                }
+                for (const auto& a : acts)
+                    if (ImGui::Selectable(a.name.c_str(), a.name == str) && a.name != str) {
+                        str = a.name;
+                        changed = true;
+                    }
+                ImGui::Separator();
+                ImGui::TextDisabled("Add or rebind actions in Project Settings > Input");
+                ImGui::EndCombo();
+            }
+            if (!known && ImGui::IsItemHovered())
+                ImGui::SetTooltip("No input action is called \"%s\". Pick one, or add it under Project Settings > Input", str.c_str());
+            break;
+        }
         changed = ImGui::InputText(kit::prop(label), &str);
         // Asset-path fields accept a drop from the asset table when the kind matches the hint.
         const assets::AssetKind want = f.hint == "audio"           ? assets::AssetKind::Audio
@@ -2333,12 +2358,20 @@ bool Editor::inspect_components(Entity e) {
         if (w.has<animation::SpriteAnimatorComponent>(e)) {
             ImGui::TextDisabled("UV region set by the Sprite Animator");
         } else {
-            float uv[4] = {sp->uv.x, sp->uv.y, sp->uv.z, sp->uv.w};
-            if (ImGui::DragFloat4(kit::prop("UV Region"), uv, 0.001f, 0.0f, 1.0f, kit::fit_float_format(uv, 4))) {
-                sp->uv = {uv[0], uv[1], uv[2], uv[3]};
+            // Two labelled corners instead of four bare numbers (Studio 3).
+            float uv0[2] = {sp->uv.x, sp->uv.y}, uv1[2] = {sp->uv.z, sp->uv.w};
+            if (kit::axis_drag("UV Top Left", uv0, 2, 0.001f, 0.0f, 1.0f)) {
+                sp->uv.x = uv0[0];
+                sp->uv.y = uv0[1];
                 changed = true;
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Part of the texture drawn: u0, v0 (top), u1, v1 (bottom)");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Top-left corner of the part of the texture drawn (0..1)");
+            if (kit::axis_drag("UV Bottom Right", uv1, 2, 0.001f, 0.0f, 1.0f)) {
+                sp->uv.z = uv1[0];
+                sp->uv.w = uv1[1];
+                changed = true;
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Bottom-right corner of the part of the texture drawn (0..1); 1, 1 is the whole texture");
         }
     }
     if (auto* r = w.get<gameplay::RotatorComponent>(e); r && removable(ecs::component_id<gameplay::RotatorComponent>(), "Rotator", remove_rot)) {

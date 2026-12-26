@@ -676,7 +676,10 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         // Studio 2 workspaces (ADR-0450): the workspace's main tool on the right (Art,
         // Characters, Audio) or in the middle (Interface), the usual panels around it.
         ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, nullptr, &center);
-        ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, l == Layout::Interface ? 0.24f : 0.30f, nullptr, &center);
+        // Characters gets a wider column: the Character Creator's sliders and Measure card were
+        // cramped at 30 % and its tab title was truncated among the other tool tabs (Studio 3).
+        ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right,
+                                                    l == Layout::Interface ? 0.24f : l == Layout::Characters ? 0.36f : 0.30f, nullptr, &center);
         ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.28f, nullptr, &center);
         ImGuiID left_bottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.5f, nullptr, &left);
         dock(Panel::Hierarchy, left);
@@ -685,6 +688,9 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                                 : l == Layout::Characters ? Panel::CharacterCreator
                                 : l == Layout::Audio      ? Panel::AudioMixer
                                                           : Panel::Inspector;
+        ImGuiID right_bottom = 0;
+        if (l == Layout::Characters) // the Inspector goes under the creator, not beside it
+            right_bottom = ImGui::DockBuilderSplitNode(right, ImGuiDir_Down, 0.38f, nullptr, &right);
         dock(main_tool, right);
         dock_all({Panel::Inspector, Panel::MaterialEditor, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face, Panel::AudioMixer,
                   Panel::TerrainTools, Panel::TilePalette, Panel::InputActions, Panel::AiDebugger, Panel::Navigation, Panel::Physics, Panel::Gameplay},
@@ -694,6 +700,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                  bottom);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::VersionControl}, right);
         dock_all({Panel::Viewport, Panel::ScriptEditor, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::DataTableEditor, Panel::CurveEditor}, center);
+        if (right_bottom) dock(Panel::Inspector, right_bottom); // last dock wins
         break;
     }
     }
