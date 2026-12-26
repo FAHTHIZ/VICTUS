@@ -350,6 +350,7 @@ struct Compiler {
     };
     std::vector<IfFrame> ifs;
     bool in_choice{false};       // the previous statement was an option (or its command)
+    std::uint32_t once_in_section{0}; // [once] choices so far in the current section (ADR-1237)
     // Open choice groups, innermost last (ADR-0481). A group's options are the `*` lines at its
     // indent; lines indented deeper than the group are the content of its latest option.
     struct GroupFrame {
@@ -549,13 +550,29 @@ struct Compiler {
         s = trim(s.substr(1));
         DialogueOption opt;
         opt.line = line;
-        if (s.substr(0, 4) == "[if ") {
+        // `[once]` (ADR-1237) and `[if cond]` in either order, or together as `[once if cond]`.
+        while (s.starts_with("[once]") || s.starts_with("[once if ") || s.starts_with("[if ")) {
+            const bool once = s.starts_with("[once");
+            if (once && opt.once) {
+                fail("a choice is [once] only once");
+                return;
+            }
+            opt.once = opt.once || once;
+            if (s.starts_with("[once]")) {
+                s = trim(s.substr(6));
+                continue;
+            }
+            const std::size_t open = once ? 9 : 4; // past "[once if " or "[if "
             const std::size_t e = s.find(']');
             if (e == std::string_view::npos) {
                 fail("missing ']' after [if");
                 return;
             }
-            opt.condition = std::string(trim(s.substr(4, e - 4)));
+            if (!opt.condition.empty()) {
+                fail("a choice takes one [if] condition; join them with &&");
+                return;
+            }
+            opt.condition = std::string(trim(s.substr(open, e - open)));
             if (auto err = check_expression(opt.condition); !err.empty()) {
                 fail(err + " in '" + opt.condition + "'");
                 return;
@@ -584,6 +601,13 @@ struct Compiler {
         }
         if (!check_id(opt.tags)) return;
         opt.text = std::string(s);
+        if (opt.once) {
+            // Named by the choice's #id when it has one, else by its section and how many [once]
+            // choices came before it there, so edits elsewhere in the file keep saved state.
+            const std::string_view id = dialogue_tag(opt.tags, "id");
+            const std::string section = d.sections.empty() ? std::string("start") : d.sections.back().name;
+            opt.once_key = std::string(kOnceVariablePrefix) + (id.empty() ? section + "." + std::to_string(++once_in_section) : std::string(id));
+        }
         // enter_line kept the group open only for an option at its indent with no open content.
         if (groups.empty() || groups.back().indent != indent || groups.back().body_option >= 0) {
             groups.push_back({.choice_pc = here(), .indent = indent});
@@ -726,6 +750,7 @@ struct Compiler {
             if (!error.empty()) return;
             close_section(); // statements before the first `#` already formed an implicit "start"
             d.sections.push_back({std::string(name), here()});
+            once_in_section = 0;
             in_choice = false;
             return;
         }
@@ -1126,6 +1151,7 @@ void DialogueRunner::advance() {
 bool DialogueRunner::choose(std::size_t index) {
     if (state_ != DialogueState::Choice || index >= choices_.size() || !dialogue_) return false;
     const DialogueOption& o = dialogue_->program[pc_].options[choices_[index].option];
+    if (o.once) vars_[o.once_key] = DialogueValue(true);
     exec_commands(o.commands_begin, o.commands_end);
     choices_.clear();
     if (o.has_body) {
@@ -1270,6 +1296,7 @@ void DialogueRunner::run() {
             choices_.clear();
             for (std::uint32_t i = 0; i < ins.options.size(); ++i) {
                 const DialogueOption& o = ins.options[i];
+                if (o.once && dialogue_truthy(variable(o.once_key))) continue; // already picked (ADR-1237)
                 if (!o.condition.empty() && !dialogue_truthy(eval(o.condition, o.line))) continue;
                 choices_.push_back({localized(o.tags, o.text, o.line), i});
             }

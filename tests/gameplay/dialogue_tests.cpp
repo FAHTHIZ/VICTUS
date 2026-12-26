@@ -594,3 +594,68 @@ Count {n * 2}
     CHECK(dialogue_to_string(r.variable("n")) == "3");
     CHECK(dialogue_to_string(copy.variable("n")) == "10");
 }
+
+TEST_CASE("dialogue: [once] choices disappear after they are picked (ADR-1237)") {
+    const auto d = compile(R"(# hub
+Guard: What now?
+* [once] Ask about the town
+    Guard: It's quiet.
+    -> hub
+* [once if has_pass] Show the pass #id=gate.pass -> pass
+* [if true] [once] Ask about the king -> hub
+* Leave
+Guard: Farewell.
+
+# pass
+Guard: Very well.
+-> hub
+)");
+    const auto texts = [](const DialogueRunner& r) {
+        std::vector<std::string> t;
+        for (const auto& c : r.choices()) t.push_back(c.text);
+        return t;
+    };
+    using V = std::vector<std::string>;
+    DialogueRunner run(d);
+    run.set_variable("has_pass", true);
+    REQUIRE(run.start());
+    run.advance();
+    REQUIRE(run.state() == DialogueState::Choice);
+    CHECK(texts(run) == V{"Ask about the town", "Show the pass", "Ask about the king", "Leave"});
+    REQUIRE(run.choose(0));
+    CHECK(run.line().text == "It's quiet.");
+    run.advance();
+    run.advance(); // back at the hub
+    CHECK(texts(run) == V{"Show the pass", "Ask about the king", "Leave"});
+    REQUIRE(run.choose(0));
+    run.advance(); // "Very well."
+    run.advance();
+    CHECK(texts(run) == V{"Ask about the king", "Leave"});
+    // The state is in the variables: a new runner given them (a loaded save) remembers.
+    CHECK(dialogue_truthy(run.variable("$once.hub.1")));
+    CHECK(dialogue_truthy(run.variable("$once.gate.pass")));
+    DialogueRunner later(d);
+    later.set_variables(run.variables());
+    REQUIRE(later.start());
+    later.advance();
+    CHECK(texts(later) == V{"Ask about the king", "Leave"});
+    REQUIRE(later.choose(0));
+    later.advance();
+    CHECK(texts(later) == V{"Leave"});
+    REQUIRE(later.choose(0));
+    CHECK(later.line().text == "Farewell.");
+
+    // A group whose choices are all used up continues after it, like an Ink fallback.
+    const auto spent = compile("* [once] Hello\n: Hi.\n");
+    DialogueRunner r2(spent);
+    r2.set_variable("$once.start.1", true);
+    REQUIRE(r2.start());
+    CHECK(r2.state() == DialogueState::Line);
+    CHECK(r2.line().text == "Hi.");
+
+    // Mistakes.
+    CHECK_FALSE(parse_dialogue("* [once] [once] Twice\n"));
+    CHECK_FALSE(parse_dialogue("* [if a] [if b] Two\n"));
+    CHECK_FALSE(parse_dialogue("* [once if a Missing\n"));
+    CHECK_FALSE(parse_dialogue("<<set $once.hub.1 = false>>\n")); // writers cannot reach the hidden state
+}

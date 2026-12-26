@@ -49,6 +49,7 @@ Guard (frown): Watch your tongue.
 | `-> name`, `-> END` | Jump to a section, or end. |
 | `* text -> name` | A choice. Consecutive `*` lines form one choice group. Without `->` the conversation continues after the group. |
 | `* [if cond] text` | A choice offered only when `cond` is true. |
+| `* [once] text` | A choice offered until it has been picked once (ADR-1237); combine as `* [once if cond] text`. When every choice of a group is used up the conversation continues after it. |
 | lines indented under `* text` | The choice's content: lines, branches, jumps and further (more indented) choices that play when it is picked. Afterwards the conversation follows the choice's `-> name`, or continues after the whole group. |
 | `<<set x = expr>>` | Set a variable; also `+=`, `-=`, `*=`, `/=`. After a choice (same line or indented below) it runs when that choice is picked. |
 | `<<event name>>` | Fire a game event. |
@@ -85,7 +86,30 @@ Guard: Farewell.
   text after the group that every choice reached. It now belongs to the choice above it; unindent
   it to keep the old meaning.
 
-Expressions use numbers, `true`/`false`, `"strings"`, variables, `! && || == != < <= > >= + - * / %`,
+### Once-only choices
+
+Hub conversations loop back to a menu of questions; mark the questions `[once]` so each disappears
+after it has been asked (ADR-1237), as Ink's `*` choices and Yarn Spinner's `<<once>>` do:
+
+```text
+# hub
+Guard: What now?
+* [once] Ask about the town
+    Guard: It's quiet.
+    -> hub
+* [once if has_pass] Show the pass #id=gate.pass -> pass
+* Leave
+```
+
+- Picking a `[once]` choice sets a hidden variable, `$once.` followed by the choice's `#id`, or by
+  `<section>.<n>` for the section's n-th `[once]` choice without an id. It is saved and restored
+  with the dialogue's other variables, so a loaded game remembers what was asked. Give `[once]`
+  choices an `#id` if you may reorder them: without one, adding a `[once]` choice above another in
+  the same section renumbers it.
+- `[once]` and `[if cond]` can come in either order; a choice takes one condition (join two with
+  `&&`).
+
+ `true`/`false`, `"strings"`, variables, `! && || == != < <= > >= + - * / %`,
 parentheses and the functions `visited("section")`, `round`, `floor` and `abs`. A variable that was
 never set reads as `false`, `0` or `""`. Games can supply outside values (inventory counts, quest
 state) through a resolver.

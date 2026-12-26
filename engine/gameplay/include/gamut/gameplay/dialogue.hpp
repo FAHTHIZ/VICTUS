@@ -22,9 +22,9 @@
 // line's string in the project's localization tables (ADR-0415); choices take tags too
 // (`* Show the pass. #id=gate.pass -> pass`). `{expr}` in text is
 // replaced by its value. Choices: consecutive `* text -> section` lines, optionally guarded by
-// `[if cond]` and followed by `<<set ...>>`/`<<event ...>>` commands that run when picked. Lines
-// indented deeper than a `*` are its content (ADR-0481): lines, branches and further choices that
-// play when it is picked, before its `-> section` (or the line after the group) takes over.
+// `[if cond]`, shown only until picked with `[once]` (ADR-1237), and followed by
+// `<<set ...>>`/`<<event ...>>` commands that run when picked. Lines indented deeper than a `*`
+// are its content (ADR-0481): lines, branches and further choices that play when it is picked, before its `-> section` (or the line after the group) takes over.
 // Flow: `# section`, `-> section`, `-> END`, `<<if cond>>`/`<<elseif cond>>`/`<<else>>`/`<<endif>>`,
 // `<<set x = expr>>` (also `+=` `-=` `*=` `/=`), `<<event name>>`, `<<wait seconds>>`. `//` starts
 // a comment. Conditions are expressions over variables (numbers, booleans, strings): `! && ||
@@ -70,7 +70,15 @@ struct DialogueOption {
     bool has_body{false};
     std::uint32_t body_pc{0};  // first instruction of the content
     std::uint32_t after_pc{0}; // first instruction after the choice group (and all its contents)
+    // `* [once] text` (ADR-1237): offered until it has been picked once, like Ink's `*` choices and
+    // Yarn's `<<once>>`. Picking it sets the runner variable `once_key` (kOnceVariablePrefix +
+    // the choice's #id, or + "<section>.<n>" for the section's n-th [once] choice), so the state is
+    // saved with the dialogue's variables.
+    bool once{false};
+    std::string once_key;
 };
+
+inline constexpr std::string_view kOnceVariablePrefix = "$once.";
 
 inline constexpr std::uint32_t kDialogueEnd = 0xFFFFFFFFu;
 

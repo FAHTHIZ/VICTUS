@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Dialogue: `* [once] text` choices are offered until they have been picked, for hub conversations; the state is a saved `$once.` variable keyed by the choice's `#id` or position (ADR-1237).
 - Navigation: NavLink `cost` makes a jump, drop or ladder cost more than its length, so agents walk to a cheaper crossing when there is one; scaled by each agent's `area_cost_scale` (ADR-1236).
 - Audio: voice ranking includes each decoded clip's measured level (its loudest 50 ms), so a quiet clip yields to a loud one at the same volume and priority and a silent clip goes virtual; `AudioEngine::clip_level` and `EngineOptions::rank_by_clip_level` (ADR-1235).
 - Audio: ducking look-ahead holds back sounds on the trigger bus (up to 0.25 s) so music is already turned down when a dialogue line starts; in the project mix, Luau and the Audio Mixer (ADR-1234).
