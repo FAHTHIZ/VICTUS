@@ -11316,3 +11316,15 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 **Alternatives:** also rewriting references in scenes, scripts and dialogue (keys built at run time cannot be found, and a text replace over every asset could change unrelated strings; `gamut check` already lists the now-missing keys); rename as delete plus add steps (two undo steps and the same loss on a failure halfway).
 
 **Consequences:** `gamut_gameui_tests` `localization: rename_table_key*` checks a nested key with its note, a plural message with its note, a longer key with the same start left alone, one form alone keeping the message's note, a missing key, clashes with a key and a plural message, and invalid names. `gamut_editor_tests` `editor: string tables*` renames across English and French, refuses a taken name and a missing key, and undoes the rename and the note; that suite needs the full engine and was compiled here but not run. Limits: references to the old key are not updated.
+
+### ADR-1173: Placeholders in XLIFF inline codes
+
+**Status:** Accepted (2026-12-26). Extends ADR-1002 (PO and XLIFF exchange).
+
+**Context:** Gamut writes placeholders as plain text (`{count} coins`), but CAT tools such as Crowdin, memoQ and Trados often protect them by turning them into inline codes so translators cannot break them, and write those codes back: `<ph id="1">{count}</ph>` or `<x id="1" equiv-text="{count}"/>` in XLIFF 1.2, `<ph id="1" equiv="{count}" disp="{count}"/>` in 2.0. The importer dropped every inline code, so such a file imported as " Münzen" with the count gone, and the game showed no number.
+
+**Decision:** an inline code element (`ph`, `x`, `bx`, `ex`, `bpt`, `ept`, `it`, `sc`, `ec`) is replaced by a Gamut placeholder when its `equiv-text`, `equiv` or `disp` attribute, or else its text content, is exactly one `{...}` with no other braces. Any other code (`<b>`, `<br/>`, `%s` markers, an `<x/>` with nothing) is dropped as before, and `<sub>` is still skipped.
+
+**Alternatives:** keeping every code's text (would put `<b>` and native markup into game strings); mapping codes back by id to the source's placeholders (needs the source text, which a target-only import may not have, and ids are tool-specific); writing placeholders as codes on export (tools already detect `{...}` themselves, and plain text keeps the files readable).
+
+**Consequences:** `gamut_gameui_tests` `strings xliff: inline codes that stand for placeholders*` checks 1.2 `equiv-text`, a `<ph>` placeholder next to a dropped `<br/>` code, dropped `<bpt>`/`<ept>` markup and a bare `<x/>`, a code holding two placeholders (dropped), and 2.0 `equiv` and `disp`. The ADR-1002 check that `<x id='p'/>` disappears still passes. Limits: a code with markup around a placeholder (`<b>{name}</b>`) is dropped whole.
