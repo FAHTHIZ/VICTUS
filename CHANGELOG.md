@@ -9,11 +9,10 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
-- Studio 3 (docs/STUDIO_REDESIGN.md section 5): workspaces focus the shared panels. Animate, Characters and Audio scope the Hierarchy (a "Showing ..." pill with Show all; the scope turns off when nothing matches) and Audio, Logic and Art open Assets on their kind. The Animation panel, Graph Editor and Sequencer list what can be opened instead of an empty page.
+- Studio 3 (docs/STUDIO_REDESIGN.md section 5): workspaces focus the shared panels. Animate, Characters, Audio, Logic and UI scope the Hierarchy (a "Showing ..." pill with Show all; the scope turns off when nothing matches) and Audio, Logic and Art open Assets on their kind. The Animation panel, Graph Editor and Sequencer list what can be opened instead of an empty page.
 - Studio: Edit > Preferences > Coming from (Unity, Unreal Engine, Godot). Window menu tooltips and the command palette use that engine's names, so searching "Details", "Outliner" or "Content Browser" opens the Gamut panel.
 - Studio: Inspector input-action fields (`*_action`) are a dropdown of the project's input actions and flag names that are not defined; Sprite UV Region is two labelled corners.
 - Fixed: the status bar fps used the fixed timestep instead of the measured frame time, so it read 60 fps while the Profiler showed a 1 fps software-rendered frame.
-- Tests: the 2-worker expression evaluator timing check takes the best of three passes and allows 2 ms on CI, like the single-threaded check; it failed the 0.2.0-rc.2 macOS release build.
 
 ## [0.2.0-rc.2] - 2026-12-26
 

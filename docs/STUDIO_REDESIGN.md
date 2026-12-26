@@ -111,7 +111,7 @@ Studio 2 gave every task a workspace. A review of the 0.2.0-rc.2 screenshots fou
 
 ### 5.1 Workspaces focus the shared panels
 
-- Switching workspace scopes the Hierarchy with an ordinary search term (Animate and Characters: `t:animator`; Audio: `t:audio`). A pill above the tree says what is shown ("Showing animated objects (3)") and Show all clears it. When nothing in the scene matches, the scope turns itself off so a workspace never opens on an empty tree.
+- Switching workspace scopes the Hierarchy with an ordinary search term (Animate and Characters: `t:animator`; Audio: `t:audio`; Logic: `t:script`; UI: `t:ui`). A pill above the tree says what is shown ("Showing animated objects (3)") and Show all clears it. When nothing in the scene matches, the scope turns itself off so a workspace never opens on an empty tree.
 - The Assets panel opens on the workspace's kind (Audio: sounds, Logic: scripts, Art: materials); the kind filter stays one click away.
 
 ### 5.2 No empty dead ends

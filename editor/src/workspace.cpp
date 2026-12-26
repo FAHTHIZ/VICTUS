@@ -487,6 +487,12 @@ void Editor::apply_layout(Layout l) noexcept {
     case Layout::Audio:
         set_hierarchy_scope("t:audio", "sounds and listeners");
         break;
+    case Layout::Interface: // every UI element type is Ui*; ancestors (the canvas) stay visible
+        set_hierarchy_scope("t:ui", "UI elements");
+        break;
+    case Layout::Scripting:
+        set_hierarchy_scope("t:script", "scripted objects");
+        break;
     default:
         set_hierarchy_scope({}, {});
         break;
