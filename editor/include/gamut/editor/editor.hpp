@@ -2242,6 +2242,10 @@ public:
     enum class Theme : std::uint8_t { Dark, HighContrast };
     void set_theme(Theme theme);
     [[nodiscard]] Theme theme() const noexcept { return theme_; }
+    // Code text size (ADR-1206): Script Editor, Console, logs and tables drawn in JetBrains Mono,
+    // relative to the interface text, 0.8 to 1.6 (clamped); saved with the preferences.
+    void set_code_font_scale(float scale);
+    [[nodiscard]] float code_font_scale() const noexcept { return code_font_scale_; }
     // The ImGui colours `theme` puts on top of the Gamut style (tests check their contrast).
     static void apply_theme_colors(ImGuiStyle& style, Theme theme);
     // Redraw policy (ADR-0503), View > Redraw; saved with the preferences. WhenNeeded lets the
@@ -3702,6 +3706,7 @@ private:
     std::uint64_t guide_seen_revision_{0};
     float ui_scale_{1.0f}, applied_ui_scale_{0.0f};
     Theme theme_{Theme::Dark}, applied_theme_{Theme::Dark};
+    float code_font_scale_{1.0f};
     RedrawMode redraw_mode_{RedrawMode::WhenNeeded};
     std::string code_editor_command_, code_editor_edit_;
     bool show_code_editor_pref_{false};

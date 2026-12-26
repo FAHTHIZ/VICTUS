@@ -169,6 +169,9 @@ void tooltip(const char* text);
 /// JetBrains Mono Regular (ADR-1160), for code, logs and tabular numbers. Push it with
 /// `MonoFont` so the text keeps the current size.
 [[nodiscard]] ImFont* mono_font();
+/// Size of code text relative to the body text (ADR-1206), 0.8 to 1.6; MonoFont applies it.
+void set_mono_font_scale(float scale) noexcept;
+[[nodiscard]] float mono_font_scale() noexcept;
 /// Pushes the monospace font for its lifetime (nothing when fonts are not installed).
 class MonoFont {
 public:
