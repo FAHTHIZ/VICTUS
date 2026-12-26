@@ -4,7 +4,7 @@
 
 ## Why
 
-<!-- The problem it solves. Link the ROADMAP.md item or ADR. -->
+<!-- The problem it solves. Link the issue or ADR. -->
 
 ## How you checked it
 
@@ -13,7 +13,7 @@
 - [ ] Shader changes: `python3 tools/shaders/compile_shaders.py --check` is clean.
 - [ ] Dependency changes: `python3 tools/deps/gamut_deps.py check` is clean and docs/THIRD_PARTY_AND_LICENSES.md is updated.
 - [ ] New or updated tests, including the error and fallback paths.
-- [ ] docs/KNOWN_LIMITATIONS.md, ROADMAP.md and CHANGELOG.md updated where behaviour changed; an ADR for architectural changes.
+- [ ] docs/KNOWN_LIMITATIONS.md and CHANGELOG.md updated where behaviour changed; an ADR for architectural changes.
 
 ## Compatibility
 

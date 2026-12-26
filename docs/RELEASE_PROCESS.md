@@ -3,7 +3,7 @@
 > Author's note: The first tag is a release candidate, 0.2.0-rc.1. The process is written and
 > tested so that cutting one stays boring. Boring is the goal.
 
-How Gamut versions are numbered, what a release contains, and the exact steps to cut one. Tooling: `tools/release/release.py` (tested by `ctest -R gamut_release_tools`) and `.github/workflows/release.yml`. Related: [CHANGELOG.md](../CHANGELOG.md), [SECURITY.md](../SECURITY.md), [DIAGNOSTICS.md](DIAGNOSTICS.md).
+How Gamut versions are numbered, what a release contains, and the exact steps to cut one. Tooling: `tools/release/release.py` (tested by `ctest -R gamut_release_tools`) and `.github/workflows/release.yml`. Related: [CHANGELOG.md](../CHANGELOG.md), SECURITY.md, [DIAGNOSTICS.md](DIAGNOSTICS.md).
 
 ## Versions and compatibility
 
@@ -58,7 +58,7 @@ Dry run: Actions → "Gamut release" → Run workflow with a tag name builds and
 
 ## Security response
 
-[SECURITY.md](../SECURITY.md) describes private reporting. Process for maintainers:
+SECURITY.md describes private reporting. Process for maintainers:
 
 1. Acknowledge a private report within 3 working days; reproduce it on `main` and the latest release.
 2. Fix privately (a GitHub security advisory draft keeps the discussion private), add a regression test, and prepare a patch release (X.Y.Z+1) from `main`.

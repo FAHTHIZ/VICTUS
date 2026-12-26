@@ -17,7 +17,7 @@ Mandatory for code, libraries, SDKs, tools, datasets, fonts, models, textures, a
 
 A dependency being open source or permissively licensed does not automatically make it the right permanent foundation for a Gamut subsystem. Conversely, using a mature third-party library is not automatically a weakness. Gamut should own its product-specific behavior, public interfaces, project data contracts and Studio workflows, while retaining proven implementations when replacing them would increase maintenance, security or compatibility risk without a clear benefit.
 
-For each important dependency, record why it is retained, how it is isolated behind Gamut-owned interfaces, what risks or upstream changes could affect it, and what would trigger a replacement review. Do not create homegrown cryptography, GPU drivers, OS interfaces or security-sensitive parsers merely to eliminate dependencies. The system-by-system research process and first-party ownership direction are in [ENGINE_OWNERSHIP_AND_RESEARCH.md](ENGINE_OWNERSHIP_AND_RESEARCH.md).
+For each important dependency, record why it is retained, how it is isolated behind Gamut-owned interfaces, what risks or upstream changes could affect it, and what would trigger a replacement review. Do not create homegrown cryptography, GPU drivers, OS interfaces or security-sensitive parsers merely to eliminate dependencies. The system-by-system research process and first-party ownership direction are in ENGINE_OWNERSHIP_AND_RESEARCH.md.
 
 ## Adopted
 | Component | Version / pin | License (verified from upstream LICENSE) | Use | Distribution |

@@ -772,13 +772,6 @@
         "docs"
       ]
     },
-    "website": {
-      "summary": "the project website",
-      "modules": [],
-      "paths": [
-        "website"
-      ]
-    },
     "tests": {
       "summary": "integration tests and fixtures beyond the per-module suites",
       "modules": "all",

@@ -5,7 +5,7 @@
 > below look strict. They exist because a game engine that silently breaks your save files is worse
 > than no engine at all.
 
-Before you change anything, skim the [roadmap](ROADMAP.md), the [architecture](docs/ARCHITECTURE.md)
+Before you change anything, skim the [architecture](docs/ARCHITECTURE.md)
 and the decision records ([TECHNOLOGY_DECISIONS.md](docs/TECHNOLOGY_DECISIONS.md)) for the area you
 are touching. Then read the code on `main`. Extend or replace what is there instead of adding a
 second implementation next to it; the engine already has enough of those in its past.

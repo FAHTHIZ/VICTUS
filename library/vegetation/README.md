@@ -21,4 +21,4 @@ All source assets in this starter pack are original Gamut work and CC0-1.0. The 
 
 Expand coverage to meadow/tall/dry grass, sedge, clover, flowers, weeds, broadleaf ground plants, multiple fern types, saplings, dense and flowering shrubs, mature broadleaf trees, conifers, palms, dead trees, vines, roots, leaf litter, twigs, logs, rocks, moss and forest debris. Each species should include appropriate near/mid/far representations, material maps, preview, collision policy, wind mask, scale/bounds and provenance.
 
-See [VEGETATION.md](../../docs/VEGETATION.md) and [VEGETATION_PRODUCTION_SPEC.md](../../docs/VEGETATION_PRODUCTION_SPEC.md).
+See [VEGETATION.md](../../docs/VEGETATION.md) and VEGETATION_PRODUCTION_SPEC.md.

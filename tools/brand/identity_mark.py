@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Extracts the official Gamut identity mark, pixel for pixel, from the owner's brand sheet.
 
-The brand sheet (docs/branding/GAMUT-LOGO-SHEET.png, 1536x1024) is the single source of truth
+The brand sheet (assets/brand/source/GAMUT-LOGO-SHEET.png, 1536x1024) is the single source of truth
 for the Gamut identity. This tool never redraws the mark: every output is cut directly from the
 sheet's artwork and only resampled, padded or alpha-unpremultiplied. Re-run it whenever the sheet
 changes:
@@ -35,7 +35,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SHEET = ROOT / "docs/branding/GAMUT-LOGO-SHEET.png"
+SHEET = ROOT / "assets/brand/source/GAMUT-LOGO-SHEET.png"
 OUT = ROOT / "assets/brand/identity"
 PNG = ROOT / "assets/brand/png"
 SHEET_SIZE = (1536, 1024)

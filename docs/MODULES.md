@@ -25,7 +25,7 @@ With `--depth 1` (no history) a physics checkout from GitHub is 4 MB in all, git
 | `studio` | Gamut Studio, the player app and the `gamut` CLI (pulls every module) |
 | `samples`, `benchmarks` | sample games and benchmark programs (every module) |
 | `content` | the bundled asset library |
-| `docs`, `website` | documentation and the website |
+| `docs` | documentation |
 | `tests` | all integration tests and fixtures |
 | `all` | everything, the same as a normal `git clone` |
 
