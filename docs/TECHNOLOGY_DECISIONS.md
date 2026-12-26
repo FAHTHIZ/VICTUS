@@ -11406,3 +11406,24 @@ literal rows. Find in Files and camera bookmarks were added to the list.
 and the friendlier grouped descriptions.
 
 **Consequences:** Guide and lesson prose ("Press Ctrl+S") still names the default keys.
+
+### ADR-1179: Guide and lesson text name the current keys
+
+**Status:** Accepted
+
+**Context:** After ADR-1178 the Help shortcut list followed rebinds, but Getting Started, Help
+topics and the first-game lesson still said "Press Ctrl+S" even when Save had moved.
+
+**Decision:** `with_current_keys(text, map)` rewrites, in one left-to-right pass, each default
+chord that has a modifier or is an F key to the action's current chord in the same slot (or its
+other chord, or "(no key)"). Matches need a boundary that is not a letter, digit or `+`, longest
+default first, so `Ctrl+P` never matches inside `Ctrl+Shift+P` and swapped chords do not chain.
+Plain letters and words (`F`, `W`, `Delete`) are left alone because they also occur as prose. The
+guide step text, Help topic bodies, the lesson steps and the lesson notice pass through it; the
+Help menu item and the no-match hint read the live map directly.
+
+**Alternatives:** Placeholder tokens such as `{key:save}` in the prose: exact, but every string
+and the help search index would need rewriting, and plain-text docs would diverge.
+
+**Consequences:** Single-letter defaults (gizmo W / E / R, F to frame) in prose still name the
+defaults; the Help shortcut list shows them correctly.

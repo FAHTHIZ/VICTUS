@@ -709,7 +709,7 @@ void Editor::draw_getting_started() {
                 how = "Use Entity > Sprite, the + Add button in the Hierarchy, or drag an image from Assets into the viewport.";
                 action = "Add a sprite for me";
             }
-            ImGui::TextColored(tk::kTextMuted, "%s", how);
+            ImGui::TextColored(tk::kTextMuted, "%s", with_current_keys(how, shortcuts_).c_str());
             ImGui::PopTextWrapPos();
             ImGui::Dummy(ImVec2(0, tk::kSpace1));
             if (kit::icon_text_button(action, kit::Icon::Rocket, next, project_.has_value())) run_guide_step(step);
@@ -779,8 +779,8 @@ void Editor::draw_help() {
     const auto hits = find_help_topics(help_query_);
     if (hits.empty()) {
         ImGui::PushTextWrapPos(0);
-        ImGui::TextColored(tk::kTextMuted, "No topic matches \"%s\". Try fewer words, or search the commands with "
-                                           "Ctrl+Shift+P.", help_query_.c_str());
+        ImGui::TextColored(tk::kTextMuted, "No topic matches \"%s\". Try fewer words, or search the commands with %s.",
+                           help_query_.c_str(), shortcut_keys_text(shortcuts_, std::array{ShortcutAction::CommandPalette}).c_str());
         ImGui::PopTextWrapPos();
     }
     std::string_view category;
@@ -806,7 +806,7 @@ void Editor::draw_help() {
         ImGui::TextColored(tk::kTextMuted, "%s", shown->category);
         kit::heading(shown->title, tk::kTypeTitle);
         ImGui::Dummy(ImVec2(0, tk::kSpace3));
-        draw_body(shown->body);
+        draw_body(with_current_keys(shown->body, shortcuts_).c_str());
     } else {
         kit::heading("Keyboard shortcuts", tk::kTypeTitle);
         ImGui::Dummy(ImVec2(0, tk::kSpace3));
@@ -835,7 +835,7 @@ void Editor::draw_help() {
 void Editor::draw_help_menu_items() {
     if (ImGui::MenuItem("Getting Started", nullptr, show_getting_started_)) show_panel(Panel::GettingStarted);
     kit::tooltip("A seven-step checklist from an empty scene to an exported game");
-    if (ImGui::MenuItem("Help Topics", "F2")) open_help();
+    if (ImGui::MenuItem("Help Topics", shortcuts_.label(ShortcutAction::Help).c_str())) open_help();
     if (ImGui::MenuItem("Keyboard Shortcuts")) open_help("Keyboard shortcuts");
     if (ImGui::MenuItem("Restart Getting Started", nullptr, false, guide_done_ != 0 || guide_dismissed_)) reset_guide();
 }

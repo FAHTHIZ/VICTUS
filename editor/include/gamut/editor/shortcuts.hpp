@@ -99,6 +99,11 @@ private:
 // their first chords joined by " / " ("W / E / R"); an unbound action shows "(none)".
 [[nodiscard]] std::string shortcut_keys_text(const ShortcutMap& map, std::span<const ShortcutAction> actions);
 
+// Guide, Help and lesson prose is written with the default chords; this rewrites each default
+// chord that has a modifier or is an F key ("Ctrl+S", "F2") to the user's current one (ADR-1179).
+// Plain letters and words ("F", "Delete") are left alone, as they also occur as ordinary text.
+[[nodiscard]] std::string with_current_keys(std::string_view text, const ShortcutMap& map);
+
 // Keymap files and presets (ADR-1177). A keymap file lists every action:
 // {"format": "gamut.keymap", "version": 1, "name": "...", "bindings": {"undo": ["Ctrl+Z", ""], ...}}.
 struct KeymapPreset {
