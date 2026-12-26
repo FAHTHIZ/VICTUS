@@ -81,6 +81,7 @@ void register_components() {
     register_lipsync_components();
     register_eyes_components();
     register_expression_components();
+    register_face_performance_components();
     register_motion_matching_components();
     register_crowd_components();
 }
@@ -1739,10 +1740,12 @@ void AnimationSystem::update(Scene& scene, float dt) {
     stats_.feet = prepare_foot_placement(scene, impl_->settings.ground, dt);
     stats_.ik = apply_ik(scene);
     finish_foot_placement(scene);
-    // Face layers compose through the shared channels (ADR-0363): expression, eyes, then speech.
+    // Face layers compose through the shared channels (ADR-0363): expression, eyes, a captured
+    // performance, then speech.
     const std::uint32_t face = begin_face_frame();
     stats_.expression = apply_expressions(scene, *this, dt, face);
     stats_.eyes = apply_eyes(scene, *this, dt, face);
+    stats_.face_performance = apply_face_performance(scene, *this, dt, face); // ADR-1165
     stats_.springs = apply_spring_bones(scene, dt);
     stats_.lipsync = apply_lip_sync(scene, *this, dt, face);
     finish_face_channels(scene.world(), face);
@@ -1777,10 +1780,12 @@ bool AnimationSystem::update_entity(Scene& scene, Entity e, float dt) {
     stats_.feet = prepare_foot_placement(scene, impl_->settings.ground, dt);
     stats_.ik = apply_ik(scene);
     finish_foot_placement(scene);
-    // Face layers compose through the shared channels (ADR-0363): expression, eyes, then speech.
+    // Face layers compose through the shared channels (ADR-0363): expression, eyes, a captured
+    // performance, then speech.
     const std::uint32_t face = begin_face_frame();
     stats_.expression = apply_expressions(scene, *this, dt, face);
     stats_.eyes = apply_eyes(scene, *this, dt, face);
+    stats_.face_performance = apply_face_performance(scene, *this, dt, face); // ADR-1165
     stats_.springs = apply_spring_bones(scene, dt);
     stats_.lipsync = apply_lip_sync(scene, *this, dt, face);
     finish_face_channels(scene.world(), face);

@@ -663,6 +663,37 @@ while speaking and keeps `speech_mouth` of the emotion. A Conversation sets each
 emotion from the line (`Guard (angry): Halt!`), gives neutral listeners `listening` and restores
 everyone's emotion at the end.
 
+## Face performance
+
+A `FacePerformance` component on a character root plays captured face weights on its face meshes
+(ADR-1165): a live phone through the Live Link Face receiver (ADR-1162), a recorded take, or any
+other tracker. Hand it a frame whenever one arrives:
+
+```cpp
+animation::set_face_performance(scene, character, names, weights); // ARKit names, 0..1
+```
+
+Each ARKit name ("eyeBlinkLeft", "jawOpen") drives the mesh target of that name, its capitalised
+form or, for Left/Right shapes, the `_L`/`_R` form ("eyeBlink_L"), so one feed drives MIMIC, the
+mannequins and ARKit-named imports. The layer runs after Expression and Eyes and before lip sync
+on the shared face channels: it blends each weight it drives towards the performance by `weight`,
+so at full weight the performer's face replaces the emotion and the procedural blinks on those
+shapes, while shapes the feed does not name keep them. Lip sync still blends the mouth of a
+speaking character on top.
+
+| Field | Meaning |
+|---|---|
+| `enabled` | Off: the face eases back to its animated pose |
+| `weight` | Blend over the animated face, 0..1 |
+| `hold` | Seconds a frame is kept; when frames stop for longer (tracking lost) the face eases back over 0.1 s, and returns when they resume. 0 keeps the last frame forever |
+| `mouth` | Off: mouth, jaw, cheek-puff and tongue shapes are left to animation and lip sync |
+
+`face_performance_status` reports whether a fresh frame is playing, its age, the frames received,
+the meshes and targets driven and the fade; `AnimationStats::face_performance` counts characters
+and weights per update. Distant characters (skeleton LOD) fade the layer out like Expression.
+Head and eye rotations are not applied (the units differ between trackers; eyes turn through the
+eye-look shapes).
+
 ## Motion matching
 
 Add a `MotionMatching` component to an Animator entity and the character chooses its animation
