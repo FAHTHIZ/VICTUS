@@ -85,6 +85,9 @@ public:
     [[nodiscard]] std::vector<ShortcutAction> actions_for(const KeyChord& chord) const;
     // Actions that share at least one chord with another action, ascending.
     [[nodiscard]] std::vector<ShortcutAction> conflicts() const;
+    // Binds `chord` to (a, slot) and clears it from every other action (ADR-1180). Returns the
+    // actions it was taken from.
+    std::vector<ShortcutAction> assign_exclusive(ShortcutAction a, std::size_t slot, const KeyChord& chord);
 
     // Only the actions that differ from the defaults: {"undo": ["Ctrl+Z", ""], ...}.
     [[nodiscard]] json::Value to_json() const;

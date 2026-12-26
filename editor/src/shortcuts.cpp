@@ -137,6 +137,26 @@ std::string ShortcutMap::label(ShortcutAction a) const {
     return format_chord(b[0].empty() ? b[1] : b[0]);
 }
 
+std::vector<ShortcutAction> ShortcutMap::assign_exclusive(ShortcutAction a, std::size_t slot, const KeyChord& chord) {
+    std::vector<ShortcutAction> taken;
+    if (a >= ShortcutAction::Count || slot > 1) return taken;
+    if (!chord.empty()) {
+        for (std::size_t i = 0; i < bindings_.size(); ++i) {
+            for (std::size_t k = 0; k < 2; ++k) {
+                if (static_cast<ShortcutAction>(i) == a && k == slot) continue;
+                if (bindings_[i][k] == chord) {
+                    bindings_[i][k] = {};
+                    if (static_cast<ShortcutAction>(i) != a &&
+                        (taken.empty() || taken.back() != static_cast<ShortcutAction>(i)))
+                        taken.push_back(static_cast<ShortcutAction>(i));
+                }
+            }
+        }
+    }
+    set(a, slot, chord);
+    return taken;
+}
+
 std::vector<ShortcutAction> ShortcutMap::actions_for(const KeyChord& chord) const {
     std::vector<ShortcutAction> out;
     if (chord.empty()) return out;

@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: recording a shortcut that another command already uses asks Move Here (take it from the other command) or Keep Both (ADR-1180).
 - Studio: Getting Started, Help topics and the first-game lesson name the user's current keys (a rebound Save shows its new chord) instead of the defaults; Help > Help Topics shows its current key (ADR-1179).
 - Studio: the Help window's keyboard shortcut list shows the keys each user has bound instead of the defaults, and lists Find in Files and camera bookmarks (ADR-1178).
 - Studio: Edit > Preferences > Keyboard Shortcuts has Blender, Unity, Unreal and Godot keymap presets and Export / Import of a `gamut.keymap` JSON file listing every action; import also reads `studio_preferences.json` and names the entries it skips (ADR-1177).

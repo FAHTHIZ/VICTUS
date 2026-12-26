@@ -164,3 +164,21 @@ TEST_CASE("shortcuts: guide prose uses the current keys (ADR-1179)") {
     CHECK(with_current_keys("Ctrl+S saves, Ctrl+P plays", swap) == "Ctrl+P saves, Ctrl+S plays");
     CHECK(with_current_keys("Ctrl+Shift+P", swap) == "Ctrl+Shift+P"); // no partial match of Ctrl+P
 }
+
+TEST_CASE("shortcuts: moving a chord off other commands (ADR-1180)") {
+    ShortcutMap m;
+    const KeyChord ctrl_d = *parse_chord("Ctrl+D");
+    auto taken = m.assign_exclusive(ShortcutAction::Save, 1, ctrl_d);
+    REQUIRE(taken.size() == 1);
+    CHECK(taken[0] == ShortcutAction::Duplicate);
+    CHECK(m.bindings(ShortcutAction::Save)[1] == ctrl_d);
+    CHECK(m.bindings(ShortcutAction::Save)[0] == *parse_chord("Ctrl+S"));
+    CHECK(m.bindings(ShortcutAction::Duplicate)[0].empty());
+    CHECK(m.conflicts().empty());
+    // The same chord in the action's other slot is dropped too, so it is not listed twice.
+    taken = m.assign_exclusive(ShortcutAction::Save, 0, ctrl_d);
+    CHECK(taken.empty());
+    CHECK(m.bindings(ShortcutAction::Save)[0] == ctrl_d);
+    CHECK(m.bindings(ShortcutAction::Save)[1].empty());
+    CHECK(m.assign_exclusive(ShortcutAction::Count, 0, ctrl_d).empty());
+}
