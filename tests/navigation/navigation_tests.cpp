@@ -769,3 +769,173 @@ TEST_CASE("navigation: CharacterController agents cross a NavLink without fallin
     CHECK(horizontal(p, {6, 0, 0}) <= 0.35f);
     CHECK(min_y > -0.5f);
 }
+
+namespace {
+
+Entity area(Scene& s, math::Vec3 center, math::Vec3 size, float cost, bool walkable = true) {
+    const Entity e = s.create("Area");
+    s.world().get<Transform>(e)->position = center;
+    NavAreaComponent a;
+    a.size = size;
+    a.cost = cost;
+    a.walkable = walkable;
+    s.world().add<NavAreaComponent>(e, a);
+    return e;
+}
+
+float max_abs_z(const std::vector<math::Vec3>& p) {
+    float m = 0;
+    for (const math::Vec3& q : p) m = std::max(m, std::fabs(q.z));
+    return m;
+}
+
+} // namespace
+
+TEST_CASE("navigation: NavArea costs make paths go around expensive ground (ADR-1229)") {
+    Scene s;
+    arena(s, false);
+    // Mud across the straight line from x = -8 to x = 8: 6 m wide, from z = -3 to z = 3.
+    area(s, {0, 0, 0}, {6, 2, 6}, 10.0f);
+    NavigationSystem nav;
+    REQUIRE(nav.build(s).ok());
+    CHECK(nav.stats().areas == 1);
+    REQUIRE(nav.area_cost_at({0, 0, 0}).has_value());
+    CHECK(*nav.area_cost_at({0, 0, 0}) == doctest::Approx(10.0f));
+    CHECK(*nav.area_cost_at({-8, 0, -8}) == doctest::Approx(1.0f));
+    CHECK_FALSE(nav.area_cost_at({50, 0, 50}).has_value());
+
+    std::vector<math::Vec3> path;
+    bool partial = true;
+    REQUIRE(nav.find_path({-8, 0, 0}, {8, 0, 0}, path, &partial));
+    CHECK_FALSE(partial);
+    CHECK(max_abs_z(path) > 2.9f); // around the mud, not through it
+    CHECK(path_length(path) < 22.0f);
+
+    // Cheap ground is still crossed: a detour costs more than walking through at 1.01.
+    Scene cheap;
+    arena(cheap, false);
+    area(cheap, {0, 0, 0}, {6, 2, 6}, 1.01f);
+    NavigationSystem nav2;
+    REQUIRE(nav2.build(cheap).ok());
+    REQUIRE(nav2.find_path({-8, 0, 0}, {8, 0, 0}, path, &partial));
+    CHECK(max_abs_z(path) < 0.5f);
+    CHECK(path_length(path) == doctest::Approx(16.0f).epsilon(0.03));
+
+    // A destination inside the mud is still reached; only the way there changes.
+    REQUIRE(nav.find_path({-8, 0, 0}, {0, 0, 0}, path, &partial));
+    CHECK_FALSE(partial);
+    CHECK(horizontal(path.back(), {0, 0, 0}) < 0.3f);
+}
+
+TEST_CASE("navigation: unwalkable NavAreas cut the navmesh and win over costs (ADR-1229)") {
+    Scene s;
+    arena(s, false);
+    // A no-go strip across the whole floor except a gap at z > 6, inside a costly box.
+    area(s, {0, 0, -2}, {2, 2, 16}, 1.0f, false);
+    area(s, {0, 0, -2}, {4, 2, 18}, 5.0f);
+    NavigationSystem nav;
+    REQUIRE(nav.build(s).ok());
+    CHECK(nav.stats().areas == 2);
+    CHECK_FALSE(nav.area_cost_at({0, 0, -2}, {0.2f, 1, 0.2f}).has_value());
+    CHECK(*nav.area_cost_at({1.6f, 0, -2}, {0.1f, 1, 0.1f}) == doctest::Approx(5.0f));
+    std::vector<math::Vec3> path;
+    bool partial = true;
+    REQUIRE(nav.find_path({-6, 0, -6}, {6, 0, -6}, path, &partial));
+    CHECK_FALSE(partial);
+    bool via_gap = false;
+    for (const auto& p : path) via_gap |= p.z > 6.0f;
+    CHECK(via_gap);
+    const RaycastResult r = nav.raycast({-6, 0, -6}, {6, 0, -6});
+    CHECK(r.hit);
+    CHECK(r.point.x < -0.9f);
+
+    // A cost of 1 or a disabled volume changes nothing.
+    Scene plain;
+    arena(plain, false);
+    area(plain, {0, 0, 0}, {6, 2, 6}, 1.0f);
+    const Entity off = area(plain, {0, 0, 0}, {6, 2, 6}, 1.0f, false);
+    plain.world().get<NavAreaComponent>(off)->enabled = false;
+    NavigationSystem nav2;
+    REQUIRE(nav2.build(plain).ok());
+    CHECK(nav2.stats().areas == 0);
+    REQUIRE(nav2.find_path({-8, 0, 0}, {8, 0, 0}, path));
+    CHECK(path.size() == 2);
+}
+
+TEST_CASE("navigation: NavArea edits rebuild; tiled meshes re-cook only touched tiles unless costs change (ADR-1229)") {
+    Scene s;
+    arena(s, false);
+    s.world().add<NavMeshSurfaceComponent>(s.create("Surface"), NavMeshSurfaceComponent{.tile_size = 5.0f});
+    const Entity mud = area(s, {0, 0, 0}, {6, 2, 6}, 10.0f);
+    NavigationSystem nav;
+    REQUIRE(nav.ensure_built(s).ok());
+    const std::uint32_t tiles = nav.stats().tiles;
+    REQUIRE(tiles >= 9);
+    std::vector<math::Vec3> path;
+    REQUIRE(nav.find_path({-8, 0, 0}, {8, 0, 0}, path));
+    CHECK(max_abs_z(path) > 2.9f);
+    REQUIRE(nav.ensure_built(s).ok());
+    CHECK(nav.stats().builds == 1); // unchanged: no rebuild
+
+    // Moving the volume with the same cost re-cooks only the tiles it left and entered.
+    s.world().get<Transform>(mud)->position = {-6, 0, -6};
+    REQUIRE(nav.ensure_built(s).ok());
+    CHECK(nav.stats().builds == 2);
+    CHECK(nav.stats().tiles_rebuilt < tiles);
+    CHECK(*nav.area_cost_at({-6, 0, -6}) == doctest::Approx(10.0f));
+    CHECK(*nav.area_cost_at({0, 0, 0}) == doctest::Approx(1.0f));
+    REQUIRE(nav.find_path({-8, 0, 0}, {8, 0, 0}, path));
+    CHECK(max_abs_z(path) < 0.5f);
+
+    // A new cost renumbers the area ids: every tile is cooked again.
+    s.world().get<NavAreaComponent>(mud)->cost = 4.0f;
+    REQUIRE(nav.ensure_built(s).ok());
+    CHECK(nav.stats().builds == 3);
+    CHECK(nav.stats().tiles_rebuilt == nav.stats().tiles);
+    CHECK(*nav.area_cost_at({-6, 0, -6}) == doctest::Approx(4.0f));
+}
+
+TEST_CASE("navigation: crowd agents walk around NavArea costs (ADR-1229)") {
+    Scene s;
+    arena(s, false);
+    area(s, {0, 0, 0}, {6, 2, 6}, 10.0f);
+    const Entity agent = s.create("Agent");
+    s.world().get<Transform>(agent)->position = {-8, 0, 0};
+    NavAgentComponent a;
+    a.speed = 5;
+    s.world().add<NavAgentComponent>(agent, a);
+    NavigationSystem nav;
+    gameplay::Simulation sim;
+    add_navigation_systems(sim, nav);
+    sim.tick(s, 1.0f / 60.0f);
+    REQUIRE(nav.set_destination(s, agent, {8, 0, 0}));
+    float max_z = 0;
+    bool in_mud = false;
+    for (int i = 0; i < 60 * 12 && !nav.agent_state(agent).reached; ++i) {
+        sim.tick(s, 1.0f / 60.0f);
+        const math::Vec3 p = s.world().get<Transform>(agent)->position;
+        max_z = std::max(max_z, std::fabs(p.z));
+        in_mud |= std::fabs(p.x) < 2.5f && std::fabs(p.z) < 2.5f;
+    }
+    CHECK(nav.agent_state(agent).reached);
+    CHECK(max_z > 2.5f);
+    CHECK_FALSE(in_mud);
+}
+
+TEST_CASE("navigation: NavArea is reflected and serializes (ADR-1229)") {
+    register_components();
+    REQUIRE(scene::SerializerRegistry::instance().by_name("NavArea"));
+    Scene s;
+    const Entity e = s.create("Mud");
+    NavAreaComponent a;
+    a.size = {3, 1, 7};
+    a.offset = {0, 0.5f, 1};
+    a.cost = 6.5f;
+    a.walkable = false;
+    s.world().add<NavAreaComponent>(e, a);
+    Scene t;
+    REQUIRE(t.load(s.save()).ok());
+    const auto* back = t.world().get<NavAreaComponent>(t.find_by_name("Mud"));
+    REQUIRE(back);
+    CHECK(*back == a);
+}

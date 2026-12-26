@@ -14,6 +14,7 @@
 #include <Recast.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <thread>
 #include <chrono>
@@ -84,6 +85,22 @@ struct Geometry {
         std::uint64_t hash{0};
     };
     std::vector<Link> links;
+    // NavArea volumes (ADR-1229): footprint outlines (x, y, z triples; y unused) in the order they
+    // are marked, so later ones win where they overlap.
+    struct Area {
+        std::vector<float> verts;
+        float hmin{0}, hmax{0};
+        unsigned char id{RC_WALKABLE_AREA};
+        float bmin[2]{0, 0}, bmax[2]{0, 0}; // XZ
+        std::uint64_t hash{0};
+    };
+    std::vector<Area> areas;
+    // Travel cost per Detour area id; 1 everywhere except the ids NavArea volumes use.
+    std::array<float, 64> area_costs = [] {
+        std::array<float, 64> a{};
+        a.fill(1.0f);
+        return a;
+    }();
     std::size_t source_vert_begin{0};
     void begin_source() { source_vert_begin = verts.size(); }
     void end_source() {
@@ -392,6 +409,13 @@ std::uint64_t geometry_signature(Scene& scene, const NavMeshSurfaceComponent& s)
         const math::Mat4 m = scene.world_matrix(e);
         hs.bytes(&m, sizeof(m));
     });
+    scene.world().each<NavAreaComponent>([&](Entity e, NavAreaComponent& a) {
+        if (!a.enabled) return;
+        hs.value(e.bits());
+        hs.value(a.size), hs.value(a.offset), hs.value(a.cost), hs.value(a.walkable);
+        const math::Mat4 m = scene.world_matrix(e);
+        hs.bytes(&m, sizeof(m));
+    });
     each_static_heightfield(scene, s.layer_mask, [&](Entity e, const physics::StaticHeightfieldComponent& c) {
         hs.value(e.bits());
         // height_revision: in-place edits (run-time sculpting, holes) re-cook the touched tiles.
@@ -414,6 +438,103 @@ float shortest_angle(float from, float to) {
 
 std::mt19937* g_random = nullptr;
 float random_unit() { return std::uniform_real_distribution<float>(0.0f, 0.99999f)(*g_random); }
+
+// Convex hull (counter-clockwise, Andrew's monotone chain) of XZ points.
+std::vector<math::Vec2> hull_xz(std::vector<math::Vec2> pts) {
+    std::sort(pts.begin(), pts.end(), [](math::Vec2 a, math::Vec2 b) { return a.x < b.x || (a.x == b.x && a.y < b.y); });
+    pts.erase(std::unique(pts.begin(), pts.end(), [](math::Vec2 a, math::Vec2 b) { return a.x == b.x && a.y == b.y; }), pts.end());
+    if (pts.size() < 3) return {};
+    const auto cross = [](math::Vec2 o, math::Vec2 a, math::Vec2 b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); };
+    std::vector<math::Vec2> h(pts.size() * 2);
+    std::size_t k = 0;
+    for (const math::Vec2 p : pts) {
+        while (k >= 2 && cross(h[k - 2], h[k - 1], p) <= 0) --k;
+        h[k++] = p;
+    }
+    for (std::size_t i = pts.size() - 1, t = k + 1; i-- > 0;) {
+        while (k >= t && cross(h[k - 2], h[k - 1], pts[i]) <= 0) --k;
+        h[k++] = pts[i];
+    }
+    h.resize(k - 1);
+    return h;
+}
+
+// Gathers the scene's enabled NavArea volumes into `geo` (ADR-1229). Walkable volumes with a cost
+// above 1 get one Detour area id per distinct cost (ids 1 to 62, cheapest first; more than 62
+// distinct costs share ids, each group taking its highest cost); unwalkable ones mark
+// RC_NULL_AREA. Volumes are marked cheapest first and unwalkable last, so where they overlap the
+// higher cost wins and a cut-out wins over every cost.
+void gather_areas(Scene& scene, Geometry& geo) {
+    struct Raw {
+        Geometry::Area area;
+        float cost{1};
+        bool walkable{true};
+    };
+    std::vector<Raw> raw;
+    scene.world().each<NavAreaComponent>([&](Entity e, NavAreaComponent& c) {
+        if (!c.enabled) return;
+        const math::Mat4 m = scene.world_matrix(e);
+        const math::Vec3 h{std::fabs(c.size.x) * 0.5f, std::fabs(c.size.y) * 0.5f, std::fabs(c.size.z) * 0.5f};
+        std::vector<math::Vec2> foot;
+        Raw r;
+        r.area.hmin = FLT_MAX, r.area.hmax = -FLT_MAX;
+        for (int i = 0; i < 8; ++i) {
+            const math::Vec3 p = m.transform_point(c.offset + math::Vec3{(i & 1) ? h.x : -h.x, (i & 2) ? h.y : -h.y, (i & 4) ? h.z : -h.z});
+            if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return;
+            foot.push_back({p.x, p.z});
+            r.area.hmin = std::min(r.area.hmin, p.y), r.area.hmax = std::max(r.area.hmax, p.y);
+        }
+        const std::vector<math::Vec2> outline = hull_xz(std::move(foot));
+        if (outline.empty() || r.area.hmax <= r.area.hmin) return;
+        r.area.bmin[0] = r.area.bmin[1] = FLT_MAX;
+        r.area.bmax[0] = r.area.bmax[1] = -FLT_MAX;
+        for (const math::Vec2 q : outline) {
+            r.area.verts.insert(r.area.verts.end(), {q.x, 0.0f, q.y});
+            r.area.bmin[0] = std::min(r.area.bmin[0], q.x), r.area.bmax[0] = std::max(r.area.bmax[0], q.x);
+            r.area.bmin[1] = std::min(r.area.bmin[1], q.y), r.area.bmax[1] = std::max(r.area.bmax[1], q.y);
+        }
+        r.walkable = c.walkable;
+        r.cost = std::isfinite(c.cost) ? std::max(c.cost, 1.0f) : 1.0f;
+        if (r.walkable && r.cost <= 1.0f) return; // plain ground: nothing to mark
+        raw.push_back(std::move(r));
+    });
+    std::vector<float> costs;
+    for (const Raw& r : raw)
+        if (r.walkable) costs.push_back(r.cost);
+    std::sort(costs.begin(), costs.end());
+    costs.erase(std::unique(costs.begin(), costs.end()), costs.end());
+    constexpr std::size_t kIds = 62;
+    const auto id_of = [&](float cost) {
+        const auto rank = static_cast<std::size_t>(std::lower_bound(costs.begin(), costs.end(), cost) - costs.begin());
+        return static_cast<unsigned char>(1 + (costs.size() <= kIds ? rank : rank * kIds / costs.size()));
+    };
+    for (const float c : costs) {
+        float& slot = geo.area_costs[id_of(c)];
+        slot = std::max(slot == 1.0f ? c : slot, c);
+    }
+    std::stable_sort(raw.begin(), raw.end(), [](const Raw& a, const Raw& b) {
+        if (a.walkable != b.walkable) return a.walkable;
+        return a.cost < b.cost;
+    });
+    for (Raw& r : raw) {
+        r.area.id = r.walkable ? id_of(r.cost) : static_cast<unsigned char>(RC_NULL_AREA);
+        Hasher ha;
+        ha.value(r.area.id), ha.value(r.area.hmin), ha.value(r.area.hmax);
+        ha.value(geo.area_costs[r.area.id]);
+        ha.bytes(r.area.verts.data(), r.area.verts.size() * sizeof(float));
+        r.area.hash = ha.h;
+        geo.areas.push_back(std::move(r.area));
+    }
+}
+
+// Marks the NavArea volumes overlapping the compact heightfield (after erosion, before regions, as
+// the Recast sample does, so region and polygon borders follow the volumes).
+void mark_areas(rcContext& ctx, const Geometry& geo, rcCompactHeightfield& chf) {
+    for (const Geometry::Area& a : geo.areas) {
+        if (a.bmax[0] < chf.bmin[0] || a.bmin[0] > chf.bmax[0] || a.bmax[1] < chf.bmin[2] || a.bmin[1] > chf.bmax[2]) continue;
+        rcMarkConvexPolyArea(&ctx, a.verts.data(), static_cast<int>(a.verts.size() / 3), a.hmin, a.hmax, a.id, chf);
+    }
+}
 
 // Voxel columns above which the automatic mode switches to a tiled navmesh.
 constexpr double kAutoTileCells = 1024.0 * 1024.0;
@@ -563,6 +684,15 @@ std::vector<std::uint64_t> tile_hashes(const Geometry& geo, const TileLayout& L)
                 t = (t ^ src.hash) * 1099511628211ull + 0x9e3779b97f4a7c15ull;
             }
     }
+    for (const Geometry::Area& a : geo.areas) {
+        int x0, z0, x1, z1;
+        tile_range(L, a.bmin[0], a.bmin[1], a.bmax[0], a.bmax[1], x0, z0, x1, z1);
+        for (int z = z0; z <= z1; ++z)
+            for (int x = x0; x <= x1; ++x) {
+                std::uint64_t& t = h[static_cast<std::size_t>(z) * static_cast<std::size_t>(L.tw) + static_cast<std::size_t>(x)];
+                t = (t ^ a.hash) * 1099511628211ull + 0x9e3779b97f4a7c15ull;
+            }
+    }
     for (const Geometry::Link& l : geo.links) // a link lives in the tiles of its ends
         for (const float* p : {l.a, l.b}) {
             int x0, z0, x1, z1;
@@ -598,6 +728,7 @@ struct NavigationSystem::Cooked {
     std::string error;
     NavMeshSurfaceComponent surface;
     std::chrono::steady_clock::time_point t0;
+    std::array<float, 64> area_costs{}; // per Detour area id (ADR-1229)
     struct Tile {
         int x{0}, z{0};
         unsigned char* data{nullptr}; // nullptr: the tile has nothing walkable (removes the old one)
@@ -637,6 +768,7 @@ struct NavigationSystem::Impl {
     std::uint64_t signature{0};
     TileLayout layout;                  // of the live mesh when tiled
     std::vector<std::uint64_t> hashes;  // per tile of the live mesh
+    std::array<float, 64> area_costs{}; // of the live mesh (ADR-1229)
     float check_timer{0};
     std::unordered_map<Entity, Agent, ecs::EntityHash> agents;
     std::vector<Entity> scratch;
@@ -654,6 +786,21 @@ struct NavigationSystem::Impl {
     ~Impl() {
         discard_pending();
         release();
+    }
+
+    // Travel costs of the live mesh's area ids for queries and the crowd's path planning.
+    void apply_area_costs(const std::array<float, 64>& costs) {
+        area_costs = costs;
+        for (int i = 0; i < 64; ++i) {
+            const float c = costs[static_cast<std::size_t>(i)] >= 1.0f ? costs[static_cast<std::size_t>(i)] : 1.0f;
+            filter.setAreaCost(i, c);
+            if (crowd)
+                if (dtQueryFilter* f = crowd->getEditableFilter(0)) f->setAreaCost(i, c);
+        }
+    }
+
+    [[nodiscard]] bool has_area_costs() const {
+        return std::any_of(area_costs.begin(), area_costs.end(), [](float c) { return c > 1.0f; });
     }
 
     void release() {
@@ -680,7 +827,10 @@ struct NavigationSystem::Impl {
         p.maxSpeed = std::max(a.speed, 0.0f);
         p.collisionQueryRange = p.radius * 12.0f;
         p.pathOptimizationRange = p.radius * 30.0f;
-        p.updateFlags = DT_CROWD_ANTICIPATE_TURNS | DT_CROWD_OPTIMIZE_VIS | DT_CROWD_OPTIMIZE_TOPO;
+        p.updateFlags = DT_CROWD_ANTICIPATE_TURNS | DT_CROWD_OPTIMIZE_TOPO;
+        // Visibility shortcuts raycast straight ahead and ignore area costs (ADR-1229): only use them
+        // on meshes where every walkable area costs the same.
+        if (!has_area_costs()) p.updateFlags |= DT_CROWD_OPTIMIZE_VIS;
         if (a.avoidance) p.updateFlags |= DT_CROWD_OBSTACLE_AVOIDANCE | DT_CROWD_SEPARATION;
         p.obstacleAvoidanceType = 3;
         p.separationWeight = a.avoidance ? 2.0f : 0.0f;
@@ -767,12 +917,17 @@ NavigationSystem::BuildJob NavigationSystem::gather(Scene& scene) {
         geo.links.push_back(link);
     });
     stats_.links = static_cast<std::uint32_t>(geo.links.size());
+    gather_areas(scene, geo);
+    stats_.areas = static_cast<std::uint32_t>(geo.areas.size());
     ++stats_.builds;
     if (wants_tiles(geo, s)) {
         const rcConfig cfg = make_grid_config(geo, s, true);
         job.layout = make_tile_layout(geo, s, cfg);
         job.hashes = tile_hashes(geo, job.layout);
-        job.incremental = im.mesh && job.layout.same_grid(im.layout) && im.hashes.size() == job.hashes.size();
+        // A changed cost table renumbers area ids, so tiles kept from the live mesh would mean
+        // other costs: cook every tile then.
+        job.incremental = im.mesh && job.layout.same_grid(im.layout) && im.hashes.size() == job.hashes.size() &&
+                          geo.area_costs == im.area_costs;
         for (int i = 0; i < job.layout.count(); ++i)
             if (!job.incremental || job.hashes[static_cast<std::size_t>(i)] != im.hashes[static_cast<std::size_t>(i)])
                 job.build.push_back(i);
@@ -837,6 +992,7 @@ bool build_tile(const Geometry& geo, const std::vector<int>& tris, const NavMesh
     rcFreeHeightField(o.hf);
     o.hf = nullptr;
     if (!rcErodeWalkableArea(&ctx, cfg.walkableRadius, *o.chf)) return fail("erode");
+    mark_areas(ctx, geo, *o.chf);
     if (!rcBuildDistanceField(&ctx, *o.chf)) return fail("distance field");
     if (!rcBuildRegions(&ctx, *o.chf, cfg.borderSize, cfg.minRegionArea, cfg.mergeRegionArea)) return fail("regions");
     o.cset = rcAllocContourSet();
@@ -850,7 +1006,7 @@ bool build_tile(const Geometry& geo, const std::vector<int>& tris, const NavMesh
     if (o.pmesh->npolys == 0) return true;
     if (o.pmesh->nverts >= 0xffff) return fail("too many vertices (lower tile_size)");
     for (int i = 0; i < o.pmesh->npolys; ++i)
-        if (o.pmesh->areas[i] == RC_WALKABLE_AREA) o.pmesh->flags[i] = kWalkFlag;
+        if (o.pmesh->areas[i] != RC_NULL_AREA) o.pmesh->flags[i] = kWalkFlag;
     dtNavMeshCreateParams p{};
     p.verts = o.pmesh->verts;
     p.vertCount = o.pmesh->nverts;
@@ -946,6 +1102,7 @@ std::shared_ptr<NavigationSystem::Cooked> NavigationSystem::cook(BuildJob job) {
     out->surface = job.surface;
     out->t0 = job.t0;
     const Geometry& geo = *job.geo;
+    out->area_costs = geo.area_costs;
     const NavMeshSurfaceComponent& s = job.surface;
     out->source_triangles = static_cast<std::uint32_t>(geo.triangle_count());
     if (geo.tris.empty()) return out; // nothing to walk on: queries fail, agents stay put
@@ -988,6 +1145,7 @@ std::shared_ptr<NavigationSystem::Cooked> NavigationSystem::cook(BuildJob job) {
     rcFreeHeightField(o.hf);
     o.hf = nullptr; // the span heightfield is the largest allocation; free it early
     if (!rcErodeWalkableArea(&ctx, cfg.walkableRadius, *o.chf)) return fail("erode");
+    mark_areas(ctx, geo, *o.chf);
     if (!rcBuildDistanceField(&ctx, *o.chf)) return fail("distance field");
     if (!rcBuildRegions(&ctx, *o.chf, 0, cfg.minRegionArea, cfg.mergeRegionArea)) return fail("regions");
     o.cset = rcAllocContourSet();
@@ -1000,7 +1158,7 @@ std::shared_ptr<NavigationSystem::Cooked> NavigationSystem::cook(BuildJob job) {
     if (o.pmesh->npolys == 0) return out; // geometry exists but nothing is walkable for this agent size
     if (o.pmesh->nverts >= 0xffff) return fail("too many vertices for a single tile (increase cell_size)");
     for (int i = 0; i < o.pmesh->npolys; ++i) {
-        if (o.pmesh->areas[i] == RC_WALKABLE_AREA) o.pmesh->flags[i] = kWalkFlag;
+        if (o.pmesh->areas[i] != RC_NULL_AREA) o.pmesh->flags[i] = kWalkFlag;
     }
 
     dtNavMeshCreateParams p{};
@@ -1100,6 +1258,7 @@ Status NavigationSystem::finish_install(Scene& scene, const Cooked& c) {
     im.crowd->setObstacleAvoidanceParams(2, &oa);
     oa.adaptiveDivs = 7, oa.adaptiveRings = 3, oa.adaptiveDepth = 3;
     im.crowd->setObstacleAvoidanceParams(3, &oa);
+    im.apply_area_costs(c.area_costs);
 
     stats_.valid = true;
     stats_.polygons = c.polygons;
@@ -1148,6 +1307,7 @@ Status NavigationSystem::install_tiles(Scene& scene, std::shared_ptr<Cooked> c) 
             return Error{ErrorCode::Unknown, "navmesh build failed: detour add tile"};
         }
         im.hashes = c->hashes;
+        im.apply_area_costs(c->area_costs);
         count_mesh();
         stats_.valid = true;
         stats_.polygons = c->polygons;
@@ -1222,6 +1382,16 @@ Status NavigationSystem::ensure_built_async(Scene& scene) {
 }
 
 bool NavigationSystem::building() const noexcept { return impl_->pending.valid(); }
+
+std::optional<float> NavigationSystem::area_cost_at(math::Vec3 point, math::Vec3 extent) const {
+    const Impl& im = *impl_;
+    if (!im.mesh || !im.query) return std::nullopt;
+    float snapped[3];
+    const dtPolyRef ref = im.nearest_poly(point, extent, snapped);
+    unsigned char area = 0;
+    if (!ref || dtStatusFailed(im.mesh->getPolyArea(ref, &area))) return std::nullopt;
+    return im.filter.getAreaCost(area);
+}
 
 bool NavigationSystem::find_path(math::Vec3 from, math::Vec3 to, std::vector<math::Vec3>& out, bool* partial) const {
     out.clear();
@@ -1478,6 +1648,8 @@ void NavigationSystem::debug_lines(std::vector<DebugLine>& out, bool include_pat
     constexpr math::Color kEdge{0.2f, 0.75f, 1.0f, 1.0f};
     constexpr math::Color kInner{0.2f, 0.75f, 1.0f, 0.35f};
     constexpr math::Color kPath{1.0f, 0.85f, 0.2f, 1.0f};
+    constexpr math::Color kCostEdge{1.0f, 0.55f, 0.15f, 1.0f}; // NavArea polygons (ADR-1229)
+    constexpr math::Color kCostInner{1.0f, 0.55f, 0.15f, 0.35f};
     constexpr float kLift = 0.03f; // draw slightly above the surface to avoid z-fighting
     const dtNavMesh& mesh = *im.mesh;
     for (int t = 0; t < mesh.getMaxTiles(); ++t) {
@@ -1494,7 +1666,8 @@ void NavigationSystem::debug_lines(std::vector<DebugLine>& out, bool include_pat
                 if (!boundary && nei - 1 < i) continue;
                 math::Vec3 a = vec(&tile->verts[poly.verts[j] * 3]), b = vec(&tile->verts[poly.verts[k] * 3]);
                 a.y += kLift, b.y += kLift;
-                out.push_back({a, b, boundary ? kEdge : kInner});
+                const bool costly = im.filter.getAreaCost(poly.getArea()) > 1.0f;
+                out.push_back({a, b, boundary ? (costly ? kCostEdge : kEdge) : (costly ? kCostInner : kInner)});
             }
         }
     }
@@ -1564,6 +1737,14 @@ void register_components() {
             .field(&NavLinkComponent::radius, "radius", {.min = 0.05f, .max = 10, .speed = 0.01f, .tooltip = "How far from each end the navmesh may be (m)"})
             .field(&NavLinkComponent::bidirectional, "bidirectional", {.tooltip = "Off: agents only go from start to end, as for a drop"})
             .field(&NavLinkComponent::enabled, "enabled", {.tooltip = "Off: agents path as if the link were not there"})
+            .commit();
+        scene::Schema<NavAreaComponent>("NavArea", "Navigation")
+            .field(&NavAreaComponent::size, "size", {.min = 0, .max = 10000, .speed = 0.05f, .tooltip = "Box size (local to the entity, m)"})
+            .field(&NavAreaComponent::offset, "offset", {.speed = 0.01f, .tooltip = "Box centre relative to the entity (m)"})
+            .field(&NavAreaComponent::cost, "cost", {.min = 1, .max = 1000, .speed = 0.05f,
+                   .tooltip = "Travel cost per metre inside the box, relative to plain ground (1). Agents walk a longer way round when it is cheaper; where boxes overlap the higher cost wins"})
+            .field(&NavAreaComponent::walkable, "walkable", {.tooltip = "Off: cut the navmesh out inside the box (a no-go zone)"})
+            .field(&NavAreaComponent::enabled, "enabled", {.tooltip = "Off: the navmesh ignores the box"})
             .commit();
         scene::Schema<NavGrid2DComponent>("NavGrid2D", "Navigation")
             .field(&NavGrid2DComponent::cell_size, "cell_size", {.min = 0.01f, .max = 10, .speed = 0.005f, .tooltip = "World units per grid cell (keep at or below agent_radius)"})

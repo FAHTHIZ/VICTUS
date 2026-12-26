@@ -68,6 +68,21 @@ struct NavLinkComponent {
     friend bool operator==(const NavLinkComponent&, const NavLinkComponent&) = default;
 };
 
+// A box volume that changes the navmesh under it (ADR-1229), like Unity's NavMesh Modifier
+// Volume with an area cost and Unreal's Nav Modifier Volume: walking through it costs `cost`
+// times the distance, so agents take a longer way around mud, water or a road's verge when it is
+// cheaper; with `walkable` off the navmesh inside it is cut out. The box is `size` (local to the
+// entity, centred on `offset`); turned boxes use the outline of their footprint seen from above.
+// Where volumes overlap the higher cost wins, and an unwalkable volume wins over every cost.
+struct NavAreaComponent {
+    math::Vec3 size{4, 2, 4};
+    math::Vec3 offset{0, 0, 0};
+    float cost{3.0f};        // travel cost multiplier, at least 1
+    bool walkable{true};     // false: no navmesh inside the volume
+    bool enabled{true};
+    friend bool operator==(const NavAreaComponent&, const NavAreaComponent&) = default;
+};
+
 struct NavStats {
     bool valid{false};               // a navmesh exists
     std::uint32_t source_triangles{0};
@@ -77,6 +92,7 @@ struct NavStats {
     std::uint32_t tiles{0};          // tiles in the live navmesh (1 for a single-tile mesh)
     std::uint32_t tiles_rebuilt{0};  // tiles cooked by the last build
     std::uint32_t links{0};          // enabled NavLink connections in the last build
+    std::uint32_t areas{0};          // enabled NavArea volumes in the last build (ADR-1229)
     double build_ms{0};
     bool building{false};            // a background build is in flight (ensure_built_async)
     std::uint32_t agents{0};
@@ -135,7 +151,11 @@ public:
 
     // Straight path (corner points, start and end included). False when either end is off the
     // navmesh; `partial` is set when the end is unreachable and the path leads to the closest point.
+    // The path is the cheapest one, counting NavArea costs (ADR-1229).
     bool find_path(math::Vec3 from, math::Vec3 to, std::vector<math::Vec3>& out, bool* partial = nullptr) const;
+    // Travel cost of the navmesh at `point` (the nearest polygon within `extent`): 1 for plain
+    // ground, a NavArea's cost inside one, nothing off the navmesh.
+    [[nodiscard]] std::optional<float> area_cost_at(math::Vec3 point, math::Vec3 extent = {0.5f, 2, 0.5f}) const;
     // Closest navmesh point within `extent` (half size of the search box).
     [[nodiscard]] std::optional<math::Vec3> nearest(math::Vec3 point, math::Vec3 extent = {2, 4, 2}) const;
     [[nodiscard]] RaycastResult raycast(math::Vec3 from, math::Vec3 to) const;
@@ -173,7 +193,8 @@ private:
     NavStats stats_;
 };
 
-// Registers "NavMeshSurface", "NavAgent" and "NavLink" (inspector category "Navigation"). Idempotent.
+// Registers "NavMeshSurface", "NavAgent", "NavLink", "NavArea", "NavGrid2D" and "NavAgent2D"
+// (inspector category "Navigation"). Idempotent.
 void register_components();
 // Installs "navigation.update" (Phase::Update, after scripts so destinations set this frame apply).
 void add_navigation_systems(gameplay::Simulation& sim, NavigationSystem& nav);
