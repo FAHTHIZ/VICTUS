@@ -139,5 +139,7 @@ TEST_CASE("MIMIC: the expression evaluator matches apply_expressions and drives 
     const double par_ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t2).count() / kFrames;
     MESSAGE("with 2 workers: " << par_ms << " ms per frame");
-    CHECK(par_ms < (GAMUT_EVAL_SLOW ? 20.0 * GAMUT_EVAL_SANITIZER_SCALE : 1.0));
+    // Two workers on a shared CI runner pay their wake-up on every frame (the macOS release runner
+    // measured 1.44 ms against 0.63 ms single-threaded), so CI gets the same 2 ms as above.
+    CHECK(par_ms < (GAMUT_EVAL_SLOW ? 20.0 * GAMUT_EVAL_SANITIZER_SCALE : ci ? 2.0 : 1.0));
 }
