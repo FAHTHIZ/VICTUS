@@ -12,7 +12,7 @@ from pathlib import Path
 
 TRAILER_RE = re.compile(
     r"^(?:Co-authored-by|Assisted-by|Generated-by|AI-Generated-By|"
-    r"Tool-Generated-By):\\s*(?P<value>.+?)\\s*$",
+    r"Tool-Generated-By):\s*(?P<value>.+?)\s*$",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -20,15 +20,15 @@ TRAILER_RE = re.compile(
 # remain valid; the rule is about assigning contributor credit to software.
 AI_IDENTITY_RE = re.compile(
     r"(?:"
-    r"\\bperplexity\\b|@[^\\s<>]*perplexity\\.ai\\b|"
-    r"\\bopenai\\b|\\bchatgpt\\b|\\bcodex\\b|"
-    r"\\banthropic\\b|\\bclaude(?:\\s+code)?\\b|"
-    r"\\bgemini\\b|\\bgithub\\s+copilot\\b|\\bcopilot\\b|"
-    r"\\bcursor\\b|\\bcodeium\\b|\\bwindsurf\\b|"
-    r"\\bdevin\\b|\\btabnine\\b|\\baider\\b|"
-    r"\\bsourcegraph\\s+cody\\b|\\bcontinue\\.dev\\b|"
-    r"\\breplit\\s+agent\\b|\\bamazon\\s+q\\b|"
-    r"\\bjetbrains\\s+ai\\b|\\bsupermaven\\b"
+    r"\bperplexity\b|@[^\s<>]*perplexity\.ai\b|"
+    r"\bopenai\b|\bchatgpt\b|\bcodex\b|"
+    r"\banthropic\b|\bclaude(?:\s+code)?\b|"
+    r"\bgemini\b|\bgithub\s+copilot\b|\bcopilot\b|"
+    r"\bcursor\b|\bcodeium\b|\bwindsurf\b|"
+    r"\bdevin\b|\btabnine\b|\baider\b|"
+    r"\bsourcegraph\s+cody\b|\bcontinue\.dev\b|"
+    r"\breplit\s+agent\b|\bamazon\s+q\b|"
+    r"\bjetbrains\s+ai\b|\bsupermaven\b"
     r")",
     re.IGNORECASE,
 )
@@ -56,11 +56,11 @@ def messages_in_range(revision_range: str) -> list[tuple[str, str]]:
         raise RuntimeError(f"could not inspect Git revision range: {revision_range}") from exc
 
     results: list[tuple[str, str]] = []
-    for record in output.split("\\x1e"):
-        record = record.lstrip("\\r\\n")
-        if not record or "\\x1f" not in record:
+    for record in output.split("\x1e"):
+        record = record.lstrip("\r\n")
+        if not record or "\x1f" not in record:
             continue
-        commit_sha, message = record.split("\\x1f", 1)
+        commit_sha, message = record.split("\x1f", 1)
         results.append((commit_sha.strip(), message))
     return results
 
