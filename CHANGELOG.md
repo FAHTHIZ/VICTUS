@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Inspector: start, pause and stop timers, and apply or remove attribute effects, by hand (ADR-1226).
 - Curve Editor: choose the snap step for time and value, and with several keys selected the Time, Value, Segment and Tangent fields change them all (ADR-1225).
 - Studio: Find in Files searches on a worker thread, showing the elapsed time and a Cancel button, so a long search no longer freezes Studio (ADR-1223).
 - `gamut merge`: vectors merge axis by axis, so moving an object along x on one branch and along y on another no longer conflicts; rotations still merge whole (ADR-1223).
