@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Localization: gettext PO plural entries (`msgid_plural` with `msgstr[0]`, `msgstr[1]`, ...) import as plural keys instead of being refused (ADR-1170). The file's `Plural-Forms` formula is evaluated to find which CLDR category (`one`, `few`, `many`, ...) each form is for, so Russian, Polish, Arabic and other files from Poedit, Weblate or Crowdin come in with the right forms.
 - Localization: `gamut check` and the Problems panel warn about string keys in the default locale that no scene, prefab, script, graph or dialogue mentions, naming the first five (ADR-1169). Quoted prefixes such as `"item."` keep keys built at run time.
 - AI: the AI debugger draws environment queries run from Luau (`ai.query`), the Find Cover and Find Point Away nodes and `AiSystem::query` in violet for a second after they run, including for entities without a behaviour tree (ADR-1168).
 - AI: time-sliced environment queries (ADR-1167). A query node with `"per_tick": N` tests at most N candidates per tick and stays Running until it is done, with the same result as an unsliced run; Studio shows it as "Points tested per tick". C++ can slice any query with `query_begin` and `query_step`.

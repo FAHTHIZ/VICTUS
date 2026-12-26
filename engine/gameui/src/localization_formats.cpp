@@ -3,11 +3,13 @@
 #include "gamut/gameui/localization_exchange.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdint>
 #include <format>
 #include <memory>
 #include <unordered_set>
+#include <utility>
 
 namespace gamut::gameui {
 
@@ -177,6 +179,7 @@ struct PoEntry {
     bool plural{false};
     std::string plural_id;
     std::optional<std::string> str;
+    std::vector<std::string> forms; // msgstr[0], msgstr[1], ... of a plural entry
     bool fuzzy{false};
     std::size_t line{0};
     bool any() const { return ctxt || id || str || plural; }
@@ -199,6 +202,191 @@ std::string po_language_code(std::string_view lang) {
     std::string out(trim(lang));
     for (char& c : out)
         if (c == '_' || c == '@') c = '-';
+    return out;
+}
+
+// gettext Plural-Forms (ADR-1170): "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : ...);". The
+// expression is C: integers, n, ! * / % + - < > <= >= == != && || ?: and parentheses.
+class PluralExpr {
+public:
+    static Result<PluralExpr> parse(std::string_view text) {
+        PluralExpr e;
+        e.s_ = std::string(text);
+        e.i_ = 0;
+        auto root = e.ternary(0);
+        if (!root) return std::move(root).error();
+        e.skip();
+        if (e.i_ != e.s_.size()) return make_error(ErrorCode::ParseError, std::format("Plural-Forms: unexpected '{}'", e.s_.substr(e.i_, 10)));
+        e.root_ = *root;
+        return e;
+    }
+    // Index for `n`; division or modulo by zero gives 0.
+    [[nodiscard]] std::int64_t eval(std::int64_t n) const { return eval(root_, n); }
+
+private:
+    struct Node {
+        char op{0}; // 'n', '#' (number), '!', '?', or a binary op code
+        std::int64_t value{0};
+        int a{-1}, b{-1}, c{-1};
+    };
+    std::string s_;
+    std::size_t i_{0};
+    std::vector<Node> nodes_;
+    int root_{-1};
+
+    void skip() {
+        while (i_ < s_.size() && std::isspace(static_cast<unsigned char>(s_[i_]))) ++i_;
+    }
+    bool eat(std::string_view tok) {
+        skip();
+        if (s_.compare(i_, tok.size(), tok) != 0) return false;
+        // "<" must not swallow "<=", "=" never appears alone, "!" must not take "!=".
+        if (tok.size() == 1 && i_ + 1 < s_.size() && s_[i_ + 1] == '=' && (tok == "<" || tok == ">" || tok == "!")) return false;
+        i_ += tok.size();
+        return true;
+    }
+    int add(Node n) {
+        nodes_.push_back(n);
+        return static_cast<int>(nodes_.size()) - 1;
+    }
+    Error fail(std::string_view what) const {
+        return make_error(ErrorCode::ParseError, std::format("Plural-Forms: {} at '{}'", what, s_.substr(std::min(i_, s_.size()), 10)));
+    }
+    Result<int> ternary(int depth) {
+        if (depth > 64 || nodes_.size() > 4096) return fail("expression too deep");
+        auto cond = binary(0, depth);
+        if (!cond) return cond;
+        if (!eat("?")) return cond;
+        auto yes = ternary(depth + 1);
+        if (!yes) return yes;
+        if (!eat(":")) return fail("expected ':'");
+        auto no = ternary(depth + 1);
+        if (!no) return no;
+        return add({'?', 0, *cond, *yes, *no});
+    }
+    // Precedence climbing over the binary operators, lowest first.
+    Result<int> binary(int level, int depth) {
+        static constexpr std::string_view kLevels[][4] = {{"||"}, {"&&"}, {"==", "!="}, {"<=", ">=", "<", ">"}, {"+", "-"}, {"*", "/", "%"}};
+        static constexpr char kCodes[][4] = {{'|'}, {'&'}, {'=', 'N'}, {'L', 'G', '<', '>'}, {'+', '-'}, {'*', '/', '%'}};
+        if (level == 6) return unary(depth);
+        auto lhs = binary(level + 1, depth);
+        if (!lhs) return lhs;
+        while (true) {
+            char code = 0;
+            for (int k = 0; k < 4 && !kLevels[level][k].empty(); ++k)
+                if (eat(kLevels[level][k])) {
+                    code = kCodes[level][k];
+                    break;
+                }
+            if (!code) return lhs;
+            auto rhs = binary(level + 1, depth);
+            if (!rhs) return rhs;
+            lhs = add({code, 0, *lhs, *rhs, -1});
+        }
+    }
+    Result<int> unary(int depth) {
+        if (depth > 64) return fail("expression too deep");
+        if (eat("!")) {
+            auto x = unary(depth + 1);
+            if (!x) return x;
+            return add({'!', 0, *x, -1, -1});
+        }
+        if (eat("(")) {
+            auto x = ternary(depth + 1);
+            if (!x) return x;
+            if (!eat(")")) return fail("expected ')'");
+            return x;
+        }
+        skip();
+        if (i_ < s_.size() && s_[i_] == 'n') {
+            ++i_;
+            return add({'n', 0, -1, -1, -1});
+        }
+        if (i_ < s_.size() && std::isdigit(static_cast<unsigned char>(s_[i_]))) {
+            std::int64_t v = 0;
+            while (i_ < s_.size() && std::isdigit(static_cast<unsigned char>(s_[i_])) && v < 1000000000) v = v * 10 + (s_[i_++] - '0');
+            return add({'#', v, -1, -1, -1});
+        }
+        return fail("expected a number, n or '('");
+    }
+    std::int64_t eval(int at, std::int64_t n) const {
+        const Node& x = nodes_[static_cast<std::size_t>(at)];
+        switch (x.op) {
+        case 'n': return n;
+        case '#': return x.value;
+        case '!': return !eval(x.a, n);
+        case '?': return eval(x.a, n) ? eval(x.b, n) : eval(x.c, n);
+        case '|': return eval(x.a, n) || eval(x.b, n);
+        case '&': return eval(x.a, n) && eval(x.b, n);
+        default: break;
+        }
+        const std::int64_t a = eval(x.a, n), b = eval(x.b, n);
+        switch (x.op) {
+        case '=': return a == b;
+        case 'N': return a != b;
+        case 'L': return a <= b;
+        case 'G': return a >= b;
+        case '<': return a < b;
+        case '>': return a > b;
+        case '+': return a + b;
+        case '-': return a - b;
+        case '*': return a * b;
+        case '/': return b ? a / b : 0;
+        case '%': return b ? a % b : 0;
+        default: return 0;
+        }
+    }
+};
+
+// Which CLDR category each msgstr[i] holds in `locale` (ADR-1170). With a Plural-Forms formula,
+// index i takes the category most of the counts 0..1000 it selects have in CLDR; without one, the
+// language's integer categories in CLDR order (zero, one, two, few, many, other) are taken in turn.
+// "other" is the fallback every plural message needs, so when no index maps to it (Russian
+// gettext has three forms, CLDR adds "other" for fractions) the last index provides it as well.
+Result<std::vector<std::vector<PluralCategory>>> po_plural_map(std::string_view plural_forms, std::string_view locale, std::size_t forms,
+                                                               std::size_t line) {
+    std::vector<std::vector<PluralCategory>> out(forms);
+    constexpr int kCats = 6;
+    if (!trim(plural_forms).empty()) {
+        const std::size_t np = plural_forms.find("nplurals");
+        const std::size_t pl = plural_forms.find("plural", np == std::string_view::npos ? 0 : np + 8);
+        if (np == std::string_view::npos || pl == std::string_view::npos)
+            return make_error(ErrorCode::ParseError, std::format("line {}: Plural-Forms needs nplurals and plural", line));
+        std::size_t eq = plural_forms.find('=', pl);
+        if (eq == std::string_view::npos) return make_error(ErrorCode::ParseError, std::format("line {}: Plural-Forms has no plural=", line));
+        std::string_view expr = plural_forms.substr(eq + 1);
+        if (const std::size_t semi = expr.find(';'); semi != std::string_view::npos) expr = expr.substr(0, semi);
+        auto e = PluralExpr::parse(expr);
+        if (!e) return make_error(ErrorCode::ParseError, std::format("line {}: {}", line, e.error().message));
+        std::vector<std::array<int, kCats>> votes(forms, std::array<int, kCats>{});
+        for (std::int64_t n = 0; n <= 1000; ++n) {
+            const std::int64_t idx = e->eval(n);
+            if (idx < 0 || static_cast<std::size_t>(idx) >= forms) continue;
+            ++votes[static_cast<std::size_t>(idx)][static_cast<std::size_t>(plural_category(locale, static_cast<double>(n)))];
+        }
+        for (std::size_t i = 0; i < forms; ++i) {
+            int best = -1;
+            for (int c = 0; c < kCats; ++c)
+                if (votes[i][static_cast<std::size_t>(c)] > 0 && (best < 0 || votes[i][static_cast<std::size_t>(c)] > votes[i][static_cast<std::size_t>(best)])) best = c;
+            if (best >= 0) out[i].push_back(static_cast<PluralCategory>(best));
+        }
+    } else {
+        std::array<bool, kCats> present{};
+        for (int n = 0; n <= 1000; ++n) present[static_cast<std::size_t>(plural_category(locale, n))] = true;
+        std::vector<PluralCategory> cats;
+        for (int c = 0; c < kCats; ++c)
+            if (present[static_cast<std::size_t>(c)]) cats.push_back(static_cast<PluralCategory>(c));
+        if (cats.size() != forms)
+            return make_error(ErrorCode::ParseError,
+                              std::format("line {}: {} plural forms but '{}' has {} and the file has no Plural-Forms header", line, forms,
+                                          locale, cats.size()));
+        for (std::size_t i = 0; i < forms; ++i) out[i].push_back(cats[i]);
+    }
+    // A category claimed twice keeps its first index.
+    std::array<bool, kCats> taken{};
+    for (auto& cats : out)
+        std::erase_if(cats, [&](PluralCategory c) { return std::exchange(taken[static_cast<std::size_t>(c)], true); });
+    if (!taken[static_cast<std::size_t>(PluralCategory::Other)] && forms > 0) out.back().push_back(PluralCategory::Other);
     return out;
 }
 
@@ -490,6 +678,7 @@ Result<StringsSheet> parse_strings_po(std::string_view text, std::string_view lo
     if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);
     SheetBuilder b;
     std::string file_locale;
+    std::string plural_forms; // the header's Plural-Forms (ADR-1170)
     PoEntry e;
     bool fuzzy_pending = false;
     std::string* target = nullptr; // the field continuation strings append to
@@ -497,16 +686,37 @@ Result<StringsSheet> parse_strings_po(std::string_view text, std::string_view lo
     auto finish = [&]() -> Status {
         if (!e.any()) return {};
         if (!e.id) return make_error(ErrorCode::ParseError, std::format("line {}: an entry has no msgid", e.line));
-        if (e.plural)
-            return make_error(ErrorCode::ParseError,
-                              std::format("line {}: plural entries (msgid_plural) are not supported; each plural form is its own key", e.line));
         if (!e.ctxt) {
-            if (e.id->empty()) { // the header entry
+            if (e.id->empty() && !e.plural) { // the header entry
                 file_locale = po_language_code(po_header_field(e.str.value_or(""), "Language"));
+                plural_forms = po_header_field(e.str.value_or(""), "Plural-Forms");
                 e = {};
                 return {};
             }
             return make_error(ErrorCode::ParseError, std::format("line {}: an entry has no msgctxt (the string key)", e.line));
+        }
+        if (e.plural) {
+            // msgid_plural (ADR-1170): msgstr[i] become "<key>.<category>" for the target language.
+            const std::string code(locale.empty() ? std::string_view(file_locale) : locale);
+            if (code.empty())
+                return make_error(ErrorCode::ParseError, std::format("line {}: a plural entry needs the target language; give the locale", e.line));
+            if (e.forms.empty()) return make_error(ErrorCode::ParseError, std::format("line {}: a plural entry has no msgstr[0]", e.line));
+            auto map = po_plural_map(plural_forms, code, e.forms.size(), e.line);
+            if (!map) return std::move(map).error();
+            for (std::size_t i = 0; i < e.forms.size(); ++i) {
+                if ((*map)[i].empty()) {
+                    ++b.sheet.skipped; // a form the language never selects for whole numbers
+                    continue;
+                }
+                for (PluralCategory c : (*map)[i]) {
+                    std::optional<std::string> value;
+                    if (!e.forms[i].empty() && !e.fuzzy) value = e.forms[i];
+                    else ++b.sheet.skipped;
+                    if (auto st = b.add(*e.ctxt + "." + std::string(plural_category_name(c)), std::move(value), e.line); !st) return st;
+                }
+            }
+            e = {};
+            return {};
         }
         std::optional<std::string> value;
         if (e.str && !e.str->empty() && !e.fuzzy) value = std::move(*e.str);
@@ -548,7 +758,7 @@ Result<StringsSheet> parse_strings_po(std::string_view text, std::string_view lo
         const std::string_view kw = l.substr(0, sp);
         const std::string_view rest = sp == std::string_view::npos ? std::string_view{} : l.substr(sp);
         // A msgctxt or msgid after a msgstr starts the next entry.
-        if ((kw == "msgctxt" || kw == "msgid") && e.str) {
+        if ((kw == "msgctxt" || kw == "msgid") && (e.str || !e.forms.empty())) {
             if (auto st = finish(); !st) return std::move(st).error();
         }
         if (!e.any()) {
@@ -567,11 +777,27 @@ Result<StringsSheet> parse_strings_po(std::string_view text, std::string_view lo
             e.id = std::move(*s);
             target = &*e.id;
         } else if (kw == "msgid_plural") {
+            if (!e.id || e.plural || e.str) return make_error(ErrorCode::ParseError, std::format("line {}: misplaced msgid_plural", line));
             e.plural = true;
+            e.forms.reserve(6); // `target` points into it
             e.plural_id = std::move(*s);
             target = &e.plural_id;
-        } else if (kw == "msgstr" || kw.starts_with("msgstr[")) {
+        } else if (kw.starts_with("msgstr[")) {
             if (!e.id) return make_error(ErrorCode::ParseError, std::format("line {}: msgstr before msgid", line));
+            if (!e.plural) return make_error(ErrorCode::ParseError, std::format("line {}: msgstr[] in an entry without msgid_plural", line));
+            std::size_t idx = 0;
+            const std::string_view digits = kw.substr(7, kw.size() > 8 ? kw.size() - 8 : 0);
+            const bool numeric = kw.back() == ']' && !digits.empty() && digits.size() <= 2 &&
+                                 std::all_of(digits.begin(), digits.end(), [](char c) { return c >= '0' && c <= '9'; });
+            if (numeric)
+                for (char c : digits) idx = idx * 10 + static_cast<std::size_t>(c - '0');
+            if (!numeric || idx != e.forms.size() || idx >= 6)
+                return make_error(ErrorCode::ParseError, std::format("line {}: expected msgstr[{}]", line, e.forms.size()));
+            e.forms.push_back(std::move(*s));
+            target = &e.forms.back();
+        } else if (kw == "msgstr") {
+            if (!e.id) return make_error(ErrorCode::ParseError, std::format("line {}: msgstr before msgid", line));
+            if (e.plural) return make_error(ErrorCode::ParseError, std::format("line {}: a plural entry needs msgstr[0], msgstr[1], ...", line));
             e.str = std::move(*s);
             target = &*e.str;
         } else {
