@@ -11906,3 +11906,19 @@ letter; their column and length stay in bytes. Malformed bytes compare as themse
 **Consequences:** Other scripts (Armenian, Georgian, Latin Extended-B and beyond) compare
 exactly, there is no full folding (`ß` does not match `ss`), and regular expressions still use
 `std::regex::icase`, which folds ASCII only.
+
+### ADR-1202: Recently finished background tasks
+
+**Status:** Accepted
+
+**Context:** The Background Tasks popup (ADR-1147) listed running jobs only, so the button
+disappeared the moment an export or bake ended and there was no record of how long it took.
+
+**Decision:** When `background_tasks()` sees that a task it listed has stopped, it keeps it as
+finished (label, its last detail line, how long it ran and the clock time), newest first, at most
+eight. The status bar shows `Done: <task>` for six seconds after a finish; the popup lists the
+running tasks, then "Recently finished" with Show buttons and Clear.
+
+**Consequences:** Whether a task succeeded is not recorded here (the Notifications history and
+the Console have the result); the list is kept for the session only; a task that starts and ends
+between two frames is never seen.

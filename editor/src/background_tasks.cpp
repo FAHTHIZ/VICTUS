@@ -12,6 +12,7 @@
 
 #include <chrono>
 #include <cfloat>
+#include <ctime>
 #include <format>
 
 namespace gamut::editor {
@@ -29,6 +30,17 @@ std::string elapsed(double s) {
     if (t < 60) return std::format("{}s", t);
     if (t < 3600) return std::format("{}m {:02}s", t / 60, t % 60);
     return std::format("{}h {:02}m", t / 3600, (t / 60) % 60);
+}
+
+std::string clock_time(std::chrono::system_clock::time_point t) {
+    const std::time_t tt = std::chrono::system_clock::to_time_t(t);
+    std::tm tm{};
+#if defined(_WIN32)
+    localtime_s(&tm, &tt);
+#else
+    localtime_r(&tt, &tm);
+#endif
+    return std::format("{:02}:{:02}", tm.tm_hour, tm.tm_min);
 }
 
 } // namespace
@@ -54,11 +66,20 @@ std::vector<Editor::BackgroundTask> Editor::background_tasks() {
     const double now = steady_seconds();
     const auto note = [&](K kind, bool running, std::string detail = {}, float fraction = -1.0f, bool cancellable = false) {
         double& since = task_started_[static_cast<std::size_t>(kind)];
+        std::string& last_detail = task_detail_[static_cast<std::size_t>(kind)];
         if (!running) {
+            if (since > 0.0) { // it was running when last listed: keep it as finished (ADR-1202)
+                finished_tasks_.push_front({kind, background_task_name(kind), std::move(last_detail), now - since,
+                                            std::chrono::system_clock::now()});
+                if (finished_tasks_.size() > 8) finished_tasks_.pop_back();
+                last_task_finish_ = now;
+            }
             since = 0.0;
+            last_detail.clear();
             return;
         }
         if (since <= 0.0) since = now;
+        last_detail = detail;
         out.push_back({kind, background_task_name(kind), std::move(detail), fraction, now - since, cancellable});
     };
     {
@@ -117,9 +138,13 @@ void Editor::show_background_task(BackgroundTaskKind kind) {
 }
 
 void Editor::draw_background_tasks_button(const std::vector<BackgroundTask>& tasks) {
-    if (tasks.empty()) return;
+    // The latest finished task stays in the status bar for a few seconds (ADR-1202).
+    const bool just_finished = !finished_tasks_.empty() && steady_seconds() - last_task_finish_ < 6.0;
+    if (tasks.empty() && !just_finished) return;
     std::string label;
-    if (tasks.size() == 1) {
+    if (tasks.empty()) {
+        label = std::format("Done: {}", finished_tasks_.front().label);
+    } else if (tasks.size() == 1) {
         const BackgroundTask& t = tasks.front();
         label = t.kind == BackgroundTaskKind::Import && t.fraction >= 0.0f
                     ? std::format("Importing {}", t.detail.substr(0, t.detail.find(':')))
@@ -157,6 +182,33 @@ void Editor::draw_background_tasks_button(const std::vector<BackgroundTask>& tas
         }
         ImGui::Spacing();
         ImGui::PopID();
+    }
+    if (tasks.empty()) ImGui::TextColored(tk::kTextMuted, "Nothing is running.");
+    if (!finished_tasks_.empty()) {
+        ImGui::Separator();
+        ImGui::TextColored(tk::kTextMuted, "Recently finished");
+        ImGui::SameLine();
+        bool cleared = false;
+        if (ImGui::SmallButton("Clear##finished")) cleared = true;
+        kit::tooltip("Forget the finished tasks (their results stay in Notifications and the Console)");
+        int id = 1000;
+        for (const FinishedBackgroundTask& f : finished_tasks_) {
+            ImGui::PushID(id++);
+            ImGui::TextUnformatted(f.label.c_str());
+            ImGui::SameLine();
+            ImGui::TextColored(tk::kTextMuted, "took %s, at %s", elapsed(f.seconds).c_str(), clock_time(f.at).c_str());
+            if (!f.detail.empty()) {
+                ImGui::PushTextWrapPos(ImGui::GetFontSize() * 38.0f);
+                ImGui::TextColored(tk::kTextMuted, "%s", f.detail.c_str());
+                ImGui::PopTextWrapPos();
+            }
+            if (ImGui::SmallButton("Show")) {
+                show_background_task(f.kind);
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::PopID();
+        }
+        if (cleared) clear_finished_background_tasks();
     }
     ImGui::EndPopup();
 }

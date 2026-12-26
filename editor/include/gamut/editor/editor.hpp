@@ -2720,6 +2720,18 @@ public:
     [[nodiscard]] static const char* background_task_name(BackgroundTaskKind kind) noexcept;
     // Running tasks, in BackgroundTaskKind order. Also notes when each one started.
     [[nodiscard]] std::vector<BackgroundTask> background_tasks();
+    // Recently finished tasks (ADR-1202), newest first, at most 8: noted by background_tasks()
+    // when a task it listed stops running. Kept for the session; the popup lists them under the
+    // running ones and the status bar shows the latest for a few seconds.
+    struct FinishedBackgroundTask {
+        BackgroundTaskKind kind{BackgroundTaskKind::Import};
+        std::string label;
+        std::string detail;
+        double seconds{0.0}; // how long it ran
+        std::chrono::system_clock::time_point at{};
+    };
+    [[nodiscard]] const std::deque<FinishedBackgroundTask>& finished_background_tasks() const noexcept { return finished_tasks_; }
+    void clear_finished_background_tasks() noexcept { finished_tasks_.clear(); }
     // Stops imports (cancel_all) and tests; the others cannot be stopped.
     Status cancel_background_task(BackgroundTaskKind kind);
     // Opens the panel or dialog that shows the task.
@@ -3413,6 +3425,9 @@ private:
     void cv_checkpoint();
     void draw_curve_editor();
     std::array<double, static_cast<std::size_t>(BackgroundTaskKind::Count)> task_started_{}; // steady seconds, 0 = idle
+    std::array<std::string, static_cast<std::size_t>(BackgroundTaskKind::Count)> task_detail_{}; // last detail while running
+    std::deque<FinishedBackgroundTask> finished_tasks_;
+    double last_task_finish_{0.0}; // steady seconds
     void draw_background_tasks_button(const std::vector<BackgroundTask>& tasks);
     std::optional<assets::SizeAudit> audit_;
     bool audit_unused_only_{false};

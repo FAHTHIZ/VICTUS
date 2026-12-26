@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: Background Tasks keeps the last eight finished tasks with how long they ran, and the status bar shows `Done: <task>` for a few seconds after one ends (ADR-1202).
 - Find in Files and `gamut find`: searches without Match Case fold Latin-1, Latin Extended-A, Greek and Cyrillic letters, so `café` finds `CAFÉ` (ADR-1201).
 - Player: the developer console's `stats` command reports the process's resident memory and its peak; `memory::process_memory()` reads them from the OS on every platform (ADR-1200).
 - Studio: repeats of the latest notification are grouped into one row with a count, so a burst of identical messages no longer pushes the history out (ADR-1199).

@@ -1385,7 +1385,7 @@ void Editor::draw_status_bar() {
         sep();
         ImGui::TextColored(tk::kTextMuted, "%zu entities", active_scene().size());
         // Imports, checks, bakes, exports, tests, and VCS jobs (ADR-1147).
-        if (const std::vector<BackgroundTask> tasks = background_tasks(); !tasks.empty()) {
+        if (const std::vector<BackgroundTask> tasks = background_tasks(); !tasks.empty() || !finished_tasks_.empty()) {
             sep();
             draw_background_tasks_button(tasks);
         }
