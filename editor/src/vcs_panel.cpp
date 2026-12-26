@@ -126,35 +126,91 @@ std::string Editor::vcs_scene_path() const {
     return vcs_->prefix + rel.generic_string();
 }
 
+namespace {
+// Every ref and HEAD, so a refresh can tell whether history, branches and stashes changed
+// (ADR-1189). Empty when git fails, which the comparison treats as "changed".
+std::string vcs_refs_fingerprint(const fs::Path& root) {
+    std::string out;
+    if (auto head = project::run_git(root, {"rev-parse", "-q", "--verify", "HEAD"}, 10000); head && head->ok()) out = head->output;
+    auto refs = project::run_git(root, {"for-each-ref", "--format=%(objectname) %(refname)"}, 10000);
+    if (!refs || !refs->ok()) return {};
+    return out + refs->output;
+}
+} // namespace
+
 Status Editor::vcs_refresh() {
-    vcs_refreshed_ = std::chrono::steady_clock::now();
+    if (!project_) {
+        vcs_.reset();
+        vcs_refresh_caches(true);
+        return make_error(ErrorCode::InvalidArgument, "no project open");
+    }
+    VcsRefreshResult r;
+    r.root = project_->root();
+    r.status = project::vcs_status(r.root);
+    if (r.status && r.status->repository) {
+        r.merging = project::vcs_merge_in_progress(r.root);
+        r.refs = vcs_refs_fingerprint(r.root);
+    }
+    return vcs_apply_refresh(std::move(r), true);
+}
+
+void Editor::vcs_refresh_caches(bool everything) {
     vcs_diffs_.clear();
     vcs_line_diffs_.clear();
-    vcs_history_.clear();
     vcs_blames_.clear();
     vcs_conflict_cache_.clear();
+    if (!everything) return;
+    vcs_history_.clear();
     vcs_branches_loaded_ = false;
     vcs_stashes_loaded_ = false;
     vcs_commit_files_.clear();
     vcs_commit_diffs_.clear();
     vcs_stash_new_files_.clear();
-    if (!project_) {
-        vcs_.reset();
-        return make_error(ErrorCode::InvalidArgument, "no project open");
-    }
-    auto st = project::vcs_status(project_->root());
-    if (!st) {
-        vcs_message_ = st.error().message;
+}
+
+Status Editor::vcs_apply_refresh(VcsRefreshResult r, bool everything) {
+    vcs_refreshed_ = std::chrono::steady_clock::now();
+    if (!project_ || project_->root() != r.root) return {}; // the project changed meanwhile
+    if (!r.status) {
+        vcs_refresh_caches(true);
+        vcs_message_ = r.status.error().message;
         vcs_message_is_error_ = true;
-        return std::move(st).error();
+        return std::move(r.status).error();
     }
-    vcs_ = std::move(*st);
-    vcs_merging_ = vcs_->repository && project::vcs_merge_in_progress(project_->root());
+    // Work-tree caches (diffs, blame, conflicts) always go; ref-based ones (history, branches,
+    // stashes, commit diffs) only when a ref moved, so a background refresh does not make the
+    // panel re-run git log and friends on the UI thread every few seconds.
+    const bool refs_changed = everything || r.refs.empty() || r.refs != vcs_refs_ || !vcs_ || vcs_->branch != r.status->branch;
+    vcs_refresh_caches(refs_changed);
+    vcs_refs_ = std::move(r.refs);
+    vcs_ = std::move(*r.status);
+    vcs_merging_ = vcs_->repository && r.merging;
     vcs_merge_conflicts_.clear();
     if (vcs_merging_)
         for (const project::VcsFile& f : vcs_->files)
             if (f.change == project::VcsChange::Conflicted) vcs_merge_conflicts_.push_back(f.path);
     return {};
+}
+
+void Editor::begin_vcs_background_refresh() {
+    if (!project_ || vcs_refresh_job_.valid()) return;
+    vcs_refresh_job_ = std::async(std::launch::async, [root = project_->root()] {
+        VcsRefreshResult r;
+        r.root = root;
+        r.status = project::vcs_status(root);
+        if (r.status && r.status->repository) {
+            r.merging = project::vcs_merge_in_progress(root);
+            r.refs = vcs_refs_fingerprint(root);
+        }
+        return r;
+    });
+}
+
+bool Editor::vcs_background_refresh_finished(int wait_ms) {
+    if (!vcs_refresh_job_.valid()) return true;
+    if (vcs_refresh_job_.wait_for(std::chrono::milliseconds(wait_ms)) != std::future_status::ready) return false;
+    (void)vcs_apply_refresh(vcs_refresh_job_.get(), false);
+    return true;
 }
 
 Result<scene::DocumentDiff> Editor::vcs_file_diff(std::string_view repo_path) {
@@ -741,7 +797,14 @@ void Editor::draw_version_control_panel() {
         ImGui::End();
         return;
     }
-    if (!vcs_ || (!vcs_pull_job_.valid() && !vcs_push_job_.valid() && std::chrono::steady_clock::now() - vcs_refreshed_ > kRefreshEvery)) (void)vcs_refresh();
+    // The first status is read at once; the periodic one runs in the background (ADR-1189).
+    if (vcs_refresh_job_.valid()) (void)vcs_background_refresh_finished(0);
+    if (!vcs_) {
+        (void)vcs_refresh();
+    } else if (!vcs_pull_job_.valid() && !vcs_push_job_.valid() && !vcs_refresh_job_.valid() &&
+               std::chrono::steady_clock::now() - vcs_refreshed_ > kRefreshEvery) {
+        begin_vcs_background_refresh();
+    }
     ImGui::PushTextWrapPos(0);
     const auto message = [&] {
         if (vcs_message_.empty()) return;

@@ -2085,6 +2085,12 @@ public:
     // the scene has unsaved changes and runs in the background (poll with vcs_pull_finished),
     // reopening the scene when the pull changed its file; vcs_discard reopens it too.
     Status vcs_refresh();
+    // The panel's periodic refresh (ADR-1189): reads the status on a worker thread and applies
+    // it when vcs_background_refresh_finished sees it done; history, branch and stash lists are
+    // kept unless a ref moved. vcs_refresh stays synchronous for refreshes after an action.
+    void begin_vcs_background_refresh();
+    bool vcs_background_refresh_finished(int wait_ms = 0);
+    [[nodiscard]] bool vcs_refreshing() const noexcept { return vcs_refresh_job_.valid(); }
     [[nodiscard]] const std::optional<project::VcsStatus>& vcs() const noexcept { return vcs_; }
     [[nodiscard]] Result<scene::DocumentDiff> vcs_file_diff(std::string_view repo_path);
     Result<std::string> vcs_commit(std::string_view message, const std::vector<std::string>& repo_paths = {});
@@ -3448,6 +3454,16 @@ private:
     std::future<Result<std::string>> vcs_pull_job_;
     std::string vcs_pull_scene_before_; // HEAD text of the scene file when the pull started
     std::future<Result<project::VcsPushResult>> vcs_push_job_;
+    struct VcsRefreshResult {
+        fs::Path root;
+        Result<project::VcsStatus> status{project::VcsStatus{}};
+        bool merging{false};
+        std::string refs;
+    };
+    std::future<VcsRefreshResult> vcs_refresh_job_;
+    std::string vcs_refs_; // HEAD and every ref at the last refresh
+    Status vcs_apply_refresh(VcsRefreshResult r, bool everything);
+    void vcs_refresh_caches(bool everything);
     std::vector<project::VcsBranch> vcs_branches_;
     bool vcs_branches_loaded_{false};
     std::vector<project::VcsStash> vcs_stashes_;
