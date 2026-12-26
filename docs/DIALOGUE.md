@@ -124,6 +124,11 @@ Guard: Welcome, {name}. #id=gate.welcome
   locale's table; `--write` adds them with the screenplay text, so `localization/en.vstrings` holds
   every line for translators and each other locale's check lists what is left to translate. It
   never changes an existing entry; `--no-speakers` skips speaker names.
+- `gamut strings <project> --assign-ids` gives every line and choice without an `#id` one, named
+  after the file and section (`gate.halt.3` for the third untagged line of `# halt` in `gate.vdlg`),
+  and with `--write` adds the tags to the `.vdlg` files and the lines to the table in one go. Only
+  the tags are added: each goes at the end of a line (before a `//` comment) or before a choice's
+  `->`, ids already in use are skipped, and running it again changes nothing.
 - From C++, `DialogueRunner::set_translator` supplies translations, `line().speaker_label` is the
   name to show, and `dialogue_strings(dialogue)` lists every id with its text, speaker and line
   (for exporting a script to translators).
