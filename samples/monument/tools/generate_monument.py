@@ -155,7 +155,7 @@ def main():
         return {"base_color_texture": tex[f"{kind}_color"], "metallic_roughness_texture": tex[f"{kind}_orm"],
                 "normal_texture": tex[f"{kind}_normal"]}
 
-    steel = material(out, "brushed_steel", (0.86, 0.87, 0.89), 1.0, 0.22)
+    steel = material(out, "brushed_steel", (0.8, 0.81, 0.83), 1.0, 0.3)
     plinth = material(out, "plinth_stone", (0.42, 0.41, 0.40), 1.0, 1.0, scanned("rock"), (3, 1))
     paving = material(out, "paving", (0.85, 0.82, 0.78), 1.0, 1.0, scanned("paving"), (6, 6))
     shore = material(out, "shore_rock", (0.55, 0.52, 0.48), 1.0, 1.0, scanned("rock"), (8, 8))
@@ -199,9 +199,9 @@ def main():
 
     # The sculpture on its plinth, turned a little so its depth shows.
     yaw = -22.0
-    sc.mesh("Plinth", (0, 0.35, 0), (3.6, 1.1, 1.8), quat(yaw), primitive="cube", material=plinth)
-    sc.mesh("Plinth Step", (0, -0.05, 0), (4.6, 0.5, 2.6), quat(yaw), primitive="cube", material=plinth)
-    sc.mesh("Gamut Sculpture", (0, 5.55, 0), rot=quat(yaw), mesh=mark_mesh, material=steel)
+    sc.mesh("Plinth", (0, 0.45, 0), (5.2, 1.3, 2.4), quat(yaw), primitive="cube", material=plinth)
+    sc.mesh("Plinth Step", (0, -0.05, 0), (6.8, 0.6, 3.6), quat(yaw), primitive="cube", material=plinth)
+    sc.mesh("Gamut Sculpture", (0, 5.75, 0), rot=quat(yaw), mesh=mark_mesh, material=steel)
     sc.add("Sculpture Probe", {"ReflectionProbe": {"size": [40, 20, 40], "intensity": 1, "resolution": 128},
                                "Transform": tf((0, 5, 6))})
 
@@ -222,18 +222,19 @@ def main():
     # Far shore: low hills of rock and big boulders, lost in the haze.
     rng = np.random.default_rng(7)
     for i in range(9):
-        x = -120 + i * 30 + rng.uniform(-8, 8)
-        z = -170 + rng.uniform(-20, 10)
-        s = rng.uniform(26, 48)
-        sc.mesh(f"Ridge#{i}", (x, -s * 0.38, z), (s * 1.8, s, s * 1.3), quat(rng.uniform(0, 360)),
-                primitive="sphere", material=shore, shadows=True)
+        x = -150 + i * 38 + rng.uniform(-10, 10)
+        z = -190 + rng.uniform(-30, 15)
+        sc_ = rng.uniform(28, 46)
+        kind = ("boulder", "mossy")[i % 2]
+        sc.mesh(f"Far Shore#{i}", (x, -sc_ * 0.3, z), (sc_ * 1.6, sc_, sc_ * 1.2), quat(rng.uniform(0, 360)),
+                mesh=rocks[kind])
     for i in range(6):
         side = -1 if i % 2 else 1
         x = side * rng.uniform(16, 40)
         z = rng.uniform(-60, -10)
         s = rng.uniform(3, 8)
-        kind = ("boulder", "mossy", "sandstone")[i % 3]
-        sc.mesh(f"Lake Rock#{i}", (x, -0.4, z), (s, s * 0.8, s), quat(rng.uniform(0, 360)), mesh=rocks[kind])
+        kind = ("boulder", "mossy", "boulder")[i % 3]
+        sc.mesh(f"Lake Rock#{i}", (x, -s * 0.3, z), (s, s * 0.8, s), quat(rng.uniform(0, 360)), mesh=rocks[kind])
     for i, (x, z, s) in enumerate([(-7.5, 19.5, 1.6), (3.5, 21, 1.2), (-9.5, 15.5, 1.0), (5.5, 17.5, 0.8)]):
         sc.mesh(f"Shore Rock#{i}", (x, 0.0, z), (s, s, s), quat(40 * i), mesh=rocks[("mossy", "boulder")[i % 2]])
 

@@ -212,7 +212,7 @@
         "Transform": {
           "position": [
             0,
-            0.35,
+            0.45,
             0
           ],
           "rotation": [
@@ -222,9 +222,9 @@
             0.9816272
           ],
           "scale": [
-            3.6,
-            1.1,
-            1.8
+            5.2,
+            1.3,
+            2.4
           ]
         }
       }
@@ -260,9 +260,9 @@
             0.9816272
           ],
           "scale": [
-            4.6,
-            0.5,
-            2.6
+            6.8,
+            0.6,
+            3.6
           ]
         }
       }
@@ -289,7 +289,7 @@
         "Transform": {
           "position": [
             0,
-            5.55,
+            5.75,
             0
           ],
           "rotation": [
@@ -734,8 +734,8 @@
       }
     },
     {
-      "uuid": "8367f16e-fcc3-583f-bbf1-c661b78b2a7f",
-      "name": "Ridge",
+      "uuid": "c75990de-5099-5a25-855a-ff0e7cba1d80",
+      "name": "Far Shore",
       "components": {
         "MeshRenderer": {
           "base_color": [
@@ -748,14 +748,14 @@
           "roughness": 0.6,
           "cast_shadows": true,
           "visible": true,
-          "primitive": "sphere",
-          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+          "mesh": "1b22adf5-d2c6-5989-ae39-9d052b00512a",
+          "mesh_index": 0
         },
         "Transform": {
           "position": [
-            -117.9985,
-            -16.3647,
-            -163.0836
+            -147.4981,
+            -12.5887,
+            -179.6254
           ],
           "rotation": [
             0.0,
@@ -764,16 +764,16 @@
             0.7599831
           ],
           "scale": [
-            77.5172,
-            43.0651,
-            55.9846
+            67.1397,
+            41.9623,
+            50.3548
           ]
         }
       }
     },
     {
-      "uuid": "dbcd5a2e-4e15-5ae9-9c94-dee454313e2e",
-      "name": "Ridge",
+      "uuid": "48f9eed5-95fc-50bd-941c-7b1ca8834491",
+      "name": "Far Shore",
       "components": {
         "MeshRenderer": {
           "base_color": [
@@ -786,14 +786,14 @@
           "roughness": 0.6,
           "cast_shadows": true,
           "visible": true,
-          "primitive": "sphere",
-          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+          "mesh": "6372acd0-6fd9-5024-b443-47df66576f19",
+          "mesh_index": 0
         },
         "Transform": {
           "position": [
-            -93.1973,
-            -9.924,
-            -163.7934
+            -115.9967,
+            -8.4284,
+            -180.6901
           ],
           "rotation": [
             0.0,
@@ -802,16 +802,16 @@
             -0.8463895
           ],
           "scale": [
-            47.0085,
-            26.1158,
-            33.9506
+            44.9516,
+            28.0948,
+            33.7137
           ]
         }
       }
     },
     {
-      "uuid": "bde21f14-dabd-5ae0-88e8-689ef218881c",
-      "name": "Ridge",
+      "uuid": "53ab818b-a50f-5daa-a4e5-870bde52d111",
+      "name": "Far Shore",
       "components": {
         "MeshRenderer": {
           "base_color": [
@@ -824,14 +824,14 @@
           "roughness": 0.6,
           "cast_shadows": true,
           "visible": true,
-          "primitive": "sphere",
-          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+          "mesh": "1b22adf5-d2c6-5989-ae39-9d052b00512a",
+          "mesh_index": 0
         },
         "Transform": {
           "position": [
-            -55.2469,
-            -12.4134,
-            -175.962
+            -68.0586,
+            -10.0364,
+            -198.9429
           ],
           "rotation": [
             0.0,
@@ -840,16 +840,16 @@
             0.6412272
           ],
           "scale": [
-            58.8001,
-            32.6667,
-            42.4667
+            53.5273,
+            33.4546,
+            40.1455
           ]
         }
       }
     },
     {
-      "uuid": "363bcc0a-79f3-507b-b3ee-b7fc2c77d67d",
-      "name": "Ridge",
+      "uuid": "2afdc340-fe1b-52a0-8822-c1ceadd13beb",
+      "name": "Far Shore",
       "components": {
         "MeshRenderer": {
           "base_color": [
@@ -862,14 +862,14 @@
           "roughness": 0.6,
           "cast_shadows": true,
           "visible": true,
-          "primitive": "sphere",
-          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+          "mesh": "6372acd0-6fd9-5024-b443-47df66576f19",
+          "mesh_index": 0
         },
         "Transform": {
           "position": [
-            -33.9221,
-            -14.098,
-            -176.6477
+            -40.9026,
+            -11.1246,
+            -199.9716
           ],
           "rotation": [
             0.0,
@@ -878,16 +878,16 @@
             -0.1672768
           ],
           "scale": [
-            66.7801,
-            37.1001,
-            48.2301
+            59.331,
+            37.0819,
+            44.4982
           ]
         }
       }
     },
     {
-      "uuid": "a3e84c8d-d5c1-5762-a351-f2ded8604f5f",
-      "name": "Ridge",
+      "uuid": "419b7a04-a62f-5980-b956-4f2bc1fbb120",
+      "name": "Far Shore",
       "components": {
         "MeshRenderer": {
           "base_color": [
@@ -900,14 +900,14 @@
           "roughness": 0.6,
           "cast_shadows": true,
           "visible": true,
-          "primitive": "sphere",
-          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+          "mesh": "1b22adf5-d2c6-5989-ae39-9d052b00512a",
+          "mesh_index": 0
         },
         "Transform": {
           "position": [
-            7.928,
-            -15.0814,
-            -166.2201
+            11.91,
+            -11.7598,
+            -184.3302
           ],
           "rotation": [
             0.0,
@@ -916,16 +916,16 @@
             -0.9993986
           ],
           "scale": [
-            71.4383,
-            39.6879,
-            51.5943
+            62.7188,
+            39.1992,
+            47.0391
           ]
         }
       }
     },
     {
-      "uuid": "c09e287f-83e1-5392-8b21-b4db7e64f2fa",
-      "name": "Ridge",
+      "uuid": "d4c0c5a1-505d-57f8-9639-8af74c8c0b53",
+      "name": "Far Shore",
       "components": {
         "MeshRenderer": {
           "base_color": [
@@ -938,14 +938,14 @@
           "roughness": 0.6,
           "cast_shadows": true,
           "visible": true,
-          "primitive": "sphere",
-          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+          "mesh": "6372acd0-6fd9-5024-b443-47df66576f19",
+          "mesh_index": 0
         },
         "Transform": {
           "position": [
-            25.4449,
-            -15.0008,
-            -185.1936
+            34.3062,
+            -11.7077,
+            -212.7905
           ],
           "rotation": [
             0.0,
@@ -954,16 +954,16 @@
             0.9904865
           ],
           "scale": [
-            71.0566,
-            39.4759,
-            51.3186
+            62.4411,
+            39.0257,
+            46.8309
           ]
         }
       }
     },
     {
-      "uuid": "89c10e49-5769-5950-93c3-3af8fe56d2d0",
-      "name": "Ridge",
+      "uuid": "c27b1d8c-1757-58e2-89ac-7eaaaede56ed",
+      "name": "Far Shore",
       "components": {
         "MeshRenderer": {
           "base_color": [
@@ -976,14 +976,14 @@
           "roughness": 0.6,
           "cast_shadows": true,
           "visible": true,
-          "primitive": "sphere",
-          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+          "mesh": "1b22adf5-d2c6-5989-ae39-9d052b00512a",
+          "mesh_index": 0
         },
         "Transform": {
           "position": [
-            52.5709,
-            -13.7775,
-            -174.5533
+            68.7136,
+            -10.9175,
+            -196.83
           ],
           "rotation": [
             0.0,
@@ -992,16 +992,16 @@
             -0.9663321
           ],
           "scale": [
-            65.2618,
-            36.2565,
-            47.1335
+            58.2267,
+            36.3917,
+            43.6701
           ]
         }
       }
     },
     {
-      "uuid": "81a6eb0a-47d7-528e-8145-3f3b70d85705",
-      "name": "Ridge",
+      "uuid": "64af818a-0ec2-5e60-8ad3-fa00b68e6fb2",
+      "name": "Far Shore",
       "components": {
         "MeshRenderer": {
           "base_color": [
@@ -1014,14 +1014,14 @@
           "roughness": 0.6,
           "cast_shadows": true,
           "visible": true,
-          "primitive": "sphere",
-          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+          "mesh": "6372acd0-6fd9-5024-b443-47df66576f19",
+          "mesh_index": 0
         },
         "Transform": {
           "position": [
-            92.0676,
-            -14.0339,
-            -174.5765
+            118.5845,
+            -11.0831,
+            -196.8647
           ],
           "rotation": [
             0.0,
@@ -1030,16 +1030,16 @@
             0.7126056
           ],
           "scale": [
-            66.4762,
-            36.9312,
-            48.0106
+            59.11,
+            36.9437,
+            44.3325
           ]
         }
       }
     },
     {
-      "uuid": "28b9b480-c045-5e6a-a59d-fc9fb9383ca1",
-      "name": "Ridge",
+      "uuid": "ed990ad8-bd68-5942-bc3b-b1f7e4952898",
+      "name": "Far Shore",
       "components": {
         "MeshRenderer": {
           "base_color": [
@@ -1052,14 +1052,14 @@
           "roughness": 0.6,
           "cast_shadows": true,
           "visible": true,
-          "primitive": "sphere",
-          "material": "935497b9-a14e-5fb6-ae42-21c1a2d32502"
+          "mesh": "1b22adf5-d2c6-5989-ae39-9d052b00512a",
+          "mesh_index": 0
         },
         "Transform": {
           "position": [
-            112.1887,
-            -15.6654,
-            -184.2279
+            144.2359,
+            -12.137,
+            -211.3419
           ],
           "rotation": [
             0.0,
@@ -1068,9 +1068,9 @@
             0.8078952
           ],
           "scale": [
-            74.2045,
-            41.2247,
-            53.5921
+            64.7305,
+            40.4566,
+            48.5479
           ]
         }
       }
@@ -1096,7 +1096,7 @@
         "Transform": {
           "position": [
             24.8689,
-            -0.4,
+            -2.1451,
             -59.8133
           ],
           "rotation": [
@@ -1134,7 +1134,7 @@
         "Transform": {
           "position": [
             -22.4224,
-            -0.4,
+            -1.6647,
             -15.9834
           ],
           "rotation": [
@@ -1166,13 +1166,13 @@
           "roughness": 0.6,
           "cast_shadows": true,
           "visible": true,
-          "mesh": "8a37e213-d808-5999-8889-edf12eef010d",
+          "mesh": "1b22adf5-d2c6-5989-ae39-9d052b00512a",
           "mesh_index": 0
         },
         "Transform": {
           "position": [
             31.3532,
-            -0.4,
+            -1.0372,
             -22.9115
           ],
           "rotation": [
@@ -1210,7 +1210,7 @@
         "Transform": {
           "position": [
             -28.1865,
-            -0.4,
+            -1.4419,
             -16.433
           ],
           "rotation": [
@@ -1248,7 +1248,7 @@
         "Transform": {
           "position": [
             17.422,
-            -0.4,
+            -1.3846,
             -40.6184
           ],
           "rotation": [
@@ -1280,13 +1280,13 @@
           "roughness": 0.6,
           "cast_shadows": true,
           "visible": true,
-          "mesh": "8a37e213-d808-5999-8889-edf12eef010d",
+          "mesh": "1b22adf5-d2c6-5989-ae39-9d052b00512a",
           "mesh_index": 0
         },
         "Transform": {
           "position": [
             -35.5921,
-            -0.4,
+            -2.3681,
             -41.0277
           ],
           "rotation": [
