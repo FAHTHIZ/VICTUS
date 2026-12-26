@@ -263,6 +263,24 @@ struct LineDiff {
 // against HEAD, a new untracked file as all added lines. Binary files set `binary`.
 [[nodiscard]] Result<LineDiff> vcs_line_diff(const fs::Path& root, std::string_view path, std::size_t max_lines = 2000);
 
+// ---- what a commit changed, and diffs between two commits (ADR-1183) --------------------------
+
+struct VcsCommitFile {
+    char status{'M'};     // 'A' added, 'M' modified, 'D' deleted, 'R' renamed, 'C' copied, 'T' type change
+    std::string path;     // repository-relative (the new path for renames)
+    std::string old_path; // renames and copies only
+};
+// The files `commit` changed against its first parent (everything, for the first commit), or,
+// with `base`, everything that differs between `base` and `commit`. Renames are detected.
+// Commits are hashes, branch names or other revisions git accepts; a leading '-' is refused.
+[[nodiscard]] Result<std::vector<VcsCommitFile>> vcs_commit_files(const fs::Path& root, std::string_view commit, std::string_view base = {});
+// Line changes of one repository-relative file in `commit` (against its first parent) or between
+// `base` and `commit`.
+[[nodiscard]] Result<LineDiff> vcs_commit_diff(const fs::Path& root, std::string_view commit, std::string_view path,
+                                               std::string_view base = {}, std::size_t max_lines = 2000);
+// Parses `git diff --name-status -z` output.
+[[nodiscard]] std::vector<VcsCommitFile> parse_name_status_z(std::string_view text);
+
 // ---- Git LFS file locks for binary assets (ADR-0608) -----------------------------------------
 // `git lfs lock` tells everyone sharing the remote that you are editing a file nobody can merge
 // (textures, models, audio). Locks live on the LFS server (GitHub, GitLab, Gitea...), not in git.

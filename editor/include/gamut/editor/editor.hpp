@@ -2120,6 +2120,10 @@ public:
     // ADR-1182: rename a local branch, and stash changes away / apply / pop / drop them (stash and
     // apply are refused with unsaved scene edits or during Play; the open scene reopens).
     Status vcs_rename_branch(std::string_view from, std::string_view to);
+    // ADR-1183: files a commit changed (or that differ from `base`) and one file's line changes;
+    // cached until the next refresh.
+    [[nodiscard]] Result<std::vector<project::VcsCommitFile>> vcs_commit_files(std::string_view commit, std::string_view base = {});
+    [[nodiscard]] Result<project::LineDiff> vcs_commit_diff(std::string_view commit, std::string_view repo_path, std::string_view base = {});
     [[nodiscard]] const std::vector<project::VcsStash>& vcs_stashes();
     Status vcs_stash(std::string_view message, bool include_untracked = true);
     Result<project::VcsStashApply> vcs_stash_apply(std::size_t index, bool pop);
@@ -3442,6 +3446,9 @@ private:
     bool vcs_branches_loaded_{false};
     std::vector<project::VcsStash> vcs_stashes_;
     bool vcs_stashes_loaded_{false};
+    std::map<std::string, std::vector<project::VcsCommitFile>> vcs_commit_files_;
+    std::map<std::string, project::LineDiff> vcs_commit_diffs_;
+    std::string vcs_commit_open_, vcs_commit_file_, vcs_compare_base_;
     std::string vcs_rename_buf_, vcs_stash_message_;
     bool vcs_stash_untracked_{true};
     void vcs_reopen_scene(std::string_view where);
