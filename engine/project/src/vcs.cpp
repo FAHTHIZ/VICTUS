@@ -5,6 +5,7 @@
 #include "gamut/core/process.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <optional>
@@ -659,6 +660,102 @@ Status vcs_delete_branch(const fs::Path& root, std::string_view name, bool force
                                                                   name, st->branch.empty() ? std::string("this branch") : st->branch));
         return make_error(ErrorCode::IoError, "could not delete the branch: " + trim(r->output));
     }
+    return {};
+}
+
+Status vcs_rename_branch(const fs::Path& root, std::string_view from, std::string_view to) {
+    if (from.empty() || from.starts_with("-")) return make_error(ErrorCode::InvalidArgument, "bad branch name");
+    if (!local_branch_exists(root, from)) return make_error(ErrorCode::NotFound, std::format("there is no local branch named {}", from));
+    if (from == to) return {};
+    if (!vcs_valid_branch_name(root, to)) return make_error(ErrorCode::InvalidArgument, std::format("'{}' is not a valid branch name", to));
+    if (local_branch_exists(root, to)) return make_error(ErrorCode::AlreadyExists, std::format("a branch named {} already exists", to));
+    auto r = run_git(root, {"branch", "-m", "--", std::string(from), std::string(to)}, 30000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "could not rename the branch: " + trim(r->output));
+    return {};
+}
+
+Result<std::vector<VcsStash>> vcs_stashes(const fs::Path& root) {
+    auto r = run_git(root, {"stash", "list", "--format=%gd%x1f%gs%x1f%cr"}, 30000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "could not list stashes: " + trim(r->output));
+    std::vector<VcsStash> out;
+    std::istringstream in(r->output);
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const std::size_t a = line.find('\x1f');
+        const std::size_t b = a == std::string::npos ? std::string::npos : line.find('\x1f', a + 1);
+        if (b == std::string::npos || !line.starts_with("stash@{")) continue;
+        VcsStash st;
+        st.index = static_cast<std::size_t>(std::strtoull(line.c_str() + 7, nullptr, 10));
+        st.message = line.substr(a + 1, b - a - 1);
+        st.when = line.substr(b + 1);
+        // "On <branch>: msg" / "WIP on <branch>: <hash> <subject>"
+        std::string_view m = st.message;
+        if (m.starts_with("WIP on ")) m.remove_prefix(7);
+        else if (m.starts_with("On ")) m.remove_prefix(3);
+        else m = {};
+        if (const std::size_t colon = m.find(':'); colon != std::string_view::npos) st.branch = std::string(m.substr(0, colon));
+        out.push_back(std::move(st));
+    }
+    return out;
+}
+
+Status vcs_stash(const fs::Path& root, std::string_view message, bool include_untracked) {
+    if (vcs_merge_in_progress(root)) return make_error(ErrorCode::InvalidArgument, "finish or abort the merge before stashing");
+    auto st = vcs_status(root);
+    if (!st) return std::move(st).error();
+    const bool any = std::any_of(st->files.begin(), st->files.end(),
+                                 [&](const VcsFile& f) { return include_untracked || f.change != VcsChange::Untracked; });
+    if (!any) return make_error(ErrorCode::InvalidArgument, "there are no changes to stash");
+    std::vector<std::string> args = {"stash", "push"};
+    if (include_untracked) args.push_back("--include-untracked");
+    if (!message.empty()) {
+        args.push_back("-m");
+        args.emplace_back(message);
+    }
+    auto r = run_git(root, args, 120000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "could not stash: " + trim(r->output));
+    return {};
+}
+
+namespace {
+Status check_stash_index(const fs::Path& root, std::size_t index) {
+    auto list = vcs_stashes(root);
+    if (!list) return std::move(list).error();
+    if (std::none_of(list->begin(), list->end(), [&](const VcsStash& s) { return s.index == index; }))
+        return make_error(ErrorCode::NotFound, std::format("there is no stash {}", index));
+    return {};
+}
+} // namespace
+
+Result<VcsStashApply> vcs_stash_apply(const fs::Path& root, std::size_t index, bool pop) {
+    if (auto ok = check_stash_index(root, index); !ok) return std::move(ok).error();
+    if (vcs_merge_in_progress(root)) return make_error(ErrorCode::InvalidArgument, "finish or abort the merge before applying a stash");
+    auto changed = tracked_changes(root);
+    if (!changed) return std::move(changed).error();
+    if (*changed)
+        return make_error(ErrorCode::InvalidArgument,
+                          std::format("{} file{} changed since the last commit; commit, stash or discard {} before applying a stash", *changed,
+                                      *changed == 1 ? " has" : "s have", *changed == 1 ? "it" : "them"));
+    const std::string ref = std::format("stash@{{{}}}", index);
+    auto r = run_git(root, {"stash", pop ? "pop" : "apply", ref}, 120000);
+    if (!r) return std::move(r).error();
+    VcsStashApply out;
+    out.output = trim(r->output);
+    if (const std::size_t nl = out.output.rfind('\n'); nl != std::string::npos) out.output = out.output.substr(nl + 1);
+    auto conflicts = vcs_conflicted_files(root);
+    if (conflicts) out.conflicts = std::move(*conflicts);
+    if (!r->ok() && out.conflicts.empty()) return make_error(ErrorCode::IoError, "could not apply the stash: " + trim(r->output));
+    return out;
+}
+
+Status vcs_stash_drop(const fs::Path& root, std::size_t index) {
+    if (auto ok = check_stash_index(root, index); !ok) return ok;
+    auto r = run_git(root, {"stash", "drop", std::format("stash@{{{}}}", index)}, 30000);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "could not drop the stash: " + trim(r->output));
     return {};
 }
 

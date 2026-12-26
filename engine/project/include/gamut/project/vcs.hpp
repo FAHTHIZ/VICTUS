@@ -132,6 +132,34 @@ struct VcsBranch {
 // the branch goes anyway (`git branch -D`). The remote branch is left alone.
 [[nodiscard]] Status vcs_delete_branch(const fs::Path& root, std::string_view name, bool force = false);
 
+// ---- rename branches and stash (ADR-1182) ------------------------------------------------------
+
+// Renames the local branch `from` to `to` (`git branch -m`), the current one included; its
+// upstream setting moves with it, the remote branch is left alone. Refuses an existing `to`.
+[[nodiscard]] Status vcs_rename_branch(const fs::Path& root, std::string_view from, std::string_view to);
+
+struct VcsStash {
+    std::size_t index{0}; // stash@{index}; 0 is the newest
+    std::string message;  // "On main: tuning jump" or git's "WIP on main: ..."
+    std::string branch;   // the branch it was made on, when git recorded it
+    std::string when;     // relative date, "5 minutes ago"
+};
+// Stashes, newest first.
+[[nodiscard]] Result<std::vector<VcsStash>> vcs_stashes(const fs::Path& root);
+// Puts the uncommitted changes (and untracked files when `include_untracked`) aside and returns
+// the work tree to the last commit. Refused when there is nothing to stash or a merge is in
+// progress. An empty `message` lets git name it.
+[[nodiscard]] Status vcs_stash(const fs::Path& root, std::string_view message, bool include_untracked = true);
+struct VcsStashApply {
+    std::vector<std::string> conflicts; // repository-relative files with conflicts; the stash is kept
+    std::string output;
+};
+// Applies stash@{index} to the work tree; `pop` also drops it when it applied cleanly. Refused
+// while tracked files have uncommitted changes, so a conflict never mixes with unsaved work.
+[[nodiscard]] Result<VcsStashApply> vcs_stash_apply(const fs::Path& root, std::size_t index, bool pop);
+// Throws stash@{index} away.
+[[nodiscard]] Status vcs_stash_drop(const fs::Path& root, std::size_t index);
+
 struct VcsMergeResult {
     bool up_to_date{false};   // nothing to merge
     bool fast_forward{false}; // the current branch just moved ahead

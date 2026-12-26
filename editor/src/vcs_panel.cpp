@@ -134,6 +134,7 @@ Status Editor::vcs_refresh() {
     vcs_blames_.clear();
     vcs_conflict_cache_.clear();
     vcs_branches_loaded_ = false;
+    vcs_stashes_loaded_ = false;
     if (!project_) {
         vcs_.reset();
         return make_error(ErrorCode::InvalidArgument, "no project open");
@@ -316,24 +317,29 @@ Status Editor::vcs_create_branch(std::string_view name) {
     return vcs_refresh();
 }
 
+// The open scene now shows the file's new version, or a new scene when the file is gone (so the
+// old content is not saved over it by accident).
+void Editor::vcs_reopen_scene(std::string_view where) {
+    if (!project_) return;
+    if (const std::string rel = scene_path_; !rel.empty()) {
+        auto p = project_->resolve(rel);
+        std::error_code ec;
+        if (p && sfs::exists(*p, ec)) {
+            if (Status st = open_scene(rel); !st) notify(std::format("Could not reopen {} {}: {}", rel, where, st.error().message), true);
+        } else {
+            new_scene();
+            notify(std::format("{} does not exist {}; a new scene is open", rel, where));
+        }
+    }
+}
+
 Status Editor::vcs_switch_branch(std::string_view name) {
     if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
     if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop Play before changing branch");
     if (dirty()) return make_error(ErrorCode::InvalidArgument, "save or undo the scene's changes before switching branch");
     if (vcs_pull_job_.valid() || vcs_push_job_.valid()) return make_error(ErrorCode::InvalidArgument, "wait for the pull or push to finish");
     GAMUT_TRY_STATUS(project::vcs_switch_branch(project_->root(), name));
-    // The open scene now shows the other branch's version of its file, or a new scene when that
-    // branch has no such file (so the old branch's content is not saved over it by accident).
-    if (const std::string rel = scene_path_; !rel.empty()) {
-        auto p = project_->resolve(rel);
-        std::error_code ec;
-        if (p && sfs::exists(*p, ec)) {
-            if (Status st = open_scene(rel); !st) notify(std::format("Could not reopen {} on {}: {}", rel, name, st.error().message), true);
-        } else {
-            new_scene();
-            notify(std::format("{} does not exist on {}; a new scene is open", rel, name));
-        }
-    }
+    vcs_reopen_scene(std::format("on {}", name));
     vcs_message_ = std::format("Switched to {}", name);
     vcs_message_is_error_ = false;
     return vcs_refresh();
@@ -411,6 +417,63 @@ Status Editor::vcs_delete_branch(std::string_view name, bool force) {
     if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
     GAMUT_TRY_STATUS(project::vcs_delete_branch(project_->root(), name, force));
     vcs_message_ = std::format("Deleted branch {}{}", name, force ? " and its unmerged commits" : "");
+    vcs_message_is_error_ = false;
+    return vcs_refresh();
+}
+
+Status Editor::vcs_rename_branch(std::string_view from, std::string_view to) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    GAMUT_TRY_STATUS(project::vcs_rename_branch(project_->root(), from, to));
+    vcs_message_ = std::format("Renamed {} to {}", from, to);
+    vcs_message_is_error_ = false;
+    return vcs_refresh();
+}
+
+const std::vector<project::VcsStash>& Editor::vcs_stashes() {
+    if (!vcs_stashes_loaded_ && project_) {
+        vcs_stashes_loaded_ = true;
+        if (auto l = project::vcs_stashes(project_->root())) vcs_stashes_ = std::move(*l);
+        else vcs_stashes_.clear();
+    }
+    return vcs_stashes_;
+}
+
+Status Editor::vcs_stash(std::string_view message, bool include_untracked) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop Play before stashing");
+    if (dirty()) return make_error(ErrorCode::InvalidArgument, "save or undo the scene's changes before stashing");
+    if (vcs_pull_job_.valid() || vcs_push_job_.valid()) return make_error(ErrorCode::InvalidArgument, "wait for the pull or push to finish");
+    GAMUT_TRY_STATUS(project::vcs_stash(project_->root(), message, include_untracked));
+    vcs_reopen_scene("after stashing");
+    vcs_message_ = "Changes stashed; the project is back at the last commit";
+    vcs_message_is_error_ = false;
+    return vcs_refresh();
+}
+
+Result<project::VcsStashApply> Editor::vcs_stash_apply(std::size_t index, bool pop) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop Play before applying a stash");
+    if (dirty()) return make_error(ErrorCode::InvalidArgument, "save or undo the scene's changes before applying a stash");
+    if (vcs_pull_job_.valid() || vcs_push_job_.valid()) return make_error(ErrorCode::InvalidArgument, "wait for the pull or push to finish");
+    auto r = project::vcs_stash_apply(project_->root(), index, pop);
+    if (!r) return std::move(r).error();
+    vcs_reopen_scene("after applying the stash");
+    if (r->conflicts.empty()) {
+        vcs_message_ = pop ? "Stash applied and dropped" : "Stash applied (kept in the list)";
+        vcs_message_is_error_ = false;
+    } else {
+        vcs_message_ = std::format("The stash conflicts with {} file{}; it is kept. Fix the conflict markers, or discard the changes.",
+                                   r->conflicts.size(), r->conflicts.size() == 1 ? "" : "s");
+        vcs_message_is_error_ = true;
+    }
+    if (Status st = vcs_refresh(); !st) return std::move(st).error();
+    return r;
+}
+
+Status Editor::vcs_stash_drop(std::size_t index) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    GAMUT_TRY_STATUS(project::vcs_stash_drop(project_->root(), index));
+    vcs_message_ = "Stash dropped";
     vcs_message_is_error_ = false;
     return vcs_refresh();
 }
@@ -706,7 +769,24 @@ void Editor::draw_version_control_panel() {
                     vcs_message_is_error_ = true;
                 }
             }
-            if (!b.current && ImGui::BeginPopupContextItem()) { // ADR-1100
+            if (ImGui::BeginPopupContextItem()) { // ADR-1100, ADR-1182
+                if (ImGui::IsWindowAppearing()) vcs_rename_buf_ = b.name;
+                ImGui::SetNextItemWidth(160);
+                const bool go = ImGui::InputText("##rename", &vcs_rename_buf_, ImGuiInputTextFlags_EnterReturnsTrue);
+                ImGui::SameLine();
+                if ((ImGui::SmallButton("Rename") || go) && !vcs_rename_buf_.empty() && vcs_rename_buf_ != b.name) {
+                    if (Status s = vcs_rename_branch(b.name, vcs_rename_buf_); !s) {
+                        vcs_message_ = s.error().message;
+                        vcs_message_is_error_ = true;
+                    }
+                    ImGui::CloseCurrentPopup();
+                }
+                kit::tooltip("Renames the local branch; the remote branch keeps its name");
+                if (b.current) {
+                    ImGui::EndPopup();
+                    continue;
+                }
+                ImGui::Separator();
                 const std::string merge = std::format("Merge {} into {}", b.name, branch_label);
                 if (ImGui::MenuItem(merge.c_str(), nullptr, false, !vcs_merging_)) {
                     if (auto m = vcs_merge_branch(b.name); !m) {
@@ -944,6 +1024,62 @@ void Editor::draw_version_control_panel() {
             ImGui::SameLine();
             if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
+        }
+    }
+
+    // --- Stashes (ADR-1182) ----------------------------------------------------------------------
+    if (!st.no_commits) {
+        const auto& stashes = vcs_stashes();
+        const std::string header = stashes.empty() ? std::string("Stashes###vcsstash") : std::format("Stashes ({})###vcsstash", stashes.size());
+        if (ImGui::CollapsingHeader(header.c_str())) {
+            ImGui::SetNextItemWidth(-ImGui::GetFontSize() * 14.0f);
+            ImGui::InputTextWithHint("##stashmsg", "what these changes are (optional)", &vcs_stash_message_);
+            ImGui::SameLine();
+            ImGui::Checkbox("New files too", &vcs_stash_untracked_);
+            kit::tooltip("Also put aside files git does not track yet");
+            ImGui::SameLine();
+            const bool can_stash = !st.files.empty() && !vcs_merging_ && !dirty() && play_state_ == PlayState::Editing;
+            ImGui::BeginDisabled(!can_stash);
+            if (ImGui::SmallButton("Stash Changes")) {
+                if (Status s = vcs_stash(vcs_stash_message_, vcs_stash_untracked_); !s) {
+                    vcs_message_ = s.error().message;
+                    vcs_message_is_error_ = true;
+                } else {
+                    vcs_stash_message_.clear();
+                }
+            }
+            ImGui::EndDisabled();
+            kit::tooltip(dirty() ? "Save the scene first" : "Puts your uncommitted changes aside and returns to the last commit");
+            if (stashes.empty()) ImGui::TextColored(tk::kTextMuted, "No stashes. Stash changes to switch branch or pull without committing.");
+            std::optional<std::pair<std::size_t, int>> act; // index, 0 apply / 1 pop / 2 drop
+            for (const project::VcsStash& z : stashes) {
+                ImGui::PushID(static_cast<int>(z.index));
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted(z.message.c_str());
+                ImGui::SameLine();
+                ImGui::TextColored(tk::kTextMuted, "%s", z.when.c_str());
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Pop")) act = std::pair{z.index, 1};
+                kit::tooltip("Applies the changes and removes the stash (kept if they conflict)");
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Apply")) act = std::pair{z.index, 0};
+                kit::tooltip("Applies the changes and keeps the stash");
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Drop")) act = std::pair{z.index, 2};
+                kit::tooltip("Throws the stashed changes away");
+                ImGui::PopID();
+            }
+            if (act) {
+                if (act->second == 2) {
+                    if (Status s = vcs_stash_drop(act->first); !s) {
+                        vcs_message_ = s.error().message;
+                        vcs_message_is_error_ = true;
+                    }
+                } else if (auto r = vcs_stash_apply(act->first, act->second == 1); !r) {
+                    vcs_message_ = r.error().message;
+                    vcs_message_is_error_ = true;
+                }
+            }
         }
     }
 
