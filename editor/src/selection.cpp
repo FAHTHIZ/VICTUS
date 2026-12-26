@@ -282,6 +282,19 @@ std::size_t Editor::select_all() {
     return selection_.size();
 }
 
+bool Editor::frame_all() {
+    Scene& s = active_scene();
+    // Every visible, pickable object: frame_selected() does the bounds and the camera.
+    std::vector<Uuid> keep = std::move(selection_);
+    selection_.clear();
+    for (const Entity e : pickable_entities(s, [this](Entity e) { return is_editor_unpickable(e) || is_editor_hidden(e); }))
+        selection_.push_back(s.uuid(e));
+    const bool any = !selection_.empty();
+    if (any) frame_selected();
+    selection_ = std::move(keep);
+    return any;
+}
+
 std::size_t Editor::invert_selection() {
     prune_selection();
     Scene& s = active_scene();

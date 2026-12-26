@@ -44,6 +44,7 @@ constexpr ShortcutInfo kShortcuts[] = {
     {ShortcutAction::SelectParent, "select_parent", "Select parent", "Edit", "[", ""},
     {ShortcutAction::SelectChildren, "select_children", "Select children", "Edit", "]", ""},
     {ShortcutAction::ResetTransform, "reset_transform", "Reset transform", "Edit", "Alt+R", ""},
+    {ShortcutAction::FrameAll, "frame_all", "Frame everything", "View", "Home", ""},
 };
 static_assert(std::size(kShortcuts) == static_cast<std::size_t>(ShortcutAction::Count));
 

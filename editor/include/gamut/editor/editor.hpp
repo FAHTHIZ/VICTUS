@@ -1684,6 +1684,9 @@ public:
     [[nodiscard]] bool piloting() const noexcept { return !pilot_.is_nil(); }
     [[nodiscard]] Uuid piloted() const noexcept { return pilot_; }
     void frame_selected();
+    // Frames every visible pickable object (Home, ADR-1250) without changing the selection.
+    // Returns false (camera untouched) when the scene shows nothing.
+    bool frame_all();
     // Drop to Floor (End; Unreal's End key, ADR-0419): moves each selected object, with its children,
     // straight down until its bounds rest on the mesh or terrain below it. One undo step; returns how
     // many moved (objects with nothing below stay where they are).

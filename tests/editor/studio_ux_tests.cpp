@@ -7624,6 +7624,33 @@ TEST_CASE("studio: Select Parent / Children walk the hierarchy and Reset Transfo
     CHECK(s.world().get<scene::Transform>(s.find(c1_id))->position.x == doctest::Approx(1.0f));
 }
 
+TEST_CASE("studio: Frame All frames every visible object and keeps the selection (ADR-1250)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "FrameAll", "FrameAll", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    for (const scene::Entity e : s.roots()) s.destroy(e);
+    CHECK_FALSE(ed.frame_all()); // an empty scene leaves the camera alone
+    const scene::Entity a = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity b = ed.create_entity(editor::Primitive::Cube);
+    const scene::Entity far = ed.create_entity(editor::Primitive::Cube);
+    s.world().get<scene::Transform>(a)->position = {-10, 0, 0};
+    s.world().get<scene::Transform>(b)->position = {10, 0, 0};
+    s.world().get<scene::Transform>(far)->position = {500, 0, 0};
+    s.update_transforms();
+    ed.set_editor_hidden(far, true); // hidden objects do not count
+    ed.select(a, false);
+    REQUIRE(ed.frame_all());
+    CHECK(ed.camera().target.x == doctest::Approx(0.0f).epsilon(0.01));
+    CHECK(ed.camera().distance > 20.0f);
+    CHECK(ed.camera().distance < 100.0f);
+    REQUIRE(ed.selection().size() == 1);
+    CHECK(ed.is_selected(a));
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

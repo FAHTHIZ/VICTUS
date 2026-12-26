@@ -12489,3 +12489,9 @@ All of them work in world space through each object's parent, and are also in th
 **Decision:** `Editor::select_parent()` replaces each selected object with its parent (top-level objects stay, duplicates merge); `select_children(whole_hierarchy)` replaces each with its direct children or every descendant, keeping childless objects selected so a repeated `]` never empties the selection. `reset_selected_transform()` sets local position 0, identity rotation and scale 1 on the top-level selected objects (children follow) as one undo step. Default keys `[`, `]` and Alt+R are rebindable; Select Whole Hierarchy is a menu and command-search item only, because ImGui chords match modifiers exactly.
 **Consequences:** Selection walking does not push undo steps (selection is not undoable elsewhere either). Reset is local, not world: a child resets onto its parent's origin. There are no separate reset-position/rotation/scale commands yet.
 
+### ADR-1250: Frame All
+**Status:** Accepted
+**Context:** After flying away or opening a new scene there was no one-key way back to the content; F only frames the selection. Blender (Home), Unreal (Home in graphs) and Godot all have a "view all".
+**Decision:** `Editor::frame_all()` runs the existing `frame_selected()` bounds logic over every pickable object that is not hidden in Studio, then restores the selection untouched. Default key Home, rebindable, only while the viewport or Hierarchy has focus (graphs and curve panels keep their own Home). An empty scene returns false and leaves the camera alone.
+**Consequences:** One far-away object makes the framing wide; hide it (H) to exclude it. In 2D it moves the camera centre but does not change the 2D zoom, as with F.
+

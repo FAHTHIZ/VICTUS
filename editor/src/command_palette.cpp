@@ -129,6 +129,7 @@ std::vector<EditorCommand> Editor::commands() {
     add("Edit: Paste", shortcuts_.label(ShortcutAction::Paste), play_state_ == PlayState::Editing, [this] { (void)paste_entities(); });
     add("Edit: Move to View", shortcuts_.label(ShortcutAction::MoveToView), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)move_selected_to_view(); });
     add("Edit: Align With View", shortcuts_.label(ShortcutAction::AlignWithView), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)align_selected_with_view(); });
+    add("View: Frame All", shortcuts_.label(ShortcutAction::FrameAll), true, [this] { (void)frame_all(); });
     add("Edit: Select Parent", shortcuts_.label(ShortcutAction::SelectParent), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)select_parent(); });
     add("Edit: Select Children", shortcuts_.label(ShortcutAction::SelectChildren), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)select_children(); });
     add("Edit: Select Whole Hierarchy", "", !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)select_children(true); });

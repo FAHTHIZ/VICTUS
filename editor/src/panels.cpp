@@ -979,6 +979,7 @@ void Editor::draw_menu_bar() {
             ImGui::EndMenu();
         }
         if (ImGui::MenuItem("Frame Selected", shortcuts_.label(ShortcutAction::FrameSelected).c_str(), false, !selection_.empty())) frame_selected();
+        if (ImGui::MenuItem("Frame All", shortcuts_.label(ShortcutAction::FrameAll).c_str())) (void)frame_all();
         if (ImGui::MenuItem("Drop to Floor", shortcuts_.label(ShortcutAction::DropToFloor).c_str(), false, editing && !selection_.empty())) drop_to_floor();
         if (piloting()) {
             if (ImGui::MenuItem("Eject Pilot")) eject_pilot();
@@ -3852,6 +3853,8 @@ void Editor::handle_shortcuts() {
     const bool mouse_nav = ImGui::IsMouseDown(ImGuiMouseButton_Right);
     if (!mouse_nav && !assets_focused_ && shortcut_pressed(ShortcutAction::Delete)) delete_selected();
     if (!mouse_nav && shortcut_pressed(ShortcutAction::FrameSelected)) frame_selected();
+    // Home also frames graphs and curves: only from the viewport or the Hierarchy here.
+    if (!mouse_nav && (viewport_focused_ || hierarchy_focused_) && shortcut_pressed(ShortcutAction::FrameAll)) (void)frame_all();
     if (!mouse_nav && editing && shortcut_pressed(ShortcutAction::DropToFloor)) drop_to_floor();
     if (!mouse_nav && editing && !selection_.empty() && shortcut_pressed(ShortcutAction::RenameSelected)) rename_popup_ = true;
     if (!mouse_nav && editing && shortcut_pressed(ShortcutAction::ShowAllHidden)) show_all_editor_hidden();
