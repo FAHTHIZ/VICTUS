@@ -594,6 +594,54 @@ void asset_row(const char* label, assets::AssetDatabase* db, const Uuid& id, con
     }
 }
 
+// A "Pick" button after an asset row that opens a searchable list of assets of one kind, like
+// Unity's object picker; "None" clears the slot. Drag and drop onto the row still works
+// (Studio 3: picking no longer requires the Assets panel to be open).
+bool asset_picker(const char* id, assets::AssetDatabase* db, Uuid& slot, assets::AssetKind kind) {
+    if (!db) return false;
+    bool changed = false;
+    ImGui::SameLine();
+    ImGui::PushID(id);
+    if (ImGui::SmallButton("Pick")) ImGui::OpenPopup("##pick");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Choose from the project's assets (or drop one from Assets onto the row)");
+    if (ImGui::BeginPopup("##pick")) {
+        static std::string filter;
+        if (ImGui::IsWindowAppearing()) {
+            filter.clear();
+            ImGui::SetKeyboardFocusHere();
+        }
+        ImGui::SetNextItemWidth(260.0f);
+        ImGui::InputTextWithHint("##filter", "Search", &filter);
+        if (ImGui::Selectable("None", slot.is_nil())) {
+            changed = !slot.is_nil();
+            slot = {};
+        }
+        std::vector<assets::AssetRecord> recs = db->records();
+        std::erase_if(recs, [&](const assets::AssetRecord& r) { 
+            if (r.kind != kind) return true;
+            const auto lower = [](std::string v) {
+                for (char& c : v) c = char(std::tolower(static_cast<unsigned char>(c)));
+                return v;
+            };
+            return !filter.empty() && lower(r.path).find(lower(filter)) == std::string::npos;
+        });
+        std::sort(recs.begin(), recs.end(), [](const auto& a, const auto& b) { return a.path < b.path; });
+        if (ImGui::BeginChild("##list", ImVec2(260.0f, std::min(320.0f, 24.0f * float(recs.size() + 1))))) {
+            for (const auto& r : recs)
+                if (ImGui::Selectable(r.path.c_str(), r.uuid == slot) && r.uuid != slot) {
+                    slot = r.uuid;
+                    changed = true;
+                    ImGui::CloseCurrentPopup();
+                }
+            if (recs.empty()) ImGui::TextDisabled("No matching assets");
+        }
+        ImGui::EndChild();
+        ImGui::EndPopup();
+    }
+    ImGui::PopID();
+    return changed;
+}
+
 } // namespace
 
 kit::Icon studio_entity_icon(scene::Scene& s, scene::Entity e, ImVec4& tint) { return entity_icon(s, e, tint); }
@@ -2002,7 +2050,11 @@ void Editor::draw_hierarchy() {
         } else {
             ImGui::Dummy(ImVec2(0, tk::kSpace1));
             kit::pill(std::format("Showing {} ({})", hierarchy_scope_label_, hierarchy_matches_), ui::Tone::Info);
+            // Same line when it fits, else under the pill (a narrow Hierarchy clipped it).
+            const ImGuiStyle& st = ImGui::GetStyle();
+            const float need = ImGui::CalcTextSize("Show all").x + st.FramePadding.x * 2.0f + st.ItemSpacing.x;
             ImGui::SameLine();
+            if (ImGui::GetContentRegionAvail().x < need) ImGui::NewLine();
             if (ImGui::SmallButton("Show all")) hierarchy_scope_.clear();
             kit::tooltip("This workspace shows only what it works on. Show all brings back every object in the scene");
         }
@@ -2303,13 +2355,7 @@ bool Editor::inspect_components(Entity e) {
             }
             ImGui::EndDragDropTarget();
         }
-        if (!sp->texture_asset.is_nil()) {
-            ImGui::SameLine();
-            if (ImGui::SmallButton("Clear")) {
-                sp->texture_asset = {};
-                changed = true;
-            }
-        }
+        changed |= asset_picker("tex", db_.get(), sp->texture_asset, assets::AssetKind::Texture);
         asset_row("Normal Map", db_.get(), sp->normal_map_asset, "Tangent-space normal map (green up) shaded by 2D lights");
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kAssetPayload)) {
@@ -2322,15 +2368,7 @@ bool Editor::inspect_components(Entity e) {
             }
             ImGui::EndDragDropTarget();
         }
-        if (!sp->normal_map_asset.is_nil()) {
-            ImGui::SameLine();
-            ImGui::PushID("normal_map");
-            if (ImGui::SmallButton("Clear")) {
-                sp->normal_map_asset = {};
-                changed = true;
-            }
-            ImGui::PopID();
-        }
+        changed |= asset_picker("normal_map", db_.get(), sp->normal_map_asset, assets::AssetKind::Texture);
         changed |= vec2_edit("Size", sp->size);
         changed |= vec2_edit("Pivot", sp->pivot, 0.01f);
         changed |= color_edit("Tint", sp->tint);

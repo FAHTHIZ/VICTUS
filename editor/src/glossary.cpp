@@ -70,7 +70,9 @@ const char* other_engine_name(OtherEngine e) noexcept {
 
 bool parse_other_engine(std::string_view s, OtherEngine& out) noexcept {
     for (int i = 0; i < static_cast<int>(OtherEngine::Count); ++i)
-        if (iequals(s, other_engine_name(static_cast<OtherEngine>(i)))) {
+        // Full name ("Unreal Engine") or its first word ("unreal"), any case.
+        if (const std::string_view name = other_engine_name(static_cast<OtherEngine>(i));
+            iequals(s, name) || (!s.empty() && iequals(s, name.substr(0, name.find(' '))))) {
             out = static_cast<OtherEngine>(i);
             return true;
         }

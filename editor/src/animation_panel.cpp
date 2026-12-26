@@ -226,8 +226,14 @@ void Editor::draw_animation_panel() {
         std::vector<kit::StartItem> items;
         std::vector<Entity> targets;
         s.world().each<animation::AnimatorComponent>([&](Entity ae, const animation::AnimatorComponent&) {
-            const Name* an = s.world().get<Name>(ae);
-            items.push_back({kit::Icon::Animation, an ? an->value : std::string("(unnamed)"), "Animator"});
+            // "Player / Robot": rigs are often named after the model, so the owner tells them apart.
+            const auto name_of = [&](Entity x) {
+                const Name* n = s.world().get<Name>(x);
+                return n ? n->value : std::string("(unnamed)");
+            };
+            std::string label = name_of(ae);
+            if (const Entity p = s.parent(ae); !p.is_null()) label = name_of(p) + " / " + label;
+            items.push_back({kit::Icon::Animation, std::move(label), "Animator"});
             targets.push_back(ae);
         });
         if (targets.empty()) {
