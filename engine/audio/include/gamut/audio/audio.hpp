@@ -203,7 +203,12 @@ struct DuckSettings {
     float depth{0.5f};    // fraction removed, [0, 1] (0.5 is about -6 dB)
     float attack{0.08f};  // seconds
     float release{0.6f};  // seconds
+    // Look-ahead (ADR-1234): sounds that start on `trigger` are held back this many seconds while
+    // the ducking already begins, so a line of dialogue never starts over full-volume music.
+    // 0 = off; at most kMaxDuckLookahead. Voices resumed from pause or virtualisation are not held.
+    float lookahead{0.0f};
 };
+inline constexpr float kMaxDuckLookahead = 0.25f;
 
 class AudioEngine {
 public:

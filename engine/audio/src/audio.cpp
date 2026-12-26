@@ -163,6 +163,17 @@ void start_sound(ma_sound* s, bool fade_in) {
     ma_sound_start(s);
 }
 
+// Playing, or started with a start time still ahead (ducking look-ahead, ADR-1234).
+// ma_sound_is_playing reads the state at the engine's current time, so a sound scheduled to begin
+// a few milliseconds from now would otherwise look stopped and be reaped or ignored.
+bool sounding(const ma_sound* s) {
+    if (ma_sound_is_playing(s)) return true;
+    if (ma_node_get_state(s) != ma_node_state_started) return false;
+    const ma_uint64 start = ma_node_get_state_time(s, ma_node_state_started);
+    const ma_engine* engine = ma_sound_get_engine(s);
+    return engine && start > ma_engine_get_time_in_pcm_frames(engine) && ma_node_get_state_time(s, ma_node_state_stopped) > start;
+}
+
 void fade_out(ma_sound* s) { ma_sound_stop_with_fade_in_milliseconds(s, static_cast<ma_uint64>(kVoiceFadeMs)); }
 
 // miniaudio's distance models, evaluated on the CPU for voice ranking.
@@ -436,7 +447,7 @@ struct AudioEngine::Impl {
     }
 
     [[nodiscard]] static bool live(const Voice& v) {
-        return v.sound && (v.virt || (ma_sound_is_playing(v.sound.get()) && !ma_sound_at_end(v.sound.get())));
+        return v.sound && (v.virt || (sounding(v.sound.get()) && !ma_sound_at_end(v.sound.get())));
     }
 
     // Ranks every playing voice and decides which ones are mixed (see the header).
@@ -456,7 +467,7 @@ struct AudioEngine::Impl {
             c.push_back({v.priority, audibility(v.sound.get(), v.bus, listener, v.binaural), e.bits(), &v, nullptr});
         }
         for (auto& o : one_shots) {
-            if (o.dying || !ma_sound_is_playing(o.sound.get()) || ma_sound_at_end(o.sound.get())) continue;
+            if (o.dying || !sounding(o.sound.get()) || ma_sound_at_end(o.sound.get())) continue;
             c.push_back({o.priority, audibility(o.sound.get(), o.bus, listener, o.binaural), o.order, nullptr, &o});
         }
         std::sort(c.begin(), c.end(), [](const Candidate& a, const Candidate& b) {
@@ -493,16 +504,31 @@ struct AudioEngine::Impl {
         if (group_ok[i]) ma_sound_group_set_volume(&groups[i], muted[i] ? 0.0f : volume[i] * duck_gain[i]);
     }
 
+    // Ducking look-ahead (ADR-1234): sounds started on a bus that triggers ducking with a
+    // look-ahead begin that much later, so the ducked bus is already on its way down when they
+    // become audible. The longest look-ahead of the rules the bus triggers wins.
+    [[nodiscard]] ma_uint64 trigger_delay_frames(Bus b) const {
+        float secs = 0.0f;
+        for (std::size_t i = 1; i < kBusCount; ++i)
+            if (duck_cfg[i].enabled && duck_cfg[i].trigger == b && duck_cfg[i].depth > 0.0f) secs = std::max(secs, duck_cfg[i].lookahead);
+        return static_cast<ma_uint64>(static_cast<double>(secs) * ma_engine_get_sample_rate(&engine) + 0.5);
+    }
+
+    void delay_start(ma_sound* s, Bus b) {
+        if (const ma_uint64 d = trigger_delay_frames(b); d > 0)
+            ma_sound_set_start_time_in_pcm_frames(s, ma_engine_get_time_in_pcm_frames(&engine) + d);
+    }
+
     // Sidechain ducking (ADR-0281): a bus with a rule follows 1 - depth while any voice or one-shot
     // is audibly playing on its trigger bus (virtual, paused and silent voices and a muted trigger
     // bus do not count).
     void update_ducking(float dt) {
         std::array<bool, kBusCount> active{};
         for (const auto& [e, v] : voices)
-            if (!v.virt && v.sound && ma_sound_is_playing(v.sound.get()) && ma_sound_get_volume(v.sound.get()) > 0.0f)
+            if (!v.virt && v.sound && sounding(v.sound.get()) && ma_sound_get_volume(v.sound.get()) > 0.0f)
                 active[static_cast<std::size_t>(v.bus)] = true;
         for (const auto& o : one_shots)
-            if (!o.dying && ma_sound_is_playing(o.sound.get()) && ma_sound_get_volume(o.sound.get()) > 0.0f)
+            if (!o.dying && sounding(o.sound.get()) && ma_sound_get_volume(o.sound.get()) > 0.0f)
                 active[static_cast<std::size_t>(o.bus)] = true;
         for (std::size_t i = 1; i < kBusCount; ++i) {
             const DuckSettings& d = duck_cfg[i];
@@ -1015,6 +1041,7 @@ struct AudioEngine::Impl {
         ma_sound* snd = it->second.sound.get();
         configure(it->second, c, &world);
         ma_sound_seek_to_pcm_frame(snd, 0);
+        delay_start(snd, it->second.bus);
         start_sound(snd, false);
         return {};
     }
@@ -1062,7 +1089,7 @@ struct AudioEngine::Impl {
             if (it != voices.end()) {
                 Voice& v = it->second;
                 if (v.clip != c.clip || v.stream != c.stream || v.bus != c.bus) {
-                    const bool was_playing = v.sound && ma_sound_is_playing(v.sound.get());
+                    const bool was_playing = v.sound && sounding(v.sound.get());
                     destroy(v);
                     voices.erase(it);
                     if (was_playing && !c.clip.empty()) (void)start_voice(e, c, world);
@@ -1106,7 +1133,7 @@ struct AudioEngine::Impl {
     void reap_one_shots() {
         for (auto it = one_shots.begin(); it != one_shots.end();) {
             ma_sound* snd = it->sound.get();
-            if (ma_sound_at_end(snd) || !ma_sound_is_playing(snd)) {
+            if (ma_sound_at_end(snd) || !sounding(snd)) {
                 release(*it);
                 it = one_shots.erase(it);
             } else {
@@ -1211,6 +1238,7 @@ void AudioEngine::set_bus_ducking(Bus target, const DuckSettings& d) {
     c.depth = std::clamp(finite(c.depth, 0.5f), 0.0f, 1.0f);
     c.attack = std::clamp(finite(c.attack, 0.08f), 0.0f, 10.0f);
     c.release = std::clamp(finite(c.release, 0.6f), 0.0f, 30.0f);
+    c.lookahead = std::clamp(finite(c.lookahead, 0.0f), 0.0f, kMaxDuckLookahead);
     if (c.trigger == Bus::Master || c.trigger == target || static_cast<std::size_t>(c.trigger) >= kBusCount) c.enabled = false;
     impl_->duck_cfg[i] = c;
 }
@@ -1296,6 +1324,7 @@ Status AudioEngine::play_one_shot(std::string_view clip, const OneShot& o) {
             ma_node_attach_output_bus(snd, 0, v.fx.get(), 0);
         }
     }
+    impl_->delay_start(snd, o.bus);
     ma_sound_start(snd);
     v.sound = std::move(s).value();
     v.clip = key;
@@ -1355,7 +1384,7 @@ std::size_t AudioEngine::reload_clip(std::string_view clip) {
         if (v.clip != key || !v.sound) continue;
         ma_sound* s = v.sound.get();
         restarts.push_back({e, std::move(v.sound), v.stream, v.bus,
-                            ma_sound_is_playing(s) == MA_TRUE && ma_sound_at_end(s) != MA_TRUE, ma_sound_get_volume(s),
+                            sounding(s) && ma_sound_at_end(s) != MA_TRUE, ma_sound_get_volume(s),
                             ma_sound_get_pitch(s), ma_sound_is_looping(s) == MA_TRUE,
                             ma_sound_is_spatialization_enabled(s) == MA_TRUE, ma_sound_get_position(s),
                             ma_sound_get_min_distance(s), ma_sound_get_max_distance(s), ma_sound_get_rolloff(s),
@@ -1462,7 +1491,7 @@ AudioStats AudioEngine::stats() const {
     for (const auto& o : impl_->one_shots) {
         if (o.dying) continue;
         ++st.one_shots;
-        if (ma_sound_is_playing(o.sound.get()) && !ma_sound_at_end(o.sound.get())) ++st.real;
+        if (sounding(o.sound.get()) && !ma_sound_at_end(o.sound.get())) ++st.real;
     }
     st.stolen = impl_->stolen;
     st.virtualised = impl_->virtualised;

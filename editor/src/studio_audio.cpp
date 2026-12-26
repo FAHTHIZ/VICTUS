@@ -138,6 +138,8 @@ void Editor::draw_audio_mixer() {
                 changed |= ImGui::SliderFloat("Depth", &d.depth, 0.0f, 1.0f);
                 changed |= ImGui::SliderFloat("Attack (s)", &d.attack, 0.0f, 1.0f);
                 changed |= ImGui::SliderFloat("Release (s)", &d.release, 0.0f, 3.0f);
+                changed |= ImGui::SliderFloat("Look-ahead (s)", &d.lookahead, 0.0f, audio::kMaxDuckLookahead, "%.3f");
+                ImGui::SetItemTooltip("Holds back sounds on the trigger bus so the ducking starts first (ADR-1234)");
                 if (changed) a->set_bus_ducking(bus, d);
                 ImGui::EndPopup();
             }
@@ -170,8 +172,8 @@ void Editor::draw_audio_mixer() {
             if (a->bus_lowpass(bus) > 0) code += std::format("audio.set_lowpass(\"{}\", {:.0f})\n", n, a->bus_lowpass(bus));
             if (a->bus_reverb_send(bus) > 0) code += std::format("audio.set_reverb_send(\"{}\", {:.2f})\n", n, a->bus_reverb_send(bus));
             if (const auto d = a->bus_ducking(bus); d.enabled)
-                code += std::format("audio.set_ducking(\"{}\", \"{}\", {{ depth = {:.2f}, attack = {:.2f}, release = {:.2f} }})\n", n,
-                                    audio::bus_name(d.trigger), d.depth, d.attack, d.release);
+                code += std::format("audio.set_ducking(\"{}\", \"{}\", {{ depth = {:.2f}, attack = {:.2f}, release = {:.2f}, lookahead = {:.3f} }})\n", n,
+                                    audio::bus_name(d.trigger), d.depth, d.attack, d.release, d.lookahead);
         }
         ImGui::SetClipboardText(code.c_str());
         notify("Mixer settings copied as Luau; paste them into a script's start function");

@@ -375,7 +375,7 @@ Buses are `"Master"`, `"Music"`, `"Sfx"`, `"Ui"`, `"Ambient"` and `"Voice"`. Wit
 - `audio.reverb_decay() -> number`
 - `audio.set_reverb_damping(amount)`: 0..1 high-frequency absorption of the tail.
 - `audio.reverb_damping() -> number`
-- `audio.set_ducking(target, trigger?, {depth, attack, release}?)`: turns `target` down while `trigger` plays; a nil trigger removes it.
+- `audio.set_ducking(target, trigger?, {depth, attack, release, lookahead}?)`: turns `target` down while `trigger` plays; a nil trigger removes it. `lookahead` (seconds, up to 0.25) holds back sounds started on `trigger` so the ducking begins first (ADR-1234).
 - `audio.ducking(target) -> {trigger, depth, attack, release, gain}?`
 - `audio.acoustics() -> {zone, zone_weight, underwater, decay, rays, occluded}?`
 - `audio.microphone_start({margin_db, min_db, onset, hangover, floor_window, highpass}?) -> ok, error`: opt-in voice activity from the microphone.

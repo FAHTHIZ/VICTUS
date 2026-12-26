@@ -21,7 +21,7 @@ TEST_CASE("audio mix: JSON round trip keeps every bus setting") {
     auto& music = m.buses[static_cast<std::size_t>(audio::Bus::Music)];
     music.volume = 0.5f;
     music.reverb_send = 0.25f;
-    music.duck = {.enabled = true, .trigger = audio::Bus::Voice, .depth = 0.75f, .attack = 0.1f, .release = 1.0f};
+    music.duck = {.enabled = true, .trigger = audio::Bus::Voice, .depth = 0.75f, .attack = 0.1f, .release = 1.0f, .lookahead = 0.05f};
     m.buses[static_cast<std::size_t>(audio::Bus::Ui)].muted = true;
     m.buses[static_cast<std::size_t>(audio::Bus::Ambient)].lowpass = 800.0f;
     m.reverb_decay = 0.5f;
@@ -35,6 +35,7 @@ TEST_CASE("audio mix: JSON round trip keeps every bus setting") {
     CHECK(bm.duck.enabled);
     CHECK(bm.duck.trigger == audio::Bus::Voice);
     CHECK(bm.duck.depth == doctest::Approx(0.75f));
+    CHECK(bm.duck.lookahead == doctest::Approx(0.05f)); // ADR-1234
     CHECK(back->buses[static_cast<std::size_t>(audio::Bus::Ui)].muted);
     CHECK(back->buses[static_cast<std::size_t>(audio::Bus::Ambient)].lowpass == doctest::Approx(800.0f));
     CHECK(back->reverb_decay == doctest::Approx(0.5f));
@@ -53,6 +54,7 @@ TEST_CASE("audio mix: invalid mixes are rejected with a reason") {
     CHECK_FALSE(parse(R"({"buses": {"master": {"duck": {"trigger": "voice"}}}})").ok());
     CHECK_FALSE(parse(R"({"buses": {"music": {"duck": {"trigger": "music"}}}})").ok());
     CHECK_FALSE(parse(R"({"reverb": {"decay": 1.5}})").ok());
+    CHECK_FALSE(parse(R"({"buses": {"music": {"duck": {"trigger": "voice", "lookahead": 0.5}}}})").ok());
     CHECK(parse(R"({"buses": {"SFX": {"volume": 0.8}}})").ok()); // bus names are case-insensitive
 }
 

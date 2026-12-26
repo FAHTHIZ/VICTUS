@@ -73,6 +73,7 @@ Value mix_to_json(const Mix& m) {
             if (bm.duck.depth != dd.depth) d.set("depth", bm.duck.depth);
             if (bm.duck.attack != dd.attack) d.set("attack", bm.duck.attack);
             if (bm.duck.release != dd.release) d.set("release", bm.duck.release);
+            if (bm.duck.lookahead != dd.lookahead) d.set("lookahead", bm.duck.lookahead);
             o.set("duck", std::move(d));
         }
         if (!o.as_object().empty()) buses.set(lower(bus_name(static_cast<Bus>(i))), std::move(o));
@@ -117,9 +118,10 @@ Result<Mix> mix_from_json(const Value& v) {
                 bm.duck.depth = (*d)["depth"].as_float(bm.duck.depth);
                 bm.duck.attack = (*d)["attack"].as_float(bm.duck.attack);
                 bm.duck.release = (*d)["release"].as_float(bm.duck.release);
+                bm.duck.lookahead = (*d)["lookahead"].as_float(bm.duck.lookahead);
                 if (!finite_in(bm.duck.depth, 0.0f, 1.0f) || !finite_in(bm.duck.attack, 0.0f, 10.0f) ||
-                    !finite_in(bm.duck.release, 0.0f, 10.0f))
-                    return bad("buses." + key + ".duck: depth 0..1, attack and release 0..10 s");
+                    !finite_in(bm.duck.release, 0.0f, 10.0f) || !finite_in(bm.duck.lookahead, 0.0f, kMaxDuckLookahead))
+                    return bad("buses." + key + ".duck: depth 0..1, attack and release 0..10 s, lookahead 0..0.25 s");
             }
         }
     }

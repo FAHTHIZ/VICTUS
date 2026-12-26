@@ -736,3 +736,46 @@ TEST_CASE("audio: audio.update runs in a parallel PostUpdate batch without struc
     std::error_code ec;
     sfs::remove_all(dir, ec);
 }
+
+// Ducking look-ahead (ADR-1234): sounds on the trigger bus are held back so the ducked bus is
+// already well down when they become audible.
+TEST_CASE("audio: ducking look-ahead holds the trigger back until the ducking has begun") {
+    const auto dir = temp_dir("duck_ahead");
+    write_tone(dir / "music.wav", 1.0f, 0.5f, 220.0f);
+    write_tone(dir / "line.wav", 0.5f, 0.5f, 880.0f);
+    // Gain of the music bus at the first update where the line is audible, and the delay (s).
+    const auto first_audible = [&](float lookahead) {
+        auto a = make_engine(dir);
+        scene::Scene s;
+        const auto m = add_source(s, "music.wav", false);
+        s.world().get<audio::AudioSourceComponent>(m)->bus = audio::Bus::Music;
+        s.world().get<audio::AudioSourceComponent>(m)->loop = true;
+        a->set_bus_ducking(audio::Bus::Music, {.enabled = true, .trigger = audio::Bus::Voice, .depth = 0.75f, .attack = 0.03f,
+                                                .release = 0.2f, .lookahead = lookahead});
+        for (int i = 0; i < 5; ++i) a->update(s, 1.0f / 60.0f), (void)mix(*a, 800);
+        a->set_bus_muted(audio::Bus::Music, true); // listen to the voice alone
+        REQUIRE(a->play_one_shot("line.wav", {.bus = audio::Bus::Voice}).ok());
+        float gain = 1.0f;
+        int updates = 0;
+        for (; updates < 60; ++updates) {
+            gain = a->acoustics().duck[static_cast<std::size_t>(audio::Bus::Music)];
+            if (mix(*a, 800).rms() > 0.05f) break;
+            a->update(s, 1.0f / 60.0f);
+            CHECK(a->stats().one_shots == 1); // a held-back one-shot is not reaped
+        }
+        return std::pair{gain, static_cast<float>(updates) / 60.0f};
+    };
+    const auto [plain_gain, plain_delay] = first_audible(0.0f);
+    const auto [ahead_gain, ahead_delay] = first_audible(0.1f);
+    MESSAGE("music gain when the line starts: " << plain_gain << " without look-ahead, " << ahead_gain << " with 0.1 s");
+    CHECK(plain_delay < 0.02f);
+    CHECK(plain_gain > 0.95f); // the line starts over full music
+    CHECK(ahead_delay == doctest::Approx(0.1f).epsilon(0.25));
+    CHECK(ahead_gain < 0.4f); // already ducked most of the way
+
+    auto a = make_engine(dir);
+    a->set_bus_ducking(audio::Bus::Music, {.enabled = true, .trigger = audio::Bus::Voice, .lookahead = 5.0f});
+    CHECK(a->bus_ducking(audio::Bus::Music).lookahead == audio::kMaxDuckLookahead);
+    std::error_code ec;
+    sfs::remove_all(dir, ec);
+}

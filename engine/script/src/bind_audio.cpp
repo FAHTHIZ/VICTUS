@@ -207,7 +207,7 @@ int entity_audio_occlusion(lua_State* L) {
     return 1;
 }
 
-// audio.set_ducking(target, trigger, { depth =, attack =, release = }): turns bus `target` down
+// audio.set_ducking(target, trigger, { depth =, attack =, release =, lookahead = }): turns bus `target` down
 // while `trigger` plays (ADR-0281); audio.set_ducking(target, nil) removes it.
 int audio_set_ducking(lua_State* L) {
     const audio::Bus target = check_bus(L, 1, audio::Bus::Music);
@@ -226,13 +226,14 @@ int audio_set_ducking(lua_State* L) {
             number("depth", d.depth);
             number("attack", d.attack);
             number("release", d.release);
+            number("lookahead", d.lookahead); // ADR-1234
         }
     }
     if (auto* a = audio_of(L)) a->set_bus_ducking(target, d);
     return 0;
 }
 
-// audio.ducking(target) -> { trigger, depth, attack, release, gain } or nil when not ducked.
+// audio.ducking(target) -> { trigger, depth, attack, release, lookahead, gain } or nil when not ducked.
 int audio_ducking(lua_State* L) {
     const audio::Bus target = check_bus(L, 1, audio::Bus::Music);
     auto* a = audio_of(L);
@@ -241,7 +242,7 @@ int audio_ducking(lua_State* L) {
         lua_pushnil(L);
         return 1;
     }
-    lua_createtable(L, 0, 5);
+    lua_createtable(L, 0, 6);
     const std::string_view trig = audio::bus_name(d.trigger);
     lua_pushlstring(L, trig.data(), trig.size());
     lua_setfield(L, -2, "trigger");
@@ -251,6 +252,8 @@ int audio_ducking(lua_State* L) {
     lua_setfield(L, -2, "attack");
     lua_pushnumber(L, d.release);
     lua_setfield(L, -2, "release");
+    lua_pushnumber(L, d.lookahead);
+    lua_setfield(L, -2, "lookahead");
     lua_pushnumber(L, a->acoustics().duck[static_cast<std::size_t>(target)]);
     lua_setfield(L, -2, "gain");
     return 1;
