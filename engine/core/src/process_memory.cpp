@@ -33,12 +33,17 @@ ProcessMemory process_memory() noexcept {
         m.peak_resident_bytes = pmc.PeakWorkingSetSize;
     }
 #elif defined(__APPLE__)
-    mach_task_basic_info info{};
-    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
-    if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS)
-        m.resident_bytes = info.resident_size;
-    rusage ru{};
-    if (getrusage(RUSAGE_SELF, &ru) == 0) m.peak_resident_bytes = static_cast<std::uint64_t>(ru.ru_maxrss); // bytes on macOS
+    // TASK_VM_INFO carries the resident size and its peak; getrusage's ru_maxrss is a fallback.
+    task_vm_info_data_t vm{};
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&vm), &count) == KERN_SUCCESS) {
+        m.resident_bytes = vm.resident_size;
+        m.peak_resident_bytes = vm.resident_size_peak;
+    }
+    if (m.peak_resident_bytes == 0) {
+        rusage ru{};
+        if (getrusage(RUSAGE_SELF, &ru) == 0) m.peak_resident_bytes = static_cast<std::uint64_t>(ru.ru_maxrss); // bytes on macOS
+    }
 #elif defined(__EMSCRIPTEN__)
     m.resident_bytes = m.peak_resident_bytes = emscripten_get_heap_size();
 #elif defined(__linux__)
