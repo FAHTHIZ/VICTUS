@@ -9,6 +9,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Studio: a short logo reveal (about 1.6 s) plays over the start screen when Studio is launched by hand. Any key or click skips to the fade; `--frames` and `--screenshot` runs never show it unless `--intro` is passed.
+- Samples: Monument, the new mark as a steel sculpture in a lake at sunset, built to show the sky, clouds, volumetric light and water in one frame.
 - Studio: asset labels are renamed (or merged) on every asset from the right-click menu of the Assets panel's labels list (ADR-1207).
 - Brand: new mark, three ribbons around a ring, taken from the single-colour version of the brand sheet and rebuilt from circles (21 arcs, no traced pixels). Logos, icon, favicon, `gamut.ico`, the social preview, both splash cards, the Studio start screen mark and the player window icon are regenerated from it by `tools/brand/build.py`. Hexo and the amber hexagon are gone; every earlier logo and mascot now lives in `archive/brand/`. [Brand](docs/BRAND.md) is rewritten.
 - Studio: Preferences > Interface > Code text size sets the Script Editor, Console and log text from 80 % to 160 % of the interface text (ADR-1206).

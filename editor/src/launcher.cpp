@@ -439,6 +439,85 @@ LauncherPage Editor::launcher_page() const {
     return recent_ && !recent_->entries().empty() ? LauncherPage::Recent : LauncherPage::New;
 }
 
+// ---- Intro --------------------------------------------------------------------------------------
+
+namespace {
+
+float smooth(float a, float b, float t) {
+    const float x = std::clamp((t - a) / (b - a), 0.0f, 1.0f);
+    return x * x * (3.0f - 2.0f * x);
+}
+
+float ease_out(float x) { return 1.0f - std::pow(1.0f - std::clamp(x, 0.0f, 1.0f), 3.0f); }
+
+} // namespace
+
+// The mark settles in on the dark ground, the wordmark follows, and the whole card fades into the
+// launcher. Kept short and quiet on purpose: it plays every time Studio starts, so it has to stay
+// pleasant on the hundredth launch.
+void Editor::draw_intro() {
+    constexpr float kDuration = 1.6f;
+    // A slow first frame (shader and font upload) must not eat the animation, so time advances
+    // by at most a 30 Hz step.
+    intro_time_ += std::min(ImGui::GetIO().DeltaTime, 1.0f / 30.0f);
+    const bool skip = ImGui::IsKeyPressed(ImGuiKey_Escape) || ImGui::IsKeyPressed(ImGuiKey_Enter) ||
+                      ImGui::IsKeyPressed(ImGuiKey_Space) || ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    if (skip && intro_time_ < 1.1f) intro_time_ = 1.1f; // jump to the fade rather than cutting
+    if (intro_time_ >= kDuration) {
+        intro_time_ = -1.0f;
+        return;
+    }
+    const float t = intro_time_;
+    const float card = 1.0f - smooth(1.1f, kDuration, t);
+    const float mark_in = ease_out(t / 0.7f);
+    const float word_in = ease_out((t - 0.3f) / 0.6f);
+
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->Pos);
+    ImGui::SetNextWindowSize(vp->Size);
+    ImGui::SetNextWindowFocus();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
+    ImGui::Begin("##intro", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 lo = vp->Pos;
+    const ImVec2 hi(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
+    ImVec4 ground = tk::kSurfaceBase;
+    ground.w = card;
+    dl->AddRectFilled(lo, hi, ImGui::GetColorU32(ground));
+
+    const ImVec2 c(lo.x + vp->Size.x * 0.5f, lo.y + vp->Size.y * 0.46f);
+    const float base = std::min(vp->Size.x, vp->Size.y) * 0.22f;
+    const float size = base * (0.92f + 0.08f * mark_in);
+    const float rise = (1.0f - mark_in) * base * 0.06f;
+    if (const TemplatePreview* brand = template_preview("brand_mark")) {
+        const ImU32 tint = ImGui::GetColorU32(ImVec4(1, 1, 1, mark_in * card));
+        dl->AddImage(ImTextureRef(ui::UiContext::texture_id(brand->texture)),
+                     ImVec2(c.x - size * 0.5f, c.y - size * 0.5f + rise), ImVec2(c.x + size * 0.5f, c.y + size * 0.5f + rise),
+                     ImVec2(0, 0), ImVec2(1, 1), tint);
+    }
+    // The wordmark, letter-spaced, in the same off-white as the mark.
+    const char* word = "GAMUT";
+    ImFont* font = kit::bold_font() ? kit::bold_font() : ImGui::GetFont();
+    const float px = base * 0.2f;
+    const float track = px * 0.32f;
+    float width = -track;
+    for (const char* ch = word; *ch; ++ch)
+        width += font->CalcTextSizeA(px, FLT_MAX, 0.0f, ch, ch + 1).x + track;
+    float x = c.x - width * 0.5f;
+    const float y = c.y + base * 0.62f + (1.0f - word_in) * px * 0.35f;
+    const ImU32 ink = ImGui::GetColorU32(ImVec4(0.949f, 0.949f, 0.941f, word_in * card)); // Paper #F2F2F0
+    for (const char* ch = word; *ch; ++ch) {
+        dl->AddText(font, px, ImVec2(x, y), ink, ch, ch + 1);
+        x += font->CalcTextSizeA(px, FLT_MAX, 0.0f, ch, ch + 1).x + track;
+    }
+    ImGui::End();
+}
+
 // ---- UI -----------------------------------------------------------------------------------------
 
 void Editor::draw_launcher() {
@@ -551,6 +630,7 @@ void Editor::draw_launcher() {
     ImGui::EndChild();
     ImGui::PopStyleVar();
     ImGui::End();
+    if (intro_time_ >= 0.0f) draw_intro();
 }
 
 const Editor::TemplatePreview* Editor::template_preview(const std::string& id) {

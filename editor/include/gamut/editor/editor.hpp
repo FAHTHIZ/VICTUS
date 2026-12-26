@@ -2298,6 +2298,9 @@ public:
         launcher_page_ = page;
         launcher_page_set_ = true;
     }
+    // The logo reveal over the start screen (about 1.6 s; any key or click skips it). Studio plays
+    // it when a person starts it, never in --frames or --screenshot runs unless --intro asks.
+    void play_intro() noexcept { intro_time_ = 0.0f; }
     // The template picked on the New Project page, and its filter (0 all, 1 2D, 2 3D, 3 Hybrid,
     // 4 No code).
     [[nodiscard]] const std::string& new_project_template() const noexcept { return new_template_; }
@@ -3054,6 +3057,7 @@ private:
 
     // UI (panels.cpp / launcher.cpp)
     void draw_launcher();
+    void draw_intro(); // the logo reveal over the launcher (launcher.cpp)
     void draw_workspace(float dt);
     void draw_menu_bar();
     void draw_toolbar();
@@ -3637,6 +3641,7 @@ private:
     std::string launcher_error_;
     LauncherPage launcher_page_{LauncherPage::New};
     bool launcher_page_set_{false};
+    float intro_time_{-1.0f}; // seconds into the logo reveal; negative when it is not playing
     mutable std::optional<std::vector<SampleInfo>> samples_;
     struct TemplatePreview {
         rhi::TextureHandle texture;
