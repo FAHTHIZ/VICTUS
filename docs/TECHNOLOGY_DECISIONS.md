@@ -12387,3 +12387,13 @@ stop inside the baker would free it sooner.
 
 **Consequences:** A hub of `[once]` questions can end with its own line without repeating conditions. Fallbacks are taken inside `run()`, so a fallback whose content or target loops back to an empty menu is caught by the existing step limit (`dialogue ran too long`). Measured on the 2-core Linux VM, GCC 15, 2026-12-26: all 64 gameplay cases (3,021 assertions) pass; behaviour of files without `[fallback]` is unchanged.
 
+### ADR-1240: NavLink jump arcs, durations and tags
+
+**Status:** Accepted
+
+**Context:** DetourCrowd crosses an off-mesh connection by itself: it steps onto the start for 15% of the time, then lerps straight to the end in half the time walking would take. A jump across a gap therefore slid through the air at floor height, a ladder climb took a fraction of a second, and animation had no way to tell a jump from a climb. Unity exposes `OffMeshLinkData` and lets scripts drive the traversal; Unreal's smart links hand it to gameplay; the Recast docs recommend taking the agent out of the crowd and moving it yourself.
+
+**Decision:** `NavLinkComponent` gains `arc_height` (m, 0 = straight), `duration` (s, 0 = Detour's own timing) and `tag`. When Detour puts an agent into `DT_CROWDAGENT_STATE_OFFMESH`, `NavigationSystem::cross_links` finds the link by the nearest enabled end, removes the agent from the crowd and moves it itself: the first 15% steps onto the link's start, the rest follows the straight line plus `4·h·u·(1−u)` (peak `h` at the middle). At the end it re-adds the agent at the far end and re-requests its destination, so a destination set mid-crossing is taken up there. Rebuilds and re-registration skip crossing agents. `AgentState` and `entity:nav_state()` report `link`, `link_tag` and `link_progress` (0 to 1). Character controllers are placed along the link as before.
+
+**Consequences:** On the gap test level (3.2 m link), `arc_height = 1.5` and `duration = 1` give a 61-frame crossing at 60 Hz peaking at 1.499 m; Detour alone takes about 0.27 s. A destination changed during the crossing is reached after landing. All 41 navigation cases pass (2-core Linux VM, GCC 15, 2026-12-26). While crossing the agent is not in the crowd, so other agents do not avoid it; there is no root-motion or curve-driven traversal, and a link has no occupancy limit.
+

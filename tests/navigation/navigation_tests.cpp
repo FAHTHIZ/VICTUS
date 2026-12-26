@@ -742,6 +742,62 @@ TEST_CASE("navigation: agents cross a NavLink to reach the other side (ADR-0417)
     CHECK(horizontal(s.world().get<Transform>(agent)->position, {6, 0, 0}) <= 0.25f);
 }
 
+TEST_CASE("navigation: NavLinks cross with a jump arc, their own duration and a tag (ADR-1240)") {
+    Scene s;
+    const Entity link = gap_level(s);
+    auto* l = s.world().get<NavLinkComponent>(link);
+    l->arc_height = 1.5f;
+    l->duration = 1.0f;
+    l->tag = "jump";
+    const Entity agent = s.create("Agent");
+    s.world().get<Transform>(agent)->position = {-6, 0, 0};
+    s.world().add<NavAgentComponent>(agent);
+    NavigationSystem nav;
+    gameplay::Simulation sim;
+    add_navigation_systems(sim, nav);
+    sim.tick(s, 1.0f / 60.0f);
+    REQUIRE(nav.set_destination(s, agent, {6, 0, 0}));
+    int link_frames = 0;
+    float peak = -1, last_progress = -1;
+    bool monotonic = true, tagged = true;
+    for (int f = 0; f < 60 * 15 && !nav.agent_state(agent).reached; ++f) {
+        sim.tick(s, 1.0f / 60.0f);
+        const AgentState st = nav.agent_state(agent);
+        if (!st.on_link) continue;
+        ++link_frames;
+        const math::Vec3 p = s.world().get<Transform>(agent)->position;
+        peak = std::max(peak, p.y);
+        tagged &= st.link == link && st.link_tag == "jump";
+        monotonic &= st.link_progress >= last_progress;
+        last_progress = st.link_progress;
+        CHECK(std::fabs(p.z) < 0.5f);
+    }
+    MESSAGE("link frames " << link_frames << ", peak " << peak);
+    CHECK(link_frames >= 58); // about one second at 60 Hz (Detour alone takes ~0.27 s here)
+    CHECK(link_frames <= 63);
+    CHECK(peak > 1.3f);       // the arc rises close to arc_height above the link
+    CHECK(peak < 1.6f);
+    CHECK(tagged);
+    CHECK(monotonic);
+    CHECK(nav.agent_state(agent).reached); // rejoins the crowd and finishes the walk
+    CHECK(horizontal(s.world().get<Transform>(agent)->position, {6, 0, 0}) <= 0.25f);
+
+    // A new destination while crossing is taken up at the far end.
+    s.world().get<Transform>(agent)->position = {6, 0, 0};
+    REQUIRE(nav.set_destination(s, agent, {-6, 0, 0}));
+    bool redirected = false;
+    for (int f = 0; f < 60 * 15 && !nav.agent_state(agent).reached; ++f) {
+        sim.tick(s, 1.0f / 60.0f);
+        if (nav.agent_state(agent).on_link && !redirected) {
+            REQUIRE(nav.set_destination(s, agent, {-5, 0, 2}));
+            redirected = true;
+        }
+    }
+    CHECK(redirected);
+    CHECK(nav.agent_state(agent).reached);
+    CHECK(horizontal(s.world().get<Transform>(agent)->position, {-5, 0, 2}) <= 0.25f);
+}
+
 TEST_CASE("navigation: CharacterController agents cross a NavLink without falling into the gap (ADR-0417)") {
     auto world = physics::PhysicsWorld::create({});
     REQUIRE(world.ok());

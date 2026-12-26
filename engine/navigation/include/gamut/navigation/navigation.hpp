@@ -10,6 +10,8 @@
 // CharacterController are driven through PhysicsWorld::move_character (the controller handles
 // gravity, steps and collisions); other agents are placed on the navmesh surface directly.
 #pragma once
+
+#include <string>
 #include "gamut/core/result.hpp"
 #include "gamut/navigation/grid2d.hpp"
 #include "gamut/gameplay/gameplay.hpp"
@@ -73,6 +75,13 @@ struct NavLinkComponent {
     // a Recast area cost on an off-mesh connection, so agents take a longer walk instead of a
     // jump or a ladder when that is cheaper. Shares NavArea's area ids and agents' area_cost_scale.
     float cost{1.0f};
+    // ADR-1240: how the crossing looks. The agent rises `arc_height` above the straight line at
+    // the middle (a jump), takes `duration` seconds (0 = its length at twice the agent's speed,
+    // Detour's own timing), and reports `tag` (e.g. "jump", "ladder") in AgentState::link_tag so
+    // animation can play the right clip, like Unity's OffMeshLinkData and Unreal's smart links.
+    float arc_height{0.0f};
+    float duration{0.0f};
+    std::string tag;
     friend bool operator==(const NavLinkComponent&, const NavLinkComponent&) = default;
 };
 
@@ -116,6 +125,10 @@ struct AgentState {
     math::Vec3 velocity;
     float remaining_distance{0};  // straight-line distance to the destination
     bool on_link{false};          // crossing a NavLink right now
+    // While on_link (ADR-1240): the link entity, its tag, and how far across (0 to 1).
+    Entity link;
+    std::string link_tag;
+    float link_progress{0};
 };
 
 struct RaycastResult {
@@ -199,6 +212,7 @@ private:
     Status install(scene::Scene& scene, std::shared_ptr<Cooked> cooked);
     Status install_tiles(scene::Scene& scene, std::shared_ptr<Cooked> cooked);
     Status finish_install(scene::Scene& scene, const Cooked& cooked);
+    void cross_links(scene::Scene& scene, float dt); // ADR-1240
     std::unique_ptr<Impl> impl_;
     NavStats stats_;
 };

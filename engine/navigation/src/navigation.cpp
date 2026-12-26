@@ -22,6 +22,8 @@
 #include <cmath>
 #include <cstring>
 #include <future>
+#include <limits>
+#include <optional>
 #include <string>
 #include <mutex>
 #include <numbers>
@@ -769,6 +771,14 @@ struct NavigationSystem::Impl {
         math::Vec3 destination;
         math::Vec3 written; // last position written to the entity (detects teleports)
         NavAgentComponent params;
+        // Crossing a NavLink (ADR-1240): out of the crowd and moved along the link by the system.
+        struct Crossing {
+            Entity link;
+            std::string tag;
+            math::Vec3 init, from, to;
+            float t{0}, duration{0}, arc{0};
+        };
+        std::optional<Crossing> crossing;
     };
 
     NavigationSettings settings;
@@ -883,7 +893,7 @@ struct NavigationSystem::Impl {
     }
 
     bool add_to_crowd(Scene& scene, Entity e, Agent& a) {
-        if (!crowd) return false;
+        if (!crowd || a.crossing) return false; // rejoins the crowd at the link's far end
         const math::Vec3 p = nav_position(scene, e, a);
         float snapped[3];
         if (!nearest_poly(p, {2, 4, 2}, snapped)) return false;
@@ -1524,6 +1534,7 @@ bool NavigationSystem::set_destination(Scene& scene, Entity agent, math::Vec3 de
     a.destination = destination;
     a.has_destination = true;
     a.reached = false;
+    if (a.crossing) return true; // asked for once the link is crossed
     if (a.idx < 0) return im.add_to_crowd(scene, agent, a) && a.idx >= 0;
     return im.request(a);
 }
@@ -1556,6 +1567,13 @@ AgentState NavigationSystem::agent_state(Entity agent) const {
         s.partial = ca->partial;
         s.remaining_distance = a.has_destination && !a.reached ? math::length(a.destination - vec(ca->npos)) : 0.0f;
         s.on_link = ca->state == DT_CROWDAGENT_STATE_OFFMESH;
+    }
+    if (a.crossing) {
+        s.active = s.on_link = true;
+        s.link = a.crossing->link;
+        s.link_tag = a.crossing->tag;
+        s.link_progress = a.crossing->duration > 0 ? std::clamp(a.crossing->t / a.crossing->duration, 0.0f, 1.0f) : 1.0f;
+        s.remaining_distance = a.has_destination && !a.reached ? math::length(a.destination - a.crossing->to) : 0.0f;
     }
     return s;
 }
@@ -1595,6 +1613,11 @@ void NavigationSystem::update(Scene& scene, float dt) {
     w.each<NavAgentComponent>([&](Entity e, NavAgentComponent& c) {
         auto& a = im.agents[e];
         const bool character = w.has<physics::CharacterControllerComponent>(e);
+        if (a.crossing) {
+            a.params = c;
+            a.character = character;
+            return;
+        }
         if (a.idx < 0) {
             a.params = c;
             a.character = character;
@@ -1627,6 +1650,7 @@ void NavigationSystem::update(Scene& scene, float dt) {
     });
 
     im.crowd->update(dt, nullptr);
+    cross_links(scene, dt);
 
     // Arrival, then write positions/velocities back.
     for (auto& [e, a] : im.agents) {
@@ -1680,6 +1704,79 @@ void NavigationSystem::update(Scene& scene, float dt) {
             t->rotation = math::Quat::euler(0, have + step, 0);
         }
         if (a.character) a.written = scene.world_matrix(e).transform_point({});
+    }
+}
+
+void NavigationSystem::cross_links(Scene& scene, float dt) {
+    Impl& im = *impl_;
+    ecs::World& w = scene.world();
+    physics::PhysicsWorld* physics_world = physics::world_of(scene);
+    const auto place = [&](Entity e, const Impl::Agent& a, math::Vec3 p) {
+        auto* t = w.get<scene::Transform>(e);
+        if (!t) return;
+        if (a.character) {
+            if (physics_world) physics_world->move_character(e, {});
+        } else {
+            p.y += a.params.base_offset;
+        }
+        const Entity parent = scene.parent(e);
+        t->position = parent.is_null() ? p : math::inverse(scene.world_matrix(parent)).transform_point(p);
+    };
+    for (auto& [e, a] : im.agents) {
+        // Detour has just started a link: take the agent out of the crowd and move it ourselves, so
+        // the crossing can arc and take the link's own time (dtCrowd only lerps in a straight line).
+        if (!a.crossing && a.idx >= 0 && im.crowd->getAgent(a.idx)->state == DT_CROWDAGENT_STATE_OFFMESH) {
+            const math::Vec3 pos = vec(im.crowd->getAgent(a.idx)->npos);
+            float best = std::numeric_limits<float>::max();
+            Impl::Agent::Crossing c;
+            w.each<NavLinkComponent>([&](Entity le, NavLinkComponent& l) {
+                if (!l.enabled) return;
+                const math::Mat4 m = scene.world_matrix(le);
+                const math::Vec3 ends[2]{m.transform_point(l.start), m.transform_point(l.end)};
+                for (int i = 0; i < (l.bidirectional ? 2 : 1); ++i) {
+                    const float d = math::length(ends[i] - pos);
+                    if (d >= best) continue;
+                    best = d;
+                    c.link = le;
+                    c.tag = l.tag;
+                    c.from = ends[i];
+                    c.to = ends[1 - i];
+                    c.arc = std::isfinite(l.arc_height) ? l.arc_height : 0.0f;
+                    c.duration = std::isfinite(l.duration) ? std::max(l.duration, 0.0f) : 0.0f;
+                }
+            });
+            if (c.link.is_null()) continue; // no link component (edited away): let Detour finish it
+            if (c.duration <= 0) {
+                const float dx = c.to.x - c.from.x, dz = c.to.z - c.from.z;
+                c.duration = std::sqrt(dx * dx + dz * dz) / std::max(a.params.speed, 0.01f) * 0.5f;
+            }
+            c.init = pos;
+            im.remove_from_crowd(a);
+            a.crossing = std::move(c);
+            continue; // moves from the next frame, as Detour would
+        }
+        if (!a.crossing) continue;
+        Impl::Agent::Crossing& c = *a.crossing;
+        c.t += dt;
+        if (c.t >= c.duration || !w.alive(e)) {
+            const math::Vec3 end = c.to;
+            a.crossing.reset();
+            place(e, a, end);
+            (void)im.add_to_crowd(scene, e, a); // re-requests the destination from the far end
+            continue;
+        }
+        // Like Detour: the first 15% steps onto the link's start, the rest crosses it.
+        const float ta = c.duration * 0.15f;
+        math::Vec3 p;
+        if (c.t < ta) {
+            p = c.init + (c.from - c.init) * (c.t / ta);
+        } else {
+            const float u = (c.t - ta) / (c.duration - ta);
+            p = c.from + (c.to - c.from) * u;
+            p.y += 4.0f * c.arc * u * (1.0f - u);
+        }
+        place(e, a, p);
+        a.written = scene.world_matrix(e).transform_point({});
     }
 }
 
@@ -1782,6 +1879,11 @@ void register_components() {
             .field(&NavLinkComponent::enabled, "enabled", {.tooltip = "Off: agents path as if the link were not there"})
             .field(&NavLinkComponent::cost, "cost", {.min = 1, .max = 1000, .speed = 0.05f,
                                                      .tooltip = "Crossing costs this many times its length; agents walk around when that is cheaper"})
+            .field(&NavLinkComponent::arc_height, "arc_height", {.min = 0, .max = 100, .speed = 0.01f,
+                                                                 .tooltip = "How high above the straight line agents rise mid-crossing (m); 0 for a ladder or a walk"})
+            .field(&NavLinkComponent::duration, "duration", {.min = 0, .max = 60, .speed = 0.01f,
+                                                             .tooltip = "Seconds to cross; 0 = its length at twice the agent's speed"})
+            .field(&NavLinkComponent::tag, "tag", {.tooltip = "Reported to scripts and animation while crossing, e.g. jump or ladder"})
             .commit();
         scene::Schema<NavAreaComponent>("NavArea", "Navigation")
             .field(&NavAreaComponent::size, "size", {.min = 0, .max = 10000, .speed = 0.05f, .tooltip = "Box size (local to the entity, m)"})

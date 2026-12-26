@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Navigation: NavLinks cross with a jump arc (`arc_height`), their own `duration` and a `tag` reported in `nav_state()` as `link_tag` with `link_progress`, so animation can play jumps and climbs (ADR-1240).
 - Dialogue: `* [fallback] -> name` choices are never shown and are taken when no other choice of the group can be offered, so a hub of `[once]` questions can end with its own line (ADR-1239).
 - Audio: mix snapshots, named bus volume, low-pass and reverb-send changes that fade in and out on top of the mix and stack (pause menus, slow motion), saved in the project mix and driven from Luau with `audio.define_snapshot`, `audio.start_snapshot`, `audio.stop_snapshot` and `audio.snapshot_weight` (ADR-1238).
 - Dialogue: `* [once] text` choices are offered until they have been picked, for hub conversations; the state is a saved `$once.` variable keyed by the choice's `#id` or position (ADR-1237).
