@@ -101,6 +101,11 @@ TEST_CASE("studio 3: workspaces focus the Hierarchy and Assets, and Show all cle
 
     h.ed->apply_layout(editor::Layout::Scripting);
     CHECK(h.ed->asset_kind_filter() == assets::AssetKind::Script);
+    CHECK(h.ed->hierarchy_scope() == "t:script");
+    h.ed->apply_layout(editor::Layout::Interface);
+    CHECK(h.ed->hierarchy_scope() == "t:ui");
+    // A "t:ui" focus finds UI elements only: none of the cubes or the speaker.
+    CHECK_FALSE(h.ed->hierarchy_entity_matches(speaker));
 }
 
 TEST_CASE("studio 3: a workspace focus with nothing to show turns itself off") {
