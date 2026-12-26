@@ -39,3 +39,6 @@ __pycache__/
 # Per-project cooked asset cache (rebuilt on import)
 **/.gamut/cache/
 imgui.ini
+
+# Script type definitions Studio and `gamut check` write into a project
+/samples/*/gamut.d.luau
