@@ -22,10 +22,16 @@ struct Enable {
     Enable() { gamut::memory::detail::mark_tracking_enabled(); }
 } g_enable;
 
+#if defined(__GNUC__) || defined(__clang__)
+[[gnu::noinline]]
+#elif defined(_MSC_VER)
+__declspec(noinline)
+#endif
 void* tracked_alloc(std::size_t size) {
     void* p = std::malloc(size ? size : 1);
     if (!p) throw std::bad_alloc();
     gamut::memory::detail::record_alloc(GAMUT_MSIZE(p));
+    gamut::memory::detail::maybe_sample_allocation(size); // ADR-1186; nothing while sampling is off
     return p;
 }
 void tracked_free(void* p) noexcept {

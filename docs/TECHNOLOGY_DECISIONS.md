@@ -11554,3 +11554,31 @@ preview closes on apply, pop or drop because indices move.
 preview already reads.
 
 **Consequences:** New files are listed by name only, without their contents.
+
+### ADR-1186: Sampled allocation call stacks
+
+**Status:** Accepted
+
+**Context:** The opt-in tracking allocator counted bytes and allocations but could not say who
+allocated them, so finding a hot allocation path meant an external profiler. Capturing a stack
+on every allocation costs microseconds each and would distort the frame it measures.
+
+**Decision:** Byte-based sampling, as in tcmalloc and heaptrack's sampling mode. Each thread
+counts bytes; the allocation that passes the rate (`set_allocation_sampling`, 0 = off by default)
+captures up to 24 frames and is charged all the bytes counted since the last sample, so sites
+are weighted by volume at a fixed cost per N bytes. Stacks merge by hash in a fixed 4096-slot
+static table behind a spin lock, so recording never allocates inside operator new; a
+thread-local guard stops recursion. `capture_stack` uses backtrace (glibc, Apple),
+`_Unwind_Backtrace` (Android, musl) or CaptureStackBackTrace (Windows); `describe_frame` uses
+dladdr and `__cxa_demangle`, or the module and offset. `allocation_site_name` skips standard
+library and allocator frames, and `add_allocation_sites` adds a "Heap allocation sites
+(sampled)" category to memory snapshots, so snapshot diffs compare sites too.
+
+**Alternatives:** Every allocation with live tracking per pointer (heaptrack's full mode): a
+pointer map in the allocator and far higher overhead. Wrapping malloc: misses nothing extra
+that operator new does not already see in engine code, and is not portable.
+
+**Consequences:** Sites show bytes allocated since sampling started, not bytes still live, so
+churn and leaks look the same. Small one-off allocations may be missed below the rate. The web
+build has no unwinder, so it records nothing. Frames past 24 and stacks beyond 4096 distinct
+ones are dropped (the latter counted in `dropped_allocation_samples`).

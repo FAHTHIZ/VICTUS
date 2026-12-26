@@ -37,6 +37,7 @@ gamut_add_module(core
         src/compress.cpp
         src/zip.cpp
         src/memory.cpp
+        src/alloc_sites.cpp
         src/memory_snapshot.cpp
         src/process.cpp
         src/profiler.cpp
