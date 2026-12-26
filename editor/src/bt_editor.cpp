@@ -127,6 +127,11 @@ bool query_editor(ai::EnvQuery& q) {
     field("Eye height (line of sight)");
     changed |= ImGui::DragFloat("##qeye", &q.eye_height, 0.05f, 0.0f, 100.0f, "%.2f m");
     changed |= ImGui::Checkbox("Snap points to the navmesh", &q.project);
+    field("Points tested per tick (0 = all)");
+    int per_tick = static_cast<int>(q.per_tick);
+    if (ImGui::DragInt("##qtick", &per_tick, 1.0f, 0, static_cast<int>(ai::EnvQuery::kMaxCandidates)))
+        q.per_tick = static_cast<std::uint32_t>(std::clamp(per_tick, 0, static_cast<int>(ai::EnvQuery::kMaxCandidates))), changed = true;
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Spread the query over several ticks; the node stays Running until every point is tested");
     ImGui::SeparatorText("Tests");
     static constexpr const char* kKinds[] = {"Distance", "Line of sight", "Reachable"};
     static constexpr const char* kPrefer[] = {"Filter only", "Prefer near", "Prefer far"};

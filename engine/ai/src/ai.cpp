@@ -36,6 +36,7 @@ struct NodeState {
     math::Vec3 dest;
     bool dest_set{false};
     float score{-1.0f}; // utility score as a child of a utility composite (ADR-0494)
+    std::shared_ptr<QueryProgress> query; // a time-sliced environment query in flight (ADR-1167)
 };
 
 struct Instance {
@@ -227,6 +228,7 @@ struct AiSystem::Impl {
         st.running = false;
         st.last = NodeStatus::Idle;
         const Node& n = nodes()[j];
+        st.query.reset();
         if (n.type == NodeType::MoveTo && st.dest_set) {
             if (auto* nav = navigation::navigation_of(*s)) {
                 const auto a = nav->agent_state(e);
@@ -338,7 +340,7 @@ struct AiSystem::Impl {
         case NodeType::Clear: bb->erase(n.key); return NodeStatus::Success;
         case NodeType::MoveTo: return move_to(n, st, first);
         case NodeType::RandomPoint: return random_point(n);
-        case NodeType::Query: return env_query(n);
+        case NodeType::Query: return env_query(n, st, first);
         case NodeType::Action: {
             ActionContext ctx{*s, e, *bb, n, dt, first, false};
             const auto it = actions.find(n.action);
@@ -507,9 +509,14 @@ struct AiSystem::Impl {
 
     // Environment query (ADR-0460): candidates around a point, filtered and scored by distance,
     // line of sight (physics raycasts) and navmesh reachability. Best point -> `key`.
-    NodeStatus env_query(const Node& n) {
+    // With `per_tick` set the candidates are tested over several ticks (ADR-1167) and the node
+    // stays Running until the last one; the debugger keeps showing the previous finished result.
+    NodeStatus env_query(const Node& n, NodeState& st, bool first) {
         if (!s->world().alive(e)) return NodeStatus::Failure;
-        QueryResult& r = last_query[e] = run_query(n.query, query_world(*s, e, bb, {}));
+        if (first || !st.query) st.query = std::make_shared<QueryProgress>();
+        if (!query_step(n.query, query_world(*s, e, bb, {}), *st.query, n.query.per_tick)) return NodeStatus::Running;
+        QueryResult& r = last_query[e] = std::move(st.query->result);
+        st.query.reset();
         if (r.items.empty()) return NodeStatus::Failure;
         bb->set(n.key, r.items.front().position);
         bb->set(n.key + "_score", static_cast<double>(r.items.front().score));
