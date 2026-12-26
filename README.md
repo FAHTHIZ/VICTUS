@@ -33,7 +33,7 @@ engine where a first-timer and a graphics programmer can open the same project a
 something done. It is young and pre-release, and [Known limitations](docs/KNOWN_LIMITATIONS.md)
 says honestly, subsystem by subsystem, what is solid and what is not.
 
-![Screenshot of the Foundry showcase scene rendered by Gamut: an armoured robot in a sci-fi hangar lit by a glowing reactor door](docs/images/showcase.jpg)
+[![Screenshot of Gamut Studio playing the Foundry showcase: an armoured robot walks down a sci-fi hangar towards a glowing reactor door, with the Hierarchy, Assets and Inspector panels around the viewport](docs/images/showcase.jpg)](samples/showcase)
 
 ## Getting the engine
 
