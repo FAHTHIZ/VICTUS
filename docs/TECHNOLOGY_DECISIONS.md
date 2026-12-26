@@ -11652,3 +11652,27 @@ refresh was the one that ran without the user asking.
 
 **Consequences:** The status shown can be up to one refresh old. Commit, history, diffs, blame
 and stash operations still run on the UI thread when used.
+
+### ADR-1190: Tagged-entity candidates and the angle test in environment queries
+
+**Status:** Accepted
+
+**Context:** Environment queries generated only rings and grids, so an AI could not choose
+among authored cover points or pickups, and tests covered distance, sight and reachability
+but not direction, so flanking needed a script.
+
+**Decision:** A `tagged` generator takes the world positions of entities whose tags match
+`tag` (the gameplay tag query, so "Cover" matches "Cover.Low") within `radius` of `around`,
+nearest first and capped at the usual 1024; `QueryWorld::tagged` supplies them and the AI
+system fills it from `find_tagged`. An `angle` test measures at `from` the ground-plane angle
+in degrees between the candidate and `toward` (another key), filtered by min/max within 0..180
+and scored like distance (prefer near = small angles). `toward` is resolved with the other
+positions when a query starts. The Behaviour Tree Editor offers both.
+
+**Alternatives:** A dot product against an entity's forward vector: needs the facing of a
+blackboard entity, which the query world does not expose; the angle against a second key
+covers flanking and "in front of" with positions it already has.
+
+**Consequences:** Tagged candidates are snapped to the navmesh like others unless `project` is
+off. The angle ignores height. Tag matches are listed when a query starts, so entities tagged
+during a sliced query are not seen until the next run.

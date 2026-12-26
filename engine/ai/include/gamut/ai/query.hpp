@@ -10,9 +10,13 @@
 //         { "test": "distance",  "from": "target", "min": 4, "prefer": "near" },
 //         { "test": "distance",  "from": "self",   "prefer": "near", "weight": 0.5 } ] }
 //
-// Generators: "ring" (concentric rings around `around`, plus its centre) or "grid" (square grid
-// of `spacing` inside `radius`). `around` and every test's `from` are "self" or a blackboard key
-// holding a position or an entity. Filters drop a candidate; scoring tests add
+// Generators: "ring" (concentric rings around `around`, plus its centre), "grid" (square grid
+// of `spacing` inside `radius`) or "tagged" (the positions of entities whose tags match `tag`
+// within `radius`, nearest first: authored cover points, pickups, ADR-1190). `around` and every test's `from` are "self" or a blackboard key
+// holding a position or an entity. The "angle" test (ADR-1190) measures, at `from`, the angle in
+// degrees between the candidate and `toward` (0 = straight toward it, 180 = directly behind),
+// in the ground plane: { "test": "angle", "from": "target", "toward": "self", "min": 60 } keeps
+// flanking points away from the line between them. Filters drop a candidate; scoring tests add
 // weight * normalised score (0..1 over the surviving candidates), and the highest total wins, ties
 // going to the earlier candidate so results are deterministic.
 #pragma once
@@ -30,14 +34,15 @@
 
 namespace gamut::ai {
 
-enum class QueryGenerator : std::uint8_t { Ring, Grid };
-enum class QueryTestKind : std::uint8_t { Distance, Visible, Reachable };
+enum class QueryGenerator : std::uint8_t { Ring, Grid, Tagged };
+enum class QueryTestKind : std::uint8_t { Distance, Visible, Reachable, Angle };
 enum class QueryPrefer : std::uint8_t { None, Near, Far };
 
 struct QueryTest {
     QueryTestKind kind{QueryTestKind::Distance};
     std::string from{"self"}; // "self" or a blackboard key (position or entity)
-    float min{0.0f};          // Distance (and Reachable path length) filter, metres
+    std::string toward{"self"}; // Angle: the direction the angle is measured from
+    float min{0.0f};          // Distance (and Reachable path length) filter, metres; Angle: degrees
     float max{std::numeric_limits<float>::infinity()};
     bool want{true};          // Visible: true keeps points `from` can see, false keeps hidden ones
     QueryPrefer prefer{QueryPrefer::None}; // Distance, Reachable (path length): scoring
@@ -52,6 +57,7 @@ struct EnvQuery {
     std::uint32_t rings{2};     // Ring
     std::uint32_t per_ring{8};  // Ring: points on the outer ring (inner rings get proportionally fewer)
     float spacing{2.0f};        // Grid
+    std::string tag;            // Tagged: a tag query ("Cover", "Pickup.Health")
     float eye_height{1.6f};     // Visible: rays go from `from` + eye height to candidate + eye height
     bool project{true};         // snap candidates to the navmesh (dropped when no navmesh point is near)
     // Time slicing (ADR-1167): candidates tested per tick by a query node, 0 = all in one tick.
@@ -83,6 +89,8 @@ struct QueryWorld {
     std::function<std::optional<math::Vec3>(math::Vec3)> project;
     // Walking distance along a complete path, or nullopt when there is none.
     std::function<std::optional<float>(math::Vec3 from, math::Vec3 to)> path_length;
+    // Positions of entities whose tags match the query (Tagged generator); none when unset.
+    std::function<std::vector<math::Vec3>(std::string_view tag)> tagged;
 };
 
 struct QueryItem {
@@ -102,7 +110,9 @@ struct QueryResult {
 };
 
 // Candidate points before projection and tests (exposed for debug drawing and tests).
-[[nodiscard]] std::vector<math::Vec3> query_candidates(const EnvQuery& q, math::Vec3 center);
+// `tagged` is the Tagged generator's pool (ignored by the others).
+[[nodiscard]] std::vector<math::Vec3> query_candidates(const EnvQuery& q, math::Vec3 center,
+                                                       const std::vector<math::Vec3>& tagged = {});
 [[nodiscard]] QueryResult run_query(const EnvQuery& q, const QueryWorld& world);
 
 // A query run over several calls (ADR-1167). query_begin resolves `around` and the tests' `from`
@@ -119,6 +129,7 @@ struct QueryProgress {
     };
     std::vector<math::Vec3> points; // candidates
     std::vector<math::Vec3> from;   // per test, resolved at the start
+    std::vector<math::Vec3> toward; // per test (Angle), resolved at the start
     std::vector<Survivor> survivors;
     std::uint32_t next{0};          // candidates tested so far
     bool started{false}, finished{false};

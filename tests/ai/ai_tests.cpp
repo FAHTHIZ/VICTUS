@@ -3,6 +3,7 @@
 // navigation-driven move_to, perception (sight cone, teams, occlusion, memory, hearing) and the
 // BehaviorTree component with a tree loader.
 #include "gamut/ai/ai.hpp"
+#include "gamut/gameplay/framework.hpp"
 #include "gamut/gameplay/sim_lod.hpp"
 #include "gamut/navigation/navigation.hpp"
 #include "gamut/physics/physics.hpp"
@@ -1075,4 +1076,62 @@ TEST_CASE("ai: utility trees round-trip through tree_to_json and reject bad cons
         R"({"root": {"type": "succeed", "utility": {"considerations": [{"key": "a", "curve": "points", "points": [[0, 0], "x"]}]}}})",
     };
     for (const char* b : bad) CHECK_FALSE(BehaviorTree::parse(b).ok());
+}
+
+TEST_CASE("ai: tagged-entity candidates and the angle test (ADR-1190)") {
+    auto parsed = query_from_json(json::parse(R"({"generator": "tagged", "tag": "Cover", "radius": 20,
+        "tests": [{"test": "angle", "from": "enemy", "toward": "self", "min": 60, "prefer": "far"}]})").value());
+    REQUIRE(parsed);
+    CHECK(parsed->generator == QueryGenerator::Tagged);
+    CHECK(parsed->tests[0].kind == QueryTestKind::Angle);
+    CHECK(parsed->tests[0].toward == "self");
+    json::Value back = json::Value::object();
+    query_to_json(*parsed, back);
+    auto again = query_from_json(back);
+    REQUIRE(again);
+    CHECK(*again == *parsed);
+    CHECK_FALSE(query_from_json(json::parse(R"({"generator": "tagged"})").value()));
+    CHECK_FALSE(query_from_json(json::parse(R"({"tests": [{"test": "angle", "max": 200}]})").value()));
+
+    // Self at the origin, enemy at x = 10: points beside the enemy flank it, the one between does not.
+    QueryWorld w;
+    w.self = {0, 0, 0};
+    w.resolve = [](std::string_view k) -> std::optional<math::Vec3> {
+        if (k == "enemy") return math::Vec3{10, 0, 0};
+        return std::nullopt;
+    };
+    w.tagged = [](std::string_view tag) {
+        CHECK(tag == "Cover");
+        return std::vector<math::Vec3>{{5, 0, 0}, {10, 0, 6}, {14, 0, 0}, {50, 0, 0}};
+    };
+    EnvQuery q = *parsed;
+    q.project = false;
+    QueryResult r = run_query(q, w);
+    CHECK(r.error.empty());
+    CHECK(r.generated == 3);     // (50, 0, 0) is outside the radius
+    REQUIRE(r.items.size() == 2); // (5, 0, 0) is at 0 degrees, straight toward self
+    CHECK(r.items.front().position.x == doctest::Approx(14)); // behind the enemy: 180 degrees, preferred far
+    CHECK(r.items.back().position.z == doctest::Approx(6));   // 90 degrees
+    CHECK(query_candidates(q, {0, 0, 0}, {{3, 0, 0}, {1, 0, 0}}).front().x == doctest::Approx(1)); // nearest first
+
+    q.tests[0].toward = "missing";
+    CHECK_FALSE(run_query(q, w).error.empty());
+}
+
+TEST_CASE("ai: the tagged generator reads TagsComponent entities (ADR-1190)") {
+    Scene s;
+    gameplay::register_framework_components();
+    const Entity a = s.create("CoverA");
+    s.world().add<gameplay::TagsComponent>(a).tags = "Cover.Low";
+    s.world().get<Transform>(a)->position = {3, 0, 0};
+    const Entity b = s.create("Crate");
+    s.world().add<gameplay::TagsComponent>(b).tags = "Prop";
+    s.world().get<Transform>(b)->position = {1, 0, 0};
+    AiSystem ai;
+    auto parsed = query_from_json(json::parse(R"({"generator": "tagged", "tag": "Cover", "project": false})").value());
+    REQUIRE(parsed);
+    const Entity self = s.create("Self");
+    const QueryResult r = ai.query(s, self, *parsed);
+    REQUIRE(r.items.size() == 1);
+    CHECK(r.items[0].position.x == doctest::Approx(3));
 }

@@ -34,6 +34,7 @@ std::string_view kind_name(QueryTestKind k) {
     case QueryTestKind::Distance: return "distance";
     case QueryTestKind::Visible: return "visible";
     case QueryTestKind::Reachable: return "reachable";
+    case QueryTestKind::Angle: return "angle";
     }
     return "?";
 }
@@ -55,8 +56,12 @@ Result<EnvQuery> query_from_json(const json::Value& v, std::string_view path) {
         const std::string name = g->as_string_or("");
         if (name == "ring") q.generator = QueryGenerator::Ring;
         else if (name == "grid") q.generator = QueryGenerator::Grid;
-        else return make_error(ErrorCode::ParseError, std::format("{}: unknown generator \"{}\" (ring or grid)", path, name));
+        else if (name == "tagged") q.generator = QueryGenerator::Tagged;
+        else return make_error(ErrorCode::ParseError, std::format("{}: unknown generator \"{}\" (ring, grid or tagged)", path, name));
     }
+    if (const json::Value* tag = v.find("tag")) q.tag = tag->as_string_or("");
+    if (q.generator == QueryGenerator::Tagged && q.tag.empty())
+        return make_error(ErrorCode::ParseError, std::format("{}: the tagged generator needs a \"tag\"", path));
     auto around = key_field(v, "around", path);
     if (!around) return std::move(around).error();
     q.around = std::move(*around);
@@ -92,14 +97,21 @@ Result<EnvQuery> query_from_json(const json::Value& v, std::string_view path) {
             if (kind == "distance") test.kind = QueryTestKind::Distance;
             else if (kind == "visible") test.kind = QueryTestKind::Visible;
             else if (kind == "reachable") test.kind = QueryTestKind::Reachable;
-            else return make_error(ErrorCode::ParseError, std::format("{}: unknown test \"{}\" (distance, visible or reachable)", tp, kind));
+            else if (kind == "angle") test.kind = QueryTestKind::Angle;
+            else return make_error(ErrorCode::ParseError, std::format("{}: unknown test \"{}\" (distance, visible, reachable or angle)", tp, kind));
             auto from = key_field(t, "from", tp);
             if (!from) return std::move(from).error();
             test.from = std::move(*from);
-            auto mn = number_field(t, "min", 0.0f, 0.0f, 1e6f, tp);
+            const bool angle = test.kind == QueryTestKind::Angle;
+            if (angle) {
+                auto toward = key_field(t, "toward", tp);
+                if (!toward) return std::move(toward).error();
+                test.toward = std::move(*toward);
+            }
+            auto mn = number_field(t, "min", 0.0f, 0.0f, angle ? 180.0f : 1e6f, tp);
             if (!mn) return std::move(mn).error();
             test.min = *mn;
-            auto mx = number_field(t, "max", std::numeric_limits<float>::infinity(), 0.0f, 1e6f, tp);
+            auto mx = number_field(t, "max", std::numeric_limits<float>::infinity(), 0.0f, angle ? 180.0f : 1e6f, tp);
             if (!mx) return std::move(mx).error();
             test.max = *mx;
             if (test.max < test.min) return make_error(ErrorCode::ParseError, tp + ": \"max\" is less than \"min\"");
@@ -124,12 +136,14 @@ Result<EnvQuery> query_from_json(const json::Value& v, std::string_view path) {
 
 void query_to_json(const EnvQuery& q, json::Value& o) {
     const EnvQuery def;
-    if (q.generator != def.generator) o.set("generator", std::string(q.generator == QueryGenerator::Grid ? "grid" : "ring"));
+    if (q.generator != def.generator)
+        o.set("generator", std::string(q.generator == QueryGenerator::Grid ? "grid" : q.generator == QueryGenerator::Tagged ? "tagged" : "ring"));
     if (q.around != def.around) o.set("around", q.around);
     if (q.radius != def.radius) o.set("radius", q.radius);
     if (q.rings != def.rings) o.set("rings", q.rings);
     if (q.per_ring != def.per_ring) o.set("per_ring", q.per_ring);
     if (q.spacing != def.spacing) o.set("spacing", q.spacing);
+    if (!q.tag.empty()) o.set("tag", q.tag);
     if (q.eye_height != def.eye_height) o.set("eye_height", q.eye_height);
     if (q.project != def.project) o.set("project", q.project);
     if (q.per_tick != def.per_tick) o.set("per_tick", q.per_tick);
@@ -139,6 +153,7 @@ void query_to_json(const EnvQuery& q, json::Value& o) {
         json::Value j = json::Value::object();
         j.set("test", std::string(kind_name(t.kind)));
         if (t.from != tdef.from) j.set("from", t.from);
+        if (t.kind == QueryTestKind::Angle && t.toward != tdef.toward) j.set("toward", t.toward);
         if (t.min != tdef.min) j.set("min", t.min);
         if (std::isfinite(t.max)) j.set("max", t.max);
         if (t.kind == QueryTestKind::Visible) j.set("want", t.want);
@@ -150,11 +165,14 @@ void query_to_json(const EnvQuery& q, json::Value& o) {
 }
 
 std::string query_summary(const EnvQuery& q) {
-    std::string s = std::format("{} {:g} m around {}", q.generator == QueryGenerator::Grid ? "grid" : "ring", q.radius, q.around);
+    std::string s = q.generator == QueryGenerator::Tagged
+                        ? std::format("\"{}\" within {:g} m of {}", q.tag, q.radius, q.around)
+                        : std::format("{} {:g} m around {}", q.generator == QueryGenerator::Grid ? "grid" : "ring", q.radius, q.around);
     for (const QueryTest& t : q.tests) {
         switch (t.kind) {
         case QueryTestKind::Visible: s += t.want ? std::format(", seen by {}", t.from) : std::format(", hidden from {}", t.from); break;
         case QueryTestKind::Reachable: s += ", reachable"; break;
+        case QueryTestKind::Angle: s += std::format(", angle at {} from {}", t.from, t.toward); break;
         case QueryTestKind::Distance:
             s += std::format(", {} {}", t.prefer == QueryPrefer::Far ? "far from" : t.prefer == QueryPrefer::Near ? "near" : "distance to", t.from);
             break;
@@ -163,10 +181,16 @@ std::string query_summary(const EnvQuery& q) {
     return s;
 }
 
-std::vector<math::Vec3> query_candidates(const EnvQuery& q, math::Vec3 c) {
+std::vector<math::Vec3> query_candidates(const EnvQuery& q, math::Vec3 c, const std::vector<math::Vec3>& tagged) {
     std::vector<math::Vec3> out;
     const float r = std::max(q.radius, 0.0f);
-    if (q.generator == QueryGenerator::Ring) {
+    if (q.generator == QueryGenerator::Tagged) {
+        for (const math::Vec3& p : tagged)
+            if (math::length(p - c) <= r + 1e-4f) out.push_back(p);
+        // Nearest first (stable, so equal distances keep entity order) and capped like the others.
+        std::stable_sort(out.begin(), out.end(), [&](math::Vec3 a, math::Vec3 b) { return math::length(a - c) < math::length(b - c); });
+        if (out.size() > EnvQuery::kMaxCandidates) out.resize(EnvQuery::kMaxCandidates);
+    } else if (q.generator == QueryGenerator::Ring) {
         out.push_back(c);
         const std::uint32_t rings = std::max(q.rings, 1u);
         for (std::uint32_t k = 1; k <= rings && out.size() < EnvQuery::kMaxCandidates; ++k) {
@@ -216,6 +240,7 @@ bool query_begin(const EnvQuery& q, const QueryWorld& world, QueryProgress& run)
         return false;
     }
     run.from.resize(q.tests.size());
+    run.toward.resize(q.tests.size());
     for (std::size_t t = 0; t < q.tests.size(); ++t) {
         const auto f = resolve_key(world, q.tests[t].from);
         if (!f) {
@@ -224,8 +249,19 @@ bool query_begin(const EnvQuery& q, const QueryWorld& world, QueryProgress& run)
             return false;
         }
         run.from[t] = *f;
+        if (q.tests[t].kind == QueryTestKind::Angle) {
+            const auto to = resolve_key(world, q.tests[t].toward);
+            if (!to) {
+                run.result.error = std::format("\"{}\" is not set", q.tests[t].toward);
+                run.finished = true;
+                return false;
+            }
+            run.toward[t] = *to;
+        }
     }
-    run.points = query_candidates(q, *center);
+    std::vector<math::Vec3> pool;
+    if (q.generator == QueryGenerator::Tagged && world.tagged) pool = world.tagged(q.tag);
+    run.points = query_candidates(q, *center, pool);
     run.result.generated = static_cast<std::uint32_t>(run.points.size());
     return true;
 }
@@ -269,6 +305,19 @@ bool query_step(const EnvQuery& q, const QueryWorld& world, QueryProgress& run, 
                 const math::Vec3 up{0, q.eye_height, 0};
                 const bool clear = !world.line_clear || world.line_clear(f + up, p + up);
                 ok = clear == test.want;
+                break;
+            }
+            case QueryTestKind::Angle: {
+                // Ground-plane angle at `from` between the candidate and `toward`; a candidate or
+                // `toward` on top of `from` has no direction and counts as 0 degrees.
+                const math::Vec3 a{p.x - f.x, 0, p.z - f.z};
+                const math::Vec3 b{run.toward[t].x - f.x, 0, run.toward[t].z - f.z};
+                const float la = math::length(a), lb = math::length(b);
+                float deg = 0.0f;
+                if (la > 1e-4f && lb > 1e-4f)
+                    deg = std::acos(std::clamp(math::dot(a, b) / (la * lb), -1.0f, 1.0f)) * 180.0f / std::numbers::pi_v<float>;
+                ok = deg >= test.min && deg <= test.max;
+                c.raw[t] = deg;
                 break;
             }
             case QueryTestKind::Reachable: {

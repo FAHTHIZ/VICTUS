@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // AiSystem: perception, behaviour tree execution and registration.
 #include "gamut/ai/ai.hpp"
+#include "gamut/gameplay/framework.hpp"
 #include "gamut/gameplay/sim_lod.hpp"
 
 #include "gamut/core/fs.hpp"
@@ -134,6 +135,11 @@ static QueryWorld query_world(Scene& s, Entity e, const Blackboard* bb, std::fun
         if (const Entity* t = std::get_if<Entity>(v))
             if (!t->is_null() && s.world().alive(*t)) return world_position(s, *t);
         return std::nullopt;
+    };
+    w.tagged = [&s](std::string_view tag) {
+        std::vector<math::Vec3> out;
+        for (const Entity t : gameplay::find_tagged(s, tag)) out.push_back(world_position(s, t));
+        return out;
     };
     if (phys) {
         w.line_clear = [phys, e](math::Vec3 a, math::Vec3 b) {

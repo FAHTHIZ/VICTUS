@@ -9,6 +9,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+- Gameplay AI: environment queries can take their candidates from tagged entities (`"generator": "tagged", "tag": "Cover"`) and filter or score by an `angle` test, for example flanking points away from the line between an enemy and the AI (ADR-1190).
 - Studio: the Version Control panel's 5-second status refresh runs on a worker thread, and keeps the history, branch and stash lists unless a ref moved, so large repositories no longer stall the editor every few seconds (ADR-1189).
 - Scripting: the debugger sets table entries. Right-click a local, upvalue or table entry in the Script Debugger's Variables tab to give it a new value from a Luau expression; `gamut debug-adapter` accepts setVariable on table entries too (ADR-1188).
 - Scripting: deprecation warnings. A deprecated library function or Entity method keeps working, but the Script Editor warns where a script names it and the game logs one warning per VM with the script line on its first call (ADR-1187).
