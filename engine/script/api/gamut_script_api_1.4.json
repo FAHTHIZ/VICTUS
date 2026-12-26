@@ -125,6 +125,8 @@
       "ordinal_category": "function",
       "plural": "function",
       "plural_category": "function",
+      "plural_range": "function",
+      "plural_range_category": "function",
       "set_locale": "function",
       "text": "function"
     },

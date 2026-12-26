@@ -11742,3 +11742,28 @@ character layers are Entity methods.
 
 **Consequences:** One call per frame builds the name list again; fine for one or two faces at
 60 Hz. Head and eye rotations are still not taken.
+
+### ADR-1194: CLDR plural ranges
+
+**Status:** Accepted
+
+**Context:** Text such as "1-3 days" needs the plural form of a range, which is not always the
+end's form: CLDR's pluralRanges data gives Arabic 1-2 as `other` rather than `two`, and
+Afrikaans 0.5-1 as `other` rather than `one`. Games had to pick the end's form by hand.
+
+**Decision:** `plural_range_category(locale, start, end)` takes the cardinal categories of both
+ends and looks them up in a table generated from CLDR 49 `pluralRanges.json` (92 languages, a
+6x6 string per language; `iw`, `tl`, `nn` and `sh` map to `he`, `fil`, `nb` and `sr`). Pairs CLDR
+does not list, and languages without data, use the end's category, as CLDR recommends.
+`Localization::find_plural_range` looks up `key.<range category>`, then `key.other`, then `key`,
+in the current locale and then the fallback; exact `=N` forms are skipped, since a range is not
+a single number. Luau gets `loc.plural_range(key, start, end, params?)`, which fills `{start}` and
+`{end}` unless `params` sets them, and `loc.plural_range_category(start, end, locale?)` (script
+API 1.4). `gamut check` finds keys used through `loc.plural_range` like `loc.plural`.
+
+**Alternatives:** Separate `key.range.<category>` forms: the same categories work for counts and
+ranges in every CLDR language, and translators already fill them. ICU MessageFormat ranges: Gamut
+tables are not ICU messages.
+
+**Consequences:** No new string table format. Keyed `UiText` still picks a form only for its
+single `count`. Placeholder checks treat `{start}` and `{end}` like any placeholder.

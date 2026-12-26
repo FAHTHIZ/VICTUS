@@ -160,6 +160,9 @@ public:
     [[nodiscard]] const std::string* find_plural(std::string_view key, double count) const;
     // The same with the ordinal categories (ADR-0294): "place.one" = "{count}st" and so on.
     [[nodiscard]] const std::string* find_plural(std::string_view key, double count, PluralType type) const;
+    // The form of `key` for the range start..end ("{start}-{end} days", ADR-1194): the CLDR range
+    // category (plural_range_category), then "other", then the plain key; "=N" forms are skipped.
+    [[nodiscard]] const std::string* find_plural_range(std::string_view key, double start, double end) const;
     // True when find(key) or find_plural(key, ...) can find something.
     [[nodiscard]] bool has(std::string_view key) const;
     // Increases whenever the current locale or a table changes.
