@@ -12501,3 +12501,9 @@ All of them work in world space through each object's parent, and are also in th
 **Decision:** `Editor::select_hierarchy_matches(additive)` selects every object, in Hierarchy order, that matches the current search (plus a workspace focus scope when one is set), skipping objects locked in Studio. A "Select N" button appears beside a search that has matches (Ctrl-click adds), and Ctrl+A while the Hierarchy has focus and a search is typed selects the matches instead of everything.
 **Consequences:** Parents that are only shown to reveal a match are not selected. Without a search, Ctrl+A keeps selecting all.
 
+### ADR-1252: Snap to Grid
+**Status:** Accepted
+**Context:** Gizmo snapping only rounds the drag delta, so an object placed off-grid (dropped from Assets, pasted, or snapped with snapping off) stays off-grid forever. Blender (Shift+S > Selection to Grid) and Unreal (Snap Object to Grid) fix that in one command.
+**Decision:** `Editor::snap_selected_to_grid()` rounds each top-level selected object's world position to `GizmoSettings::steps.translate` on every axis (2D scenes keep z, their sorting depth), writing the matching local position under the parent, keeping rotation and scale, as one undo step. It lives in Edit > Transform and command search with no default key.
+**Consequences:** It snaps the pivot, not the bounds: a 1 m cube at the origin snaps its centre. Rotation and scale are not snapped.
+

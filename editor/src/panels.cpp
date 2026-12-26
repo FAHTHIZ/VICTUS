@@ -954,6 +954,8 @@ void Editor::draw_menu_bar() {
             if (ImGui::MenuItem("Reset Transform", shortcuts_.label(ShortcutAction::ResetTransform).c_str()))
                 (void)reset_selected_transform();
             kit::tooltip("Local position 0, no rotation, scale 1");
+            if (ImGui::MenuItem("Snap to Grid")) (void)snap_selected_to_grid();
+            kit::tooltip(std::format("Round positions to the {:g} m move snap step", gizmo_.steps.translate).c_str());
             if (ImGui::MenuItem("Move to View", shortcuts_.label(ShortcutAction::MoveToView).c_str())) (void)move_selected_to_view();
             kit::tooltip("Bring the selection to the point the viewport camera orbits");
             if (ImGui::MenuItem("Align With View", shortcuts_.label(ShortcutAction::AlignWithView).c_str())) (void)align_selected_with_view();

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <vector>
 
 namespace gamut::editor {
@@ -174,6 +175,24 @@ std::size_t Editor::distribute_selected(int axis) {
             add_axis(p, axis, d);
             set_world_position(s, order[i].second, p);
             s.update_transforms();
+        }
+    }, undo_, play_state_ == PlayState::Editing);
+    update_title();
+    return n;
+}
+
+std::size_t Editor::snap_selected_to_grid() {
+    const float step = gizmo_.steps.translate;
+    if (!(step > 0.0f)) return 0;
+    Scene& s = active_scene();
+    s.update_transforms();
+    const bool two_d = runtime::scene_view_mode(s) == runtime::ViewMode::TwoD;
+    const auto snap = [step](float v) { return std::round(v / step) * step; };
+    const std::size_t n = transform_roots(s, selected_roots(), "Snap to Grid", [&](std::vector<Entity>& rs) {
+        for (const Entity r : rs) {
+            const math::Vec3 p = s.world_matrix(r).transform_point({});
+            set_world_position(s, r, {snap(p.x), snap(p.y), two_d ? p.z : snap(p.z)});
+            s.update_transforms(); // a later root may sit under this one's moved parent chain
         }
     }, undo_, play_state_ == PlayState::Editing);
     update_title();

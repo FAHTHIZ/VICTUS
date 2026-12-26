@@ -133,6 +133,7 @@ std::vector<EditorCommand> Editor::commands() {
     add("Edit: Select Parent", shortcuts_.label(ShortcutAction::SelectParent), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)select_parent(); });
     add("Edit: Select Children", shortcuts_.label(ShortcutAction::SelectChildren), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)select_children(); });
     add("Edit: Select Whole Hierarchy", "", !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)select_children(true); });
+    add("Edit: Snap to Grid", "", !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)snap_selected_to_grid(); });
     add("Edit: Reset Transform", shortcuts_.label(ShortcutAction::ResetTransform), !selection_.empty() && play_state_ == PlayState::Editing, [this] { (void)reset_selected_transform(); });
     for (int a = 0; a < 3; ++a) {
         const std::string ax(1, static_cast<char>('X' + a));

@@ -1749,6 +1749,10 @@ public:
     std::size_t select_parent();
     std::size_t select_children(bool whole_hierarchy = false);
     std::size_t reset_selected_transform();
+    // Snap to Grid (ADR-1252): rounds each top-level selected object's world position to the
+    // gizmo move step (Snap settings), keeping rotation and scale; 2D scenes keep their depth.
+    // One undo step; returns how many objects were handled (0 when the step is not positive).
+    std::size_t snap_selected_to_grid();
     std::size_t select_all();
     // Entity clipboard (ADR-1247): Ctrl+C / Ctrl+X / Ctrl+V. Copy puts the top-level selected
     // subtrees (with world placement) on the system clipboard as "gamut.entities" JSON and in

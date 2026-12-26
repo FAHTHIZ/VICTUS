@@ -7687,6 +7687,40 @@ TEST_CASE("studio: Select N selects what the Hierarchy search matches (ADR-1251)
     ed.set_hierarchy_filter("");
 }
 
+TEST_CASE("studio: Snap to Grid rounds world positions to the move step in one undo step (ADR-1252)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "SnapGrid", "SnapGrid", "empty").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const scene::Entity parent = ed.create_entity(editor::Primitive::Empty);
+    const scene::Entity child = ed.create_entity(editor::Primitive::Cube, parent);
+    const scene::Entity box = ed.create_entity(editor::Primitive::Cube);
+    s.world().get<scene::Transform>(parent)->position = {0.3f, 0, 0};
+    s.world().get<scene::Transform>(child)->position = {1.1f, 0.26f, -0.74f}; // world (1.4, .26, -.74)
+    s.world().get<scene::Transform>(box)->position = {2.2f, 0, 0};
+    s.world().get<scene::Transform>(box)->rotation = math::Quat::axis_angle({0, 1, 0}, 0.3f);
+    s.update_transforms();
+    ed.gizmo_settings().steps.translate = 0.5f;
+    ed.select(child, false);
+    ed.select(box, true);
+    const std::size_t depth = ed.undo_stack().size();
+    CHECK(ed.snap_selected_to_grid() == 2);
+    CHECK(ed.undo_stack().size() == depth + 1);
+    const math::Vec3 cw = s.world_matrix(child).transform_point({});
+    CHECK(cw.x == doctest::Approx(1.5f));
+    CHECK(cw.y == doctest::Approx(0.5f));
+    CHECK(cw.z == doctest::Approx(-0.5f));
+    CHECK(s.world().get<scene::Transform>(child)->position.x == doctest::Approx(1.2f)); // local under 0.3
+    CHECK(s.world().get<scene::Transform>(box)->position.x == doctest::Approx(2.0f));
+    CHECK(s.world().get<scene::Transform>(box)->rotation.y != doctest::Approx(0.0f)); // rotation kept
+    ed.gizmo_settings().steps.translate = 0.0f;
+    CHECK(ed.snap_selected_to_grid() == 0);
+    ed.gizmo_settings().steps.translate = 0.5f;
+}
+
 TEST_CASE("studio: each project remembers its own panels and docking (ADR-1211)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
