@@ -114,6 +114,26 @@ std::size_t Editor::remove_asset_label(std::span<const Uuid> list, std::string_v
     return changed;
 }
 
+namespace {
+Status write_searches(const project::Project& p, const std::vector<SavedAssetSearch>& list);
+
+// The search with label `from` renamed to `to` (both kept once), or nothing when it has no `from`.
+std::optional<std::string> rename_label_in_search(std::string_view search, std::string_view from, const std::string& to) {
+    const AssetQuery q = parse_asset_query(search);
+    if (std::find(q.labels.begin(), q.labels.end(), std::string(from)) == q.labels.end()) return std::nullopt;
+    std::string rebuilt;
+    bool added = false;
+    for (const auto& l : q.labels) {
+        const bool renamed = l == from || l == to;
+        if (renamed && added) continue;
+        rebuilt += (rebuilt.empty() ? "" : " ") + ("l:" + (renamed ? to : l));
+        added = added || renamed;
+    }
+    if (!q.text.empty()) rebuilt += (rebuilt.empty() ? "" : " ") + q.text;
+    return rebuilt;
+}
+} // namespace
+
 std::size_t Editor::rename_asset_label(std::string_view from, std::string_view to, std::string* error) {
     const auto n = assets::normalize_asset_label(to);
     if (!n) {
@@ -133,19 +153,18 @@ std::size_t Editor::rename_asset_label(std::string_view from, std::string_view t
         if (auto st = db_->set_labels(r.uuid, next); st.ok()) ++changed;
         else if (error) *error = st.error().message;
     }
-    // Keep the current search pointing at the renamed label.
-    const AssetQuery q = parse_asset_query(asset_search_);
-    if (std::find(q.labels.begin(), q.labels.end(), std::string(from)) != q.labels.end()) {
-        std::string rebuilt;
-        bool added = false;
-        for (const auto& l : q.labels) {
-            const bool renamed = l == from || l == *n;
-            if (renamed && added) continue;
-            rebuilt += (rebuilt.empty() ? "" : " ") + ("l:" + (renamed ? *n : l));
-            added = added || renamed;
-        }
-        if (!q.text.empty()) rebuilt += (rebuilt.empty() ? "" : " ") + q.text;
-        asset_search_ = rebuilt;
+    // Keep the current search and the saved searches pointing at the renamed label (ADR-1216).
+    if (auto r = rename_label_in_search(asset_search_, from, *n)) asset_search_ = std::move(*r);
+    if (project_) {
+        auto list = saved_asset_searches();
+        bool any = false;
+        for (SavedAssetSearch& s : list)
+            if (auto r = rename_label_in_search(s.search, from, *n)) {
+                s.search = std::move(*r);
+                any = true;
+            }
+        if (any)
+            if (auto st = write_searches(*project_, list); !st.ok() && error) *error = st.error().message;
     }
     return changed;
 }

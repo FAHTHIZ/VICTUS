@@ -11,6 +11,7 @@
 #include "gamut/ui/style.hpp"
 
 #include <imgui.h>
+#include <imgui_internal.h> // ClearActiveID: a Shift-click selects a range instead of editing
 #include <imgui_stdlib.h>
 
 #include <algorithm>
@@ -43,7 +44,147 @@ std::string fresh_column(const gameplay::DataTable& t, std::string_view base) {
     return name;
 }
 
+std::string lower(std::string_view s) {
+    std::string out(s);
+    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+// Any cell contains the (lower-case) needle.
+bool row_matches(const gameplay::DataRow& row, std::string_view needle) {
+    if (needle.empty()) return true;
+    return std::ranges::any_of(row.cells, [&](const std::string& cell) { return lower(cell).find(needle) != std::string::npos; });
+}
+
+// A cell as spreadsheets write it to the clipboard: quoted when it holds a tab, newline or quote.
+std::string tsv_cell(const std::string& cell) {
+    if (cell.find_first_of("\t\r\n\"") == std::string::npos) return cell;
+    std::string out = "\"";
+    for (char c : cell) out += c == '"' ? std::string("\"\"") : std::string(1, c);
+    return out + "\"";
+}
+
+// Tab-separated rows, with spreadsheet quoting. A trailing newline does not add an empty row.
+std::vector<std::vector<std::string>> parse_tsv(std::string_view text) {
+    std::vector<std::vector<std::string>> rows(1, std::vector<std::string>(1));
+    bool quoted = false;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        std::string& cell = rows.back().back();
+        if (quoted) {
+            if (c == '"' && i + 1 < text.size() && text[i + 1] == '"') cell += '"', ++i;
+            else if (c == '"') quoted = false;
+            else cell += c;
+        } else if (c == '"' && cell.empty()) quoted = true;
+        else if (c == '\t') rows.back().emplace_back();
+        else if (c == '\r' || c == '\n') {
+            if (c == '\r' && i + 1 < text.size() && text[i + 1] == '\n') ++i;
+            rows.emplace_back(1);
+        } else cell += c;
+    }
+    if (rows.size() > 1 && rows.back().size() == 1 && rows.back().front().empty()) rows.pop_back();
+    if (rows.size() == 1 && rows.front().size() == 1 && rows.front().front().empty()) rows.clear();
+    return rows;
+}
+
+Editor::DataRange ordered(Editor::DataRange r) {
+    if (r.row1 < r.row0) std::swap(r.row0, r.row1);
+    if (r.column1 < r.column0) std::swap(r.column0, r.column1);
+    return r;
+}
+
 } // namespace
+
+std::vector<std::size_t> Editor::dt_range_rows(std::size_t row0, std::size_t row1) const {
+    std::vector<std::size_t> rows;
+    if (!dt_table_) return rows;
+    const std::string needle = lower(dt_filter_);
+    for (std::size_t r = row0; r <= row1 && r < dt_table_->rows.size(); ++r)
+        if (row_matches(dt_table_->rows[r], needle)) rows.push_back(r);
+    return rows;
+}
+
+void Editor::set_data_table_range(std::optional<DataRange> range) {
+    if (!range || !dt_table_ || dt_table_->rows.empty()) {
+        dt_range_.reset();
+        return;
+    }
+    DataRange r = ordered(*range);
+    r.row1 = std::min(r.row1, dt_table_->rows.size() - 1);
+    r.column1 = std::min(r.column1, dt_table_->columns.size() - 1);
+    if (r.row0 > r.row1 || r.column0 > r.column1) dt_range_.reset();
+    else dt_range_ = r;
+}
+
+std::string Editor::copy_data_table_range(const DataRange& range) const {
+    if (!dt_table_) return {};
+    const DataRange r = ordered(range);
+    std::string out;
+    for (std::size_t row : dt_range_rows(r.row0, r.row1)) {
+        for (std::size_t c = r.column0; c <= r.column1 && c < dt_table_->columns.size(); ++c) {
+            if (c != r.column0) out += '\t';
+            out += tsv_cell(dt_table_->rows[row].cells[c]);
+        }
+        out += '\n';
+    }
+    return out;
+}
+
+Result<Editor::DataRange> Editor::paste_data_table(const DataRange& at, std::string_view text) {
+    if (!dt_table_) return make_error(ErrorCode::InvalidArgument, "no data table is open");
+    gameplay::DataTable& t = *dt_table_;
+    const DataRange target = ordered(at);
+    if (target.column0 >= t.columns.size() || (target.row0 >= t.rows.size() && !t.rows.empty()))
+        return make_error(ErrorCode::InvalidArgument, "no such cell");
+    const auto cells = parse_tsv(text);
+    if (cells.empty()) return make_error(ErrorCode::InvalidArgument, "there is nothing to paste");
+    std::size_t width = 0;
+    for (const auto& row : cells) width = std::max(width, row.size());
+
+    // One copied cell fills a selected range, as in a spreadsheet.
+    if (cells.size() == 1 && width == 1 && (target.row1 > target.row0 || target.column1 > target.column0)) {
+        const std::vector<std::size_t> rows = dt_range_rows(target.row0, target.row1);
+        const std::size_t last = std::min(target.column1, t.columns.size() - 1);
+        dt_checkpoint();
+        for (std::size_t r : rows)
+            for (std::size_t c = target.column0; c <= last; ++c) t.rows[r].cells[c] = cells[0][0];
+        t.reindex();
+        return DataRange{target.row0, target.column0, rows.empty() ? target.row0 : rows.back(), last};
+    }
+    if (target.column0 + width > t.columns.size())
+        return make_error(ErrorCode::InvalidArgument, std::format("the text has {} columns, but only {} fit from column '{}'", width,
+                                                                  t.columns.size() - target.column0, t.columns[target.column0].name));
+    std::vector<std::size_t> rows = t.rows.empty() ? std::vector<std::size_t>{} : dt_range_rows(target.row0, t.rows.size() - 1);
+    dt_checkpoint();
+    while (rows.size() < cells.size()) { // past the last row: new rows at the end
+        gameplay::DataRow r;
+        r.cells.assign(t.columns.size(), std::string{});
+        r.cells[0] = fresh_key(t, "row");
+        t.rows.push_back(std::move(r));
+        t.reindex();
+        rows.push_back(t.rows.size() - 1);
+    }
+    for (std::size_t i = 0; i < cells.size(); ++i)
+        for (std::size_t j = 0; j < cells[i].size(); ++j) t.rows[rows[i]].cells[target.column0 + j] = cells[i][j];
+    t.reindex();
+    return DataRange{rows.front(), target.column0, rows[cells.size() - 1], target.column0 + width - 1};
+}
+
+Status Editor::clear_data_table_range(const DataRange& range) {
+    if (!dt_table_) return make_error(ErrorCode::InvalidArgument, "no data table is open");
+    const DataRange r = ordered(range);
+    const std::size_t first = std::max<std::size_t>(r.column0, 1), last = std::min(r.column1, dt_table_->columns.size() - 1);
+    if (first > last) return make_error(ErrorCode::InvalidArgument, "keys are not cleared; delete the rows instead");
+    const std::vector<std::size_t> rows = dt_range_rows(r.row0, r.row1);
+    bool any = false;
+    for (std::size_t row : rows)
+        for (std::size_t c = first; c <= last; ++c) any |= !dt_table_->rows[row].cells[c].empty();
+    if (!any) return {};
+    dt_checkpoint();
+    for (std::size_t row : rows)
+        for (std::size_t c = first; c <= last; ++c) dt_table_->rows[row].cells[c].clear();
+    return {};
+}
 
 const gameplay::DataTable* Editor::data_table() const noexcept { return dt_table_ ? &*dt_table_ : nullptr; }
 
@@ -319,6 +460,37 @@ void Editor::draw_data_table_editor() {
             if (auto st = save_data_table(); !st) notify(st.error().message, true);
         if (ctrl && ImGui::IsKeyPressed(ImGuiKey_Z)) (void)(ImGui::GetIO().KeyShift ? redo_data_table() : undo_data_table());
         if (ctrl && ImGui::IsKeyPressed(ImGuiKey_Y)) (void)redo_data_table();
+        if (dt_range_) {
+            const DataRange r = *dt_range_;
+            if (ctrl && (ImGui::IsKeyPressed(ImGuiKey_C) || ImGui::IsKeyPressed(ImGuiKey_X))) {
+                ImGui::SetClipboardText(copy_data_table_range(r).c_str());
+                const std::size_t rows = dt_range_rows(r.row0, r.row1).size(), cols = r.column1 - r.column0 + 1;
+                notify(std::format("Copied {} row{} by {} column{}", rows, rows == 1 ? "" : "s", cols, cols == 1 ? "" : "s"));
+                if (ImGui::IsKeyPressed(ImGuiKey_X))
+                    if (auto st = clear_data_table_range(r); !st) notify(st.error().message, true);
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace))
+                if (auto st = clear_data_table_range(r); !st) notify(st.error().message, true);
+            if (ImGui::IsKeyPressed(ImGuiKey_Escape)) dt_range_.reset();
+        }
+        if (ctrl && ImGui::IsKeyPressed(ImGuiKey_V) && (dt_range_ || dt_anchor_)) {
+            const DataRange at = dt_range_.value_or(DataRange{dt_anchor_->first, dt_anchor_->second, dt_anchor_->first, dt_anchor_->second});
+            const char* clip = ImGui::GetClipboardText();
+            if (auto r = paste_data_table(at, clip ? clip : ""); !r) notify(r.error().message, true);
+            else set_data_table_range(*r);
+        }
+    } else if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && dt_anchor_ && (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) &&
+               ImGui::IsKeyPressed(ImGuiKey_V)) {
+        // Typing in a cell: text with tabs or newlines (copied from a spreadsheet) is a range,
+        // pasted from this cell instead of into it.
+        const char* clip = ImGui::GetClipboardText();
+        if (clip && std::string_view(clip).find_first_of("\t\n") != std::string_view::npos) {
+            ImGui::ClearActiveID();
+            dt_editing_ = false;
+            const DataRange at{dt_anchor_->first, dt_anchor_->second, dt_anchor_->first, dt_anchor_->second};
+            if (auto r = paste_data_table(at, clip); !r) notify(r.error().message, true);
+            else set_data_table_range(*r);
+        }
     }
 
     if (ImGui::SmallButton("+ Row")) dt_select_row_ = add_data_table_row();
@@ -361,24 +533,12 @@ void Editor::draw_data_table_editor() {
     }
 
     // Rows that pass the filter (any cell contains it, case-insensitive).
-    std::vector<std::size_t> visible;
-    visible.reserve(t.rows.size());
-    std::string needle = dt_filter_;
-    std::transform(needle.begin(), needle.end(), needle.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    for (std::size_t r = 0; r < t.rows.size(); ++r) {
-        if (needle.empty()) {
-            visible.push_back(r);
-            continue;
-        }
-        for (const std::string& cell : t.rows[r].cells) {
-            std::string low = cell;
-            std::transform(low.begin(), low.end(), low.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            if (low.find(needle) != std::string::npos) {
-                visible.push_back(r);
-                break;
-            }
-        }
-    }
+    const std::vector<std::size_t> visible = t.rows.empty() ? std::vector<std::size_t>{} : dt_range_rows(0, t.rows.size() - 1);
+    if (dt_range_ && (dt_range_->row1 >= t.rows.size() || dt_range_->column1 >= t.columns.size())) set_data_table_range(dt_range_);
+    const bool shift = ImGui::GetIO().KeyShift;
+    auto in_range = [&](std::size_t r, std::size_t c) {
+        return dt_range_ && r >= dt_range_->row0 && r <= dt_range_->row1 && c >= dt_range_->column0 && c <= dt_range_->column1;
+    };
     std::unordered_map<std::string, int> key_counts;
     for (const auto& r : t.rows) ++key_counts[r.key()];
 
@@ -403,7 +563,11 @@ void Editor::draw_data_table_editor() {
             ImGui::PushID(static_cast<int>(c));
             const auto& col = t.columns[c];
             const std::string label = c == 0 ? col.name + " (key)" : std::format("{}: {}", col.name, gameplay::to_string(col.type));
-            ImGui::Selectable(label.c_str(), false);
+            if (ImGui::Selectable(label.c_str(), false) && !t.rows.empty()) { // the column; Shift: columns from the last one
+                const std::size_t from = shift && dt_anchor_ ? dt_anchor_->second : c;
+                if (!shift || !dt_anchor_) dt_anchor_ = {0, c};
+                set_data_table_range(DataRange{0, from, t.rows.size() - 1, c});
+            }
             if (ImGui::BeginPopupContextItem("##col")) {
                 if (ImGui::IsWindowAppearing()) {
                     dt_rename_ = col.name;
@@ -442,7 +606,12 @@ void Editor::draw_data_table_editor() {
                 ImGui::PushID(static_cast<int>(r));
                 ImGui::TableSetColumnIndex(0);
                 const bool row_selected = dt_select_row_ == r;
-                if (ImGui::Selectable(std::to_string(r + 1).c_str(), row_selected)) dt_select_row_ = r;
+                if (ImGui::Selectable(std::to_string(r + 1).c_str(), row_selected)) { // the row; Shift: rows from the last one
+                    const std::size_t from = shift && dt_anchor_ ? dt_anchor_->first : r;
+                    if (!shift || !dt_anchor_) dt_anchor_ = {r, 0};
+                    dt_select_row_ = r;
+                    set_data_table_range(DataRange{from, 0, r, t.columns.size() - 1});
+                }
                 if (ImGui::BeginPopupContextItem("##row")) {
                     if (ImGui::MenuItem("Insert Row Above")) op = Op::InsertAbove, op_index = r;
                     if (ImGui::MenuItem("Insert Row Below")) op = Op::InsertBelow, op_index = r;
@@ -462,10 +631,21 @@ void Editor::draw_data_table_editor() {
                     if (c == 0) bad = cell.empty() || key_counts[cell] > 1;
                     else if (type == gameplay::DataType::Asset && !cell.empty() && !bad && !db_->find_path(cell)) bad = true;
                     if (bad) ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, ImGui::GetColorU32(ui::with_alpha(tk::kDanger, 0.25f)));
+                    else if (in_range(r, c)) ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, ImGui::GetColorU32(ui::with_alpha(tk::kAccent, 0.22f)));
+                    // A click puts the anchor here; Shift-click selects the range from the anchor.
+                    auto clicked_cell = [&] {
+                        if (shift && dt_anchor_ && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                            set_data_table_range(DataRange{dt_anchor_->first, dt_anchor_->second, r, c});
+                            return true;
+                        }
+                        dt_anchor_ = {r, c};
+                        dt_range_.reset();
+                        return false;
+                    };
                     ImGui::SetNextItemWidth(-FLT_MIN);
                     if (type == gameplay::DataType::Bool && !bad) {
                         bool v = std::get<bool>(gameplay::data_value(type, cell));
-                        if (ImGui::Checkbox("##v", &v)) (void)set_data_table_cell(r, c, v ? "true" : "false");
+                        if (ImGui::Checkbox("##v", &v) && !clicked_cell()) (void)set_data_table_cell(r, c, v ? "true" : "false");
                     } else {
                         // Edit a copy so one typing session is one undo step.
                         std::string edit = cell;
@@ -473,6 +653,10 @@ void Editor::draw_data_table_editor() {
                         {
                             const kit::MonoFont mono; // cells are data: keys, numbers and paths line up
                             typed = ImGui::InputText("##v", &edit);
+                        }
+                        if (ImGui::IsItemActivated() && clicked_cell()) {
+                            ImGui::ClearActiveID();
+                            typed = false;
                         }
                         if (typed) {
                             if (!dt_editing_) {

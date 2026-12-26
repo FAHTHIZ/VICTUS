@@ -98,6 +98,7 @@ void Editor::check_project() {
 }
 
 void Editor::poll_project_check() {
+    reap_abandoned_tasks();
     if (!check_future_.valid()) return;
     if (check_future_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
     auto r = check_future_.get();
