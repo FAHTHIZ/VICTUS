@@ -12166,3 +12166,24 @@ before it shuts its worker threads down.
 
 **Consequences:** A cancelled bake keeps the CPU busy until it reaches its end; a cooperative
 stop inside the baker would free it sooner.
+
+### ADR-1218: Several keys at once in the Curve Editor
+
+**Status:** Accepted
+
+**Context:** The Curve Editor moved one key at a time. Shifting the tail of a falloff curve, or copying one bump of a shake to make another, meant dragging every key by hand and getting one undo step per key.
+
+**Decision:** The editor keeps a sorted selection on the active channel next to the primary key; the key fields still edit the primary. Shift-click adds or removes a key, a drag on the empty canvas draws a selection box (Shift adds to the selection) and Ctrl+A selects every key. Dragging a selected key moves the whole selection by the same offset, as one undo step, and the offset is clamped so no key passes an unselected neighbour, which keeps keys sorted without re-ordering mid-drag. Delete removes the selection. Ctrl+C copies the selected keys with their times relative to the first one, and Ctrl+V pastes them with the first key at the mouse (or at the sample time), replacing keys that sit at the same times. A Snap toggle rounds dragged keys to the grid lines on screen. The same operations are public on the Editor (`curve_select_keys`, `curve_move_keys`, `curve_remove_keys`, `curve_copy_keys`, `curve_paste_keys`) so they are tested without a mouse.
+
+**Consequences:** Copied keys live in the Studio, not the system clipboard, so they do not travel to another program. Snapping follows the grid on screen, so its step changes with the zoom level.
+
+### ADR-1219: Cell ranges in the Data Table Editor
+
+**Status:** Accepted
+
+**Context:** Balancing data usually starts in a spreadsheet. The Data Table Editor edited one cell at a time, so moving a column of numbers in from a sheet meant typing each one again, or editing the CSV as text.
+
+**Decision:** A click on a cell sets the anchor. Shift-click on another cell selects the rectangle between them, a click on a row number selects the row, and a click on a column header selects the column (Shift extends both). Ctrl+C puts the range on the system clipboard as tab-separated text with spreadsheet quoting (a cell holding a tab, newline or quote is quoted, with quotes doubled), because that is what spreadsheets write and read. Ctrl+V reads the same format from the top-left cell of the range and adds rows at the end when the text runs past the last row. Pasting text that holds tabs or newlines while typing in a cell pastes a range from that cell rather than into it. A single copied value fills the whole selected range. Text wider than the columns to the right is refused rather than cut off. Delete clears the range and Ctrl+X copies and clears it; key cells are never cleared, since an empty key is a problem and deleting rows is the honest way to remove them. While the row filter is set, a range covers only the rows that pass it. Each paste, fill or clear is one undo step. The operations are public on the Editor (`set_data_table_range`, `copy_data_table_range`, `paste_data_table`, `clear_data_table_range`) and tested without a mouse.
+
+**Consequences:** Pasted cells are checked like typed ones: invalid values are kept and shown in red, and saving waits until they are fixed. Formulas stay out of scope; cells are values, and computed numbers belong in scripts.
+

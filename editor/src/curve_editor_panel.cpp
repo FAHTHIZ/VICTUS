@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <limits>
 
 namespace gamut::editor {
 
@@ -66,6 +67,26 @@ std::string fresh_channel(const Curve& c, std::string_view base) {
     return name;
 }
 
+// Sorted, unique, in-range key indices.
+std::vector<std::size_t> clean_keys(std::vector<std::size_t> keys, std::size_t count) {
+    std::erase_if(keys, [&](std::size_t k) { return k >= count; });
+    std::ranges::sort(keys);
+    keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+    return keys;
+}
+
+// How far (in time) a group of selected keys can move before one meets an unselected neighbour.
+std::pair<float, float> group_time_range(const std::vector<CurveKey>& keys, const std::vector<std::size_t>& sel, float gap) {
+    float lo = -std::numeric_limits<float>::infinity(), hi = std::numeric_limits<float>::infinity();
+    for (std::size_t i : sel) {
+        if (i > 0 && !std::ranges::binary_search(sel, i - 1)) lo = std::max(lo, keys[i - 1].time + gap - keys[i].time);
+        if (i + 1 < keys.size() && !std::ranges::binary_search(sel, i + 1)) hi = std::min(hi, keys[i + 1].time - gap - keys[i].time);
+    }
+    return {lo, hi};
+}
+
+float snap_to(float v, float step) { return step > 0 ? std::round(v / step) * step : v; }
+
 std::vector<CurveKey> preset_keys(Editor::CurvePreset p) {
     using P = Editor::CurvePreset;
     switch (p) {
@@ -96,7 +117,7 @@ Status Editor::open_curve(std::string_view path) {
     cv_redo_.clear();
     cv_dirty_ = false;
     cv_channel_ = 0;
-    cv_key_.reset();
+    cv_key_.reset(), cv_sel_.clear();
     cv_drag_.reset();
     cv_hidden_ = 0;
     cv_frame_ = true;
@@ -173,7 +194,7 @@ bool Editor::undo_curve() {
     cv_curve_ = std::move(cv_undo_.back());
     cv_undo_.pop_back();
     cv_dirty_ = true;
-    cv_key_.reset();
+    cv_key_.reset(), cv_sel_.clear();
     cv_channel_ = std::min(cv_channel_, cv_curve_->channels.size() - 1);
     return true;
 }
@@ -184,7 +205,7 @@ bool Editor::redo_curve() {
     cv_curve_ = std::move(cv_redo_.back());
     cv_redo_.pop_back();
     cv_dirty_ = true;
-    cv_key_.reset();
+    cv_key_.reset(), cv_sel_.clear();
     cv_channel_ = std::min(cv_channel_, cv_curve_->channels.size() - 1);
     return true;
 }
@@ -192,7 +213,7 @@ bool Editor::redo_curve() {
 void Editor::set_curve_active_channel(std::size_t channel) noexcept {
     if (!cv_curve_ || channel >= cv_curve_->channels.size() || channel == cv_channel_) return;
     cv_channel_ = channel;
-    cv_key_.reset();
+    cv_key_.reset(), cv_sel_.clear();
     if (channel < 32) cv_hidden_ &= ~(1u << channel);
 }
 
@@ -205,7 +226,7 @@ std::optional<std::size_t> Editor::curve_add_key(std::size_t channel, float time
     k.time = time;
     k.value = value.value_or(ch.evaluate(time));
     const std::size_t i = ch.insert(k);
-    if (channel == cv_channel_) cv_key_ = i;
+    if (channel == cv_channel_) cv_key_ = i, cv_sel_ = {i};
     return i;
 }
 
@@ -222,7 +243,7 @@ Result<std::size_t> Editor::curve_set_key(std::size_t channel, std::size_t index
     cv_checkpoint();
     ch.keys.erase(ch.keys.begin() + static_cast<std::ptrdiff_t>(index));
     const std::size_t at = ch.insert(key);
-    if (channel == cv_channel_) cv_key_ = at;
+    if (channel == cv_channel_) cv_key_ = at, cv_sel_ = {at};
     return at;
 }
 
@@ -232,7 +253,7 @@ Status Editor::curve_remove_key(std::size_t channel, std::size_t index) {
     cv_checkpoint();
     auto& keys = cv_curve_->channels[channel].keys;
     keys.erase(keys.begin() + static_cast<std::ptrdiff_t>(index));
-    if (channel == cv_channel_) cv_key_.reset();
+    if (channel == cv_channel_) cv_key_.reset(), cv_sel_.clear();
     return {};
 }
 
@@ -270,7 +291,7 @@ Status Editor::curve_remove_channel(std::size_t channel) {
     cv_checkpoint();
     cv_curve_->channels.erase(cv_curve_->channels.begin() + static_cast<std::ptrdiff_t>(channel));
     cv_channel_ = std::min(cv_channel_, cv_curve_->channels.size() - 1);
-    cv_key_.reset();
+    cv_key_.reset(), cv_sel_.clear();
     return {};
 }
 
@@ -289,9 +310,91 @@ Status Editor::curve_apply_preset(std::size_t channel, CurvePreset preset) {
     if (!cv_curve_ || channel >= cv_curve_->channels.size()) return make_error(ErrorCode::InvalidArgument, "no such channel");
     cv_checkpoint();
     cv_curve_->channels[channel].keys = preset_keys(preset);
-    if (channel == cv_channel_) cv_key_.reset();
+    if (channel == cv_channel_) cv_key_.reset(), cv_sel_.clear();
     cv_frame_ = true;
     return {};
+}
+
+void Editor::curve_select_keys(std::vector<std::size_t> keys) {
+    cv_sel_.clear();
+    if (!cv_curve_) return cv_key_.reset();
+    cv_channel_ = std::min(cv_channel_, cv_curve_->channels.size() - 1);
+    keys = clean_keys(std::move(keys), cv_curve_->channels[cv_channel_].keys.size());
+    if (keys.empty()) return cv_key_.reset();
+    if (!cv_key_ || !std::ranges::binary_search(keys, *cv_key_)) cv_key_ = keys.front();
+    cv_sel_ = std::move(keys);
+}
+
+Status Editor::curve_move_keys(std::size_t channel, const std::vector<std::size_t>& keys, float dt, float dv) {
+    if (!cv_curve_ || channel >= cv_curve_->channels.size()) return make_error(ErrorCode::InvalidArgument, "no such channel");
+    CurveChannel& ch = cv_curve_->channels[channel];
+    const std::vector<std::size_t> sel = clean_keys(keys, ch.keys.size());
+    if (sel.empty()) return make_error(ErrorCode::InvalidArgument, "no keys to move");
+    if (!std::isfinite(dt) || !std::isfinite(dv)) return make_error(ErrorCode::InvalidArgument, "the offset must be finite");
+    const auto [lo, hi] = group_time_range(ch.keys, sel, 2 * kSameTime);
+    if (dt < lo || dt > hi) return make_error(ErrorCode::InvalidArgument, "the keys would pass another key");
+    for (std::size_t i : sel)
+        if (!std::isfinite(ch.keys[i].time + dt) || !std::isfinite(ch.keys[i].value + dv))
+            return make_error(ErrorCode::InvalidArgument, "the moved keys would not be finite");
+    if (dt == 0 && dv == 0) return {};
+    cv_checkpoint();
+    for (std::size_t i : sel) ch.keys[i].time += dt, ch.keys[i].value += dv;
+    return {};
+}
+
+Status Editor::curve_remove_keys(std::size_t channel, const std::vector<std::size_t>& keys) {
+    if (!cv_curve_ || channel >= cv_curve_->channels.size()) return make_error(ErrorCode::InvalidArgument, "no such channel");
+    auto& list = cv_curve_->channels[channel].keys;
+    const std::vector<std::size_t> sel = clean_keys(keys, list.size());
+    if (sel.empty()) return make_error(ErrorCode::InvalidArgument, "no keys to delete");
+    cv_checkpoint();
+    for (auto it = sel.rbegin(); it != sel.rend(); ++it) list.erase(list.begin() + static_cast<std::ptrdiff_t>(*it));
+    if (channel == cv_channel_) cv_key_.reset(), cv_sel_.clear();
+    return {};
+}
+
+std::size_t Editor::curve_copy_keys() {
+    if (!cv_curve_) return 0;
+    const auto& list = cv_curve_->channels[std::min(cv_channel_, cv_curve_->channels.size() - 1)].keys;
+    std::vector<std::size_t> sel = cv_sel_;
+    if (sel.empty() && cv_key_) sel.push_back(*cv_key_);
+    sel = clean_keys(std::move(sel), list.size());
+    if (sel.empty()) return 0;
+    cv_clip_.clear();
+    for (std::size_t i : sel) {
+        CurveKey k = list[i];
+        k.time -= list[sel.front()].time;
+        cv_clip_.push_back(k);
+    }
+    return cv_clip_.size();
+}
+
+Result<std::vector<std::size_t>> Editor::curve_paste_keys(std::size_t channel, float time) {
+    if (!cv_curve_ || channel >= cv_curve_->channels.size()) return make_error(ErrorCode::InvalidArgument, "no such channel");
+    if (cv_clip_.empty()) return make_error(ErrorCode::InvalidArgument, "no keys have been copied");
+    if (!std::isfinite(time)) return make_error(ErrorCode::InvalidArgument, "the paste time must be finite");
+    std::vector<CurveKey> pasted = cv_clip_;
+    for (CurveKey& k : pasted) {
+        k.time += time;
+        if (!std::isfinite(k.time)) return make_error(ErrorCode::InvalidArgument, "the pasted keys would not be finite");
+    }
+    CurveChannel next = cv_curve_->channels[channel];
+    std::erase_if(next.keys, [&](const CurveKey& k) {
+        return std::ranges::any_of(pasted, [&](const CurveKey& p) { return std::abs(p.time - k.time) <= kSameTime; });
+    });
+    if (next.keys.size() + pasted.size() > gameplay::kMaxCurveKeys)
+        return make_error(ErrorCode::InvalidArgument, std::format("a channel has at most {} keys", gameplay::kMaxCurveKeys));
+    for (const CurveKey& k : pasted) (void)next.insert(k);
+    std::vector<std::size_t> at;
+    for (std::size_t i = 0; i < next.keys.size(); ++i)
+        if (std::ranges::any_of(pasted, [&](const CurveKey& p) { return p.time == next.keys[i].time; })) at.push_back(i);
+    cv_checkpoint();
+    cv_curve_->channels[channel] = std::move(next);
+    if (channel == cv_channel_) {
+        cv_key_.reset();
+        curve_select_keys(at);
+    }
+    return at;
 }
 
 // ---- panel ---------------------------------------------------------------------------------
@@ -356,7 +459,10 @@ void Editor::draw_curve_editor() {
     }
     Curve& c = *cv_curve_;
     cv_channel_ = std::min(cv_channel_, c.channels.size() - 1);
-    if (cv_key_ && *cv_key_ >= c.channels[cv_channel_].keys.size()) cv_key_.reset();
+    if (cv_key_ && *cv_key_ >= c.channels[cv_channel_].keys.size()) cv_key_.reset(), cv_sel_.clear();
+    cv_sel_ = clean_keys(std::move(cv_sel_), c.channels[cv_channel_].keys.size());
+    if (!cv_key_) cv_sel_.clear();
+    else if (!std::ranges::binary_search(cv_sel_, *cv_key_)) cv_sel_ = {*cv_key_};
 
     const ImGuiIO& io = ImGui::GetIO();
     if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput) {
@@ -366,7 +472,16 @@ void Editor::draw_curve_editor() {
         if (ctrl && ImGui::IsKeyPressed(ImGuiKey_Z)) (void)(io.KeyShift ? redo_curve() : undo_curve());
         if (ctrl && ImGui::IsKeyPressed(ImGuiKey_Y)) (void)redo_curve();
         if (cv_key_ && (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace)))
-            (void)curve_remove_key(cv_channel_, *cv_key_);
+            (void)curve_remove_keys(cv_channel_, cv_sel_);
+        if (ctrl && ImGui::IsKeyPressed(ImGuiKey_A)) {
+            std::vector<std::size_t> all(c.channels[cv_channel_].keys.size());
+            for (std::size_t i = 0; i < all.size(); ++i) all[i] = i;
+            curve_select_keys(std::move(all));
+        }
+        if (ctrl && ImGui::IsKeyPressed(ImGuiKey_C))
+            if (const std::size_t n = curve_copy_keys()) notify(std::format("Copied {} key{}", n, n == 1 ? "" : "s"));
+        if (ctrl && ImGui::IsKeyPressed(ImGuiKey_V) && !cv_clip_.empty())
+            if (auto r = curve_paste_keys(cv_channel_, cv_hover_t_.value_or(cv_probe_)); !r) notify(r.error().message, true);
         if (ImGui::IsKeyPressed(ImGuiKey_F)) cv_frame_ = true;
     }
 
@@ -435,6 +550,9 @@ void Editor::draw_curve_editor() {
     ImGui::SameLine();
     if (ImGui::SmallButton("Frame")) cv_frame_ = true;
     kit::tooltip("Fit the view to the keys (F)");
+    ImGui::SameLine();
+    ImGui::Checkbox("Snap", &cv_snap_);
+    kit::tooltip("Dragged keys land on the grid lines");
 
     // Canvas.
     const float bottom = ImGui::GetFrameHeightWithSpacing() * 2.6f;
@@ -559,6 +677,10 @@ void Editor::draw_curve_editor() {
         if (side == 2) return k + 1 < ch.keys.size() && ch.keys[k].interp == CurveInterp::Cubic;
         return k > 0 && ch.keys[k - 1].interp == CurveInterp::Cubic;
     };
+    for (std::size_t k : cv_sel_) {
+        const ImVec2 kp(tx(ch.keys[k].time), vy(ch.keys[k].value));
+        dl->AddRect(ImVec2(kp.x - 5, kp.y - 5), ImVec2(kp.x + 5, kp.y + 5), ImGui::GetColorU32(tk::kAccent), 0.0f, 1.5f);
+    }
     if (cv_key_) {
         const std::size_t k = *cv_key_;
         const ImVec2 kp(tx(ch.keys[k].time), vy(ch.keys[k].value));
@@ -588,12 +710,50 @@ void Editor::draw_curve_editor() {
         if (hit.handle < 0)
             for (std::size_t k = 0; k < ch.keys.size(); ++k) consider(ImVec2(tx(ch.keys[k].time), vy(ch.keys[k].value)), k, 0);
     }
+    cv_hover_t_ = hovered ? std::optional<float>(xt(mouse.x)) : std::nullopt;
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        if (hit.handle >= 0) {
+        cv_toggle_on_release_ = false;
+        const bool in_sel = std::ranges::binary_search(cv_sel_, hit.key);
+        if (hit.handle == 0 && io.KeyShift) { // Shift-click adds a key, or takes it out on release
+            if (in_sel) cv_toggle_on_release_ = true;
+            else {
+                std::vector<std::size_t> sel = cv_sel_;
+                sel.push_back(hit.key);
+                cv_key_ = hit.key;
+                curve_select_keys(std::move(sel));
+            }
+            cv_key_ = hit.key;
+            cv_drag_ = CurveDrag{hit.key, 0, false};
+        } else if (hit.handle == 0) { // a selected key keeps the group, so it can be dragged together
+            cv_key_ = hit.key;
+            if (!in_sel) cv_sel_ = {hit.key};
+            cv_drag_ = CurveDrag{hit.key, 0, false};
+        } else if (hit.handle > 0) {
             cv_key_ = hit.key;
             cv_drag_ = CurveDrag{hit.key, hit.handle, false};
         } else {
-            cv_key_.reset();
+            if (!io.KeyShift) cv_key_.reset(), cv_sel_.clear();
+            cv_box_ = math::Vec2{mouse.x, mouse.y};
+        }
+    }
+    if (cv_box_) { // box selection: keys of the active channel inside the rectangle
+        const ImVec2 a(std::min(cv_box_->x, mouse.x), std::min(cv_box_->y, mouse.y)), b(std::max(cv_box_->x, mouse.x), std::max(cv_box_->y, mouse.y));
+        const bool big = b.x - a.x > 3 || b.y - a.y > 3;
+        if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            if (big) {
+                dl->AddRectFilled(a, b, (ImGui::GetColorU32(tk::kAccent) & 0x00ffffffu) | 0x30000000u);
+                dl->AddRect(a, b, ImGui::GetColorU32(tk::kAccent));
+            }
+        } else {
+            if (big) {
+                std::vector<std::size_t> sel = io.KeyShift ? cv_sel_ : std::vector<std::size_t>{};
+                for (std::size_t k = 0; k < ch.keys.size(); ++k) {
+                    const float x = tx(ch.keys[k].time), y = vy(ch.keys[k].value);
+                    if (x >= a.x && x <= b.x && y >= a.y && y <= b.y) sel.push_back(k);
+                }
+                curve_select_keys(std::move(sel));
+            }
+            cv_box_.reset();
         }
     }
     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && hit.handle < 0)
@@ -601,13 +761,26 @@ void Editor::draw_curve_editor() {
     if (cv_drag_ && ImGui::IsMouseDown(ImGuiMouseButton_Left) && cv_drag_->key < ch.keys.size()) {
         if (!cv_drag_->started && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f)) {
             cv_drag_->started = true;
+            cv_drag_from_ = ch.keys;
             cv_checkpoint(); // one undo step per drag
         }
-        if (cv_drag_->started) {
+        if (cv_drag_->started && cv_drag_->handle == 0 && cv_sel_.size() > 1 && cv_drag_from_.size() == ch.keys.size()) {
+            // The whole selection moves by the dragged key's offset and keeps its order.
+            const CurveKey& from = cv_drag_from_[cv_drag_->key];
+            float t = xt(mouse.x), v = yv(mouse.y);
+            if (cv_snap_) t = snap_to(t, tstep), v = snap_to(v, vstep);
+            const auto [lo, hi] = group_time_range(cv_drag_from_, cv_sel_, 1e-4f * (cv_t1_ - cv_t0_));
+            const float dt = io.KeyCtrl ? 0.0f : std::clamp(t - from.time, std::min(lo, 0.0f), std::max(hi, 0.0f));
+            const float dv = io.KeyShift ? 0.0f : v - from.value;
+            for (std::size_t i : cv_sel_) {
+                ch.keys[i].time = cv_drag_from_[i].time + dt;
+                ch.keys[i].value = cv_drag_from_[i].value + dv;
+            }
+        } else if (cv_drag_->started) {
             CurveKey& k = ch.keys[cv_drag_->key];
             if (cv_drag_->handle == 0) {
-                float t = xt(mouse.x);
-                const float v = io.KeyShift ? k.value : yv(mouse.y); // Shift: time only
+                float t = cv_snap_ ? snap_to(xt(mouse.x), tstep) : xt(mouse.x);
+                const float v = io.KeyShift ? k.value : (cv_snap_ ? snap_to(yv(mouse.y), vstep) : yv(mouse.y)); // Shift: time only
                 // Keys keep their order while dragged: stop just short of the neighbours.
                 const float gap = 1e-4f * (cv_t1_ - cv_t0_);
                 if (cv_drag_->key > 0) t = std::max(t, ch.keys[cv_drag_->key - 1].time + gap);
@@ -632,10 +805,20 @@ void Editor::draw_curve_editor() {
             }
         }
     } else if (cv_drag_) {
+        if (!cv_drag_->started && cv_toggle_on_release_) { // Shift-click on a selected key: take it out
+            std::vector<std::size_t> sel = cv_sel_;
+            std::erase(sel, cv_drag_->key);
+            cv_key_.reset();
+            curve_select_keys(std::move(sel));
+        }
+        cv_toggle_on_release_ = false;
         cv_drag_.reset();
     }
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
-        if (hit.handle == 0) cv_key_ = hit.key;
+        if (hit.handle == 0) {
+            cv_key_ = hit.key;
+            if (!std::ranges::binary_search(cv_sel_, hit.key)) cv_sel_ = {hit.key};
+        }
         ImGui::OpenPopup(cv_key_ && hit.handle == 0 ? "##cv_key_menu" : "##cv_canvas_menu");
         cv_probe_ = xt(mouse.x);
     }
@@ -665,12 +848,20 @@ void Editor::draw_curve_editor() {
                     (void)curve_set_key(cv_channel_, *cv_key_, k);
                 }
             ImGui::Separator();
-            if (ImGui::MenuItem("Delete Key", "Del")) (void)curve_remove_key(cv_channel_, *cv_key_);
+            if (ImGui::MenuItem(cv_sel_.size() > 1 ? "Delete Keys" : "Delete Key", "Del")) (void)curve_remove_keys(cv_channel_, cv_sel_);
+            if (ImGui::MenuItem(cv_sel_.size() > 1 ? "Copy Keys" : "Copy Key", "Ctrl+C")) (void)curve_copy_keys();
         }
         ImGui::EndPopup();
     }
     if (ImGui::BeginPopup("##cv_canvas_menu")) {
         if (ImGui::MenuItem("Add Key Here")) (void)curve_add_key(cv_channel_, cv_probe_);
+        if (ImGui::MenuItem("Paste Keys Here", "Ctrl+V", false, !cv_clip_.empty()))
+            if (auto r = curve_paste_keys(cv_channel_, cv_probe_); !r) notify(r.error().message, true);
+        if (ImGui::MenuItem("Select All Keys", "Ctrl+A")) {
+            std::vector<std::size_t> all(ch.keys.size());
+            for (std::size_t i = 0; i < all.size(); ++i) all[i] = i;
+            curve_select_keys(std::move(all));
+        }
         if (ImGui::MenuItem("Frame All", "F")) cv_frame_ = true;
         ImGui::EndPopup();
     }
@@ -720,12 +911,13 @@ void Editor::draw_curve_editor() {
                 cv_field_edit_ = true;
                 ch.keys.erase(ch.keys.begin() + static_cast<std::ptrdiff_t>(at));
                 cv_key_ = ch.insert(k);
+                cv_sel_ = {*cv_key_};
             }
         }
     } else {
-        ImGui::TextColored(tk::kTextMuted, "Click a key to edit it. Double-click adds a key on the curve (Ctrl: at the mouse), "
-                                           "drag keys (Shift: time only, Ctrl: value only) or handles (Alt breaks), right-click for modes, "
-                                           "wheel zooms (Shift: time, Ctrl: values), middle-drag pans.");
+        ImGui::TextColored(tk::kTextMuted, "Click a key to edit it; Shift-click or drag a box to select several, Ctrl+C and Ctrl+V copy them. "
+                                           "Double-click adds a key on the curve (Ctrl: at the mouse), drag keys (Shift: time only, Ctrl: value only) "
+                                           "or handles (Alt breaks), right-click for modes, wheel zooms (Shift: time, Ctrl: values), middle-drag pans.");
     }
     ImGui::SetNextItemWidth(120);
     ImGui::DragFloat("Sample at", &cv_probe_, 0.01f, 0, 0, "%.4g");

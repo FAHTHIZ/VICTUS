@@ -6880,6 +6880,68 @@ TEST_CASE("studio curve editor: keys, channels, presets, undo and save (ADR-1159
     h.frames(1);
 }
 
+TEST_CASE("studio curve editor: several keys are selected, moved, deleted and pasted together (ADR-1218)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "MultiKey", "MultiKey", "3d").ok());
+    h.frames(1);
+    REQUIRE(h.ed->create_curve("curves/wave"));
+    for (float t : {0.25f, 0.5f, 0.75f}) REQUIRE(h.ed->curve_add_key(0, t, t * 2));
+    const auto keys = [&] { return h.ed->curve()->channels[0].keys; };
+    REQUIRE(keys().size() == 5);
+    h.frames(2);
+
+    // Selection is sorted, de-duplicated and keeps the primary key in it.
+    h.ed->curve_select_keys({3, 1, 3, 2, 99});
+    CHECK(h.ed->curve_selected_keys() == std::vector<std::size_t>{1, 2, 3});
+    h.frames(1); // the panel keeps a valid selection as it is
+    CHECK(h.ed->curve_selected_keys() == std::vector<std::size_t>{1, 2, 3});
+
+    // A group move is one undo step and cannot pass an unselected key.
+    CHECK_FALSE(h.ed->curve_move_keys(0, {1, 2}, 0.5f, 0).ok()); // key 2 would pass key 3
+    CHECK_FALSE(h.ed->curve_move_keys(0, {1}, -0.3f, 0).ok());   // key 1 would pass key 0
+    REQUIRE(h.ed->curve_move_keys(0, {1, 2, 3}, 0.1f, 1.0f).ok());
+    CHECK(keys()[1].time == doctest::Approx(0.35f));
+    CHECK(keys()[3].time == doctest::Approx(0.85f));
+    CHECK(keys()[2].value == doctest::Approx(2.0f));
+    CHECK(keys()[0].time == doctest::Approx(0.0f));
+    REQUIRE(h.ed->undo_curve());
+    CHECK(keys()[1].time == doctest::Approx(0.25f));
+    CHECK(keys()[3].value == doctest::Approx(1.5f));
+    REQUIRE(h.ed->redo_curve());
+
+    // Copy keeps times relative to the first key; paste replaces keys at the same times.
+    h.ed->curve_select_keys({1, 2});
+    CHECK(h.ed->curve_copy_keys() == 2);
+    const auto pasted = h.ed->curve_paste_keys(0, 0.0f);
+    REQUIRE(pasted);
+    CHECK(*pasted == std::vector<std::size_t>{0, 1}); // the key at t = 0 was replaced
+    CHECK(keys().size() == 6);
+    CHECK(keys()[0].value == doctest::Approx(1.5f));
+    CHECK(keys()[1].time == doctest::Approx(0.25f));
+    CHECK(h.ed->curve_selected_keys() == *pasted);
+    REQUIRE(h.ed->undo_curve());
+    CHECK(keys().size() == 5);
+    REQUIRE(h.ed->redo_curve());
+
+    // Deleting the selection is one undo step.
+    REQUIRE(h.ed->curve_remove_keys(0, {0, 1, 2}).ok());
+    CHECK(keys().size() == 3);
+    CHECK(h.ed->curve_selected_keys().empty());
+    CHECK_FALSE(h.ed->curve_remove_keys(0, {7}).ok());
+    REQUIRE(h.ed->undo_curve());
+    CHECK(keys().size() == 6);
+
+    // A bad channel is refused, and snap is a plain toggle.
+    CHECK_FALSE(h.ed->curve_paste_keys(5, 0.0f).ok());
+    CHECK_FALSE(h.ed->curve_snap());
+    h.ed->set_curve_snap(true);
+    CHECK(h.ed->curve_snap());
+    h.frames(2);
+}
+
 TEST_CASE("studio code font: JetBrains Mono installs and is monospace (ADR-1160)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

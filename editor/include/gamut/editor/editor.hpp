@@ -2866,6 +2866,21 @@ public:
     bool redo_curve();
     [[nodiscard]] std::size_t curve_active_channel() const noexcept { return cv_channel_; }
     void set_curve_active_channel(std::size_t channel) noexcept;
+    // Multi-key selection on the active channel (ADR-1218). The primary key (the one the key
+    // fields edit) is always part of the selection; indices are sorted.
+    void curve_select_keys(std::vector<std::size_t> keys);
+    [[nodiscard]] const std::vector<std::size_t>& curve_selected_keys() const noexcept { return cv_sel_; }
+    // Moves keys by (dt, dv) as one undo step. Refused when a key would pass an unselected key or
+    // a number would stop being finite.
+    Status curve_move_keys(std::size_t channel, const std::vector<std::size_t>& keys, float dt, float dv);
+    Status curve_remove_keys(std::size_t channel, const std::vector<std::size_t>& keys); // one undo step
+    // Copies the selected keys (times relative to the first); returns how many.
+    std::size_t curve_copy_keys();
+    // Pastes the copied keys with the first at `time`, replacing keys at the same times, as one undo
+    // step, and selects them. Refused when nothing was copied or the channel would be too big.
+    Result<std::vector<std::size_t>> curve_paste_keys(std::size_t channel, float time);
+    [[nodiscard]] bool curve_snap() const noexcept { return cv_snap_; }
+    void set_curve_snap(bool on) noexcept { cv_snap_ = on; }
     // Opens a result: scripts and shaders in the Script Editor (or code editor) at the match,
     // assets in the Assets panel.
     Status open_find_result(const text_search::Match& m);
@@ -3507,6 +3522,12 @@ private:
         bool started{false};
     };
     std::optional<CurveDrag> cv_drag_;
+    std::vector<std::size_t> cv_sel_;            // selected keys of the active channel, sorted
+    std::vector<gameplay::CurveKey> cv_clip_;    // copied keys, times relative to the first
+    std::vector<gameplay::CurveKey> cv_drag_from_; // the channel's keys when a group drag began
+    std::optional<math::Vec2> cv_box_;           // box selection start (screen) while dragging
+    bool cv_snap_{false}, cv_toggle_on_release_{false};
+    std::optional<float> cv_hover_t_;            // curve time under the mouse last frame
     void cv_checkpoint();
     void draw_curve_editor();
     std::array<double, static_cast<std::size_t>(BackgroundTaskKind::Count)> task_started_{}; // steady seconds, 0 = idle
