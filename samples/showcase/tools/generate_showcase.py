@@ -319,7 +319,41 @@ def main():
     project["window"] = {"width": 1920, "height": 1080, "vsync": True}
     project["rendering"] = {"quality": "ultra"}
     (out / "gamut.project").write_text(json.dumps(project, indent=2) + "\n")
-    print(f"wrote {len(s.entities)} entities to {out / 'scenes/main.vscene'}")
+    pruned = prune_unused_assets(out)
+    print(f"wrote {len(s.entities)} entities to {out / 'scenes/main.vscene'}; pruned {pruned} unused assets")
+
+
+def prune_unused_assets(out):
+    """Removes template assets nothing references by UUID or path (repeats until stable).
+
+    Scripts and string tables are kept: scripts load each other by name at run time."""
+    binary = (".jpg", ".png", ".hdr", ".glb", ".wav", ".ktx2")
+    texts = {}
+    for f in out.rglob("*"):
+        if f.is_file() and f.suffix.lower() not in binary:
+            texts[f] = f.read_text(errors="ignore")
+    metas = {}
+    for m in (out / "assets").rglob("*.meta"):
+        try:
+            metas[m.with_suffix("")] = json.loads(m.read_text()).get("uuid")
+        except ValueError:
+            pass
+    removed = set()
+    changed = True
+    while changed:
+        changed = False
+        for asset, u in metas.items():
+            if asset in removed or not u or asset.suffix in (".luau", ".vstrings"):
+                continue
+            rel = asset.relative_to(out / "assets").as_posix()
+            meta = asset.with_name(asset.name + ".meta")
+            used = any(f not in removed and f not in (asset, meta) and (u in t or rel in t) for f, t in texts.items())
+            if not used:
+                removed.update((asset, meta))
+                changed = True
+    for f in removed:
+        f.unlink(missing_ok=True)
+    return len(removed) // 2
 
 
 if __name__ == "__main__":
