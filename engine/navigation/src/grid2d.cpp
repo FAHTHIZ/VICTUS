@@ -107,7 +107,7 @@ const NavGrid2DComponent& settings_of(Scene& scene, NavGrid2DComponent& fallback
 
 // ---- Grid2D --------------------------------------------------------------------------------
 
-Result<Grid2D> Grid2D::build(const std::vector<Obstacle2D>& obstacles, const Grid2DSettings& s) {
+Result<Grid2D> Grid2D::build(const std::vector<Obstacle2D>& obstacles, const Grid2DSettings& s, const std::vector<Area2D>& areas) {
     if (!(s.cell_size > 1e-4f)) return Error{ErrorCode::InvalidArgument, "2D navigation: cell_size must be positive"};
     Bounds2 area;
     if (s.bounds_max.x > s.bounds_min.x && s.bounds_max.y > s.bounds_min.y) {
@@ -120,6 +120,8 @@ Result<Grid2D> Grid2D::build(const std::vector<Obstacle2D>& obstacles, const Gri
             area.add(b.lo);
             area.add(b.hi);
         }
+        for (const Area2D& a : areas)
+            for (const Vec2 p : a.loop) area.add(p);
         if (!area.valid()) area = Bounds2{{0, 0}, {0, 0}};
         const float m = std::max(s.margin, 0.0f) + std::max(s.agent_radius, 0.0f);
         area.lo = {area.lo.x - m, area.lo.y - m};
@@ -154,6 +156,29 @@ Result<Grid2D> Grid2D::build(const std::vector<Obstacle2D>& obstacles, const Gri
                 if ((o.filled && inside(o, p)) || edge_distance(o, p) < r) c = 1;
             }
     }
+    // Area costs and cut-outs (ADR-1230): cells whose centre is inside the box.
+    for (const Area2D& a : areas) {
+        if (a.loop.size() < 3) continue;
+        Obstacle2D poly;
+        poly.loops.push_back(a.loop);
+        const Bounds2 b = bounds_of(poly);
+        const int x0 = std::max(0, static_cast<int>(std::floor((b.lo.x - g.origin_.x) / g.cell_)));
+        const int y0 = std::max(0, static_cast<int>(std::floor((b.lo.y - g.origin_.y) / g.cell_)));
+        const int x1 = std::min(g.w_ - 1, static_cast<int>(std::floor((b.hi.x - g.origin_.x) / g.cell_)));
+        const int y1 = std::min(g.h_ - 1, static_cast<int>(std::floor((b.hi.y - g.origin_.y) / g.cell_)));
+        const float cost = std::isfinite(a.cost) ? std::clamp(a.cost, 1.0f, 1e6f) : 1.0f;
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) {
+                if (!inside(poly, g.centre(x, y))) continue;
+                const std::size_t i = static_cast<std::size_t>(y) * static_cast<std::size_t>(g.w_) + static_cast<std::size_t>(x);
+                if (!a.walkable) {
+                    g.blocked_[i] = 1;
+                    continue;
+                }
+                if (g.cost_.empty()) g.cost_.assign(g.blocked_.size(), 1.0f);
+                g.cost_[i] = std::max(g.cost_[i], cost);
+            }
+    }
     g.blocked_count_ = static_cast<std::uint32_t>(std::count(g.blocked_.begin(), g.blocked_.end(), std::uint8_t{1}));
     return g;
 }
@@ -169,6 +194,24 @@ bool Grid2D::blocked(int x, int y) const noexcept {
 
 bool Grid2D::blocked_at(Vec2 p) const noexcept {
     return blocked(static_cast<int>(std::floor((p.x - origin_.x) / cell_)), static_cast<int>(std::floor((p.y - origin_.y) / cell_)));
+}
+
+float Grid2D::cost_at(Vec2 p) const noexcept {
+    const int x = static_cast<int>(std::floor((p.x - origin_.x) / cell_)), y = static_cast<int>(std::floor((p.y - origin_.y) / cell_));
+    if (cost_.empty() || x < 0 || y < 0 || x >= w_ || y >= h_) return 1.0f;
+    return cost_[static_cast<std::size_t>(y) * static_cast<std::size_t>(w_) + static_cast<std::size_t>(x)];
+}
+
+float Grid2D::max_cost_along(Vec2 a, Vec2 b) const noexcept {
+    if (cost_.empty()) return 1.0f;
+    const Vec2 d{b.x - a.x, b.y - a.y};
+    const int steps = std::max(1, static_cast<int>(std::ceil(len2(d) / (cell_ / 3.0f))));
+    float m = 1.0f;
+    for (int i = 0; i <= steps; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(steps);
+        m = std::max(m, cost_at({a.x + d.x * t, a.y + d.y * t}));
+    }
+    return m;
 }
 
 bool Grid2D::line_of_sight(Vec2 a, Vec2 b) const noexcept {
@@ -222,7 +265,9 @@ bool Grid2D::find_path(Vec2 from, Vec2 to, std::vector<Vec2>& out, bool* partial
             goal_moved = true;
         }
     }
-    if (line_of_sight(*start, goal) && !blocked_at(goal)) {
+    // The straight line is only taken when it crosses no costly cell (ADR-1230); otherwise A*
+    // weighs it against a way round.
+    if (line_of_sight(*start, goal) && !blocked_at(goal) && max_cost_along(*start, goal) <= 1.0f) {
         out.push_back(from);
         if (len2(Vec2{start->x - from.x, start->y - from.y}) > 1e-5f) out.push_back(*start);
         out.push_back(goal);
@@ -281,7 +326,10 @@ bool Grid2D::find_path(Vec2 from, Vec2 to, std::vector<Vec2>& out, bool* partial
             const int ni = ny * w_ + nx;
             if (!free_cell(ni) || closed[static_cast<std::size_t>(ni)]) continue;
             if (k >= 4 && (!free_cell(cy * w_ + nx) || !free_cell(ny * w_ + cx))) continue; // no corner cutting
-            const float ng = g_cost[static_cast<std::size_t>(cur)] + (k >= 4 ? std::numbers::sqrt2_v<float> : 1.0f);
+            // A step costs its length times the mean cost of the two cells (1 without areas), so
+            // the octile heuristic stays admissible.
+            const float step = (k >= 4 ? std::numbers::sqrt2_v<float> : 1.0f) * (cost_.empty() ? 1.0f : 0.5f * (cell_cost(cur) + cell_cost(ni)));
+            const float ng = g_cost[static_cast<std::size_t>(cur)] + step;
             if (ng < g_cost[static_cast<std::size_t>(ni)]) {
                 g_cost[static_cast<std::size_t>(ni)] = ng;
                 parent[static_cast<std::size_t>(ni)] = cur;
@@ -296,12 +344,25 @@ bool Grid2D::find_path(Vec2 from, Vec2 to, std::vector<Vec2>& out, bool* partial
     // Exact end points instead of the first and last cell centres.
     cells.front() = *start;
     if (found) cells.back() = goal;
-    // String pulling: from each kept point jump to the farthest point still in sight.
+    // String pulling: from each kept point jump to the farthest point still in sight. With area
+    // costs a shortcut may not cross ground dearer than the cells it replaces (ADR-1230), so a
+    // path that went round the mud is not pulled back through it.
+    std::vector<float> chain_cost;
+    if (!cost_.empty()) {
+        for (int c = end; c != -1; c = parent[static_cast<std::size_t>(c)]) chain_cost.push_back(cell_cost(c));
+        std::reverse(chain_cost.begin(), chain_cost.end());
+    }
+    auto shortcut = [&](std::size_t a, std::size_t b) {
+        if (!line_of_sight(cells[a], cells[b])) return false;
+        if (chain_cost.empty()) return true;
+        const float allowed = *std::max_element(chain_cost.begin() + static_cast<std::ptrdiff_t>(a), chain_cost.begin() + static_cast<std::ptrdiff_t>(b) + 1);
+        return max_cost_along(cells[a], cells[b]) <= allowed + 1e-4f;
+    };
     std::vector<Vec2> pulled{cells.front()};
     std::size_t i = 0;
     while (i + 1 < cells.size()) {
         std::size_t j = cells.size() - 1;
-        while (j > i + 1 && !line_of_sight(cells[i], cells[j])) --j;
+        while (j > i + 1 && !shortcut(i, j)) --j;
         pulled.push_back(cells[j]);
         i = j;
     }
@@ -395,6 +456,25 @@ std::vector<Obstacle2D> Navigator2D::gather(Scene& scene, std::uint32_t layer_ma
     return out;
 }
 
+std::vector<Area2D> Navigator2D::gather_areas(Scene& scene) {
+    std::vector<Area2D> out;
+    scene.world().each<NavArea2DComponent>([&](Entity e, NavArea2DComponent& a) {
+        if (!a.enabled || !(a.size.x > 0) || !(a.size.y > 0)) return;
+        if (a.walkable && !(a.cost > 1.0f)) return;
+        const math::Mat4 m = scene.world_matrix(e);
+        Area2D r;
+        r.cost = a.cost;
+        r.walkable = a.walkable;
+        const float hx = a.size.x * 0.5f, hy = a.size.y * 0.5f;
+        for (const Vec2 p : {Vec2{-hx, -hy}, Vec2{hx, -hy}, Vec2{hx, hy}, Vec2{-hx, hy}}) {
+            const math::Vec3 q = m.transform_point({p.x + a.offset.x, p.y + a.offset.y, 0});
+            r.loop.push_back({q.x, q.y});
+        }
+        out.push_back(std::move(r));
+    });
+    return out;
+}
+
 std::uint64_t Navigator2D::signature(Scene& scene, const NavGrid2DComponent& settings) const {
     std::uint64_t h = 1469598103934665603ull;
     fnv(h, settings.cell_size);
@@ -430,6 +510,16 @@ std::uint64_t Navigator2D::signature(Scene& scene, const NavGrid2DComponent& set
         const math::Mat4 m = scene.world_matrix(e);
         fnv(h, &m, sizeof m);
     });
+    w.each<NavArea2DComponent>([&](Entity e, NavArea2DComponent& a) {
+        fnv(h, e);
+        fnv(h, a.size);
+        fnv(h, a.offset);
+        fnv(h, a.cost);
+        fnv(h, a.walkable);
+        fnv(h, a.enabled);
+        const math::Mat4 m = scene.world_matrix(e);
+        fnv(h, &m, sizeof m);
+    });
     return h;
 }
 
@@ -446,7 +536,8 @@ Status Navigator2D::build(Scene& scene) {
     gs.bounds_min = settings.bounds_min;
     gs.bounds_max = settings.bounds_max;
     gs.margin = settings.margin;
-    auto grid = Grid2D::build(obstacles, gs);
+    const std::vector<Area2D> areas = gather_areas(scene);
+    auto grid = Grid2D::build(obstacles, gs, areas);
     built_signature_ = signature(scene, settings);
     if (!grid) {
         grid_.reset();
@@ -460,6 +551,7 @@ Status Navigator2D::build(Scene& scene) {
     stats_.height = grid_->height();
     stats_.blocked_cells = grid_->blocked_cells();
     stats_.obstacles = static_cast<std::uint32_t>(obstacles.size());
+    stats_.areas = static_cast<std::uint32_t>(areas.size());
     stats_.build_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return {};
 }

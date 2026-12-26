@@ -56,6 +56,26 @@ struct NavAgent2DComponent {
     friend bool operator==(const NavAgent2DComponent&, const NavAgent2DComponent&) = default;
 };
 
+// A box on the 2D grid with a travel cost (ADR-1230): agents take a longer way round when walking
+// through it would cost more (mud, water, a lawn to keep off), or never enter it when not walkable.
+// The box is in the entity's space (rotation and scale apply). Where boxes overlap the higher cost
+// wins; an unwalkable box wins over any cost.
+struct NavArea2DComponent {
+    math::Vec2 size{4, 4};
+    math::Vec2 offset{0, 0};
+    float cost{3.0f};              // per unit of distance, relative to plain ground (1)
+    bool walkable{true};
+    bool enabled{true};
+    friend bool operator==(const NavArea2DComponent&, const NavArea2DComponent&) = default;
+};
+
+// World-space cost region for Grid2D::build: cells whose centre is inside the polygon.
+struct Area2D {
+    std::vector<math::Vec2> loop;
+    float cost{1.0f};
+    bool walkable{true};
+};
+
 // World-space obstacle: `filled` loops block their inside (even-odd over all loops, so holes
 // work); unfilled ones are walls (open chains, arena loops that collide on their inside).
 struct Obstacle2D {
@@ -76,7 +96,8 @@ struct Grid2DSettings {
 class Grid2D {
 public:
     // Fails (LimitExceeded) when the area needs more than max_cells cells.
-    [[nodiscard]] static Result<Grid2D> build(const std::vector<Obstacle2D>& obstacles, const Grid2DSettings& settings);
+    [[nodiscard]] static Result<Grid2D> build(const std::vector<Obstacle2D>& obstacles, const Grid2DSettings& settings,
+                                              const std::vector<Area2D>& areas = {});
 
     [[nodiscard]] int width() const noexcept { return w_; }
     [[nodiscard]] int height() const noexcept { return h_; }
@@ -86,6 +107,9 @@ public:
     // Outside the grid counts as free (the grid covers every obstacle plus a margin).
     [[nodiscard]] bool blocked(int x, int y) const noexcept;
     [[nodiscard]] bool blocked_at(math::Vec2 p) const noexcept;
+    // Travel cost of the cell under p (1 = plain ground, also outside the grid; ADR-1230).
+    [[nodiscard]] float cost_at(math::Vec2 p) const noexcept;
+    [[nodiscard]] bool has_costs() const noexcept { return !cost_.empty(); }
     // Straight walk from a to b stays clear of obstacles (sampled at a third of a cell).
     [[nodiscard]] bool line_of_sight(math::Vec2 a, math::Vec2 b) const noexcept;
     // Closest free point within `max_distance` (the centre of the nearest free cell).
@@ -97,12 +121,16 @@ public:
 
 private:
     [[nodiscard]] math::Vec2 centre(int x, int y) const noexcept;
+    [[nodiscard]] float cell_cost(int i) const noexcept { return cost_.empty() ? 1.0f : cost_[static_cast<std::size_t>(i)]; }
+    // Highest cell cost sampled along a to b (1 without costs).
+    [[nodiscard]] float max_cost_along(math::Vec2 a, math::Vec2 b) const noexcept;
     int w_{0}, h_{0};
     float cell_{0.25f};
     bool diagonal_{true};
     math::Vec2 origin_;
     std::vector<std::uint8_t> blocked_;
     std::uint32_t blocked_count_{0};
+    std::vector<float> cost_; // per cell, empty when every cell costs 1
 };
 
 struct Nav2DStats {
@@ -110,6 +138,7 @@ struct Nav2DStats {
     int width{0}, height{0};
     std::uint32_t blocked_cells{0};
     std::uint32_t obstacles{0};
+    std::uint32_t areas{0};        // enabled NavArea2D boxes in the grid (ADR-1230)
     std::uint32_t builds{0};
     double build_ms{0};
     std::uint32_t agents{0}, moving{0};
@@ -138,6 +167,8 @@ public:
 
     // The static 2D obstacles of a scene in world space (exposed for tests and debug views).
     [[nodiscard]] static std::vector<Obstacle2D> gather(scene::Scene& scene, std::uint32_t layer_mask);
+    // The enabled NavArea2D boxes in world space (cost-1 walkable boxes are skipped).
+    [[nodiscard]] static std::vector<Area2D> gather_areas(scene::Scene& scene);
 
     [[nodiscard]] Status build(scene::Scene& scene);
     // Builds when there is no grid yet, or (auto_rebuild) static 2D geometry changed.

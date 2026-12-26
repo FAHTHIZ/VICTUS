@@ -3,11 +3,14 @@
 // with line-of-sight smoothing, rebuilds on change and NavAgent2D movement.
 #include "gamut/navigation/navigation.hpp"
 #include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <numbers>
 #include <vector>
 
 // Sanitizer builds run this code several times slower, so timing budgets scale with them.
@@ -424,4 +427,131 @@ TEST_CASE("nav2d avoidance: arrived agents step aside unless yield_when_arrived 
         for (int i = 0; i < 30; ++i) c.sim.tick(c.s, 1.0f / 60.0f);
         CHECK(gap(c.pos(parked), rest) < 1e-3f);
     }
+}
+
+namespace {
+
+Entity area2d(Scene& s, math::Vec2 centre, math::Vec2 size, float cost, bool walkable = true) {
+    const Entity e = s.create("Area");
+    s.world().get<Transform>(e)->position = {centre.x, centre.y, 0};
+    NavArea2DComponent a;
+    a.size = size;
+    a.cost = cost;
+    a.walkable = walkable;
+    s.world().add<NavArea2DComponent>(e, a);
+    return e;
+}
+
+float max_abs_y(const std::vector<math::Vec2>& p) {
+    float m = 0;
+    for (const math::Vec2 q : p) m = std::max(m, std::fabs(q.y));
+    return m;
+}
+
+// Highest area cost sampled along the path.
+float worst_cost(const Grid2D& g, const std::vector<math::Vec2>& p) {
+    float m = 1;
+    for (std::size_t i = 1; i < p.size(); ++i)
+        for (int k = 0; k <= 64; ++k) {
+            const float t = static_cast<float>(k) / 64.0f;
+            m = std::max(m, g.cost_at({p[i - 1].x + (p[i].x - p[i - 1].x) * t, p[i - 1].y + (p[i].y - p[i - 1].y) * t}));
+        }
+    return m;
+}
+
+} // namespace
+
+TEST_CASE("nav2d: NavArea2D costs make paths go around expensive ground (ADR-1230)") {
+    Scene s;
+    wall(s, {0, 12}, {1, 1}); // something to size the grid around
+    area2d(s, {0, 0}, {4, 6}, 10.0f);
+    Navigator2D nav;
+    REQUIRE(nav.build(s).ok());
+    CHECK(nav.stats().areas == 1);
+    REQUIRE(nav.grid());
+    CHECK(nav.grid()->has_costs());
+    CHECK(nav.grid()->cost_at({0, 0}) == doctest::Approx(10.0f));
+    CHECK(nav.grid()->cost_at({-5, 0}) == doctest::Approx(1.0f));
+
+    std::vector<math::Vec2> path;
+    bool partial = true;
+    REQUIRE(nav.find_path({-6, 0}, {6, 0}, path, &partial));
+    CHECK_FALSE(partial);
+    CHECK(max_abs_y(path) > 2.9f);                       // around the mud
+    CHECK(worst_cost(*nav.grid(), path) == doctest::Approx(1.0f)); // string pulling kept off it
+    CHECK(length(path) < 16.0f);
+    CHECK(clear_path(*nav.grid(), path));
+
+    // Cheap ground is crossed in a straight line.
+    Scene cheap;
+    wall(cheap, {0, 12}, {1, 1});
+    area2d(cheap, {0, 0}, {4, 6}, 1.02f);
+    Navigator2D nav2;
+    REQUIRE(nav2.build(cheap).ok());
+    REQUIRE(nav2.find_path({-6, 0}, {6, 0}, path));
+    CHECK(max_abs_y(path) < 0.3f);
+    CHECK(length(path) == doctest::Approx(12.0f).epsilon(0.02));
+
+    // A goal inside the mud is still reached.
+    REQUIRE(nav.find_path({-6, 0}, {0, 0}, path, &partial));
+    CHECK_FALSE(partial);
+    CHECK(std::hypot(path.back().x, path.back().y) < 1e-3f);
+}
+
+TEST_CASE("nav2d: unwalkable NavArea2D boxes block, rotate with the entity and rebuild the grid (ADR-1230)") {
+    Scene s;
+    wall(s, {0, 12}, {1, 1});
+    const Entity gate = area2d(s, {0, 0}, {1, 16}, 1.0f, false); // across y in [-8, 8]
+    const Entity npc = s.create("Npc");
+    s.world().get<Transform>(npc)->position = {-4, 0, 0};
+    NavAgent2DComponent a;
+    a.speed = 6;
+    s.world().add<NavAgent2DComponent>(npc, a);
+    NavigationSystem nav;
+    gameplay::Simulation sim;
+    add_navigation_systems(sim, nav);
+    sim.tick(s, 1.0f / 60.0f);
+    REQUIRE(nav.nav2d().grid());
+    CHECK(nav.nav2d().grid()->blocked_at({0, 0}));
+    CHECK(nav.nav2d().stats().builds == 1);
+    REQUIRE(nav.nav2d().set_destination(s, npc, {4, 0}));
+    bool crossed_gate = false;
+    for (int i = 0; i < 60 * 10 && !nav.nav2d().agent_state(npc).reached; ++i) {
+        sim.tick(s, 1.0f / 60.0f);
+        const math::Vec3 p = s.world().get<Transform>(npc)->position;
+        crossed_gate |= std::fabs(p.x) < 0.4f && std::fabs(p.y) < 7.9f;
+    }
+    CHECK(nav.nav2d().agent_state(npc).reached);
+    CHECK_FALSE(crossed_gate);
+
+    // Turning the box 90 degrees moves the cut-out; the change check rebuilds.
+    s.world().get<Transform>(gate)->rotation = math::Quat::axis_angle({0, 0, 1}, std::numbers::pi_v<float> * 0.5f);
+    for (int i = 0; i < 30; ++i) sim.tick(s, 1.0f / 60.0f);
+    CHECK(nav.nav2d().stats().builds == 2);
+    CHECK_FALSE(nav.nav2d().grid()->blocked_at({0, 5}));
+    CHECK(nav.nav2d().grid()->blocked_at({5, 0}));
+
+    // Disabled: ignored.
+    s.world().get<NavArea2DComponent>(gate)->enabled = false;
+    for (int i = 0; i < 30; ++i) sim.tick(s, 1.0f / 60.0f);
+    CHECK(nav.nav2d().stats().builds == 3);
+    CHECK(nav.nav2d().stats().areas == 0);
+    CHECK_FALSE(nav.nav2d().grid()->blocked_at({5, 0}));
+}
+
+TEST_CASE("nav2d: NavArea2D is reflected and serializes (ADR-1230)") {
+    register_components();
+    REQUIRE(scene::SerializerRegistry::instance().by_name("NavArea2D"));
+    Scene s;
+    NavArea2DComponent a;
+    a.size = {3, 7};
+    a.offset = {1, -1};
+    a.cost = 4.5f;
+    a.walkable = false;
+    s.world().add<NavArea2DComponent>(s.create("Water"), a);
+    Scene t;
+    REQUIRE(t.load(s.save()).ok());
+    const auto* back = t.world().get<NavArea2DComponent>(t.find_by_name("Water"));
+    REQUIRE(back);
+    CHECK(*back == a);
 }

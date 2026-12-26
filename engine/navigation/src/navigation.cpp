@@ -1746,6 +1746,14 @@ void register_components() {
             .field(&NavAreaComponent::walkable, "walkable", {.tooltip = "Off: cut the navmesh out inside the box (a no-go zone)"})
             .field(&NavAreaComponent::enabled, "enabled", {.tooltip = "Off: the navmesh ignores the box"})
             .commit();
+        scene::Schema<NavArea2DComponent>("NavArea2D", "Navigation")
+            .field(&NavArea2DComponent::size, "size", {.min = 0, .max = 100000, .speed = 0.05f, .tooltip = "Box size (local to the entity)"})
+            .field(&NavArea2DComponent::offset, "offset", {.speed = 0.01f, .tooltip = "Box centre relative to the entity"})
+            .field(&NavArea2DComponent::cost, "cost", {.min = 1, .max = 1000, .speed = 0.05f,
+                   .tooltip = "Travel cost per unit inside the box, relative to plain ground (1); where boxes overlap the higher cost wins"})
+            .field(&NavArea2DComponent::walkable, "walkable", {.tooltip = "Off: 2D agents never enter the box"})
+            .field(&NavArea2DComponent::enabled, "enabled", {.tooltip = "Off: the grid ignores the box"})
+            .commit();
         scene::Schema<NavGrid2DComponent>("NavGrid2D", "Navigation")
             .field(&NavGrid2DComponent::cell_size, "cell_size", {.min = 0.01f, .max = 10, .speed = 0.005f, .tooltip = "World units per grid cell (keep at or below agent_radius)"})
             .field(&NavGrid2DComponent::agent_radius, "agent_radius", {.min = 0, .max = 10, .speed = 0.01f, .tooltip = "Clearance kept from obstacles"})
