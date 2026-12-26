@@ -11328,3 +11328,15 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 **Alternatives:** keeping every code's text (would put `<b>` and native markup into game strings); mapping codes back by id to the source's placeholders (needs the source text, which a target-only import may not have, and ids are tool-specific); writing placeholders as codes on export (tools already detect `{...}` themselves, and plain text keeps the files readable).
 
 **Consequences:** `gamut_gameui_tests` `strings xliff: inline codes that stand for placeholders*` checks 1.2 `equiv-text`, a `<ph>` placeholder next to a dropped `<br/>` code, dropped `<bpt>`/`<ept>` markup and a bare `<x/>`, a code holding two placeholders (dropped), and 2.0 `equiv` and `disp`. The ADR-1002 check that `<x id='p'/>` disappears still passes. Limits: a code with markup around a placeholder (`<b>{name}</b>`) is dropped whole.
+
+### ADR-1174: Placeholder checks for translations
+
+**Status:** Accepted (2026-12-26). Extends ADR-0301 (localization checks).
+
+**Context:** `format_text` fills `{name}` placeholders and leaves unknown ones as typed, so a translator's `{nmae}` shows up on screen as "{nmae}" and a dropped `{count}` silently loses the number. Translations arrive by CSV, PO and XLIFF from people who do not run the game, and nothing compared their placeholders with the source.
+
+**Decision:** `gameui::text_placeholders` lists the placeholders `format_text` would see (with `{{`/`}}` as literal braces and an unclosed `{` as text). `placeholder_mismatches(source, translation)` compares, for every message both tables define, the placeholder set of the source with the translation's; a plural message uses the union over its forms, because forms such as English `one` often spell the number out ("a coin") and a language's forms differ from the source's. Each result lists what is missing and what is extra. `validate_project` adds one warning per locale naming the first five messages ("hi lacks {name} and adds {nom}") next to the untranslated-keys warning.
+
+**Alternatives:** comparing each plural form with the same form in the source (false warnings for every language with other categories, and for `one` forms that drop `{count}`); an error rather than a warning (a translation can legitimately drop a value, e.g. a name a language leaves implicit); checking order (word order differs between languages).
+
+**Consequences:** `gamut_gameui_tests` `localization: placeholder_mismatches*` checks escapes and unclosed braces, a misspelt placeholder, a dropped one, a repeated one (no warning), a plural message whose forms together keep `{count}` (no warning) and one whose forms all drop it, and a key only the translation has (ignored). `gamut_export_tests` `validate: translations with different placeholders*` expects the warning text; that suite needs the full engine and was compiled here but not run. Limits: placeholders inside ICU-style or nested syntax are not understood, and order is not checked.
