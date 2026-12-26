@@ -1735,6 +1735,10 @@ public:
     Status set_string_note(std::string_view key, const std::optional<std::string>& note);
     // Adds `key` to the default locale's table with `text` (creating that table if needed).
     Status add_string_key(std::string_view key, std::string_view text);
+    // Renames `from` to `to` in every table (plural forms and the note included), as one undo
+    // step (ADR-1172). Scenes and scripts that use `from` are not changed; `gamut check` reports
+    // them as missing keys.
+    Status rename_string_key(std::string_view from, std::string_view to);
     // Removes `key` from every table, as one undo step.
     Status remove_string_key(std::string_view key);
     // Creates assets/localization/<code>.vstrings with display `name`; fails if it exists or the
@@ -3298,6 +3302,8 @@ private:
     bool string_missing_only_{false};
     std::string string_edit_key_, string_edit_locale_, string_edit_buf_;
     std::string string_note_key_, string_note_buf_; // key whose note popup is open (ADR-1171)
+    std::string string_rename_key_, string_rename_buf_; // row whose rename popup is open (ADR-1172)
+    std::string string_rename_from_;                    // key or plural message being renamed
     bool string_edit_focus_{false};
     bool string_tables_focused_{false}; // the window has its own Ctrl+Z / Ctrl+Y
     Status write_string_tables(StringTableEdit edit);

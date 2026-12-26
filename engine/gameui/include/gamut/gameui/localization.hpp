@@ -102,6 +102,11 @@ private:
 // (an empty "notes" object is removed too). The rest of the document is kept as set_table_string does.
 [[nodiscard]] Result<std::string> set_table_note(std::string_view table_json, std::string_view key,
                                                  const std::optional<std::string>& note);
+// Renames `from` to `to` in one table (ADR-1172): the key itself and, when `from` is a plural
+// message, each of its forms ("coins.one" -> "loot.one"), plus its own translator note. A table
+// without `from` comes back unchanged. Errors when `to` is invalid, equals `from`, or the table
+// already has `to` or a plural form of it.
+[[nodiscard]] Result<std::string> rename_table_key(std::string_view table_json, std::string_view from, std::string_view to);
 // A new, empty table document with display `name` (may be empty).
 [[nodiscard]] std::string new_table_document(std::string_view name);
 

@@ -11304,3 +11304,15 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 **Alternatives:** a note per locale table (translators work from the source language, and copies in every table would drift); notes in a side file (one more file to keep in step with keys); importing notes back into the tables (a vendor's tool notes would replace the team's own).
 
 **Consequences:** `gamut_gameui_tests` `localization: translator notes travel*` checks parsing, plural fallback, two bad documents, notes in a sheet built from two tables (a note on a key the sheet lacks is dropped), the CSV column and its absence, a moved `Note` column, a two-line PO note, the "No en text" marker not becoming a note, XLIFF 1.2 round trip and 2.0 multi-note import, that importing leaves a table's notes alone, and setting and removing a note. The Studio change was compiled but not run. Limits: no gettext `msgctxt` beyond the key, PO flags or XLIFF note attributes (`from`, `priority`); notes are plain text.
+
+### ADR-1172: Renaming string keys
+
+**Status:** Accepted (2026-12-26). Extends ADR-0562 (String Tables window) and ADR-1171 (translator notes).
+
+**Context:** keys get renamed as a game grows (`menu.start` becomes `title.play`), but the String Tables window could only delete a key and add it again, which loses every translation except the one retyped and, since ADR-1171, its note.
+
+**Decision:** `gameui::rename_table_key(doc, from, to)` renames one table's key with `set_table_strings` (so the layout is kept as for any edit): `from` itself and, when it is a plural message, each `from.<category>` form, plus the note on `from` (not the note a single form borrows from its message). A table without `from` comes back unchanged; an invalid `to`, `to == from` or a `to` the table already has as a key or plural message is an error, so nothing is overwritten. `Editor::rename_string_key` applies it to every table as one undo step and fails, changing nothing, if any table refuses or none has the key. The key's right-click menu offers Rename Key and, on a plural form row, Rename Plural Message for its message.
+
+**Alternatives:** also rewriting references in scenes, scripts and dialogue (keys built at run time cannot be found, and a text replace over every asset could change unrelated strings; `gamut check` already lists the now-missing keys); rename as delete plus add steps (two undo steps and the same loss on a failure halfway).
+
+**Consequences:** `gamut_gameui_tests` `localization: rename_table_key*` checks a nested key with its note, a plural message with its note, a longer key with the same start left alone, one form alone keeping the message's note, a missing key, clashes with a key and a plural message, and invalid names. `gamut_editor_tests` `editor: string tables*` renames across English and French, refuses a taken name and a missing key, and undoes the rename and the note; that suite needs the full engine and was compiled here but not run. Limits: references to the old key are not updated.

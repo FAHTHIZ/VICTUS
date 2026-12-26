@@ -351,3 +351,52 @@ TEST_CASE("localization: translator notes travel through tables, CSV, PO and XLI
     CHECK_FALSE(set_table_note("[]", "a", std::string("x")));
     CHECK_FALSE(set_table_note("{}", "", std::string("x")));
 }
+
+TEST_CASE("localization: rename_table_key moves a key, its plural forms and its note (ADR-1172)") {
+    const std::string doc = R"({"name": "English", "strings": {"menu": {"start": "Start", "quit": "Quit"},
+        "coins": {"one": "{count} coin", "other": "{count} coins"}, "coinsx": "not a form"},
+        "notes": {"coins": "HUD counter", "menu.start": "Button"}})";
+    auto r = rename_table_key(doc, "menu.start", "title.play");
+    REQUIRE(r);
+    StringTable t = table(*r);
+    CHECK(t.display_name() == "English");
+    CHECK_FALSE(t.find("menu.start"));
+    REQUIRE(t.find("title.play"));
+    CHECK(*t.find("title.play") == "Start");
+    CHECK(*t.find("menu.quit") == "Quit");
+    REQUIRE(t.note("title.play"));
+    CHECK(*t.note("title.play") == "Button");
+    CHECK_FALSE(t.note("menu.start"));
+
+    auto p = rename_table_key(doc, "coins", "loot");
+    REQUIRE(p);
+    t = table(*p);
+    CHECK(*t.find("loot.one") == "{count} coin");
+    CHECK(*t.find("loot.other") == "{count} coins");
+    CHECK(*t.find("coinsx") == "not a form"); // a longer key with the same start stays
+    CHECK_FALSE(t.has_message("coins"));
+    REQUIRE(t.note("loot.one"));
+    CHECK(*t.note("loot.one") == "HUD counter");
+
+    // One form alone: the message's note stays with the message.
+    auto one = rename_table_key(doc, "coins.one", "coins.few");
+    REQUIRE(one);
+    t = table(*one);
+    CHECK(*t.find("coins.few") == "{count} coin");
+    CHECK_FALSE(t.find("coins.one"));
+    CHECK(*t.note("coins.other") == "HUD counter");
+
+    // Missing key: unchanged. Clashes and bad names: errors.
+    auto none = rename_table_key(doc, "nope", "x");
+    REQUIRE(none);
+    CHECK(*none == doc);
+    CHECK_FALSE(rename_table_key(doc, "menu.start", "menu.quit"));
+    CHECK_FALSE(rename_table_key(doc, "menu.start", "coins"));        // a plural message
+    CHECK_FALSE(rename_table_key(doc, "menu.start", "menu.start"));
+    CHECK_FALSE(rename_table_key(doc, "menu.start", ""));
+    CHECK_FALSE(rename_table_key(doc, "menu.start", "menu."));
+    CHECK_FALSE(rename_table_key("[]", "a", "b"));
+    auto blank = rename_table_key("", "a", "b");
+    REQUIRE(blank);
+    CHECK(blank->empty());
+}

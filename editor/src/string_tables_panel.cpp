@@ -131,6 +131,28 @@ Status Editor::add_string_key(std::string_view key, std::string_view text) {
     return set_translation(def, key, std::string(text));
 }
 
+Status Editor::rename_string_key(std::string_view from, std::string_view to) {
+    if (!db_ || !project_) return make_error(ErrorCode::InvalidArgument, "no project is open");
+    if (!string_tables_loaded_) reload_string_tables();
+    StringTableEdit edit;
+    for (const auto& c : string_columns_) {
+        if (!c.error.empty()) {
+            if (c.table.find(from)) continue;
+            return make_error(ErrorCode::ParseError, std::format("localization/{}.vstrings: {}", c.locale, c.error));
+        }
+        const fs::Path path = db_->assets_dir() / std::string(gameui::kLocalizationFolder) /
+                              (c.locale + std::string(gameui::kStringTableExtension));
+        StringTableEdit::File f{path, read_file(path), {}};
+        auto next = gameui::rename_table_key(f.before.value_or(std::string()), from, to);
+        if (!next) return make_error(next.error().code, std::format("{}: {}", c.locale, next.error().message));
+        if (f.before && *next == *f.before) continue;
+        f.after = std::move(*next);
+        edit.files.push_back(std::move(f));
+    }
+    if (edit.files.empty()) return make_error(ErrorCode::NotFound, std::format("no table has '{}'", from));
+    return write_string_tables(std::move(edit));
+}
+
 Status Editor::remove_string_key(std::string_view key) {
     if (!db_ || !project_) return make_error(ErrorCode::InvalidArgument, "no project is open");
     if (!string_tables_loaded_) reload_string_tables();
@@ -466,11 +488,42 @@ void Editor::draw_string_tables() {
                         string_note_buf_ = note.value_or(std::string());
                     }
                     if (note && ImGui::MenuItem("Remove Note")) report(set_string_note(key, std::nullopt));
+                    ImGui::Separator();
+                    if (ImGui::MenuItem("Rename Key...")) {
+                        string_rename_key_ = key;
+                        string_rename_from_ = string_rename_buf_ = key;
+                    }
+                    // A plural form row ("coins.one") can also rename its whole message.
+                    if (const std::size_t dot = key.rfind('.');
+                        dot != std::string::npos && dot > 0 && gameui::parse_plural_category(std::string_view(key).substr(dot + 1))) {
+                        const std::string message = key.substr(0, dot);
+                        if (ImGui::MenuItem(std::format("Rename Plural Message '{}'...", message).c_str())) {
+                            string_rename_key_ = key;
+                            string_rename_from_ = string_rename_buf_ = message;
+                        }
+                    }
                     ImGui::EndPopup();
                 }
                 if (string_note_key_ == key) {
                     ImGui::OpenPopup("##noteedit");
                     string_note_key_ += '\x01'; // opened; keep the popup's own state from here
+                }
+                if (string_rename_key_ == key) {
+                    ImGui::OpenPopup("##rename");
+                    string_rename_key_ += '\x01';
+                }
+                if (ImGui::BeginPopup("##rename")) {
+                    ImGui::Text("Rename '%s' (plural forms and the note move with it)", string_rename_from_.c_str());
+                    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+                    const bool enter = ImGui::InputText("##newkey", &string_rename_buf_, ImGuiInputTextFlags_EnterReturnsTrue);
+                    kit::tooltip("Scenes and scripts that use the old key are not changed; gamut check lists them");
+                    if (ImGui::Button("Rename") || enter) {
+                        if (string_rename_buf_ != string_rename_from_) report(rename_string_key(string_rename_from_, string_rename_buf_));
+                        ImGui::CloseCurrentPopup();
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+                    ImGui::EndPopup();
                 }
                 if (ImGui::BeginPopup("##noteedit")) {
                     ImGui::TextUnformatted("Note for translators (exported to CSV, PO and XLIFF)");
