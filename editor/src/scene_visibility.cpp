@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Editor-only hide and lock (audit E2): eye and lock toggles in the Hierarchy that affect only
+// Editor-only hide and lock: eye and lock toggles in the Hierarchy that affect only
 // Studio, never the game. Hidden entities (and their children) are not drawn in the edit-mode
 // viewport and cannot be picked; locked ones cannot be picked or box-selected in the viewport
 // but stay selectable in the Hierarchy. Kept per scene in the project's .gamut folder (local to

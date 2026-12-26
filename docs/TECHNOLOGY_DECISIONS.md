@@ -143,7 +143,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** `CharacterController` component backed by `JPH::CharacterVirtual` (Jolt 5.7.0) with a capsule whose bottom sits at the entity origin and an inner rigid body (`mInnerBodyShape`) so raycasts, triggers and other bodies see the character. Characters are updated before each rigid-body step: ground velocity update, ground-relative desired velocity with exponential air control, gravity only along the ground normal while supported on a walkable slope, then `ExtendedUpdate` with stair step-up and stick-to-floor set to `step_height`. `push_force` sets the maximum force the character exerts on dynamic bodies (`mMaxStrength`). `Joint` component (fixed, point, hinge, slider, distance) references the connected entity by UUID (nil = world); body 1 is the connected body so angles and slider positions measure this entity. Limits, velocity motors (force/torque limited) and a break force (constraint impulse / dt checked after every step, then `SetEnabled(false)`) are supported; a `GroupFilter` gives every body its own group and skips pairs that share a non-colliding joint. Constraints are rebuilt only when bodies or non-motor fields change, and are removed before their bodies.
 
-**Evidence.** `gamut_physics_tests` 16 character/joint cases (see STATUS Slice 11), script and template tests, and `gamut_bench_physics`: 256 characters step in 0.514 ms p50 on one 2.9 GHz Xeon thread. Sources: Jolt `CharacterVirtual` reference and architecture/constraints documentation (RESEARCH_REGISTER).
+**Evidence.** `gamut_physics_tests` 16 character/joint cases, script and template tests, and `gamut_bench_physics`: 256 characters step in 0.514 ms p50 on one 2.9 GHz Xeon thread. Sources: Jolt `CharacterVirtual` reference and architecture/constraints documentation (RESEARCH_REGISTER).
 
 **Risks / revisit triggers.** Character capsules only (no crouch shape swap or custom shapes yet); characters are updated serially; 2D (Box2D) has no character controller or joints yet; no cone, swing-twist, 6-DOF or ragdoll joints and no position motors. Revisit the serial update if scenes need thousands of characters.
 
@@ -154,7 +154,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** An owned `gamut::animation` module that samples glTF 2.0 channels directly from the cooked model (STEP, LINEAR with normalized shortest-path quaternions, CUBICSPLINE, clamped ends). Joints stay ordinary scene entities bound by node name under the animator's root, so the editor, scripts, physics attachments and the existing transform propagation all see animated bones; the system writes local transforms in `Phase::Update` and evaluates animators in parallel with `parallel_for`. Skinning runs on the GPU: a separate `SkinVertex` stream (4 × u16 joints + 4 × f32 weights) and skinned vertex-shader variants for the main, pre-pass and shadow passes read a joint palette from a storage buffer; palettes are computed relative to the mesh entity so the skinned node transform is ignored as glTF requires; skinned draws of the same mesh and material still instance, each instance indexing its own palette range. The importer keeps the four strongest influences from up to two JOINTS/WEIGHTS sets and renormalizes them.
 
-**Evidence.** `gamut_animation_tests`, asset round-trip tests and pixel-probed `gpu skinning` cases (STATUS Slice 12); `gamut_bench_animation`: 1 024 characters × 32 joints update in 1.481 ms on one thread and 0.827 ms with jobs (p50, 2 vCPU 2.9 GHz Xeon, 0 allocations). Source: glTF 2.0 specification skins and animations sections (RESEARCH_REGISTER).
+**Evidence.** `gamut_animation_tests`, asset round-trip tests and pixel-probed `gpu skinning` cases; `gamut_bench_animation`: 1 024 characters × 32 joints update in 1.481 ms on one thread and 0.827 ms with jobs (p50, 2 vCPU 2.9 GHz Xeon, 0 allocations). Source: glTF 2.0 specification skins and animations sections (RESEARCH_REGISTER).
 
 **Risks / revisit triggers.** Entity-per-joint costs ECS memory for very large crowds; revisit with a compact pose buffer plus GPU-side palette generation if crowds reach thousands of animated characters. No dual-quaternion skinning (volume loss at twisting joints), blend trees, state machines, root motion, IK, retargeting or morph targets yet.
 
@@ -165,7 +165,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** An owned headless `gamut::particles` module: a serialized `ParticleEmitter` component (rate, bursts per cycle, duration/loop, cap, point/sphere/cone/box shapes, speed, gravity, drag, size/colour over life with HDR intensity, spin, alpha/additive blend, optional texture, softness, 2D layer, seed) with hidden runtime state. Each emitter owns a PCG32 stream (seeded from `seed` or its entity UUID) and is simulated independently in `Phase::PostUpdate` (after scripts and physics move emitters), in parallel through `parallel_for`, so results are bit-identical serial or threaded. Each update produces 48-byte billboards that share `render::ParticleInstance`'s layout, so the runtime submits them without conversion. The renderer draws them as instanced camera-facing quads (six vertices from `gl_VertexIndex`, one instance per particle) in an HDR pass after the opaque forward pass, without a depth attachment: the fragment shader reads the scene depth texture, discards fragments behind geometry and fades near it (soft particles). Batches are frustum-culled by their bounds and drawn back to front; alpha batches sort their particles back to front, additive batches do not need to. 2D scenes draw the same billboards through `SpriteBatch`, which gained an additive pipeline.
 
-**Evidence.** `gamut_particles_tests` (10 cases incl. serial vs job-system byte equality), 4 pixel-probed `gpu particles` cases, template and script tests (STATUS Slice 13). `gamut_bench_particles`: 64 emitters × 256 particles (16 384 live, steady state) update in 0.236 ms on one thread and 0.129 ms with jobs (p50, 2 vCPU 2.9 GHz Xeon, 0 allocations). Source: Lorach, "Soft Particles" (NVIDIA, 2007) (RESEARCH_REGISTER).
+**Evidence.** `gamut_particles_tests` (10 cases incl. serial vs job-system byte equality), 4 pixel-probed `gpu particles` cases, template and script tests. `gamut_bench_particles`: 64 emitters × 256 particles (16 384 live, steady state) update in 0.236 ms on one thread and 0.129 ms with jobs (p50, 2 vCPU 2.9 GHz Xeon, 0 allocations). Source: Lorach, "Soft Particles" (NVIDIA, 2007) (RESEARCH_REGISTER).
 
 **Risks / revisit triggers.** CPU cost and upload bandwidth grow linearly; revisit with GPU simulation when scenes need more than ~100k live particles. No collision, trails/ribbons, flipbooks, curves editor, sub-emitters, lighting of particles or shadow casting yet; additive 2D colours are clamped to LDR.
 
@@ -176,7 +176,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** `CharacterController2D` (capsule `size`, `max_slope`, `snap_distance`, `gravity_scale`, `push_force`, `air_control`, layer/mask) uses the Box2D mover: each fixed step integrates a velocity model matching the 3D controller (desired velocity plus the ground body's point velocity on the ground (riding kinematic and dynamic platforms), `air_control` blend in the air, gravity), then up to 5 iterations of collide (5 mm skin) → plane solve → shape cast, clipping velocity against the solved planes; a 2 cm downward probe decides `grounded` against `max_slope`, and the character snaps down within `snap_distance` while walking. A kinematic inner capsule follows the mover through `b2Body_SetTargetTransform`, so raycasts, triggers and other bodies see it; dynamic bodies in the way get an impulse capped at `push_force × dt`. `Collider2D.one_way` platforms are filtered in two places: the mover rejects a one-way plane unless the bottom of the capsule's lower circle is above the platform's closest point (with `drop_through(seconds)` suppressing all one-way planes for a short window), and dynamic bodies use Box2D pre-solve/continuous callbacks (contact normal within ~45° of up and not already penetrating more than 8 cm). `Joint2D` (weld, revolute, prismatic, distance, wheel) maps 1:1 to Box2D 3.2 joints with limits (degrees or metres), springs (Hz/damping ratio), motors, `break_force` (checked against the constraint force/torque each step) and `collide_connected`; a nil `connected` attaches to a static anchor body at the world position of `anchor`. Joints are rebuilt when either body is rebuilt or the component changes, like the 3D joints.
 
-**Evidence.** `gamut_physics_tests` "2D character …"/"2D joint …" (13 cases), `gamut_script_tests` "script: 2D character, one-way drop-through and 2D joint motor", the 2D template test (jump up through the one-way ledge, land, drop back through, lantern joint active) (STATUS Slice 14). Release `gamut_bench_physics` (p50, 2 vCPU 2.9 GHz Xeon, one 1/60 s step): 64 2D characters 0.154 ms, 256 0.862 ms; 200 swinging chain links 0.226 ms, 1 000 links 1.19 ms. Sources: Box2D v3.2.0 samples and `collision.h`/`world.h` mover API (RESEARCH_REGISTER).
+**Evidence.** `gamut_physics_tests` "2D character …"/"2D joint …" (13 cases), `gamut_script_tests` "script: 2D character, one-way drop-through and 2D joint motor", the 2D template test (jump up through the one-way ledge, land, drop back through, lantern joint active). Release `gamut_bench_physics` (p50, 2 vCPU 2.9 GHz Xeon, one 1/60 s step): 64 2D characters 0.154 ms, 256 0.862 ms; 200 swinging chain links 0.226 ms, 1 000 links 1.19 ms. Sources: Box2D v3.2.0 samples and `collision.h`/`world.h` mover API (RESEARCH_REGISTER).
 
 **Risks / revisit triggers.** The mover has no explicit step-up (ledges are climbed only as far as the capsule's rounding slides over them) and no rotating-platform angular carry; one-way filtering for dynamic bodies is per contact and can let fast thin bodies through. Revisit with ground-velocity inheritance and a Box2D upgrade if the mover API changes.
 
@@ -187,7 +187,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** Owned retained ECS components in `engine/gameui` (canvas, rect, panel, image, text, button, layout) with headless layout and interaction so tests and `gamut simulate` run without a GPU. Canvas scaling follows Unity's `CanvasScaler` match mode (weighted average of log2 width/height ratios). Rendering converts draw items to Dear ImGui 1.93 draw-list geometry in a private context (anti-aliased rounded shapes, dynamic font baking) through the existing RHI UI pipeline; ImGui widgets are not used. Default font: Inter 4 Medium/Bold, SIL OFL 1.1, embedded.
 
-**Evidence.** STATUS Slice 15 tests; `gamut_bench_gameui` 520 elements update 0.048 ms, draw list 0.024 ms (p50).
+**Evidence.** Tests; `gamut_bench_gameui` 520 elements update 0.048 ms, draw list 0.024 ms (p50).
 
 **Risks / revisit triggers.** No rich text, shaping (complex scripts) or accessibility; revisit text with HarfBuzz when localization lands, and add a visual editor.
 
@@ -198,7 +198,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** Recast & Detour 1.6.0 (`Recast`, `Detour`, `DetourCrowd` only) as a private dependency of `engine/navigation`. The navmesh is a single tile built on demand from every static, non-trigger 3D `Collider` (box/sphere/capsule/cylinder triangulated in world space, outward winding); kinematic colliders contribute a quantized upright bounding cylinder so Y-rotation does not cause rebuilds; dynamic bodies, triggers and agents are ignored. A geometry signature (FNV-1a over collider shapes, world matrices and `NavMeshSurface` settings) is checked every 0.25 s and triggers rebuilds; agents keep their destinations across rebuilds. Agents are DetourCrowd agents (anticipate turns, visibility/topology optimization, obstacle avoidance and separation); `CharacterController` agents feed the crowd velocity to `PhysicsWorld::move_character` and re-sync the corridor to the physics position each frame, other agents are placed on the surface plus `base_offset`. Recast parameters follow the RecastDemo solo-mesh defaults (edge length 12 m, simplification 1.3, region min/merge 8²/20², 6 verts/poly).
 
-**Evidence.** STATUS Slice 16 tests; `gamut_bench_navigation` (Release, p50): build of a 60 × 60 m level with 100 obstacles 44 ms, path query across it 0.028 ms, crowd update 16 agents 0.056 ms and 128 agents 0.87 ms.
+**Evidence.** Tests; `gamut_bench_navigation` (Release, p50): build of a 60 × 60 m level with 100 obstacles 44 ms, path query across it 0.028 ms, crowd update 16 agents 0.056 ms and 128 agents 0.87 ms.
 
 **Risks / revisit triggers.** Single-tile builds are synchronous (tens of ms on large levels): move to tiled navmeshes with background rebuilds of dirty tiles (DetourTileCache) for open worlds or frequent kinematic changes. No off-mesh links (jumps, ladders), area costs or 2D navigation yet.
 
@@ -209,7 +209,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** ENet 1.3.18 behind Gamut's own `net::Transport` interface (ENet and in-memory loopback backends, plus a link-condition emulator wrapping either), statically linked and private to `engine/net`, so the transport can be swapped (e.g. for GameNetworkingSockets when encryption is needed) without touching sessions or scripts. Above it Gamut owns the protocol: a versioned handshake carrying a game fingerprint, a server-authoritative session that runs scripts and physics, spawns a player from the scene's `player_template` per client and routes each client's input only to its player, 30 Hz unreliable snapshots of `NetworkIdentity` entities (transform, velocity, script values) and reliable script messages; clients predict their owned player and are corrected past a threshold, and interpolate others 100 ms behind (extrapolating at most 0.1 s, then easing back).
 
-**Evidence.** STATUS Slice 17: `gamut_net_tests` (10 cases, 410 assertions) over memory and real UDP transports including emulated latency/jitter/loss; CLI smoke runs a real server with two UDP clients; measured snapshot 216 bytes for 10 entities.
+**Evidence.** `gamut_net_tests` (10 cases, 410 assertions) over memory and real UDP transports including emulated latency/jitter/loss; CLI smoke runs a real server with two UDP clients; measured snapshot 216 bytes for 10 entities.
 
 **Risks / revisit triggers.** ENet traffic is unencrypted and unauthenticated: add encryption/auth (GameNetworkingSockets or yojimbo transport, or DTLS) before public servers. Full snapshots without delta compression cost bandwidth with many entities. No physics rollback or lag compensation yet.
 
@@ -220,7 +220,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** Owned `gameplay::InputMap`: named actions with button bindings or positive/negative axis bindings and a dead zone, bindings written as readable strings (`Space`, `Mouse0`, `Pad.South`, `Pad.LeftX+`) using SDL3's standard gamepad layout names, stored in the `input` section of `gamut.project` with defaults, validated on load and by `gamut check`. Devices stay behind `InputSource`, so the same map is evaluated over SDL input, headless `ManualInput` and the network's `RemoteInput`; protocol v2 sends merged gamepad state (buttons bitmask plus six quantized axes). No new dependency.
 
-**Evidence.** STATUS Slice 18: input-map, Luau, template, project and network tests; CLI smoke with `--hold Pad.*`.
+**Evidence.** Input-map, Luau, template, project and network tests; CLI smoke with `--hold Pad.*`.
 
 **Risks / revisit triggers.** Gamepads are merged into one for single-player and network input; local multiplayer needs per-player device assignment. Touch and rumble are not covered. Revisit if games need input contexts/stacks or combos.
 
@@ -231,7 +231,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** Polling in `runtime::AssetHotReloader` (0.5 s in the player, 1 s in the editor), with the asset database's existing content hashes deciding what really needs re-importing, so touched-but-identical files cost nothing. Re-imported textures/models are evicted from `GpuAssetCache` (SDL GPU frees released textures/buffers only once it is safe) and the animation cache; audio clips are reloaded by `AudioEngine::reload_clip`; scripts keep their own watcher. Failed imports keep the last good cooked file (the database falls back to it) and are reported. Scenes, fonts, shaders and code are reported or documented as restart-only. No new dependency; OS notifications (or efsw) remain an option if project sizes make polling expensive.
 
-**Evidence.** STATUS Slice 20: GPU, audio and editor tests; live `gamut run` edit of the template robot.
+**Evidence.** GPU, audio and editor tests; live `gamut run` edit of the template robot.
 
 **Risks / revisit triggers.** Large asset trees make each scan slower (benchmark before adopting notifications). Modification-time resolution on some file systems is coarse (size changes and the next scan still catch it). Model node-graph changes need re-instantiation to show fully.
 
@@ -240,9 +240,9 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Candidates.** Unity-style prefabs (https://docs.unity3d.com/Manual/Prefabs.html): instances keep links to source objects and store property-level modifications, plus nested prefabs and variants; very flexible, large implementation and UI surface. Godot `PackedScene` (https://docs.godotengine.org/en/stable/classes/class_packedscene.html): a serialized scene instantiated as a subtree, with "editable children"; simple, but every scene is a prefab and overrides are coarse. Gamut-native: a `.vprefab` file in the scene snapshot format, instance root with `PrefabInstance`, parts tagged with `PrefabPart`, component-level overrides, deterministic derived uuids.
 
-**Decision.** The Gamut-native design: it reuses the existing versioned component serializers (no second format), keeps instances valid scene data (an unpacked or prefab-less scene still loads), and derived uuids make instantiation deterministic for diffs, networking and tests. Component-level overrides are the first step; per-property overrides, variants and nesting are recorded as remaining work in ROADMAP Phase 9.
+**Decision.** The Gamut-native design: it reuses the existing versioned component serializers (no second format), keeps instances valid scene data (an unpacked or prefab-less scene still loads), and derived uuids make instantiation deterministic for diffs, networking and tests. Component-level overrides are the first step; per-property overrides, variants and nesting are left for later.
 
-**Evidence.** STATUS Slice 21: scene, script and editor tests; template runs in the editor-less player and an exported build.
+**Evidence.** Scene, script and editor tests; template runs in the editor-less player and an exported build.
 
 **Risks / revisit triggers.** Component-level overrides discard upstream changes to an overridden component; nested prefabs are flattened (lose their own link). Revisit when variants/nesting are implemented. (Nesting and variants: ADR-0270.)
 
@@ -253,7 +253,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** The Gamut-native design. JSON keeps saves inspectable and reuses the engine's parser and limits; the checksum + `.bak` + atomic rename protect against torn writes; `data_version` with ordered migrations makes save compatibility an explicit, testable contract. Checkpoints reuse `Scene::save/load` (component serializers already versioned), so every serializable component is captured without per-game code, while scripts own their private state through hooks (Godot's `save()` idea). Restores happen at a frame boundary to keep systems consistent.
 
-**Evidence.** STATUS Slice 22: store, migration, checkpoint and physics restore tests; template quick save/load tests; exported game writing to the per-user folder.
+**Evidence.** Store, migration, checkpoint and physics restore tests; template quick save/load tests; exported game writing to the per-user folder.
 
 **Risks / revisit triggers.** Large worlds make JSON checkpoints slow and big (consider binary or compressed payloads, measured first). Runtime state outside components (physics velocities, playback positions) is lost on restore. Multiplayer needs server-side snapshots instead of client checkpoints.
 
@@ -264,7 +264,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** Candidate 1 with byte-aligned zigzag varints: quantize to 1 mm and the existing 16-bit rotation components so both ends hold identical views; the server keeps 32 views per client, the client 64, acks ride on the existing 60 Hz input packets. Bit packing and smallest-three (candidate 3) are deferred until measurements show the varint format is the bottleneck. The full encoding stays behind `ServerOptions::delta_snapshots` for diagnosis and comparison.
 
-**Evidence.** STATUS Slice 23: 977.5 → 485.6 bytes per snapshot in the test scene; exact decoding for a client on a 20%-loss link; header-only idle snapshots.
+**Evidence.** 977.5 → 485.6 bytes per snapshot in the test scene; exact decoding for a client on a 20%-loss link; header-only idle snapshots.
 
 **Risks / revisit triggers.** A client whose acks are all lost for more than ~1 s gets full (zero-baseline) snapshots until one arrives. Memory is O(clients × views × entities) on the server; very large worlds need sparse views or interest management. Positions beyond ±1000 km clamp.
 
@@ -275,7 +275,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** Candidate 1. Gamut already steps simulation with explicit frame times and single-threaded Jolt/Box2D in headless runs; the only nondeterministic gameplay input found was Luau's per-VM `math.random` seed, now fixed per run through `math.randomseed` (https://luau.org/library: the sequence "depends only on seed"). Recording feeds the simulation through the same `ReplayInput` used for playback, so pressed/released edges match by construction. Digests hash names and transforms rounded to 0.1 mm so replays are compared semantically, not by runtime UUIDs.
 
-**Evidence.** STATUS Slice 24: four templates, player-to-headless and Debug-to-Release replays matching; divergence detected at the expected frame.
+**Evidence.** Four templates, player-to-headless and Debug-to-Release replays matching; divergence detected at the expected frame.
 
 **Risks / revisit triggers.** Bit-exact floating point is not guaranteed across compilers, OSes or architectures (the same article warns about debug vs release and different machines); captures should be re-recorded per platform if CI shows that. Systems that read wall-clock time or threads with racy order would break determinism. Digests do not see script-only state.
 
@@ -286,7 +286,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** Candidate 1, capped at 4096 entities per digest (`Capture::detail_limit`, 0 disables). The lines are the exact digest input, so the report and the digest can never disagree, and they are human-readable for manual diffing. Factorio's experience (https://factorio.com/blog/post/fff-47) is that at the first diverging tick the difference is usually tiny, so reporting the first differing digest with up to three named entities is what matters.
 
-**Evidence.** STATUS Slice 25: unit, editor and CLI checks name the moved entity and component; 300-frame captures are 20 KB (58 entities) and 184 KB (580+ entities).
+**Evidence.** Unit, editor and CLI checks name the moved entity and component; 300-frame captures are 20 KB (58 entities) and 184 KB (580+ entities).
 
 **Risks / revisit triggers.** Captures of large scenes grow with entities × digests; if this matters, store per-entity hashes beyond the cap or compress. Divergence in state not covered by the lines (script variables, velocities) still shows up only later as a transform change.
 
@@ -297,7 +297,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** Monocypher with an NX-style handshake implemented as a `Transport` decorator, so every transport (UDP, memory, link emulation) and both sessions get it without changing the session protocol. Server authentication comes from DH with the static key (`es`) confirmed by an AEAD tag over the transcript; clients may pin the key the server prints, otherwise they trust and report it. Optional server passwords travel only inside the encrypted channel. Encryption is the default for `gamut serve` and clients; `--insecure` opts out on both sides.
 
-**Evidence.** STATUS Slice 26: 7 new tests (tampering, replay, pinning, passwords, plaintext peers, a full lossy two-client session, ENet loopback) and a real UDP run with password and pinned key.
+**Evidence.** 7 new tests (tampering, replay, pinning, passwords, plaintext peers, a full lossy two-client session, ENet loopback) and a real UDP run with password and pinned key.
 
 **Risks / revisit triggers.** Not a byte-compatible Noise implementation (simplified key schedule, server static key sent in clear); revisit if third-party clients need interoperability. Trust-on-first-use without `--server-key` lets an active attacker learn passwords. No rekeying or player identities yet. Review Monocypher's changelog and advisories before updating the pinned version.
 
@@ -308,7 +308,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** (1). `ServerOptions::host_player/host_name`; the host's character is tracked like any player (kind `kPlayer`, owner `kServerId`), appears first in rosters and `clients()` as id 0 and is `NetServer::local_player()`; scripts see the same values as offline (`net.authority()` and `is_local()` true). `gamut run`/`gamut_player --host` wire it up with the same encryption, key file and password options as `gamut serve`.
 
-**Evidence.** STATUS Slice 27: a session test with a host and a remote client (independent movement, replication to the client, rosters, the host surviving a client leaving) and a real UDP run of `gamut run --host` with a headless client, rendered as "Hosting 2 players".
+**Evidence.** A session test with a host and a remote client (independent movement, replication to the client, rosters, the host surviving a client leaving) and a real UDP run of `gamut run --host` with a headless client, rendered as "Hosting 2 players".
 
 **Risks / revisit triggers.** The host has zero latency to the authority (unfair for competitive games; use `gamut serve`). The session ends when the host quits (no host migration). The server ticks inside the host's frame loop, so a slow host slows everyone; revisit with a fixed-rate server tick if hosts drop frames.
 
@@ -319,7 +319,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** (1), protocol version 4. Tokens come from the OS random generator and travel only after the handshake (encrypted by default). Held characters stay in the world idle, leave the roster and count toward `max_clients`; a hello whose token matches a still-connected client retires that stale connection first. Clients retry every `reconnect_interval` (1 s) for `reconnect_window` (20 s); after a rejoin they drop snapshot baselines, prediction history and clock sync and prune entities the server did not re-announce. Secure-layer refusals (wrong password or key) are final; handshake timeouts during a rejoin are retried.
 
-**Evidence.** STATUS Slice 28: two session tests (server noticed / did not notice the drop, same id and character afterwards, score kept, no duplicates on any machine; grace expiry gives a fresh player and prunes the old one; a client that never returns fails; goodbyes release at once) and a real encrypted UDP run where a client frozen for 16 s rejoined as the same client.
+**Evidence.** Two session tests (server noticed / did not notice the drop, same id and character afterwards, score kept, no duplicates on any machine; grace expiry gives a fresh player and prunes the old one; a client that never returns fails; goodbyes release at once) and a real encrypted UDP run where a client frozen for 16 s rejoined as the same client.
 
 **Risks / revisit triggers.** Anyone holding the token can take the character over (it is a bearer secret; with `--insecure` it travels in clear). Held characters are frozen in place and can be hit or pushed while their owner is away; games can react to `client_dropped`. No persistence across server restarts. Revisit when player identities arrive (bind tokens to accounts).
 
@@ -330,7 +330,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** (1). `gameplay::register_state_probe(name, fn)`; the script host probes started instances' own primitive fields (`_`-prefixed fields are private), physics probes velocities, spin and grounded state; values are rounded to 1e-4 and sorted with the other lines. Capture format version 2 marks probe-aware digests; version-1 captures keep transform-only digests so recorded regression suites stay valid.
 
-**Evidence.** STATUS Slice 29: a script-only divergence that moves nothing fails with "Keeper: script.score 11 expected 10" (and is missed by a version-1 capture of the same run); all four templates record and replay clean with probes; version-1 captures from the previous build still verify.
+**Evidence.** A script-only divergence that moves nothing fails with "Keeper: script.score 11 expected 10" (and is missed by a version-1 capture of the same run); all four templates record and replay clean with probes; version-1 captures from the previous build still verify.
 
 **Risks / revisit triggers.** Any newly probed value can make older version-2 captures of a changed game fail; deliberate. Scripts that keep caches or debug counters in public fields make replays fail on them, rename to `_field`. Revisit (bump the format) when adding probes for joints, animation or UI, and if probe cost shows up in profiles of large scenes.
 
@@ -341,7 +341,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** (1). Counters live in the session (cheap integer adds in the snapshot and variable loops) and are exposed as plain structs (`ReplicationInfo`, `ClientDiagnostics`) so other tools (CLI, future profilers) can use them. Editor hosting always uses real encrypted UDP so external clients can join with the shown key; recording stays offline so captures remain deterministic.
 
-**Evidence.** STATUS Slice 30: an in-process client joins the editor-hosted session over UDP with the pinned key and appears in the clients and replication tables with the right owner and traffic.
+**Evidence.** An in-process client joins the editor-hosted session over UDP with the pinned key and appears in the clients and replication tables with the right owner and traffic.
 
 **Risks / revisit triggers.** The editor process now also carries server load; heavy sessions should use `gamut serve`. Revisit when adding multi-client play mode (several clients in one editor) and when sessions exceed a few thousand replicated entities (table virtualisation, sampling).
 
@@ -352,18 +352,18 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** (1), capped at 3 clients. The viewed peer gets the keyboard and the panels; the rest idle. Nothing is shared between peers except assets on disk and the job system.
 
-**Evidence.** STATUS Slice 31: two in-editor clients join with key and password; driving one moves only its character on the server, its prediction and the other client's remote copy.
+**Evidence.** Two in-editor clients join with key and password; driving one moves only its character on the server, its prediction and the other client's remote copy.
 
 **Risks / revisit triggers.** Simulation cost scales with peers; heavy projects should test with `gamut run --connect`. Revisit for split-screen viewing, bots driving idle peers, or more than 3 clients.
 
 ## ADR-0034: Material assets as small JSON files referencing textures by UUID (accepted 2026-11-17)
 **Problem.** Mesh renderers only had a colour, metallic and roughness; a game could not put a texture on a primitive, tile a floor texture or share one look across many objects without importing a glTF per surface.
 
-**Candidates.** (1) A `.vmat` JSON asset (PBR factors, four texture slots by asset UUID, UV scale/offset, filter, alpha cutoff, unlit, double sided) used from source like prefabs and referenced from `MeshRenderer`. (2) Inline material fields on `MeshRenderer`, no sharing, every entity edited separately. (3) A cooked binary material format, consistent with textures/models, but materials are tiny, hand-editable and change often; cooking adds a step without a size or speed benefit. (4) A material graph, the long-term direction (ROADMAP Phase 11), but it needs a shader compiler at import time first.
+**Candidates.** (1) A `.vmat` JSON asset (PBR factors, four texture slots by asset UUID, UV scale/offset, filter, alpha cutoff, unlit, double sided) used from source like prefabs and referenced from `MeshRenderer`. (2) Inline material fields on `MeshRenderer`, no sharing, every entity edited separately. (3) A cooked binary material format, consistent with textures/models, but materials are tiny, hand-editable and change often; cooking adds a step without a size or speed benefit. (4) A material graph, the long-term direction, but it needs a shader compiler at import time first.
 
 **Decision.** (1). Texture references are UUIDs so renames keep working; type errors in the file are reported (not silently defaulted) while missing keys keep defaults. The material replaces the mesh's own material; `MeshRenderer.base_color` stays a per-entity tint. The GPU asset cache memoizes results including failures, so a broken file is read once; broken or missing materials fall back to the component's own look and count as missing assets. UV scale/offset follow KHR_texture_transform's order (scale, then translate). Files are saved with 6 significant digits so hand-typed values stay readable.
 
-**Evidence.** STATUS Slice 33: tiling 8× multiplies on-screen checker transitions; hot reload swaps an edited material without a restart; broken JSON and unknown UUIDs keep drawing; export and `gamut check` reject bad references.
+**Evidence.** Tiling 8× multiplies on-screen checker transitions; hot reload swaps an edited material without a restart; broken JSON and unknown UUIDs keep drawing; export and `gamut check` reject bad references.
 
 **Risks / revisit triggers.** No material inheritance/instances yet; shader variants are fixed to the built-in PBR shader. Revisit when project shaders or a material graph land (the file gains a `shader` field and parameters), or if material count makes per-file loading slow.
 
@@ -374,7 +374,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** (1). The `Surface`/`SurfaceInput` structs in `pbr.frag` are a stable contract; the surface runs after texture sampling and before lighting. Shaders cannot add resources, they get four per-material `vec4` parameters (`Material` UBO `custom[4]`) and time, which keeps the pipeline layout identical to the built-in shader so SDL_GPU resource counts never change. Compilation happens in `GpuAssetCache` (results and failures cached; errors fall back to built-in PBR), `gamut check`/export compile every shader so broken shaders never ship, and hot reload recompiles. glslang 16.6.0 (released 2026-09-10, https://github.com/KhronosGroup/glslang/releases/tag/16.6.0) and SPIRV-Cross vulkan-sdk-1.4.363.0 are fetched by CMake with pinned hashes; glslang is built without HLSL, optimizer, tools or tests. MSL is generated only on Metal devices.
 
-**Evidence.** STATUS Slice 36: params and time change on-screen pixels; a compile error falls back and recovers through hot reload; error messages carry the `.vshader` line number; the 3D template's glowing cube works in `gamut run`, the editor and an exported game.
+**Evidence.** Params and time change on-screen pixels; a compile error falls back and recovers through hot reload; error messages carry the `.vshader` line number; the 3D template's glowing cube works in `gamut run`, the editor and an exported game.
 
 **Risks / revisit triggers.** glslang adds build time and binary size; first use compiles on the render thread. No D3D12 DXIL path (Vulkan is used on Windows). Revisit for a shader cache on disk/in packs, async compilation, vertex/sprite/post-process hooks, extra textures per shader, or a material graph that emits surface code.
 ## ADR-0037: Packed vertex colour in Vertex3D; fog and coverage in the forward PBR shader (accepted 2026-11-17)
@@ -384,7 +384,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** (1). RGB is stored sRGB-encoded (glTF COLOR_0 linear values are encoded on import) and decoded in the vertex shader; alpha is linear and either opacity or, per material, a coverage mask. Fog is applied in the forward pass after lighting; coverage blends albedo/roughness on faces whose normal.y exceeds a threshold.
 
-**Evidence.** STATUS Slice 35.1 GPU probes.
+**Evidence.** The tests.1 GPU probes.
 
 **Risks / revisit triggers.** 4 extra bytes per vertex for all meshes; revisit if vertex bandwidth matters on mobile. Height fog and sky fog are not done.
 
@@ -395,7 +395,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
 
 **Decision.** (1). Every field can be overridden; presence of a key is the override (so `null` textures override to none). Resolution happens in `AssetDatabase::resolve_material`, which the renderer cache, export and `check` share; chains are capped at 16 levels and cycles are errors. Because surface shaders read their values from material parameters, instances also vary shader looks without new shaders.
 
-**Evidence.** STATUS Slice 37: three-level inheritance, propagation of parent edits through hot reload, rejected cycles/missing parents, and the editor's inherited/override markers.
+**Evidence.** Three-level inheritance, propagation of parent edits through hot reload, rejected cycles/missing parents, and the editor's inherited/override markers.
 
 **Risks / revisit triggers.** Resolution reads each file in the chain per cache miss (cheap for small chains). Revisit if parents need to lock fields, if run-time instances from scripts are needed, or if load times grow with deep chains (cache resolved parents).
 
@@ -519,7 +519,7 @@ Selected: Apache-2.0 for original Gamut code. Third-party components retain thei
   - Index memory grows by about the sum of the level sizes (under 1x); the cooked format moves to v6 and the model importer to v5, so caches re-import once.
   - Switches pop (no cross-fade or dithering yet); the 1 px default keeps this below visibility on tests.
   - GPU-driven culling and indirect draws are a separate step (SDL_GPU has indirect draws, but no draw count buffer), as are occlusion culling and clustered LOD.
-- Addendum (2026-11-18, roadmap 6b H1): shadow passes keep the main-camera level (as Godot and Unreal do by default) and add `RenderSettings::shadow_lod_bias` (0..3; Low 1, other tiers 0): directional cascades and local shadow tiles draw `lod + bias`, clamped per mesh, batched by that level; `force_lod` ignores the bias. Independent per-cascade selection from shadow texel density was rejected for now because the shadow silhouette could diverge from the lit surface. `SceneStats::shadow_triangles` and the `frame.shadow_triangles` profile counter report the shadow-pass cost. Evidence: docs/audits/CAMERA_RESPONSIVE_LOD.md.
+- Addendum (2026-11-18, roadmap 6b H1): shadow passes keep the main-camera level (as Godot and Unreal do by default) and add `RenderSettings::shadow_lod_bias` (0..3; Low 1, other tiers 0): directional cascades and local shadow tiles draw `lod + bias`, clamped per mesh, batched by that level; `force_lod` ignores the bias. Independent per-cascade selection from shadow texel density was rejected for now because the shadow silhouette could diverge from the lit surface. `SceneStats::shadow_triangles` and the `frame.shadow_triangles` profile counter report the shadow-pass cost.
 
 ### ADR-0050: Optional packed HDR colour (R11G11B10F) for bandwidth-bound GPUs
 - Status: Accepted (Slice 55)
@@ -764,7 +764,7 @@ Date/status; problem/constraints; candidates; exact versions and primary sources
 ### ADR-0072: In-process crash reports and local diagnostics bundles
 
 - Status: Accepted (2026-11-18)
-- Context: players and developers need crash reports, symbol handling, diagnostics bundles and explicit privacy controls; the competitor benchmark (docs/audits/COMPETITOR_BENCHMARK.md) puts it first among unblocked gaps. Before this, `install_crash_handlers` only printed a line on a fatal signal. Alternatives: (a) Crashpad or Breakpad: out-of-process handler and minidumps, the most robust capture (the handler survives a corrupted process) but a large dependency with its own build, a separate handler executable to ship per platform and minidump tooling to read results; (b) Sentry Native or a similar SDK: Crashpad plus an upload service, which means sending users' data to a third party by default; (c) an in-process handler that writes a plain-text report with module+offset frames and the last log lines, like Godot's backtrace-on-crash and Unity's local crash folder, plus a separate offline symbolizer.
+- Context: players and developers need crash reports, symbol handling, diagnostics bundles and explicit privacy controls; the competitor benchmark put it first among unblocked gaps. Before this, `install_crash_handlers` only printed a line on a fatal signal. Alternatives: (a) Crashpad or Breakpad: out-of-process handler and minidumps, the most robust capture (the handler survives a corrupted process) but a large dependency with its own build, a separate handler executable to ship per platform and minidump tooling to read results; (b) Sentry Native or a similar SDK: Crashpad plus an upload service, which means sending users' data to a third party by default; (c) an in-process handler that writes a plain-text report with module+offset frames and the last log lines, like Godot's backtrace-on-crash and Unity's local crash folder, plus a separate offline symbolizer.
 - Decision: (c). `crash::Session` (gamut/core/crash.hpp) installs SIGSEGV/SIGABRT/SIGFPE/SIGILL/SIGBUS handlers on an alternate stack (Windows: an unhandled-exception filter and CRT signals), a `std::terminate` handler, a 64-line breadcrumb log sink and a per-session log file flushed per line; reports are formatted into static buffers and written with `open`/`write` in the handler, frames carry module path + offset and, on Linux, the module's GNU build-id. A `sessions/<app>-<pid>.running` marker left by a dead process tells the next start the previous session ended unexpectedly. `player::create_diagnostics_bundle` (gamut/player/diagnostics.hpp) zips crash reports, recent logs, system facts, `gamut.project` and `gamut check` results with a README and manifest, replacing the home folder, user name and project path by default; `gamut diagnose` exposes it and the editor can call the same function. `tools/crash/symbolize.py` resolves frames offline with llvm-symbolizer/addr2line and refuses symbol files whose build-id differs. ZIP output is a small stored-only writer (gamut/core/zip.hpp) rather than a new compression dependency. Nothing is ever uploaded.
 - Evidence: `gamut_core_tests` "crash: ..." (report format, listing, stale markers, pruning) and "zip: ..." (CRC-32 check value, round trip, unsafe names, corruption); `gamut_export_tests` "diagnostics: ..." (contents, limits, redaction, opt-outs, unopenable project); `gamut_cli_diagnostics` (real SIGSEGV, uncaught exception and failed `GAMUT_VERIFY` in child processes each leave a report with frames; `gamut diagnose` bundles them and the zip extracts with `cmake -E tar`). Symbolizer checked by hand against a `-g` test program, a split `.debug` file and a deliberately mismatched one (docs/STATUS.md).
 - Consequences: an in-process handler is best effort: heap corruption or a smashed stack can stop it from writing; there are no minidumps (no register or memory state), no symbols uploaded or served, and no automatic upload or crash aggregation. Windows and macOS handlers compile in CI but have not been run against a real crash locally; Android reports have no frames. A future out-of-process handler (Crashpad) can write next to these reports without changing the bundle format.
@@ -1065,7 +1065,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 ## ADR-0141: Texture mip bias for temporal upscaling; Arm ASR evaluation
 
 - Status: Accepted (2026-11-20)
-- Context: ROADMAP Priority 0 asked for Arm ASR (Accuracy Super Resolution) to be evaluated against the built-in TAA upscaler (ADR-0057/0058) for mobile. [Arm ASR](https://github.com/arm/accuracy-super-resolution-generic-library) is MIT licensed, derived from AMD FSR2 2.2.2, and runs its passes mostly as fragment shaders for mobile GPUs. Arm publishes 3.6 ms on a Mali-G715 and 2.2 ms on a Mali-G720 at 2400x1080 Balanced (2x).
+- Context: The plan called for Arm ASR (Accuracy Super Resolution) to be evaluated against the built-in TAA upscaler (ADR-0057/0058) for mobile. [Arm ASR](https://github.com/arm/accuracy-super-resolution-generic-library) is MIT licensed, derived from AMD FSR2 2.2.2, and runs its passes mostly as fragment shaders for mobile GPUs. Arm publishes 3.6 ms on a Mali-G715 and 2.2 ms on a Mali-G720 at 2400x1080 Balanced (2x).
 - Evaluation of ASR:
   - Quick integration (the library's Vulkan backend) needs a native `VkDevice`, command buffer and `VkImage` handles. SDL_GPU does not expose these, so it is blocked.
   - Tight integration (an `FfxmInterface` written over the Gamut RHI) is blocked as-is. ASR's GLSL uses separate `texture2D` and `sampler` objects, while SDL_GPU needs combined samplers in set 2 and uniforms in set 3. The accumulate pass writes the UAV `rw_new_locks`, and reconstruct-previous-depth does an `imageAtomic` on `rw_reconstructed_previous_nearest_depth` from the fragment stage. SDL_GPU graphics-stage storage textures are read-only. A port would need compute wrappers for those passes plus binding remapping (spirv-cross or glslang binding shifts).
@@ -1093,7 +1093,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 ## ADR-0140: Photoreal reference scene from CC0 scanned materials
 
 - Status: Accepted (2026-11-20)
-- Context: the three reference scenes (ADR-0104/0105) use flat-coloured primitives, so the goldens never exercised textured PBR: sRGB colour decoding, tangent-space normal maps, roughness and metalness from textures, mip filtering of high-frequency detail under TAA, or the material occlusion added in ADR-0139. ROADMAP Priority 0 asks for a photoreal reference to judge perceptual equivalence across tiers. Real-time engines judge this with scanned PBR sets; ambientCG publishes photo-scanned materials under CC0 1.0 ("You can include the raw files in your project", [ambientCG license](https://docs.ambientcg.com/license/)), with separate colour, OpenGL normal, roughness, metalness and ambient-occlusion maps.
+- Context: the three reference scenes (ADR-0104/0105) use flat-coloured primitives, so the goldens never exercised textured PBR: sRGB colour decoding, tangent-space normal maps, roughness and metalness from textures, mip filtering of high-frequency detail under TAA, or the material occlusion added in ADR-0139. The plan called for a photoreal reference to judge perceptual equivalence across tiers. Real-time engines judge this with scanned PBR sets; ambientCG publishes photo-scanned materials under CC0 1.0 ("You can include the raw files in your project", [ambientCG license](https://docs.ambientcg.com/license/)), with separate colour, OpenGL normal, roughness, metalness and ambient-occlusion maps.
 - Decision: `samples/reference_scenes/tools/fetch_cc0_materials.py` downloads five ambientCG sets (PavingStones138, Bricks090, WoodFloor051, Metal049A, Rock030), resizes them to 512 x 512 and writes colour (sRGB), normal and ORM JPEGs (R = AO, G = roughness, B = metalness; 4:4:4 chroma so the packed channels do not bleed), 1.5 MB in total; the committed files are its output. `generate_reference.py` writes their `.meta` (linear for normal and ORM), five `.vmat` files with `occlusion_strength = 1` and per-surface uv tiling, and `scenes/photoreal.vscene`: a low-sun courtyard (physical sky, light fog) with paving, a brick wall, a wooden deck and crate, two rock boulders, a polished metal sphere and a slowly rotating rock cube. `tests/cli/reference_scenes.cmake` runs it like the other scenes (golden FLIP limits, FP16 against the FP32 golden, low-vs-ultra logged) and requires `sun_shadows`, `ssao`, `taa` and `bloom` to be active.
 - Alternatives: Poly Haven textures (also CC0, but larger downloads and fewer packed AO maps); a glTF scene such as Khronos's Sponza (licensed CC-BY, needs attribution, and 50+ MB); full-resolution 1K or 2K maps (more detail than a 320 x 180 golden can show, and several times the repository size).
 - Consequences: the goldens now cover textured PBR. Measured on lavapipe at 320 x 180: golden FLIP 0 on the same driver, FP16 FLIP 0.0040 (inside the 0.005 limit), low-vs-ultra FLIP 0.068; rendering the same scene with `occlusion_strength = 0` gives mean FLIP 0.0515 against the golden, so a regression that loses the ORM occlusion fails the test. The scene uses procedural primitives (cube faces map the full texture, so only the camera-facing faces are tiled correctly) and is not a high-end capture: as with the other goldens, a hardware-GPU reference is still to be recorded.
@@ -1176,13 +1176,13 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 - Context: phones ran at `rendering.mobile_quality` (Medium by default) whatever the GPU, so a Mali-G52 got the same work as an Adreno 750. Unity ships per-platform quality levels that games pick from by device; Unreal uses device profiles matched on the GPU family (`Android_Mali_G7x`, `Android_Adreno6xx`, ...). Without that, "runs on anything" means tuning for the weakest phone everywhere.
 - Decision: `gamut/render/device_class.hpp`. `classify_device(DeviceProfile{gpu name, mobile, RAM, compute}, fallback)` matches the GPU family in the driver's device name and maps generations to tiers: Mali T-series, G31-G68 and G3xx Low, G71-G78 and G6xx Medium, G7xx/G9xx/Immortalis High; Adreno below 620 Low, 620-649 and 710/720 Medium, 650-699, 730+ and 8xx High; PowerVR Low; Xclipse and Apple High; Intel integrated at most Medium; software rasterizers (llvmpipe, SwiftShader, WARP) Low; anything else keeps the fallback. RAM and compute only lower it: phones under 3 GB Low, under 5 GB at most Medium; desktops under 4 GB at most Medium; no compute shaders at most Medium. `rendering.quality` and `rendering.mobile_quality` accept `"auto"`, which is now the phone default (Medium when the GPU is unknown; desktop projects keep their explicit tier, High when "auto" meets an unknown GPU). `gamut run --quality auto` and the player log print the decision ("Mali-G52: entry-level GPU").
 - Alternatives: a startup GPU benchmark (accurate, but costs seconds on every launch and is noisy on thermally throttled phones; may be added later as a refinement); a downloaded device database like Android's Performance Tuner or Unreal's device profiles (needs a service and upkeep); RAM-only rules (misses the large GPU spread at equal RAM).
-- Consequences: projects that never set `mobile_quality` now start low-end phones at Low and flagships at High instead of Medium everywhere. The table is a heuristic from public GPU generations, not measurements; it has not been checked on real phones yet (ROADMAP hardware proof).
+- Consequences: projects that never set `mobile_quality` now start low-end phones at Low and flagships at High instead of Medium everywhere. The table is a heuristic from public GPU generations, not measurements; it has not been checked on real phones yet.
 - Amended 2026-11-20: Arm's 5th-generation names ("Mali-G1-Ultra MC12" in the Dimensity 9500, "Mali-G1-Premium", "Mali-G1-Pro"; https://www.arm.com/products/silicon-ip-multimedia) parsed as "G1" and fell to Low; Ultra and Premium now map to High and Pro to Medium. Mesa PanVK reports the flagship parts as "Immortalis-G925 MC12" without "Mali-" (Arm's own driver says "Mali-G720-Immortalis MC12"), which was unrecognised and fell back to the project default; it now maps to High. Both are covered in `gamut_render_tests` "device class: phone GPU families map to tiers".
 
 ## ADR-0126: Packed HDR scene colour by default on phones and the Low/Medium tiers
 
 - Status: Accepted (2026-11-20)
-- Context: ADR-0050 added `SceneRendererOptions::compact_hdr` (R11G11B10F scene colour, bloom chain and TAA history: 4 bytes per pixel instead of 8) but nothing turned it on, so every phone paid RGBA16F bandwidth (audit finding A5, docs/audits/PHOTOREAL_LOW_END_AUDIT.md). Unreal's mobile renderer and Godot's Mobile renderer both default to packed or 10-bit colour targets on phones for the same reason.
+- Context: ADR-0050 added `SceneRendererOptions::compact_hdr` (R11G11B10F scene colour, bloom chain and TAA history: 4 bytes per pixel instead of 8) but nothing turned it on, so every phone paid RGBA16F bandwidth. Unreal's mobile renderer and Godot's Mobile renderer both default to packed or 10-bit colour targets on phones for the same reason.
 - Decision: the player creates its renderer with `compact_hdr = player::compact_hdr_by_default(tier, mobile)`: on for any phone and for the Low and Medium tiers on every platform, off for High and Ultra on desktop. `PlayerOptions::compact_hdr` and `gamut run --hdr compact|full|auto` override it. The choice is fixed for the run because the pipelines are built for the format; devices that cannot render to R11G11B10F fall back to RGBA16F. The render path report gains an `hdr_precision` feature (Active at RGBA16F; Reduced, reason `setting`, at R11G11B10F), and `gamut run` prints `hdr: <format>`.
 - Rest of the roadmap item: the depth pre-pass already runs only for SSAO, occlusion culling or an explicit `depth_prepass` (Low and Medium have none; covered by `gpu quality: tiers schedule the expected passes`). Folding FXAA into the tonemap pass was rejected: FXAA needs the tonemapped neighbourhood, so a folded pass would tonemap 5-9 HDR taps per pixel (more ALU and more HDR reads than the separate RGBA8 pass it saves).
 - Consequences: Low/Medium and phone frames move half the colour bytes through the HDR chain. Mantissas drop to 6/6/5 bits, which stays within about one 8-bit level on average after tonemapping (GPU test below). Studio and the editor viewport keep RGBA16F; High/Ultra desktop output is unchanged.
@@ -1208,7 +1208,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 ## ADR-0122: Baked lightmaps v1 (renderer and baker)
 
 - Status: Accepted (2026-11-20)
-- Context: the photoreal-on-low-end track (docs/audits/PHOTOREAL_LOW_END_AUDIT.md) needs global illumination that costs one texture fetch on a phone. Unreal's mobile renderer does not run Lumen and relies on precomputed lightmaps ([Lumen technical details](https://dev.epicgames.com/documentation/unreal-engine/lumen-technical-details-in-unreal-engine), [mobile performance guidelines](https://docs.unrealengine.com/5.1/en-US/performance-guidelines-for-mobile-devices-in-unreal-engine/)); Unity ships baked lightmaps in several encodings for the same reason ([lightmap data](https://docs.unity.com/en-us/engine/6000.6/manual/lighting-overview/direct-and-indirect-lighting/lightmap-data/lightmaps-technical-information)). Lightmaps need a second, non-overlapping UV set; xatlas (MIT) generates one ([xatlas](https://github.com/jpcy/xatlas)).
+- Context: the photoreal-on-low-end track needs global illumination that costs one texture fetch on a phone. Unreal's mobile renderer does not run Lumen and relies on precomputed lightmaps ([Lumen technical details](https://dev.epicgames.com/documentation/unreal-engine/lumen-technical-details-in-unreal-engine), [mobile performance guidelines](https://docs.unrealengine.com/5.1/en-US/performance-guidelines-for-mobile-devices-in-unreal-engine/)); Unity ships baked lightmaps in several encodings for the same reason ([lightmap data](https://docs.unity.com/en-us/engine/6000.6/manual/lighting-overview/direct-and-indirect-lighting/lightmap-data/lightmaps-technical-information)). Lightmaps need a second, non-overlapping UV set; xatlas (MIT) generates one ([xatlas](https://github.com/jpcy/xatlas)).
 - Decision: `gamut/render/lightmap.hpp`. `unwrap_lightmaps` packs every receiving instance into one xatlas atlas (texel density `texels_per_unit`, automatically lowered until the atlas fits `max_atlas_size`, `padding` texels between charts; xatlas built single-threaded). `bake_lightmaps` path-traces each texel on the CPU (binned-SAH BVH over all instances, Möller, Trumbore, cosine-weighted hemisphere with R2 low-discrepancy sequences, `bounces` diffuse bounces, sun/point/spot lights with shadow rays, an analytic sky identical to `pbr.frag`'s `environment(dir, 0)` or a callback) on the job system, and stores irradiance divided by pi so the shader multiplies by albedo directly. By default only indirect light is baked (`include_direct = false`): real-time lights and shadows still draw direct light, so baked and dynamic lighting do not double count. Texels whose hemisphere rays hit more than 25 % back faces are inside geometry and rejected (leak prevention), then filled. A variance-guided à-trous filter (normal, position and luminance-variance stops, three passes) removes noise without blurring contact shadows; dilation fills `dilation` texels around charts. The atlas is RGBA16F without mips (alpha = coverage/occlusion). `encode_/decode_lightmap_file` store the atlas and per-mesh UV sets with mesh fingerprints (`GAMUTLM` v1, bounds-checked). On the GPU, `create_lightmapped_mesh` adds the UV set as vertex buffer slot 3; `mesh_lightmap.vert` passes it at location 14 to `pbr.frag`, which samples `u_lightmap` (set 2 binding 10) and replaces ambient irradiance with it and scales specular occlusion by the baked occlusion. `Environment::lightmap` turns it on; meshes without a lightmap UV set render as before.
 - Alternatives: GPU baking (faster, but needs ray queries or compute BVH traversal that SDL_GPU does not expose; the CPU baker runs everywhere, including CI); light probes only (no contact shadows on static geometry); RGBM/dLDR 8-bit encoding (smaller; planned for v2 together with ASTC); per-mesh atlases (more textures and draw-state changes).
 - Consequences: static scenes get bounce light and contact darkening for one texture fetch per pixel. v1 bakes LOD0 only, ignores skinned meshes, stores non-directional irradiance (normal maps get no baked direction), has no shadowmask, no RGBM/ASTC encoding and no light probes for dynamic objects, and is not wired into scenes yet (next step: per-scene `.vlightmap`, `gamut bake-lighting`).
@@ -1363,7 +1363,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ## ADR-0103: Rendering-path diagnostics with reason codes (accepted 2026-11-19)
 
-**Context.** The first step towards perceptual-equivalence rendering (ROADMAP, Direction) is reason codes and output-quality metadata for the existing LOD, culling, render scale, shadows and effects, with explicit "unavailable" states for costs the platform does not expose. `SceneStats` counted work but did not say why a feature was missing: SSAO off because of the tier, a setting override, AO intensity 0 in the environment, or a missing depth pre-pass all looked the same. Once `gamut compare` (ADR-0102) reports a difference, the next question is which decision caused it.
+**Context.** The first step towards perceptual-equivalence rendering is reason codes and output-quality metadata for the existing LOD, culling, render scale, shadows and effects, with explicit "unavailable" states for costs the platform does not expose. `SceneStats` counted work but did not say why a feature was missing: SSAO off because of the tier, a setting override, AO intensity 0 in the environment, or a missing depth pre-pass all looked the same. Once `gamut compare` (ADR-0102) reports a difference, the next question is which decision caused it.
 
 **Decision.**
 - `gamut/render/render_path.hpp`: `RenderPathFacts` (what the renderer saw and decided, filled in `SceneRenderer::render` at the existing decision points, no new policy) and the pure `describe_render_path(settings, facts)` producing a `RenderPathReport`: 18 features (render scale, TAA, temporal/spatial upscale, FXAA, sun shadows, local lights, local shadows, irradiance volume, SSAO, bloom, auto exposure, volumetric fog, LODs, occlusion culling, instancing, motion vectors), each `active`, `reduced` or `off` with a reason (`quality_tier`, `setting`, `scene`, `not_needed`, `replaced`, `requires`, `capture_mode`, `unsupported`, `budget`, `no_history`) and a detail with the output quality (cascades and resolution, SSAO samples and resolution, froxel grid, LOD error, lights kept of visible, atlas tiles).
@@ -1395,7 +1395,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ## ADR-0101: Editor safe mode after unfinished project openings (accepted 2026-11-19)
 
-**Context.** ROADMAP 6l asks for a safe mode that opens a project after repeated startup failures without running editor scripts or restoring a known-bad workspace or scene. Before this, a project whose startup scene, scripts, assets or autosave crashed the Studio crashed it again on every opening; the only way out was editing files by hand. Godot's recovery mode is the reference: when the editor crashes while opening a project it offers to reopen it in recovery mode, which disables tool scripts, editor plugins, GDExtension addons, automatic scene restoring and running the project, and it can also be started with `--recovery-mode`.
+**Context.** The plan called for a safe mode that opens a project after repeated startup failures without running editor scripts or restoring a known-bad workspace or scene. Before this, a project whose startup scene, scripts, assets or autosave crashed the Studio crashed it again on every opening; the only way out was editing files by hand. Godot's recovery mode is the reference: when the editor crashes while opening a project it offers to reopen it in recovery mode, which disables tool scripts, editor plugins, GDExtension addons, automatic scene restoring and running the project, and it can also be started with `--recovery-mode`.
 
 **Decision.**
 - Detection: every `Editor::open_project` writes `<project>/.gamut/editor_startup.json` with the number of openings in a row that did not finish (`unfinished`, atomic write). The record is removed after `EditorOptions::startup_frames` frames (120, about 2 s), when the project closes or when the Studio quits normally; a crash, hang or kill leaves it. A torn record counts as one. When the count reaches `safe_mode_after` (2; 0 = never) the project opens in safe mode. The count is per project, so one broken project does not affect others, and the safe opening is recorded too, so a project that still crashes in safe mode stays in it.
@@ -1411,7 +1411,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ## ADR-0100: Versioned format migrators, per-component versions and `gamut migrate` (accepted 2026-11-19)
 
-**Context.** Every Gamut document carried a `version` field, but readers only compared it with the build's version: an older file could never be upgraded, a renamed component became an unknown component, and a field change inside a component had nowhere to go. ROADMAP 6l asks for explicit versioned migrators with tests for migration, backup, unknown-field preservation and malformed input. Shipped engines version data at two levels: Unreal stores a custom version per system in each package (`FCustomVersionContainer`, `FCustomVersion`) so each serializer upgrades its own data, and Unity keeps renamed fields and types readable with `FormerlySerializedAs` and `MovedFrom`.
+**Context.** Every Gamut document carried a `version` field, but readers only compared it with the build's version: an older file could never be upgraded, a renamed component became an unknown component, and a field change inside a component had nowhere to go. The plan called for explicit versioned migrators with tests for migration, backup, unknown-field preservation and malformed input. Shipped engines version data at two levels: Unreal stores a custom version per system in each package (`FCustomVersionContainer`, `FCustomVersion`) so each serializer upgrades its own data, and Unity keeps renamed fields and types readable with `FormerlySerializedAs` and `MovedFrom`.
 
 **Decision.**
 - `gamut/core/migration.hpp`: a `migration::Format` is a name, a current version and a chain of `Step{from, summary, apply}` (one step per version). `upgrade(doc)` reads `version` (missing, non-integer or zero is a ParseError; newer than the build is VersionMismatch, "written by a newer Gamut; this build reads versions 1 to N"), runs the steps in order on a copy and replaces the caller's document only when every step succeeded, so a failed migration changes nothing. It returns a `Report` (from, to, the steps applied). Chains with a gap are rejected when built.
@@ -1554,7 +1554,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0147: Depth-based disocclusion in the TAA and temporal upscaling resolves
 
-- Status: Accepted (2026-11-20). Extends ADR-0055 (temporal upscaling), ADR-0142 and ADR-0143 (reactive mask); ROADMAP "ASR/FSR2 ideas" item.
+- Status: Accepted (2026-11-20). Extends ADR-0055 (temporal upscaling), ADR-0142 and ADR-0143 (reactive mask).
 - Context: both resolves reject stale history only through the YCoCg neighbourhood clip. Where a surface is uncovered (camera or an occluder moved) and the occluder's colour lies inside the uncovered background's colour range (a checker, foliage, a brick wall), the clip keeps the occluder's history and it ghosts for many frames. FSR2 solves this with a depth clip: it reconstructs the previous frame's depth by scattering this frame's depth through the motion vectors with atomics, then compares it to the current depth with a separation tolerance scaled by view width, field of view and depth ([FSR2 manual](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-temporal/); tolerance form quoted from `ffx_fsr2_depth_clip.h` in [this survey](https://github.com/DennisSmolek/ssgiDev/blob/main/research/sources/temporal/02-disocclusion-history-rejection.md)). The scatter needs compute and atomics, which the GLES backend (ADR-0144) does not have.
 - Decision: a gather form that runs in the existing fragment resolves on every backend. The resolve writes a second colour target, the linear view depth of the pixel's own (undilated) depth, into a ping-ponged R16F (else R32F) depth history at history resolution; the linear-depth coefficients are set every frame, also before a history exists, so frame one compares against a valid depth. Next frame it takes the current closest depth through the camera reprojection into the previous view (the depth that surface had then, for static geometry; the far plane maps to itself, because through the inverted matrices `1 / (a d + b)` with `a d + b` near zero loses its precision and flagged the sky), and reads the farthest of the 3x3 depth-history texels around the reprojected uv. If that farthest texel is nearer than the reprojected depth by more than the tolerance, the surface was hidden last frame and the factor is `1 - (tolerance / separation)^2`; the current-frame weight becomes `mix(alpha, 1, factor * taa_disocclusion)` (a full reset; a smaller clip box or a partial weight measured worse). Tolerance per unit depth: FSR2's `Ksep * Kfov * half_width` (Ksep 1.37e-5, Kfov = |corner| / |centre| of the view, half the history width in pixels), floored at 0.5 % for R16F storage and depth-buffer precision. The farthest of a 3x3 footprint and the undilated stored depth came from measurement: a dilated history or a 2x2 bilinear vote flagged sphere silhouettes, contact points and thin posts in the static reference scenes, whose depth edge moves up to a pixel with the jitter. Pixels with object motion are left to the colour clip, because the camera-only reprojected depth is wrong for surfaces that moved along the view axis (a receding object would read as disoccluded). `RenderSettings::taa_disocclusion` (0..1, default 1) turns it down or off; `SceneRenderStats::taa_disocclusion` reports it; without a float colour target (R16F or R32F) it is off.
 - Alternatives: FSR2's scatter (compute + atomics, not on GLES, two more passes); comparing the current depth with last frame's depth at the same uv without reprojecting it, which [pmndrs/upscaler measured](https://github.com/pmndrs/upscaler/blob/main/CLAUDE.md) as disoccluding most of a wall during a dolly; colour-only rejection (status quo).
@@ -1562,7 +1562,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0148: Thin-feature locks in the TAA and temporal upscaling resolves
 
-- Status: Accepted (2026-11-20). Extends ADR-0147 (depth-history target), ADR-0055, ADR-0142, ADR-0143; ROADMAP "ASR/FSR2 ideas" item.
+- Status: Accepted (2026-11-20). Extends ADR-0147 (depth-history target), ADR-0055, ADR-0142, ADR-0143.
 - Context: wires, cables, fences and distant railings narrower than a pixel are hit by only some of the jitter phases. In the others the current 3x3 neighbourhood holds only the background, the YCoCg clip moves the history to it, and the feature breaks into flickering dashes. Measured before this change (new `gpu: taa keeps sub-pixel wires` case, dark wires 0.17 to 0.5 output pixels wide on white, against an 8x8 supersampled ground truth): the wires keep 11.5 of their true 68.2 darkness at native resolution and 3.9 when upscaling from half resolution. FSR2 handles this with locks: a pixel whose luminance is a ridge in its 3x3 neighbourhood (brighter or darker than every dissimilar neighbour, and no 2x2 quadrant through it uniformly similar, so edges are excluded) gets a lock with a lifetime of one jitter period; a locked pixel blends its history towards the unclipped value ([FSR2 manual](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-temporal/), `ComputeThinFeatureConfidence` in `ffx_fsr2_lock.h`). Unreal 5.6 and 5.7 added TSR thin-geometry detection for the same artefact: detected lines relax the history clamp ([Epic](https://dev.epicgames.com/documentation/unreal-engine/thin-geometry-detection-with-temporal-super-resolution)).
 - Decision: locks in the existing fragment resolves, stored in the green channel of the ADR-0147 depth history, which becomes RG16F (else RG32F). The ridge test is FSR2's (similarity ratio 1.05, the four quadrant masks) on the luminance-weighted luma of the current 3x3 render-texel neighbourhood that the resolve already reads. A ridge sets the lifetime to 1; otherwise the lock reprojected from last frame (nearest texel at the reprojected uv) loses 1/8 per frame. FSR2 uses one jitter period, but the upscaler's 32-frame period at half resolution held a vanished wire for 10+ frames (ghost darkness 23 of 255). Disocclusion (ADR-0147), the reactive mask (ADR-0143) and object motion clear it; with object motion the unclipped history trailed the moving comb in the motion-vector test. The clipped history moves back towards the unclipped one by `saturate(4 * lifetime) * taa_thin_features * (1 - disocclusion)`. `RenderSettings::taa_thin_features` (0..1, default 1) turns it down or off; `SceneRenderStats::taa_thin_features` reports it. Fragment-only, so it also runs on GLES.
 - Alternatives: FSR2's separate lock pass at render resolution with a scattered new-lock mask (an extra pass and an R8 target, the same test); Unreal's coverage map and spatial diffusion (several compute passes, needs shading-model IDs); a wider clip box everywhere (ghosts on all surfaces).
@@ -1687,10 +1687,10 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 - **Evidence:** `gamut_animation_tests` "FABRIK joint limits": 5-joint chain, 20 deg limit, four targets including one behind the root and one out of reach: every bend <= 20 deg (+1e-3 rad), lengths kept, root fixed, never closer than the free chain; an allowed target ends within 5 mm after 30 iterations (measured 1.7 mm; the free chain reaches 0.1 mm); 180 deg equals the unlimited result; an `IKConstraint` tail with `max_bend` 25 and a target behind it keeps every world-space bend within 25 deg.
 - **Consequences:** Limited chains need more iterations for the same accuracy. Two-bone and look-at solvers are unchanged (two-bone bends in the pole plane; look-at has `max_angle`).
 
-### ADR-0162: Retained instance groups with cluster culling (GAP-08, slice 1)
+### ADR-0162: Retained instance groups with cluster culling (slice 1)
 
 - **Status:** Accepted (2026-11-21).
-- **Context:** `SceneRenderer` is immediate-mode: every frame each copy of a static mesh is submitted, its world bounds transformed, LOD picked, tested against the main frustum and every shadow cascade, sorted, and its 112-byte instance data rebuilt and uploaded once per pass that draws it. A city (thousands of buildings, props, lamp posts, parked cars) pays this per copy per frame on a phone CPU. Unity's GPU Resident Drawer keeps instance data resident and draws through BatchRendererGroup (https://docs.unity3d.com/6/Documentation/Manual/urp/reduce-rendering-work-on-cpu.html); Unreal's instanced static meshes keep per-instance data on the component (https://dev.epicgames.com/documentation/en-us/unreal-engine/instanced-static-mesh-component-in-unreal-engine). Gap register: GAP-08 in `docs/audits/ENGINE_LANDSCAPE_AND_GAP_AUDIT.md`.
+- **Context:** `SceneRenderer` is immediate-mode: every frame each copy of a static mesh is submitted, its world bounds transformed, LOD picked, tested against the main frustum and every shadow cascade, sorted, and its 112-byte instance data rebuilt and uploaded once per pass that draws it. A city (thousands of buildings, props, lamp posts, parked cars) pays this per copy per frame on a phone CPU. Unity's GPU Resident Drawer keeps instance data resident and draws through BatchRendererGroup (https://docs.unity3d.com/6/Documentation/Manual/urp/reduce-rendering-work-on-cpu.html); Unreal's instanced static meshes keep per-instance data on the component (https://dev.epicgames.com/documentation/en-us/unreal-engine/instanced-static-mesh-component-in-unreal-engine).
 - **Decision:** `SceneRenderer::create_instance_group({mesh, material, models, lightmap_offsets, cluster_size=64})` sorts the copies along a 30-bit Morton curve of their bounds centres, splits them into clusters, and writes their instance data into one vertex buffer uploaded on the next render. `submit_instance_group(id)` adds one draw per cluster carrying the cluster bounds and its largest-scale copy; the existing visibility, cascade, receiver-culling, probe, LOD, rain and local-shadow paths treat it as one object. Batches gained a `buffer` field: a cluster batch binds the group buffer at its first instance (works on GLES 3.0, which has no base instance), and neighbouring visible clusters merge into one draw. Group clusters sort after per-frame draws so GPU occlusion culling keeps its invariant (per-frame batches own instances [0, n) of the frame buffer); group batches are not occlusion culled. Ids are slot + 16-bit generation; stale ids are ignored. Invalid meshes, empty or non-finite transforms and mismatched lightmap offsets are rejected.
 - **Alternatives:** (1) GPU compute culling writing indirect arguments for every instance, the best cull granularity, but compute is absent on the GLES 3.0 path that entry phones fall back to, and SDL_GPU indirect draws cannot set first-instance (see the occlusion pass comment), so it needs per-batch survivor compaction; kept as slice 2 on Vulkan. (2) Caching the per-frame instance buffer when submissions do not change, fragile, still pays per-copy culling and sorting. (3) Static mesh merging, removes per-copy culling and LOD entirely and multiplies memory.
 - **Evidence:** `gamut_gpu_tests` "gpu instance group" (3 cases, 62 assertions, lavapipe): 400 cubes as a group match `submit_instances` within 2/255 with and without GPU occlusion culling and SSAO pre-pass, the second frame is bit-identical, fewer than 8 per-frame instances uploaded (the ground plane) versus more than 400; a narrow camera over a 4,096-copy grid sees under a quarter of its 64 clusters with zero per-frame uploads; validation, stale ids and double destroy. Full `gamut_gpu_tests` 205/205. `gamut_bench_render` (Release, GCC, lavapipe, 2 vCPU), 16,384 cubes, Low tier, 320x180: CPU time of begin + submit + render recording 6.83 ms per frame per-frame versus 0.43 ms retained (mean of 18 frames each); instance data uploaded 23,120 versus 0; 210 of 256 clusters visible drawing 13,440 copies versus 12,790 individually visible copies (5 % more vertex work); 11 main and 17 shadow batches versus 1 and 1; whole frame 169.3 ms versus 168.6 ms p50 because lavapipe rasterisation dominates; group creation 4.2 ms.
@@ -1705,7 +1705,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 - **Evidence:** `gamut_animation_tests` foot placement cases: step and hole under each foot with the pelvis dropping by the lower one and capped; procedural rigs not drifting over 300 frames and smoothing converging monotonically; tilt to a 20 degree slope and capped at `max_slope`; a slow planted foot staying within a millimetre while the root moves, then releasing past `release_distance`; humanoid setup on a 16-bone rig (2 feet, pelvis Hips) and clean removal; misconfigured feet counted as invalid and components round-tripping through the scene format; the physics probe planting feet on a box while ignoring the character's capsule. `gamut_editor_tests` "studio feet": Add Foot Placement on the template Robot (2 feet), undo/redo, locking toggle, overlay lines in edit and play.
 - **Consequences:** Script API unchanged (components are reflected, so scripts can edit fields). Ground is measured along world up only; one ray per foot; feet need a two-bone chain; locking uses the animated world speed of the foot, so root motion that teleports the root is seen as fast movement. Runtime now depends on Physics (it already linked it through the player).
 
-### ADR-0164: Foliage draws from cached instance groups with per-cluster distance limits (GAP-08, slice 2)
+### ADR-0164: Foliage draws from cached instance groups with per-cluster distance limits (slice 2)
 
 - **Status:** Accepted (2026-11-21).
 - **Context:** Scattered foliage (ADR-0150) rebuilt every copy's world matrix, tested its distance against the draw range and shadow fraction, and handed the list to the per-frame instance path every frame; KNOWN_LIMITATIONS recorded it as "culled and LOD-selected per instance on the CPU every frame". ADR-0162 added retained groups but nobody used them, and their owner needs to know when to rebuild.
@@ -1714,82 +1714,82 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 - **Evidence:** `gamut_gpu_tests` "gpu: foliage draws its mesh renderer..." (lavapipe, Release, 2 vCPU), dense scatter of 25,872 copies, steady state over 10 frames with one renderer: `extract_scene` 1.67 ms → 0.07 ms and `render()` recording 2.69 ms → 0.44 ms per frame (three runs each: 1.65/1.72/1.67 and 2.68/2.74/2.66 before; 0.07/0.07/0.08 and 0.45/0.41/0.47 after); per-frame instance uploads 5,394 → 4 (terrain). Main batches 5 → 19 for the same view (frustum-culled clusters split merged runs). With a short range on the 1,609-copy layer (camera 12 m above, 15 m range halved) 480 copies draw instead of 263, because a cluster within range draws all of its copies.
 - **Consequences:** The draw-distance and shadow edges are cluster-granular: up to one cluster (32 copies, a few metres) beyond the per-instance edge, which shows most when the range is short compared with the cluster size. More draw calls (one per visible run). Painting a foliage chunk rebuilds the entity's whole group (one pass over its copies).
 
-### ADR-0165: Ordered, rate-limited systems and simulation LOD tiers (GAP-09)
+### ADR-0165: Ordered, rate-limited systems and simulation LOD tiers
 
 - **Status:** Accepted (2026-11-21).
-- **Context:** `gameplay::Simulation` ran a flat list of systems in four phases in registration order; every system ran every pass and every agent updated every frame. A city with thousands of pedestrians and vehicles cannot afford full-rate behaviour trees and animation for agents a kilometre away, but they must keep living ("whether you are looking or not"). Unreal Mass groups stateless processors into tick phases with declared ordering and drives detail from LOD/significance (https://dev.epicgames.com/documentation/en-us/unreal-engine/overview-of-mass-entity-in-unreal-engine?application_version=5.0); Unity Entities orders systems with `UpdateBefore`/`UpdateAfter` attributes (https://docs.unity3d.com/Packages/com.unity.entities@1.0/manual/systems-update-order.html). Gap register: GAP-09 in `docs/audits/ENGINE_LANDSCAPE_AND_GAP_AUDIT.md`.
+- **Context:** `gameplay::Simulation` ran a flat list of systems in four phases in registration order; every system ran every pass and every agent updated every frame. A city with thousands of pedestrians and vehicles cannot afford full-rate behaviour trees and animation for agents a kilometre away, but they must keep living ("whether you are looking or not"). Unreal Mass groups stateless processors into tick phases with declared ordering and drives detail from LOD/significance (https://dev.epicgames.com/documentation/en-us/unreal-engine/overview-of-mass-entity-in-unreal-engine?application_version=5.0); Unity Entities orders systems with `UpdateBefore`/`UpdateAfter` attributes (https://docs.unity3d.com/Packages/com.unity.entities@1.0/manual/systems-update-order.html).
 - **Decision:** (1) `add_system(name, phase, fn, SystemOptions{after, before, interval, offset})`; the two-argument form is unchanged. Within a phase each system is placed in registration order immediately after the systems it must follow (a depth-first stable topological order, so a constraint moves as few systems as possible). Cycles keep registration order for their members and dependents and are reported by `schedule_diagnostics()`, as are names not registered in the same phase (optional modules); the player logs them at start-up. `interval` runs a system every Nth pass of its phase with the summed delta of skipped passes; `offset` staggers systems sharing an interval. (2) `SimulationLod` (per entity: `bias`, `always_full`) and `SimulationLodSource` (`radius_scale`, `enabled`) components, reflected and serialized; scene resource `SimulationLodSettings` (tier distances 30/80/200 m, intervals 1/2/4/8 frames, 10 % hysteresis, primary-camera fallback). The built-in `simlod.assign` PreUpdate system puts each entity in a tier by distance to the nearest source, decides whether it is due this frame (staggered by a hash of the entity index), and accumulates its delta so a due entity simulates exactly the time since its last update. `simulation_lod_tick(component, dt)` returns `{due, dt}`; entities without the component are always due with the frame delta. Consumers in this change: AI behaviour trees (`AiStats::lod_skipped`), animators (`AnimationStats::lod_skipped`, skipped animators keep their pose), and the built-in Rotator and Oscillator. Player profile counters `sim.lod_entities`, `sim.lod_due`, `sim.lod_tier0..3`.
 - **Alternatives:** (1) Per-system LOD buckets (each processor keeps its own entity lists per tier): finer control but every system duplicates the bucketing; one shared assignment per frame is cheaper and keeps consumers consistent. (2) A dependency graph executing independent systems in parallel on the job system: needs declared read/write sets for every existing system, which the 35 current registrations do not have; ordering constraints are the prerequisite and parallel phases can follow. (3) Time-sliced budgets (update as many far agents as fit in N ms): adaptive but nondeterministic; fixed intervals keep replays and lockstep tests deterministic.
 - **Evidence:** `gamut_gameplay_tests` (9 cases, 370 assertions, Release, GCC 15.2, 2 vCPU): ordering with after/before and an unrelated phase, cycle reporting, interval systems with offsets accounting for every frame, tier boundaries and hysteresis, 128 agents with per-frame due counts between 64 and 88 (64 near + far staggered over 8 frames) and per-entity simulated time equal to wall time after a flush, camera fallback, source radius scale, bias, always_full, no accumulation while paused, a far Rotator turning by the same total angle as a near one, round-trip through the scene format; `simlod.assign` for 20,000 agents in 0.37 ms per frame. `gamut_ai_tests` new case: a far behaviour tree skips most frames yet finishes a 1 s wait no more than one interval (8 frames) after the near one.
 - **Consequences:** Far agents react up to one interval late (8 frames, 133 ms at 60 Hz by default). Tiers use last frame's world transforms. IK and foot placement still run every frame on skipped animators' held poses. Physics (FixedUpdate) and scripts do not follow LOD yet; scripts can read the components' fields through reflection. Distance is to the nearest source only; no screen-size or visibility term yet (A.E.G.I.S. significance can feed `bias` later).
 
-### ADR-0166: Wheeled vehicles on Jolt's vehicle constraint (GAP-24)
+### ADR-0166: Wheeled vehicles on Jolt's vehicle constraint
 
 - **Status:** Accepted (2026-11-21).
-- **Context:** Gamut had no vehicle physics; the template's Special Ops Mule moves kinematically. The city showcase needs a drivable player car with suspension, steering, a gearbox and brakes. Unreal ships Chaos Vehicles (https://dev.epicgames.com/documentation/en-us/unreal-engine/how-to-set-up-vehicles-in-unreal-engine), Unity has `WheelCollider` (https://docs.unity3d.com/Manual/class-WheelCollider.html) and Godot `VehicleBody3D`/`VehicleWheel3D` (https://docs.godotengine.org/en/stable/classes/class_vehiclebody3d.html). Jolt, already the 3D backend (ADR-0009), has `VehicleConstraint` with a `WheeledVehicleController` (engine, automatic transmission, differentials, anti-roll bars, Pacejka-style friction curves) (https://jrouwe.github.io/JoltPhysics/class_vehicle_constraint.html). Gap register: GAP-24.
+- **Context:** Gamut had no vehicle physics; the template's Special Ops Mule moves kinematically. The city showcase needs a drivable player car with suspension, steering, a gearbox and brakes. Unreal ships Chaos Vehicles (https://dev.epicgames.com/documentation/en-us/unreal-engine/how-to-set-up-vehicles-in-unreal-engine), Unity has `WheelCollider` (https://docs.unity3d.com/Manual/class-WheelCollider.html) and Godot `VehicleBody3D`/`VehicleWheel3D` (https://docs.godotengine.org/en/stable/classes/class_vehiclebody3d.html). Jolt, already the 3D backend (ADR-0009), has `VehicleConstraint` with a `WheeledVehicleController` (engine, automatic transmission, differentials, anti-roll bars, Pacejka-style friction curves) (https://jrouwe.github.io/JoltPhysics/class_vehicle_constraint.html).
 - **Decision:** `VehicleComponent` ("Vehicle": engine torque, rpm range, shift points, differential ratio, limited-slip ratio, pitch/roll limit, anti-roll stiffness, `player_input`) on an entity with a dynamic `RigidBody` and `Collider` (the chassis), and `VehicleWheelComponent` ("VehicleWheel": radius, width, suspension length and travel, spring frequency and damping, maximum steering angle, driven, brake and handbrake torque, grip) on its direct children, mirroring Godot's body/wheel split. The chassis frame is +Z forward, +Y up (the glTF convention); each wheel's authored position is its centre at full droop. The Jolt backend builds one `VehicleConstraint` per chassis: wheels sharing a Z within 10 cm form an axle with an anti-roll bar, driven wheels on an axle share a limited-slip differential and the engine torque is split evenly across differentials; wheels are tested with a cylinder cast on the chassis' object layer. The constraint is rebuilt when either component changes or the chassis body is rebuilt (authored rest positions are kept, because the simulation writes the wheel Transforms). After each step the wheels' world poses (suspension, steering, spin about local X) are written back. API: `PhysicsWorld::set_vehicle_input(e, {forward, steer, brake, handbrake})` (persistent, clamped), `vehicle_input(e)`, `vehicle_state(e)` (`valid`, forward `speed`, `engine_rpm`, `gear`, `wheels_in_contact`, per-wheel contact/suspension/steer/rpm, `error`). `player_input` vehicles are driven by the PreUpdate system `physics.vehicle_input` through `vehicle_input_from` (W/S/A/D, arrows, Space, gamepad triggers, left stick and South; pressing against the direction of travel brakes before reversing), honouring `InputRouting` for networked sessions.
 - **Alternatives:** (1) Raycast-suspension vehicles written in Gamut (springs and friction forces applied to a rigid body): small and backend-neutral, but it would duplicate Jolt's tested tyre model, transmission and differentials. (2) Wheels as separate rigid bodies on hinge joints: physically literal but unstable at speed and expensive; every engine above uses a constraint or cast model. (3) A single "car" component with a fixed four-wheel layout: simpler to author but excludes motorbikes, trucks and six-wheelers; child wheels cost one extra entity each and match imported car models, whose wheels are usually separate nodes.
 - **Evidence:** `gamut_physics_tests -tc="vehicle*"`: the AWD car reaches 20.59 m/s after 5 s of full throttle (gear 2, 4,102 rpm); a 500 N·m RWD car stays in gear 1 at 6,000 rpm / 16.7 m/s because Jolt holds the gear while a driven wheel slips; the car settles with 4 wheels in contact (wheel centre 0.35 m, chassis 0.505 m).
-- **Consequences:** Only wheeled vehicles (no tracked vehicles or motorcycles with lean control yet; Jolt has both controllers). 2D physics has no vehicles. The wheel mesh must turn about its local X axis. Wheels are cast against the chassis' collision layer mask. Vehicles do not follow simulation LOD; distant traffic is meant to use kinematic lane following (GAP-22). No Studio vehicle wizard yet.
+- **Consequences:** Only wheeled vehicles (no tracked vehicles or motorcycles with lean control yet; Jolt has both controllers). 2D physics has no vehicles. The wheel mesh must turn about its local X axis. Wheels are cast against the chassis' collision layer mask. Vehicles do not follow simulation LOD; distant traffic is meant to use kinematic lane following. No Studio vehicle wizard yet.
 
-### ADR-0167: Lane-graph traffic with signals and IDM agents (GAP-22)
+### ADR-0167: Lane-graph traffic with signals and IDM agents
 
 - **Status:** Accepted (2026-11-21).
-- **Context:** A city needs ambient vehicles that follow roads, queue, obey lights and turn at junctions, in the thousands. Unreal's City Sample does this with ZoneGraph lanes (https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Plugins/ZoneGraph, `UZoneGraphSubsystem` lane queries) and Mass traffic; Unity and Godot ship nothing comparable in-engine. Car following is a solved modelling problem: the Intelligent Driver Model (Treiber, Hennecke and Helbing, Phys. Rev. E 62, 1805, 2000, https://doi.org/10.1103/PhysRevE.62.1805; summary https://en.wikipedia.org/wiki/Intelligent_driver_model) is collision-free with a few parameters. Physics vehicles (ADR-0166) are too expensive for background traffic. Gap register: GAP-22.
+- **Context:** A city needs ambient vehicles that follow roads, queue, obey lights and turn at junctions, in the thousands. Unreal's City Sample does this with ZoneGraph lanes (https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Plugins/ZoneGraph, `UZoneGraphSubsystem` lane queries) and Mass traffic; Unity and Godot ship nothing comparable in-engine. Car following is a solved modelling problem: the Intelligent Driver Model (Treiber, Hennecke and Helbing, Phys. Rev. E 62, 1805, 2000, https://doi.org/10.1103/PhysRevE.62.1805; summary https://en.wikipedia.org/wiki/Intelligent_driver_model) is collision-free with a few parameters. Physics vehicles (ADR-0166) are too expensive for background traffic.
 - **Decision:** New layer-5 module `engine/traffic`. A `RoadNetwork` (nodes and two-way or one-way roads with lane counts, lane width and speed limit; JSON `.vroads`, `"format": "gamut.roads"`, version 1; `grid_network` generator) is compiled by `build_lane_graph` into a `LaneGraph`: straight driving lanes offset to the right (or left with `left_hand`) and trimmed by a per-node clearance radius, cubic-Bezier connector lanes from every arriving lane to the leaving lanes of every other road (lane i to lane min(i, n-1); U-turns only at dead ends), connector speed capped by curvature (3 m/s^2 lateral), and a split-phase `Signal` at every node with 3+ roads (each approach green, amber, all-red in turn; deterministic offsets). `TrafficAgent` entities are kinematic: per frame the system snapshots lane occupancy, finds the nearest obstacle (vehicle ahead on the lane or the lanes after it, a red light or an amber one the car can stop for, or a car nearer a merge), applies IDM acceleration a[1-(v/v0)^4-(s*/s)^2] with v0 limited by the lane and the braking distance to a slower next lane, integrates in sub-steps of at most 0.1 s, picks the next lane from a per-agent hash, and writes `Transform`. Agents honour simulation LOD (ADR-0165). The authored `TrafficNetwork` component builds a grid or loads a `.vroads` file when play starts and spawns agents, copying its first child as the vehicle template. Registered as `traffic.update` (Update) in the player and Studio play mode.
 - **Alternatives:** (1) Agents on the Recast crowd (navigation module): crowd steering does not keep lanes, signals or headway and was measured at about 1 ms per 128 agents (STATUS slice 16). (2) Physics vehicles driven by an AI controller: realistic but costs a Jolt constraint per car; kept for the player and nearby hero cars. (3) Cellular-automaton traffic (Nagel-Schreckenberg): cheaper, but discrete cells look jerky at street level.
 - **Evidence:** `gamut_traffic_tests` (see STATUS.md 2026-11-21): a lone car reaches the 13.9 m/s limit and U-turns at a dead end; 120 cars on a 4x4 grid over 180 s never come closer than 1.99 m on a lane, up to 32 wait at lights at once, all keep moving and two runs are bit-identical; 2,000 agents on a 10x10 two-lane grid update in 0.42 ms per frame (Release, 2 vCPU).
 - **Consequences:** No lane changes on multi-lane roads (a car stays in its lane index through junctions), no protected turn phases (split phase only, so throughput at busy crossings is low), no conflict checks between crossing paths beyond merges (the all-red interval clears the box), no pedestrians or crossings, no route planning to a destination, no physics interaction with the player car (cars do not react to bodies), graph lives in the TrafficNetwork entity's local space, and no Studio road editor or graph overlay yet.
 
-### ADR-0168: Tiled navmesh with per-tile incremental rebuilds (GAP-23)
+### ADR-0168: Tiled navmesh with per-tile incremental rebuilds
 
 - **Status:** Accepted (2026-11-21).
-- **Context:** The navmesh was one Recast tile. Levels above 4,096 x 4,096 voxels got coarser voxels (losing doorways), the whole mesh was rebuilt whenever any static collider moved, and the build ran on one thread. Unreal builds navmesh in tiles and regenerates only dirty tiles at run time (https://dev.epicgames.com/documentation/unreal-engine/optimizing-navigation-mesh-generation-speed-in-unreal-engine?lang=en-US, world-partitioned navmesh: https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partitioned-navigation-mesh); Unity's NavMesh and Godot also tile. Detour supports multi-tile meshes with `init(dtNavMeshParams)`, `addTile`, `removeTile` and `getTileRefAt` (https://recastnav.com/classdtNavMesh.html), shown in RecastDemo's `Sample_TileMesh.cpp` (https://github.com/recastnavigation/recastnavigation/blob/main/RecastDemo/Source/Sample_TileMesh.cpp). Gap register: GAP-23.
+- **Context:** The navmesh was one Recast tile. Levels above 4,096 x 4,096 voxels got coarser voxels (losing doorways), the whole mesh was rebuilt whenever any static collider moved, and the build ran on one thread. Unreal builds navmesh in tiles and regenerates only dirty tiles at run time (https://dev.epicgames.com/documentation/unreal-engine/optimizing-navigation-mesh-generation-speed-in-unreal-engine?lang=en-US, world-partitioned navmesh: https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partitioned-navigation-mesh); Unity's NavMesh and Godot also tile. Detour supports multi-tile meshes with `init(dtNavMeshParams)`, `addTile`, `removeTile` and `getTileRefAt` (https://recastnav.com/classdtNavMesh.html), shown in RecastDemo's `Sample_TileMesh.cpp` (https://github.com/recastnavigation/recastnavigation/blob/main/RecastDemo/Source/Sample_TileMesh.cpp).
 - **Decision:** `NavMeshSurfaceComponent::tile_size` (metres; 0 = automatic). Automatic mode keeps the existing single-tile path when the level has at most 1,048,576 voxel columns and otherwise tiles at 256 voxels per side; a positive `tile_size` always tiles (32 to 1,024 voxels). The tile grid origin is snapped to multiples of the tile size, and tiles double in size while the grid exceeds 4,096 tiles (32-bit poly refs: tile plus polygon bits must fit in 22). Tiled builds keep the authored voxel size up to 65,536 voxels per side. The gather records each collider and height field as a source with bounds and an FNV-1a hash of its vertices; each tile hashes the surface settings and the sources overlapping it (with the `agent radius + 3` voxel border). When the grid is unchanged, only tiles whose hash changed are cooked and swapped into the live mesh with `removeTile`/`addTile`, and crowd agents are re-registered on the patched mesh; otherwise a fresh multi-tile mesh is created. Triangles are bucketed per tile by their bounds, and tiles are cooked by a pool of up to `NavigationSettings::build_threads` (0 = hardware threads, at most 8) workers pulling from an atomic counter; the async build path (ADR-0119) runs the same job off the main thread. Queries get 16,384 search nodes on tiled meshes. `NavStats::tiles` and `tiles_rebuilt` report the live tile count and the tiles cooked by the last build.
 - **Alternatives:** (1) DetourTileCache with compressed layers and temporary obstacles: carving cylinders and boxes is cheaper than re-cooking a tile, but it needs a second build pipeline and only supports simple obstacle shapes; tile hashes already confine general geometry changes. (2) Keep single tile and only coarsen: loses narrow passages on large maps. (3) Per-streaming-cell navmeshes (Unreal world partition): needs cross-cell tile ownership; left as the next step on this grid.
 - **Evidence:** `gamut_navigation_tests` (13 cases, 613 assertions, Release, GCC 15.2, 2 vCPU): a 20 m arena forced to 6 m tiles routes through the same gap as the single-tile mesh within 3 m of length; a 200 m x 200 m level with nine walls builds 36 tiles, a 254.6 m diagonal path across tile borders matches the straight line within 3 %, walls bend paths; adding a 2 m crate re-cooks 1 tile and paths go around it; an agent keeps walking across tile borders through an incremental rebuild and arrives. Timings over three runs: full tiled build 256-268 ms, one-crate rebuild 19.1-19.8 ms; the same level as a single tile (threshold disabled): 647 ms build, 688 ms rebuild.
 - **Consequences:** The geometry gather and change signature still visit every collider each check; tiles are not streamed with world cells; kinematic obstacles re-cook their tiles (no TileCache carving); agents are re-registered after every incremental rebuild, which resets their corridors (they replan the same frame). Navmesh polygons can differ slightly at tile borders from a single-tile build.
 
-### ADR-0169: UI widgets, text input and rich text (GAP-29, slice 1)
+### ADR-0169: UI widgets, text input and rich text (slice 1)
 
 - **Status:** Accepted (2026-11-21).
-- **Context:** In-game UI had panels, images, text, buttons, layouts and scroll views, but no value widgets, no text entry and single-style text. Unity UI Toolkit ships `Slider`, `Toggle`, `TextField` and `ProgressBar` controls (https://docs.unity.com/en-us/engine/7000.0/manual/uitoolkits/uielements/uie-element-ref, https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/uielements/slider, https://docs.unity.com/en-us/engine/6000.6/script-reference/unityengine/uielements/textfield) and TextMesh Pro rich text tags (https://docs.unity3d.com/Packages/com.unity.textmeshpro@4.0/manual/RichTextSupportedTags.html); Unreal UMG has Slider, CheckBox, EditableText and ProgressBar widgets (https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/EditableText?application_version=5.2). Gap register: GAP-29.
+- **Context:** In-game UI had panels, images, text, buttons, layouts and scroll views, but no value widgets, no text entry and single-style text. Unity UI Toolkit ships `Slider`, `Toggle`, `TextField` and `ProgressBar` controls (https://docs.unity.com/en-us/engine/7000.0/manual/uitoolkits/uielements/uie-element-ref, https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/uielements/slider, https://docs.unity.com/en-us/engine/6000.6/script-reference/unityengine/uielements/textfield) and TextMesh Pro rich text tags (https://docs.unity3d.com/Packages/com.unity.textmeshpro@4.0/manual/RichTextSupportedTags.html); Unreal UMG has Slider, CheckBox, EditableText and ProgressBar widgets (https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/EditableText?application_version=5.2).
 - **Decision:** Four reflected components in `engine/gameui`: `UiSlider` (min/max/step snapping, horizontal or vertical, drag captures the pointer until release, Left/Right or A/D step the focused slider, a slider press never starts a scroll drag), `UiToggle` (click or Enter flips it), `UiTextInput` (single line; click or Enter starts editing, platform UTF-8 text is inserted at the caret, Backspace/Delete/Left/Right/Home/End move by code point, Enter submits, Escape, clicking elsewhere or hiding the field ends editing, `max_length` in code points, password masking, caret blink every 30 updates, the view scrolls to keep the caret visible) and `UiProgressBar`. Value changes and submits are `UiEvent`s with `kind` Changed/Submitted plus `value` and `text`, delivered to Luau `on_value_changed(widget, action, value)` and `on_submit(widget, action, text)` on the widget or any ancestor, like `on_click`. Entity `ui_value()`/`set_ui_value(v)` read and write any widget. `gameplay::InputSource::text_input()` carries typed text; the player turns SDL text input on only while a field is edited and does not quit on Escape then. `UiText::rich` parses `<b>`, `<color=#rrggbb[aa]|name>` and their closing tags into runs (unknown tags stay literal); the renderer lays runs out word by word with the Medium and Bold fonts and wraps them.
 - **Alternatives:** (1) Retained widget tree separate from the ECS (UMG/UI Toolkit style): duplicates layout and serialization already on components. (2) Immediate-mode Dear ImGui widgets in games: not themeable, no scene serialization, no gamepad focus model. (3) Full TextMesh Pro tag set (size, sprites, links): left for later; bold and colour cover HUD emphasis.
 - **Evidence:** `gamut_gameui_tests` 15 cases / 301 assertions (slider drag, snap, keyboard step and change events; toggles, progress bars, event routing; text field caret edits with multi-byte text, submit, cancel, limits; rich-text run parsing); `gamut_gpu_tests` "gpu ui: widgets, text field caret and rich text runs draw" (slider fill and handle, toggle track, red and white rich-text runs, caret pixels, image inspected); `gamut_script_tests` "script: UI widgets report on_value_changed and on_submit" (16 assertions, real clicks and typed text). Benchmark in STATUS.md.
-- **Consequences:** No text selection, clipboard, multi-line fields, IME candidate window placement or key repeat for Backspace; Studio play mode does not enable platform text input; the UI is still authored in the Inspector, not a visual canvas (next GAP-29 slice).
+- **Consequences:** No text selection, clipboard, multi-line fields, IME candidate window placement or key repeat for Backspace; Studio play mode does not enable platform text input; the UI is still authored in the Inspector, not a visual canvas (next slice).
 
-### ADR-0170: Surface shader vertex functions (GAP-17, slice 1)
+### ADR-0170: Surface shader vertex functions (slice 1)
 
 - **Status:** Accepted (2026-11-21).
-- **Context:** `.vshader` surface shaders (ADR-0118) only ran per pixel, so wind on foliage, waving flags, water swell, vertex animation and pulsing props were impossible without engine changes. Godot spatial shaders take an optional `vertex()` function that edits `VERTEX`, `NORMAL`, `UV` and `COLOR` before projection (https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/spatial_shader.html); Unreal materials have World Position Offset, which also moves the mesh in its shadow depth passes and does not grow culling bounds unless "Max World Position Offset Displacement" is set (https://dev.epicgames.com/documentation/en-us/unreal-engine/material-inputs?application_version=4.27, https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-material-properties?application_version=5.7); Unity Shader Graph has a vertex context with Position/Normal/Tangent blocks. Gap register: GAP-17.
+- **Context:** `.vshader` surface shaders (ADR-0118) only ran per pixel, so wind on foliage, waving flags, water swell, vertex animation and pulsing props were impossible without engine changes. Godot spatial shaders take an optional `vertex()` function that edits `VERTEX`, `NORMAL`, `UV` and `COLOR` before projection (https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/spatial_shader.html); Unreal materials have World Position Offset, which also moves the mesh in its shadow depth passes and does not grow culling bounds unless "Max World Position Offset Displacement" is set (https://dev.epicgames.com/documentation/en-us/unreal-engine/material-inputs?application_version=4.27, https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-material-properties?application_version=5.7); Unity Shader Graph has a vertex context with Position/Normal/Tangent blocks.
 - **Decision:** A `.vshader` may define `void vertex(VertexInput i, inout Vertex v)` next to, or instead of, `surface()`. `VertexInput` has the object-space `position` and `normal` (after skinning), `uv`, `color`, `object_origin`, `time`, `shadow` (true while drawing shadow maps) and the material's four `params`; `Vertex` holds `world_position`, `normal`, `uv` and `color`, prefilled with the built-in transform, and is used as written. The renderer embeds a GLSL template (`engine/render/shaders/templates/surface_vertex.glsl`) and compiles five variants per shader at first use (static, skinned, lightmapped, shadow, skinned shadow) with glslang/SPIRV-Cross; the fragment build strips the vertex function (keeping line numbers) and the vertex build strips `surface()`, so errors point at the user's line. Vertex uniforms use a second slot `VertexMaterial { time; params[4] }`. A material with a vertex stage gets its own forward pipeline and its own shadow pipelines (sun cascades, local lights, rain occlusion) keyed by shader, skinning and alpha cut-out; shadow batches only merge draws with the same stage. Vertex-only shaders use the built-in surface. `compile_surface_shader` (used by Studio, `gamut check` and `gamut export`) also compiles the static vertex variant and refuses extra resources (more than two uniform blocks, extra samplers).
 - **Alternatives:** (1) A free-form vertex shader file per material: full control but users would have to re-implement skinning, lightmap uvs, instancing and the shadow variants; the function hook keeps those in the engine. (2) Displacement only along the normal (one float output like Unity's terrain displacement): too narrow for wind or vertex animation. (3) Running the vertex function in the depth prepass and motion-vector pass too: correct for SSAO/TAA but doubles the variant count; deferred (see consequences).
 - **Evidence:** `gamut_gpu_tests` "gpu: surface shader vertex functions move geometry in the main and shadow passes" (lavapipe): function detection ignores comments, prototypes and longer names; stripping keeps line counts; a vertex-only shader compiles; an error is reported at `wave.vshader:3`; an extra sampler is refused; a 20 m plane moved 10 m by `params[0].x` covers only one half of the view; a cube whose shadow-pass copy is moved 2 m (`if (i.shadow)`) casts its shadow beside itself (floor red at that spot 237 with the shadow under the cube, 175 with it moved; images inspected).
-- **Consequences:** Draws with a vertex stage skip the depth prepass and motion vectors, so they get no SSAO and TAA reprojects them as static (superseded by ADR-0244); culling bounds are not grown by the offset (keep offsets small or enlarge the mesh bounds); vertex functions cannot sample textures yet; custom textures and named uniforms are the next GAP-17 slice.
+- **Consequences:** Draws with a vertex stage skip the depth prepass and motion vectors, so they get no SSAO and TAA reprojects them as static (superseded by ADR-0244); culling bounds are not grown by the offset (keep offsets small or enlarge the mesh bounds); vertex functions cannot sample textures yet; custom textures and named uniforms are next.
 
-### ADR-0171: Named parameters and textures in surface shaders (GAP-17, slice 2)
+### ADR-0171: Named parameters and textures in surface shaders (slice 2)
 
 - **Status:** Accepted (2026-11-21).
-- **Context:** Surface shaders (ADR-0118, ADR-0170) could only read four anonymous `params[k]` vectors and the material's own four textures, so vertex animation textures, masks, flow maps, interior mapping and detail layers were impossible, and the Material Editor showed meaningless rows. Godot declares material inputs as file-scope `uniform` lines with hints (`source_color`, `hint_range(min, max[, step])`, `hint_default_white`, `hint_default_black`, `hint_normal`) and defaults written after the hint, which the inspector turns into editable parameters (https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/shading_language.html); Unity Shader Graph and Unreal material parameters work the same way through named properties. Gap register: GAP-17.
+- **Context:** Surface shaders (ADR-0118, ADR-0170) could only read four anonymous `params[k]` vectors and the material's own four textures, so vertex animation textures, masks, flow maps, interior mapping and detail layers were impossible, and the Material Editor showed meaningless rows. Godot declares material inputs as file-scope `uniform` lines with hints (`source_color`, `hint_range(min, max[, step])`, `hint_default_white`, `hint_default_black`, `hint_normal`) and defaults written after the hint, which the inspector turns into editable parameters (https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/shading_language.html); Unity Shader Graph and Unreal material parameters work the same way through named properties.
 - **Decision:** A `.vshader` may declare `uniform float|vec2|vec3|vec4 name [: hint_range(min,max[,step]) | source_color] [= value];` (up to four, mapped in order onto the material's four parameter slots; `source_color` only on vec3/vec4) and `uniform sampler2D name [: hint_default_white|hint_default_black|hint_normal];` (up to four, one on GLES, whose RHI has 16 texture units per stage). The engine rewrites each declaration in place (line numbers kept): parameters become `#define`s onto the fragment `material.custom[k]` or vertex `vx_material.params[k]` components, textures become layout bindings (fragment set 2 bindings 12+k after the eight PBR samplers, vertex set 0 bindings k), and the light, cluster and probe storage buffers and the skinning palette shift by `VX_CUSTOM_TEXTURES`, so `pbr.frag` and the vertex template stay one source. Both `surface()` and `vertex()` can read them. Materials store `shader_textures` (UUIDs, JSON array omitted when empty) and the number of explicitly set parameter slots; unset slots take the declared default when the material is resolved, and unassigned textures bind white, black or a flat normal. Material keys and batching include the custom textures; shadow passes bind the vertex ones. The Material Editor shows declared parameters by name (colour pickers, range sliders with step snapping, drag fields) and texture slots with drag-and-drop; the raw slots stay under a fold-out. Declaration errors (duplicates, unknown hints, reserved `gl_`/`u_`/`vx_`/`material`/`Gamut` names, bad defaults, too many) are reported at the user's line.
 - **Alternatives:** (1) A side-car JSON parameter schema per shader: two files to keep in sync. (2) A per-material uniform block sized by the shader: more than four parameters, but every material variant would need its own buffer layout and the batching key would grow; four vec4 slots already match the existing material block. (3) Texture arrays for custom textures: one binding, but all layers must share size and format.
 - **Evidence:** `gamut_gpu_tests` "gpu: surface shader named parameters and textures reach both stages" (lavapipe): parsing of ranges, steps, colours, defaults, splatted `vec2(2)`, line numbers, comment skipping, seven rejected forms; a duplicate reported at `dup.vshader:3`; two textures refused on GLES at `two.vshader:2`, one accepted; four textures used only in `vertex()` compile. A 20 m unlit plane with `tint = vec3(0,0,1)` and a black-default mask renders blue on both halves; with slot 0 set to green and a red texture assigned, the vertex function (`textureLod(mask, vec2(0.5), 0.0).r * 10.0`) moves the plane 10 m so one half shows the clear colour and the other red + green (pixels 0x9f9f9f vs 0xe6ff00 RGB); `shader_textures` round-trips through `.vmat`.
-- **Consequences:** Still four parameter slots and no int/bool/array/matrix uniforms; custom textures use the material's sampler (filter/tiling) and are not marked sRGB by a hint (the texture's import setting decides); the GLES limit of one custom texture remains until the GLES RHI gets more units; remaining GAP-17 work is vertex functions in the depth prepass and motion vectors and culling bounds growth.
+- **Consequences:** Still four parameter slots and no int/bool/array/matrix uniforms; custom textures use the material's sampler (filter/tiling) and are not marked sRGB by a hint (the texture's import setting decides); the GLES limit of one custom texture remains until the GLES RHI gets more units; remaining work is vertex functions in the depth prepass and motion vectors and culling bounds growth.
 
-### ADR-0172: glTF lights and cameras in imported models (GAP-30, slice 1)
+### ADR-0172: glTF lights and cameras in imported models (slice 1)
 
 - **Status:** Accepted (2026-11-21).
-- **Context:** The glTF importer dropped `KHR_lights_punctual` lights and `cameras`, so a lit room or a camera rig authored in Blender arrived dark and without its shots; Unity, Unreal (Interchange) and Godot all import them. The extension defines point/spot intensity in candela and directional in lux, an infinite range when `range` is absent, spot cone defaults 0 and pi/4, emission along local -Z, and light properties unaffected by node scale (https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_lights_punctual/README.md). Blender's exporter writes sun strength (W/m²) times 683 and point/spot watts / 4pi times 683 in its default "Standard" mode (https://github.com/KhronosGroup/glTF-Blender-IO/blob/main/addons/io_scene_gltf2/blender/exp/light.py); Godot's importer uses the glTF intensity as its light energy unchanged (https://github.com/godotengine/godot/blob/master/modules/gltf/extensions/gltf_light.cpp). Gamut light intensities are unitless, with the default sun at 3. Gap register: GAP-30.
+- **Context:** The glTF importer dropped `KHR_lights_punctual` lights and `cameras`, so a lit room or a camera rig authored in Blender arrived dark and without its shots; Unity, Unreal (Interchange) and Godot all import them. The extension defines point/spot intensity in candela and directional in lux, an infinite range when `range` is absent, spot cone defaults 0 and pi/4, emission along local -Z, and light properties unaffected by node scale (https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_lights_punctual/README.md). Blender's exporter writes sun strength (W/m²) times 683 and point/spot watts / 4pi times 683 in its default "Standard" mode (https://github.com/KhronosGroup/glTF-Blender-IO/blob/main/addons/io_scene_gltf2/blender/exp/light.py); Godot's importer uses the glTF intensity as its light energy unchanged (https://github.com/godotengine/godot/blob/master/modules/gltf/extensions/gltf_light.cpp). Gamut light intensities are unitless, with the default sun at 3.
 - **Decision:** `CookedModel` gains `lights` (`ModelLight`: type, linear colour, intensity, range in metres, cone half-angles) and `cameras` (`ModelCamera`: perspective `yfov`/aspect or orthographic `ymag`, near/far), referenced by `ModelNode::light`/`camera`; cooked format v10, model importer v8. Intensities are multiplied by the new `ModelImportSettings::light_intensity_scale` (default 1/683), which turns a Blender-exported file back into the watt-based numbers the artist typed (sun 3 W/m² -> 3), matching Gamut's scale; files written unitless use 1. Range and clip planes follow the import scale. `instantiate_model` adds `LightComponent`s (unlimited range becomes `clamp(sqrt(100 x intensity), 1, 1000)` m, where a unit-distance light falls to 1%) and `CameraComponent`s that are never primary, so dropping a model never takes over the view or turns a 3D scene into 2D (Gamut treats a primary orthographic camera as 2D). `import_lights`/`import_cameras` turn either off. `export_gltf` writes both back (intensity x 683) and re-imports to the same values.
 - **Alternatives:** (1) Use intensity as-is like Godot: physically labelled files would arrive 683 times too bright (a 3 W/m² sun at 2049). (2) Physical light units throughout the renderer (lux/candela with camera exposure): the right long-term model, but a renderer-wide change to every light, the sky and exposure; the scale setting keeps that door open. (3) Make the first imported camera primary: surprising when a prop file happens to contain a camera.
 - **Evidence:** `gamut_asset_tests` "assets: glTF lights and cameras import, round-trip and instantiate": sun 2049 lux -> 3.0, spot 683 cd range 12 at import scale 2 -> 1.0 and 24 m with cones 0.2/0.5 rad, unnamed point -> `light2`, perspective camera near/far scaled to 0.1/500, orthographic `ymag` 4 -> 8 with aspect 2; cooked round trip and an out-of-range light index rejected; settings off import none and round-trip through `.meta` JSON; instantiation yields 3 lights (spot 28.65/11.46 degrees, derived range sqrt(1000)) and 2 non-primary cameras (34.38 degrees, ortho height 16); export then re-import gives the same values.
-- **Consequences:** Only the first directional light in a scene drives the sun, as before; area lights, light textures and FBX are not covered (FBX import is the next GAP-30 slice); camera aspect ratio is stored but the view still uses the viewport's; orthographic model cameras only render when made primary in a 2D scene.
+- **Consequences:** Only the first directional light in a scene drives the sun, as before; area lights, light textures and FBX are not covered (FBX import is next); camera aspect ratio is stored but the view still uses the viewport's; orthographic model cameras only render when made primary in a 2D scene.
 
-### ADR-0173: FBX and OBJ import through ufbx (GAP-30, slice 2)
+### ADR-0173: FBX and OBJ import through ufbx (slice 2)
 
 - **Status:** Accepted (2026-11-21).
-- **Context:** Models from Maya, 3ds Max, Cinema 4D, the Unity and Unreal marketplaces and most asset stores arrive as FBX, and simple props as OBJ; Gamut only read glTF, so users had to round-trip through Blender. Unity and Unreal import FBX directly (Unreal's Interchange and FBX pipelines, Unity's FBX importer); Godot 4.3+ imports FBX natively with ufbx, applying unit conversion to the mesh rather than node scale and folding geometric pivots (https://godotengine.org/article/introducing-the-improved-ufbx-importer-in-godot-4-3/, https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/available_formats.html). The Autodesk FBX SDK is closed source with a restrictive licence and no static Linux/ARM builds suited to a shipped cooker. ufbx (https://github.com/ufbx/ufbx, v0.23.1, single C file, MIT or public domain) reads binary and ASCII FBX 3000-7700 and OBJ/MTL, is fuzzed upstream, and converts axes, units, pivots, geometric transforms and inherit modes for the caller. Gap register: GAP-30.
+- **Context:** Models from Maya, 3ds Max, Cinema 4D, the Unity and Unreal marketplaces and most asset stores arrive as FBX, and simple props as OBJ; Gamut only read glTF, so users had to round-trip through Blender. Unity and Unreal import FBX directly (Unreal's Interchange and FBX pipelines, Unity's FBX importer); Godot 4.3+ imports FBX natively with ufbx, applying unit conversion to the mesh rather than node scale and folding geometric pivots (https://godotengine.org/article/introducing-the-improved-ufbx-importer-in-godot-4-3/, https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/available_formats.html). The Autodesk FBX SDK is closed source with a restrictive licence and no static Linux/ARM builds suited to a shipped cooker. ufbx (https://github.com/ufbx/ufbx, v0.23.1, single C file, MIT or public domain) reads binary and ASCII FBX 3000-7700 and OBJ/MTL, is fuzzed upstream, and converts axes, units, pivots, geometric transforms and inherit modes for the caller.
 - **Decision:** Vendor ufbx v0.23.1 unmodified in `third_party/ufbx` (built as the static C library `gamut_ufbx` without Gamut warning flags, like cgltf) and add `import_fbx` / `import_fbx_memory` in `engine/assets/src/fbx_import.cpp`, producing the same `CookedModel` as glTF. Loading uses target axes +X right, +Y up, +Z back (forward -Z) for the scene, cameras and lights, `target_unit_meters = 1`, space conversion, geometric transforms and pivots folded into geometry and plain TRS nodes (`MODIFY_GEOMETRY`, `ADJUST_TO_PIVOT`, inherit-mode compensation), generated missing normals. External files (OBJ `.mtl`) are opened through a callback that only reads inside the asset directory and records them as dependencies; textures load from embedded content, then the relative path, then the bare file name beside the model or in `textures/`, inside the sandbox only. Meshes are split per material part, triangulated with `ufbx_triangulate_face` and de-duplicated with `ufbx_generate_indices` over the vertex plus its control point, so skin weights and blend shapes stay attached; uv v is flipped to the glTF convention; then the glTF path's tangents, LODs and vertex-cache optimisation run. Materials use ufbx's PBR mapping (base colour x factor, roughness or inverted glossiness, metalness, emission x factor, normal map, opacity as alpha test, double-sided, unlit). Skins take cluster bones and `geometry_to_bone` as inverse bind; vertices without any weight (valid in Maya/Max, where they stay rigid) bind to an extra joint that is the mesh node itself. Blend shape channels become morph targets with their `DeformPercent` animation as a weights channel (0-100 -> 0-1). Animation stacks are baked with `ufbx_bake_anim` (30 Hz resample, key reduction, start trimmed) into translation/rotation/scale channels, skipping constant channels equal to the rest pose. Lights (point, spot, directional; area/volume as point with a warning; FBX full cone angles halved) and cameras (field of view, near/far, orthographic size) map onto ADR-0172's `ModelLight`/`ModelCamera`; FBX light intensity is used as-is (ufbx already divides the stored percentage by 100), so `light_intensity_scale` does not apply. `.fbx`/`.obj` are model assets in the database (importer key stays `gltf` so `.meta` settings are shared), Studio drops of `.obj` copy their `mtllib` and the maps it names into one folder, and models that contain only lights or cameras are now valid for glTF and FBX.
 - **Alternatives:** (1) Autodesk FBX SDK: most compatible, but proprietary, large, dynamic and not redistributable in an open engine's cooker. (2) Assimp: broad format list, but heavy (hundreds of thousands of lines), slower, BSD with many bundled dependencies and weaker FBX animation/pivot handling. (3) FBX2glTF conversion at import (Godot 3.x/4.0): an external executable per platform and a lossy second hop.
 - **Evidence:** `gamut_asset_tests` `fbx_import_tests.cpp` 7 cases / 168 assertions on unmodified ufbx corpus files in `tests/data/fbx` (Release, GCC 15.2): Maya ASCII 7.5 cube (24 vertices, 36 indices, `lambert1` 0.4 grey, cube proportions kept, import scale 2 doubles the size); Blender 2.93 binary cube with 3 embedded textures cooked and upright (2 m tall, centred in Y-up); Blender half-skinned plane where bone-skinned vertices reproduce Blender's own posed OBJ export within 1 mm and unweighted ones stay on the mesh node; Maya blend-shape cube with 2 morph targets and an animated 2-wide weights channel in 0..1; Maya camera/light rig with the light along -Z and a 16:9 camera; OBJ + MTL + PNG split into two materials with the texture's red pixel, v flipped, `.mtl`/`.png` recorded as dependencies, a `../` material library refused, memory import with no file reads, garbage bytes rejected; the asset database cooks an `.fbx` with morphs and animation. Each case runs in 0.3-2.5 ms. `gamut_editor_tests` "studio import" copies an `.obj` with its `.mtl` and texture (31 assertions). `tools/deps/gamut_deps.py check` and `osv` report no problems for ufbx 0.23.1.
@@ -1935,7 +1935,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0187: Per-material responsive flag for blended meshes
 
-**Status:** Accepted (2026-11-22). Extends ADR-0143 (reactive mask); ROADMAP "ASR/FSR2 ideas" item.
+**Status:** Accepted (2026-11-22). Extends ADR-0143 (reactive mask).
 
 **Context:** Blended meshes write no motion vectors, like particles, but ADR-0143 left them out of the reactive mask, so moving glass, holograms or additive force fields lag and smear under TAA and temporal upscaling. Unreal exposes this per material as Responsive AA ([UMaterial::bEnableResponsiveAA](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/UMaterial?application_version=5.8)); FSR2 recommends material-written masks with values near 0.9 ([FSR2 README](https://github.com/GPUOpen-Effects/FidelityFX-FSR2/blob/master/README.md)). Making every blended mesh reactive would trade stability for static glass, which gains nothing.
 
@@ -1949,11 +1949,11 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0188: Low tier switches to TAAU below 0.65 render scale
 
-**Status:** Accepted (2026-11-22). Closes the ROADMAP "ASR/FSR2 ideas" item ("TAAU on Low, measured"); follows ADR-0055, ADR-0141 and ADR-0152.
+**Status:** Accepted (2026-11-22).
 
 **Context:** Low renders at 0.75 scale with 4x MSAA and FXAA and no TAA; dynamic resolution can take it down to 0.5. Mobile engines differ here: Arm ASR and FSR2 target upscaling from low resolutions on phones, while tilers make MSAA cheap. ADR-0141 left the choice open until measured.
 
-**Decision:** Measured with `tools/render/measure_low_aa.py` (docs/audits/LOW_TIER_AA.md): Low at each candidate against Low supersampled, on the four reference scenes. At 0.75 the two tie on mean FLIP (0.0287 vs 0.0289 averaged) and MSAA + FXAA is 5-25x more stable frame to frame, so Low keeps it. At 0.6 and 0.5 TAAU has the lower worst-tile FLIP in every scene and the lower average (0.0296 vs 0.0337, 0.0311 vs 0.0395). New `RenderSettings::taa_below_scale` (0 = never; Low 0.65): with `taa` off and `temporal_upscale` on, TAA and temporal upscaling turn on while `render_scale` is below it and off again at 0.05 above it (hysteresis against dynamic-resolution oscillation). `SceneStats::taa_by_scale` and the path report ("render scale below 0.65: replaces MSAA and FXAA") show it; `gamut run --taa off` disables the switch.
+**Decision:** Measured with `tools/render/measure_low_aa.py`: Low at each candidate against Low supersampled, on the four reference scenes. At 0.75 the two tie on mean FLIP (0.0287 vs 0.0289 averaged) and MSAA + FXAA is 5-25x more stable frame to frame, so Low keeps it. At 0.6 and 0.5 TAAU has the lower worst-tile FLIP in every scene and the lower average (0.0296 vs 0.0337, 0.0311 vs 0.0395). New `RenderSettings::taa_below_scale` (0 = never; Low 0.65): with `taa` off and `temporal_upscale` on, TAA and temporal upscaling turn on while `render_scale` is below it and off again at 0.05 above it (hysteresis against dynamic-resolution oscillation). `SceneStats::taa_by_scale` and the path report ("render scale below 0.65: replaces MSAA and FXAA") show it; `gamut run --taa off` disables the switch.
 
 **Alternatives:** TAAU always on Low (worse mean FLIP on three of four scenes at 0.75 and much less stable); never (dynamic resolution at 0.5 loses 20% average FLIP and up to 45% worst tile); a lower Low scale with TAAU on (blurrier than 0.75 MSAA on the geometric scenes).
 
@@ -1963,7 +1963,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0189: Background import queue in the Studio
 
-**Status:** Accepted (2026-11-22). Closes the "import queue" part of the ROADMAP Studio maturity item (the dependency view is the References window, ADR-0175).
+**Status:** Accepted (2026-11-22).
 
 **Context:** The Studio cooked every texture and model synchronously: `open_project` ran `import_all` before the first frame, Reimport All froze the window for the whole batch, and dropped files were imported inside the drop handler. Errors surfaced only as Console lines. Unity imports sequentially on the main thread unless Parallel Import moves textures and models to worker processes during a refresh ([Unity Manual: Import assets out of process](https://docs.unity.com/en-us/engine/6000.5/manual/assets-and-media/import-assets/parallel-import)), with a default worker count of 25% of the logical cores.
 
@@ -1977,7 +1977,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0190: Bezier tangents, property tracks and the sequencer curve editor
 
-**Status:** Accepted (2026-11-22). Closes the "curve editor for the sequencer" part of the ROADMAP Studio maturity item.
+**Status:** Accepted (2026-11-22).
 
 **Context:** Sequencer channels had step, linear, smooth and uniform Catmull-Rom keys only, so a timing curve could not be shaped, `cubic` overshot between uneven keys, and only transforms, clips, audio, cameras and events were animatable. Unity's curve editor offers Clamped Auto (smooth and adjusted to avoid overshooting as keys move), Free Smooth (co-linear handles), Flat and Broken tangents, with a manual handle edit switching Clamped Auto to Free Smooth ([Unity Manual: Edit Animation curves](https://docs.unity.com/en-us/engine/6000.6/manual/animation-section/animation-mecanim/animation-clips/animation-editor-guide/editing-curves); [Timeline tangent modes](https://docs.unity3d.com/Packages/com.unity.timeline@6.7/manual/curves-tangents.html)).
 
@@ -1991,7 +1991,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0191: Drag-and-drop reparenting in the behaviour-tree editor
 
-**Status:** Accepted (2026-11-22). Closes the "drag-and-drop reparenting in the behaviour-tree editor" part of the ROADMAP Studio maturity item.
+**Status:** Accepted (2026-11-22).
 
 **Context:** The Behaviour Tree Editor (ADR-0176) could only reorder a node among its siblings (Move Left/Right); moving a branch to another parent meant deleting and rebuilding it. Established tree editors let a node be dragged onto another: Unreal's Behavior Tree editor and Unity's hierarchy drop onto an item to parent under it and between items to place beside it.
 
@@ -2006,7 +2006,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0192: Native plugins in the Studio with editor commands
 
-**Status:** Accepted (2026-11-22). Closes the "plugin loading in the editor" part of the ROADMAP Studio maturity item and the first part of GAP-28.
+**Status:** Accepted (2026-11-22).
 
 **Context:** Native plugins (ADR-0078) loaded in the player, `simulate` and `serve`, and manifests already had an `"editor"` target, but the Studio loaded nothing: Play did not run plugin systems or serve `plugins.call`, and a plugin could not extend the Studio. Established engines separate runtime and editor code while letting one package ship both: Unreal modules declare a Runtime or Editor type, Unity keeps editor code in Editor assemblies, Godot editor plugins add menu items and tools; all of them integrate editor tools with undo.
 
@@ -2020,7 +2020,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0193: Visual UI Editor canvas in the Studio
 
-**Status:** Accepted (2026-11-22). Closes the last open GAP-29 item and the UI editor part of the ROADMAP Studio maturity item.
+**Status:** Accepted (2026-11-22).
 
 **Context:** Game UI (ADR-0169 and earlier) was authored only through Inspector fields: anchors, pivot, position and size typed as numbers, with no view of the result except the game viewport. Established engines author UI on a dedicated canvas: Unity's RectTransform tool with its anchor preset picker (https://docs.unity3d.com/Manual/UIBasicLayout.html), Unreal's UMG Designer with screen-size previews (https://dev.epicgames.com/documentation/en-us/unreal-engine/umg-ui-designer-user-guide-for-unreal-engine), Godot's Control layout presets (https://docs.godotengine.org/en/stable/tutorials/ui/size_and_anchors.html).
 
@@ -2034,9 +2034,9 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0194: Rectangle area lights, bulb radius and a Baked light mode
 
-**Status:** Accepted (2026-11-22). Closes the area-light half of GAP-13 (cookies remain).
+**Status:** Accepted (2026-11-22).
 
-**Context:** Every local light was a point or a cone, so glossy materials showed pin-point highlights and soft window or panel light could not be authored; the gap audit called for rectangle lights in real time and baked area lights. Unreal ships rect lights, Unity HDRP and Godot 4.7 rectangle area lights (both use linearly transformed cosines, LTC), and Unity's Baked light mode moves a light's direct light into lightmaps and probes.
+**Context:** Every local light was a point or a cone, so glossy materials showed pin-point highlights and soft window or panel light could not be authored. Unreal ships rect lights, Unity HDRP and Godot 4.7 rectangle area lights (both use linearly transformed cosines, LTC), and Unity's Baked light mode moves a light's direct light into lightmaps and probes.
 
 **Decision:** `GpuLight` keeps its 64-byte layout: `spot.y = 2` marks a rectangle whose width axis is sent as an angle around the emission direction relative to the branchless orthonormal basis of Duff et al. 2017 (the shader rebuilds it), with the half sizes in `spot.x`/`spot.w`; cluster bounds add the half diagonal to the range, which is measured from the nearest point of the rectangle. Diffuse light is the exact irradiance of the rectangle from its vector form factor (Lambert's edge sum with Heitz et al.'s rational fit of the edge term from the LTC reference code; an early version forgot that the fit already divides by \(2\pi\) and was caught by the point-light comparison), with partial horizon clipping approximated by a sphere of the same form factor (UE4's horizon wrap). Specular uses the representative point where the reflection ray meets the rectangle (clamped to it) with Karis 2013 energy normalisation per axis, \(\alpha' = \mathrm{saturate}(\alpha + h/(3d))\), a product of the two one-dimensional factors; point lights get a bulb radius with Karis's sphere representative point and \((\alpha/\alpha')^2\) (https://cdn2.unrealengine.com/Resources/files/2013SiggraphPresentationsNotes-26915738.pdf). Radiance is intensity / area, so a small panel matches a point light of the same intensity. Volumetric fog treats a rectangle as a one-sided Lambert emitter at its centre. The lightmap and probe baker samples rectangles as a 4-8 per side grid of shadowed Lambert points (soft shadows) through one sampling function shared by the receiver, bounce and probe paths, and `LightmapLight::baked` (from `LightComponent::baked`) bakes a light's direct light even without `include_direct`; runtime extraction drops baked lights only when the scene's lightmap is loaded.
 
@@ -2048,7 +2048,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0195: Spot light cookies in real time, fog and lightmaps
 
-**Status:** Accepted (2026-11-22). Closes the cookie half of GAP-13 for spot lights (point and directional cookies remain).
+**Status:** Accepted (2026-11-22).
 
 **Context:** A spot light could only throw a round cone, so window frames, leaf dapple, stained glass and flashlight rings needed geometry or decals. Established engines project an image through the light: Unity's light cookies (2D textures for spot and directional lights, cube maps for point lights; https://docs.unity3d.com/Manual/Cookies.html), Unreal's light functions and IES profiles, Godot's light projectors (one atlas for all lights; https://docs.godotengine.org/en/stable/tutorials/3d/lights_and_shadows.html). Every PBR variant already binds all 16 fragment samplers SDL_GPU allows when a surface shader has four custom textures, so a cookie texture or atlas sampler had no free slot.
 
@@ -2062,7 +2062,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0196: Screen-space reflections on water
 
-**Status:** Accepted (2026-11-22). Closes the reflection half of GAP-16 for water (opaque glossy surfaces and an FFT ocean remain).
+**Status:** Accepted (2026-11-22).
 
 **Context:** Water (ADR-0095) reflected only the environment cube or the analytic sky, so docks, boats and cliffs had no mirror image and the surface looked pasted over the scene. All three established engines use screen-space reflections, with planar reflections as a costlier option: Unreal's SSR and Lumen screen traces, Unity HDRP SSR and URP's screen-space reflections arriving in 6.7 LTS (UNITY_UNREAL_2026_11), Godot's SSR in its Forward+ renderer. The water pass already samples a copy of the opaque HDR colour and the opaque depth (refraction), so the inputs a screen-space trace needs are bound with no extra pass.
 
@@ -2105,7 +2105,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0199: Screen-space reflections on opaque glossy surfaces from the TAA history
 
-**Status:** Accepted (2026-11-22). Completes the screen-space half of GAP-16 (planar reflections and an FFT ocean remain).
+**Status:** Accepted (2026-11-22).
 
 **Context:** After ADR-0196 only water traced screen-space reflections. Polished floors, metal and wet surfaces reflected the environment cube or a box-projected probe, so objects standing on them had no mirror image and steel pillars looked like they were reflecting an empty sky. Unreal (SSR and Lumen screen traces), Unity HDRP (SSR) and Godot's Forward+ renderer all trace opaque surfaces. The usual design needs a normal and roughness G-buffer target written by the depth prepass plus a separate trace and composite pass. Gamut renders forward and its prepass is depth only, without material bindings.
 
@@ -2119,7 +2119,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0200: Crowd agents draw baked skin palettes
 
-**Status:** Accepted (2026-11-22). First slice of GAP-10 in docs/audits/ENGINE_LANDSCAPE_AND_GAP_AUDIT.md.
+**Status:** Accepted (2026-11-22).
 
 **Context:** Every animated character costs one entity per joint, an Animator evaluation, a hierarchy update and a palette upload each frame (for the starter mannequins, 60 joints). A city needs thousands of pedestrians on a phone CPU. Engines handle this with vertex-animation textures or baked bone-matrix textures played per instance on the GPU. Unreal's City Sample does it with Mass and animation-to-texture, and three-vat is a public example of the technique.
 
@@ -2129,11 +2129,11 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 **Evidence:** listed in docs/STATUS.md under this ADR.
 
-**Consequences:** About 4 KB per baked second for a 2-joint rig and about 115 KB for Mannequin M's 60 joints (64 B × joints × 30 frames). Bakes over 64 MB are refused. Agents have no cross-fades, blend spaces, layers, IK, root motion or morph targets, and poses snap to the nearest 1/30 s. Switching clip is a hard cut, and there is no automatic hand-off to a full Animator near the camera yet. Impostor cards for distant agents are GAP-11.
+**Consequences:** About 4 KB per baked second for a 2-joint rig and about 115 KB for Mannequin M's 60 joints (64 B × joints × 30 frames). Bakes over 64 MB are refused. Agents have no cross-fades, blend spaces, layers, IK, root motion or morph targets, and poses snap to the nearest 1/30 s. Switching clip is a hard cut, and there is no automatic hand-off to a full Animator near the camera yet. Impostor cards for distant agents are .
 
 ### ADR-0201: Point and directional light cookies
 
-**Status:** Accepted (2026-11-22). Closes the remaining cookie half of GAP-13 (IES profiles and real-time area light shadows remain).
+**Status:** Accepted (2026-11-22).
 
 **Context:** ADR-0195 gave spot lights cookies; point lights still shone evenly in every direction and the sun lit the ground uniformly, so lamp shades, cage lanterns, leaf dapple under trees and window-frame patterns across a whole level needed geometry. Unity takes a cube map cookie on point lights and a tiled 2D cookie with a size on directional lights (https://docs.unity3d.com/Manual/Cookies.html); Unreal does the same with light functions; Godot projects point lights through its projector atlas with a panoramic mapping. ADR-0195's storage-buffer atlas already holds sRGB 256 x 256 slots and the light buffer already carries cookie records, so both new kinds fit without a new binding.
 
@@ -2147,7 +2147,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 ### ADR-0202: Procedural city from one seed
 
-**Status:** Accepted (2026-11-22). First slice of GAP-20 in docs/audits/ENGINE_LANDSCAPE_AND_GAP_AUDIT.md; also feeds GAP-22 (traffic network) and GAP-10 (crowd pedestrians).
+**Status:** Accepted (2026-11-22). (crowd pedestrians).
 
 **Context:** The S1 showcase is a city full of traffic and people. Gamut had a lane graph with signals and IDM drivers (ADR-0167) and crowd agents (ADR-0200), but no way to make the city itself: every road, block and building would be placed by hand. Unreal's City Sample builds its city with Houdini rules outside the engine; PCG graphs in Unreal 5 run inside it.
 
@@ -2157,7 +2157,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 **Evidence:** listed in docs/STATUS.md under this ADR.
 
-**Consequences:** Cities are grids of rectangles: no curved or diagonal roads, no terrain following (ground at y = 0), no bridges or interiors. Buildings are boxes with painted window bands, not modelled facades, and there are no emissive windows at night (GAP-14). Pedestrians loop around one block each and never cross roads; vehicles do not yield to them. The city only appears once the simulation ticks, so the Studio viewport shows it in Play only. Colliders are one static body per box, which is fine for hundreds of buildings but not yet for city sizes of tens of thousands.
+**Consequences:** Cities are grids of rectangles: no curved or diagonal roads, no terrain following (ground at y = 0), no bridges or interiors. Buildings are boxes with painted window bands, not modelled facades, and there are no emissive windows at night. Pedestrians loop around one block each and never cross roads; vehicles do not yield to them. The city only appears once the simulation ticks, so the Studio viewport shows it in Play only. Colliders are one static body per box, which is fine for hundreds of buildings but not yet for city sizes of tens of thousands.
 
 ### ADR-0203: Clear coat layer in the forward PBR shader
 
@@ -2191,7 +2191,7 @@ FixedUpdate systems `gameplay.timers` and `gameplay.attributes` advance them det
 
 **Status:** Accepted (2026-11-22)
 
-**Context:** GAP-26 listed cloth as missing. Flags, banners, curtains and capes are common in games, and Jolt 5.7.0 (already the 3D backend) ships an XPBD soft-body solver with distance, bend and long-range-attachment constraints, collision against rigid bodies and sleeping.
+**Context:** listed cloth as missing. Flags, banners, curtains and capes are common in games, and Jolt 5.7.0 (already the 3D backend) ships an XPBD soft-body solver with distance, bend and long-range-attachment constraints, collision against rigid bodies and sleeping.
 
 **Decision:** A `ClothComponent` describes a rectangular sheet (size, segments, pin pattern, mass, stretch/shear/bend compliance, damping, friction, gravity scale, thickness, solver iterations, wind, wind drag, turbulence, double-sided, layer/mask). `PhysicsWorld` builds one Jolt soft body per sheet from `SoftBodySharedSettings` cached by an FNV hash of the shape, so identical sheets share constraints. Pinned vertices have zero inverse mass and follow the entity transform each step (driven by velocity, snapped if they jump more than 1 m); pinned sheets get long-range attachments so they do not stretch. Before each step a per-face aerodynamic force pushes along the face normal by the relative wind, with seeded gusts and a small cross-wind flutter so edge-on flags still lift. After each step the simulated vertices are written to the entity's `ProceduralMeshComponent` (smooth normals, mirrored back faces when double-sided); sleeping sheets are skipped. Scripts get `entity_cloth_state`, `entity_cloth_impulse` and `entity_set_wind` in API 1.1.
 
@@ -2411,7 +2411,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 ### ADR-0230: Retained static draws (`submit_static`, automatic instance groups)
 
-**Status:** Accepted (2026-11-23). Item 3 (retained draw records for unchanged renderers) of the CPU frame-architecture plan in docs/audits/CPU_FRAME_ARCHITECTURE_VS_UNITY_UNREAL.md.
+**Status:** Accepted (2026-11-23).
 
 **Context:** After ADR-0229 a 10,000-cube static scene still spent about 3.5 ms of CPU per frame, of which about 1.9 ms in `SceneRenderer::render` (per-draw visibility, sort, batching and instance packing of 10,000 draws that are identical every frame). Unreal caches mesh draw commands for static primitives and only rebuilds them when a primitive changes; Unity's GPU Resident Drawer moves static renderers into BatchRendererGroup batches kept on the GPU. Gamut already had retained instance groups (ADR-0162), but only for content the caller builds explicitly.
 
@@ -2425,7 +2425,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 ### ADR-0229: Packed material signatures for interning and a runtime frame benchmark
 
-**Status:** Accepted (2026-11-23). Follow-up of ADR-0227 on the per-submit path; item 3 groundwork of the CPU frame-architecture plan in docs/audits/CPU_FRAME_ARCHITECTURE_VS_UNITY_UNREAL.md.
+**Status:** Accepted (2026-11-23).
 
 **Context:** A new benchmark, `gamut_bench_runtime` (10,000 static primitive cubes through `Scene::update_transforms`, `runtime::extract_scene` and `SceneRenderer::render`, GPU waits outside the timed parts), showed 4.0 ms of CPU per frame, 1.76 ms of it in extraction. Callgrind attributed 68% of extraction instructions to `material_key` (about 380 instructions per submit, about 30 dependent hash-combine steps over individually loaded fields) and `same_material` (about 275 per submit, about 40 short-circuit field compares in the equal case).
 
@@ -2439,7 +2439,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 ### ADR-0228: Two-phase per-draw visibility on the job system
 
-**Status:** Accepted (2026-11-23). The parallel-culling follow-up of item 4 of the CPU frame-architecture plan in docs/audits/CPU_FRAME_ARCHITECTURE_VS_UNITY_UNREAL.md.
+**Status:** Accepted (2026-11-23).
 
 **Context:** After ADR-0227 the largest CPU stage for 16,384 per-frame draws was `render.cpu.visibility` (about 1.8 ms on the 2-vCPU Linux test VM), a single loop that for every draw computes world bounds, picks LOD and cross-fade state from the previous frame's history, tests every directional cascade with shadow receiver culling, the rain view and the camera frustum, and finds the reflection probe, while appending to shared caster and visible lists, inserting into the next frame's LOD history and incrementing statistics. Unreal computes view relevance and visibility in parallel tasks and gathers the results afterwards; Unity's BatchRendererGroup culling callbacks run as Burst jobs over chunks. Gamut ran the loop on the calling thread only.
 
@@ -2453,7 +2453,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 ### ADR-0227: Per-frame material interning and state-ranked radix draw sorting
 
-**Status:** Accepted (2026-11-23). Items 4 (sort keys) and part of 3 (lighter per-draw records) of the CPU frame-architecture plan in docs/audits/CPU_FRAME_ARCHITECTURE_VS_UNITY_UNREAL.md.
+**Status:** Accepted (2026-11-23).
 
 **Context:** With 16,384 per-frame cube draws (`gamut_bench_render`, Low tier), `SceneRenderer` spent about 7.3 ms of CPU per frame in steady state: 1.2 ms in `submit_instances` and 6.0 ms in `render()`. Each `Draw` carried its own copy of the 264-byte `Material`, so every per-draw pass streamed megabytes. The visible, shadow-caster, rain and local-light lists were sorted with `std::sort` comparators that dereferenced two draws and walked up to ten fields per comparison. Every instance computed its normal matrix with a general 4x4 inverse. `same_material` and `material_key` ignored `clearcoat`, `clearcoat_roughness` and `responsive`, so instancing merged draws that differed only in those. Unreal caches mesh draw commands with deduplicated state and sorts them by compact keys; Unity's SRP Batcher and BatchRendererGroup likewise share material state between draws.
 
@@ -2467,7 +2467,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 ### ADR-0226: Change-driven transform propagation and batch-claiming parallel_for
 
-**Status:** Accepted (2026-11-23). First item of the CPU frame-architecture plan in docs/audits/CPU_FRAME_ARCHITECTURE_VS_UNITY_UNREAL.md.
+**Status:** Accepted (2026-11-23).
 
 **Context:** The maintainer asked why Gamut is not as optimised as Unity and Unreal. The audit found that the CPU side of a frame re-derives unchanged state every frame. `Scene::update_transforms` walked the whole hierarchy and, per entity, did four or five out-of-line `World::get` lookups, rebuilt the TRS matrix and multiplied it by the parent's, even when nothing moved (10k entities: 0.56 ms per call). Unity keeps each hierarchy packed in parent-first order with dirty bits and dispatches only changed transforms. `JobSystem::parallel_for` queued one heap-allocated `std::function` job per chunk (up to 4x the thread count), and every `submit` took the sleep mutex and signalled the condition variable even with every worker awake.
 
@@ -2497,7 +2497,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-11-22)
 
-**Context:** GAP-41. In-game UI text was drawn by Dear ImGui's font atlas one code point per glyph, left to right. That is correct for Latin, Cyrillic and Greek but not for scripts that need shaping: Bengali conjuncts (ক + ্ + ষ = ক্ষ) and pre-base vowel signs need GSUB reordering and substitution, Arabic letters change form with their neighbours and run right to left, and digits and Latin words inside Arabic follow the Unicode Bidirectional Algorithm. Unity UI Toolkit's Advanced Text Generator uses HarfBuzz, ICU and FreeType for this; Godot's default TextServerAdvanced uses HarfBuzz, ICU and Graphite; Defold uses HarfBuzz and SheenBidi. The maintainer's home market reads Bengali.
+**Context:** . In-game UI text was drawn by Dear ImGui's font atlas one code point per glyph, left to right. That is correct for Latin, Cyrillic and Greek but not for scripts that need shaping: Bengali conjuncts (ক + ্ + ষ = ক্ষ) and pre-base vowel signs need GSUB reordering and substitution, Arabic letters change form with their neighbours and run right to left, and digits and Latin words inside Arabic follow the Unicode Bidirectional Algorithm. Unity UI Toolkit's Advanced Text Generator uses HarfBuzz, ICU and FreeType for this; Godot's default TextServerAdvanced uses HarfBuzz, ICU and Graphite; Defold uses HarfBuzz and SheenBidi. The maintainer's home market reads Bengali.
 
 **Decision:** (1) A new layer-1 module `engine/text` (`gamut::text`): `Font` (validated, untrusted bytes), `FontStack` (primary face plus fallbacks, chosen per character; marks, joiners and Common/Inherited characters stay with the neighbouring face), `layout_text` (paragraphs at `\n`, UAX #9 levels and per-line visual runs from SheenBidi, UAX #24 script runs from SheenBidi's script locator, HarfBuzz shaping of each run with the whole paragraph as context, greedy wrapping on per-character advances from one logical shaping pass with breaks after spaces, ZWSP and hyphens and around CJK ideographs, never before a combining mark), styled spans so rich-text runs shape with their own stack but reorder as one paragraph, `caret_x` / `line_of`, and `GlyphAtlas`, a shelf-packed 8-bit atlas keyed by glyph id (not code point), rasterised from HarfBuzz outlines (`hb_font_draw_glyph`) with stb_truetype's `stbtt_Rasterize`; it starts small, doubles (width first) up to a maximum when a glyph does not fit, rescaling resident texture coordinates, and is cleared only when full at the maximum size. A 3x3 opaque texel block is reserved for solid fills. (2) HarfBuzz 15.2.0 (MIT) as its amalgamated `harfbuzz.cc` with built-in Unicode data and no FreeType or ICU; SheenBidi 3.0.0 (Apache-2.0) as its unity C file. Both are private to `gamut_text`. (3) The runtime game UI renderer lays out every text item through `gamut::text`, caches layouts by stack, size, wrap width, direction and text (evicted after 120 unused frames, capped at 4,096), and draws glyph quads from an atlas texture (256x256 RGBA8, 256 KiB, growing to at most 2048x2048) uploaded only when new glyphs were rasterised. Every glyph of a frame is requested before any vertex is written, so growth never invalidates emitted coordinates. Panel fills, rounded corners (tessellated, vertex-alpha anti-aliased) and borders (an anti-aliased four-loop ring) are drawn with the atlas's opaque texel instead of Dear ImGui's font texture, so fills, borders and text share one texture and a HUD batches into as few draw calls as before (template-2d: 3, budget 5). Built-in stacks are Inter (Latin, Latin Extended, Cyrillic, Greek) followed by Noto Sans Bengali and Noto Sans Arabic (OFL 1.1, Medium and Bold, about 490 KB); a project font is put in front of the built-in Medium stack. Sizes keep Dear ImGui's "pixel height" meaning (the primary face's hhea ascent minus descent), so existing layouts do not move. (4) `UiText` and `UiTextInput` get `direction` (`auto`, `ltr`, `rtl`); text fields align to their paragraph's start side. `GameUiStats` reports drawn glyphs, characters without a glyph, atlas residency and uploads.
 
@@ -2505,7 +2505,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Evidence:** listed in docs/STATUS.md under this ADR.
 
-**Consequences:** Text in any script HarfBuzz supports renders correctly when a font in the stack covers it. Line breaking is a simplified rule set, not UAX #14 (no dictionary breaking for Thai/Lao/Khmer, no kinsoku); Arabic justification (kashida), vertical text, emoji/colour fonts and OpenType feature selection are not implemented. Carets move in logical order and the caret position is the cluster edge (no split carets at direction boundaries). The Studio's own editor UI still uses Dear ImGui fonts. Plural rules (the rest of GAP-41) are a separate slice.
+**Consequences:** Text in any script HarfBuzz supports renders correctly when a font in the stack covers it. Line breaking is a simplified rule set, not UAX #14 (no dictionary breaking for Thai/Lao/Khmer, no kinsoku); Arabic justification (kashida), vertical text, emoji/colour fonts and OpenType feature selection are not implemented. Carets move in logical order and the caret position is the cluster edge (no split carets at direction boundaries). The Studio's own editor UI still uses Dear ImGui fonts. Plural rules (the rest of ) are a separate slice.
 
 ### ADR-0231: Sheen layer for cloth and fuzzy surfaces
 
@@ -2565,7 +2565,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 ### ADR-0235: IES light profiles as point-light cookies
 
-**Status:** Accepted (2026-11-23). Closes the IES remainder of GAP-13 after spot cookies (ADR-0195) and point and directional cookies (ADR-0201).
+**Status:** Accepted (2026-11-23).
 
 **Context:** Architectural and product lighting is specified with IES LM-63 photometric files: every downlight, wall washer, street lamp and track spot from a manufacturer ships one, and they are what make a corridor of downlights read as real (the scalloped cone on the wall, the dark band under the ceiling). Unreal applies IES profiles to point, spot and rect lights, Unity HDRP imports `.ies` into a cookie, and Blender and V-Ray accept them directly. Gamut already samples a lat-long panorama per point light (ADR-0201) with the right orientation, so an IES file only needs to become that panorama.
 
@@ -2703,7 +2703,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Vertex-function materials still have no depth prepass or motion vectors (ADR-0170). Under TAA the moving leaves resolve from history without reprojection. At this sway amplitude (about 0.15 m at the crown) this is soft rather than ghosting. ADR-0244 adds both.
 - Existing projects get trees by adding a `Tree` component; the materials come with new projects.
 
-### ADR-0244: Vertex functions in the depth prepass and object motion vectors (GAP-17, slice 3)
+### ADR-0244: Vertex functions in the depth prepass and object motion vectors (slice 3)
 
 **Status:** Accepted (2026-11-23). Ninth item of the look pass.
 
@@ -2729,7 +2729,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Motion is exact only for functions of the clock, transform and vertex. A function whose output changes for another reason between frames, such as a texture or parameter edited at runtime, reprojects as if that input had not changed.
 - Culling bounds are still not grown by the offset (ADR-0170); ADR-0245 adds a per-material bound.
 
-### ADR-0245: Culling-bounds growth for vertex functions (GAP-17, slice 4)
+### ADR-0245: Culling-bounds growth for vertex functions (slice 4)
 
 **Status:** Accepted (2026-11-24).
 
@@ -2898,7 +2898,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-11-24).
 
-**Context:** The LOD history behind hysteresis (ADR-0077) and the dithered cross-fade (ADR-0184) is keyed by motion id. Retained instance-group clusters (ADR-0162) have no motion id: their motion-vector path depends on that. So scattered foliage (ADR-0164), static draws promoted into groups (ADR-0230) and user groups switched level in one frame, and could flip back and forth at a threshold. The ROADMAP listed this as the remaining LOD cross-fade work.
+**Context:** The LOD history behind hysteresis (ADR-0077) and the dithered cross-fade (ADR-0184) is keyed by motion id. Retained instance-group clusters (ADR-0162) have no motion id: their motion-vector path depends on that. So scattered foliage (ADR-0164), static draws promoted into groups (ADR-0230) and user groups switched level in one frame, and could flip back and forth at a threshold.
 
 **Decision:**
 - A cluster draw is tracked for LOD by the group's id (slot and generation) and its first instance in the group buffer, together with the mesh. A rebuilt group gets a new generation and starts without history.
@@ -3005,7 +3005,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-11-24).
 
-**Context:** GAP-19: 2D lights (ADR-0065) lit every sprite flat and nothing blocked them. Godot's 2D lights have normal maps and occluders, and Unity's 2D renderer has normal maps and Shadow Caster 2D.
+**Context:** : 2D lights (ADR-0065) lit every sprite flat and nothing blocked them. Godot's 2D lights have normal maps and occluders, and Unity's 2D renderer has normal maps and Shadow Caster 2D.
 
 **Decision:**
 - Normal maps:
@@ -3038,7 +3038,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-11-24).
 
-**Context:** GAP-19: `extract_sprites` turned every painted tilemap cell into a sprite each frame, whether it was on screen or not. A large map paid sort, vertex and upload costs for cells the camera never sees. Godot and Unity both cull tilemap chunks against the camera.
+**Context:** : `extract_sprites` turned every painted tilemap cell into a sprite each frame, whether it was on screen or not. A large map paid sort, vertex and upload costs for cells the camera never sees. Godot and Unity both cull tilemap chunks against the camera.
 
 **Decision:**
 - `SpriteBatch::begin` stores the world-space bounds of the view (`view_min()`, `view_max()`): the four corners of the clip-space square at z = 0, mapped through the inverse view-projection.
@@ -3069,7 +3069,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Not yet: stamp brushes from heightmap images, and erosion that writes a sediment or flow map for painting.
 ### ADR-0598: Editing spline points in the viewport
 
-**Status:** Accepted (2026-12-22). Completes audit T5 with ADR-0596 and ADR-0597.
+**Status:** Accepted (2026-12-22).
 
 **Context:** Control points could only be typed into the Inspector's list. Every engine with splines lets you drag them on screen and add or remove them there.
 
@@ -3083,7 +3083,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Not yet: selecting several points, moving a point with the full axis gizmo, and snapping points to terrain or other surfaces.
 ### ADR-0597: SplineMesh and SplineScatter
 
-**Status:** Accepted (2026-12-22). Extends ADR-0596 (audit T5).
+**Status:** Accepted (2026-12-22). Extends ADR-0596.
 
 **Context:** A spline on its own draws nothing. Roads, rivers, kerbs, walls, fences, pipes, cables and rows of lamps or posts are all a shape swept along a curve or copies placed along it. Unreal's Spline Mesh component, Unity's Spline Extrude and Spline Instantiate, and Godot's CSGPolygon3D in path mode cover this.
 
@@ -3099,7 +3099,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Not yet: deforming a model along the curve (Unreal-style bent meshes), per-point width and roll, terrain conforming and junctions.
 ### ADR-0596: Spline and SplineFollower components
 
-**Status:** Accepted (2026-12-22). Closes the component part of audit T5.
+**Status:** Accepted (2026-12-22).
 
 **Context:** Gamut had no general curve. Roads came from `.vroads` files, patrols moved between two points and moving platforms along one offset. Unity (Splines package), Unreal (Spline component) and Godot (Path3D with PathFollow3D) all ship a curve plus a follower, and road, river, fence and rail tools all build on one.
 
@@ -3188,7 +3188,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 ### ADR-0591: Asset labels and saved searches
 
-**Status:** Accepted (2026-12-22). Extends ADR-0177 and ADR-0589. Closes Studio gap audit E12.
+**Status:** Accepted (2026-12-22). Extends ADR-0177 and ADR-0589.
 
 **Context.** The Assets panel filtered by folder, type and name only. Projects with hundreds of assets need a second axis that cuts across folders (everything for level 1, every enemy, work in progress), and the same few searches get typed again and again. Unity has asset labels and saved searches, Unreal has collections, Godot has favourites; Gamut had none.
 
@@ -3205,7 +3205,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 ### ADR-0589: Multi-selection in the Assets panel
 
-**Status:** Accepted (2026-12-22). Extends ADR-0177 and ADR-0576. Closes ROADMAP adoption gap 3.
+**Status:** Accepted (2026-12-22). Extends ADR-0177 and ADR-0576.
 
 **Context.** The Assets panel selected one asset at a time. Moving or deleting a pack of files meant one drag or one confirmation per file, and ADR-0576 made users tick the other models inside the import dialog instead of selecting them in the panel. Every mainstream editor and file manager selects with Ctrl/Cmd+click, Shift+click and Ctrl+A.
 
@@ -3254,7 +3254,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 ### ADR-0586: Play From Here
 
-**Status:** Accepted (2026-12-21). Completes audit E9 together with Step Frame and Time Scale (2026-12-20).
+**Status:** Accepted (2026-12-21).
 
 **Context.** Testing one part of a level meant walking the player there from its start point on every Play. Gamut has no single "player start" type: games put a `CharacterControllerComponent` (3D) or `CharacterController2DComponent` (2D) on the player.
 
@@ -3326,7 +3326,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-21).
 
-**Context.** Studio gap audit item E3 (P2). Every Studio shortcut was a literal ImGui chord in `handle_shortcuts` and `gizmo_shortcuts`, and the menus and command search repeated the key text by hand. Users coming from Unity, Unreal, Blender or Godot could not keep their muscle memory (for example Q/W/E/R tools or F for frame), and a chord that clashed with a window manager or remote-desktop client could not be moved. All three reference editors have a shortcut editor.
+**Context.** Every Studio shortcut was a literal ImGui chord in `handle_shortcuts` and `gizmo_shortcuts`, and the menus and command search repeated the key text by hand. Users coming from Unity, Unreal, Blender or Godot could not keep their muscle memory (for example Q/W/E/R tools or F for frame), and a chord that clashed with a window manager or remote-desktop client could not be moved. All three reference editors have a shortcut editor.
 
 **Decision.**
 - `editor/shortcuts.hpp` (ImGui-free, unit tested): `ShortcutAction` (20 global commands), the defaults that the hard-coded keys used, `KeyChord` (ImGui key name plus Ctrl/Shift/Alt) with `parse_chord`/`format_chord` (`Ctrl+Shift+P`, `Ctrl+=`), and `ShortcutMap` with two chords per action, `conflicts()`, and JSON that stores only changed actions by stable id.
@@ -3346,7 +3346,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-21).
 
-**Context.** Studio gap audit item D2 (P1). The renderer builds a render graph every frame (passes declare the textures they read and write, the graph culls passes nothing uses and aliases transient textures), but nothing showed it: finding out why fog was missing or which pass made a frame expensive meant reading `scene_renderer.cpp` or attaching RenderDoc. Unity's Frame Debugger and Unreal's RenderDoc integration both list passes and show intermediate targets.
+**Context.** The renderer builds a render graph every frame (passes declare the textures they read and write, the graph culls passes nothing uses and aliases transient textures), but nothing showed it: finding out why fog was missing or which pass made a frame expensive meant reading `scene_renderer.cpp` or attaching RenderDoc. Unity's Frame Debugger and Unreal's RenderDoc integration both list passes and show intermediate targets.
 
 **Decision.**
 - `CompiledGraphInfo::passes` lists every declared pass in execution order, culled ones flagged, with each texture it touches: how (read, colour, depth, resolve), name, format, size, imported or transient, alias slot after aliasing and whether the pass clears it. `compile()` fills it; it adds a few small strings per pass per frame.
@@ -3366,7 +3366,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-21).
 
-**Context.** Studio gap audit item V1 (P1). Studio had no view of git: people committed from a terminal, could not see which scenes they had changed or what changed inside them, and a pull under an open scene left Studio showing stale data that a later save would overwrite. Unity and Unreal ship source-control panels; ADR-0578 made scene merges structural, so a panel is the natural next step.
+**Context.** Studio had no view of git: people committed from a terminal, could not see which scenes they had changed or what changed inside them, and a pull under an open scene left Studio showing stale data that a later save would overwrite. Unity and Unreal ship source-control panels; ADR-0578 made scene merges structural, so a panel is the natural next step.
 
 **Decision.**
 - `project/vcs.hpp` drives the `git` program through `core/process` (no shell, no libgit2): `run_git` (stdout and stderr together, timeout), `parse_git_status` for `git status --porcelain=v1 -b` (branch, upstream, ahead/behind, renames, C-quoted paths, conflicts), `vcs_status`, `vcs_head_text` (`git cat-file blob HEAD:path`), `vcs_init` (init + merge driver), `vcs_commit` (stage the given paths or everything, refuse empty messages and `..`/option-like paths), `vcs_pull` (`--ff-only`, `credential.interactive=never`; diverged branches are reported, not merged), `vcs_discard` (`git restore` for tracked files, delete for new ones).
@@ -3386,7 +3386,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-21).
 
-**Context.** Studio gap audit item A2 (P1). The runtime fires `AnimationEvent`s at clip markers that a `.vanim` controller declares (ADR-0321), and scripts react to them (footsteps, hit frames, sounds), but Studio could not add or move a marker: authors had to edit the JSON by hand and guess normalized positions. Unity and Unreal place events on a clip timeline.
+**Context.** The runtime fires `AnimationEvent`s at clip markers that a `.vanim` controller declares (ADR-0321), and scripts react to them (footsteps, hit frames, sounds), but Studio could not add or move a marker: authors had to edit the JSON by hand and guess normalized positions. Unity and Unreal place events on a clip timeline.
 
 **Decision.**
 - `animation/controller_edit.hpp` gains `clip_markers` (indices of a clip's markers by position), `unique_marker_name` (per clip), `add_marker` (normalized position, clamped to 0..1), `set_marker` and `remove_marker`, with the same rules the loader applies: non-empty clip and name, names up to 256 bytes, exactly one of `at` or `time`, at most `Controller::kMaxMarkers`. `marker_position` maps either form to 0..1 for a clip length.
@@ -3405,7 +3405,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-21).
 
-**Context.** Studio gap audit item V3 (P1). Scenes, prefabs and most assets are pretty-printed JSON, so git merges them line by line. Two people who touch neighbouring lines of one scene (one renames the Player, the other adds a component to it) get a text conflict with markers inside JSON, which beginners cannot resolve and which breaks the file. Unity ships UnityYAMLMerge (Smart Merge) for the same reason. Entities already carry stable uuids, so a structural merge is reliable.
+**Context.** Scenes, prefabs and most assets are pretty-printed JSON, so git merges them line by line. Two people who touch neighbouring lines of one scene (one renames the Player, the other adds a component to it) get a text conflict with markers inside JSON, which beginners cannot resolve and which breaks the file. Unity ships UnityYAMLMerge (Smart Merge) for the same reason. Entities already carry stable uuids, so a structural merge is reliable.
 
 **Decision.**
 - `scene::merge_documents(base, ours, theirs)` merges the JSON tree. Objects merge per key. Arrays of objects merge by identity: `uuid`, else `id`, `name`, `key`, else a prefab override's `component` + `field`, when every element has a unique one. Arrays of unique strings merge as sets. Everything else, including numeric vectors such as `position`, is atomic.
@@ -3422,13 +3422,13 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 **Consequences.**
 - Merged files are re-written by the engine's JSON writer. Hand-formatted files get engine formatting after a merge.
 - Vectors are merged whole: if one person changes x and the other z of the same position, that is a conflict.
-- Conflicts are reviewed from the terminal output or the `--report` JSON. A Studio view for conflicts and a version-control panel (audit V1) are follow-ups.
+- Conflicts are reviewed from the terminal output or the `--report` JSON. A Studio view for conflicts and a version-control panel are follow-ups.
 
 ### ADR-0577: Prefab mode in Studio
 
 **Status:** Accepted (2026-12-21).
 
-**Context.** Studio gap audit item E1 (P1): prefabs could only be edited as instances inside a scene and then applied. Editing one meant finding or placing an instance, working around the level's other objects, and pressing Apply, which also folded in that instance's overrides. Unity (Prefab Mode), Unreal (Blueprint viewport) and Godot (open the scene) all edit a prefab on its own.
+**Context.** prefabs could only be edited as instances inside a scene and then applied. Editing one meant finding or placing an instance, working around the level's other objects, and pressing Apply, which also folded in that instance's overrides. Unity (Prefab Mode), Unreal (Blueprint viewport) and Godot (open the scene) all edit a prefab on its own.
 
 **Decision.**
 - `Editor::open_prefab` sets the edited scene aside, with its undo history, selection and camera, in `prefab_stage_`. It replaces it with a stage scene holding one instance of the prefab at its own position, plus copies of the scene's root camera, directional lights and environment, so the prefab is seen under the same light and 2D scenes keep their orthographic view.
@@ -3486,7 +3486,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-21).
 
-**Context.** Animation files from DCC tools and motion capture often hold one long take, or clips with exporter names such as `Armature|mixamo.com|Layer0`. Gamut imported every clip as it was in the file, so a developer could not rename a clip, cut a take into Walk, Turn and Idle ranges, or drop a clip without editing the source file. ROADMAP adoption gap #3 listed the per-clip list as missing.
+**Context.** Animation files from DCC tools and motion capture often hold one long take, or clips with exporter names such as `Armature|mixamo.com|Layer0`. Gamut imported every clip as it was in the file, so a developer could not rename a clip, cut a take into Walk, Turn and Idle ranges, or drop a clip without editing the source file.
 
 **Decision.**
 - `ModelImportSettings::clips` is a list of `ClipImportSettings {source, name, start, end, skip}` saved in the model's `.meta` (only when non-empty). `kModelImporterVersion` goes from 12 to 13, so cached models are rebuilt once.
@@ -3623,7 +3623,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-21).
 
-**Context.** The only viewport debug view was Overdraw (audit R1). When a surface looks wrong, artists need to see which input is wrong: the albedo, the normal map, roughness or metallic, or the lighting itself. Unity's Scene view draw modes and Rendering Debugger, Unreal's view modes and Godot's debug draw modes all offer these; the forward PBR shader already has every value at hand, so no G-buffer is needed.
+**Context.** The only viewport debug view was Overdraw. When a surface looks wrong, artists need to see which input is wrong: the albedo, the normal map, roughness or metallic, or the lighting itself. Unity's Scene view draw modes and Rendering Debugger, Unreal's view modes and Godot's debug draw modes all offer these; the forward PBR shader already has every value at hand, so no G-buffer is needed.
 
 **Decision.**
 - `DebugView` gains `BaseColor`, `Normals`, `Roughness`, `Metallic` and `LightingOnly`. `LightingUniforms::view_params.x` carries the view to `pbr.frag`, which, after the material, surface shader and alpha test have run (cut-outs stay cut out), writes the value and returns for the four data views, or replaces the surface with 50% grey, non-metallic and no emissive for Lighting Only (normal maps are kept so lighting detail stays visible).
@@ -3659,7 +3659,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-21).
 
-**Context.** The profiler showed device-wide GPU texture and buffer totals and, in builds that link `gamut_alloc_tracking`, one CPU heap number (audit D1). Nothing said which textures, meshes or clips held the memory, how much the ECS stored, or what a level load or play session added. Unity's Memory Profiler and Unreal's Memory Insights answer this with captures that can be compared; a team needs at least that much to fix an over-budget level.
+**Context.** The profiler showed device-wide GPU texture and buffer totals and, in builds that link `gamut_alloc_tracking`, one CPU heap number. Nothing said which textures, meshes or clips held the memory, how much the ECS stored, or what a level load or play session added. Unity's Memory Profiler and Unreal's Memory Insights answer this with captures that can be compared; a team needs at least that much to fix an over-budget level.
 
 **Decision.**
 - `gamut/core/memory_snapshot.hpp` is a plain data model: categories of named items with byte sizes, `finish()` sorting each list largest first and keeping 256 items (bytes of dropped items stay in the category total and the list is marked truncated), `diff()` returning changed category totals and items largest first, and JSON (`gamut.memory_snapshot`, version 1). An item missing from a truncated list is unknown, not freed, so the diff never reports it.
@@ -3678,7 +3678,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-21).
 
-**Context.** Diffuse indirect light came only from baked lightmaps, baked SH9 probe grids, hand-placed irradiance volumes and the sky (KNOWN_LIMITATIONS "dynamic GI is limited to probes/baked lighting"; audit R3). A dynamic object, a moved light, an emissive sign or an unbaked level therefore got no colour bleeding: a white floor next to a red wall stayed grey. Lumen and Godot's SSIL both use a screen-space trace as their first, cheapest GI tier; Gamut already keeps everything such a trace needs for opaque SSR (ADR-0199): last frame's TAA-resolved HDR colour, its linear depth and last frame's view-projection, bound to the forward PBR shader.
+**Context.** Diffuse indirect light came only from baked lightmaps, baked SH9 probe grids, hand-placed irradiance volumes and the sky (KNOWN_LIMITATIONS "dynamic GI is limited to probes/baked lighting"). A dynamic object, a moved light, an emissive sign or an unbaked level therefore got no colour bleeding: a white floor next to a red wall stayed grey. Lumen and Godot's SSIL both use a screen-space trace as their first, cheapest GI tier; Gamut already keeps everything such a trace needs for opaque SSR (ADR-0199): last frame's TAA-resolved HDR colour, its linear depth and last frame's view-projection, bound to the forward PBR shader.
 
 **Decision.**
 - `pbr.frag` gets `ssgi_gather`: `RenderSettings::ssgi_rays` cosine-weighted rays per pixel (rotated stratified samples, interleaved-gradient noise that changes each frame), 10 quadratically spaced depth taps each over `ssgi_distance` metres, hit test as for SSR with `ssgi_thickness`. A hit returns last frame's colour (clamped to 16 to avoid fireflies) faded by screen-edge and distance confidence; a miss returns the irradiance the surface already had (probe volume or sky). The mean replaces the probe irradiance of unlightmapped surfaces, blended by `ssgi_intensity`. Lightmapped surfaces keep their bake.
@@ -3698,7 +3698,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-21).
 
-**Context.** The ground grid was fixed at 20 m by 1 m around the world origin (`r.grid(20.0f, 1.0f, ...)` in `Editor::draw_overlays_3d`), so it ran out as soon as the camera moved away and did not match small props or large levels. The gizmo snap steps could be changed but were forgotten every session (audit E5).
+**Context.** The ground grid was fixed at 20 m by 1 m around the world origin (`r.grid(20.0f, 1.0f, ...)` in `Editor::draw_overlays_3d`), so it ran out as soon as the camera moved away and did not match small props or large levels. The gizmo snap steps could be changed but were forgotten every session.
 
 **Decision.**
 - `Editor::GridSettings` holds visible, spacing (0.01-100 m), half size and follow camera. `Editor::clamp_grid` keeps at most `kMaxGridCells` (200) cells per side, because `SceneRenderer::grid` draws short segments (cells² × 2 lines) to avoid rasterizer clipping trouble; a smaller spacing shrinks the size instead of drawing millions of lines.
@@ -3706,15 +3706,15 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The gear menu of the viewport tool strip gains Grid (show, spacing, size, follow camera) and Snap Move to Grid, which sets the Move step to the spacing; the palette has View: Show/Hide Grid and View: Snap Move to Grid.
 - Grid and snap (on/off, move, rotate, scale steps) are saved in `studio_preferences.json` and reset by Preferences > Reset.
 
-**Evidence.** `studio: grid size, spacing and snap steps are settings that persist (ADR-0563, audit E5)` in `gamut_editor_tests`.
+**Evidence.** `studio: grid size, spacing and snap steps are settings that persist (ADR-0563)` in `gamut_editor_tests`.
 
-**Consequences.** The grid is one flat colour on y = 0 with no major lines, no fade with distance and no 2D or vertical planes; there is no vertex or surface snapping yet (still open in audit E5).
+**Consequences.** The grid is one flat colour on y = 0 with no major lines, no fade with distance and no 2D or vertical planes; there is no vertex or surface snapping yet.
 
 ### ADR-0562: String Tables window edits .vstrings files in place
 
 **Status:** Accepted (2026-12-21).
 
-**Context.** Translations were plain JSON files edited by hand; nothing in Studio showed which keys a language lacks, and adding a language meant creating a file with the right shape (audit S3). Unity has a string-table editor, Unreal a Localization Dashboard.
+**Context.** Translations were plain JSON files edited by hand; nothing in Studio showed which keys a language lacks, and adding a language meant creating a file with the right shape. Unity has a string-table editor, Unreal a Localization Dashboard.
 
 **Decision.**
 - `gameui::set_table_string` edits a `.vstrings` document instead of regenerating it: an existing key is updated where it lives (nested or dotted), a new key goes into the deepest existing object on its path, removing a key also removes objects it leaves empty, and member order and `name` are kept, so a change is a small diff in version control. `gameui::new_table_document` makes a new table.
@@ -3722,7 +3722,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Each edit is a step of the window's own undo history (Ctrl+Z / Ctrl+Y while it is focused, like the Material Editor, ADR-0514). A step stores each file's text before and after; undo refuses and clears the history when a file no longer holds the "after" text, so a pull or an outside edit is never overwritten. Undoing Add Language deletes the file.
 - A table that does not parse is shown read-only with its error.
 
-**Evidence.** `localization: set_table_string edits .vstrings documents and keeps their layout (ADR-0562)` in `gamut_script_tests`; `editor: String Tables window edits translations with undo (ADR-0562, audit S3)` in `gamut_editor_tests`.
+**Evidence.** `localization: set_table_string edits .vstrings documents and keeps their layout (ADR-0562)` in `gamut_script_tests`; `editor: String Tables window edits translations with undo (ADR-0562)` in `gamut_editor_tests`.
 
 **Consequences.** Plural forms appear as separate rows (`coins.one`, `coins.other`); there is no plural-aware row yet, no key rename, no CSV/XLIFF import or export, and no machine translation. Comments are not possible in JSON tables, so translator notes need a separate file.
 
@@ -3730,7 +3730,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-21).
 
-**Context.** Translations could only be tried by changing `default_locale` in `gamut.project` (which changes the fallback for everyone) or by adding a `loc.set_locale` call to a script. There was no way to see whether a UI survives longer translations, or which texts are hard-coded instead of keyed, before paying a translator (audit S4). Unity, Unreal and Godot all offer a play-in-locale setting, and Godot and Windows offer pseudo-localization.
+**Context.** Translations could only be tried by changing `default_locale` in `gamut.project` (which changes the fallback for everyone) or by adding a `loc.set_locale` call to a script. There was no way to see whether a UI survives longer translations, or which texts are hard-coded instead of keyed, before paying a translator. Unity, Unreal and Godot all offer a play-in-locale setting, and Godot and Windows offer pseudo-localization.
 
 **Decision.**
 - `gameui::pseudo_localize` turns a message into accented look-alikes (`Start` -> `[Šţåŕţ~~]`): ASCII letters map to Latin-1 / Latin Extended-A letters (covered by the built-in Inter fonts), the text grows by about 30% with `~`, and it is wrapped in brackets so clipped or concatenated strings are obvious. `{placeholders}` and `{{`/`}}` escapes are kept verbatim so `format_text` still works; other bytes, including non-Latin UTF-8, are copied.
@@ -3738,7 +3738,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - `script::HostOptions::start_locale` picks the session's first locale; `ScriptHost::set_locale` switches a running session (keyed `UiText`/`TextRender` and later `loc.text` follow, as with `loc.set_locale`). Hot reload keeps the pseudo locale.
 - Studio: Play > Language lists Project Default, each `assets/localization/*.vstrings` and Pseudo-Localization, with a toolbar badge while not on the default; changing it during Play applies at once. The choice lasts for the Studio session only, like Time Scale, and never touches the project or exports. `gamut run --locale <code>` / `--pseudo-locale` and the exported player's `--locale` do the same outside Studio.
 
-**Evidence.** `localization: pseudo_localize ...`, `localization: the pseudo locale mirrors the fallback table ...` and `script: HostOptions::start_locale and ScriptHost::set_locale ...` in `gamut_script_tests`; `editor: Play > Language and pseudo-localization (ADR-0561, audit S4)` in `gamut_editor_tests` (start in French, switch to pseudo during Play, unknown code refused, project file unchanged).
+**Evidence.** `localization: pseudo_localize ...`, `localization: the pseudo locale mirrors the fallback table ...` and `script: HostOptions::start_locale and ScriptHost::set_locale ...` in `gamut_script_tests`; `editor: Play > Language and pseudo-localization (ADR-0561)` in `gamut_editor_tests` (start in French, switch to pseudo during Play, unknown code refused, project file unchanged).
 
 **Consequences.** Texts that are not keyed stay plain English in pseudo mode, which is the point. The pseudo text only reveals width problems for Latin-like expansion; it does not test right-to-left layout or CJK glyph coverage. The Studio's own UI is not localized.
 
@@ -3750,7 +3750,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Decision.** The open material has an undo and a redo list of whole `MaterialAsset` values (128 steps). A step is recorded each time the editor saves a changed value, which already happens once when a slider, drag or colour picker is released, so one drag is one step; a release that ends where it started records nothing (`MaterialAsset` equality). `Editor::edit_material(fn)` is the same path for code and tests; `set_editing_material_shader` uses it too. Undo and redo write the restored values to the file through `save_material`, so the viewport, thumbnails, instances and the hot-reload hash check behave exactly as for a normal save. For instances the restored value is re-resolved afterwards, so inherited fields show the parent as it is now. The window has Undo and Redo buttons; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z go to the material while the Material Editor has focus, and the scene shortcuts skip those keys in that case. The history belongs to the open material: opening another material and closing the project clear it, and when the open material's file changes outside Studio (a pull, another tool, a teammate) the history is cleared with a Console note, because undoing would silently overwrite that outside change. A parent changing outside does not clear an instance's history: only overridden fields are written. Setting a shader on an instance now marks the Shader field overridden; before, the shader was written to memory but dropped from the instance file.
 
-**Evidence.** `gamut_editor_tests` case `editor: Material Editor edits have their own undo and redo (audit E13)`: steps per edit, no step for an unchanged value, undo and redo on disk, the redo branch dropped by a new edit, scene undo untouched, our own saves keeping the history, Ctrl+Z through ImGui with the window focused undoing the material and not the scene, shader on an instance overriding and undoing, and an outside edit clearing the history and showing the outside value. Run on Linux with lavapipe only.
+**Evidence.** `gamut_editor_tests` case `editor: Material Editor edits have their own undo and redo`: steps per edit, no step for an unchanged value, undo and redo on disk, the redo branch dropped by a new edit, scene undo untouched, our own saves keeping the history, Ctrl+Z through ImGui with the window focused undoing the material and not the scene, shader on an instance overriding and undoing, and an outside edit clearing the history and showing the outside value. Run on Linux with lavapipe only.
 
 **Consequences.** Material steps do not appear in Edit > Undo History, and a material's history is lost when you switch to another material (as in the Sequencer); a per-asset or unified asset-and-scene history would need a different command model. Undo that rewrites the file is visible to version control as a normal edit.
 
@@ -3770,11 +3770,11 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-20).
 
-**Context.** Unreal (console variables), Source and Godot (`--` arguments, remote console) let developers inspect and change settings and run commands from a console line; Gamut's Console was a log viewer only (audit C6).
+**Context.** Unreal (console variables), Source and Godot (`--` arguments, remote console) let developers inspect and change settings and run commands from a console line; Gamut's Console was a log viewer only.
 
 **Decision.** `gamut::cvar::Registry` in `GAMUT::Core`: typed variables (bool, int, float, string) with defaults, ranges, allowed words and `ReadOnly` / `Saved` flags; change callbacks; commands taking split arguments; a line parser with quotes and `;`; built-ins `help`, `find`, `reset`, `toggle`; prefix completion; JSON save/load of saved variables; and `+set name value` command-line arguments. It is single-threaded by contract (main thread). Each Studio owns one registry (not the process-wide `cvar::global()`), so callbacks bound to an editor never outlive it and tests with several Studios do not share state. Studio variables mirror existing settings: before each line their values are refreshed from the Studio, and a change calls the same setter the menus use, so there is one source of truth.
 
-**Evidence.** `gamut_core_tests` `cvar:*` (3 cases, 76 assertions: parsing, clamping, choices, read-only, commands, quoting, chaining, suggestions, completion, save/load, `+set`); `studio: Console command line runs commands and changes console variables (audit C6)` on lavapipe.
+**Evidence.** `gamut_core_tests` `cvar:*` (3 cases, 76 assertions: parsing, clamping, choices, read-only, commands, quoting, chaining, suggestions, completion, save/load, `+set`); `studio: Console command line runs commands and changes console variables` on lavapipe.
 
 **Consequences.** The exported player does not register variables or read `+set` yet, and scripts cannot call the console; both are follow-ups. There is no access control beyond `ReadOnly`, which is acceptable because the console is a development tool.
 
@@ -3782,11 +3782,11 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-20).
 
-**Context.** The game drew at whatever size the dock had, so a phone-portrait or 4K layout could only be checked by exporting (audit E8). Unity's Game view and Unreal's PIE window both offer aspect and resolution presets.
+**Context.** The game drew at whatever size the dock had, so a phone-portrait or 4K layout could only be checked by exporting. Unity's Game view and Unreal's PIE window both offer aspect and resolution presets.
 
 **Decision.** A fixed table `kGameViewSizes` (Free, seven aspect ratios, eight resolutions) and a pure `fit_game_view(size, panel_w, panel_h)` that returns the texture size and the centred display rectangle. While playing with a size other than Free, the viewport renders into a texture of that size (the fitted rectangle for ratios, the exact pixels for resolutions), draws black bars around it and scales the image to fit. `PlatformInput::set_mouse_scale` maps the pointer into the game's own pixels. Edit mode always fills the panel, so picking and gizmos are unchanged. The choice is saved with the Studio preferences.
 
-**Evidence.** `studio: game view sizes letterbox or render a fixed resolution (audit E8)` in `gamut_editor_tests`: fitting maths for free, 16:9, 9:16 and 1280×720; on lavapipe a 320×180 test viewport becomes 240×180 at 4:3 in Play, 1280×720 at HD with draws submitted, and back to 320×180 after Stop; the choice is written to the preferences.
+**Evidence.** `studio: game view sizes letterbox or render a fixed resolution` in `gamut_editor_tests`: fitting maths for free, 16:9, 9:16 and 1280×720; on lavapipe a 320×180 test viewport becomes 240×180 at 4:3 in Play, 1280×720 at HD with draws submitted, and back to 320×180 after Stop; the choice is written to the preferences.
 
 **Consequences.** Large fixed resolutions cost what they cost (4K on a software rasteriser is slow). There is no device simulator (safe areas, notches, DPI, touch emulation); that remains open under E8.
 
@@ -3794,23 +3794,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-20).
 
-**Context.** Studio settings that belong to the user, not the project (interface size, experience level, redraw mode, code editor), were spread over View menu items and a hand-edited `studio_preferences.json`, and the autosave interval could only be set from the command line (audit S2). Unity and Unreal both have one Preferences window.
+**Context.** Studio settings that belong to the user, not the project (interface size, experience level, redraw mode, code editor), were spread over View menu items and a hand-edited `studio_preferences.json`, and the autosave interval could only be set from the command line. Unity and Unreal both have one Preferences window.
 
 **Decision.** Edit > Preferences draws one window whose rows call the same setters the menus use, so each change applies and is saved at once and there is no second copy of the state. The autosave interval joins the saved preferences as `autosave_seconds`, written only after the user picks one, so `EditorOptions::autosave_seconds` stays the default until then. Reset to defaults restores every row and removes the saved interval.
 
-**Evidence.** `studio: Preferences window changes and remembers every Studio setting (audit S2)` in `gamut_editor_tests` on lavapipe: the window draws, all five settings are written, a new session reads them back over a different option, and Reset restores the defaults.
+**Evidence.** `studio: Preferences window changes and remembers every Studio setting` in `gamut_editor_tests` on lavapipe: the window draws, all five settings are written, a new session reads them back over a different option, and Reset restores the defaults.
 
-**Consequences.** Keyboard shortcuts are not editable there yet (audit E3), and preferences are per computer, not synced.
+**Consequences.** Keyboard shortcuts are not editable there yet, and preferences are per computer, not synced.
 
 ### ADR-0509: Editor-only hide and lock live outside the scene
 
 **Status:** Accepted (2026-12-20).
 
-**Context.** Level designers need to hide a ceiling to work inside a room and lock floors and walls so clicks don't grab them (Unity's scene visibility and pickability, Unreal's per-actor hide/lock). Gamut had neither (audit E2). Toggling the components' own `visible` flags would change the game, enter the undo history and show up in version control.
+**Context.** Level designers need to hide a ceiling to work inside a room and lock floors and walls so clicks don't grab them (Unity's scene visibility and pickability, Unreal's per-actor hide/lock). Gamut had neither. Toggling the components' own `visible` flags would change the game, enter the undo history and show up in version control.
 
 **Decision.** Hidden and locked are sets of entity UUIDs kept per scene in the project's `.gamut/scene_visibility.json`, like camera bookmarks (ADR-0420): local to this computer, never in the scene file. State inherits down the hierarchy. In edit mode only, the viewport render clears the `visible` flags of hidden entities' drawables (mesh, sprite, text, decal, fog volume, mirror, water) for that one frame and restores them through an RAII guard, so the scene, its dirty flag and its undo history never see the change. Picking and box select skip hidden and locked entities. Play mode ignores both.
 
-**Evidence.** `studio: editor-only hide and lock change the viewport, not the scene (audit E2)` in `gamut_editor_tests` on lavapipe: a hidden cube lowers the submitted draw count and is not picked, its `MeshRendererComponent::visible` is still true afterwards, a child inherits the hidden state, a locked cube is drawn but neither picked nor box-selected, and the state file gains and loses the UUID.
+**Evidence.** `studio: editor-only hide and lock change the viewport, not the scene` in `gamut_editor_tests` on lavapipe: a hidden cube lowers the submitted draw count and is not picked, its `MeshRendererComponent::visible` is still true afterwards, a child inherits the hidden state, a locked cube is drawn but neither picked nor box-selected, and the state file gains and loses the UUID.
 
 **Consequences.** Lights, particles and terrain are not hidden (they have no per-entity visible flag yet), and the hidden state is per computer, not shared with a team.
 
@@ -3878,7 +3878,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-20).
 
-**Context.** Studio gap audit item S1 (STUDIO_GAP_AUDIT.md). Colliders had a `layer` number (0-15) and a `mask` bitfield, and `PhysicsSettings::layer_matrix` was already honoured by the Jolt and Box2D back ends, but nothing filled the matrix and layers had no names, so developers set raw numbers and bitmasks. Unity (Tags and Layers, Layer Collision Matrix) and Godot (named layer slots in Project Settings) both name layers and edit the pairs in one place.
+**Context.** Colliders had a `layer` number (0-15) and a `mask` bitfield, and `PhysicsSettings::layer_matrix` was already honoured by the Jolt and Box2D back ends, but nothing filled the matrix and layers had no names, so developers set raw numbers and bitmasks. Unity (Tags and Layers, Layer Collision Matrix) and Godot (named layer slots in Project Settings) both name layers and edit the pairs in one place.
 
 **Decision.**
 - `project.hpp`: `ProjectSettings::physics_layer_names` (16 slots, slot 0 "Default") and `physics_layer_matrix` (16 bitmasks). Helpers: `physics_layers_collide`, `set_physics_layers_collide` (always symmetric), `physics_layer_index` (name or number), `physics_layer_label`, `validate_physics_layer_name` (unique, not a number, no `/`, no leading or trailing spaces).
@@ -3896,7 +3896,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-20).
 
-**Context.** Studio gap audit item C1-C4 (STUDIO_GAP_AUDIT.md): Studio could not create a script, open one in a code editor, open an error at its line or show a file in the file manager. New projects already ship `gamut.d.luau` and VS Code settings for luau-lsp (ADR-0434), so the missing piece was getting from Studio to the editor. Unity and Godot (with an external editor configured) open scripts at the error line from their consoles; both let the user set the command.
+**Context.** Studio could not create a script, open one in a code editor, open an error at its line or show a file in the file manager. New projects already ship `gamut.d.luau` and VS Code settings for luau-lsp (ADR-0434), so the missing piece was getting from Studio to the editor. Unity and Godot (with an external editor configured) open scripts at the error line from their consoles; both let the user set the command.
 
 **Decision.**
 - External editor first; no built-in code editor (re-evaluate later). `editor/code_editor.hpp` builds the command without starting anything: the `"code_editor"` Studio preference is a command line with `{file}`, `{line}`, `{column}` and `{project}` (`{file}` appended when missing); empty picks the first of `code`, `codium`, `zed`, `subl` on PATH and opens the project folder plus the file at the line; with none found the system handler for the file opens it (`SDL_OpenURL` on a `file://` URL). Edit > Code Editor... sets it.
@@ -3929,7 +3929,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Status:** Accepted (2026-12-20).
 
-**Context.** Adoption gap #5 (ROADMAP gap map, 2026-12-20): ADR-0305 let systems of one phase run at the same time when they declare disjoint access, but no built-in system opted in, and the particle update added and removed `EmitterState` components while it ran, so it could not join a batch. Unity's job-based systems and Unreal's task graph both get cross-system overlap only from systems whose data access is declared and audited; Gamut needed at least two audited built-ins before the feature mattered.
+**Context.** Adoption gap #5: ADR-0305 let systems of one phase run at the same time when they declare disjoint access, but no built-in system opted in, and the particle update added and removed `EmitterState` components while it ran, so it could not join a batch. Unity's job-based systems and Unreal's task graph both get cross-system overlap only from systems whose data access is declared and audited; Gamut needed at least two audited built-ins before the feature mattered.
 
 **Decision.**
 - `ParticleSystem::sync(scene)` makes the only structural changes of the particle simulation (state for new emitters, dropping orphaned or filtered-out state) and returns how many it made. `update()` still calls it first, so direct callers (Studio's effect preview, tests) behave as before. `add_particle_systems` installs `particles.sync` (serial) and `particles.update` (parallel, `after` the sync; reads `Transform`, `Hierarchy`, `ParticleEmitterComponent`, `ParticleForceFieldComponent`, `CameraComponent`, `physics`; writes `EmitterState`, `particles`). `particle_update_options()` exposes the declaration.
@@ -3946,7 +3946,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 ### ADR-0501: Studio previews the textures an export ships
 
-**Context.** Adoption gap #4 (ROADMAP gap map, 2026-12-20): exports block-compress 3D-surface textures (ADR-0435: BC7 on desktop, ASTC 4x4 on Android) and drop variants the target cannot sample, but Studio and `gamut run` sampled the RGBA8 import. A developer tuning materials or a memory budget in the editor saw neither the compression artefacts nor the memory the shipped game uses. Unity's Editor works on the build target's import (switching platform re-imports with its compression); Unreal's editor uses the cooked platform formats of the running RHI. Both make the editor show the target's form.
+**Context.** Adoption gap #4: exports block-compress 3D-surface textures (ADR-0435: BC7 on desktop, ASTC 4x4 on Android) and drop variants the target cannot sample, but Studio and `gamut run` sampled the RGBA8 import. A developer tuning materials or a memory budget in the editor saw neither the compression artefacts nor the memory the shipped game uses. Unity's Editor works on the build target's import (switching platform re-imports with its compression); Unreal's editor uses the cooked platform formats of the running RHI. Both make the editor show the target's form.
 
 **Decision.** The exporter's texture pass moves into `assets::ShippedTextures` (profile, material scan for compressibility, `.gamut/export_cache` keyed exactly as before). `gamut export` calls `ShippedTextures::ship` per cooked texture/model, unchanged in output. `AssetDatabase::set_shipped_preview` makes `load_texture`, `load_model` and `load_model_texture` read `shipped_path()`: the cooked file itself when the profile leaves it alone, else the export-cache entry (encoded and written on a miss). A project setting `rendering.preview_textures` (`off` default, `desktop`, `android`) turns it on in Studio (View > Texture Preview, command palette; saved in the project, textures and thumbnails reload) and in `gamut run` (`--preview-textures` overrides). Preview and export share one cache, so whichever runs first pays the encode. Exported games ignore the setting. We chose redirecting reads to cache files over a second cooked cache per target: no extra import pipeline, and the bytes Studio uploads are the bytes the pack contains.
 
@@ -3954,7 +3954,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 ### ADR-0500: GPU pass timings from SDL 3.6 timestamp queries
 
-**Context.** Adoption gap #2 (ROADMAP gap map, 2026-12-20): the profiler showed CPU time only, because SDL_GPU 3.4 has no timestamp queries, so a developer could not see whether shadows, SSAO, bloom or the forward pass cost the frame on the GPU. Unity's GPU profiler module, Unreal's `stat gpu`/Insights GPU track and Godot's visual profiler all show per-pass GPU milliseconds; without them, optimising a visually demanding game is guesswork. SDL 3.6 (beta tag preview-3.5.2, released 2026-12-19; 3.6.0 expected about a month later) adds `SDL_GPUTimestampInfo` to `SDL_BeginGPURenderPass2`/`SDL_BeginGPUComputePass2`/`SDL_BeginGPUCopyPass2`: the backend writes a begin and end tick per pass into a buffer created with `SDL_GPU_BUFFERUSAGE_QUERY`, readable through a download copy, and `SDL_GetGPUTimestampFrequency` gives nanoseconds per tick (0 when unsupported). The Vulkan backend uses one two-entry query pool per command buffer, reset at each pass begin and copied to the buffer at pass end (`vkCmdCopyQueryPoolResults` with WAIT), so passes of one command buffer can share one buffer at distinct offsets. Writing a native Vulkan backend for timing alone was rejected: it would duplicate the SDL_GPU backend for one feature that SDL now ships.
+**Context.** Adoption gap #2: the profiler showed CPU time only, because SDL_GPU 3.4 has no timestamp queries, so a developer could not see whether shadows, SSAO, bloom or the forward pass cost the frame on the GPU. Unity's GPU profiler module, Unreal's `stat gpu`/Insights GPU track and Godot's visual profiler all show per-pass GPU milliseconds; without them, optimising a visually demanding game is guesswork. SDL 3.6 (beta tag preview-3.5.2, released 2026-12-19; 3.6.0 expected about a month later) adds `SDL_GPUTimestampInfo` to `SDL_BeginGPURenderPass2`/`SDL_BeginGPUComputePass2`/`SDL_BeginGPUCopyPass2`: the backend writes a begin and end tick per pass into a buffer created with `SDL_GPU_BUFFERUSAGE_QUERY`, readable through a download copy, and `SDL_GetGPUTimestampFrequency` gives nanoseconds per tick (0 when unsupported). The Vulkan backend uses one two-entry query pool per command buffer, reset at each pass begin and copied to the buffer at pass end (`vkCmdCopyQueryPoolResults` with WAIT), so passes of one command buffer can share one buffer at distinct offsets. Writing a native Vulkan backend for timing alone was rejected: it would duplicate the SDL_GPU backend for one feature that SDL now ships.
 
 **Decision.** An opt-in CMake option `GAMUT_SDL_PREVIEW` (OFF) fetches the 3.6 preview tarball, pinned by SHA-256 (matches GitHub's recorded asset digest; the release's GPG signature could not be checked from the build machine because keyservers were unreachable). The RHI compiles the timing path only when `SDL_VERSION_ATLEAST(3, 5, 2)`, so the stable 3.4 build is unchanged and reports timing unsupported. On 3.6 every render and compute pass uses the `...2` entry points; `SDL_PROP_GPU_DEVICE_CREATE_FEATURE_VERTEX_STAGE_STORAGE_WRITE_BOOLEAN` (new, default on) is turned off because the RHI never binds read-write vertex storage and older Android GPUs lack vertexPipelineStoresAndAtomics. `Device::set_gpu_timing` (or `GAMUT_GPU_TIMING=1`) turns timing on where `gpu_timing_supported()` (a nonzero timestamp period, never on OpenGL ES). A timed command buffer takes a pooled block: a 2 KB query buffer (128 passes x begin/end u64) and a download transfer buffer. Each pass begun gets the next slot and the command buffer's label (`CommandBuffer::set_timing_label`; the render graph sets each pass name, UI, 2D lights, environment baking and the 2D scene path set their own; "pass" otherwise). At submit a copy pass downloads the used slots and the submit takes a fence, also on windowed devices (whose submits otherwise take none); the block rides in the in-flight queue with that fence and is resolved, without waiting, by `SDL_QueryGPUFence` at the next `begin_commands`/`take_gpu_timings`, by the in-flight throttle (ADR-0249) or by `wait_idle`. Results are `{label, ms, frame}`; zero or reversed timestamps (which SDL documents as possible) are dropped; passes past 128 per command buffer are counted in `DeviceStats::gpu_untimed_passes`; at most 4096 results are kept until taken. `FrameProfiler::gpu_pass` sums the timings that arrived since the previous frame into one GPU sample (per pass name, plus a total), reported as `FrameReport::gpu_*` and a `"gpu"` section in `report_json`. `gamut run --profile` turns timing on and adds the section; Studio's Profiler window gets a "GPU Passes" table with a "Measure GPU pass times" toggle, disabled with an explanation on builds or devices without timestamps.
 
@@ -5317,7 +5317,7 @@ The loader is copied next to `gamut_gpu_tests.exe`, `VK_DRIVER_FILES` points at 
 
 **Status:** Accepted (2026-12-18).
 
-**Context:** Locomotion was a `.vanim` state machine with 1D/2D blend spaces: every start, stop, plant and strafe needs a state and transitions wired by hand, and the result still blends between a few clips. Unreal 5 ships Pose Search (motion matching), which picks the next frame from a clip database by matching the current pose and the desired trajectory; Unity and Godot have no built-in equivalent. ROADMAP "Animation depth" lists motion matching.
+**Context:** Locomotion was a `.vanim` state machine with 1D/2D blend spaces: every start, stop, plant and strafe needs a state and transitions wired by hand, and the result still blends between a few clips. Unreal 5 ships Pose Search (motion matching), which picks the next frame from a clip database by matching the current pose and the desired trajectory; Unity and Godot have no built-in equivalent.
 
 **Decision:**
 - A `MotionMatching` component on the Animator entity (`animation/motion_matching.hpp`). While enabled it replaces the Animator's clip or controller; hands, body shape, IK, foot placement, springs and the face layers still run after it.
@@ -6398,7 +6398,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Status:** Accepted (2026-11-25).
 
-**Context:** Water (ADR-0095) is four Gerstner waves derived from one primary wave. Up close that reads as a regular pattern, not a sea. Rendering gaps (ROADMAP) and GAP-16 listed an FFT ocean as the last open water item. Unity HDRP, Unreal (Water plugin) and Godot sample projects all use Tessendorf-style spectra. Buoyancy must see the same surface the player sees, on a headless server too.
+**Context:** Water (ADR-0095) is four Gerstner waves derived from one primary wave. Up close that reads as a regular pattern, not a sea. Rendering gaps listed an FFT ocean as the last open water item. Unity HDRP, Unreal (Water plugin) and Godot sample projects all use Tessendorf-style spectra. Buoyancy must see the same surface the player sees, on a headless server too.
 
 **Decision:**
 - `gamut::ocean` in `core` (`core/ocean.hpp`): a Phillips spectrum (Tessendorf 2001) on an N x N grid of wave vectors, N a power of two from 16 to 256, over a world-aligned tile that repeats every `tile_size` metres. Settings: wave height, peak wavelength, direction, choppiness, speed and seed. The random amplitudes come from SplitMix64 plus Box-Muller, so a seed gives the same sea on every platform up to float maths. Waves running against the wind are scaled by 0.07, waves within two texels of the Nyquist limit are suppressed, and the spectrum is scaled so that 4 x the RMS height at t = 0 equals the requested significant wave height. The peak wavelength sets the Phillips L (peak at `2 pi sqrt(2) L`).
@@ -6416,7 +6416,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Status:** Accepted (2026-11-25).
 
-**Context:** Rendering gaps (ROADMAP, GAP-16): water reflected the scene only in screen space (ADR-0196). Objects above the top of the view, or hidden behind others, reflected the sky instead, which looks wrong on lakes and harbours where the camera looks down at the water. Unity HDRP, Unreal and Godot all offer planar reflections: the scene rendered a second time from the camera mirrored about the water plane.
+**Context:** Rendering gaps: water reflected the scene only in screen space (ADR-0196). Objects above the top of the view, or hidden behind others, reflected the sky instead, which looks wrong on lakes and harbours where the camera looks down at the water. Unity HDRP, Unreal and Godot all offer planar reflections: the scene rendered a second time from the camera mirrored about the water plane.
 
 **Decision:**
 - One planar reflection per frame, for the nearest water surface in view whose `WaterSurface::planar_reflection` is set (default on) and that the camera is above. It is chosen before visibility, so draws are also culled against the mirrored frustum; draws whose bounds lie wholly below the plane are skipped. Other surfaces keep SSR.
@@ -6437,7 +6437,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Status:** Accepted (2026-11-24).
 
-**Context:** Gameplay framework gaps (ROADMAP): a single-player game moves between levels with `scene.load` (ADR-0037), but a networked session could not. When the server loaded another scene, its tracked entities and every player character disappeared. Clients kept the old scene, and the new level's entities could not be matched by UUID. Unreal handles this with server travel, where the session and its players survive and every machine loads the next map.
+**Context:** Gameplay framework gaps: a single-player game moves between levels with `scene.load` (ADR-0037), but a networked session could not. When the server loaded another scene, its tracked entities and every player character disappeared. Clients kept the old scene, and the new level's entities could not be matched by UUID. Unreal handles this with server travel, where the session and its players survive and every machine loads the next map.
 
 **Decision:**
 - `NetServer::travel(scene, level, params)` runs after the server's scene has loaded the level. It forgets the old level's tracked entities without despawn messages, because clients drop their whole scene. It sends a reliable `kTravel` message (20: level sequence, level path, params JSON, at most 16 KB). It then parks the new level's player templates, spawns new characters for the host and every connected client, announces the level's scene entities and sends the roster.
@@ -6455,7 +6455,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Status:** Accepted (2026-11-24).
 
-**Context:** Gameplay framework gaps (ROADMAP): attributes, effects, inventories and tags (ADR-0122) lived only on the machine that changed them. A networked game had to copy health or item counts into script network variables by hand. Clients never saw server-side damage, pickups or status effects in their own Attributes and Inventory components, so HUDs and `on_event` handlers built on those components did not work in multiplayer.
+**Context:** Gameplay framework gaps: attributes, effects, inventories and tags (ADR-0122) lived only on the machine that changed them. A networked game had to copy health or item counts into script network variables by hand. Clients never saw server-side damage, pickups or status effects in their own Attributes and Inventory components, so HUDs and `on_event` handlers built on those components did not work in multiplayer.
 
 **Decision:**
 - `ServerOptions::replicated_components` names registered components (SerializerRegistry names, default `Attributes`, `Inventory`, `Tags`) whose state the server mirrors to every client. The server checks them `component_rate` times per second (default 20). A component is sent again when its replication key changes. The key is the serialized state, minus effect timers (`remaining`, `next_tick`) for Attributes, so a ticking buff costs nothing.
@@ -6473,7 +6473,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Status:** Accepted (2026-11-24).
 
-**Context:** CPU frame plan (ROADMAP): the 10,000-cube retained benchmark spent about 0.71 ms in `extract_scene`. A line-level profile (perf with `-g` objects) put about 40% of the per-renderer lambda's samples on one `rep stos`: value-initialising a fresh 312-byte `render::Material` for every renderer. That happened before the retained-record check found the renderer unchanged.
+**Context:** CPU frame plan: the 10,000-cube retained benchmark spent about 0.71 ms in `extract_scene`. A line-level profile (perf with `-g` objects) put about 40% of the per-renderer lambda's samples on one `rep stos`: value-initialising a fresh 312-byte `render::Material` for every renderer. That happened before the retained-record check found the renderer unchanged.
 
 **Decision:**
 - `extract_scene` keeps one `plain_material` for the whole extraction. A primitive renderer without a material asset rewrites only the fields it sets (`base_color`, `metallic`, `roughness`, `cast_shadows`) and resets the fields `MaterialOverridesComponent` may change (`uv_offset`, `emissive`, `emissive_strength`) to their defaults, then applies its own overrides.
@@ -6653,7 +6653,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0610: MIMIC Human base model from Meta's Momentum Human Rig
 
-**Status:** Accepted (2026-12-22). MIMIC roadmap M1 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-22).
 
 **Context:** Gamut Anatomy bodies (ADR-0600, ADR-0606) are one hand-built template deformed by sliders: a smooth, stylised face with about 7 mm between vertices, no lids or mouth opening, and body shape spread only by artist fields. A production digital human needs a scan-derived shape space, a sculpted face with lids and a mouth cavity, and FACS expressions. MetaHuman's assets cannot be redistributed, and Humanoit's models and rig data are excluded from its MIT grant. Meta's Momentum Human Rig (MHR v1.2.2, Apache-2.0) ships a closed, manifold body with UVs, 45 identity components, 72 expression shapes, skin weights and pose correctives.
 
@@ -6670,7 +6670,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0611: MIMIC eyes: open lids, a socket and a procedural eyeball
 
-**Status:** Accepted (2026-12-22). MIMIC roadmap M3 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-22).
 
 **Context:** MHR's skin is one closed surface. Each eye opening is filled by a flat cover of bridge triangles between the lid margins, skinned only to `Head`, so a MIMIC body had no visible eye and nothing turned with `Eye.L`/`Eye.R`. Humanoit and MetaHuman use dedicated eyeball, lash and caruncle meshes, but those are Epic MetaHuman data and must not be copied. Lids also have to clear a real eyeball while blinking and while the eye looks around.
 
@@ -6688,7 +6688,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0612: MIMIC mouth interior: cavity, procedural dentition, gums and tongue
 
-**Status:** Accepted (2026-12-23). MIMIC roadmap M3 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-23).
 
 **Context:** MHR seals the lips with a cover of bridge triangles, so a MIMIC body had no mouth interior and `jawOpen` showed a stretched sheet. MetaHuman ships teeth, gums, tongue and saliva as one 8,350-triangle mesh, and Humanoit reuses those Epic meshes; neither may be copied. The lips and cheeks must never show the teeth through them.
 
@@ -6705,7 +6705,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0613: MIMIC materials, part 1: procedural skin and eye textures
 
-**Status:** Accepted (2026-12-23). MIMIC roadmap M5 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-23).
 
 **Context:** MIMIC bodies exported flat colours (a single skin albedo and roughness), the largest visible gap to MetaHuman and Humanoit. MetaHuman ships scanned skin maps and Humanoit uses Epic's skin tiles; neither may be copied. MHR's UV atlas is stable across identities, so maps baked on any body line up with every body.
 
@@ -6724,7 +6724,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0614: MIMIC eyelashes as lid-margin ribbons
 
-**Status:** Accepted (2026-12-23). MIMIC roadmap M3 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-23).
 
 **Context:** MIMIC faces had no lashes, which reads as an unfinished face at any distance. MetaHuman ships an eyelash card mesh (1,722 triangles at LOD0) and Humanoit loads that mesh; neither may be copied.
 
@@ -6739,7 +6739,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0615: MIMIC tear line and caruncle
 
-**Status:** Accepted (2026-12-23). MIMIC roadmap M3 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-23).
 
 **Context:** With lashes in (ADR-0614), the eye still lacked the two small pieces that make an eye read as wet and set in a face: the tear meniscus along the lid margin and the pink caruncle in the inner corner. MetaHuman ships both as meshes (tear line and "cartilage", 576 triangles); neither may be copied.
 
@@ -6756,7 +6756,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0616: MIMIC eyebrows as hair strands
 
-**Status:** Accepted (2026-12-23). MIMIC roadmap M9 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-23).
 
 **Context:** MIMIC brows were painted into the skin map (ADR-0613) and looked blotchy at any distance; MetaHuman and Humanoit both use hair geometry (cards or strands) for brows. The groom system is not yet bound to generated bodies, and brows need to exist on every body without a bake.
 
@@ -6773,7 +6773,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0617: MIMIC eye-look and tongueOut shapes (full ARKit 52)
 
-**Status:** Accepted (2026-12-23). MIMIC roadmap M4 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-23).
 
 **Context:** `expressions()` made 43 of ARKit's 52 shapes. Face-capture sources (Live Link Face, ARKit, MediaPipe) stream all 52, and MetaHuman maps every one; without the eight eye-look shapes and `tongueOut`, captured gaze and tongue were dropped on MIMIC bodies even though they now have eyeballs and a tongue.
 
@@ -6788,7 +6788,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0618: MIMIC eye occlusion bands
 
-**Status:** Accepted (2026-12-23). MIMIC roadmap M3 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-23).
 
 **Context:** The eyes read as stuck on: the sclera stayed bright right up to the lid margin, where real eyes are shaded by the lid, lashes and socket. MetaHuman ships an "eye occlusion" mesh (a translucent shell over the eye whose alpha fades away from the lids); Humanoit renders the same shell. MIMIC meshes have no vertex colours or vertex alpha, and the baked textures are opt-in, so the fade has to come from geometry and per-part material alpha.
 
@@ -6803,7 +6803,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0619: MIMIC material profiles as glTF extensions
 
-**Status:** Accepted (2026-12-23). MIMIC roadmap M5 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-23).
 
 **Context:** MIMIC GLBs carried only base PBR (colour, roughness, maps), so after import the skin had no subsurface light and the cornea, tear film, teeth and tongue had no wet layer. MetaHuman's skin, eye and mouth shaders all rely on subsurface and a coat. Gamut's importer already reads `KHR_materials_clearcoat` (ADR-0203) and `KHR_materials_diffuse_transmission` (as subsurface, ADR-0233), both as factors.
 
@@ -6817,7 +6817,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0620: MIMIC baked LODs exported as MSFT_lod
 
-**Status:** Accepted (2026-12-23). MIMIC roadmap M7 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-23).
 
 **Context:** A MIMIC body has 68,096 triangles in 19 parts. MetaHuman ships eight LODs per character with part-specific rules (strands thin out, the cornea and mouth interior go early, the face keeps detail longest) and switches on screen size. Gamut's importer builds LODs for any model with meshoptimizer (index-only, one budget per mesh), which does not know MIMIC's parts: eyelash and brow strands simplify like skin, and small parts such as the cornea and tear line keep their full triangle count. MHR ships its own coarser LODs, but only LOD1 is baked, and they would not carry MIMIC's procedural eyes, mouth and strands.
 
@@ -6834,7 +6834,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0621: MIMIC pose correctives from MHR's corrective network
 
-**Status:** Accepted (2026-12-23). MIMIC roadmap M6 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-23).
 
 **Context:** MIMIC bodies deform by linear blend skinning only, so deep bends collapse: a squat lost 11.5 % of the enclosed skin volume, knees and elbows pinch and raised shoulders flatten. MetaHuman fixes this with pose-driven corrective shapes (RBF drivers on joint rotations). MHR v1.2.2 (Apache-2.0) ships its own learned correctives for exactly this mesh: per joint, the local rotation relative to MHR's rest pose as a 6D feature (first two matrix columns minus identity, 125 joints, 750 values), a sparse 3,000 x 750 linear layer (53,136 weights, no bias), ReLU, and 3,000 corrective blendshapes added to the rest mesh before skinning (`mhr/_model.py` `MHRPoseCorrectivesModel`, `mhr/io.py`). Gamut's bake (ADR-0610) excluded them.
 
@@ -6850,7 +6850,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0622: MIMIC scalp hair cards
 
-**Status:** Accepted (2026-12-23). MIMIC roadmap M9 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-23).
 
 **Context:** MIMIC bodies were bald, which was the largest visual gap in review renders against MetaHuman and Humanoit (both ship groomed hair). MetaHuman's real-time hair at its mid LODs is hair cards: alpha-masked strips laid along the groom's flow with a strand atlas, falling back to fewer cards and then a helmet at far LODs (Epic, "Platform support and LOD specifications for MetaHumans"). Gamut's groom module (ADR-0367 to ADR-0371) simulates guide strands, but only on a procedural ellipsoid head, depends on the scene layer (anatomy depends only on core), and its runtime belongs to another session.
 
@@ -6867,7 +6867,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0623: MIMIC Capture: BVH and ARKit face capture retargeted onto generated bodies
 
-**Status:** Accepted (2026-12-23). MIMIC roadmap M4 and M8 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-23).
 
 **Context:** MIMIC bodies could only play the starter clips and pose presets. Creators now record motion with consumer tools instead of a mocap stage: RGB MoCap (toyxyz, MIT; a Blender add-on that turns one RGB video into a 22- or 52-joint BVH on Mixamo names and a 52-channel ARKit face track), Live Link Face (an iPhone app whose CSV export MetaHuman uses), Rokoko, Mixamo and SMPL-based estimators (WHAM, 4D-Humans). All of them meet at two formats: BVH for the body and the ARKit 52 blend-shape curves for the face. MIMIC already makes all 52 ARKit shapes (ADR-0617) on the starter skeleton, so the missing piece was reading those files and putting them on a generated body. Unreal does this with an IK Retargeter (chain mapping between two skeletons); Blender add-ons such as Rokoko and Auto-Rig Pro use name-mapped bone lists with rest-pose alignment. The animation module's importer reads glTF only and belongs to another session, and anatomy depends only on core.
 
@@ -6886,7 +6886,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0624: Per-frame expression evaluation with quantised, vertex-major deltas
 
-**Status:** Accepted (2026-12-23). MIMIC roadmap M4 (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-23).
 
 **Context:** M4 asks for all 52 ARKit channels to evaluate in under 1 ms per frame on the CPU, so captured faces (ADR-0623), lip sync and the Creator preview can drive MIMIC live. `apply_expressions` copied every vertex, added each shape in turn and renormalised every normal: 1.13 to 1.17 ms per frame on the 2-core sandbox for a MIMIC body (43,800 vertices; the 52 shapes hold 386,903 deltas over 26,321 vertices). An exact float version that only rewrites touched vertices still took 0.96 ms, limited by reading 28 bytes per delta. MetaHuman's RigLogic stores blend-shape deltas compressed for the same reason.
 
@@ -6898,7 +6898,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 ### ADR-0625: Soft tissue, part 1: spring handles over the skinned mesh
 
-**Status:** Accepted (2026-12-23). MIMIC roadmap M6 soft tissue (docs/MIMIC_ROADMAP.md).
+**Status:** Accepted (2026-12-23).
 
 **Context:** MIMIC bodies deform by linear blend skinning plus baked pose correctives (ADR-0621), so belly, thighs, upper arms and jowls move rigidly with their bones: a walk that stops dead, a jump or a turn shows no follow-through. M6 asks for an original, data-driven, non-sexualised-by-default secondary-motion system that runs on the CPU within a hard budget, is deterministic, survives teleports and works on every generated identity. Approaches compared (published papers and documentation only; no code or assets copied):
 - Full volumetric solvers: Projective Dynamics / Fast Projective Skinning ([Komaritzan & Botsch 2019](https://dl.acm.org/doi/fullHtml/10.1145/3359566.3360073)), Position Based Skinning ([Abu Rumman & Fratarcangeli](https://bura.brunel.ac.uk/bitstream/2438/21211/1/FullText.pdf)), and [Deul & Bender's physically based skinning](https://www.animation.rwth-aachen.de/media/papers/2013-VRIPHYS-PhysicallyBasedSkinning.pdf). They handle collisions and volume, but need a tetrahedral or shape-matching cage per identity and several milliseconds per character, and tuning is per mesh.
@@ -8171,7 +8171,7 @@ is at the body's density. Rebalancing the arm and foot islands is left until a 4
 
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
-**Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
+**Status:** Accepted (2026-12-22).
 
 **Context:** Meshes had at most eight discrete LODs (ADR-0049), so one draw switches its whole mesh at once: a large rock or building is either too detailed far away or visibly coarse up close, and a dense scanned asset cannot be drawn at all on lower tiers. Virtualised geometry (Nanite and the published work it builds on: Hoppe's view-dependent progressive meshes, Karis' SIGGRAPH 2021 talk) instead cuts the mesh into small clusters whose detail is chosen per cluster for each view, without cracks between neighbours of different detail.
 
@@ -8534,7 +8534,7 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 ### ADR-0850: Project tests: Luau test cases, `gamut test` and the Studio Test Runner
 
-**Status:** Accepted (2026-12-23). Studio-integration session. Closes STUDIO_GAP_AUDIT D4/C7. Builds on recorded sessions (`gameplay::Capture`, `.vcapture`), the CI recipe (ADR-0604) and open-in-code-editor (ADR-0504).
+**Status:** Accepted (2026-12-23). Builds on recorded sessions (`gameplay::Capture`, `.vcapture`), the CI recipe (ADR-0604) and open-in-code-editor (ADR-0504).
 
 **Context:** A game project could only be checked automatically by replaying recorded sessions (`gamut simulate --replay`) in a shell loop. There was no way to write a test that presses controls and checks an outcome, no structured results (pass/fail per case, failing line), no JUnit for CI and nothing in Studio. Unity and Unreal both ship a test framework that runs from the editor.
 
@@ -8698,7 +8698,7 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Status:** Accepted
 
-**Context:** Studio's Profiler measured only the Studio process (audit D5). Unity's Profiler, Unreal Insights and Godot's remote debugger all attach to a running build, and a game usually behaves differently outside the editor (no editor UI, shipped textures, real window sizes). `gamut run --profile F` writes a report only when the run ends.
+**Context:** Studio's Profiler measured only the Studio process. Unity's Profiler, Unreal Insights and Godot's remote debugger all attach to a running build, and a game usually behaves differently outside the editor (no editor UI, shipped textures, real window sizes). `gamut run --profile F` writes a report only when the run ends.
 
 **Decision:** `net::ProfileServer` and `net::ProfileClient` (`engine/net/profile_link.hpp`) carry JSON messages on the reliable channel of an ordinary `net::Transport`, so UDP and the in-memory test network both work. The server sends `hello` (version and target name) on connect, then `report` every `interval` (0.5 s), but only while a viewer is connected. That means no report is built when nobody watches. The report is the existing `profiler::FrameReport`: `report_value` and `report_from_value` are now public, so `--profile` files and the link share one format, and the format gains `last_ms` fields. A report bigger than the transport's payload limit drops its cheapest scopes, which are sorted by mean time, until it fits. The viewer can send `reset`. `PlayerOptions::profile_port` (`--profile-port` on `gamut run` and the player executable; Studio's default is 27961) creates the server and the frame profiler, and each report carries the same engine counters as `--profile`. Studio's Profiler gets a Target combo (This Studio, Remote Player). Remote Player has an address field and Connect, and draws the remote report with its counters. `gamut profile-watch` is the same client for terminals.
 
@@ -8708,7 +8708,7 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Status:** Accepted
 
-**Context:** The Export dialog kept its settings only for the session: a folder, a name and a desktop/web switch. Android packs could only be made from the command line, and CI scripts repeated every flag (audit P1). Godot keeps `export_presets.cfg` in the project, Unity has Build Profiles and Unreal has Project Launcher profiles.
+**Context:** The Export dialog kept its settings only for the session: a folder, a name and a desktop/web switch. Android packs could only be made from the command line, and CI scripts repeated every flag. Godot keeps `export_presets.cfg` in the project, Unity has Build Profiles and Unreal has Project Launcher profiles.
 
 **Decision:** `player::ExportPreset` (`engine/player/include/gamut/player/export_presets.hpp`) is a name, a target (desktop, web, android, all), an output folder, an executable name, a pack-only flag, packaging, pack compression and level, texture compression and a signing key file path. A project's presets live in `<project>/export_presets.json`, which is version 1 and lists the presets in order. The file sits beside `gamut.project` rather than under `assets/`, so the asset database never packs it, and it is versioned with the game. `export_options_for` turns a preset into `ExportOptions`. It resolves relative paths from the project folder, and android and all never ship a player. Studio saves the dialog's current settings under a name, replacing an existing preset with that name. It writes folders near the project as relative paths (the default `../<Name> Export`), so presets survive a checkout on another machine. A key is stored as a path, never as key bytes. The dialog gains an Android (game pack) target and an Advanced section (texture compression, zstd level, signing key). `gamut export --preset NAME` and `--list-presets` read the same file, and `--out` overrides the folder.
 
@@ -8718,7 +8718,7 @@ They run in the existing CI lane, at 1,000 mutations per target under ASan and U
 
 **Status:** Accepted
 
-**Context:** Editor plugins could add menu commands and notifications only (`gamut.editor.1`). Data a plugin kept on entities showed as a bullet list under "Unknown Components", which could not be edited or removed. Unity has custom editors and property drawers, Unreal has Editor Utility Widgets and detail customisations, and Godot has `EditorPlugin` with docks, inspector plugins and gizmo plugins (audit E14, P1).
+**Context:** Editor plugins could add menu commands and notifications only (`gamut.editor.1`). Data a plugin kept on entities showed as a bullet list under "Unknown Components", which could not be edited or removed. Unity has custom editors and property drawers, Unreal has Editor Utility Widgets and detail customisations, and Godot has `EditorPlugin` with docks, inspector plugins and gizmo plugins.
 
 **Decision:** Plugin API 1.3 adds three interfaces, keeping the C ABI and the JSON data model:
 - `gamut.components.1` (every host): `has`, `get_json`, `set_json`, `remove` and `each` for plugin-owned components. These are JSON objects stored in `scene::UnknownComponents`, so they save, load, prefab-diff and undo like any unknown component, with no new engine type. Names used by engine serializers (and `UnknownComponents` itself) are refused. Writes are refused inside parallel systems and on read-only scenes.
@@ -8754,17 +8754,17 @@ plugin-side drag callbacks are not offered; a plugin that needs them still uses 
 
 ### ADR-1070: Bone key layers on imported clips
 
-**Status:** Accepted (2026-12-24). Partly closes audit A1 (docs/STUDIO_GAP_AUDIT.md). Builds on ADR-0574 (clip list on model import).
+**Status:** Accepted (2026-12-24). Builds on ADR-0574 (clip list on model import).
 
 **Context.** Skeletal clips came only from glTF and FBX files. Studio could rename, split, loop and retarget them, and the Sequencer keys properties, but nothing let a developer fix a bone's pose in an imported clip (a head that looks too low, a hand that clips the body) without going back to a DCC tool.
 
 **Decision.** Each clip list entry (`assets::ClipImportSettings`) may hold `layers`: per bone, keys of a translation and rotation offset (`ClipBoneLayer`, `ClipLayerKey`), as Unreal's additive layer tracks. `apply_import_clips` bakes them into the resulting clip with `apply_bone_layers`, so the cooked clip, the runtime, the validator and exported builds all see the same keys; the source file is never changed and editing the layer is not cumulative. The Animation window's Clip Keys section edits them: a dopesheet strip with the clip's own keys of the chosen bone and the layer keys, a time slider, move and turn fields, Set Key, Delete Key, and Apply (one background re-import, ADR-0575) or Discard. A clip the list did not name is added to it as a whole-range entry (with the file's other clips listed too, so none disappears).
 
-**Consequences.** Bones can be keyed in Studio. Not covered: editing or deleting the clip's own keys, curve (tangent) editing, scale offsets, morph weights, an in-viewport pose gizmo for keys, and undo (edits are pending until Apply; Discard drops them). The baked channels are linear (step channels stay step). Tests: "assets: bone key layers add keyed offsets to a clip on import (ADR-1070)" and "studio animation: Clip Keys adds bone key layers that a re-import bakes (ADR-1070, audit A1)".
+**Consequences.** Bones can be keyed in Studio. Not covered: editing or deleting the clip's own keys, curve (tangent) editing, scale offsets, morph weights, an in-viewport pose gizmo for keys, and undo (edits are pending until Apply; Discard drops them). The baked channels are linear (step channels stay step). Tests: "assets: bone key layers add keyed offsets to a clip on import (ADR-1070)" and "studio animation: Clip Keys adds bone key layers that a re-import bakes (ADR-1070)".
 
 ### ADR-1069: Remote inspector over the profile link
 
-**Status:** Accepted (2026-12-24). Partly closes audit D6 (docs/STUDIO_GAP_AUDIT.md). Builds on ADR-0964 (remote profile link).
+**Status:** Accepted (2026-12-24). Builds on ADR-0964 (remote profile link).
 
 **Context.** Play-in-editor runs in-process, so Hierarchy and Inspector already show the live scene there. An exported or device build had no such view: the only window into it was the Profiler's Remote Player target, which carries frame reports.
 
@@ -8774,17 +8774,17 @@ plugin-side drag callbacks are not offered; a plugin that needs them still uses 
 
 ### ADR-1068: Every panel in the Window menu
 
-**Status:** Accepted (2026-12-24). Closes audit U3 (docs/STUDIO_GAP_AUDIT.md).
+**Status:** Accepted (2026-12-24).
 
 **Context.** Studio has 40-odd panels. The Window menu grouped most of them, but the list was written out inline and the Script Debugger was missing (it opened only on a breakpoint or from a script error), so nothing stopped a new panel from being reachable only through the Command Palette.
 
 **Decision.** The Window menu's sections (Panels, Content, Tools, Debug, Learn) come from one table, `Editor::window_menu_groups()`, which the menu draws and a test checks: every `Panel` appears exactly once, so any panel is two clicks away (Window, then the panel). The Script Debugger is listed under Debug.
 
-**Consequences.** Adding a `Panel` without a menu entry fails `gamut_studio_tests` "studio workspace: the Window menu lists every panel exactly once (audit U3)". Menus other than Window were not regrouped; View still mixes view options with rendering settings.
+**Consequences.** Adding a `Panel` without a menu entry fails `gamut_studio_tests` "studio workspace: the Window menu lists every panel exactly once". Menus other than Window were not regrouped; View still mixes view options with rendering settings.
 
 ### ADR-1067: Retargeting section and explicit bone map
 
-**Status:** Accepted (2026-12-24). Partly closes audit A3 (docs/STUDIO_GAP_AUDIT.md). Builds on ADR-0075 (retargeting by bone name) and ADR-0607 (Animation window).
+**Status:** Accepted (2026-12-24). Builds on ADR-0075 (retargeting by bone name) and ADR-0607 (Animation window).
 
 **Context.** An Animator could already borrow another model's clips through `clip_source`, but bones matched by name only and Studio showed nothing about the match: a rig named differently (or with an extra bone that grabbed the wrong source) silently lost motion, and the explicit `RetargetOptions::bone_map` of the engine API was unreachable from a scene. Unity's Humanoid avatar mapping, Unreal's IK Retargeter chain map and Godot's BoneMap all let the user see and fix the match.
 
@@ -8794,23 +8794,23 @@ plugin-side drag callbacks are not offered; a plugin that needs them still uses 
 
 ### ADR-1066: High contrast Studio theme
 
-**Status:** Accepted (2026-12-24). Partly closes audit U7 (docs/STUDIO_GAP_AUDIT.md). Builds on ADR-0503 (preferences) and the design tokens in `engine/ui/include/gamut/ui/style.hpp`.
+**Status:** Accepted (2026-12-24). Builds on ADR-0503 (preferences) and the design tokens in `engine/ui/include/gamut/ui/style.hpp`.
 
 **Context.** Studio had one dark theme whose panels, fields and buttons differ only by small shade steps, with no outlines on fields. That is hard to read with low vision, on a projector or in a bright room. Unity and Unreal ship light and dark skins, and Godot 4.5 has a high-contrast editor theme option.
 
 **Decision.** View > Theme offers Dark and High Contrast (also in the Command Palette); the choice is saved in `studio_preferences.json` as `"theme": "dark" | "high_contrast"`. High Contrast is a colour layer (`Editor::apply_theme_colors`) put on top of the captured Gamut base style each time `apply_ui_scale` rebuilds the style, so interface size, display scale and theme always combine without compounding: black panels, near-black fields and buttons with 1 px light outlines, white text, light grey disabled text, dark blue selection and active title bars, and yellow focus, check marks, slider grabs and drop targets. The design tokens stay `constexpr` (custom-drawn surfaces such as cards and status chips keep their dark-theme colours, which already meet 7:1 with white text), so no engine header changes and the in-game UI is unaffected.
 
-**Consequences.** Every ImGui text/fill pair in High Contrast is at least 7:1 (WCAG AAA) and every outline and value mark at least 3:1 against panels and fields. Not covered: a light theme, custom-drawn widgets that use tokens directly (they do not switch colour), the viewport overlays and gizmo colours, and a screen reader bridge for Studio. Evidence: `gamut_studio_tests` "studio: the high contrast theme keeps every text pair at 7:1 (audit U7, ADR-1066)" and "studio: View > Theme switches the live style and is remembered (ADR-1066)" (live style, interface size kept, preferences round trip).
+**Consequences.** Every ImGui text/fill pair in High Contrast is at least 7:1 (WCAG AAA) and every outline and value mark at least 3:1 against panels and fields. Not covered: a light theme, custom-drawn widgets that use tokens directly (they do not switch colour), the viewport overlays and gizmo colours, and a screen reader bridge for Studio. Evidence: `gamut_studio_tests` "studio: the high contrast theme keeps every text pair at 7:1 (ADR-1066)" and "studio: View > Theme switches the live style and is remembered (ADR-1066)" (live style, interface size kept, preferences round trip).
 
 ### ADR-1065: Extra viewports and Quad View
 
-**Status:** Accepted (2026-12-24). Closes audit E7 (docs/STUDIO_GAP_AUDIT.md). Builds on ADR-0954 (orthographic views).
+**Status:** Accepted (2026-12-24). Builds on ADR-0954 (orthographic views).
 
 **Context.** Studio had one Viewport. Placing objects in a level, lining up walls or checking a jump arc means switching the projection back and forth, while Unreal's four-pane layout, Unity's several Scene views and Godot's 2/3/4-viewport split show the same scene from several sides at once.
 
 **Decision.** Window > Viewport 2, 3 and 4 open up to three more views (`Editor::set_extra_viewport_open`), and Window > Quad View opens all three as Top, Front and Right on the main camera's focus point and docks them around the main viewport, which keeps the top-left quarter (`apply_quad_view_dock` splits the main viewport's dock node with `DockBuilderSplitNode`; a floating main viewport leaves them floating). Each extra view owns an `EditorCamera`, a private `runtime::SceneView` (its own TAA history and exposure, so views never disturb each other) and an RGBA8 target sized to its panel. Navigation, view keys (Alt+G/J/K/L), picking and Frame Selected reuse the main viewport's code by swapping the view's camera into `camera_` for the call (`with_extra_camera`), so the rules are identical and there is one implementation. A click without a drag selects (Ctrl/Shift adds), F frames the selection in that view only, Match Main copies the main focus point (and, between perspective views, its angle and zoom). The views copy the main renderer's settings whenever `apply_quality` changes them (quality tier, view mode such as Wireframe or Lighting Only), draw the same editor overlays (grid, selection outlines, colliders, navmesh) and skip the game's UI canvases. Open views and their cameras are kept per project in the local `.gamut/viewports.json` (`gamut.viewports` version 1); closing every view deletes it, and a damaged file is ignored field by field (non-finite or out-of-range numbers fall back to defaults).
 
-**Consequences.** Common level-layout work no longer needs projection switching. Each open view renders the scene once more per Studio frame with the main view's quality, so three views cost about three more scene renders; closed views cost nothing. Not covered: the transform gizmo, box selection, drag-and-drop placement, Play From Here and the terrain and tile brushes still work only in the main viewport; extra views always show the editor camera (Play shows the game in the main viewport only); there is no per-view view mode, and Quad View splits only the main viewport's dock node (not the saved layout presets). Evidence: `gamut_editor_tools_tests` "editor: Quad View opens Top, Front and Right views with their own cameras (audit E7, ADR-1065)" (renders in each view, picks the cube under the Top view's centre and nothing at its corner, checks the rendered pixel changes when the cube moves away, Frame Selected moves only that view, the main camera never changes) and "editor: extra viewports are remembered per project (ADR-1065)" (round trip through a reopen, a damaged file, and file removal).
+**Consequences.** Common level-layout work no longer needs projection switching. Each open view renders the scene once more per Studio frame with the main view's quality, so three views cost about three more scene renders; closed views cost nothing. Not covered: the transform gizmo, box selection, drag-and-drop placement, Play From Here and the terrain and tile brushes still work only in the main viewport; extra views always show the editor camera (Play shows the game in the main viewport only); there is no per-view view mode, and Quad View splits only the main viewport's dock node (not the saved layout presets). Evidence: `gamut_editor_tools_tests` "editor: Quad View opens Top, Front and Right views with their own cameras (ADR-1065)" (renders in each view, picks the cube under the Top view's centre and nothing at its corner, checks the rendered pixel changes when the cube moves away, Frame Selected moves only that view, the main camera never changes) and "editor: extra viewports are remembered per project (ADR-1065)" (round trip through a reopen, a damaged file, and file removal).
 
 ### ADR-1064: Resolve merge conflicts in Studio Version Control
 
@@ -8844,7 +8844,7 @@ plugin-side drag callbacks are not offered; a plugin that needs them still uses 
 
 ### ADR-1061: Texel density view mode
 
-**Status:** Accepted (2026-12-24). Extends ADR-0567 and ADR-0806; closes the texel-density part of audit R1.
+**Status:** Accepted (2026-12-24). Extends ADR-0567 and ADR-0806.
 
 **Context.** View > View Mode had Lit, surface data, lighting only, overdraw, wireframe and LOD colouring, but no way to see whether textures are spread evenly across a level. Mismatched texel density (a sharp crate next to a blurry wall) is one of the most common art review notes. Unreal's texture streaming accuracy views, Unity's Mipmaps scene view and the checker materials studios assign during blockout all serve this.
 
@@ -8854,13 +8854,13 @@ plugin-side drag callbacks are not offered; a plugin that needs them still uses 
 
 ### ADR-1060: Material preview in the Material Editor
 
-**Status:** Accepted (2026-12-24). Closes audit R5; extends ADR-0514.
+**Status:** Accepted (2026-12-24). Extends ADR-0514.
 
 **Context.** The Material Editor showed only fields. To see a change, a user had to find an object wearing the material in the viewport, under whatever lighting the scene had, or wait for a 128-pixel asset thumbnail. Unity's Inspector, Unreal's Material Editor and Godot's material inspector all show the material on a preview shape with a choice of lighting.
 
 **Decision.** The Material Editor draws a 256-pixel preview at the top (`editor/src/material_preview.cpp`). It renders the open material on a sphere, cube, upright plane or cylinder under a Studio, Daylight or Night lighting preset in a private scene and `SceneView`, with no temporal effects, so one render is final. Dragging the image turns the camera. The preview renders again only when the material is saved (every committed edit bumps a revision in `Editor::save_material`) or the shape, light or camera changes, so an idle editor costs nothing. Shape and light are Studio preferences (`material_preview` in `studio_preferences.json`). Reflection probe captures are left untouched, as for thumbnails.
 
-**Consequences.** Material changes can be judged in isolation and under contrasting light; Night makes emission and rim reflections easy to read. Not covered: preview of a custom mesh, an HDRI backdrop, zoom, and live preview during a slider drag (the file is saved, and the preview updated, on release). Evidence: `gamut_editor_tests` "editor: Material Editor previews the material on a shape under a lighting preset (audit R5, ADR-1060)" reads back the image for colour, each shape and the night backdrop, and checks that idle frames do not render.
+**Consequences.** Material changes can be judged in isolation and under contrasting light; Night makes emission and rim reflections easy to read. Not covered: preview of a custom mesh, an HDRI backdrop, zoom, and live preview during a slider drag (the file is saved, and the preview updated, on release). Evidence: `gamut_editor_tests` "editor: Material Editor previews the material on a shape under a lighting preset (ADR-1060)" reads back the image for colour, each shape and the night backdrop, and checks that idle frames do not render.
 
 ### ADR-1059: Play language and time scale are remembered per project
 
@@ -8870,7 +8870,7 @@ plugin-side drag callbacks are not offered; a plugin that needs them still uses 
 
 **Decision.** Both settings are written to `.gamut/play_settings.json` in the project (`format` `gamut.play_settings`, version 1, `language`, `time_scale`) whenever they change, and read back by `Editor::open_project`. The file lives with the camera bookmarks in the local `.gamut` folder, so it is not part of the game, its exports or the project settings. Going back to the defaults (project language, 1x) removes the file. A saved language that has no table any more falls back to the project default with the existing warning.
 
-**Consequences.** The test language and speed survive restarts. Not covered: the network Play options. The game view size was already a Studio preference. Evidence: the `gamut_editor_tests` case "editor: Play > Language and pseudo-localization (ADR-0561, audit S4)" reopens the project and checks both settings and the file's removal.
+**Consequences.** The test language and speed survive restarts. Not covered: the network Play options. The game view size was already a Studio preference. Evidence: the `gamut_editor_tests` case "editor: Play > Language and pseudo-localization (ADR-0561)" reopens the project and checks both settings and the file's removal.
 
 ### ADR-1100: Merge and delete branches in Studio Version Control
 
@@ -9221,7 +9221,7 @@ Also tried in this round and not adopted: volume preservation by a grid pressure
 
 **Status:** Accepted (2026-12-24).
 
-**Context:** Studio gap audit P2 (P1) and D3 (P2). Getting a game onto a phone took three manual commands (`gamut export --target android`, `gradle assembleDebug` with four properties, `adb install`), then a fourth to start it and a fifth (`adb logcat -s Gamut`) to see what it logged. Studio's Export dialog only wrote the pack and pointed at docs/ANDROID.md. Unity's Build and Run with Android Logcat, Unreal's Launch button and Godot's one-click deploy ([Godot docs](https://docs.godotengine.org/en/stable/tutorials/export/one-click_deploy.html)) all do this from one button and show the device log in the editor.
+**Context:** Getting a game onto a phone took three manual commands (`gamut export --target android`, `gradle assembleDebug` with four properties, `adb install`), then a fourth to start it and a fifth (`adb logcat -s Gamut`) to see what it logged. Studio's Export dialog only wrote the pack and pointed at docs/ANDROID.md. Unity's Build and Run with Android Logcat, Unreal's Launch button and Godot's one-click deploy ([Godot docs](https://docs.godotengine.org/en/stable/tutorials/export/one-click_deploy.html)) all do this from one button and show the device log in the editor.
 
 **Decision:** A new Android Device window (File > Run on Android Device..., Window > Debug) drives the existing tools as child processes, polled once per frame so Studio never blocks. The steps are: export an Android pack (ASTC, ADR-0149) to `<project> Android` next to the project folder; run Gradle `assembleDebug` on `platforms/android` with `gamut.game`, `gamut.applicationId` and `gamut.appName`; `adb -s <serial> install -r`; `adb shell am start -S -W -n <id>/dev.gamut.player.GamutActivity`; `adb shell pidof -s <id>`, retried for up to 5 s; then `adb logcat -v threadtime --pid=<pid>`. Device log lines are parsed (time, pid, tid, level, tag, message) and shown with level colours, an "Engine only" filter (tag `Gamut`), a minimum level, a text filter and follow. Engine warnings and errors from the phone are also logged to the Console under the `device` category. "Install and Run Last Build" skips export and Gradle, and Stop kills the log and force-stops the app. The pure parts live in `editor/include/gamut/editor/android_run.hpp`:
 - `adb devices -l` parsing, with advice for unauthorized, offline and no-permission phones;
@@ -9238,7 +9238,7 @@ Source builds pass `platforms/android` to Studio; release archives search beside
 
 **Status:** Accepted (2026-12-24).
 
-**Context:** Studio gap audit D8 (P2). The Frame Debugger (ADR-0581) shows render passes and their colour targets, but not draw calls, shaders, pipeline state or pixel history; its documentation sends users to RenderDoc for that. Getting a RenderDoc capture of Studio meant launching Studio from RenderDoc's own UI, setting the working folder and arguments by hand, and pressing its capture key over the window. Unreal's RenderDoc plugin and Unity's editor integration load RenderDoc on request and capture from a toolbar button. RenderDoc's in-application API ([documentation](https://renderdoc.org/docs/in_application_api.html)) is a single MIT header: the application finds `RENDERDOC_GetAPI` in a RenderDoc library that is already in the process (`dlopen(..., RTLD_NOLOAD)` / `GetModuleHandle`), or loads the library itself before the graphics device exists, and then gets a table with `TriggerCapture`, `TriggerMultiFrameCapture`, `SetCaptureFilePathTemplate`, `GetCapture` and `LaunchReplayUI`.
+**Context:** The Frame Debugger (ADR-0581) shows render passes and their colour targets, but not draw calls, shaders, pipeline state or pixel history; its documentation sends users to RenderDoc for that. Getting a RenderDoc capture of Studio meant launching Studio from RenderDoc's own UI, setting the working folder and arguments by hand, and pressing its capture key over the window. Unreal's RenderDoc plugin and Unity's editor integration load RenderDoc on request and capture from a toolbar button. RenderDoc's in-application API ([documentation](https://renderdoc.org/docs/in_application_api.html)) is a single MIT header: the application finds `RENDERDOC_GetAPI` in a RenderDoc library that is already in the process (`dlopen(..., RTLD_NOLOAD)` / `GetModuleHandle`), or loads the library itself before the graphics device exists, and then gets a table with `TriggerCapture`, `TriggerMultiFrameCapture`, `SetCaptureFilePathTemplate`, `GetCapture` and `LaunchReplayUI`.
 
 **Decision:** `platform::GpuCapture` (`engine/platform/include/gamut/platform/gpu_capture.hpp`) wraps that API with the header vendored in `third_party/renderdoc/` and nothing linked. `connect(AttachOnly)` uses a RenderDoc already in the process (Studio launched from RenderDoc, or its layer injected; on Android `libVkLayer_GLES_RenderDoc.so`); `connect(Load)` also loads the installed library (`librenderdoc.so`, `renderdoc.dll` or its default install path). `gamut_editor` connects before `rhi::Device::create`, loading only when the "Load RenderDoc when Studio starts" preference (`renderdoc` in `studio_preferences.json`), `--renderdoc` or `GAMUT_RENDERDOC=1` asks for it, because RenderDoc must hook the graphics API as the device is made. The editor then gets the connection through `Editor::set_gpu_capture`. Studio offers Capture GPU Frame, Open in RenderDoc and Show Folder at the top of the Frame Debugger, Window > Capture GPU Frame (RenderDoc), a Preferences > Debugging checkbox, and the Console command `gpu_capture [1-10 | open]`. Captures are written to `<project>/.gamut/captures/<project name>_frame<N>.rdc`, which is ignored by version control with the rest of `.gamut`. After a capture is requested Studio keeps drawing frames (`continuous_frame_reason` "GPU capture") until RenderDoc reports the file, so the on-demand redraw mode cannot leave RenderDoc waiting for a frame that never arrives. The Console logs each new file, and RenderDoc's overlay is hidden because it would draw over Studio's menus. Without RenderDoc every entry point is disabled and its tooltip says what to install or turn on. `GpuCapture::from_api_table` lets tests drive the wrapper and Studio through a fake table, since CI has no RenderDoc.
 
@@ -9246,7 +9246,7 @@ Source builds pass `platforms/android` to Studio; release archives search beside
 
 ### ADR-0978: Studio Script Editor: in-Studio code editing with live diagnostics and API autocomplete
 
-**Status:** Accepted (2026-12-24). Closes STUDIO_GAP_AUDIT C5; keeps ADR-0504's external editor as an option.
+**Status:** Accepted (2026-12-24). Keeps ADR-0504's external editor as an option.
 
 **Context:** Studio could only hand scripts to an external program (ADR-0504). Beginners without VS Code had nowhere to type a script, errors were only seen after Play or Check, and nothing in Studio knew the engine API while typing (the `gamut.d.luau` definitions only help in an external editor with luau-lsp). Godot and Roblox Studio edit scripts in the editor; Unity and Unreal rely on an IDE. We compared Dear ImGui text editors: BalazsJako/ImGuiColorTextEdit (the original, unmaintained since 2019, no multi-cursor or autocomplete), santaclose's fork (Dear ImGui 1.8x era) and [goossens/ImGuiColorTextEdit](https://github.com/goossens/ImGuiColorTextEdit) (MIT, rewritten 2024-2026, supports Dear ImGui 1.93.0 which Studio uses, with multi-cursor editing, find and replace, bracket matching, folding, a minimap, markers, squiggles, line decorators and an autocomplete API). Full type checking would need Luau.Analysis (a large library and a Luau language server integration); the parser alone (Luau.Ast, already built for the compiler) reports every syntax error with locations.
 
@@ -9332,7 +9332,7 @@ Source builds pass `platforms/android` to Studio; release archives search beside
 
 **Status:** Accepted (2026-12-24). Extends ADR-0599 (noise, erode and terrace brushes) and ADR-0402 (heightmap import).
 
-**Context:** Unity Terrain Tools, Unreal's landscape and World Machine-style workflows place whole landforms in one click: a mountain, a crater, a mesa, from a preset or a heightmap image. Gamut's brushes could only build such a shape dab by dab. The gap audit row T2 left stamps missing.
+**Context:** Unity Terrain Tools, Unreal's landscape and World Machine-style workflows place whole landforms in one click: a mountain, a crater, a mesa, from a preset or a heightmap image. Gamut's brushes could only build such a shape dab by dab.
 
 **Decision:**
 - `BrushMode::Stamp` adds a `StampShape` (a square grid of heights, sampled bilinearly, 0 outside). `Brush::stamp` holds it shared, `stamp_height` (metres at the shape's peak, negative digs) and `rotation` (degrees).
@@ -10567,7 +10567,7 @@ alpha still draw them opaque, as they already did for the lenses.
 
 **Status:** Accepted (2026-12-25).
 
-**Context:** A MIMIC Human's scalp hair (ADR-0622, ADR-0638, ADR-0783) is grown in the anatomy module as cards or fibres and could only be drawn: the engine's groom (guide simulation, skin binding, LOD, strand renderer, and now brushes) grew its own hair from a Style and knew nothing of the MIMIC styles. MIMIC_ROADMAP M9 lists "engine strand simulation of MIMIC hair" as open. The anatomy module depends on Core only and the groom on Core and Scene, so neither can include the other.
+**Context:** A MIMIC Human's scalp hair (ADR-0622, ADR-0638, ADR-0783) is grown in the anatomy module as cards or fibres and could only be drawn: the engine's groom (guide simulation, skin binding, LOD, strand renderer, and now brushes) grew its own hair from a Style and knew nothing of the MIMIC styles. The anatomy module depends on Core only and the groom on Core and Scene, so neither can include the other.
 
 **Decision:** Two small APIs meet in the caller. `anatomy::mimic::grow_hair_locks(body, options, out)` returns the lock spines `grow_cards` already computes (root on the skin first), with per-lock scalp normal, width, shell layer, shell stand-off and fringe flag; it is deterministic and the same locks as the cards and fibres. `groom::layer_from_curves(surface, curves, style, seed)` takes any curve set (MIMIC locks, an imported guide set, hand-drawn curves): it skips curves under 2 points or 1 mm, resamples each to `style.segments + 1` points by arc length, snaps the root onto the nearest surface triangle (centroid and bounding-radius rejection, then Ericson's closest point), stores its triangle and barycentric coordinates for `bind_layer`, fades the root shift out along the curve, takes the given or interpolated surface normal, sets the style length to the longest curve and cooks the render strands with `build_strands`.
 
@@ -11066,7 +11066,7 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 
 ### ADR-1152: Reference Viewer
 
-**Status:** Accepted (2026-12-25). Part of the day-to-day Studio gaps in research/2026-12/STUDIO_UX.md (ROADMAP "a dependency graph view"); builds on ADR-0175 (asset references) and ADR-1145 (asset audit).
+**Status:** Accepted (2026-12-25).
 
 **Context:** Find References answers "who uses this asset" one step at a time as a flat list. Deciding whether a material can be changed or a texture deleted safely often needs the whole chain: the texture is used by a material, which is used by a prefab, which three scenes place. Unreal Engine's Reference Viewer shows that chain as a graph with referencers on the left and dependencies on the right; Gamut had no equivalent.
 
@@ -11078,7 +11078,7 @@ Studio's Asset Audit panel (Assets menu, docked with the Import Queue) shows the
 
 ### ADR-1153: Data tables
 
-**Status:** Accepted (2026-12-25). ROADMAP "data tables" in the day-to-day Studio gaps; adds script API 1.3 (ADR-0155 versioning).
+**Status:** Accepted (2026-12-25).
 
 **Context:** game data (weapon stats, enemy waves, shop prices, level lists) lived in Luau tables or JSON written by hand, which designers cannot edit in the spreadsheet they already use and which nothing checks until the game runs. Unreal Engine's DataTables (rows of a struct, imported from CSV or JSON) and Unity's ScriptableObject/CSV workflows show the expected shape: typed rows keyed by name, edited outside code, validated by the editor.
 
@@ -11941,7 +11941,7 @@ the next call; `data.*` still builds a fresh Luau table on every call.
 
 **Status:** Accepted
 
-**Context:** Play From Here (audit E9, ADR-0586) dropped the player onto terrain under the
+**Context:** Play From Here (ADR-0586) dropped the player onto terrain under the
 camera target only, so in levels built from meshes (floors, platforms, rooftops) the player
 started at the target's height, often inside or above the geometry.
 

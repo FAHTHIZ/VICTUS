@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Extra viewports and Quad View (audit E7, ADR-1065).
+// Extra viewports and Quad View (ADR-1065).
 #include "../render/gpu_fixture.hpp"
 #include "gamut/core/fs.hpp"
 #include "gamut/editor/editor.hpp"
@@ -76,7 +76,7 @@ int centre_diff(const std::vector<std::uint8_t>& a, const std::vector<std::uint8
 
 } // namespace
 
-TEST_CASE("editor: Quad View opens Top, Front and Right views with their own cameras (audit E7, ADR-1065)") {
+TEST_CASE("editor: Quad View opens Top, Front and Right views with their own cameras (ADR-1065)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());

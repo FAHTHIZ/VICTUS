@@ -80,7 +80,7 @@ enum class Icon {
     Fog,
     Rain,
     Snow,
-    Unlock, // open shackle (Hierarchy lock toggle, audit E2)
+    Unlock, // open shackle (Hierarchy lock toggle)
 };
 
 /// Draws `icon` into the square [min, min + size) with colour `col`.

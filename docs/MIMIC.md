@@ -6,7 +6,7 @@ tested to the millimetre, and it is still not as good-looking as it wants to be.
 MIMIC Human (ADR-0610) is Gamut's high-fidelity digital-human base model. It sits beside the
 Gamut Anatomy mannequin generator (ADR-0600) and produces the same `anatomy::Body`, so skinning,
 poses, measurements, validation, face expressions, GLB export and the starter clips work on it
-unchanged. The plan, acceptance criteria and progress are in MIMIC_ROADMAP.md.
+unchanged.
 
 MIMIC is the name Gamut's digital-human work has had from the start (see
 TECHNOLOGY_REGISTRY.md). It doesn't stand for anything yet. Suggestions welcome.

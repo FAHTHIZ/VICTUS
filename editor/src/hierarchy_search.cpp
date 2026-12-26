@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Hierarchy search terms (audit E6): words match the entity's name; "t:Light" (or "type:")
+// Hierarchy search terms: words match the entity's name; "t:Light" (or "type:")
 // matches entities that have a component whose name contains "Light". All terms must match,
 // in any order and ignoring case: "t:light t:script door" finds scripted lights named *door*.
 #include "gamut/editor/editor.hpp"

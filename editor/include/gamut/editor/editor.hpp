@@ -136,7 +136,7 @@ struct EditorOptions {
 // Interface sizes offered in View > Interface Size (the scale is clamped to this range).
 inline constexpr float kMinUiScale = 0.8f;
 inline constexpr float kMaxUiScale = 2.0f;
-// Game view sizes for Play (audit E8, ADR-0511). Aspect presets letterbox the panel to that
+// Game view sizes for Play (ADR-0511). Aspect presets letterbox the panel to that
 // shape; fixed resolutions render exactly that many pixels and scale the image to fit.
 struct GameViewSize {
     const char* name;
@@ -700,7 +700,7 @@ public:
     // Perspective or an orthographic Top/Front/... view (ADR-0954). Editor only, never saved.
     void set_viewport_view(ViewportView view);
     [[nodiscard]] ViewportView viewport_view() const noexcept { return camera_.view; }
-    // ---- extra viewports and Quad View (audit E7, ADR-1065, extra_viewports.cpp) ----
+    // ---- extra viewports and Quad View (ADR-1065, extra_viewports.cpp) ----
     // Up to three more views of the scene, each with its own editor camera, shown as panels
     // "Viewport 2".."Viewport 4". Quad View opens all three as Top, Front and Right and docks
     // them around the main viewport. Remembered per project in .gamut/viewports.json.
@@ -1138,7 +1138,7 @@ public:
     // Whole-terrain operations (undoable): regenerate the heights, repaint the splat map.
     Status generate_terrain(scene::Entity terrain, const terrain::GenerateSettings& settings);
     Status auto_paint_terrain(scene::Entity terrain, const terrain::AutoPaintSettings& settings = {});
-    // Heightmap interchange (audit T1): import resamples a .png/.r16/.raw over the terrain's
+    // Heightmap interchange: import resamples a .png/.r16/.raw over the terrain's
     // heights (paint, foliage and holes kept; one undo step); export writes the current heights
     // as 16-bit greyscale PNG or raw. An empty export path writes
     // <project>/exports/heightmaps/<terrain entity name>.png and returns the path used.
@@ -1155,7 +1155,7 @@ public:
     void open_material_editor(const Uuid& asset);
     [[nodiscard]] bool material_editor_open() const noexcept { return show_material_editor_; }
     [[nodiscard]] const Uuid& editing_material() const noexcept { return material_editing_; }
-    // Material preview (audit R5, ADR-1060): the Material Editor shows the open material on a
+    // Material preview (ADR-1060): the Material Editor shows the open material on a
     // shape under a lighting preset in its own small view, re-rendered only when the material is
     // saved or the shape, light or orbit changes. Shape and light are Studio preferences.
     enum class MaterialPreviewShape : std::uint8_t { Sphere, Cube, Plane, Cylinder, Count };
@@ -1168,7 +1168,7 @@ public:
     // Renders so far, and the preview image (null until the first render).
     [[nodiscard]] std::uint64_t material_preview_renders() const noexcept;
     [[nodiscard]] rhi::TextureHandle material_preview_texture() const noexcept;
-    // Material Editor undo (audit E13, ADR-0514). The open material has its own history, like the
+    // Material Editor undo (ADR-0514). The open material has its own history, like the
     // graph and sequencer editors: every save of a changed value is one step (a slider drag saves
     // once, on release). Undo and redo rewrite the .vmat file, so the viewport, thumbnails and
     // instances follow. The history belongs to the open material: opening another material, closing
@@ -1532,7 +1532,7 @@ public:
     // Palette search: node types of the open graph's library matching every word of `query`,
     // best first (title prefix, then title, then type, category and tooltip).
     [[nodiscard]] std::vector<const graph::NodeDesc*> graph_search_nodes(std::string_view query) const;
-    // ---- prefab mode (ADR-0577, audit E1) ----
+    // ---- prefab mode (ADR-0577) ----
     // Opens prefab `asset` on its own: the scene being edited is set aside (with its undo history,
     // selection and camera) and the Hierarchy, Inspector and Viewport show only the prefab, as an
     // instance at its own position. Edits are undoable as usual. Save (Ctrl+S) writes the prefab;
@@ -1609,7 +1609,7 @@ public:
     void update_lesson();   // every frame: advance past steps that are satisfied
     void open_add_component() noexcept { add_component_open_ = 4; } // after the workspace settles
     // Hierarchy search (case-insensitive): matches stay visible with their parents. Words match
-    // the name; "t:Light" / "type:light" terms match a component name (audit E6). All must match.
+    // the name; "t:Light" / "type:light" terms match a component name. All must match.
     void set_hierarchy_filter(std::string text) { hierarchy_filter_ = std::move(text); }
     [[nodiscard]] bool hierarchy_entity_matches(scene::Entity e) const;
     [[nodiscard]] bool entity_has_component_like(scene::Entity e, std::string_view term) const;
@@ -1643,7 +1643,7 @@ public:
     // Ctrl+Shift+N stores, Ctrl+N recalls. Return false without a project, for a bad slot or an empty one.
     bool store_camera_bookmark(int slot);
     bool recall_camera_bookmark(int slot);
-    // Editor-only hide and lock (audit E2): Studio-only, per scene, in .gamut/scene_visibility.json.
+    // Editor-only hide and lock: Studio-only, per scene, in .gamut/scene_visibility.json.
     // Hidden entities and their children are not drawn in the edit-mode viewport and cannot be picked;
     // locked ones cannot be picked or box-selected in the viewport. Neither changes the scene or the game.
     void set_editor_hidden(scene::Entity e, bool hidden);
@@ -1668,7 +1668,7 @@ public:
     // Every entity in hierarchy (depth-first) order.
     [[nodiscard]] std::vector<scene::Entity> hierarchy_order();
 
-    // ---- component clipboard (Inspector right-click on a component header; audit E4) ----
+    // ---- component clipboard (Inspector right-click on a component header) ----
     // `type` is the component's serialized name (e.g. "Light", "RigidBody"). Copy keeps the
     // values in Studio (and as JSON text on the system clipboard); Paste Values overwrites the
     // same component on `e`, or adds it when missing; Reset restores a freshly added
@@ -1689,7 +1689,7 @@ public:
     // Returns false when nothing was stepped.
     bool step_frame();
     [[nodiscard]] bool can_step_frame() const noexcept;
-    // Play > Play From Here (audit E9): starts Play with the player standing where the editor
+    // Play > Play From Here: starts Play with the player standing where the editor
     // camera looks (its orbit target, dropped onto the mesh or terrain below it, ADR-1204; 2D: the view centre). The
     // player is the entity with a CharacterController (3D) or CharacterController2D (2D) whose
     // name contains "player", else the first one, else an entity named "Player". Only the play
@@ -1717,7 +1717,7 @@ public:
     // Locale codes with a string table in assets/localization (sorted), for the menu.
     [[nodiscard]] std::vector<std::string> project_locales() const;
 
-    // String Tables window (ADR-0562, audit S3): every key of every assets/localization table in
+    // String Tables window (ADR-0562): every key of every assets/localization table in
     // one grid. Edits rewrite the .vstrings file at once (layout kept, see
     // gameui::set_table_string), so Play picks them up through hot reload, and each edit is one
     // step of the window's own undo history. The history is cleared when a file changes outside
@@ -1858,12 +1858,12 @@ public:
     // Interface size as a multiple of 100 % (on top of the display scale). Applied from the next
     // frame and saved to the preferences file. Ctrl+= / Ctrl+- / Ctrl+0 step through kUiScales.
     void set_ui_scale(float scale);
-    // Edit > Preferences (audit S2, ADR-0510): interface size, experience, redraw, autosave and
+    // Edit > Preferences (ADR-0510): interface size, experience, redraw, autosave and
     // code editor in one window. set_autosave_preference() is the saved autosave interval (it
     // overrides EditorOptions::autosave_seconds on later starts); reset_preferences() restores
     // every one of them to the defaults.
     void open_preferences();
-    // Console variables and commands (audit C6, ADR-0512). The Console's input line runs
+    // Console variables and commands (ADR-0512). The Console's input line runs
     // run_console_line(): "help", "stats", "r.quality high", "play"... Output goes to the Console.
     [[nodiscard]] cvar::Registry& console_vars() noexcept { return cvars_; }
     Result<std::string> run_console_line(std::string_view line);
@@ -1890,7 +1890,7 @@ public:
     [[nodiscard]] bool preferences_open() const noexcept { return show_preferences_; }
     void set_autosave_preference(float seconds);
     void reset_preferences();
-    // Keyboard shortcuts (ADR-0582, audit E3): Edit > Preferences > Keyboard Shortcuts rebinds
+    // Keyboard shortcuts (ADR-0582): Edit > Preferences > Keyboard Shortcuts rebinds
     // them; changes are saved to the preferences file at once. Menus and the command search show
     // the current chord. shortcut_pressed() is true on the frame the chord goes down.
     [[nodiscard]] const ShortcutMap& shortcuts() const noexcept { return shortcuts_; }
@@ -2236,7 +2236,7 @@ public:
     scene::Entity add_ragdoll_lab();
 
     [[nodiscard]] float ui_scale() const noexcept { return ui_scale_; }
-    // Studio colour theme (ADR-1066, audit U7), View > Theme; saved with the preferences.
+    // Studio colour theme (ADR-1066), View > Theme; saved with the preferences.
     // HighContrast: black panels, white text and outlines, yellow focus and selection, every
     // text/background pair at least 7:1 (WCAG AAA). Applies on the next frame.
     enum class Theme : std::uint8_t { Dark, HighContrast };
@@ -2322,7 +2322,7 @@ public:
     [[nodiscard]] const std::string& inspector_filter() const noexcept { return inspector_filter_; }
     [[nodiscard]] bool panel_open(Panel panel) const noexcept;
     void set_panel_open(Panel panel, bool open) noexcept;
-    // Window menu sections in order; together they list every Panel (audit U3).
+    // Window menu sections in order; together they list every Panel.
     struct WindowMenuGroup {
         const char* label;
         std::vector<Panel> panels;
@@ -2535,7 +2535,7 @@ public:
     // through gizmo_settings() so the next session starts with the same steps.
     void save_snap_preferences() const { save_preferences(); }
 
-    // ---- viewport ground grid (ADR-0563, audit E5) ----
+    // ---- viewport ground grid (ADR-0563) ----
     // Lines every `spacing` metres out to `half_size` metres on y = 0. `follow_camera` centres the
     // grid on the camera's orbit target (rounded to whole cells) so it never runs out under the
     // view. At most kMaxGridCells cells per side are drawn: half_size shrinks to fit. Saved in the

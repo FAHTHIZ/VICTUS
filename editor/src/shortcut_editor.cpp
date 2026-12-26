@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Keyboard shortcuts in Studio (ADR-0582, audit E3): key lookup for the shortcut map, chord
+// Keyboard shortcuts in Studio (ADR-0582): key lookup for the shortcut map, chord
 // recording and the Keyboard Shortcuts section of Edit > Preferences.
 #include "gamut/editor/editor.hpp"
 #include "widgets.hpp"

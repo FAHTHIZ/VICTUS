@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Test Runner panel (ADR-0850, audit D4/C7): runs the project's tests — Luau test cases in
+// Test Runner panel (ADR-0850): runs the project's tests — Luau test cases in
 // tests/**/*.test.luau and recorded sessions in tests/**/*.vcapture — through
 // `gamut test <project> --json` in a child process and streams the results in. A failing case
 // shows its message, its t:log lines and a link to the failing line in the code editor. The

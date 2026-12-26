@@ -53,7 +53,7 @@ Physics is not scheduled by relevance on purpose: Jolt and Box2D put resting bod
 | 12 GB and more | 1536 MB | 1152 MB |
 | unknown | 512 MB | 384 MB |
 
-These numbers are conservative engineering defaults, not measurements: the budget covers only cache-owned textures and models, while render targets, shadow maps, audio, scripts and the CPU heap share the rest. They have not been validated on physical phones (ROADMAP, hardware validation).
+These numbers are conservative engineering defaults, not measurements: the budget covers only cache-owned textures and models, while render targets, shadow maps, audio, scripts and the CPU heap share the rest. They have not been validated on physical phones.
 
 ### Failure and fallback paths
 

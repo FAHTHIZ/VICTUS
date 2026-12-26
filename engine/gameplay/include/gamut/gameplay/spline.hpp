@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Splines (ADR-0596, audit T5), like Unity Splines and Godot Path3D: a curve through control
+// Splines (ADR-0596), like Unity Splines and Godot Path3D: a curve through control
 // points in entity space, and a follower that moves another entity along it at a speed. Roads,
 // rivers, fences, rails, patrol routes and camera paths share one component; scripts and tools
 // sample it by distance or find the closest point.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Console variables and commands in the Studio (audit C6, ADR-0512): the Console's input line
+// Console variables and commands in the Studio (ADR-0512): the Console's input line
 // runs `name`, `name value` and commands such as `play` or `stats` against a per-Studio
 // cvar::Registry whose variables mirror Studio settings (quality, interface size, time scale...).
 #include "gamut/editor/editor.hpp"

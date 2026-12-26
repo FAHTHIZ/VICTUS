@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Crowd animation (ADR-0200, GAP-10): clips baked once into skin-matrix palettes, so thousands of
+// Crowd animation (ADR-0200): clips baked once into skin-matrix palettes, so thousands of
 // characters animate without joint entities, per-agent pose evaluation or per-frame joint uploads.
 //
 // A bake samples every clip of a skinned model at a fixed rate and stores, per frame, the skin

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Procedural city (ADR-0202, GAP-20): one deterministic pass from a seed to a road network, city
+// Procedural city (ADR-0202): one deterministic pass from a seed to a road network, city
 // blocks, lots, building massing, street furniture and pedestrian paths, then to renderable
 // per-cell meshes, a traffic lane graph (ADR-0167) and crowd pedestrians (ADR-0200).
 //

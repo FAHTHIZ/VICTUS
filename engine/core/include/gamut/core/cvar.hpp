@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Console variables and commands (audit C6, ADR-0512): named, typed settings ("r.quality",
+// Console variables and commands (ADR-0512): named, typed settings ("r.quality",
 // "game.time_scale") and commands ("play", "stats") that a console line, the command line
 // (`+set name value`) or a script can read and change at run time, in the style of Unreal's
 // console variables and Quake's cvars.

@@ -1486,7 +1486,7 @@ void Editor::draw_viewport() {
     const auto w = static_cast<std::uint32_t>(std::max(1.0f, avail.x * scale));
     const auto h = static_cast<std::uint32_t>(std::max(1.0f, avail.y * scale));
     // The texture is sized here (before ImGui::Image references it) and drawn in render().
-    // While playing, a game view size (audit E8) letterboxes the panel or renders a fixed resolution.
+    // While playing, a game view size letterboxes the panel or renders a fixed resolution.
     const bool sized = game_view_sized();
     const float panel_w = forced_w_ ? static_cast<float>(forced_w_) : static_cast<float>(w);
     const float panel_h = forced_h_ ? static_cast<float>(forced_h_) : static_cast<float>(h);
@@ -1862,7 +1862,7 @@ void Editor::draw_hierarchy_node(Entity e, int depth) {
         }
         if (ImGui::MenuItem("Unpack Prefab", nullptr, false, !inst_root.is_null())) unpack_prefab(inst_root);
         ImGui::Separator();
-        // Editor-only (audit E2): never changes the scene or the game.
+        // Editor-only: never changes the scene or the game.
         if (ImGui::MenuItem("Hide in Studio", nullptr, editor_hidden_self(e))) set_editor_hidden(e, !editor_hidden_self(e));
         if (ImGui::MenuItem("Lock in Studio", nullptr, editor_locked_self(e))) set_editor_locked(e, !editor_locked_self(e));
         ImGui::EndPopup();
@@ -2155,7 +2155,7 @@ bool Editor::inspect_components(Entity e) {
     // reflected components, the fields that do not match.
     const auto shown = [this](std::string_view name) { return inspector_filter_.empty() || kit::contains_icase(name, inspector_filter_); };
 
-    // Right-click on a component header: Copy Component, Paste Component Values, Reset (audit E4).
+    // Right-click on a component header: Copy Component, Paste Component Values, Reset.
     const auto card_menu = [&](ecs::ComponentId id) {
         if (const auto* ser = scene::SerializerRegistry::instance().by_id(id)) component_card_menu(e, ser->name);
     };

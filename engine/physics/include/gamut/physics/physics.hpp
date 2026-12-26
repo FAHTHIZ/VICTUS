@@ -231,7 +231,7 @@ struct JointComponent {
     friend bool operator==(const JointComponent&, const JointComponent&) = default;
 };
 
-// Wheeled vehicle (ADR-0166, GAP-24) on an entity with a dynamic RigidBody and a Collider (the
+// Wheeled vehicle (ADR-0166) on an entity with a dynamic RigidBody and a Collider (the
 // chassis). Its wheels are direct children carrying VehicleWheel; each wheel's authored position
 // is the wheel centre with the suspension fully extended, in the chassis' frame (+Z forward, +Y
 // up, +X left). Physics writes the wheels' Transforms every step (suspension travel, steering and

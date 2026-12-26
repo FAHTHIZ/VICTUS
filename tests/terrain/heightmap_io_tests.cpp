@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Heightmap import and export (Studio gap audit T1): 16-bit PNG and raw round trips,
+// Heightmap import and export: 16-bit PNG and raw round trips,
 // resampling, row flipping, height remapping and malformed-input rejection.
 #include "gamut/core/fs.hpp"
 #include "gamut/core/zip.hpp"

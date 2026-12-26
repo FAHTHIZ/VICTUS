@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copy, paste and reset component values in the Inspector (Studio gap audit E4). Values travel
+// Copy, paste and reset component values in the Inspector. Values travel
 // as the component's scene JSON, so every serialized component works, including plugin and
 // schema-driven ones, and an edit is one undo step.
 #include "gamut/editor/editor.hpp"

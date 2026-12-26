@@ -1793,7 +1793,7 @@ void Editor::start_play(std::uint64_t seed, bool networked) {
         return;
     }
     play_scene_ = std::move(copy);
-    if (play_spawn_) { // Play From Here (audit E9): move the play copy's player, never the authored scene
+    if (play_spawn_) { // Play From Here: move the play copy's player, never the authored scene
         play_spawn_applied_ = false;
         if (const Entity player = find_play_spawn_player(*play_scene_); !player.is_null()) {
             if (Transform* t = play_scene_->world().get<Transform>(player)) {
@@ -2597,7 +2597,7 @@ Status Editor::render(rhi::CommandBuffer& cmd) {
         const DeviceInsets in = sized ? game_view_safe_insets(current_game_view_size(), game_view_landscape_) : DeviceInsets{};
         gameui::set_safe_insets(s, {in.left, in.top, in.right, in.bottom});
     }
-    HiddenDrawables hidden; // editor-only hide (audit E2), restored when this frame is recorded
+    HiddenDrawables hidden; // editor-only hide, restored when this frame is recorded
     hide_editor_hidden(hidden);
     // Per-draw Frame Debugger (ADR-1156): record the viewport's draws while the panel is open.
     const bool record_draws = show_frame_debugger_;

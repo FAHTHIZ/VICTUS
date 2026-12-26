@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Traffic (ADR-0167, GAP-22): a road network of intersections and two-way roads, the lane graph
+// Traffic (ADR-0167): a road network of intersections and two-way roads, the lane graph
 // generated from it (driving lanes along each road, curved connector lanes through each
 // intersection, split-phase traffic signals) and lane-following agents that drive it with the
 // Intelligent Driver Model (Treiber, Hennecke & Helbing 2000): they keep a safe gap to the vehicle

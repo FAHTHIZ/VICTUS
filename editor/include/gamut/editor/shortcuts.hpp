@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Studio keyboard shortcuts (ADR-0582, audit E3): the bindable actions, their default chords and
+// Studio keyboard shortcuts (ADR-0582): the bindable actions, their default chords and
 // the user's overrides, saved in studio_preferences.json. Pure and ImGui-free so it is unit
 // tested on its own; Studio maps key names to ImGui keys when it checks for presses.
 #pragma once

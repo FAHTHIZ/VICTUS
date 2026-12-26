@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Wheeled vehicle tests (ADR-0166, GAP-24): a four-wheel car built from scene entities (chassis
+// Wheeled vehicle tests (ADR-0166): a four-wheel car built from scene entities (chassis
 // RigidBody + Collider, VehicleWheel children), simulated with the real Jolt backend through the
 // gameplay phases at 60 Hz.
 #include "gamut/physics/physics.hpp"
