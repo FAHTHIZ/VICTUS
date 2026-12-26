@@ -1886,6 +1886,8 @@ public:
     // Recording a new chord for (action, slot) from the next key press; Escape cancels and
     // Backspace clears. Studio shortcuts are off while recording.
     void begin_shortcut_capture(ShortcutAction action, std::size_t slot);
+    // Binds the chord and removes it from the commands that had it (ADR-1180); one save.
+    std::vector<ShortcutAction> move_shortcut(ShortcutAction action, std::size_t slot, const KeyChord& chord);
     void cancel_shortcut_capture() noexcept { shortcut_capture_.reset(); }
     [[nodiscard]] bool shortcut_capturing() const noexcept { return shortcut_capture_.has_value(); }
     // Keymaps (ADR-1177): presets (Blender, Unity, Unreal, Godot) replace every binding; keymap
@@ -3614,6 +3616,13 @@ private:
     [[nodiscard]] bool shortcuts_blocked() const;
     std::string shortcut_filter_;
     std::string keymap_path_;
+    // A just-recorded chord that another command also uses (ADR-1180): Move Here or Keep Both.
+    struct ShortcutClash {
+        ShortcutAction action;
+        std::size_t slot;
+        KeyChord chord;
+    };
+    std::optional<ShortcutClash> shortcut_clash_;
     std::string keymap_message_;
     bool keymap_message_error_{false};
     void draw_shortcut_preferences();

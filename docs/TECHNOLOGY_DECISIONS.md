@@ -11427,3 +11427,21 @@ and the help search index would need rewriting, and plain-text docs would diverg
 
 **Consequences:** Single-letter defaults (gizmo W / E / R, F to frame) in prose still name the
 defaults; the Help shortcut list shows them correctly.
+
+### ADR-1180: Move Here or Keep Both for clashing shortcuts
+
+**Status:** Accepted
+
+**Context:** Recording a chord another command used left both bound (ADR-0582); the warning
+listed the clash, but fixing it meant finding and clearing the other row by hand.
+
+**Decision:** After a chord is recorded, if another command has it, the Keyboard Shortcuts
+section shows "Ctrl+D is also used by Duplicate" with Move Here and Keep Both. Move Here calls
+`ShortcutMap::assign_exclusive`, which binds the chord and clears it from every other action and
+from the action's other slot, returning the actions it took it from; it is one preferences save.
+Keep Both leaves the existing behaviour. The prompt disappears if the binding changes.
+
+**Alternatives:** Refusing clashing chords: some users want one key on two commands that never
+apply in the same context. Moving silently: hides that another command lost its key.
+
+**Consequences:** Clashes kept on purpose, or arriving from an imported keymap, still run both.

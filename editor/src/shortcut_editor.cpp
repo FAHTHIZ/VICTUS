@@ -105,6 +105,13 @@ Result<std::vector<std::string>> Editor::import_keymap(const fs::Path& path) {
     return std::move(parsed->skipped);
 }
 
+std::vector<ShortcutAction> Editor::move_shortcut(ShortcutAction action, std::size_t slot, const KeyChord& chord) {
+    auto taken = shortcuts_.assign_exclusive(action, slot, chord);
+    shortcut_clash_.reset();
+    save_preferences();
+    return taken;
+}
+
 void Editor::begin_shortcut_capture(ShortcutAction action, std::size_t slot) {
     if (action >= ShortcutAction::Count || slot > 1) return;
     shortcut_capture_ = std::pair{action, slot};
@@ -129,7 +136,9 @@ void Editor::poll_shortcut_capture() {
         c.ctrl = io.KeyCtrl;
         c.shift = io.KeyShift;
         c.alt = io.KeyAlt;
-        set_shortcut(action, slot, std::move(c));
+        set_shortcut(action, slot, c);
+        if (shortcuts_.actions_for(c).size() > 1) shortcut_clash_ = ShortcutClash{action, slot, std::move(c)};
+        else shortcut_clash_.reset();
         return;
     }
 }
@@ -146,6 +155,26 @@ void Editor::draw_shortcut_preferences() {
         ImGui::PushTextWrapPos(0);
         ImGui::TextColored(tk::kWarning, "Same keys on more than one command: %s. Each of them runs when pressed.", names.c_str());
         ImGui::PopTextWrapPos();
+    }
+    if (shortcut_clash_ && shortcuts_.bindings(shortcut_clash_->action)[shortcut_clash_->slot] != shortcut_clash_->chord)
+        shortcut_clash_.reset(); // changed since
+    if (shortcut_clash_) {
+        std::string others;
+        for (ShortcutAction o : shortcuts_.actions_for(shortcut_clash_->chord))
+            if (o != shortcut_clash_->action) others += (others.empty() ? "" : ", ") + std::string(shortcut_info(o).label);
+        if (others.empty()) {
+            shortcut_clash_.reset();
+        } else {
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextColored(tk::kWarning, "%s is also used by %s.", format_chord(shortcut_clash_->chord).c_str(), others.c_str());
+            ImGui::PopTextWrapPos();
+            const ShortcutClash clash = *shortcut_clash_;
+            if (ImGui::SmallButton("Move Here")) move_shortcut(clash.action, clash.slot, clash.chord);
+            kit::tooltip(std::format("Only {} keeps {}", shortcut_info(clash.action).label, format_chord(clash.chord)).c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Keep Both")) shortcut_clash_.reset();
+            kit::tooltip("Both commands run when the keys are pressed");
+        }
     }
     ImGui::SetNextItemWidth(-1);
     ImGui::InputTextWithHint("##shortcutfilter", "Filter commands or keys", &shortcut_filter_);
