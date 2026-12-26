@@ -23,6 +23,17 @@ struct AllocationStats {
 [[nodiscard]] AllocationStats allocation_stats() noexcept;
 [[nodiscard]] bool allocation_tracking_enabled() noexcept;
 
+// Memory the operating system reports for this process (ADR-1200): resident (physical) bytes
+// now and at their peak. Works in every build, with or without gamut_alloc_tracking; a value
+// the platform cannot report is 0 (the Web reports the WebAssembly heap as both).
+struct ProcessMemory {
+    std::uint64_t resident_bytes{0};
+    std::uint64_t peak_resident_bytes{0};
+};
+[[nodiscard]] ProcessMemory process_memory() noexcept;
+// "123.4 MB" style text for byte counts (1 MB = 10^6 bytes, as the OS task managers show).
+[[nodiscard]] std::string format_megabytes(std::uint64_t bytes);
+
 // Allocation call stacks (ADR-1186), sampled by bytes like tcmalloc / heaptrack's sampling mode:
 // with a rate of N bytes, each thread captures the call stack of the allocation that takes its
 // running byte count past N and charges it all N-ish bytes, so sites are weighted by volume
