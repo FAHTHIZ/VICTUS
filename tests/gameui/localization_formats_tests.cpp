@@ -265,3 +265,89 @@ TEST_CASE("localization: PO plural entries map msgstr[i] to CLDR categories (ADR
     REQUIRE(t);
     CHECK(t->message_keys() == std::vector<std::string>{"coins", "menu.start"});
 }
+
+TEST_CASE("localization: translator notes travel through tables, CSV, PO and XLIFF (ADR-1171)") {
+    const StringTable en = table(R"({"strings": {"menu": {"start": "Start", "quit": "Quit"},
+        "coins": {"one": "{count} coin", "other": "{count} coins"}},
+        "notes": {"menu.start": "Title screen button.\nAbout 10 letters.", "coins": "HUD counter, \"count\" is a number"}})");
+    REQUIRE(en.note("menu.start"));
+    CHECK(*en.note("menu.start") == "Title screen button.\nAbout 10 letters.");
+    REQUIRE(en.note("coins.one")); // a plural form uses its message's note
+    CHECK(*en.note("coins.other") == "HUD counter, \"count\" is a number");
+    CHECK_FALSE(en.note("menu.quit"));
+    CHECK(en.note("menu.start.other")); // read as a plural form of "menu.start"
+    CHECK_FALSE(en.note("menu.start.label"));
+    CHECK(en.note_count() == 2);
+    CHECK_FALSE(StringTable::parse(R"({"strings": {}, "notes": []})"));
+    CHECK_FALSE(StringTable::parse(R"({"strings": {}, "notes": {"a": 1}})"));
+
+    const StringTable fr = table(R"({"strings": {"menu": {"start": "Jouer"}}, "notes": {"menu.quit": "French-only note"}})");
+    const StringsSheet sheet = sheet_from_tables({{"en", &en}, {"fr", &fr}});
+    REQUIRE(sheet.notes.size() == sheet.keys.size());
+    CHECK(sheet.keys == std::vector<std::string>{"coins.one", "coins.other", "menu.quit", "menu.start"});
+    CHECK(sheet_note(sheet, 0) == "HUD counter, \"count\" is a number");
+    CHECK(sheet_note(sheet, 2) == "French-only note"); // the first table with a note
+    CHECK(sheet_note(sheet, 3) == "Title screen button.\nAbout 10 letters.");
+    CHECK(sheet_from_tables({{"fr", &fr}}).notes.empty()); // its note is on a key it lacks
+    const StringTable plain = table(R"({"strings": {"a": "b"}})");
+    CHECK(sheet_from_tables({{"en", &plain}}).notes.empty());
+
+    // CSV: a "note" column after "key"; it is read back and is not a locale.
+    const std::string csv = write_strings_csv(sheet);
+    CHECK(csv.find("key,note,en,fr\r\n") != std::string::npos);
+    CHECK(write_strings_csv(sheet_from_tables({{"en", &plain}})).find("note") == std::string::npos);
+    auto c = parse_strings_csv(csv);
+    REQUIRE(c);
+    CHECK(c->locales == std::vector<std::string>{"en", "fr"});
+    CHECK(c->notes == sheet.notes);
+    CHECK(value(*c, "menu.start") == "Start");
+    // The note column may sit anywhere and be called "Note".
+    auto moved = parse_strings_csv("key,fr,Note\nmenu.start,Jouer,Button\nmenu.quit,,\n");
+    REQUIRE(moved);
+    CHECK(moved->locales == std::vector<std::string>{"fr"});
+    CHECK(moved->notes == std::vector<std::string>{"Button", ""});
+
+    // PO: one "#." line per note line, read back; Gamut's no-source marker is not a note.
+    const std::string po = write_strings_po(sheet, "en", "fr");
+    CHECK(po.find("#. Title screen button.\n#. About 10 letters.\nmsgctxt \"menu.start\"") != std::string::npos);
+    auto p = parse_strings_po(po);
+    REQUIRE(p);
+    CHECK(p->notes == sheet.notes);
+    const StringTable nosrc = table(R"({"strings": {"only": "Seul"}})");
+    auto p2 = parse_strings_po(write_strings_po(sheet_from_tables({{"en", &plain}, {"fr", &nosrc}}), "en", "fr"));
+    REQUIRE(p2);
+    CHECK(p2->notes.empty());
+
+    // XLIFF 1.2 writes <note>; 1.2 and 2.0 notes are read.
+    const std::string xlf = write_strings_xliff(sheet, "en", "fr");
+    CHECK(xlf.find("<note>HUD counter, \"count\" is a number</note>") != std::string::npos);
+    auto x = parse_strings_xliff(xlf);
+    REQUIRE(x);
+    CHECK(x->notes == sheet.notes);
+    auto x2 = parse_strings_xliff(R"(<xliff version="2.0" srcLang="en" trgLang="de"><file id="f">
+        <unit id="a"><notes><note>first</note><note>second</note></notes><segment><source>A</source><target>Ah</target></segment></unit>
+        <unit id="b"><segment><source>B</source><target>Bh</target></segment></unit></file></xliff>)");
+    REQUIRE(x2);
+    CHECK(x2->notes == std::vector<std::string>{"first\nsecond", ""});
+
+    // Importing a sheet never touches notes; set_table_note edits them.
+    SheetImport rep;
+    auto applied = apply_strings_sheet(R"({"strings": {}, "notes": {"menu.start": "keep"}})", *c, "fr", rep);
+    REQUIRE(applied);
+    auto t = StringTable::parse(*applied);
+    REQUIRE(t);
+    REQUIRE(t->note("menu.start"));
+    CHECK(*t->note("menu.start") == "keep");
+    auto edited = set_table_note(R"({"name": "English", "strings": {"a": "A"}})", "a", std::string("Shown on the map"));
+    REQUIRE(edited);
+    auto te = StringTable::parse(*edited);
+    REQUIRE(te);
+    CHECK(te->display_name() == "English");
+    REQUIRE(te->note("a"));
+    CHECK(*te->note("a") == "Shown on the map");
+    auto cleared = set_table_note(*edited, "a", std::nullopt);
+    REQUIRE(cleared);
+    CHECK(cleared->find("notes") == std::string::npos);
+    CHECK_FALSE(set_table_note("[]", "a", std::string("x")));
+    CHECK_FALSE(set_table_note("{}", "", std::string("x")));
+}

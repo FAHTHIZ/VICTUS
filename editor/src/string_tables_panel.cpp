@@ -103,6 +103,23 @@ Status Editor::set_translation(std::string_view locale, std::string_view key, co
     return write_string_tables(StringTableEdit{{std::move(f)}});
 }
 
+Status Editor::set_string_note(std::string_view key, const std::optional<std::string>& note) {
+    if (!db_ || !project_) return make_error(ErrorCode::InvalidArgument, "no project is open");
+    if (!string_tables_loaded_) reload_string_tables();
+    const std::string def = project_->settings().default_locale;
+    const auto col = std::ranges::find(string_columns_, def, &StringTableColumn::locale);
+    if (col == string_columns_.end()) return make_error(ErrorCode::NotFound, std::format("there is no '{}' string table", def));
+    if (!col->error.empty()) return make_error(ErrorCode::ParseError, std::format("localization/{}.vstrings: {}", def, col->error));
+    const fs::Path path = db_->assets_dir() / std::string(gameui::kLocalizationFolder) /
+                          (def + std::string(gameui::kStringTableExtension));
+    StringTableEdit::File f{path, read_file(path), {}};
+    auto next = gameui::set_table_note(f.before.value_or(std::string()), key, note);
+    if (!next) return std::move(next).error();
+    if (f.before && *next == *f.before) return {};
+    f.after = std::move(*next);
+    return write_string_tables(StringTableEdit{{std::move(f)}});
+}
+
 Status Editor::add_string_key(std::string_view key, std::string_view text) {
     if (!project_) return make_error(ErrorCode::InvalidArgument, "no project is open");
     if (!string_tables_loaded_) reload_string_tables();
@@ -431,8 +448,41 @@ void Editor::draw_string_tables() {
                 ImGui::TableNextRow();
                 ImGui::PushID(key.c_str());
                 ImGui::TableNextColumn();
-                ImGui::TextUnformatted(key.c_str());
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", key.c_str());
+                std::optional<std::string> note;
+                for (const auto& c : string_columns_)
+                    if (c.error.empty())
+                        if (auto n = c.table.note(key)) {
+                            note = std::string(*n);
+                            break;
+                        }
+                if (note) ImGui::PushStyleColor(ImGuiCol_Text, tk::kAccent);
+                ImGui::Selectable(std::format("{}##key", key).c_str(), false);
+                if (note) ImGui::PopStyleColor();
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", note ? std::format("{}\n\nNote for translators: {}", key, *note).c_str() : key.c_str());
+                if (ImGui::BeginPopupContextItem("##keymenu")) {
+                    if (ImGui::MenuItem(note ? "Edit Note..." : "Add Note...")) {
+                        string_note_key_ = key;
+                        string_note_buf_ = note.value_or(std::string());
+                    }
+                    if (note && ImGui::MenuItem("Remove Note")) report(set_string_note(key, std::nullopt));
+                    ImGui::EndPopup();
+                }
+                if (string_note_key_ == key) {
+                    ImGui::OpenPopup("##noteedit");
+                    string_note_key_ += '\x01'; // opened; keep the popup's own state from here
+                }
+                if (ImGui::BeginPopup("##noteedit")) {
+                    ImGui::TextUnformatted("Note for translators (exported to CSV, PO and XLIFF)");
+                    ImGui::InputTextMultiline("##note", &string_note_buf_, ImVec2(ImGui::GetFontSize() * 24.0f, ImGui::GetFontSize() * 5.0f));
+                    if (ImGui::Button("Save")) {
+                        report(set_string_note(key, string_note_buf_));
+                        ImGui::CloseCurrentPopup();
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+                    ImGui::EndPopup();
+                }
                 for (const auto& c : string_columns_) {
                     ImGui::TableNextColumn();
                     ImGui::PushID(c.locale.c_str());
