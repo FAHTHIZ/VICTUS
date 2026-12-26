@@ -55,6 +55,7 @@ add_library(gamut_editor_core STATIC
     src/test_runner_panel.cpp
     src/frame_debugger.cpp
     src/shortcuts.cpp
+    src/glossary.cpp
     src/shortcut_editor.cpp
     src/launcher.cpp
     src/workspace.cpp

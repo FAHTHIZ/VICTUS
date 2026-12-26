@@ -588,7 +588,15 @@ void Editor::frame(float dt) {
     update_startup();
     update_profiler();
     if (play_state_ == PlayState::Editing && !stopped) update_autosave(dt);
-    if (dt > 0) fps_ = fps_ <= 0 ? 1.0f / dt : fps_ * 0.95f + 0.05f / dt;
+    {
+        // Measured frame time. Gaps over 0.5 s are idle waits (redraw-when-needed, ADR-0503),
+        // not slow frames, and keep the last value instead of dragging it towards 0.
+        const auto now = std::chrono::steady_clock::now();
+        const float wall = fps_last_.time_since_epoch().count() == 0 ? dt : std::chrono::duration<float>(now - fps_last_).count();
+        fps_last_ = now;
+        const bool idle_gap = wall > 0.5f && !play_scene_;
+        if (wall > 0 && !idle_gap) fps_ = fps_ <= 0 ? 1.0f / wall : fps_ * 0.9f + 0.1f / wall;
+    }
     view_->renderer().set_frame_time(dt); // auto exposure adapts in real time
     if (status_time_ > 0) status_time_ -= dt;
     if (input_ && capturing_binding()) {
@@ -1322,7 +1330,8 @@ void Editor::draw_status_bar() {
         const ConsoleCounts cc = console_counts();
         const std::string errs = std::format("{}", cc.errors);
         const std::string warns = std::format("{}", cc.warnings);
-        const std::string perf = std::format("{:.0f} fps", static_cast<double>(fps_));
+        const std::string perf = fps_ > 0 && fps_ < 1.0f ? std::format("{:.1f} s/frame", 1.0 / static_cast<double>(fps_))
+                                                         : std::format("{:.0f} fps", static_cast<double>(fps_));
         // Failing project tests count as errors (ADR-1057).
         const std::size_t problem_errors = (problems_ ? problems_->errors() : 0) + test_problems_.size();
         const std::size_t problem_count = (problems_ ? problems_->diagnostics.size() : 0) + test_problems_.size();
@@ -1686,7 +1695,7 @@ void Editor::viewport_input(math::Vec2 size, bool hovered) {
 void Editor::draw_hierarchy_node(Entity e, int depth) {
     Scene& s = active_scene();
     const Uuid id = s.uuid(e);
-    const bool filtering = !hierarchy_filter_.empty();
+    const bool filtering = !hierarchy_filter_.empty() || !hierarchy_scope_.empty();
     if (filtering && !hierarchy_keep_.contains(id)) return;
     const std::vector<Entity> kids = s.children(e);
     const Name* n = s.world().get<Name>(e);
@@ -1954,9 +1963,29 @@ void Editor::draw_hierarchy() {
             hierarchy_scroll_ = true;
         }
     }
+    // Workspace focus chip (Studio 3).
+    if (!hierarchy_scope_.empty()) {
+        bool any = false;
+        hierarchy_keep_.clear();
+        hierarchy_matches_ = 0;
+        const std::string user = std::move(hierarchy_filter_);
+        hierarchy_filter_.clear();
+        for (const Entity e : s.roots()) collect_hierarchy_matches(e, hierarchy_keep_, any);
+        hierarchy_filter_ = user;
+        if (!any) {
+            hierarchy_scope_.clear(); // nothing to focus on in this scene: show the whole tree
+        } else {
+            ImGui::Dummy(ImVec2(0, tk::kSpace1));
+            kit::pill(std::format("Showing {} ({})", hierarchy_scope_label_, hierarchy_matches_), ui::Tone::Info);
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Show all")) hierarchy_scope_.clear();
+            kit::tooltip("This workspace shows only what it works on. Show all brings back every object in the scene");
+        }
+    }
+    const bool filtering = !hierarchy_filter_.empty() || !hierarchy_scope_.empty();
     hierarchy_keep_.clear();
     hierarchy_matches_ = 0;
-    if (!hierarchy_filter_.empty()) {
+    if (filtering) {
         bool any = false;
         for (const Entity e : s.roots()) collect_hierarchy_matches(e, hierarchy_keep_, any);
     }
@@ -1970,7 +1999,7 @@ void Editor::draw_hierarchy() {
                              "viewport to place models and sprites.",
                              "Add a Cube"))
             create_entity(Primitive::Cube);
-    } else if (!hierarchy_filter_.empty() && hierarchy_matches_ == 0) {
+    } else if (filtering && hierarchy_matches_ == 0) {
         ImGui::Dummy(ImVec2(0, tk::kSpace3));
         ImGui::PushTextWrapPos(0);
         ImGui::TextColored(tk::kTextMuted, "Nothing in this scene matches \"%s\".", hierarchy_filter_.c_str());
@@ -1980,9 +2009,9 @@ void Editor::draw_hierarchy() {
     ImGui::PushStyleColor(ImGuiCol_Header, tk::kAccentSubtle);
     // Search results open their own copy of the tree, so clearing the search brings back
     // exactly what was open before.
-    if (!hierarchy_filter_.empty()) ImGui::PushID("##search_results");
+    if (filtering) ImGui::PushID("##search_results");
     for (const Entity e : roots) draw_hierarchy_node(e);
-    if (!hierarchy_filter_.empty()) ImGui::PopID();
+    if (filtering) ImGui::PopID();
     ImGui::PopStyleColor();
     // Empty space: drop to unparent, click to deselect.
     ImGui::Dummy(ImVec2(ImGui::GetContentRegionAvail().x, std::max(40.0f, ImGui::GetContentRegionAvail().y)));

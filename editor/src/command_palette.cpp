@@ -236,6 +236,19 @@ std::vector<EditorCommand> Editor::commands() {
         const auto p = static_cast<Panel>(i);
         add(std::string("Window: Show ") + panel_title(p), {}, true, [this, p] { show_panel(p); });
     }
+    // Engine glossary (Studio 3): "Details", "Outliner", "Content Browser"... open the Gamut tool.
+    // Only tools with a command; listed under "Coming from" so an empty search hides them.
+    for (const GlossaryEntry& g : glossary()) {
+        if (!g.command) continue;
+        const std::string target = g.command;
+        for (int k = 1; k < static_cast<int>(OtherEngine::Count); ++k) {
+            const auto oe = static_cast<OtherEngine>(k);
+            const char* term = glossary_term(g, oe);
+            if (!term || std::string_view(term) == g.gamut) continue;
+            add(std::format("Coming from {}: {} is the {}", other_engine_name(oe), term, g.gamut), {}, true,
+                [this, target] { (void)run_command(target); });
+        }
+    }
     for (int i = 0; i < static_cast<int>(Layout::Count); ++i) {
         const auto l = static_cast<Layout>(i);
         add(std::string("Window: Layout ") + layout_name(l), {}, true, [this, l] { apply_layout(l); });
@@ -321,7 +334,7 @@ std::vector<EditorCommand> Editor::find_commands(std::string_view query, std::si
         if (empty) {
             // Without a query list actions, not every asset and entity.
             if (all[i].name.starts_with("Select: ") || all[i].name.starts_with("Open ") ||
-                all[i].name.starts_with("Instantiate "))
+                all[i].name.starts_with("Instantiate ") || all[i].name.starts_with("Coming from "))
                 continue;
             scored.emplace_back(0, i);
             continue;

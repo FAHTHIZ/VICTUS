@@ -587,6 +587,51 @@ bool empty_state(Icon ic, std::string_view title, std::string_view body, const c
     return clicked;
 }
 
+int start_list(std::string_view heading, std::span<const StartItem> items, int max_rows) {
+    if (items.empty()) return -1;
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const float width = std::min(avail.x, 420.0f);
+    const float x = ImGui::GetCursorPosX() + std::max(0.0f, (avail.x - width) * 0.5f);
+    ImGui::Dummy(ImVec2(0, tk::kSpace3));
+    ImGui::SetCursorPosX(x);
+    ImGui::PushStyleColor(ImGuiCol_Text, tk::kTextMuted);
+    ImGui::TextUnformatted(heading.data(), heading.data() + heading.size());
+    ImGui::PopStyleColor();
+    int clicked = -1;
+    const int shown = std::min<int>(static_cast<int>(items.size()), std::max(1, max_rows));
+    const float row_h = ImGui::GetFrameHeight();
+    const float icon_sz = std::round(ImGui::GetTextLineHeight());
+    for (int i = 0; i < shown; ++i) {
+        const StartItem& it = items[static_cast<std::size_t>(i)];
+        ImGui::SetCursorPosX(x);
+        ImGui::PushID(i);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        if (ImGui::Selectable("##start", false, 0, ImVec2(width, row_h))) clicked = i;
+        if (!it.hint.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", it.hint.c_str());
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float pad = ImGui::GetStyle().FramePadding.x;
+        const float cy = p.y + (row_h - icon_sz) * 0.5f;
+        draw_icon(dl, it.icon, ImVec2(p.x + pad, cy), icon_sz, ImGui::GetColorU32(tk::kAccent));
+        const float tx = p.x + pad * 2.0f + icon_sz;
+        const float ty = p.y + (row_h - ImGui::GetTextLineHeight()) * 0.5f;
+        dl->AddText(ImVec2(tx, ty), ImGui::GetColorU32(ImGuiCol_Text), it.label.c_str());
+        if (!it.hint.empty()) {
+            const float lw = ImGui::CalcTextSize(it.label.c_str()).x;
+            const float hw = ImGui::CalcTextSize(it.hint.c_str()).x;
+            const float hx = std::max(tx + lw + pad * 2.0f, p.x + width - pad - hw);
+            if (hx + hw <= p.x + width) dl->AddText(ImVec2(hx, ty), ImGui::GetColorU32(tk::kTextMuted), it.hint.c_str());
+        }
+        ImGui::PopID();
+    }
+    if (static_cast<int>(items.size()) > shown) {
+        ImGui::SetCursorPosX(x);
+        ImGui::PushStyleColor(ImGuiCol_Text, tk::kTextMuted);
+        ImGui::Text("and %d more", static_cast<int>(items.size()) - shown);
+        ImGui::PopStyleColor();
+    }
+    return clicked;
+}
+
 namespace {
 
 ImFont* find_font(const char* name) {

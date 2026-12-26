@@ -65,7 +65,8 @@ bool Editor::hierarchy_entity_matches(Entity e) const {
     const Scene& s = const_cast<Editor*>(this)->active_scene();
     const Name* n = s.world().get<Name>(e);
     const std::string_view name = n ? std::string_view(n->value) : std::string_view("Entity");
-    const std::string_view q = hierarchy_filter_;
+    const std::string query = hierarchy_query();
+    const std::string_view q = query;
     // A filter without a type term keeps the old whole-phrase name match ("Main Camera").
     bool typed = false;
     for (std::size_t k = 0; k < q.size() && !typed; ++k)
@@ -86,6 +87,17 @@ bool Editor::hierarchy_entity_matches(Entity e) const {
         }
     }
     return true;
+}
+
+void Editor::set_hierarchy_scope(std::string term, std::string label) {
+    hierarchy_scope_ = std::move(term);
+    hierarchy_scope_label_ = std::move(label);
+}
+
+std::string Editor::hierarchy_query() const {
+    if (hierarchy_scope_.empty()) return hierarchy_filter_;
+    if (hierarchy_filter_.empty()) return hierarchy_scope_;
+    return hierarchy_scope_ + " " + hierarchy_filter_;
 }
 
 } // namespace gamut::editor
